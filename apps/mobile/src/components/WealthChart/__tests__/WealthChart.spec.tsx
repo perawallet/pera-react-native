@@ -10,16 +10,18 @@
  limitations under the License
  */
 
-import { render, screen } from '@test-utils/render'
-import { describe, it, expect, vi } from 'vitest'
+import { Decimal } from 'decimal.js'
+import { fireEvent, render, screen } from '@test-utils/render'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 // Ensure i18n is initialised so t() resolves real strings in this test's module graph.
 import '../../../i18n'
 import { WealthChart } from '../WealthChart'
-import {
-    useAccountBalancesHistoryQuery,
-    useAllAccounts,
-} from '@perawallet/wallet-core-accounts'
-import { Decimal } from 'decimal.js'
+import { usePortfolioHistoryQuery } from '@perawallet/wallet-core-accounts'
+import { useCurrency } from '@perawallet/wallet-core-currencies'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -28,142 +30,321 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         >()
     return {
         ...actual,
-        useAccountBalancesHistoryQuery: vi.fn(() => ({
-            data: null,
-            isPending: false,
-        })),
-        useAllAccounts: vi.fn(() => []),
+        usePortfolioHistoryQuery: vi.fn(),
     }
 })
 
+const ALGORAND: ChainScope = {
+    chainId: 'algorand' as ChainId,
+    networkId: 'mainnet',
+}
+const ETHEREUM: ChainScope = {
+    chainId: 'ethereum' as ChainId,
+    networkId: 'mainnet',
+}
+const PLOTTED = [
+    { datetime: new Date(1), preferredValue: new Decimal(10) },
+    { datetime: new Date(2), preferredValue: new Decimal(12) },
+]
+const SOURCES = [
+    { address: 'ALGO', scope: ALGORAND },
+    { address: '0xeth', scope: ETHEREUM },
+]
+
+const mockHistory = (
+    overrides: Partial<ReturnType<typeof usePortfolioHistoryQuery>>,
+) =>
+    vi.mocked(usePortfolioHistoryQuery).mockReturnValue({
+        data: [],
+        isPending: false,
+        isError: false,
+        isRetrying: false,
+        isPaused: false,
+        error: null,
+        isUnavailableOnNetwork: false,
+        excludedChainIds: [],
+        failedChainIds: [],
+        isRetryingFailed: false,
+        isPartial: false,
+        refetch: vi.fn(),
+        refetchFailed: vi.fn(),
+        ...overrides,
+    })
+
+const renderChart = (enabled?: boolean) =>
+    render(
+        <WealthChart
+            sources={SOURCES}
+            currencyScope={ALGORAND}
+            period='one-week'
+            onSelectionChanged={vi.fn()}
+            enabled={enabled}
+        />,
+    )
+
+const defaultCurrency = vi.mocked(useCurrency).getMockImplementation()!
+
 describe('WealthChart', () => {
-    it('renders loading state when isPending is true', () => {
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: [],
-            isPending: true,
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
-
-        const { container } = render(
-            <WealthChart
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
-        expect(container).toBeTruthy()
+    beforeEach(() => {
+        vi.clearAllMocks()
     })
 
-    it('renders empty view when no data is available', () => {
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: [],
-            isPending: false,
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
-
-        const { container } = render(
-            <WealthChart
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
-        expect(container).toBeTruthy()
+    afterEach(() => {
+        vi.mocked(useCurrency).mockImplementation(defaultCurrency)
     })
 
-    it('renders chart when data is available', () => {
-        const mockData = [
-            { preferredValue: new Decimal(100), datetime: new Date() },
-            { preferredValue: new Decimal(110), datetime: new Date() },
-        ]
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: mockData,
-            isPending: false,
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
+    it('says the chart is not available in the currency, with a retry that asks for the rate again, when its rate is unavailable', () => {
+        const refetchRate = vi.fn()
+        const refetch = vi.fn()
+        vi.mocked(useCurrency).mockReturnValue({
+            ...defaultCurrency(ALGORAND),
+            preferredCurrency: 'ARS',
+            isRateUnavailable: true,
+            refetchRate,
+        })
+        mockHistory({ refetch })
 
-        const { container } = render(
-            <WealthChart
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
-        expect(container).toBeTruthy()
+        renderChart()
+        fireEvent.click(screen.getByTestId('balance-chart-retry'))
+
+        expect(
+            screen.getByText("This chart isn't available in ARS right now"),
+        ).toBeTruthy()
+        expect(refetchRate).toHaveBeenCalledTimes(1)
+        expect(refetch).not.toHaveBeenCalled()
     })
 
-    it('uses single account address when account prop is provided', () => {
-        const mockAccount = { address: 'test-address', name: 'Test' }
-        const mockData = [
-            { preferredValue: new Decimal(100), datetime: new Date() },
-        ]
+    it('retries both the history and the rate when both have failed', () => {
+        const refetchRate = vi.fn()
+        const refetch = vi.fn()
+        vi.mocked(useCurrency).mockReturnValue({
+            ...defaultCurrency(ALGORAND),
+            isRateUnavailable: true,
+            refetchRate,
+        })
+        mockHistory({ isError: true, refetch })
 
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: mockData,
-            isPending: false,
-        } as any as ReturnType<typeof useAccountBalancesHistoryQuery>) // eslint-disable-line @typescript-eslint/no-explicit-any
+        renderChart()
+        fireEvent.click(screen.getByTestId('balance-chart-retry'))
 
-        const { container } = render(
-            <WealthChart
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                account={mockAccount as any}
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
-        expect(container).toBeTruthy()
+        expect(refetchRate).toHaveBeenCalledTimes(1)
+        expect(refetch).toHaveBeenCalledTimes(1)
     })
 
-    it('uses all account addresses when no account prop is provided', () => {
-        vi.mocked(useAllAccounts).mockReturnValue([
-            { address: 'addr1' },
-            { address: 'addr2' },
-        ] as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+    it('holds the retry button while the failed history is being asked again', () => {
+        const refetch = vi.fn()
+        mockHistory({ isError: true, isRetrying: true, refetch })
 
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: [{ preferredValue: new Decimal(200), datetime: new Date() }],
-            isPending: false,
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
+        renderChart()
+        fireEvent.click(screen.getByTestId('balance-chart-retry'))
 
-        const { container } = render(
-            <WealthChart
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
-        expect(container).toBeTruthy()
+        expect(refetch).not.toHaveBeenCalled()
     })
 
-    it('renders the offline state instead of the spinner when the history query is paused', () => {
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: [],
-            isPending: true,
-            isError: false,
-            isPaused: true,
-            refetch: vi.fn(),
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
+    it('keeps the offline state when the rate is unavailable while offline', () => {
+        vi.mocked(useCurrency).mockReturnValue({
+            ...defaultCurrency(ALGORAND),
+            isRateUnavailable: true,
+        })
+        mockHistory({ isPending: true, isPaused: true })
 
-        render(
-            <WealthChart
-                period='one-week'
-                onSelectionChanged={vi.fn()}
-            />,
-        )
+        renderChart()
 
         expect(screen.getByText('Offline Mode')).toBeTruthy()
     })
 
-    it('renders the network-unavailable state instead of the spinner on a network with no Pera backend', () => {
-        vi.mocked(useAccountBalancesHistoryQuery).mockReturnValue({
-            data: [],
-            isPending: true,
-            isError: false,
-            isPaused: false,
-            refetch: vi.fn(),
-            isUnavailableOnNetwork: true,
-        } as unknown as ReturnType<typeof useAccountBalancesHistoryQuery>)
+    it('reads the summed history of exactly the sources it is given', () => {
+        mockHistory({})
 
+        renderChart(false)
+
+        expect(vi.mocked(usePortfolioHistoryQuery)).toHaveBeenLastCalledWith(
+            SOURCES,
+            'one-week',
+            ALGORAND,
+            false,
+            null,
+        )
+    })
+
+    it('ends the line on the total shown beside it', () => {
         render(
             <WealthChart
+                sources={SOURCES}
+                currencyScope={ALGORAND}
                 period='one-week'
                 onSelectionChanged={vi.fn()}
+                currentValue={new Decimal('46.45')}
             />,
         )
 
+        expect(vi.mocked(usePortfolioHistoryQuery).mock.lastCall?.[4]).toEqual(
+            new Decimal('46.45'),
+        )
+    })
+
+    it('shows the empty state when there is no history', () => {
+        mockHistory({})
+
+        renderChart()
+
+        expect(
+            screen.getByText(
+                'You will see a chart here once you have some balance history',
+            ),
+        ).toBeTruthy()
+    })
+
+    it('renders the offline state instead of the spinner when the history query is paused', () => {
+        mockHistory({ isPending: true, isPaused: true })
+
+        renderChart()
+
+        expect(screen.getByText('Offline Mode')).toBeTruthy()
+    })
+
+    it('renders the network-unavailable state when a source has no history on its network', () => {
+        mockHistory({ isUnavailableOnNetwork: true })
+
+        renderChart()
+
         expect(screen.getByText('Not available on this network')).toBeTruthy()
+    })
+
+    it('names the networks the chart leaves out', () => {
+        mockHistory({
+            data: PLOTTED,
+            excludedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+        })
+
+        renderChart()
+
+        expect(
+            screen.getByText(/This chart doesn't include \w+ assets yet/),
+        ).toBeTruthy()
+    })
+
+    it('joins several left-out networks with a translated conjunction', () => {
+        mockHistory({
+            data: PLOTTED,
+            excludedChainIds: [ETHEREUM.chainId, 'base' as ChainId],
+            isPartial: true,
+        })
+
+        renderChart()
+
+        expect(
+            screen.getByText(
+                /This chart doesn't include \w+ and \w+ assets yet/,
+            ),
+        ).toBeTruthy()
+    })
+
+    it('names a network whose history failed apart from left-out ones, with a retry that asks for it alone', () => {
+        const refetch = vi.fn()
+        const refetchFailed = vi.fn()
+        mockHistory({
+            data: PLOTTED,
+            failedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+            refetch,
+            refetchFailed,
+        })
+
+        renderChart()
+        fireEvent.click(screen.getByTestId('wealth-chart-failed-retry'))
+
+        expect(
+            screen.getByText(
+                /Couldn't load \w+ history, so this chart leaves it out/,
+            ),
+        ).toBeTruthy()
+        expect(screen.queryByText(/doesn't include/)).toBeNull()
+        expect(refetchFailed).toHaveBeenCalledTimes(1)
+        expect(refetch).not.toHaveBeenCalled()
+    })
+
+    it('holds the failed network retry while that history is being asked again', () => {
+        const refetch = vi.fn()
+        const refetchFailed = vi.fn()
+        mockHistory({
+            data: PLOTTED,
+            failedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+            isRetryingFailed: true,
+            refetch,
+            refetchFailed,
+        })
+
+        renderChart()
+        fireEvent.click(screen.getByTestId('wealth-chart-failed-retry'))
+
+        expect(refetchFailed).not.toHaveBeenCalled()
+        expect(refetch).not.toHaveBeenCalled()
+    })
+
+    it('names a network the chart does not cover and one whose history failed together, with one retry', () => {
+        mockHistory({
+            data: PLOTTED,
+            excludedChainIds: ['base' as ChainId],
+            failedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+        })
+
+        renderChart()
+
+        expect(
+            screen.getByText(/This chart doesn't include \w+ assets yet/),
+        ).toBeTruthy()
+        expect(
+            screen.getByText(
+                /Couldn't load \w+ history, so this chart leaves it out/,
+            ),
+        ).toBeTruthy()
+        expect(screen.getAllByTestId('wealth-chart-failed-retry')).toHaveLength(
+            1,
+        )
+    })
+
+    it('leaves the notes out while the chart shows its own loading state', () => {
+        mockHistory({
+            isPending: true,
+            excludedChainIds: ['base' as ChainId],
+            failedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+        })
+
+        renderChart()
+
+        expect(screen.queryByText(/doesn't include/)).toBeNull()
+        expect(screen.queryByText(/Couldn't load/)).toBeNull()
+        expect(screen.queryByTestId('wealth-chart-failed-retry')).toBeNull()
+    })
+
+    it('leaves the failed network retry out while the chart shows its own currency error', () => {
+        vi.mocked(useCurrency).mockReturnValue({
+            ...defaultCurrency(ALGORAND),
+            isRateUnavailable: true,
+        })
+        mockHistory({
+            data: [{ datetime: new Date(1), preferredValue: null }],
+            failedChainIds: [ETHEREUM.chainId],
+            isPartial: true,
+        })
+
+        renderChart()
+
+        expect(screen.getAllByTestId('balance-chart-retry')).toHaveLength(1)
+        expect(screen.queryByTestId('wealth-chart-failed-retry')).toBeNull()
+    })
+
+    it('shows no note when every network is charted', () => {
+        mockHistory({})
+
+        renderChart()
+
+        expect(screen.queryByText(/doesn't include/)).toBeNull()
+        expect(screen.queryByTestId('wealth-chart-failed-retry')).toBeNull()
     })
 })

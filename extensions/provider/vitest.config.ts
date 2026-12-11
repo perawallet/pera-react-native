@@ -10,25 +10,40 @@
  limitations under the License
  */
 
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { coverageConfig } from '@perawallet/wallet-core-devtools/vitest/coverage'
-import { poolConfig } from '@perawallet/wallet-core-devtools/vitest/pool'
+import {
+    poolConfig,
+    vmGlobalsSetup,
+} from '@perawallet/wallet-core-devtools/vitest/pool'
+
+// The keystore package is inlined so specs can load its real migrations and
+// crypto off device; its native Keychain and MMKV imports resolve to a stub
+// (MMKV's mock in vitest.setup.ts then applies to both copies).
+const nativeStub = fileURLToPath(
+    new URL(
+        './src/keystore/migrations/__fixtures__/nativeStub.ts',
+        import.meta.url,
+    ),
+)
 
 export default defineConfig({
     test: {
-        coverage: {
-            ...coverageConfig,
-            // test-platform.ts is a test-harness helper re-exported for
-            // downstream packages to build isolated providers in their own
-            // test suites. It has no production callers in this package.
-            exclude: [...coverageConfig.exclude, 'src/test-platform.ts'],
-        },
+        ...poolConfig,
+        coverage: coverageConfig,
         globals: true,
-        environment: 'jsdom',
-        setupFiles: ['./vitest.setup.ts'],
+        environment: 'node',
+        setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
+        server: {
+            deps: { inline: [/react-native-keystore/] },
+        },
     },
     resolve: {
         conditions: ['default'],
+        alias: {
+            'react-native-keychain': nativeStub,
+            'react-native-mmkv': nativeStub,
+        },
     },
-    ...poolConfig,
 })

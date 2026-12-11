@@ -20,12 +20,9 @@ export const useStyles = makeStyles(theme => ({
     fields: {
         gap: theme.spacing.xs,
     },
-    label: {
-        color: theme.colors.textGrayLighter,
-    },
     // Sets the SMS expectation; same muted token as the label.
     helper: {
-        color: theme.colors.textGrayLighter,
+        color: theme.colors.textGray,
     },
     // Top-aligned so the number's error line doesn't offset the calling code.
     phoneRow: {
@@ -33,9 +30,8 @@ export const useStyles = makeStyles(theme => ({
         alignItems: 'flex-start',
         gap: theme.spacing.xs,
     },
-    // Wide enough for the flag + a 3-4 digit dial code + the chevron (no `6xl`
-    // token, so compose `5xl` + `lg`).
     callingCode: {
+        // lanekeep-ignore-next-line pera/no-numeric-sizes reason: wide enough for the flag, a 3-4 digit dial code and the chevron; the scale has no 6xl step
         width: theme.spacing['5xl'] + theme.spacing.lg,
         flexShrink: 0,
     },

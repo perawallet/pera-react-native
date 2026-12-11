@@ -10,30 +10,26 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { PWText, PWToolbar, PWTouchableIcon, PWView } from '@components/core'
 import { AddressSearchView } from '@components/AddressSearchView'
-import {
-    AccountTypes,
-    type AccountType,
-} from '@perawallet/wallet-core-accounts'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAddParticipantContent } from './useAddParticipantContent'
 import { useStyles } from './styles'
+import { canBeMultisigParticipant } from '../../utils/participantEligibility'
 
-// Quantum (Falcon) accounts are excluded because Algorand multisig is
-// Ed25519-only — a quantum key can never be a valid participant.
-const EXCLUDE_TYPES: AccountType[] = [
-    AccountTypes.multisig,
-    AccountTypes.watch,
-    AccountTypes.quantum,
-]
+export type AddParticipantContentProps = {
+    chainId: ChainId
+}
 
-export type AddParticipantContentProps = Record<string, never>
-
-export const AddParticipantContent = () => {
+export const AddParticipantContent = ({
+    chainId,
+}: AddParticipantContentProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { handleSelected, dismiss } = useAddParticipantContent()
+    const scope = useSelectedScope(chainId)
+    const { handleSelected, dismiss } = useAddParticipantContent({ scope })
 
     return (
         <PWView style={styles.container}>
@@ -58,7 +54,10 @@ export const AddParticipantContent = () => {
             />
             <AddressSearchView
                 onSelected={handleSelected}
-                excludeTypes={EXCLUDE_TYPES}
+                scope={scope}
+                accountFilter={account =>
+                    canBeMultisigParticipant(account, chainId)
+                }
                 showAllContactsWhenEmpty
                 inBottomSheet
                 showAddIcon

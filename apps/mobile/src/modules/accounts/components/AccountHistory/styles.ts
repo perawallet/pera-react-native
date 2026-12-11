@@ -17,6 +17,12 @@ export const useStyles = makeStyles(theme => ({
         marginTop: theme.spacing.sm,
         marginBottom: theme.spacing.md,
     },
+    chainFilter: {
+        marginTop: theme.spacing.md,
+    },
+    failedNotice: {
+        marginTop: theme.spacing.md,
+    },
     container: {
         // flex (not flexGrow) so the tab scene body always fills the account
         // tab pager. With flexGrow the empty branch collapsed to zero height on
@@ -34,13 +40,6 @@ export const useStyles = makeStyles(theme => ({
     rootContainer: {
         flexGrow: 1,
         paddingHorizontal: theme.spacing.xl,
-        paddingBottom: theme.spacing.xl,
-    },
-    separator: {
-        height: theme.borders.sm,
-        backgroundColor: theme.colors.layerGrayLighter,
-        // Inset to align with the title: icon width (sm = xxl) + row gap (md).
-        marginLeft: theme.spacing.xxl + theme.spacing.md,
     },
     // Skeleton geometry traces a real row: icon, stacked title/subtitle, and a
     // trailing amount.
@@ -53,7 +52,7 @@ export const useStyles = makeStyles(theme => ({
     skeletonIcon: {
         height: theme.spacing.xxl,
         width: theme.spacing.xxl,
-        borderRadius: theme.spacing.xxl / 2,
+        borderRadius: theme.borderRadius.full,
     },
     skeletonText: {
         flex: 1,

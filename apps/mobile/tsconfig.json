@@ -1,6 +1,10 @@
 {
   "extends": "@react-native/typescript-config",
   "compilerOptions": {
+    // RN's legacy types: @rneui/themed's makeStyles widens style literals
+    // (`flexDirection: string`), which the strict API's style props reject in
+    // ~500 files. RN drops this condition after 0.89.
+    "customConditions": ["react-native", "react-native-legacy-deep-imports"],
     "noUncheckedSideEffectImports": true,
     "verbatimModuleSyntax": true,
     "types": [
@@ -53,6 +57,16 @@
       "@utils/*": [
         "./src/utils/*"
       ],
+      // Test-only: vitest resolves this; Metro/Babel have no matching resolver, so production code must not use it.
+      "@packages/*": [
+        "../../packages/*"
+      ],
+      "@perawallet/wallet-core-projects/test-handlers": [
+        "../../packages/projects/src/test-handlers.ts"
+      ],
+      "@perawallet/wallet-core-discover/test-handlers": [
+        "../../packages/discover/src/test-handlers.ts"
+      ],
       "@perawallet/wallet-core-card/test-handlers": [
         "../../packages/card/src/test-handlers.ts"
       ],
@@ -61,6 +75,12 @@
       ],
       "@perawallet/wallet-core-assets/test-handlers": [
         "../../packages/assets/src/test-handlers.ts"
+      ],
+      "@perawallet/wallet-core-chain-algorand/test-handlers": [
+        "../../packages/chain-algorand/src/test-handlers.ts"
+      ],
+      "@perawallet/wallet-core-chain-ethereum/test-handlers": [
+        "../../packages/chain-ethereum/src/test-handlers.ts"
       ],
       "@perawallet/wallet-core-swaps/test-handlers": [
         "../../packages/swaps/src/test-handlers.ts"
@@ -80,20 +100,11 @@
       "@perawallet/wallet-core-shared/test-utils": [
         "../../packages/shared/src/test-utils/index.ts"
       ],
-      "@perawallet/wallet-core-accounts/test-handlers": [
-        "../../packages/accounts/src/test-handlers.ts"
-      ],
       "@perawallet/wallet-core-transactions/test-handlers": [
         "../../packages/transactions/src/test-handlers.ts"
       ],
-      "@perawallet/wallet-core-polling/test-handlers": [
-        "../../packages/polling/src/test-handlers.ts"
-      ],
       "@perawallet/wallet-core-device/test-handlers": [
         "../../packages/device/src/test-handlers.ts"
-      ],
-      "@perawallet/wallet-core-blockchain/test-handlers": [
-        "../../packages/blockchain/src/test-handlers.ts"
       ],
       "@perawallet/wallet-core-backup/test-handlers": [
         "../../packages/backup/src/test-handlers.ts"
@@ -104,15 +115,14 @@
       "@perawallet/wallet-core-onramp/test-handlers": [
         "../../packages/onramp/src/test-handlers.ts"
       ],
-      "@perawallet/wallet-core-nfd/test-handlers": [
-        "../../packages/nfd/src/test-handlers.ts"
+      "@perawallet/wallet-core-names/test-handlers": [
+        "../../packages/names/src/test-handlers.ts"
       ],
-      // bare-package path pulls the full keystore graph into tsc; web code above the App.web boundary must import '@perawallet/wallet-extension-keystore-chrome/bootstrap' only (Metro enforces at runtime; tsc does not).
-      "@perawallet/wallet-extension-keystore-chrome": [
-        "../../extensions/keystore-chrome/src/index.ts"
+      "@perawallet/wallet-core-site-safety/test-handlers": [
+        "../../packages/site-safety/src/test-handlers.ts"
       ],
-      "@perawallet/wallet-extension-keystore-chrome/bootstrap": [
-        "../../extensions/keystore-chrome/src/bootstrap.ts"
+      "@perawallet/wallet-extension-vault-chrome": [
+        "../../extensions/vault-chrome/src/index.ts"
       ],
       // bare-package path pulls the full platform-chrome graph (drizzle-orm,
       // hardware-wallet registry) into tsc; web code above the App.web
@@ -123,6 +133,15 @@
       ],
       "@perawallet/wallet-extension-platform-chrome/bootstrap": [
         "../../extensions/platform-chrome/src/bootstrap.ts"
+      ],
+      "@perawallet/wallet-extension-platform-chrome/messaging": [
+        "../../extensions/platform-chrome/src/messaging.ts"
+      ],
+      "@perawallet/wallet-core-browser-runtime": [
+        "../../packages/browser-runtime/src/index.ts"
+      ],
+      "@perawallet/wallet-core-browser-runtime/remote-registry": [
+        "../../packages/browser-runtime/src/remote-registry.ts"
       ],
       "@perawallet/wallet-extension-platform-driver": [
         "../../extensions/platform-driver/src/index.ts"

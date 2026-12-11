@@ -11,6 +11,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { registerAlgorandAccountsAdapter } from '@test-utils/algorandAccountsAdapter'
+import { registerEthereumChain } from '@test-utils/chain-fixtures'
+import { registerEthereumAccountsAdapter } from '@test-utils/ethereumAccountsAdapter'
+import { useHiddenTokensStore } from '@perawallet/wallet-core-accounts'
 import { act, renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { useCollectibleDetail } from '../useCollectibleDetail'
@@ -20,11 +24,16 @@ import type {
 } from '@perawallet/wallet-core-assets'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { MediaPermissionDeniedError } from '@utils/mediaErrors'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
+import { shareText } from '@utils/shareText'
 
 const mockCopyToClipboard = vi.fn()
 const mockShowToast = vi.fn()
+const mockErrorToast = vi.fn()
 const mockShowError = vi.fn()
-const mockOpenURL = vi.fn()
+const mockOpenURL = vi.fn().mockResolvedValue(true)
 const mockOptOut = vi.fn()
 const mockGoBack = vi.fn()
 const mockCanGoBack = vi.fn(() => true)
@@ -38,8 +47,8 @@ vi.mock('@modules/bottom-sheet', () => ({
 }))
 
 // Mutable capability map: mutate `mockCapabilities` per test to simulate the
-// native-shaped (inAppWebView: true) and web-shaped (false) route capability
-// maps without re-mocking.
+// native-shaped (true) and web-shaped (false) route capability maps without
+// re-mocking.
 const { mockCapabilities } = vi.hoisted(() => ({
     mockCapabilities: { inAppWebView: true },
 }))
@@ -88,26 +97,21 @@ vi.mock('@hooks/useClipboard', () => ({
 }))
 
 vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
+    useToast: () => ({
+        showToast: mockShowToast,
+        errorToast: mockErrorToast,
+    }),
 }))
 
 vi.mock('@hooks/useErrorToast', () => ({
     useErrorToast: () => ({ showError: mockShowError }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
-
-// Mutable platform stub: mutate `mockPlatform` per test to simulate the
-// native (ios) and web builds without re-mocking.
-const { mockPlatform } = vi.hoisted(() => ({
-    mockPlatform: { OS: 'ios' },
-}))
+vi.mock('@hooks/useLanguage')
 
 vi.mock('react-native', () => ({
     Linking: { openURL: (...args: unknown[]) => mockOpenURL(...args) },
-    Platform: mockPlatform,
+    Platform: { OS: 'ios' },
 }))
 
 vi.mock('@utils/shareText', () => ({
@@ -118,9 +122,10 @@ vi.mock('expo-clipboard', () => ({
     setImageAsync: vi.fn(),
 }))
 
-vi.mock('expo-haptics', () => ({
-    notificationAsync: vi.fn(),
-    NotificationFeedbackType: { Success: 'success' },
+const mockHaptics = vi.hoisted(() => ({ copy: vi.fn(), success: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
 }))
 
 // lottie-react-native ships .tsx source under lib/commonjs that vitest can't
@@ -153,6 +158,9 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         useAllAccounts: (...args: unknown[]) => mockUseAllAccounts(...args),
         useAccountAssetBalanceQuery: (...args: unknown[]) =>
             mockUseAccountAssetBalanceQuery(...args),
+        // The real check asks the chain's assets adapter for the native id,
+        // which this spec doesn't register.
+        canHideHolding: (chainId: string) => chainId === 'ethereum',
     }
 })
 
@@ -228,18 +236,25 @@ const makeAssetWithMedia = (
     }) as PeraAsset
 
 describe('useCollectibleDetail', () => {
-    const mockAccount = { address: 'ACCOUNT_ADDRESS' }
+    const mockAccount = {
+        id: 'account',
+        custody: { kind: 'local', seed: null },
+        chains: {
+            algorand: { address: 'ACCOUNT_ADDRESS', keyPairId: 'account-key' },
+        },
+    }
 
     beforeEach(() => {
         vi.clearAllMocks()
+        registerAlgorandAccountsAdapter()
+        useRemoteConfigStore.getState().resetState()
         Object.assign(mockCapabilities, { inAppWebView: true })
-        Object.assign(mockPlatform, { OS: 'ios' })
         mockGetImageBase64.mockResolvedValue('base64data')
         mockSaveImageToDevice.mockResolvedValue(undefined)
         mockUseSelectedAccount.mockReturnValue(mockAccount)
         mockUseAllAccounts.mockReturnValue([mockAccount])
         mockUseAccountAssetBalanceQuery.mockReturnValue({
-            data: { amount: new Decimal(1), algoValue: new Decimal(0) },
+            data: { amount: new Decimal(1), nativeValue: new Decimal(0) },
         })
         mockUseSingleAssetDetailsQuery.mockReturnValue({
             data: makeCollectibleAsset(),
@@ -248,7 +263,9 @@ describe('useCollectibleDetail', () => {
     })
 
     it('returns collectible data from asset', () => {
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.collectible?.title).toBe('Cool NFT #42')
         expect(result.current.collectible?.collection?.name).toBe(
@@ -257,7 +274,9 @@ describe('useCollectibleDetail', () => {
     })
 
     it('returns traits and media', () => {
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.traits).toHaveLength(2)
         expect(result.current.traits[0].displayName).toBe('Background')
@@ -271,14 +290,18 @@ describe('useCollectibleDetail', () => {
             isPending: true,
         })
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.isPending).toBe(true)
         expect(result.current.asset).toBeUndefined()
     })
 
     it('reports owned state when account has a positive balance', () => {
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.isOptedIn).toBe(true)
         expect(result.current.isOwned).toBe(true)
@@ -287,10 +310,12 @@ describe('useCollectibleDetail', () => {
 
     it('reports opted-in-not-owned when balance exists with amount 0', () => {
         mockUseAccountAssetBalanceQuery.mockReturnValue({
-            data: { amount: new Decimal(0), algoValue: new Decimal(0) },
+            data: { amount: new Decimal(0), nativeValue: new Decimal(0) },
         })
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.isOptedIn).toBe(true)
         expect(result.current.isOwned).toBe(false)
@@ -300,7 +325,9 @@ describe('useCollectibleDetail', () => {
     it('reports not opted in when balance query returns null', () => {
         mockUseAccountAssetBalanceQuery.mockReturnValue({ data: null })
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         expect(result.current.isOptedIn).toBe(false)
         expect(result.current.isOwned).toBe(false)
@@ -309,12 +336,14 @@ describe('useCollectibleDetail', () => {
 
     it('opts out the asset and navigates back on success', async () => {
         mockUseAccountAssetBalanceQuery.mockReturnValue({
-            data: { amount: new Decimal(0), algoValue: new Decimal(0) },
+            data: { amount: new Decimal(0), nativeValue: new Decimal(0) },
         })
-        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockResolvedValueOnce({ txIds: ['TX1'] })
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         await result.current.handleOptOutPressed()
 
@@ -322,6 +351,7 @@ describe('useCollectibleDetail', () => {
             sender: 'ACCOUNT_ADDRESS',
             assetId: BigInt('12345'),
             creator: 'CREATOR_ADDRESS',
+            maxFee: 1000n,
         })
         expect(mockShowToast).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'success' }),
@@ -331,13 +361,15 @@ describe('useCollectibleDetail', () => {
 
     it('shows an error toast when opt-out fails', async () => {
         mockUseAccountAssetBalanceQuery.mockReturnValue({
-            data: { amount: new Decimal(0), algoValue: new Decimal(0) },
+            data: { amount: new Decimal(0), nativeValue: new Decimal(0) },
         })
-        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         const optOutError = new Error('signing rejected')
         mockOptOut.mockRejectedValueOnce(optOutError)
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         await result.current.handleOptOutPressed()
 
@@ -350,17 +382,91 @@ describe('useCollectibleDetail', () => {
 
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockUseAccountAssetBalanceQuery.mockReturnValue({
-            data: { amount: new Decimal(0), algoValue: new Decimal(0) },
+            data: { amount: new Decimal(0), nativeValue: new Decimal(0) },
         })
-        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
 
-        const { result } = renderHook(() => useCollectibleDetail('12345'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('12345', 'algorand'),
+        )
 
         await result.current.handleOptOutPressed()
 
         expect(mockShowError).not.toHaveBeenCalled()
         expect(mockGoBack).not.toHaveBeenCalled()
+    })
+
+    describe('hiding', () => {
+        const ETH_ADDRESS = `0x${'a'.repeat(40)}`
+        const ETH_NFT_ID = '0xabc:7'
+        const ethAccount = {
+            id: 'eth',
+            custody: { kind: 'local', seed: null },
+            chains: {
+                ethereum: { address: ETH_ADDRESS, keyPairId: 'eth-key' },
+            },
+        }
+
+        beforeEach(() => {
+            registerEthereumChain()
+            registerEthereumAccountsAdapter()
+            useHiddenTokensStore.getState().resetState()
+            mockUseSelectedAccount.mockReturnValue(ethAccount)
+        })
+
+        const menuLabelsOf = (items: { label: string }[]) =>
+            items.map(item => item.label)
+
+        it('offers Hide NFT for a held NFT on a chain that receives unasked assets', () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail(ETH_NFT_ID, 'ethereum'),
+            )
+
+            expect(menuLabelsOf(result.current.headerMenuItems)).toEqual([
+                'nft_visibility.hide',
+            ])
+        })
+
+        it('offers no menu on a chain where the user opts in to each asset', () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
+
+            expect(result.current.headerMenuItems).toEqual([])
+        })
+
+        it('offers no menu for an NFT the account does not hold', () => {
+            mockUseAccountAssetBalanceQuery.mockReturnValue({ data: null })
+
+            const { result } = renderHook(() =>
+                useCollectibleDetail(ETH_NFT_ID, 'ethereum'),
+            )
+
+            expect(result.current.headerMenuItems).toEqual([])
+        })
+
+        it('hides the NFT, says how to see it again, then offers Unhide NFT', () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail(ETH_NFT_ID, 'ethereum'),
+            )
+
+            act(() => result.current.headerMenuItems[0].onPress())
+
+            expect(
+                Object.values(useHiddenTokensStore.getState().hiddenTokens).map(
+                    byAddress => byAddress[ETH_ADDRESS],
+                ),
+            ).toEqual([[ETH_NFT_ID]])
+            expect(mockShowToast).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'nft_visibility.hidden_toast_body',
+                }),
+            )
+            expect(menuLabelsOf(result.current.headerMenuItems)).toEqual([
+                'nft_visibility.unhide',
+            ])
+        })
     })
 
     it('returns empty traits and media when collectible is undefined', () => {
@@ -380,7 +486,9 @@ describe('useCollectibleDetail', () => {
             isPending: false,
         })
 
-        const { result } = renderHook(() => useCollectibleDetail('99999'))
+        const { result } = renderHook(() =>
+            useCollectibleDetail('99999', 'algorand'),
+        )
 
         expect(result.current.traits).toEqual([])
         expect(result.current.media).toEqual([])
@@ -400,7 +508,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasImage).toBe(true)
         })
@@ -419,7 +529,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasImage).toBe(true)
         })
@@ -432,7 +544,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasImage).toBe(false)
         })
@@ -443,7 +557,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasImage).toBe(false)
         })
@@ -462,7 +578,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasSaveableMedia).toBe(true)
         })
@@ -478,7 +596,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasSaveableMedia).toBe(true)
         })
@@ -497,7 +617,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasSaveableMedia).toBe(true)
         })
@@ -510,7 +632,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             expect(result.current.hasSaveableMedia).toBe(false)
         })
@@ -518,44 +642,81 @@ describe('useCollectibleDetail', () => {
 
     describe('handleCopyImage', () => {
         it('copies the image bytes to the clipboard when a URL is available', async () => {
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
+            mockHaptics.copy.mockClear()
             await result.current.handleCopyImage()
 
             expect(mockGetImageBase64).toHaveBeenCalledWith(
                 'https://example.com/full.png',
                 'collectible_12345',
             )
+            expect(mockHaptics.copy).toHaveBeenCalledTimes(1)
             expect(mockShowToast).toHaveBeenCalledWith(
                 expect.objectContaining({ type: 'success' }),
+            )
+        })
+
+        it('names the file after an id with a slash without the slash', async () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail('0xabc/42', 'algorand'),
+            )
+
+            await result.current.handleCopyImage()
+
+            expect(mockGetImageBase64).toHaveBeenCalledWith(
+                'https://example.com/full.png',
+                'collectible_0xabc_42',
             )
         })
 
         it('shows an error toast when fetching the image fails', async () => {
             mockGetImageBase64.mockRejectedValueOnce(new Error('network error'))
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             await result.current.handleCopyImage()
 
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'asset_details.collectible.image_copy_failed',
+                '',
             )
         })
     })
 
     describe('handleSaveImage', () => {
         it('saves the saveable media to the device when a URL is available', async () => {
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
+            mockHaptics.success.mockClear()
             await result.current.handleSaveImage()
 
             expect(mockSaveImageToDevice).toHaveBeenCalledWith(
                 'https://example.com/full.png',
                 'collectible_12345.png',
             )
+            expect(mockHaptics.success).toHaveBeenCalledTimes(1)
             expect(mockShowToast).toHaveBeenCalledWith(
                 expect.objectContaining({ type: 'success' }),
+            )
+        })
+
+        it('saves an id with a slash under a file name without it', async () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail('0xabc/42', 'algorand'),
+            )
+
+            await result.current.handleSaveImage()
+
+            expect(mockSaveImageToDevice).toHaveBeenCalledWith(
+                'https://example.com/full.png',
+                'collectible_0xabc_42.png',
             )
         })
 
@@ -567,7 +728,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             await result.current.handleSaveImage()
 
@@ -579,30 +742,30 @@ describe('useCollectibleDetail', () => {
                 new MediaPermissionDeniedError(),
             )
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             await result.current.handleSaveImage()
 
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    title: 'asset_details.collectible.media_permission_denied',
-                    type: 'error',
-                }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'asset_details.collectible.media_permission_denied',
+                '',
             )
         })
 
         it('shows a generic failure toast for any other save error', async () => {
             mockSaveImageToDevice.mockRejectedValueOnce(new Error('disk full'))
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             await result.current.handleSaveImage()
 
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    title: 'asset_details.collectible.media_save_failed',
-                    type: 'error',
-                }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'asset_details.collectible.media_save_failed',
+                '',
             )
         })
     })
@@ -616,7 +779,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             act(() => {
                 result.current.handleModelPress()
@@ -639,7 +804,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             result.current.handleModelPress()
 
@@ -660,7 +827,7 @@ describe('useCollectibleDetail', () => {
                 })
 
                 const { result } = renderHook(() =>
-                    useCollectibleDetail('12345'),
+                    useCollectibleDetail('12345', 'algorand'),
                 )
 
                 expect(result.current.media.some(m => m.type === 'model')).toBe(
@@ -681,7 +848,7 @@ describe('useCollectibleDetail', () => {
                 })
 
                 const { result } = renderHook(() =>
-                    useCollectibleDetail('12345'),
+                    useCollectibleDetail('12345', 'algorand'),
                 )
 
                 expect(result.current.media.some(m => m.type === 'model')).toBe(
@@ -702,7 +869,7 @@ describe('useCollectibleDetail', () => {
                 })
 
                 const { result } = renderHook(() =>
-                    useCollectibleDetail('12345'),
+                    useCollectibleDetail('12345', 'algorand'),
                 )
 
                 act(() => {
@@ -726,7 +893,7 @@ describe('useCollectibleDetail', () => {
                 })
 
                 const { result } = renderHook(() =>
-                    useCollectibleDetail('12345'),
+                    useCollectibleDetail('12345', 'algorand'),
                 )
 
                 act(() => {
@@ -737,6 +904,43 @@ describe('useCollectibleDetail', () => {
                     'https://example.com/m.glb',
                 )
             })
+
+            it('refuses a model URL that is not absolute https', () => {
+                Object.assign(mockCapabilities, { inAppWebView: false })
+                mockUseSingleAssetDetailsQuery.mockReturnValue({
+                    data: makeAssetWithMedia([
+                        {
+                            type: 'model',
+                            downloadUrl: 'algorand://ATTACKER?amount=1',
+                        },
+                    ]),
+                    isPending: false,
+                })
+
+                const { result } = renderHook(() =>
+                    useCollectibleDetail('12345', 'algorand'),
+                )
+
+                act(() => {
+                    result.current.handleModelPress()
+                })
+
+                expect(mockOpenURL).not.toHaveBeenCalled()
+            })
+        })
+    })
+
+    describe('handleSendPressed', () => {
+        it('requests the send sheet under its stable id so a repeat tap is ignored', () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
+
+            result.current.handleSendPressed()
+
+            expect(mockRequestBottomSheet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: 'send-funds' }),
+            )
         })
     })
 
@@ -753,7 +957,9 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             result.current.handleFullScreenPress(0)
 
@@ -772,38 +978,55 @@ describe('useCollectibleDetail', () => {
                 isPending: false,
             })
 
-            const { result } = renderHook(() => useCollectibleDetail('12345'))
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
 
             result.current.handleFullScreenPress(0)
 
             expect(mockRequestBottomSheet).not.toHaveBeenCalled()
         })
+    })
 
-        describe('on web', () => {
-            it('opens the raw media URL in a new tab instead of a bottom sheet', () => {
-                Object.assign(mockPlatform, { OS: 'web' })
-                mockUseSingleAssetDetailsQuery.mockReturnValue({
-                    data: makeAssetWithMedia([
-                        {
-                            type: 'image',
-                            downloadUrl: 'https://example.com/full.png',
-                            extension: 'png',
-                        },
-                    ]),
-                    isPending: false,
-                })
+    it('offers opting out only while the manageAssets capability is on', () => {
+        const { result } = renderHook(() =>
+            useCollectibleDetail('123', 'algorand'),
+        )
+        expect(result.current.canManageAssets).toBe(true)
 
-                const { result } = renderHook(() =>
-                    useCollectibleDetail('12345'),
-                )
+        act(() => setCapabilityOverrides({ manageAssets: false }))
 
-                result.current.handleFullScreenPress(0)
+        expect(result.current.canManageAssets).toBe(false)
+    })
 
-                expect(mockOpenURL).toHaveBeenCalledWith(
-                    'https://example.com/full.png',
-                )
-                expect(mockRequestBottomSheet).not.toHaveBeenCalled()
-            })
+    it('offers sending only while the send capability is on', () => {
+        const { result } = renderHook(() =>
+            useCollectibleDetail('123', 'algorand'),
+        )
+        expect(result.current.canSend).toBe(true)
+
+        act(() => setCapabilityOverrides({ send: false }))
+
+        expect(result.current.canSend).toBe(false)
+    })
+
+    describe('share', () => {
+        it("shares the chain descriptor's collectible URL for the scope", () => {
+            const { result } = renderHook(() =>
+                useCollectibleDetail('12345', 'algorand'),
+            )
+
+            act(() => result.current.handleSharePressed())
+
+            const { scope } = result.current
+            const expected = getChainDescriptor(
+                scope.chainId,
+            ).explorer.collectibleUrl(scope.networkId, '12345')
+            expect(scope.chainId).toBe('algorand')
+            expect(expected).toMatch(/\/asset\/12345$/)
+            expect(shareText).toHaveBeenCalledWith(
+                expect.objectContaining({ url: expected }),
+            )
         })
     })
 })

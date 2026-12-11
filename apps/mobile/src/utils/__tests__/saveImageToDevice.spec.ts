@@ -36,7 +36,6 @@ vi.mock('expo-media-library/legacy', () => ({
 
 describe('saveImageToDevice', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
         vi.mocked(MediaLibrary.requestPermissionsAsync).mockResolvedValue({
             status: 'granted',
         } as never)

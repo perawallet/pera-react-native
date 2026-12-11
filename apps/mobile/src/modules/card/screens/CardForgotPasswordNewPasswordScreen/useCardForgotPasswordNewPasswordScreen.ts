@@ -21,16 +21,20 @@ import {
     useConfirmPasswordResetMutation,
     type PasswordSetFormValues,
 } from '@perawallet/wallet-core-card'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useCardScope } from '../../hooks/useCardScope'
 import type { PeraCardStackParamList } from '../../routes/types'
 
 export type UseCardForgotPasswordNewPasswordScreenResult = {
     control: Control<PasswordSetFormValues>
     errors: FieldErrors<PasswordSetFormValues>
+    /** The account's email, for password managers to save with the password. */
+    email: string
     /** Current password value, drives the live requirements checklist. */
     password: string
     isValid: boolean
@@ -40,6 +44,7 @@ export type UseCardForgotPasswordNewPasswordScreenResult = {
 
 export const useCardForgotPasswordNewPasswordScreen =
     (): UseCardForgotPasswordNewPasswordScreenResult => {
+        const scope = useCardScope()
         const { t } = useLanguage()
         const { successToast, errorToast } = useToast()
         const navigation = useAppNavigation()
@@ -51,10 +56,10 @@ export const useCardForgotPasswordNewPasswordScreen =
                 >
             >()
         const { email, token } = route.params
-        const confirmReset = useConfirmPasswordResetMutation()
+        const confirmReset = useConfirmPasswordResetMutation(scope)
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.forgot_password.error_title',
-            bodyKey: 'peraCard.forgot_password.error_body',
+            titleKey: i18nKey('peraCard.forgot_password.error_title'),
+            bodyKey: i18nKey('peraCard.forgot_password.error_body'),
         })
 
         const {
@@ -123,6 +128,7 @@ export const useCardForgotPasswordNewPasswordScreen =
         return {
             control,
             errors,
+            email,
             password,
             isValid,
             isSubmitting: confirmReset.isPending,

@@ -10,14 +10,14 @@
  limitations under the License
  */
 
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
     fetchAndPersistAssets,
     fetchAndPersistPrices,
 } from '@perawallet/wallet-core-assets'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { getAccountHoldings } from '../db'
 import { ensureAccountFetched } from '../sync/account-syncer'
 import { invalidateAccountQueriesForAddresses } from './querykeys'
@@ -35,8 +35,10 @@ import { invalidateAccountQueriesForAddresses } from './querykeys'
  * moment to guarantee its data is current; both fetchers skip already-fresh
  * assets, so repeat views are cheap.
  */
-export const useEnsureAccountEnriched = (address?: string): void => {
-    const { network } = useNetwork()
+export const useEnsureAccountEnriched = (
+    address: Optional<string>,
+    scope: ChainScope,
+): void => {
     const queryClient = useQueryClient()
 
     useEffect(() => {
@@ -52,7 +54,7 @@ export const useEnsureAccountEnriched = (address?: string): void => {
         void (async () => {
             try {
                 // 1. Holdings + balance (deduped with the read hooks' fetch).
-                await ensureAccountFetched(address, network)
+                await ensureAccountFetched(address, scope)
                 if (cancelled) return
                 invalidate()
 
@@ -61,20 +63,20 @@ export const useEnsureAccountEnriched = (address?: string): void => {
                 // list from churning/re-pinning repeatedly mid-load.
                 const holdings = await getAccountHoldings({
                     accountAddress: address,
-                    network,
+                    scope,
                 })
                 const ids = holdings.map(h => h.assetId)
                 if (ids.length === 0) return
 
                 await Promise.allSettled([
-                    fetchAndPersistAssets(ids, network),
-                    fetchAndPersistPrices(ids, network),
+                    fetchAndPersistAssets(ids, scope),
+                    fetchAndPersistPrices(ids, scope),
                 ])
                 invalidate()
             } catch (error) {
                 logger.warn('Account enrichment failed', {
                     address,
-                    network,
+                    scope,
                     error:
                         error instanceof Error
                             ? { message: error.message, stack: error.stack }
@@ -86,5 +88,5 @@ export const useEnsureAccountEnriched = (address?: string): void => {
         return () => {
             cancelled = true
         }
-    }, [address, network, queryClient])
+    }, [address, scope, queryClient])
 }

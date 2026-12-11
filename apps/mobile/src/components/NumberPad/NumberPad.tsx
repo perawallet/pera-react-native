@@ -13,6 +13,8 @@
 import { memo } from 'react'
 import { useTheme } from '@rneui/themed'
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import { useHaptics } from '@hooks/useHaptics'
 import { useStyles } from './styles'
 
 export type NumberPadProps = {
@@ -27,10 +29,16 @@ const padArrangment = [
     ['.', '0', undefined],
 ]
 
+const keyTestIdOf = (key: Optional<string>): string => {
+    if (!key) return 'numpad_key_delete'
+    return key === '.' ? 'numpad_key_decimal' : `numpad_key_${key}`
+}
+
 export const NumberPad = memo(
     ({ onPress, allowDecimal = true }: NumberPadProps) => {
         const styles = useStyles()
         const { theme } = useTheme()
+        const haptics = useHaptics()
 
         // Horizontal only: rows touch vertically, so vertical slop would let
         // a key claim presses landing inside its neighbor above (siblings are
@@ -59,15 +67,14 @@ export const NumberPad = memo(
                                     />
                                 )
                             }
-                            const keyTestID = key
-                                ? key === '.'
-                                    ? 'numpad_key_decimal'
-                                    : `numpad_key_${key}`
-                                : 'numpad_key_delete'
+                            const keyTestID = keyTestIdOf(key)
                             return (
                                 <PWTouchableOpacity
                                     key={`numpad-key-${idx}-${keyIdx}`}
-                                    onPress={() => onPress(key)}
+                                    onPress={() => {
+                                        haptics.selection()
+                                        onPress(key)
+                                    }}
                                     style={styles.key}
                                     testID={keyTestID}
                                     allowRapidPress

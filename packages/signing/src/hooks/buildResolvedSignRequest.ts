@@ -10,22 +10,27 @@
  limitations under the License
  */
 
+import { findAccountByAddressOn } from '@perawallet/wallet-core-accounts'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import type { SigningMachineContext } from '../machine/context'
 import {
     isArbitraryDataRequest,
-    isArc60Request,
+    isAuthDataRequest,
+    isMessageRequest,
     isTransactionRequest,
+    reviewGroupOf,
 } from '../models'
-import { isInteractiveSource } from '../pipeline/types'
-import { parseArc60ForDisplay } from '../utils/parseArc60ForDisplay'
+import { groupSignerKeyOf, isInteractiveSource } from '../pipeline/types'
+import { messageSignerChainAdapters } from '../message-signer'
 import type {
     ResolvedSignRequest,
     ResolvedRequestKind,
     SourceKind,
     TransportKind,
 } from './types'
+import { chainIdOfSignRequest } from '../models/chain'
 
-const resolveSourceKind = (sourceType: string | undefined): SourceKind =>
+const resolveSourceKind = (sourceType: Optional<string>): SourceKind =>
     (sourceType ?? 'local') as SourceKind
 
 const resolveTransportKind = (
@@ -34,23 +39,27 @@ const resolveTransportKind = (
     const source = context.signableGroups?.[0]?.source
     if (source?.type === 'multisig-cosign') return 'multisig-cosign'
     if (context.request.transport === 'callback') return 'callback'
-    return (context.request.transport ?? 'algod') as TransportKind
+    // Submitted through the chain's broadcaster like a `network` request; only
+    // the caller's answer differs.
+    if (context.request.transport === 'submit-and-answer') return 'network'
+    return (context.request.transport ?? 'network') as TransportKind
 }
 
 const resolveKind = (context: SigningMachineContext): ResolvedRequestKind => {
     const req = context.request
 
     if (isTransactionRequest(req)) {
+        const group = reviewGroupOf(req)
         const isMultisigCosign =
             req.sourceType === 'multisig-cosign' && !!req.signRequestId
         const cosignSignerAddress = isMultisigCosign
-            ? (req.signerOverrides?.get(0) ?? null)
+            ? (group.signerOverrides?.get(0) ?? null)
             : null
         return {
             type: 'transactions',
             isMultisigCosign,
             cosignSignerAddress,
-            hasMultiple: (req.groupContext ?? req.txs).length > 1,
+            hasMultiple: group.transactions.length > 1,
         }
     }
 
@@ -61,13 +70,29 @@ const resolveKind = (context: SigningMachineContext): ResolvedRequestKind => {
         }
     }
 
-    if (isArc60Request(req)) {
+    if (isAuthDataRequest(req)) {
+        const chainId = chainIdOfSignRequest(req)
+        const authData = messageSignerChainAdapters.get(chainId).authData
         return {
-            type: 'arc60',
-            parsed: parseArc60ForDisplay(
-                req.stdSigData.data,
-                req.metadata.encoding,
-            ),
+            type: 'auth-data',
+            parsed: authData
+                ? authData.parseAuthDataForDisplay(
+                      req.authData.data,
+                      req.metadata.encoding,
+                  )
+                : {
+                      type: 'error',
+                      message: `chain ${chainId} has no auth-data signer`,
+                  },
+        }
+    }
+
+    if (isMessageRequest(req)) {
+        return {
+            type: 'message',
+            summary: messageSignerChainAdapters
+                .get(chainIdOfSignRequest(req))
+                .describe(req.message),
         }
     }
 
@@ -78,21 +103,28 @@ const resolveKind = (context: SigningMachineContext): ResolvedRequestKind => {
 
 export const buildResolvedSignRequest = (
     context: SigningMachineContext,
-): ResolvedSignRequest | null => {
-    const { signerAddress, allAccounts, groupSignerTypes } = context
+): Nullable<ResolvedSignRequest> => {
+    const { signerAddress, allAccounts, groupSigners } = context
 
-    if (!signerAddress || !groupSignerTypes) return null
+    if (!signerAddress || !groupSigners) return null
 
-    const signerType = groupSignerTypes.get(signerAddress)
+    const firstGroup = context.signableGroups?.[0]
+    const signerType = groupSigners.get(
+        firstGroup ? groupSignerKeyOf(firstGroup) : signerAddress,
+    )?.custody
     if (!signerType) return null
 
-    const signerAccount = allAccounts.find(a => a.address === signerAddress)
+    const signerAccount = findAccountByAddressOn(
+        allAccounts,
+        context.deps.scope.chainId,
+        signerAddress,
+    )
     if (!signerAccount) return null
 
     return {
         signerType,
         signerAccount,
-        groupSignerTypes,
+        groupSigners,
         source: {
             kind: resolveSourceKind(context.request.sourceType),
             isInteractive: isInteractiveSource(context.request.sourceType),

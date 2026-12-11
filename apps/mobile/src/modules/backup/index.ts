@@ -10,5 +10,26 @@
  limitations under the License
  */
 
-export * from './routes'
-export * from './hooks'
+export { BackupStackNavigator } from './routes'
+export type { BackupStackParamList } from './routes'
+export { BackupQuizItem } from './components/BackupQuizItem'
+export {
+    useBackupFlowLauncher,
+    useBackupQuiz,
+    useMnemonicForAddress,
+    usePassphraseAccount,
+    usePassphraseReach,
+    useRandomMnemonicForAddress,
+    useRestorePassphraseLauncher,
+} from './hooks'
+export type {
+    BackupQuizQuestion,
+    PassphraseLinkedAddress,
+    UseBackupFlowLauncherResult,
+    UseBackupQuizResult,
+    UseMnemonicForAddressResult,
+    UsePassphraseReachParams,
+    UsePassphraseReachResult,
+    UseRandomMnemonicForAddressResult,
+    UseRestorePassphraseLauncherResult,
+} from './hooks'

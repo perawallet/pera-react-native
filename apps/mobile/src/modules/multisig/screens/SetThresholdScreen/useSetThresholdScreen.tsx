@@ -11,14 +11,16 @@
  */
 
 import { useCallback } from 'react'
+import { useRoute, type RouteProp } from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import { trackEvent, MultisigEvent } from '@analytics'
+import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { BeforeYouCreateContent } from '../../components/BeforeYouCreateContent'
 import {
     useMultisigCreationStore,
     type Participant,
 } from '../../hooks/useMultisigCreation'
+import type { MultisigStackParamList } from '../../routes/types'
 
 type UseSetThresholdScreenResult = {
     threshold: number
@@ -31,6 +33,8 @@ type UseSetThresholdScreenResult = {
 
 export const useSetThresholdScreen = (): UseSetThresholdScreenResult => {
     const navigation = useAppNavigation()
+    const { chainId } =
+        useRoute<RouteProp<MultisigStackParamList, 'SetThreshold'>>().params
     const { request: requestBottomSheet } = useBottomSheet()
     const threshold = useMultisigCreationStore(state => state.threshold)
     const participants = useMultisigCreationStore(state => state.participants)
@@ -51,7 +55,9 @@ export const useSetThresholdScreen = (): UseSetThresholdScreenResult => {
     }, [threshold, setThreshold])
 
     const handleContinue = useCallback(async () => {
-        trackEvent(MultisigEvent.ThresholdContinue)
+        trackEvent(MultisigEvent.ThresholdContinue, {
+            [AnalyticsMetadataKey.ChainId]: chainId,
+        })
         const result = await requestBottomSheet<'proceed'>({
             contents: <BeforeYouCreateContent />,
             options: {
@@ -61,8 +67,8 @@ export const useSetThresholdScreen = (): UseSetThresholdScreenResult => {
             },
         })
         if (result !== 'proceed') return
-        navigation.push('NameMultisig')
-    }, [requestBottomSheet, navigation])
+        navigation.push('NameMultisig', { chainId })
+    }, [requestBottomSheet, navigation, chainId])
 
     return {
         threshold,

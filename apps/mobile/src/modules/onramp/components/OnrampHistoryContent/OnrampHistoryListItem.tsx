@@ -12,7 +12,7 @@
 
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { formatDatetime } from '@perawallet/wallet-core-shared'
+import { formatDatetime, type Nullable } from '@perawallet/wallet-core-shared'
 import type { RampHistoryItem } from '@perawallet/wallet-core-onramp'
 import { useTheme } from '@rneui/themed'
 import { OnrampAssetPairIcon } from '../OnrampAssetPairIcon'
@@ -26,11 +26,10 @@ export type OnrampHistoryListItemProps = {
 
 const formatAmount = (
     amount: RampHistoryItem['sourceAmount'],
-    currencyCode: string | null,
-    fallbackSymbol: string,
-): string | null => {
+    symbol: string,
+): Nullable<string> => {
     if (amount === null) return null
-    return `${amount.toString()} ${currencyCode ?? fallbackSymbol}`
+    return `${amount.toString()} ${symbol}`
 }
 
 export const OnrampHistoryListItem = ({
@@ -43,14 +42,9 @@ export const OnrampHistoryListItem = ({
     const sourceSymbol = item.pair.sourceToken.symbol
     const destinationSymbol = item.pair.destinationToken.symbol
 
-    const sourceAmountLabel = formatAmount(
-        item.sourceAmount,
-        item.sourceCurrencyCode,
-        sourceSymbol,
-    )
+    const sourceAmountLabel = formatAmount(item.sourceAmount, sourceSymbol)
     const destinationAmountLabel = formatAmount(
         item.destinationAmount,
-        item.destinationCurrencyCode,
         destinationSymbol,
     )
 

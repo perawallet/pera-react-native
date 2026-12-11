@@ -16,6 +16,7 @@ import {
     readLogin,
     useSaveLoginMutation,
 } from '@perawallet/wallet-core-passwords'
+import { type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 
 export type UseEditPasswordScreenResult = {
@@ -30,7 +31,7 @@ export type UseEditPasswordScreenResult = {
     canSave: boolean
     isLoading: boolean
     isSaving: boolean
-    error: string | null
+    error: Nullable<string>
     handleSave: () => Promise<void>
 }
 
@@ -46,7 +47,7 @@ export const useEditPasswordScreen = (
     const [password, setPassword] = useState('')
     const [note, setNote] = useState('')
     const [isLoading, setIsLoading] = useState(true)
-    const [readError, setReadError] = useState<string | null>(null)
+    const [readError, setReadError] = useState<Nullable<string>>(null)
     const [isMissing, setIsMissing] = useState(false)
 
     // Read the sealed record through a plain effect rather than useQuery: the
@@ -71,7 +72,7 @@ export const useEditPasswordScreen = (
             })
             .catch((err: unknown) => {
                 if (cancelled) return
-                setReadError(err instanceof Error ? err.message : String(err))
+                setReadError(toError(err).message)
             })
             .finally(() => {
                 if (!cancelled) setIsLoading(false)

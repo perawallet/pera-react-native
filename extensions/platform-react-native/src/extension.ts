@@ -18,7 +18,7 @@ import { logger, withTimeout } from '@perawallet/wallet-core-shared'
 
 import { platformServices } from './resources'
 // Imported directly (not via the ./services barrel) so this module's graph
-// stays free of the expo-backed services — extension.test.ts stubs
+// stays free of the expo-backed services — extension.spec.ts stubs
 // ./resources and must not transitively load expo.
 import { initializeSslPinningService } from './services/ssl-pinning/ssl-pinning.service'
 
@@ -28,6 +28,11 @@ export type ReactNativePlatformExtension = PlatformExtension
 // timeout so the inner degradation wins for a token hang; this outer bound
 // only bites when an earlier step (e.g. a hung permission request) stalls.
 const NOTIFICATIONS_INIT_TIMEOUT_MS = 8000
+
+// Bootstrap awaits this behind the splash, and Firebase's own fetch timeout is
+// 60s, so a stalled network would otherwise hold the splash that long. The
+// fetch keeps running and activates late; until then cached/default values serve.
+const REMOTE_CONFIG_INIT_TIMEOUT_MS = 5000
 
 /**
  * wallet-provider Extension that provides all React Native platform service
@@ -44,8 +49,15 @@ export const WithReactNativePlatformExtension = (
     const initialize = async (): Promise<PlatformInitResult> => {
         const crashlyticsInit =
             platformServices.crashReporting.initializeCrashReporting()
-        const remoteConfigInit =
-            platformServices.remoteConfig.initializeRemoteConfig()
+        const remoteConfigInit = withTimeout(
+            platformServices.remoteConfig.initializeRemoteConfig(),
+            REMOTE_CONFIG_INIT_TIMEOUT_MS,
+            'remote config initialization',
+        ).catch((error: unknown) => {
+            logger.warn('Remote Config initialization timed out or failed', {
+                error,
+            })
+        })
         const analyticsInit = platformServices.analytics.initializeAnalytics()
 
         await Promise.allSettled([

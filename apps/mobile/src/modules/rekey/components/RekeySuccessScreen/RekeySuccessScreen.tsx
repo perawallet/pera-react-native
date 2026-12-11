@@ -12,19 +12,26 @@
 
 import { Trans } from 'react-i18next'
 import { useTheme } from '@rneui/themed'
+import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
 import CheckIcon from '@assets/icons/check.svg'
 import { PWButton, PWScreen, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useRekeySuccessScreen } from './useRekeySuccessScreen'
 import { useStyles } from './styles'
 
+export type RekeySuccessCopy = {
+    titleKey: I18nKey
+    bodyKey: I18nKey
+    ctaKey: I18nKey
+}
+
 export type RekeySuccessScreenProps = {
-    i18nPrefix: string
+    copy: RekeySuccessCopy
     testIdPrefix: string
 }
 
 export const RekeySuccessScreen = ({
-    i18nPrefix,
+    copy,
     testIdPrefix,
 }: RekeySuccessScreenProps) => {
     const styles = useStyles()
@@ -32,6 +39,7 @@ export const RekeySuccessScreen = ({
     const { t } = useLanguage()
     const { sourceName, handleDone } = useRekeySuccessScreen()
 
+    // lanekeep-ignore-next-line pera/no-numeric-sizes reason: check artwork size (192)
     const checkSize = theme.spacing['5xl'] * 2
 
     return (
@@ -41,7 +49,7 @@ export const RekeySuccessScreen = ({
             footer={
                 <PWButton
                     variant='primary'
-                    title={t(`${i18nPrefix}.cta`)}
+                    title={t(copy.ctaKey)}
                     onPress={handleDone}
                     style={styles.cta}
                     testID={`${testIdPrefix}-success-done`}
@@ -62,14 +70,14 @@ export const RekeySuccessScreen = ({
                         variant='h1'
                         style={styles.title}
                     >
-                        {t(`${i18nPrefix}.title`)}
+                        {t(copy.titleKey)}
                     </PWText>
                     <PWText
                         variant='bodyLarge'
                         style={styles.body}
                     >
                         <Trans
-                            i18nKey={`${i18nPrefix}.body`}
+                            i18nKey={copy.bodyKey}
                             values={{ source: sourceName }}
                             components={[
                                 <PWText

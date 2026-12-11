@@ -87,11 +87,10 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useCardOnboardingPhoneScreen } from '../useCardOnboardingPhoneScreen'
+import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 
 const uk: SupportedCountry = {
     id: 'gb',
@@ -99,6 +98,7 @@ const uk: SupportedCountry = {
     name: 'United Kingdom',
     callingCode: '44',
     canSignUp: true,
+    cardProvider: null,
 }
 
 const france: SupportedCountry = {
@@ -107,7 +107,12 @@ const france: SupportedCountry = {
     name: 'France',
     callingCode: '33',
     canSignUp: true,
+    cardProvider: null,
 }
+
+beforeEach(() => {
+    registerAlgorandCardAdapter()
+})
 
 describe('useCardOnboardingPhoneScreen', () => {
     beforeEach(() => {

@@ -11,48 +11,46 @@
  */
 
 import { useStyles } from './styles'
-import {
-    isAlgoAssetId,
-    generateOrderedUniqueId,
-} from '@perawallet/wallet-core-shared'
-import { useResolvedAddress } from '@hooks/useResolvedAddress'
 import { PWButton, PWText, PWView } from '@components/core'
 import { KeyValueRow } from '@components/KeyValueRow'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
-import { useWebView } from '@modules/webview/hooks'
-import { useClipboard } from '@hooks/useClipboard'
+import type { AssetAboutDisplay } from '@modules/assets/types/asset-details-display'
+import { getAssetAboutVisibility } from './getAssetAboutVisibility'
+import { useAssetAbout } from './useAssetAbout'
 
 export type AssetAboutProps = {
     assetDetails: PeraAsset
+    about: AssetAboutDisplay
+    assetScope: ChainScope
 }
 
-export const AssetAbout = ({ assetDetails }: AssetAboutProps) => {
+export const AssetAbout = ({
+    assetDetails,
+    about,
+    assetScope,
+}: AssetAboutProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { pushWebView } = useWebView()
-    const { copyToClipboard } = useClipboard()
-    const { displayName: creatorDisplayName } = useResolvedAddress(
-        assetDetails.creator?.address ?? '',
-        { enabled: !!assetDetails.creator?.address },
+    const {
+        creatorDisplayName,
+        assetLink,
+        explorerLink,
+        projectUrl,
+        copyToClipboard,
+        openLink,
+        openExplorer,
+        openInBrowser,
+    } = useAssetAbout(assetDetails, about, assetScope)
+    const { isVisible, hasIdRow, hasCreatorRow } = getAssetAboutVisibility(
+        assetDetails,
+        about,
+        { assetLink, explorerLink, projectUrl },
     )
 
-    const extractDomain = (url: string) => {
-        try {
-            const urlObj = new URL(url)
-            return urlObj.hostname.startsWith('www.')
-                ? urlObj.hostname.slice(4)
-                : urlObj.hostname
-        } catch {
-            return url
-        }
-    }
-
-    const openLink = (url: string) => {
-        pushWebView({
-            id: generateOrderedUniqueId(),
-            url,
-        })
+    if (!isVisible) {
+        return null
     }
 
     return (
@@ -66,9 +64,9 @@ export const AssetAbout = ({ assetDetails }: AssetAboutProps) => {
                 })}
             </PWText>
 
-            {!!assetDetails.assetId && !isAlgoAssetId(assetDetails.assetId) && (
+            {hasIdRow && !!about.idLabelKey && (
                 <KeyValueRow
-                    title={t('asset_details.about.asa_id')}
+                    title={t(about.idLabelKey)}
                     verticalAlignment='center'
                 >
                     <PWButton
@@ -84,7 +82,7 @@ export const AssetAbout = ({ assetDetails }: AssetAboutProps) => {
                 </KeyValueRow>
             )}
 
-            {!!assetDetails.creator?.address && (
+            {hasCreatorRow && (
                 <KeyValueRow
                     title={t('asset_details.about.creator')}
                     verticalAlignment='center'
@@ -100,57 +98,42 @@ export const AssetAbout = ({ assetDetails }: AssetAboutProps) => {
                 </KeyValueRow>
             )}
 
-            {!!assetDetails.url?.length && (
+            {!!assetLink && (
                 <KeyValueRow
-                    title={
-                        isAlgoAssetId(assetDetails.assetId)
-                            ? t('asset_details.about.url')
-                            : t('asset_details.about.asa_url')
-                    }
+                    title={t(about.urlLabelKey)}
                     verticalAlignment='center'
                 >
                     <PWButton
-                        onPress={() => openLink(assetDetails.url ?? '')}
-                        title={extractDomain(assetDetails.url ?? '')}
+                        onPress={() => openLink(assetLink.url)}
+                        title={assetLink.label}
                         variant='link'
                         paddingStyle='none'
                     />
                 </KeyValueRow>
             )}
 
-            {!!assetDetails.peraMetadata?.explorerUrl?.length && (
+            {!!explorerLink && (
                 <KeyValueRow
                     title={t('asset_details.about.show_on')}
                     verticalAlignment='center'
                 >
                     <PWButton
-                        onPress={() =>
-                            assetDetails.peraMetadata?.explorerUrl &&
-                            openLink(assetDetails.peraMetadata?.explorerUrl)
-                        }
-                        title={
-                            isAlgoAssetId(assetDetails.assetId)
-                                ? 'Algoscan'
-                                : 'Pera Explorer'
-                        }
+                        onPress={openExplorer}
+                        title={explorerLink.label}
                         variant='link'
                         paddingStyle='none'
                     />
                 </KeyValueRow>
             )}
 
-            {!!assetDetails.peraMetadata?.projectUrl?.length && (
+            {!!projectUrl && (
                 <KeyValueRow
                     title={t('asset_details.about.project_website')}
                     verticalAlignment='center'
                 >
                     <PWButton
                         title={t('asset_details.about.open_browser')}
-                        onPress={() =>
-                            openLink(
-                                assetDetails.peraMetadata?.projectUrl ?? '',
-                            )
-                        }
+                        onPress={() => openInBrowser(projectUrl)}
                         variant='link'
                     />
                 </KeyValueRow>

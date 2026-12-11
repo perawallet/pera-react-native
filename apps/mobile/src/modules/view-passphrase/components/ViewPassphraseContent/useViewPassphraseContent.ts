@@ -11,31 +11,32 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import { zeroBytes } from '@perawallet/wallet-core-kms'
-import { logger } from '@perawallet/wallet-core-shared'
-import { useMnemonicForAddress } from '@modules/backup'
+import { MissingEntropyError, zeroBytes } from '@perawallet/wallet-core-kms'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import { useMnemonicForAddress, usePassphraseAccount } from '@modules/backup'
 
 export type UseViewPassphraseContentParams = {
     address: string
+    accountId?: string
 }
 
 export type UseViewPassphraseContentResult = {
-    wordIndices: Uint16Array | null
+    wordIndices: Nullable<Uint16Array>
     isLoading: boolean
-    error: Error | null
+    error: Nullable<Error>
+    /** The passphrase can't be read on this device and can be restored by typing it. */
+    isEntropyMissing: boolean
 }
 
 export const useViewPassphraseContent = ({
     address,
+    accountId,
 }: UseViewPassphraseContentParams): UseViewPassphraseContentResult => {
-    const account = useAccountsStore(
-        state => state.accounts.find(a => a.address === address) ?? null,
-    )
+    const account = usePassphraseAccount(address, accountId)
     const { executeWithMnemonic } = useMnemonicForAddress(address, account)
-    const [indices, setIndices] = useState<Uint16Array | null>(null)
+    const [indices, setIndices] = useState<Nullable<Uint16Array>>(null)
     const [isLoading, setIsLoading] = useState(false)
-    const [error, setError] = useState<Error | null>(null)
+    const [error, setError] = useState<Nullable<Error>>(null)
 
     // Zero the retained index buffer before dropping it so the phrase doesn't
     // linger in memory waiting on GC.
@@ -56,7 +57,7 @@ export const useViewPassphraseContent = ({
         })
             .catch(err => {
                 logger.error('ViewPassphrase: failed to retrieve mnemonic', {
-                    error: err instanceof Error ? err.message : String(err),
+                    error: toError(err).message,
                     stack: err instanceof Error ? err.stack : undefined,
                 })
                 clearIndices()
@@ -73,5 +74,10 @@ export const useViewPassphraseContent = ({
 
     // The component resolves each word from the index buffer at render (see
     // mnemonicIndexToWord); the full phrase is never held as a string array here.
-    return { wordIndices: indices, isLoading, error }
+    return {
+        wordIndices: indices,
+        isLoading,
+        error,
+        isEntropyMissing: error instanceof MissingEntropyError,
+    }
 }

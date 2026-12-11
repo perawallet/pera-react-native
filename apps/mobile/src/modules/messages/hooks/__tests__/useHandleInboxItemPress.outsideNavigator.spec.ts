@@ -15,16 +15,19 @@ import { describe, it, expect, vi } from 'vitest'
 import type { InboxItem } from '@perawallet/wallet-core-messages'
 import { useHandleInboxItemPress } from '../useHandleInboxItemPress'
 
+const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 /**
  * Guards the invariant that this hook works with **no navigation context**.
  *
- * `useNotificationDeeplinkListener` reaches it from RootComponent, which mounts
- * the listener at RootComponent.tsx:80 but only renders `<MainRoutes/>` — the
- * component that owns NavigationContainer — at :102. So in production this hook
- * runs above the container, and any `useNavigation`/`useAppNavigation` in its
- * tree throws during render on every launch.
+ * `useNotificationDeeplinkListener` reaches it from RootContentContainer, which
+ * mounts the listener but only renders `<MainRoutes/>` — the component that owns
+ * NavigationContainer — below it. So in production this hook runs above the
+ * container, and any `useNavigation`/`useAppNavigation` in its tree throws
+ * during render on every launch.
  *
- * The mock below is the load-bearing part. `vitest.setup.ts:1587` globally mocks
+ * The mock below is the load-bearing part. The unit setup
+ * (`src/test-utils/mocks/navigation.ts`) globally mocks
  * `@react-navigation/native` so that `useNavigation()` returns a working stub
  * and never throws, no matter where a component sits — which means no ordinary
  * unit test in this repo can observe an out-of-container navigation call. That
@@ -91,7 +94,9 @@ const asInboxItem = (item: unknown): InboxItem => item as InboxItem
 
 describe('useHandleInboxItemPress outside a navigator', () => {
     it('renders without a NavigationContainer', () => {
-        expect(() => renderHook(() => useHandleInboxItemPress())).not.toThrow()
+        expect(() =>
+            renderHook(() => useHandleInboxItemPress(SCOPE)),
+        ).not.toThrow()
     })
 
     it('handles an inbox item without a NavigationContainer', () => {
@@ -101,7 +106,7 @@ describe('useHandleInboxItemPress outside a navigator', () => {
             createdAt: new Date(0),
         }
 
-        const { result } = renderHook(() => useHandleInboxItemPress())
+        const { result } = renderHook(() => useHandleInboxItemPress(SCOPE))
 
         // navigationRef.isReady() is false with no container mounted, so the
         // push is a no-op rather than a crash — the point is that resolving

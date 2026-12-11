@@ -31,6 +31,8 @@ export type OnrampSelectionRowProps = {
     skeletonWidth?: number
     valueVariant?: TypographyVariant
     labelVariant?: TypographyVariant
+    /** Nothing to choose: hides the chevron and ignores presses. */
+    isDisabled?: boolean
     testID?: string
 }
 
@@ -46,6 +48,7 @@ export const OnrampSelectionRow = ({
     skeletonWidth = DEFAULT_SKELETON_WIDTH,
     valueVariant = 'body',
     labelVariant = 'footnoteMedium',
+    isDisabled = false,
     testID,
 }: OnrampSelectionRowProps) => {
     const styles = useStyles()
@@ -54,6 +57,7 @@ export const OnrampSelectionRow = ({
         <PWTouchableOpacity
             style={styles.row}
             onPress={onPress}
+            disabled={isDisabled}
             testID={testID}
         >
             <PWText
@@ -66,6 +70,7 @@ export const OnrampSelectionRow = ({
                 {isLoading ? (
                     <PWSkeleton
                         width={skeletonWidth}
+                        // lanekeep-ignore-next-line pera/no-numeric-sizes reason: value skeleton line height
                         height={20}
                     />
                 ) : (
@@ -84,11 +89,14 @@ export const OnrampSelectionRow = ({
                         {badge}
                     </PWView>
                 )}
-                <PWIcon
-                    name='chevron-right'
-                    size='xs'
-                    variant='secondary'
-                />
+                {!isDisabled && (
+                    <PWIcon
+                        name='chevron-right'
+                        size='xs'
+                        variant='secondary'
+                        testID={testID ? `${testID}-chevron` : undefined}
+                    />
+                )}
             </PWView>
         </PWTouchableOpacity>
     )

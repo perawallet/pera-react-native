@@ -29,15 +29,28 @@
 import React, { useEffect, useRef } from 'react'
 import { createHash } from 'crypto'
 import { expect, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { Address, Transaction, TransactionType } from 'algosdk'
+import {
+    act,
+    fireEvent,
+    screen,
+    waitFor,
+    renderHook,
+} from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import {
+    Address,
+    OnApplicationComplete,
+    Transaction,
+    TransactionType,
+} from 'algosdk'
 import {
     useSigningRequest,
-    type Arc60SignRequest,
+    type AuthDataSignRequest,
     type ArbitraryDataSignRequest,
     type PeraArbitraryDataSignResult,
     type SignRequest,
     type TransactionSignRequest,
+    type UnsignedTransactionSignRequest,
 } from '@perawallet/wallet-core-signing'
 import {
     useKMS,
@@ -45,18 +58,21 @@ import {
     type QuantumKeyResult,
 } from '@perawallet/wallet-core-kms'
 import {
-    AccountTypes,
+    buildAccount,
     useAccountsStore,
-    type QuantumAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { algorandQuantumDerivation } from '@perawallet/wallet-core-chain-algorand/accounts'
+import { toUnsignedAlgorandTransactions } from '@perawallet/wallet-core-chain-algorand/signing'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import {
     decodeFromBase64,
     encodeToBase64,
 } from '@perawallet/wallet-core-shared'
-import { renderHook } from '@testing-library/react'
-import { SigningOverlays } from '@modules/signing/components/SigningOverlays'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { SigningOverlays } from '@modules/signing/shell'
+import { createTestQueryClient } from './render'
 import { renderWithNavigation } from './renderWithNavigation'
 import {
     ALGO25_TEST_ADDRESS,
@@ -95,21 +111,26 @@ const BASE_TX_PARAMS = {
 export const seedAlgo25Signer = async (): Promise<WalletAccount> => {
     const { result: kms } = renderHook(() => useKMS())
     let keyResult: Algo25KeyResult | null = null
-    await waitFor(async () => {
+    await act(async () => {
         keyResult = await kms.current.createAlgo25Key({
             mnemonicIndices: ALGO25_TEST_MNEMONIC_INDICES,
         })
         expect(keyResult).not.toBeNull()
     })
-    const account: WalletAccount = {
+    const account = buildAccount({
         id: 'review-signer',
-        type: AccountTypes.algo25,
-        address: ALGO25_TEST_ADDRESS,
-        keyPairId: keyResult!.seedKey.id ?? '',
         name: 'Review Signer',
-    }
+        custody: { kind: 'local', seed: null },
+        chainId: ALGORAND_CHAIN_ID,
+        chains: {
+            [ALGORAND_CHAIN_ID]: {
+                address: ALGO25_TEST_ADDRESS,
+                keyPairId: keyResult!.seedKey.id ?? '',
+            },
+        },
+    })
     useAccountsStore.getState().setAccounts([account])
-    useAccountsStore.getState().setSelectedAccountAddress(account.address)
+    useAccountsStore.getState().setSelectedAccountId(account.id)
     return account
 }
 
@@ -121,22 +142,28 @@ export const seedAlgo25Signer = async (): Promise<WalletAccount> => {
 export const seedQuantumSigner = async (): Promise<WalletAccount> => {
     const { result: kms } = renderHook(() => useKMS())
     let keyResult: QuantumKeyResult | null = null
-    await waitFor(async () => {
+    await act(async () => {
         keyResult = await kms.current.createQuantumKey({
+            chain: algorandQuantumDerivation,
             mnemonicIndices: QUANTUM_TEST_MNEMONIC_INDICES,
         })
         expect(keyResult).not.toBeNull()
     })
-    const account: QuantumAccount = {
+    const account = buildAccount({
         id: 'review-quantum-signer',
-        type: AccountTypes.quantum,
-        address: QUANTUM_TEST_ADDRESS,
-        keyPairId: keyResult!.signKeyId,
         name: 'Quantum Review Signer',
-    }
+        custody: { kind: 'local', seed: 'quantum' },
+        chainId: ALGORAND_CHAIN_ID,
+        chains: {
+            [ALGORAND_CHAIN_ID]: {
+                address: QUANTUM_TEST_ADDRESS,
+                keyPairId: keyResult!.signKeyId,
+            },
+        },
+    })
     const store = useAccountsStore.getState()
     store.setAccounts([...store.accounts, account])
-    store.setSelectedAccountAddress(account.address)
+    store.setSelectedAccountId(account.id)
     return account
 }
 
@@ -147,6 +174,7 @@ export const buildPaymentTransaction = ({
     fee = 1000n,
     closeRemainderTo,
     rekeyTo,
+    note,
 }: {
     sender?: string
     receiver?: string
@@ -154,11 +182,13 @@ export const buildPaymentTransaction = ({
     fee?: bigint
     closeRemainderTo?: string
     rekeyTo?: string
+    note?: string
 } = {}): Transaction =>
     new Transaction({
         type: TransactionType.pay,
         sender: Address.fromString(sender),
         suggestedParams: { ...BASE_TX_PARAMS, fee },
+        note: note ? new TextEncoder().encode(note) : undefined,
         ...(rekeyTo ? { rekeyTo: Address.fromString(rekeyTo) } : {}),
         paymentParams: {
             receiver: Address.fromString(receiver),
@@ -166,6 +196,24 @@ export const buildPaymentTransaction = ({
             ...(closeRemainderTo
                 ? { closeRemainderTo: Address.fromString(closeRemainderTo) }
                 : {}),
+        },
+    })
+
+export const buildApplicationCallTransaction = ({
+    sender = REVIEW_SIGNER_ADDRESS,
+    note,
+}: {
+    sender?: string
+    note?: string
+} = {}): Transaction =>
+    new Transaction({
+        type: TransactionType.appl,
+        sender: Address.fromString(sender),
+        suggestedParams: { ...BASE_TX_PARAMS, fee: 1000n },
+        note: note ? new TextEncoder().encode(note) : undefined,
+        appCallParams: {
+            appIndex: 123n,
+            onComplete: OnApplicationComplete.NoOpOC,
         },
     })
 
@@ -197,16 +245,20 @@ export const buildTransactionSignRequest = ({
 }: {
     txs?: Transaction[]
     sourceType?: TransactionSignRequest['sourceType']
-    overrides?: Partial<TransactionSignRequest>
-} = {}): BuiltRequest<TransactionSignRequest> => {
+    overrides?: Partial<UnsignedTransactionSignRequest>
+} = {}): BuiltRequest<UnsignedTransactionSignRequest> => {
     const spies = makeCallbackSpies()
-    const request: TransactionSignRequest = {
+    const request: UnsignedTransactionSignRequest = {
         id: `review-tx-${Math.round(Math.random() * 1e9)}`,
         type: 'transactions',
         transport: 'callback',
         sourceType,
-        txs: txs ?? [buildPaymentTransaction()],
-        approve: spies.approve as unknown as TransactionSignRequest['approve'],
+        txs: toUnsignedAlgorandTransactions(
+            txs ?? [buildPaymentTransaction()],
+            getSelectedScope(ALGORAND_CHAIN_ID),
+        ),
+        approve:
+            spies.approve as unknown as UnsignedTransactionSignRequest['approve'],
         reject: spies.reject as unknown as TransactionSignRequest['reject'],
         error: spies.error as unknown as TransactionSignRequest['error'],
         ...overrides,
@@ -230,6 +282,7 @@ export const buildArbitraryDataSignRequest = ({
     const request: ArbitraryDataSignRequest = {
         id: `review-data-${Math.round(Math.random() * 1e9)}`,
         type: 'arbitrary-data',
+        chainId: ALGORAND_CHAIN_ID,
         transport: 'callback',
         sourceType,
         data: (messages ?? [{ message: 'Sign me' }]).map(m => ({
@@ -257,22 +310,25 @@ export const buildArbitraryDataSignRequest = ({
 export const buildArc60SignRequest = ({
     domain = 'arc60.io',
     signer = REVIEW_SIGNER_ADDRESS,
+    accountAddress = signer,
     verifiedOrigin,
     sourceType = 'webview',
     overrides = {},
 }: {
     domain?: string
     signer?: string
+    /** SIWA `account_address`; defaults to `signer` (the un-rekeyed shape). */
+    accountAddress?: string
     verifiedOrigin?: string
-    sourceType?: Arc60SignRequest['sourceType']
-    overrides?: Partial<Arc60SignRequest>
-} = {}): BuiltRequest<Arc60SignRequest> => {
+    sourceType?: AuthDataSignRequest['sourceType']
+    overrides?: Partial<AuthDataSignRequest>
+} = {}): BuiltRequest<AuthDataSignRequest> => {
     const spies = makeCallbackSpies()
 
     // Keys inserted in lexicographic order so JSON.stringify yields the RFC-8785
     // canonical form parseSiwa requires (flat ASCII string values only).
     const siwa = {
-        account_address: signer,
+        account_address: accountAddress,
         chain_id: '283',
         domain,
         nonce: 'nonce-12345',
@@ -289,29 +345,54 @@ export const buildArc60SignRequest = ({
     const authenticatorData = new Uint8Array(37)
     authenticatorData.set(rpIdHash.subarray(0, 32), 0)
 
-    const request: Arc60SignRequest = {
+    const request: AuthDataSignRequest = {
         id: `review-arc60-${Math.round(Math.random() * 1e9)}`,
-        type: 'arc60',
+        type: 'auth-data',
+        chainId: ALGORAND_CHAIN_ID,
         transport: 'callback',
         sourceType,
         verifiedOrigin,
-        stdSigData: { data, signer, domain, authenticatorData },
+        authData: { data, signer, domain, authenticatorData },
         metadata: { scope: 1, encoding: 'base64' },
         approve: spies.approve as unknown as (
             signed: PeraArbitraryDataSignResult[],
         ) => Promise<void>,
-        reject: spies.reject as unknown as Arc60SignRequest['reject'],
-        error: spies.error as unknown as Arc60SignRequest['error'],
+        reject: spies.reject as unknown as AuthDataSignRequest['reject'],
+        error: spies.error as unknown as AuthDataSignRequest['error'],
         ...overrides,
     }
     return { request, ...spies }
 }
 
 /**
+ * `renderSignReview` enqueues into a persisted store that nothing drains when a
+ * test ends, so the review a later test renders is the FIRST request still
+ * pending: an earlier test's. Call this in `beforeEach` of every spec that
+ * renders more than one review.
+ */
+export const drainPendingSignRequests = (): void => {
+    const client = createTestQueryClient()
+    const { result, unmount } = renderHook(() => useSigningRequest(), {
+        wrapper: ({ children }) => (
+            <QueryClientProvider client={client}>
+                {children}
+            </QueryClientProvider>
+        ),
+    })
+    act(() => {
+        for (const request of [...result.current.pendingSignRequests]) {
+            result.current.removeSignRequest(request)
+        }
+    })
+    unmount()
+}
+
+/**
  * Mount the signing overlays and enqueue `request` so the interactive review
  * sheet opens. Returns the render result plus `confirm()`/`reject()` helpers.
+ * Without `request`, reviews whatever the flow under test already queued.
  */
-export const renderSignReview = (request: SignRequest) => {
+export const renderSignReview = (request?: SignRequest) => {
     const Host = () => {
         const { addSignRequest } = useSigningRequest()
         const { setPreference } = usePreferences()
@@ -322,7 +403,7 @@ export const renderSignReview = (request: SignRequest) => {
             // Suppress the once-per-device transaction-request FAQ sheet so it
             // doesn't open a competing bottom sheet during the test.
             setPreference('hasSeenTransactionRequestFAQ', true)
-            addSignRequest(request)
+            if (request) addSignRequest(request)
         }, [addSignRequest, setPreference])
         return <SigningOverlays />
     }

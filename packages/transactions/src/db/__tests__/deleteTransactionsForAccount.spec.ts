@@ -21,6 +21,8 @@ import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import type { TransactionHistoryItem } from '../../models/types'
 import { upsertTransactions, deleteTransactionsForAccount } from '../repository'
 import { TransactionsSchema } from '../schema'
+import { historyChainAdapters } from '../../history-adapter'
+import { fixtureHistoryAdapter } from '../../__tests__/fixture-chain-data'
 
 const makeTx = (id: string): TransactionHistoryItem => ({
     id,
@@ -30,13 +32,9 @@ const makeTx = (id: string): TransactionHistoryItem => ({
     confirmedRound: 12345,
     roundTime: 1700000000,
     fee: new Decimal(1000),
-    groupId: null,
+    chainData: null,
     amount: new Decimal(5000000),
-    closeTo: null,
-    applicationId: null,
-    innerTransactionCount: null,
     asset: null,
-    swapGroupDetail: null,
     interpretedMeaning: null,
     balanceImpacts: [],
 })
@@ -58,10 +56,12 @@ describe('deleteTransactionsForAccount', () => {
         db = result.db
         teardown = result.teardown
         await runMigrations(db, migrations)
+        historyChainAdapters.register(fixtureHistoryAdapter())
     })
 
     afterEach(() => {
         teardown()
+        historyChainAdapters.reset()
     })
 
     it('drops the account link rows and prunes transactions it exclusively owned', async () => {
@@ -69,13 +69,13 @@ describe('deleteTransactionsForAccount', () => {
             db,
             items: [makeTx('TX_SHARED'), makeTx('TX_ONLY_A')],
             accountAddress: 'ACCT_A',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await upsertTransactions({
             db,
             items: [makeTx('TX_SHARED'), makeTx('TX_ONLY_B')],
             accountAddress: 'ACCT_B',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         await deleteTransactionsForAccount({ db, accountAddress: 'ACCT_A' })
@@ -89,13 +89,13 @@ describe('deleteTransactionsForAccount', () => {
             db,
             items: [makeTx('TX_MAIN')],
             accountAddress: 'ACCT_A',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await upsertTransactions({
             db,
             items: [makeTx('TX_TEST')],
             accountAddress: 'ACCT_A',
-            network: 'testnet',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
         })
 
         await deleteTransactionsForAccount({ db, accountAddress: 'ACCT_A' })

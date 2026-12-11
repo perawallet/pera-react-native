@@ -12,19 +12,24 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    AutoDrawDelegationRejectedError,
     AutoDrawProgramUnverifiedError,
+    AutoDrawTealUnverifiedError,
     FundingType,
     useCardStore,
 } from '@perawallet/wallet-core-card'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { trackEvent, CardEvent } from '@analytics'
 import {
     useAutoDrawSwitch,
     useCardErrorToast,
     useFinishCardCreation,
 } from '@modules/card/hooks'
+import { findCardAccount } from '../../utils/cardAccountAddress'
 
 /**
  * True when the failure is the user declining a signing prompt rather than
@@ -36,6 +41,11 @@ const isUserRejection = (error: Error): boolean =>
     error instanceof UserRejectedSigningError ||
     /user rejected/i.test(error.message)
 
+const isUnrecoverableAutoDrawFailure = (error: unknown): boolean =>
+    error instanceof AutoDrawProgramUnverifiedError ||
+    error instanceof AutoDrawTealUnverifiedError ||
+    error instanceof AutoDrawDelegationRejectedError
+
 export type UseCardAutoFundingSigningScreenResult = {
     isPending: boolean
     error: Nullable<Error>
@@ -46,12 +56,12 @@ export type UseCardAutoFundingSigningScreenResult = {
 /**
  * Step 3 (Auto funding only): a card-module-scoped sign-approval screen for
  * the LSig delegation signature. Deliberately NOT routed through the shared
- * signing pipeline (packages/signing) — this is the only place in the app
+ * signing pipeline (packages/signing): this is the only place in the app
  * that needs an LSig review screen, so it calls the program signer directly
  * and just reuses the visual layout of the pipeline's own sign-request
  * screens (slide-to-confirm + cancel).
  *
- * Approving does both legs of activation in one action — `useAutoDrawSwitch`
+ * Approving does both legs of activation in one action: `useAutoDrawSwitch`
  * (shared with the post-onboarding funding-type switch) registers the signed
  * LSig with AB AND submits the on-chain Killswitch `enable` call, so a card
  * created with Auto funding is actually enabled, not just registered.
@@ -65,7 +75,7 @@ export const useCardAutoFundingSigningScreen =
         const accounts = useAllAccounts()
         const connectedAccount = useMemo(
             () =>
-                accounts.find(account => account.address === connectedAddress),
+                findCardAccount(accounts, connectedAddress, ALGORAND_CHAIN_ID),
             [accounts, connectedAddress],
         )
 
@@ -75,8 +85,8 @@ export const useCardAutoFundingSigningScreen =
         // and this toast both stay human-readable, and the real error goes to
         // the logger below.
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.auto_funding_signing.error_title',
-            bodyKey: 'peraCard.auto_funding_signing.error_body',
+            titleKey: i18nKey('peraCard.auto_funding_signing.error_title'),
+            bodyKey: i18nKey('peraCard.auto_funding_signing.error_body'),
             shouldUseBackendMessage: false,
         })
 
@@ -99,20 +109,19 @@ export const useCardAutoFundingSigningScreen =
                     await enableAutoDraw(connectedAccount, escrowCardAddress)
                     finish(FundingType.Auto, false)
                 } catch (err) {
-                    // An unverified AutoDraw program can never succeed on
-                    // retry, so "please try again" would strand the user on
-                    // this screen. Degrade to Manual with the same honest copy
-                    // the decline path uses.
-                    if (err instanceof AutoDrawProgramUnverifiedError) {
+                    // An unverified program or template never succeeds on retry,
+                    // and a delegation Baanx refused won't until the card is
+                    // linked, so "please try again" would strand the user here.
+                    // Degrade to Manual; Auto stays available from card settings.
+                    if (isUnrecoverableAutoDrawFailure(err)) {
                         logger.error(
-                            'AutoDraw program failed verification — degrading to Manual funding',
+                            'Auto funding cannot be enabled, degrading to Manual funding',
                             { error: err },
                         )
                         finish(FundingType.Manual, true)
                         return
                     }
-                    const normalizedError =
-                        err instanceof Error ? err : new Error(String(err))
+                    const normalizedError = toError(err)
                     // Declining the signing review is a normal user action, so
                     // it stays out of the error logs; everything else (algod
                     // dumps, backend 5xx) is logged in full, because the screen
@@ -140,7 +149,7 @@ export const useCardAutoFundingSigningScreen =
 
         const handleReject = useCallback(() => {
             trackEvent(CardEvent.CreateFinalizeTxCancel)
-            // The card was already created in Step 2 — declining here
+            // The card was already created in Step 2, so declining here
             // degrades to Manual funding rather than discarding it.
             finish(FundingType.Manual, true)
         }, [finish])

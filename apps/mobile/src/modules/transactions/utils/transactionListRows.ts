@@ -10,6 +10,10 @@
  limitations under the License
  */
 
+import type {
+    ChainScope,
+    TransactionRecord,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     formatISODate,
     formatDisplayDate,
@@ -20,6 +24,7 @@ import type { TransactionHistoryItem } from '@perawallet/wallet-core-transaction
 export const TRANSACTION_ROW_TYPES = {
     header: 'header',
     transaction: 'transaction',
+    record: 'record',
 } as const
 
 export type TransactionDateHeaderRow = {
@@ -35,29 +40,43 @@ export type TransactionRow = {
     /** Transaction id; also the row key. */
     key: string
     transaction: TransactionHistoryItem
+    /** The chain and network the row's history was read on. */
+    scope: ChainScope
 }
 
-export type TransactionListRow = TransactionDateHeaderRow | TransactionRow
+/** A row on a chain that keeps no cached history rows: already summarised. */
+export type TransactionRecordRow = {
+    kind: typeof TRANSACTION_ROW_TYPES.record
+    /** Transaction id; also the row key. */
+    key: string
+    record: TransactionRecord
+}
+
+export type TransactionEntryRow = TransactionRow | TransactionRecordRow
+
+export type TransactionListRow =
+    | TransactionDateHeaderRow
+    | TransactionRow
+    | TransactionRecordRow
 
 /**
- * Flattens a transaction history into the alternating date-header / row stream
- * a single-array virtualised list renders.
- *
  * Date groups are emitted newest-first; order within a group is preserved as
  * received, matching how the API returns a page.
  */
-export const buildTransactionListRows = (
-    transactions: TransactionHistoryItem[],
+const groupByDate = <T>(
+    entries: T[],
+    dateKeyOf: (entry: T) => string,
+    toRow: (entry: T) => TransactionRow | TransactionRecordRow,
 ): TransactionListRow[] => {
-    const groups = new Map<string, TransactionHistoryItem[]>()
+    const groups = new Map<string, T[]>()
 
-    for (const transaction of transactions) {
-        const dateKey = formatISODate(parseRoundTime(transaction.roundTime))
+    for (const entry of entries) {
+        const dateKey = dateKeyOf(entry)
         const group = groups.get(dateKey)
         if (group) {
-            group.push(transaction)
+            group.push(entry)
         } else {
-            groups.set(dateKey, [transaction])
+            groups.set(dateKey, [entry])
         }
     }
 
@@ -71,12 +90,8 @@ export const buildTransactionListRows = (
             key: dateKey,
             title: formatDisplayDate(dateKey),
         })
-        for (const transaction of group) {
-            rows.push({
-                kind: TRANSACTION_ROW_TYPES.transaction,
-                key: transaction.id,
-                transaction,
-            })
+        for (const entry of group) {
+            rows.push(toRow(entry))
         }
     }
 
@@ -84,12 +99,77 @@ export const buildTransactionListRows = (
 }
 
 /**
+ * Flattens a transaction history into the alternating date-header / row stream
+ * a single-array virtualised list renders.
+ */
+export const buildTransactionListRows = (
+    transactions: TransactionHistoryItem[],
+    scope: ChainScope,
+): TransactionListRow[] =>
+    groupByDate(
+        transactions,
+        transaction => formatISODate(parseRoundTime(transaction.roundTime)),
+        transaction => ({
+            kind: TRANSACTION_ROW_TYPES.transaction,
+            key: transaction.id,
+            transaction,
+            scope,
+        }),
+    )
+
+/** {@link buildTransactionListRows} for records; one with no timestamp yet files under today. */
+export const buildRecordListRows = (
+    records: TransactionRecord[],
+): TransactionListRow[] =>
+    groupByDate(
+        records,
+        record => formatISODate(new Date(record.timestamp ?? Date.now())),
+        record => ({
+            kind: TRANSACTION_ROW_TYPES.record,
+            key: record.id,
+            record,
+        }),
+    )
+
+/** Unix ms; a record with no timestamp yet is still in flight, so it sorts above everything. */
+export const entryRowTimestampOf = (row: TransactionEntryRow): number =>
+    row.kind === TRANSACTION_ROW_TYPES.transaction
+        ? parseRoundTime(row.transaction.roundTime).getTime()
+        : (row.record.timestamp ?? Number.POSITIVE_INFINITY)
+
+/** Rows from several networks' histories, interleaved newest first under shared date headers. */
+export const buildMergedListRows = (
+    entries: TransactionEntryRow[],
+): TransactionListRow[] => {
+    const timed = entries.map(row => ({
+        row,
+        timestamp: entryRowTimestampOf(row),
+    }))
+    // Not `b - a`: two in-flight records are both Infinity, and Infinity - Infinity is NaN.
+    timed.sort((a, b) => {
+        if (a.timestamp === b.timestamp) return 0
+        return b.timestamp > a.timestamp ? 1 : -1
+    })
+    return groupByDate(
+        timed,
+        ({ timestamp }) =>
+            formatISODate(
+                new Date(Number.isFinite(timestamp) ? timestamp : Date.now()),
+            ),
+        ({ row }) => row,
+    )
+}
+
+/**
  * Recycling pool selector. Date headers and transaction rows have very
  * different subtrees, so pooling them together would force a full re-render on
- * every reuse and defeat the point of recycling.
+ * every reuse and defeat the point of recycling. Record rows render the same
+ * list item as transaction rows, so they share its pool.
  */
 export const getTransactionRowType = (row: TransactionListRow): string =>
-    row.kind
+    row.kind === TRANSACTION_ROW_TYPES.header
+        ? TRANSACTION_ROW_TYPES.header
+        : TRANSACTION_ROW_TYPES.transaction
 
 export const getTransactionRowKey = (row: TransactionListRow): string =>
     `${row.kind}:${row.key}`

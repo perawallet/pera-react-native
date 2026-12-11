@@ -12,8 +12,6 @@
 
 import React from 'react'
 
-import { Platform } from 'react-native'
-
 import { useTheme } from '@rneui/themed'
 
 import {
@@ -64,6 +62,13 @@ export const ImportAccountScreen = () => {
     } = useImportAccountScreen()
 
     const wordsPerColumn = Math.ceil(mnemonicLength / 2)
+
+    const inputContainerStyleOf = (isFocused: boolean, offsetIndex: number) => {
+        if (isFocused) return styles.focusedInputContainer
+        return invalidWordIndices.has(offsetIndex)
+            ? styles.invalidInputContainer
+            : styles.inputContainer
+    }
 
     useNavigationHeader({
         right: (
@@ -157,15 +162,10 @@ export const ImportAccountScreen = () => {
                                                             containerStyle={
                                                                 styles.inputOuterContainer
                                                             }
-                                                            inputContainerStyle={
-                                                                isFocused
-                                                                    ? styles.focusedInputContainer
-                                                                    : invalidWordIndices.has(
-                                                                            offsetIndex,
-                                                                        )
-                                                                      ? styles.invalidInputContainer
-                                                                      : styles.inputContainer
-                                                            }
+                                                            inputContainerStyle={inputContainerStyleOf(
+                                                                isFocused,
+                                                                offsetIndex,
+                                                            )}
                                                             inputStyle={
                                                                 styles.input
                                                             }
@@ -209,25 +209,7 @@ export const ImportAccountScreen = () => {
                                                                 column === 0 &&
                                                                 index === 0
                                                             }
-                                                            autoCapitalize='none'
-                                                            autoCorrect={false}
-                                                            spellCheck={false}
-                                                            autoComplete='off'
-                                                            // autoCapitalize is only a hint and Samsung
-                                                            // Keyboard / Gboard ignore it; visible-password
-                                                            // is the one Android input type that actually
-                                                            // disables capitalization and prediction.
-                                                            // On iOS, ascii-capable keeps IME keyboards
-                                                            // (Japanese, Pinyin) out of their composing
-                                                            // state: composed text can't prefix-match the
-                                                            // ASCII wordlist, and leaving the slot commits
-                                                            // the marked text over a tapped suggestion.
-                                                            keyboardType={
-                                                                Platform.OS ===
-                                                                'android'
-                                                                    ? 'visible-password'
-                                                                    : 'ascii-capable'
-                                                            }
+                                                            isSensitive
                                                         />
                                                     </PWView>
                                                 </PWView>

@@ -17,26 +17,24 @@ import { useRoute } from '@react-navigation/native'
 import {
     useAllAccounts,
     useSetAccounts,
-    useSelectedAccountAddress,
-    AccountTypes,
+    useSelectedAccountId,
 } from '@perawallet/wallet-core-accounts'
 import { useExitAccountFlow } from '@modules/onboarding/hooks'
 
-// Real rekeyed candidates are watch accounts WITHOUT keyPairId, pointing at
-// the discovered auth address (account-discovery.ts) — LRK-022 fixture
-// realism, so shape drift in the discovery output fails loudly here.
+// Real rekeyed candidates are watch accounts WITHOUT keyPairId; the discovered
+// auth address lives in the chain-state slice, not on the account.
 const MOCK_ACCOUNTS = [
     {
         id: '1',
-        address: 'ACC1',
-        type: AccountTypes.watch,
-        rekeyAddress: 'REKEY',
+        name: '',
+        custody: { kind: 'watch' } as const,
+        chains: { algorand: { address: 'ACC1' } },
     },
     {
         id: '2',
-        address: 'ACC2',
-        type: AccountTypes.watch,
-        rekeyAddress: 'REKEY',
+        name: '',
+        custody: { kind: 'watch' } as const,
+        chains: { algorand: { address: 'ACC2' } },
     },
 ]
 
@@ -49,32 +47,35 @@ const mockStoreAccounts: { current: unknown[] } = { current: [] }
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(),
     useSetAccounts: vi.fn(),
-    useSelectedAccountAddress: vi.fn(),
-    useAccountsStore: {
-        getState: () => ({ accounts: mockStoreAccounts.current }),
-    },
-    AccountTypes: {
-        algo25: 'algo25',
-        watch: 'watch',
-    },
+    useSelectedAccountId: vi.fn(),
+    addressOn: (
+        account: { chains: Record<string, { address: string }> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
+    getAllAccounts: () => mockStoreAccounts.current,
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (k: string) => k }),
+vi.mock('@hooks/useLanguage')
+
+const mockHaptics = vi.hoisted(() => ({ success: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
 }))
 
 vi.mock('@modules/onboarding/hooks', () => ({
     useExitAccountFlow: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<Record<string, unknown>>()),
     deferToNextCycle: (cb: () => void) => setTimeout(cb, 0),
 }))
 
 describe('useImportRekeyedAddressesScreen', () => {
     const mockExitAccountFlow = vi.fn()
     const mockSetAccounts = vi.fn()
-    const mockSetSelectedAccountAddress = vi.fn()
+    const mockSetSelectedAccountId = vi.fn()
 
     beforeEach(() => {
         vi.clearAllMocks()
@@ -82,7 +83,7 @@ describe('useImportRekeyedAddressesScreen', () => {
         mockStoreAccounts.current = []
 
         vi.mocked(useRoute).mockReturnValue({
-            params: { accounts: MOCK_ACCOUNTS },
+            params: { accounts: MOCK_ACCOUNTS, hasImportedAccounts: true },
         } as unknown as ReturnType<typeof useRoute>)
 
         vi.mocked(useAllAccounts).mockReturnValue([])
@@ -91,13 +92,14 @@ describe('useImportRekeyedAddressesScreen', () => {
             setAccounts: mockSetAccounts,
         })
 
-        vi.mocked(useSelectedAccountAddress).mockReturnValue({
-            selectedAccountAddress: null,
-            setSelectedAccountAddress: mockSetSelectedAccountAddress,
+        vi.mocked(useSelectedAccountId).mockReturnValue({
+            selectedAccountId: null,
+            setSelectedAccountId: mockSetSelectedAccountId,
         })
 
         vi.mocked(useExitAccountFlow).mockReturnValue({
             exitAccountFlow: mockExitAccountFlow,
+            exitFailedAccountFlow: vi.fn(),
         })
     })
 
@@ -164,27 +166,25 @@ describe('useImportRekeyedAddressesScreen', () => {
         })
 
         expect(mockSetAccounts).toHaveBeenCalledWith(MOCK_ACCOUNTS)
-        // Pin the persisted shape: watch + rekeyAddress, never a signer type.
+        expect(mockHaptics.success).toHaveBeenCalledTimes(1)
+        // Pin the persisted shape: watch with no key, never a signer type.
         const persisted = mockSetAccounts.mock.calls[0][0] as Array<{
-            type: string
-            rekeyAddress?: string
-            keyPairId?: string
+            custody: { kind: string }
+            chains: Record<string, { keyPairId?: string }>
         }>
         for (const account of persisted) {
-            expect(account.type).toBe(AccountTypes.watch)
-            expect(account.rekeyAddress).toBe('REKEY')
-            expect(account.keyPairId).toBeUndefined()
+            expect(account.custody.kind).toBe('watch')
+            expect(account.chains.algorand.keyPairId).toBeUndefined()
         }
-        expect(mockSetSelectedAccountAddress).not.toHaveBeenCalled()
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockExitAccountFlow).toHaveBeenCalled()
     })
 
     it('reads the store fresh inside the deferred write so a concurrent add is not dropped', () => {
         const concurrent = {
             id: 'c',
-            address: 'CONCURRENT',
-            type: AccountTypes.algo25,
-            keyPairId: 'pkc',
+            custody: { kind: 'local', seed: null },
+            chains: { algorand: { address: 'CONCURRENT', keyPairId: 'pkc' } },
         }
         // Lands after render (useAllAccounts snapshot) but before the
         // deferred commit — e.g. background sync or another import flow.
@@ -218,9 +218,46 @@ describe('useImportRekeyedAddressesScreen', () => {
         })
 
         expect(mockExitAccountFlow).toHaveBeenCalled()
+        expect(mockHaptics.success).toHaveBeenCalledTimes(1)
         expect(mockSetAccounts).not.toHaveBeenCalled()
-        expect(mockSetSelectedAccountAddress).not.toHaveBeenCalled()
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(result.current.isImporting).toBe(false)
+    })
+
+    it('plays no success haptic on skip or an empty continue when nothing was imported before it', () => {
+        vi.mocked(useRoute).mockReturnValue({
+            params: { accounts: MOCK_ACCOUNTS },
+        } as unknown as ReturnType<typeof useRoute>)
+        const { result } = renderHook(() => useImportRekeyedAddressesScreen())
+
+        act(() => {
+            result.current.handleSkip()
+        })
+        act(() => {
+            result.current.handleContinue()
+        })
+
+        expect(mockExitAccountFlow).toHaveBeenCalledTimes(2)
+        expect(mockHaptics.success).not.toHaveBeenCalled()
+    })
+
+    it('still plays success after picking accounts when nothing was imported before', () => {
+        vi.mocked(useRoute).mockReturnValue({
+            params: { accounts: MOCK_ACCOUNTS },
+        } as unknown as ReturnType<typeof useRoute>)
+        const { result } = renderHook(() => useImportRekeyedAddressesScreen())
+
+        act(() => {
+            result.current.toggleSelection('ACC1')
+        })
+        act(() => {
+            result.current.handleContinue()
+        })
+        act(() => {
+            vi.runAllTimers()
+        })
+
+        expect(mockHaptics.success).toHaveBeenCalledTimes(1)
     })
 
     it('handleSkip exits the account flow', () => {
@@ -229,5 +266,6 @@ describe('useImportRekeyedAddressesScreen', () => {
             result.current.handleSkip()
         })
         expect(mockExitAccountFlow).toHaveBeenCalled()
+        expect(mockHaptics.success).toHaveBeenCalledTimes(1)
     })
 })

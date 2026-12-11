@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     InvalidPasswordError,
     PasskeyUnlockError,
@@ -22,7 +22,20 @@ import {
     isPasskeyUnlockSupported,
     unlockVault,
     unlockWithPasskey,
-} from '@perawallet/wallet-extension-keystore-chrome'
+} from '@perawallet/wallet-extension-vault-chrome'
+import { sealLegacyKvRecords } from '@perawallet/wallet-extension-platform-chrome'
+import {
+    discardLegacyKey,
+    resealLegacyMaterial,
+} from '@perawallet/wallet-extension-provider'
+
+// Each migration moves material that predates the vault key; the vault layer
+// allows each one until it has succeeded once per wallet.
+const UNLOCK_OPTIONS = {
+    migrateLegacyRecords: sealLegacyKvRecords,
+    resealLegacyKeystore: resealLegacyMaterial,
+    discardLegacyKeystoreKey: discardLegacyKey,
+}
 
 type UseUnlockScreenResult = {
     password: string
@@ -36,10 +49,20 @@ type UseUnlockScreenResult = {
     setPassword: (value: string) => void
     handleUnlock: () => Promise<void>
     handlePasskeyUnlock: () => Promise<void>
+    isForgotPasswordOpen: boolean
+    openForgotPassword: () => void
+    closeForgotPassword: () => void
 }
 
 export const useUnlockScreen = (): UseUnlockScreenResult => {
     const [password, setPassword] = useState('')
+    const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false)
+    const openForgotPassword = useCallback(() => {
+        setIsForgotPasswordOpen(true)
+    }, [])
+    const closeForgotPassword = useCallback(() => {
+        setIsForgotPasswordOpen(false)
+    }, [])
     const [isSubmitting, setIsSubmitting] = useState(false)
     // Tracks the passkey challenge separately from isSubmitting so a
     // password unlock stays available while a passkey prompt is in flight —
@@ -70,8 +93,9 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
     // Absolute end time (not exposed) drives the countdown below — mirrors
     // useLockScreen.ts, which keys the single interval off lockoutEndTime
     // rather than the tick count, so it isn't torn down and recreated
-    // every second.
-    const [lockoutEndTime, setLockoutEndTime] = useState<number | null>(null)
+    // every second. On performance.now(), like the vault's own lockout, so
+    // moving the system clock can't clear the countdown.
+    const [lockoutEndTime, setLockoutEndTime] = useState<Nullable<number>>(null)
     const [lockoutSeconds, setLockoutSeconds] = useState(0)
 
     useEffect(() => {
@@ -106,7 +130,7 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         void getLockoutRemainingSeconds().then(seconds => {
             if (cancelled) return
             if (seconds > 0) {
-                setLockoutEndTime(Date.now() + seconds * 1000)
+                setLockoutEndTime(performance.now() + seconds * 1000)
                 // Set lockoutSeconds directly, in the same batch as
                 // isLockoutChecked below — otherwise it only gets its first
                 // value from the countdown effect below reacting to
@@ -130,17 +154,37 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
             setLockoutSeconds(0)
             return
         }
+        let cancelled = false
+        let isRereading = false
         const updateRemaining = (): void => {
             const remaining = Math.max(
                 0,
-                Math.ceil((lockoutEndTime - Date.now()) / 1000),
+                Math.ceil((lockoutEndTime - performance.now()) / 1000),
             )
             setLockoutSeconds(remaining)
-            if (remaining === 0) setLockoutEndTime(null)
+            if (remaining > 0 || isRereading) return
+            // The vault clears a served lockout only when a read finds it
+            // past this context's deadline, so reading at 0 is what keeps a
+            // closed popup from serving the full window again on reopen.
+            isRereading = true
+            getLockoutRemainingSeconds()
+                .then(seconds => {
+                    if (cancelled) return
+                    setLockoutEndTime(
+                        seconds > 0 ? performance.now() + seconds * 1000 : null,
+                    )
+                })
+                .catch(() => {
+                    // The next attempt checks the lockout itself.
+                    if (!cancelled) setLockoutEndTime(null)
+                })
         }
         updateRemaining()
         const interval = setInterval(updateRemaining, 1000)
-        return () => clearInterval(interval)
+        return () => {
+            cancelled = true
+            clearInterval(interval)
+        }
     }, [lockoutEndTime])
 
     const handleUnlock = useCallback(async (): Promise<void> => {
@@ -150,11 +194,13 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         setHasCorruptedVaultError(false)
         setHasPasskeyError(false)
         try {
-            await unlockVault(password)
+            await unlockVault(password, UNLOCK_OPTIONS)
             setPassword('')
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
-                setLockoutEndTime(Date.now() + error.remainingSeconds * 1000)
+                setLockoutEndTime(
+                    performance.now() + error.remainingSeconds * 1000,
+                )
                 setPassword('')
             } else if (error instanceof VaultCorruptedError) {
                 setHasCorruptedVaultError(true)
@@ -163,7 +209,8 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
                 setHasError(true)
                 setPassword('')
                 const seconds = await getLockoutRemainingSeconds()
-                if (seconds > 0) setLockoutEndTime(Date.now() + seconds * 1000)
+                if (seconds > 0)
+                    setLockoutEndTime(performance.now() + seconds * 1000)
             } else {
                 throw error
             }
@@ -179,10 +226,12 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         setHasCorruptedVaultError(false)
         setHasPasskeyError(false)
         try {
-            await unlockWithPasskey()
+            await unlockWithPasskey(UNLOCK_OPTIONS)
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
-                setLockoutEndTime(Date.now() + error.remainingSeconds * 1000)
+                setLockoutEndTime(
+                    performance.now() + error.remainingSeconds * 1000,
+                )
             } else if (error instanceof VaultCorruptedError) {
                 setHasCorruptedVaultError(true)
             } else if (
@@ -273,5 +322,8 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         setPassword,
         handleUnlock,
         handlePasskeyUnlock,
+        isForgotPasswordOpen,
+        openForgotPassword,
+        closeForgotPassword,
     }
 }

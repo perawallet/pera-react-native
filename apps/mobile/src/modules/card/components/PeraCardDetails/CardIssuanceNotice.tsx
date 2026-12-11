@@ -10,7 +10,11 @@
  limitations under the License
  */
 
-import { CardIssuanceState } from '@perawallet/wallet-core-card'
+import {
+    CardEligibilityReason,
+    CardIssuanceState,
+} from '@perawallet/wallet-core-card'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWButton, PWView } from '@components/core'
 import { InfoCallout } from '@components/InfoCallout'
 import { useLanguage } from '@hooks/useLanguage'
@@ -18,23 +22,30 @@ import { useStyles } from './styles'
 
 type CardIssuanceNoticeProps = {
     state: CardIssuanceState
+    /** Baanx's reason for withholding the card, when it gives one. */
+    eligibilityReason: Nullable<CardEligibilityReason>
     /** Fires a fresh order attempt (rendered for ORDER_FAILED only). */
     onRetryOrder: () => void
     /** Opens support (rendered for the terminal VERIFICATION_REJECTED only). */
     onContactSupport: () => void
+    /** Opens the tax ID screen (rendered for TAX_ID_REQUIRED only). */
+    onAddTaxId: () => void
 }
 
 /**
  * Replaces the reveal pill while the Baanx card doesn't exist yet: says why
- * (KYC in review / provisioning / KYC rejected / order failed) and carries
+ * (KYC in review / provisioning / KYC rejected / tax ID missing / order
+ * failed) and carries
  * the state's one action when there is one. Renders nothing once the card is
  * READY (or while the state is still loading, so card-holders never see it
  * flash on entry).
  */
 export const CardIssuanceNotice = ({
     state,
+    eligibilityReason,
     onRetryOrder,
     onContactSupport,
+    onAddTaxId,
 }: CardIssuanceNoticeProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -65,6 +76,24 @@ export const CardIssuanceNotice = ({
         )
     }
 
+    if (state === CardIssuanceState.TaxIdRequired) {
+        return (
+            <PWView style={styles.issuanceNotice}>
+                <InfoCallout
+                    title={t('peraCard.account.issuance_tax_id_title')}
+                    body={t('peraCard.account.issuance_tax_id_body')}
+                    testID='pera_card_issuance_tax_id_notice'
+                />
+                <PWButton
+                    variant='secondary'
+                    title={t('peraCard.account.issuance_tax_id_button')}
+                    onPress={onAddTaxId}
+                    testID='pera_card_issuance_tax_id_button'
+                />
+            </PWView>
+        )
+    }
+
     if (state === CardIssuanceState.OrderFailed) {
         return (
             <PWView style={styles.issuanceNotice}>
@@ -79,6 +108,24 @@ export const CardIssuanceNotice = ({
                     title={t('peraCard.account.issuance_retry')}
                     onPress={onRetryOrder}
                     testID='pera_card_issuance_retry_button'
+                />
+            </PWView>
+        )
+    }
+
+    if (eligibilityReason === CardEligibilityReason.EddRequired) {
+        return (
+            <PWView style={styles.issuanceNotice}>
+                <InfoCallout
+                    title={t('peraCard.account.issuance_edd_title')}
+                    body={t('peraCard.account.issuance_edd_body')}
+                    testID='pera_card_issuance_edd_notice'
+                />
+                <PWButton
+                    variant='secondary'
+                    title={t('peraCard.account.issuance_rejected_support')}
+                    onPress={onContactSupport}
+                    testID='pera_card_issuance_edd_support_button'
                 />
             </PWView>
         )

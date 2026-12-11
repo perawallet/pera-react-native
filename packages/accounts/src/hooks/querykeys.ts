@@ -10,8 +10,14 @@
  limitations under the License
  */
 
-import type { HistoryPeriod, Network } from '@perawallet/wallet-core-shared'
+import {
+    queryKeyReferencesScope,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { HistoryPeriod } from '@perawallet/wallet-core-shared'
 import type { AccountAddress } from '../models'
+import type { AccountHoldingSource } from '../db'
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 
 export const MODULE_PREFIX = 'accounts'
@@ -21,108 +27,131 @@ export const isAccountQuery = (queryKey: QueryKey): boolean =>
 
 type AccountBalancesQueryKeyFilters = {
     hideZeroBalance?: boolean
+    keepZeroNative?: boolean
     hideNfts?: boolean
-    hideOptedInNfts?: boolean
+    hideZeroBalanceNfts?: boolean
     excludeAssetTypes?: string[]
 }
 
 export const getAccountBalancesQueryKey = (
     address: string,
-    network: Network,
+    scope: ChainScope,
     filters?: AccountBalancesQueryKeyFilters,
 ) => {
-    return [MODULE_PREFIX, 'balance', { address, network, filters }]
+    return [MODULE_PREFIX, 'balance', { address, scope, filters }]
 }
 
 export const getAccountSummaryQueryKey = (
     address: string,
-    network: Network,
-) => [MODULE_PREFIX, 'summary', { address, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'summary', { address, scope }]
 
 // Network-agnostic by design (see `getAccountFundedNetworks`), but keyed on the
-// active network so the entry refetches once a newly selected network syncs.
-// The `{ address }` payload keeps it inside the sync tick's scoped invalidation.
+// active scope so the entry refetches once a newly selected network syncs.
+// The `{ address }` payload keeps it inside the sync tick's scoped invalidation;
+// `chainId` keeps EVM chains, which share one address, apart.
 export const getAccountFundedNetworksQueryKey = (
     address: string,
-    network: Network,
-) => [MODULE_PREFIX, 'funded-networks', { address, network }]
+    chainId: ChainId,
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'funded-networks', { address, chainId, scope }]
 
+// One `{ address, scope }` element per source, so the address- and
+// scope-scoped invalidations reach the key through any of its sources.
 export const getAccountHoldingsPageQueryKey = (
-    address: string,
-    network: Network,
+    sources: readonly AccountHoldingSource[],
     params?: {
         filters?: AccountBalancesQueryKeyFilters
         sortMode?: string
         search?: string
     },
-) => [MODULE_PREFIX, 'holdings-page', { address, network, ...params }]
+): unknown[] => [
+    MODULE_PREFIX,
+    'holdings-page',
+    ...sources.map(({ address, scope }) => ({ address, scope })),
+    { ...params },
+]
 
+// One `{ address, scope }` element per source keeps the key inside the sync
+// tick's address-scoped invalidation, as for the holdings page.
+export const getAccountHeldAssetsQueryKey = (
+    sources: readonly AccountHoldingSource[],
+): unknown[] => [
+    MODULE_PREFIX,
+    'held-assets',
+    ...sources.map(({ address, scope }) => ({ address, scope })),
+]
+
+export const getAccountAddedTokensQueryKey = (
+    sources: readonly AccountHoldingSource[],
+): unknown[] => [
+    MODULE_PREFIX,
+    'added-tokens',
+    ...sources.map(({ address, scope }) => ({ address, scope })),
+]
+
+// One `{ address, scope }` element per source keeps the key inside the sync
+// tick's address-scoped invalidation, as for the holdings page.
 export const getAccountCollectiblesQueryKey = (
-    address: string,
-    network: Network,
+    sources: readonly AccountHoldingSource[],
     params?: {
         sortMode?: string
         search?: string
-        includeOptedInOnly?: boolean
+        includeZeroBalance?: boolean
     },
-) => [MODULE_PREFIX, 'collectibles', { address, network, ...params }]
+): unknown[] => [
+    MODULE_PREFIX,
+    'collectibles',
+    ...sources.map(({ address, scope }) => ({ address, scope })),
+    { ...params },
+]
 
 export const getAccountBalancesHistoryQueryKey = (
     addresses: AccountAddress[],
     period: HistoryPeriod,
-    network: Network,
-) => [MODULE_PREFIX, 'balance-history', { period, addresses, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'balance-history', { period, addresses, scope }]
 
 /**
- * Wealth chart-history key guard. Allowlisted into query persistence:
- * balance history is network-only (no SQLite table backs it)
- * and carries no PII, so the last successful snapshot is safe and cheap to
- * persist. Deliberately excludes the per-account asset balance-history key
- * (['accounts','assets','balance-history',…]).
+ * Wealth chart-history key guard. Deliberately excludes the per-account asset
+ * balance-history key (['accounts','assets','balance-history',…]).
  */
 export const isAccountBalancesHistoryQuery = (queryKey: QueryKey): boolean =>
     queryKey[0] === MODULE_PREFIX && queryKey[1] === 'balance-history'
 
-export const getOnChainAccountInformationQueryKey = (
+export const getOnChainAccountStateQueryKey = (
     address: string,
-    network: Network,
-) => [MODULE_PREFIX, 'on-chain-account-information', { address, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'on-chain-account-state', { address, scope }]
 
 // The { address } payload keeps this key inside the sync tick's scoped
-// invalidation, so a fresh opt-in reorders the gallery on the next sync.
-export const getAccountOptInRoundsQueryKey = (
+// invalidation, so a newly acquired asset reorders the gallery on the next sync.
+export const getHoldingAcquisitionOrderQueryKey = (
     address: string,
-    network: Network,
-) => [MODULE_PREFIX, 'opt-in-rounds', { address, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'holding-acquisition-order', { address, scope }]
 
-export const getRekeyedAddressesQueryKey = (
+export const getDelegatedAddressesQueryKey = (
     address: string,
-    network: Network,
-) => [MODULE_PREFIX, 'rekeyed-addresses', { address, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'delegated-addresses', { address, scope }]
 
-export const getOwnedAssetIdsQueryKey = (network: Network) => [
-    MODULE_PREFIX,
-    'owned-asset-ids',
-    { network },
-]
-
-export const getAssetHoldersQueryKey = (assetId: string, network: Network) => [
+export const getAssetHoldersQueryKey = (assetId: string, scope: ChainScope) => [
     MODULE_PREFIX,
     'asset-holders',
-    { assetId, network },
+    { assetId, scope },
 ]
 
 export const getAccountAssetBalanceHistoryQueryKey = (
-    network: Network,
+    scope: ChainScope,
     account_address: string,
     asset_id: string,
     period: HistoryPeriod,
-    currency: string,
 ) => [
     MODULE_PREFIX,
     'assets',
     'balance-history',
-    { period, currency, network, asset_id, account_address },
+    { period, scope, asset_id, account_address },
 ]
 
 export const getInvalidateAccountBalancesPredicate = (query: Query) =>
@@ -167,9 +196,56 @@ const queryKeyTargetsAccount = (
         })
     })
 
+/** The account lists that read SQLite whole, each keyed by its sources. */
+export type AccountListQueryKind = 'holdings-page' | 'collectibles'
+
+/**
+ * Re-reads one kind of account list for the given addresses and nothing else:
+ * a list filling in after a chain's late read must not reload the summary,
+ * totals and charts that share the address (an EVM address spans chains).
+ */
+export function invalidateAccountListQueriesForAddresses(
+    queryClient: QueryClient,
+    kind: AccountListQueryKind,
+    addresses: string[],
+): void {
+    if (addresses.length === 0) return
+    const targets = new Set(addresses)
+    void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+            queryKey[0] === MODULE_PREFIX &&
+            queryKey[1] === kind &&
+            queryKeyTargetsAccount(queryKey, targets),
+    })
+}
+
 export function invalidateAccountQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({
         predicate: query => query.queryKey[0] === MODULE_PREFIX,
+    })
+}
+
+const isAccountChartQuery = (queryKey: QueryKey): boolean =>
+    isAccountBalancesHistoryQuery(queryKey) ||
+    (queryKey[0] === MODULE_PREFIX &&
+        queryKey[1] === 'assets' &&
+        queryKey[2] === 'balance-history')
+
+/**
+ * The account queries of one network, for a change that only touched it, such
+ * as its prices. Charts are left out unless `includeCharts`: on an EVM chain
+ * one chart refetch is several backend reads.
+ */
+export function invalidateAccountQueriesForScope(
+    queryClient: QueryClient,
+    scope: ChainScope,
+    { includeCharts }: { includeCharts: boolean },
+): void {
+    void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+            isAccountQuery(queryKey) &&
+            queryKeyReferencesScope(queryKey, scope) &&
+            (includeCharts || !isAccountChartQuery(queryKey)),
     })
 }
 
@@ -198,30 +274,54 @@ const queryKeyTargetsAccountAggregate = (
  * The per-address query keys carry a single-account address in their object
  * payload (`{ address }` for balance/summary/holdings-page/…, `account_address`
  * for asset balance-history), so the sync service can refresh just the accounts
- * that actually changed this tick instead of fanning a wide DB re-read across
- * every mounted account query. Keys without a single-account payload (e.g.
- * network-scoped owned-asset-ids, multi-account balance-history) are left alone
- * by default; `includeMultiAccountKeys` additionally invalidates multi-account
- * aggregates (the wealth-chart balance-history) whose `addresses` payload
- * intersects the targets — wanted by the post-submission refresh, where the
- * chart must reflect the send, but not by the sync tick, whose broad
- * asset-phase invalidation already covers periodic drift.
+ * that changed this tick instead of re-reading every mounted account query.
+ *
+ * `includeMultiAccountKeys` adds the multi-account aggregates (the wealth-chart
+ * balance-history) whose `addresses` intersect the targets, for a refresh that
+ * must show a send at once. `includeCharts: false` leaves every chart out, for
+ * the sync tick: an account that changes every block would otherwise reload
+ * its charts each tick, and the price pass refreshes them on its own schedule.
  */
 export function invalidateAccountQueriesForAddresses(
     queryClient: QueryClient,
     addresses: string[],
-    options?: { includeMultiAccountKeys?: boolean },
+    options?: { includeMultiAccountKeys?: boolean; includeCharts?: boolean },
 ): void {
     if (addresses.length === 0) return
     const targets = new Set(addresses)
     const includeMultiAccountKeys = options?.includeMultiAccountKeys ?? false
+    const includeCharts = options?.includeCharts ?? true
     void queryClient.invalidateQueries({
-        predicate: query =>
-            query.queryKey[0] === MODULE_PREFIX &&
-            (queryKeyTargetsAccount(query.queryKey, targets) ||
+        predicate: ({ queryKey }) =>
+            queryKey[0] === MODULE_PREFIX &&
+            (includeCharts || !isAccountChartQuery(queryKey)) &&
+            (queryKeyTargetsAccount(queryKey, targets) ||
                 (includeMultiAccountKeys &&
-                    queryKeyTargetsAccountAggregate(query.queryKey, targets))),
+                    queryKeyTargetsAccountAggregate(queryKey, targets))),
     })
+}
+
+/**
+ * Every chart that covers one of the given accounts: its asset charts and the
+ * multi-account charts (overview, portfolio) whose `addresses` include it. A
+ * chart still loading finishes: restarting it on each refresh could keep a
+ * slow chart for a busy account from ever finishing.
+ */
+export function invalidateAccountChartsForAddresses(
+    queryClient: QueryClient,
+    addresses: string[],
+): void {
+    if (addresses.length === 0) return
+    const targets = new Set(addresses)
+    void queryClient.invalidateQueries(
+        {
+            predicate: ({ queryKey }) =>
+                isAccountChartQuery(queryKey) &&
+                (queryKeyTargetsAccount(queryKey, targets) ||
+                    queryKeyTargetsAccountAggregate(queryKey, targets)),
+        },
+        { cancelRefetch: false },
+    )
 }
 
 /**
@@ -230,8 +330,8 @@ export function invalidateAccountQueriesForAddresses(
  * datasets (e.g. a 5k-row holdings page) sitting in cache until gcTime, where
  * the periodic sync's broad invalidations keep re-marking them stale. Removing
  * them frees the memory and stops that churn. Keys without a single-account
- * payload (e.g. network-scoped owned-asset-ids, multi-account balance-history)
- * are left for the caller to refresh.
+ * payload (e.g. multi-account balance-history) are left for the caller to
+ * refresh.
  */
 export function removeAccountQueriesForAddresses(
     queryClient: QueryClient,

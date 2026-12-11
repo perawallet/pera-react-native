@@ -12,19 +12,11 @@
 
 import { Controller } from 'react-hook-form'
 import { Trans } from 'react-i18next'
-import {
-    PWButton,
-    PWIcon,
-    PWInput,
-    PWScreen,
-    PWText,
-    PWTouchableOpacity,
-    PWView,
-} from '@components/core'
+import { PWButton, PWInput, PWScreen, PWText, PWView } from '@components/core'
 import { CardConsentCheckboxRow } from '@modules/card/components/CardConsentCheckboxRow'
 import { useLanguage } from '@hooks/useLanguage'
-import { CardKycRequiredView } from '../../components/CardKycRequiredView'
 import { CountrySelectorField } from '../../components/CountrySelectorField'
+import { OptionSelectorField } from '../../components/OptionSelectorField'
 import { useCardOnboardingAddressScreen } from './useCardOnboardingAddressScreen'
 import { useStyles } from './styles'
 
@@ -37,8 +29,11 @@ export const CardOnboardingAddressScreen = () => {
         isValid,
         isSubmitting,
         selectedCountry,
+        isCountryLocked,
         isUsResident,
         selectedUsState,
+        isSameMailingAddress,
+        handleToggleSameMailingAddress,
         cardTermsAccepted,
         platformTermsAccepted,
         showsConsentOptIns,
@@ -51,17 +46,11 @@ export const CardOnboardingAddressScreen = () => {
         handleToggleCardTerms,
         handleTogglePlatformTerms,
         handleOpenCardTerms,
+        cardTermsAccessibilityLabel,
+        platformTermsAccessibilityLabel,
         handleOpenPlatformTerms,
-        isKycRequired,
-        handleVerifyIdentity,
         handleConfirm,
     } = useCardOnboardingAddressScreen()
-
-    // Baanx refuses this step until the identity check is far enough along, so
-    // the form is replaced rather than shown unsubmittable.
-    if (isKycRequired) {
-        return <CardKycRequiredView onVerify={handleVerifyIdentity} />
-    }
 
     return (
         <PWScreen testID='card-onboarding-address'>
@@ -72,6 +61,7 @@ export const CardOnboardingAddressScreen = () => {
                         placeholder={t('peraCard.address.country_label')}
                         country={selectedCountry}
                         onPress={handleSelectCountry}
+                        disabled={isCountryLocked}
                         errorMessage={
                             errors.countryIso
                                 ? t('peraCard.address.country_required')
@@ -91,7 +81,6 @@ export const CardOnboardingAddressScreen = () => {
                                 <PWInput
                                     containerStyle={styles.rowItem}
                                     label={t('peraCard.address.city_label')}
-                                    labelStyle={styles.label}
                                     value={value}
                                     onChangeText={onChange}
                                     onBlur={onBlur}
@@ -119,7 +108,6 @@ export const CardOnboardingAddressScreen = () => {
                                 <PWInput
                                     containerStyle={styles.rowItem}
                                     label={t('peraCard.address.zip_label')}
-                                    labelStyle={styles.label}
                                     value={value}
                                     onChangeText={onChange}
                                     onBlur={onBlur}
@@ -150,7 +138,6 @@ export const CardOnboardingAddressScreen = () => {
                                 label={t(
                                     'peraCard.address.address_line1_label',
                                 )}
-                                labelStyle={styles.label}
                                 value={value}
                                 onChangeText={onChange}
                                 onBlur={onBlur}
@@ -179,7 +166,6 @@ export const CardOnboardingAddressScreen = () => {
                                 label={t(
                                     'peraCard.address.address_line2_label',
                                 )}
-                                labelStyle={styles.label}
                                 value={value ?? ''}
                                 onChangeText={onChange}
                                 onBlur={onBlur}
@@ -192,48 +178,34 @@ export const CardOnboardingAddressScreen = () => {
                     />
 
                     {isUsResident ? (
-                        <PWTouchableOpacity
+                        <OptionSelectorField
+                            label={t('peraCard.address.us_state_label')}
+                            placeholder={t(
+                                'peraCard.address.us_state_placeholder',
+                            )}
+                            value={selectedUsState?.name}
                             onPress={handleSelectUsState}
-                            accessibilityRole='button'
-                            accessibilityLabel={`${t('peraCard.address.us_state_label')}, ${selectedUsState ? selectedUsState.name : t('peraCard.address.us_state_placeholder')}`}
+                            errorMessage={
+                                errors.usState
+                                    ? t('peraCard.address.us_state_required')
+                                    : undefined
+                            }
                             testID='card-onboarding-address-state-field'
-                        >
-                            <PWView
-                                pointerEvents='none'
-                                importantForAccessibility='no-hide-descendants'
-                                accessibilityElementsHidden
-                            >
-                                <PWInput
-                                    label={t('peraCard.address.us_state_label')}
-                                    labelStyle={styles.label}
-                                    value={selectedUsState?.name ?? ''}
-                                    placeholder={t(
-                                        'peraCard.address.us_state_placeholder',
-                                    )}
-                                    editable={false}
-                                    renderErrorMessage={!!errors.usState}
-                                    errorStyle={styles.errorMessage}
-                                    errorMessage={
-                                        errors.usState
-                                            ? t(
-                                                  'peraCard.address.us_state_required',
-                                              )
-                                            : undefined
-                                    }
-                                    rightIcon={
-                                        <PWIcon
-                                            name='chevron-down'
-                                            variant='secondary'
-                                        />
-                                    }
-                                    testID='card-onboarding-address-state-input'
-                                />
-                            </PWView>
-                        </PWTouchableOpacity>
+                        />
                     ) : null}
                 </PWView>
 
                 <PWView style={styles.checkboxes}>
+                    {isUsResident ? (
+                        <CardConsentCheckboxRow
+                            checked={isSameMailingAddress}
+                            onPress={handleToggleSameMailingAddress}
+                            testID='card-onboarding-address-same-mailing-checkbox'
+                        >
+                            {t('peraCard.address.same_mailing_address')}
+                        </CardConsentCheckboxRow>
+                    ) : null}
+
                     {/* A resumed sign-in skipped the Set-Password screen, so the
                         marketing/SMS consents were never asked this session —
                         re-collect them here (same copy; SMS gates Continue). */}
@@ -261,6 +233,8 @@ export const CardOnboardingAddressScreen = () => {
                         checked={cardTermsAccepted}
                         onPress={handleToggleCardTerms}
                         testID='card-onboarding-address-card-terms-checkbox'
+                        isLabelInteractive
+                        accessibilityLabel={cardTermsAccessibilityLabel}
                     >
                         <Trans
                             i18nKey='peraCard.address.card_terms'
@@ -268,6 +242,7 @@ export const CardOnboardingAddressScreen = () => {
                                 <PWText
                                     key='link'
                                     variant='linkPositive'
+                                    accessibilityRole='link'
                                     onPress={handleOpenCardTerms}
                                     testID='card-onboarding-address-card-terms-link'
                                 />,
@@ -279,6 +254,8 @@ export const CardOnboardingAddressScreen = () => {
                         checked={platformTermsAccepted}
                         onPress={handleTogglePlatformTerms}
                         testID='card-onboarding-address-platform-terms-checkbox'
+                        isLabelInteractive
+                        accessibilityLabel={platformTermsAccessibilityLabel}
                     >
                         <Trans
                             i18nKey='peraCard.address.platform_terms'
@@ -286,6 +263,7 @@ export const CardOnboardingAddressScreen = () => {
                                 <PWText
                                     key='link'
                                     variant='linkPositive'
+                                    accessibilityRole='link'
                                     onPress={handleOpenPlatformTerms}
                                     testID='card-onboarding-address-platform-terms-link'
                                 />,

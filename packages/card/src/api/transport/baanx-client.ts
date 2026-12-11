@@ -15,17 +15,21 @@ import ky, {
     type BeforeRequestState,
     type SearchParamsOption,
 } from 'ky'
-import { getNetworkConfig } from '@perawallet/wallet-core-config'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
 import { hasSecret, withSecret } from '@perawallet/wallet-core-kms'
-import type { Network } from '@perawallet/wallet-core-shared'
 import { ACCESS_TOKEN_SECRET_ID } from '../../session/secret-ids'
 import type { CardTransportRequest, CardTransportResponse } from './types'
 import { parseResponse, toKyPath } from './http-helpers'
+import { logBaanxRequestError } from './baanx-error-log'
 
-// One ky instance per Algorand network (mainnet → Baanx prod, testnet →
+// One ky instance per scope (Algorand mainnet → Baanx prod, testnet →
 // Baanx sandbox). Only the static `x-client-key` is attached at the client
 // level; the per-user Bearer is read from the keystore per request below.
-const clients = new Map<Network, KyInstance>()
+const clients = new Map<string, KyInstance>()
 
 const textDecoder = new TextDecoder()
 
@@ -38,16 +42,20 @@ const attachClientHeaders =
         }
     }
 
-const getClient = (network: Network): KyInstance => {
-    const existing = clients.get(network)
+const getClient = (scope: ChainScope): KyInstance => {
+    const key = toScopeKey(scope)
+    const existing = clients.get(key)
     if (existing) return existing
 
-    const { baanxBaseUrl, baanxClientKey } = getNetworkConfig(network)
+    const { baanxBaseUrl, baanxClientKey } = getPeraServicesConfig(scope)
     const client = ky.create({
         prefix: baanxBaseUrl,
-        hooks: { beforeRequest: [attachClientHeaders(baanxClientKey)] },
+        hooks: {
+            beforeRequest: [attachClientHeaders(baanxClientKey)],
+            beforeError: [logBaanxRequestError],
+        },
     })
-    clients.set(network, client)
+    clients.set(key, client)
     return client
 }
 
@@ -64,7 +72,7 @@ const getClient = (network: Network): KyInstance => {
 export const baanxDirectRequest = async <TData, TVars = unknown>(
     req: CardTransportRequest<TVars>,
 ): Promise<CardTransportResponse<TData>> => {
-    const client = getClient(req.network)
+    const client = getClient(req.scope)
 
     const send = (authHeader?: string): Promise<Response> =>
         client(toKyPath(req.path), {
@@ -72,6 +80,7 @@ export const baanxDirectRequest = async <TData, TVars = unknown>(
             searchParams: req.params as SearchParamsOption,
             ...(req.data !== undefined ? { json: req.data } : {}),
             signal: req.signal,
+            ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
             headers: {
                 ...req.headers,
                 ...(authHeader ? { Authorization: authHeader } : {}),
@@ -80,6 +89,7 @@ export const baanxDirectRequest = async <TData, TVars = unknown>(
 
     if (req.authenticated && hasSecret(ACCESS_TOKEN_SECRET_ID)) {
         const result = await withSecret(ACCESS_TOKEN_SECRET_ID, bytes =>
+            // lanekeep-ignore-next-line pera/no-secret-strings reason: the Baanx Authorization header is a string
             send(`Bearer ${textDecoder.decode(bytes)}`).then(response =>
                 parseResponse<TData>(response, req.responseType),
             ),
@@ -90,7 +100,7 @@ export const baanxDirectRequest = async <TData, TVars = unknown>(
     return parseResponse<TData>(await send(), req.responseType)
 }
 
-/** Test-only: drops memoized clients so a new network config is picked up. */
+/** Test-only: drops memoized clients so a new scope config is picked up. */
 export const resetBaanxClients = (): void => {
     clients.clear()
 }

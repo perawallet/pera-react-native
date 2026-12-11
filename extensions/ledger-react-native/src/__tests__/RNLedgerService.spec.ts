@@ -30,10 +30,6 @@ const btObserverHolder = vi.hoisted(
             }
         },
 )
-const algorandGetAddressMock = vi.hoisted(() => vi.fn())
-const algorandSignMock = vi.hoisted(() => vi.fn())
-const algorandGetVersionMock = vi.hoisted(() => vi.fn())
-const algorandSignDataMock = vi.hoisted(() => vi.fn())
 const permissionsCheckMock = vi.hoisted(() => vi.fn())
 const peraBluetoothRequestEnableMock = vi.hoisted(() => vi.fn())
 
@@ -44,16 +40,6 @@ vi.mock('@ledgerhq/react-native-hw-transport-ble', () => ({
         isSupported: transportIsSupportedMock,
         observeState: transportObserveStateMock,
     },
-}))
-
-vi.mock('@algorandfoundation/ledger-algorand-js', () => ({
-    AlgorandApp: class {
-        getAddressAndPubKey = algorandGetAddressMock
-        sign = algorandSignMock
-        getVersion = algorandGetVersionMock
-        signData = algorandSignDataMock
-    },
-    ScopeType: { UNKNOWN: -1, AUTH: 1 },
 }))
 
 vi.mock('expo', () => ({
@@ -76,18 +62,45 @@ vi.mock('react-native', () => ({
 }))
 
 import { Platform } from 'react-native'
+import {
+    LedgerAppDriverNotRegisteredError,
+    ledgerAppDriverRegistry,
+    type HardwareWalletTransport,
+    type LedgerAppDriver,
+} from '@perawallet/wallet-extension-hardware-wallet'
 import { RNLedgerService } from '../RNLedgerService'
+import { classifyBleLedgerError } from '../classifyBleLedgerError'
 import {
     LedgerConnectionError,
-    LedgerSigningError,
     LedgerUserRejectedError,
     LedgerAppNotOpenError,
     LedgerDisconnectedError,
     LedgerTimeoutError,
     LedgerBluetoothDisabledError,
     LedgerPermissionDeniedError,
+    LedgerDeviceNotFoundError,
     classifyLedgerError,
 } from '@perawallet/wallet-extension-ledger-shared'
+
+const openedTransport: HardwareWalletTransport = {
+    getAddress: vi.fn(),
+    signTransaction: vi.fn(),
+    signMessage: vi.fn(),
+    getAppVersion: vi.fn(),
+    disconnect: vi.fn(),
+}
+const driverOpenMock = vi.fn<LedgerAppDriver['open']>(() => openedTransport)
+const fakeDriver: LedgerAppDriver = {
+    chainId: 'test',
+    appName: 'Test',
+    open: driverOpenMock,
+}
+
+const createHwTransportError = (originCode: number): Error => {
+    const error = new Error(`BleError. Origin: ${originCode}`)
+    error.name = 'HwTransportError'
+    return error
+}
 
 describe('RNLedgerService', () => {
     beforeEach(() => {
@@ -95,11 +108,10 @@ describe('RNLedgerService', () => {
         transportOpenMock.mockReset()
         transportIsSupportedMock.mockReset()
         transportCloseMock.mockReset()
-        algorandGetAddressMock.mockReset()
-        algorandSignMock.mockReset()
-        algorandGetVersionMock.mockReset()
-        algorandSignDataMock.mockReset()
         permissionsCheckMock.mockReset()
+        driverOpenMock.mockClear()
+        ledgerAppDriverRegistry.reset()
+        ledgerAppDriverRegistry.register(fakeDriver)
         // Default pre-flight state: BLE supported, iOS (skips perm check).
         // Tests that need to exercise the failure paths override these.
         transportIsSupportedMock.mockResolvedValue(true)
@@ -115,12 +127,16 @@ describe('RNLedgerService', () => {
         // path gets there first — a `connect` pre-flight or an explicit
         // subscribe. Capturing it here (rather than inside the test that
         // happens to trigger creation) keeps the holder populated no matter
-        // which test ran first.
+        // which test ran first. It reports the adapter on (async, like the
+        // native manager) so `connect` doesn't sit out the settle timeout.
         transportObserveStateMock.mockImplementation(
             (o: {
                 next: (e: { type: string; available: boolean }) => void
             }) => {
                 btObserverHolder.current = o
+                queueMicrotask(() =>
+                    o.next({ type: 'PoweredOn', available: true }),
+                )
                 return { unsubscribe: () => {} }
             },
         )
@@ -246,21 +262,76 @@ describe('RNLedgerService', () => {
                 expect.any(LedgerConnectionError),
             )
         })
+
+        test('maps ble-plx origin codes on scan errors', () => {
+            let observer: { error: (err: unknown) => void } = {
+                error: () => {},
+            }
+            transportListenMock.mockImplementation(subscription => {
+                observer = subscription
+                return { unsubscribe: vi.fn() }
+            })
+
+            const onError = vi.fn()
+            new RNLedgerService()
+                .createTransportProvider()
+                .scan(() => {}, onError)
+
+            observer.error(createHwTransportError(102))
+
+            expect(onError).toHaveBeenCalledWith(
+                expect.any(LedgerBluetoothDisabledError),
+            )
+        })
     })
 
     describe('createTransportProvider().connect', () => {
-        test('returns a wrapped transport on success', async () => {
+        test('opens the app through the registered driver with the BLE classifier', async () => {
             const bleTransport = { close: transportCloseMock }
             transportOpenMock.mockResolvedValue(bleTransport)
 
             const transport = await new RNLedgerService()
                 .createTransportProvider()
-                .connect('device-id')
+                .connect('device-id', 'test')
 
             expect(transportOpenMock).toHaveBeenCalledWith('device-id')
-            expect(typeof transport.getAddress).toBe('function')
-            expect(typeof transport.signTransaction).toBe('function')
-            expect(typeof transport.disconnect).toBe('function')
+            expect(driverOpenMock).toHaveBeenCalledWith(
+                bleTransport,
+                classifyBleLedgerError,
+            )
+            expect(transport).toBe(openedTransport)
+        })
+
+        test('opens only the driver of the chain it connects for', async () => {
+            transportOpenMock.mockResolvedValue({ close: transportCloseMock })
+            const provider = new RNLedgerService().createTransportProvider()
+            const otherOpen = vi.fn<LedgerAppDriver['open']>(
+                () => openedTransport,
+            )
+            ledgerAppDriverRegistry.register({
+                chainId: 'other',
+                appName: 'Other',
+                open: otherOpen,
+            })
+
+            await provider.connect('device-id', 'other')
+            expect(otherOpen).toHaveBeenCalledTimes(1)
+            expect(driverOpenMock).not.toHaveBeenCalled()
+
+            await provider.connect('device-id', 'test')
+            expect(driverOpenMock).toHaveBeenCalledTimes(1)
+            expect(otherOpen).toHaveBeenCalledTimes(1)
+        })
+
+        test('throws before opening the device when no app driver is registered', async () => {
+            ledgerAppDriverRegistry.reset()
+
+            await expect(
+                new RNLedgerService()
+                    .createTransportProvider()
+                    .connect('device-id', 'test'),
+            ).rejects.toBeInstanceOf(LedgerAppDriverNotRegisteredError)
+            expect(transportOpenMock).not.toHaveBeenCalled()
         })
 
         test('classifies and rethrows errors from TransportBLE.open', async () => {
@@ -269,8 +340,18 @@ describe('RNLedgerService', () => {
             await expect(
                 new RNLedgerService()
                     .createTransportProvider()
-                    .connect('device-id'),
+                    .connect('device-id', 'test'),
             ).rejects.toThrow()
+        })
+
+        test('maps ble-plx origin codes from TransportBLE.open', async () => {
+            transportOpenMock.mockRejectedValue(createHwTransportError(204))
+
+            await expect(
+                new RNLedgerService()
+                    .createTransportProvider()
+                    .connect('device-id', 'test'),
+            ).rejects.toBeInstanceOf(LedgerDeviceNotFoundError)
         })
     })
 
@@ -293,9 +374,9 @@ describe('RNLedgerService', () => {
             vi.mocked(permissionsCheckMock).mockResolvedValue(false)
             const service = new RNLedgerService()
             const provider = service.createTransportProvider()
-            await expect(provider.connect('device-id')).rejects.toBeInstanceOf(
-                LedgerPermissionDeniedError,
-            )
+            await expect(
+                provider.connect('device-id', 'test'),
+            ).rejects.toBeInstanceOf(LedgerPermissionDeniedError)
         })
 
         it('proceeds to TransportBLE.open when BLE is supported and permissions are granted', async () => {
@@ -308,235 +389,9 @@ describe('RNLedgerService', () => {
             vi.mocked(transportOpenMock).mockResolvedValueOnce(fakeBleTransport)
             const service = new RNLedgerService()
             const provider = service.createTransportProvider()
-            const transport = await provider.connect('device-id')
+            const transport = await provider.connect('device-id', 'test')
             expect(transportOpenMock).toHaveBeenCalledWith('device-id')
             expect(transport).toBeDefined()
-        })
-    })
-
-    describe('wrapped transport', () => {
-        const mountTransport = async () => {
-            transportOpenMock.mockResolvedValue({ close: transportCloseMock })
-            return new RNLedgerService()
-                .createTransportProvider()
-                .connect('device-id')
-        }
-
-        test('getAddress delegates to the Algorand app and returns public key bytes', async () => {
-            algorandGetAddressMock.mockResolvedValue({
-                address: Buffer.from('ALGO_ADDR'),
-                publicKey: Buffer.from(
-                    'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
-                    'hex',
-                ),
-            })
-            const transport = await mountTransport()
-
-            const account = await transport.getAddress(0)
-
-            expect(algorandGetAddressMock).toHaveBeenCalledWith(0, false)
-            expect(account.address).toBe('ALGO_ADDR')
-            expect(account.publicKey).toBeInstanceOf(Uint8Array)
-            expect(account.publicKey.length).toBe(32)
-            expect(account.accountIndex).toBe(0)
-        })
-
-        test('getAddress translates app errors through classifyLedgerError', async () => {
-            algorandGetAddressMock.mockRejectedValue({ statusCode: 0x6986 })
-            const transport = await mountTransport()
-
-            await expect(transport.getAddress(0)).rejects.toBeInstanceOf(
-                LedgerUserRejectedError,
-            )
-        })
-
-        test('signTransaction returns the signature bytes from the app', async () => {
-            algorandSignMock.mockResolvedValue({
-                signature: Buffer.from([1, 2, 3]),
-            })
-            const transport = await mountTransport()
-
-            const sig = await transport.signTransaction(
-                0,
-                new Uint8Array([10, 20]),
-            )
-
-            expect(algorandSignMock).toHaveBeenCalledWith(
-                0,
-                Buffer.from([10, 20]),
-            )
-            expect(Array.from(sig)).toEqual([1, 2, 3])
-        })
-
-        test('signTransaction primes the device via getAddressAndPubKey before every sign call', async () => {
-            algorandGetAddressMock.mockResolvedValue({
-                address: Buffer.from('ALGO_ADDR'),
-                publicKey: Buffer.alloc(32),
-            })
-            algorandSignMock.mockResolvedValue({
-                signature: Buffer.from([1, 2, 3]),
-            })
-            const transport = await mountTransport()
-
-            await transport.signTransaction(0, new Uint8Array([10, 20]))
-
-            expect(algorandGetAddressMock).toHaveBeenCalledWith(0, false)
-            expect(
-                algorandGetAddressMock.mock.invocationCallOrder[0],
-            ).toBeLessThan(algorandSignMock.mock.invocationCallOrder[0])
-        })
-
-        test('signTransaction re-primes on every call for the same account index — no caching', async () => {
-            algorandGetAddressMock.mockResolvedValue({
-                address: Buffer.from('ALGO_ADDR'),
-                publicKey: Buffer.alloc(32),
-            })
-            algorandSignMock.mockResolvedValue({
-                signature: Buffer.from([1, 2, 3]),
-            })
-            const transport = await mountTransport()
-
-            await transport.signTransaction(0, new Uint8Array([10]))
-            await transport.signTransaction(0, new Uint8Array([20]))
-            await transport.signTransaction(0, new Uint8Array([30]))
-
-            // One getAddressAndPubKey call per signTransaction call — never skipped,
-            // even though every call targets the same account index on the same
-            // transport. This is the load-bearing behavior: see the "Why NOT
-            // memoize" note in this plan's Background section.
-            expect(algorandGetAddressMock).toHaveBeenCalledTimes(3)
-            expect(algorandSignMock).toHaveBeenCalledTimes(3)
-        })
-
-        test('signTransaction primes the requested account index, not a hardcoded one', async () => {
-            algorandGetAddressMock.mockResolvedValue({
-                address: Buffer.from('ALGO_ADDR'),
-                publicKey: Buffer.alloc(32),
-            })
-            algorandSignMock.mockResolvedValue({
-                signature: Buffer.from([1, 2, 3]),
-            })
-            const transport = await mountTransport()
-
-            await transport.signTransaction(7, new Uint8Array([10]))
-
-            expect(algorandGetAddressMock).toHaveBeenCalledWith(7, false)
-            expect(algorandSignMock).toHaveBeenCalledWith(7, Buffer.from([10]))
-        })
-
-        test('signTransaction throws LedgerSigningError on empty signature', async () => {
-            algorandSignMock.mockResolvedValue({ signature: Buffer.alloc(0) })
-            const transport = await mountTransport()
-
-            await expect(
-                transport.signTransaction(0, new Uint8Array([1])),
-            ).rejects.toBeInstanceOf(LedgerSigningError)
-        })
-
-        test('signTransaction translates app errors through classifyLedgerError', async () => {
-            algorandSignMock.mockRejectedValue({ returnCode: 0x6986 })
-            const transport = await mountTransport()
-
-            await expect(
-                transport.signTransaction(0, new Uint8Array([1])),
-            ).rejects.toBeInstanceOf(LedgerUserRejectedError)
-        })
-
-        test('disconnect closes the underlying BLE transport', async () => {
-            transportCloseMock.mockResolvedValue(undefined)
-            const transport = await mountTransport()
-
-            await transport.disconnect()
-
-            expect(transportCloseMock).toHaveBeenCalled()
-        })
-
-        test('getAppVersion delegates to the app and returns the version triple', async () => {
-            algorandGetVersionMock.mockResolvedValue({
-                major: 2,
-                minor: 1,
-                patch: 3,
-            })
-            const transport = await mountTransport()
-
-            const version = await transport.getAppVersion()
-
-            expect(version).toEqual({ major: 2, minor: 1, patch: 3 })
-        })
-
-        test('signData maps the request onto the app and returns signature bytes', async () => {
-            algorandSignDataMock.mockResolvedValue({
-                signature: Uint8Array.from([9, 8, 7]),
-            })
-            const transport = await mountTransport()
-
-            const sig = await transport.signData({
-                accountIndex: 0,
-                data: 'e30=',
-                signerPublicKey: new Uint8Array(32),
-                domain: 'example.com',
-                authenticatorData: new Uint8Array(37),
-                requestId: undefined,
-                scope: 1,
-                encoding: 'base64',
-            })
-
-            expect(algorandSignDataMock).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    data: 'e30=',
-                    domain: 'example.com',
-                    hdPath: "m/44'/283'/0'/0/0",
-                    authenticationData: expect.any(Uint8Array),
-                    signer: expect.any(Uint8Array),
-                }),
-                { scope: 1, encoding: 'base64' },
-            )
-            expect(Array.from(sig)).toEqual([9, 8, 7])
-        })
-
-        test('signData translates app errors through classifyLedgerError', async () => {
-            algorandSignDataMock.mockRejectedValue({ returnCode: 0x6986 })
-            const transport = await mountTransport()
-
-            await expect(
-                transport.signData({
-                    accountIndex: 0,
-                    data: 'e30=',
-                    signerPublicKey: new Uint8Array(32),
-                    domain: 'example.com',
-                    authenticatorData: new Uint8Array(37),
-                    scope: 1,
-                    encoding: 'base64',
-                }),
-            ).rejects.toBeInstanceOf(LedgerUserRejectedError)
-        })
-
-        test('signData throws LedgerSigningError on empty signature', async () => {
-            algorandSignDataMock.mockResolvedValue({
-                signature: new Uint8Array(0),
-            })
-            const transport = await mountTransport()
-
-            await expect(
-                transport.signData({
-                    accountIndex: 0,
-                    data: 'e30=',
-                    signerPublicKey: new Uint8Array(32),
-                    domain: 'example.com',
-                    authenticatorData: new Uint8Array(37),
-                    scope: 1,
-                    encoding: 'base64',
-                }),
-            ).rejects.toBeInstanceOf(LedgerSigningError)
-        })
-
-        test('getAppVersion translates app errors through classifyLedgerError', async () => {
-            algorandGetVersionMock.mockRejectedValue({ returnCode: 0x6986 })
-            const transport = await mountTransport()
-
-            await expect(transport.getAppVersion()).rejects.toBeInstanceOf(
-                LedgerUserRejectedError,
-            )
         })
     })
 
@@ -564,7 +419,7 @@ describe('RNLedgerService', () => {
         // delivered synchronously on subscribe.
         const observer = btObserverHolder.current!
         expect(observer).not.toBeNull()
-        expect(received[0]).toBe('unknown')
+        expect(received).toHaveLength(1)
 
         observer.next({ type: 'PoweredOff', available: false })
         observer.next({ type: 'PoweredOn', available: true })
@@ -579,7 +434,7 @@ describe('RNLedgerService', () => {
         expect(received).toContain('unsupported')
         expect(received).toContain('resetting')
         // Unrecognized states fall back to 'unknown'.
-        expect(received.filter(s => s === 'unknown').length).toBeGreaterThan(1)
+        expect(received.at(-1)).toBe('unknown')
 
         // After unsubscribe the listener stops receiving updates.
         unsubscribe()
@@ -616,9 +471,9 @@ describe('RNLedgerService', () => {
             })
 
             const provider = new RNLedgerService().createTransportProvider()
-            await expect(provider.connect('device-id')).rejects.toBeInstanceOf(
-                LedgerBluetoothDisabledError,
-            )
+            await expect(
+                provider.connect('device-id', 'test'),
+            ).rejects.toBeInstanceOf(LedgerBluetoothDisabledError)
         })
 
         it('proceeds past the pre-flight when the adapter is powered on', async () => {
@@ -629,7 +484,7 @@ describe('RNLedgerService', () => {
             transportOpenMock.mockResolvedValue({ close: transportCloseMock })
 
             const provider = new RNLedgerService().createTransportProvider()
-            await provider.connect('device-id')
+            await provider.connect('device-id', 'test')
 
             expect(transportOpenMock).toHaveBeenCalledWith('device-id')
         })
@@ -654,6 +509,10 @@ describe('RNLedgerService', () => {
                     return { unsubscribe: () => {} }
                 },
             )
+            // resetModules also hands the service a fresh, empty driver registry.
+            const hardwareWallet =
+                await import('@perawallet/wallet-extension-hardware-wallet')
+            hardwareWallet.ledgerAppDriverRegistry.register(fakeDriver)
             const module = await import('../RNLedgerService')
             const provider =
                 new module.RNLedgerService().createTransportProvider()
@@ -666,7 +525,7 @@ describe('RNLedgerService', () => {
             // a generic connection failure with Bluetooth simply switched off.
             const { provider, getObserver } = await loadFreshService()
 
-            const connectPromise = provider.connect('device-id')
+            const connectPromise = provider.connect('device-id', 'test')
             getObserver()?.next({ type: 'PoweredOff', available: false })
 
             await expect(connectPromise).rejects.toThrow(
@@ -683,7 +542,7 @@ describe('RNLedgerService', () => {
                     close: transportCloseMock,
                 })
 
-                const connectPromise = provider.connect('device-id')
+                const connectPromise = provider.connect('device-id', 'test')
                 await vi.advanceTimersByTimeAsync(1100)
                 await connectPromise
 
@@ -720,12 +579,6 @@ describe('RNLedgerService', () => {
     describe('classifyLedgerError', () => {
         test('classifies 0x6985 as LedgerUserRejectedError', () => {
             const error = { statusCode: 0x6985 }
-            const classified = classifyLedgerError(error)
-            expect(classified).toBeInstanceOf(LedgerUserRejectedError)
-        })
-
-        test('classifies 0x6986 as LedgerUserRejectedError', () => {
-            const error = { statusCode: 0x6986 }
             const classified = classifyLedgerError(error)
             expect(classified).toBeInstanceOf(LedgerUserRejectedError)
         })

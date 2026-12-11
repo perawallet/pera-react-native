@@ -69,6 +69,14 @@ export const SLIDE_TO_CONFIRM_ANIMATION_DURATION = 250
 export const TAP_TO_CONFIRM_ANIMATION_DURATION = 250
 // How long the armed "tap again" state waits for the second tap before reverting.
 export const TAP_TO_CONFIRM_ARMED_TIMEOUT = 1000
+// Web's floor between the arming and confirming press, so a page-baited
+// double-click cannot sign; native keeps a quick double-tap working.
+export const TAP_TO_CONFIRM_WEB_MIN_CONFIRM_DELAY = 400
+// Web counts from the last tap and must outlast the confirm delay with room to spare.
+export const TAP_TO_CONFIRM_WEB_ARMED_TIMEOUT = 3000
+// How long an extension approval window shows its success state before it
+// closes itself; the dApp already has its answer when this starts.
+export const APPROVAL_SUCCESS_CLOSE_DELAY_MS = 1000
 
 // How long the "back online" confirmation stays before auto-dismissing.
 export const OFFLINE_RECONNECT_DISPLAY_MS = 3000
@@ -87,6 +95,8 @@ export const OFFLINE_BANNER_COLLAPSE_TRANSLATE = 8
 
 export const SHORT_PROMPT_DISPLAY_DELAY = 300
 export const LONG_PROMPT_DISPLAY_DELAY = 3000
+// For toasts whose body the user must act on later; the notifier default is 3s.
+export const EXTENDED_TOAST_DURATION_MS = 8000
 
 export const SEARCH_DEBOUNCE_TIME = 400
 export const SEARCH_DEBOUNCE_TIME_SHORT = 75
@@ -94,15 +104,19 @@ export const ASSET_LIST_ITEM_MIN_HEIGHT = 64
 
 // Wait after the last amount keystroke before (re-)fetching an onramp quote.
 export const ONRAMP_QUOTE_DEBOUNCE_TIME = 500
-// Wait before surfacing an inline amount-validation message, so it doesn't
-// flash while the user is still typing.
-export const ONRAMP_AMOUNT_ERROR_DEBOUNCE_TIME = 300
+// Floor on the expiry re-quote, so a short-lived quote (or a device clock a
+// little ahead) can't turn it into a tight loop of upstream quote calls.
+export const ONRAMP_QUOTE_MIN_REFRESH_INTERVAL = 30_000
+// Cap on the backoff after failed background re-quotes.
+export const ONRAMP_QUOTE_MAX_REFRESH_INTERVAL = 300_000
 
-export const NFT_NOT_OPTED_IN_OPACITY = 0.5
+export const NFT_DIMMED_OPACITY = 0.5
 // Dims a control that stays tappable (e.g. a toggle whose network has no Pera
 // backend) — distinct from TouchableOpacity's `disabled`, which would also
 // swallow the press meant to explain why.
 export const UNAVAILABLE_CONTROL_OPACITY = 0.5
+// Dims a history row Pera suspects is a scam; it stays tappable so its badge can explain why.
+export const SUSPICIOUS_ROW_OPACITY = 0.5
 
 export const SCROLL_EVENT_THROTTLE = 16
 export const DEFAULT_SNAP_THRESHOLD = 0.25
@@ -128,8 +142,15 @@ export const PROMPT_REVEAL_OFFSET = 32
 
 // Web-only: caps the app's content width on the wide "expanded" browser-tab
 // surface (the UI is designed for a 360px popup and looks broken stretched
-// edge-to-edge across a full desktop tab). Shared by AppShell.web.tsx (the
-// app's own root card) and PWBottomSheet.web.tsx (so sheets, which portal to
+// edge-to-edge across a full desktop tab). Shared by app-root/styles.web.ts (the
+// app's own root card), PWBottomSheet/styles.web.ts (so sheets, which portal to
 // document.body and would otherwise fill the whole viewport, match the same
-// card width). Never binds in the popup, which is already narrower than it.
-export const WEB_EXPANDED_CARD_MAX_WIDTH = 420
+// card width) and PromptContainer/styles.web.ts. Must stay above the popup's 423.53px layout width (see
+// POPUP_CSS in apps/browser/scripts/build.mjs), or it leaves a gutter there.
+export const WEB_EXPANDED_CARD_MAX_WIDTH = 424
+
+/** The expanded check frame, clamped to the viewport by maxWidth and maxHeight. */
+export const INTEGRITY_CHECK_MODAL_WIDTH = 440
+export const INTEGRITY_CHECK_MODAL_HEIGHT = 560
+/** The hidden frame's size: rendered, so Turnstile runs, but invisible. */
+export const INTEGRITY_CHECK_HIDDEN_SIZE = 1

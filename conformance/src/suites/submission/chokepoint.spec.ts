@@ -17,9 +17,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
     encodeSignedTransactions,
     groupTransactions,
-} from '@perawallet/wallet-core-blockchain/utils/transact'
-import { Networks } from '@perawallet/wallet-core-config/models/network'
-// `submitAndAutoRefresh.ts` also imports the full `@perawallet/wallet-core-blockchain`
+} from '@perawallet/wallet-core-chain-algorand/blockchain/utils/transact'
+// `submitAndAutoRefresh.ts` also imports the full `@perawallet/wallet-core-chain-algorand/blockchain`
 // barrel (for real `toAlgodError` classification logic this suite exercises).
 // That barrel IS aliased to `src` like every other import here — the barrel
 // itself is not the problem. The problem is one level out: the barrel's own
@@ -30,7 +29,7 @@ import { Networks } from '@perawallet/wallet-core-config/models/network'
 // Without those dists this import fails at collection time (an
 // unresolvable-import crash, not a test failure) and takes every file in
 // the run down with it.
-import { submitAndAutoRefreshCore } from '@perawallet/wallet-core-signing/pipeline/submission/submitAndAutoRefresh'
+import { submitAndAutoRefreshCore } from '@perawallet/wallet-core-chain-algorand/signing/submission/submitAndAutoRefresh'
 
 import {
     createAlgo25Account,
@@ -97,7 +96,7 @@ describe('submission chokepoint conformance', () => {
                     () => undefined,
                 ),
             walletAddresses: [sender.address],
-            network: Networks.custom,
+            network: 'custom',
             onConfirmed,
             signedTxns: [signedTxn],
         })
@@ -114,7 +113,7 @@ describe('submission chokepoint conformance', () => {
             () =>
                 expect(onConfirmed).toHaveBeenCalledWith(
                     [sender.address],
-                    Networks.custom,
+                    'custom',
                 ),
             { timeout: 30_000 },
         )
@@ -164,7 +163,7 @@ describe('submission chokepoint conformance', () => {
                     () => undefined,
                 ),
             walletAddresses: [sender.address],
-            network: Networks.custom,
+            network: 'custom',
             onConfirmed: vi.fn(),
             signedTxns: [signedA, signedB],
         })

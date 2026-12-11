@@ -10,54 +10,91 @@
  limitations under the License
  */
 
-import React, { useState } from 'react'
-import { Platform } from 'react-native'
+import React, { useMemo } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import DateTimePicker, {
-    type DateTimePickerChangeEvent,
-} from '@react-native-community/datetimepicker'
-import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
+import DateTimePicker from '@react-native-community/datetimepicker'
+import type { TransactionHistoryType } from '@perawallet/wallet-core-transactions'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    PWDivider,
+    PWIcon,
+    PWText,
+    PWTouchableOpacity,
+    PWView,
+} from '@components/core'
+import { FilterSelection } from '@components/FilterSelection'
+import { FilterRow } from '../FilterRow'
 
-import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { isIOS } from '@utils/platform'
 import { useStyles } from './styles'
 import { TransactionFilter, type CustomDateRange } from './types'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
+import {
+    useTransactionsFilterContent,
+    type TransactionsFilterResult,
+} from './useTransactionsFilterContent'
 
-export type TransactionsFilterResult = {
-    filter: TransactionFilter
-    customRange?: CustomDateRange
-}
+export type { TransactionsFilterResult }
 
 export type TransactionsFilterContentProps = {
     activeFilter: TransactionFilter
     initialCustomRange?: CustomDateRange
+    /** Undefined hides the Type section; null is All. */
+    activeHistoryType?: Nullable<TransactionHistoryType>
+    /** Undefined hides the toggle, on a list that doesn't offer it. */
+    isSuspiciousShown?: boolean
 }
 
 export const TransactionsFilterContent = ({
     activeFilter,
     initialCustomRange,
+    activeHistoryType,
+    isSuspiciousShown,
 }: TransactionsFilterContentProps) => {
     const insets = useSafeAreaInsets()
     const styles = useStyles({ bottomInset: insets.bottom })
     const { t } = useLanguage()
     const isDarkMode = useIsDarkMode()
-    const { resolve } = useBottomSheetResult<TransactionsFilterResult>()
 
-    // Internal state
-    const [view, setView] = useState<'main' | 'custom_range'>('main')
+    const {
+        view,
+        setView,
+        customRange,
+        activeDateInput,
+        isPickerVisible,
+        handleFilterPress,
+        handleHistoryTypePress,
+        handleToggleSuspiciousShown,
+        handleDatePress,
+        handleDateValueChange,
+        handlePickerDismiss,
+        handleApplyCustomRange,
+    } = useTransactionsFilterContent({
+        activeFilter,
+        initialCustomRange,
+        activeHistoryType,
+        isSuspiciousShown,
+    })
 
-    // Custom range state
-    const [customRange, setCustomRange] = useState<CustomDateRange>(
-        initialCustomRange || {
-            from: new Date(),
-            to: new Date(),
-        },
+    const historyTypeOptions = useMemo(
+        () =>
+            (
+                [
+                    [null, t('transactions.filter.type_all')],
+                    ['swaps', t('transactions.filter.type_swaps')],
+                    ['approvals', t('transactions.filter.type_approvals')],
+                    ['defi', t('transactions.filter.type_defi')],
+                    ['transfers', t('transactions.filter.type_transfers')],
+                    ['other', t('transactions.filter.type_other')],
+                ] satisfies [Nullable<TransactionHistoryType>, string][]
+            ).map(([value, label]) => ({
+                value,
+                label,
+                testID: `history-type-${value ?? 'all'}`,
+            })),
+        [t],
     )
-    const [activeDateInput, setActiveDateInput] = useState<'from' | 'to'>(
-        'from',
-    )
-    const [isPickerVisible, setIsPickerVisible] = useState(false)
 
     const formatDate = (date: Date) => {
         return date.toLocaleDateString('en-GB').replace(/\//g, '.')
@@ -103,48 +140,6 @@ export const TransactionsFilterContent = ({
         }
     }
 
-    const handleFilterPress = (filter: TransactionFilter) => {
-        if (filter === TransactionFilter.CustomRange) {
-            setView('custom_range')
-        } else {
-            resolve({ filter })
-        }
-    }
-
-    const handleDatePress = (input: 'from' | 'to') => {
-        setActiveDateInput(input)
-        setIsPickerVisible(true)
-    }
-
-    const handleDateValueChange = (
-        _event: DateTimePickerChangeEvent,
-        date: Date,
-    ) => {
-        if (Platform.OS === 'android') {
-            setIsPickerVisible(false)
-        }
-
-        setCustomRange(prev => {
-            const next = { ...prev, [activeDateInput]: date }
-            if (next.from > next.to) {
-                if (activeDateInput === 'from') {
-                    next.to = date
-                } else {
-                    next.from = date
-                }
-            }
-            return next
-        })
-    }
-
-    const handlePickerDismiss = () => {
-        setIsPickerVisible(false)
-    }
-
-    const handleApplyCustomRange = () => {
-        resolve({ filter: TransactionFilter.CustomRange, customRange })
-    }
-
     const renderMainView = () => (
         <>
             <PWView style={styles.header}>
@@ -160,6 +155,42 @@ export const TransactionsFilterContent = ({
                 </PWView>
                 <PWView style={styles.headerSpacer} />
             </PWView>
+
+            {activeHistoryType !== undefined && (
+                <PWView style={styles.typeSection}>
+                    <PWText
+                        variant='body'
+                        style={styles.sectionLabel}
+                        truncate
+                    >
+                        {t('transactions.filter.type')}
+                    </PWText>
+                    <FilterSelection
+                        options={historyTypeOptions}
+                        selectedValue={activeHistoryType}
+                        onSelect={handleHistoryTypePress}
+                        contentContainerStyle={styles.typeChips}
+                        testID='history-type-filter'
+                    />
+                </PWView>
+            )}
+
+            {isSuspiciousShown !== undefined && (
+                <>
+                    <PWView style={styles.suspiciousSection}>
+                        <FilterRow
+                            label={t('transactions.filter.show_suspicious')}
+                            description={t(
+                                'transactions.filter.show_suspicious_description',
+                            )}
+                            value={isSuspiciousShown}
+                            onToggle={handleToggleSuspiciousShown}
+                            testID='history_filter_show_suspicious'
+                        />
+                    </PWView>
+                    <PWDivider style={styles.suspiciousDivider} />
+                </>
+            )}
 
             {[
                 {
@@ -201,6 +232,7 @@ export const TransactionsFilterContent = ({
                         key={item.id}
                         style={styles.listItem}
                         onPress={() => handleFilterPress(item.id)}
+                        testID={`history_date_filter_${item.id}`}
                     >
                         <PWIcon
                             name={item.icon}
@@ -331,7 +363,7 @@ export const TransactionsFilterContent = ({
                                 : customRange.to
                         }
                         mode='date'
-                        display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                        display={isIOS() ? 'inline' : 'default'}
                         onValueChange={handleDateValueChange}
                         onDismiss={handlePickerDismiss}
                         themeVariant={isDarkMode ? 'dark' : 'light'}

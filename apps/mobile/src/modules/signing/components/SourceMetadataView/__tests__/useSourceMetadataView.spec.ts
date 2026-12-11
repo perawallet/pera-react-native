@@ -28,9 +28,16 @@ vi.mock('@perawallet/wallet-core-projects', async importOriginal => ({
     useProjectByUrlQuery: vi.fn(),
 }))
 
+vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-signing')
+    >()),
+    useSigningRequest: () => ({ currentRequest: undefined }),
+}))
+
 const mocks = vi.hoisted(() => ({ pushWebView: vi.fn() }))
 
-vi.mock('@modules/webview/hooks', () => ({
+vi.mock('@modules/webview/hooks/useWebViewStore', () => ({
     useWebView: () => ({ pushWebView: mocks.pushWebView }),
 }))
 
@@ -38,6 +45,7 @@ const verifiedTinyman: PeraProject = {
     name: 'Tinyman',
     url: 'https://tinyman.org',
     verificationTier: 'verified',
+    chains: [],
 }
 
 // Only `data` is read by the hook; the rest of TanStack's UseQueryResult union
@@ -46,6 +54,21 @@ const stubProjectQuery = (project: PeraProject) =>
     vi.mocked(useProjectByUrlQuery).mockReturnValue({
         data: project,
     } as unknown as UseProjectByUrlQueryResult)
+
+describe('useSourceMetadataView — a dApp named by its host', () => {
+    it('keeps the name, which is the view heading', () => {
+        stubProjectQuery(verifiedTinyman)
+
+        const { result } = renderHook(() =>
+            useSourceMetadataView({
+                name: 'app.uniswap.org',
+                url: 'https://app.uniswap.org',
+            }),
+        )
+
+        expect(result.current.displayName).toBe('app.uniswap.org')
+    })
+})
 
 describe('useSourceMetadataView — verified-badge gating', () => {
     it('suppresses the verified badge without a verifiedOrigin (WalletConnect)', () => {

@@ -11,15 +11,19 @@
  */
 
 import type { StackScreenProps } from '@react-navigation/stack'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 
 export type SendFundsStackParamList = {
+    ChainSelection: undefined
     AssetSelection: undefined
     InputAmount: undefined
     SelectDestination: undefined
     ConfirmTransaction: undefined
+    /** The contacts form, prefilled with the recipient on its chain. */
+    AddContact: { address: string; chainId: ChainId }
     ExpressSend: undefined
-    ARC59SendSummary: undefined
-    InsufficientBalance: { requiredBalance: string }
+    AssetInboxSendSummary: undefined
+    InsufficientBalance: { requiredBalanceLabel: string }
     TransactionProcessing: undefined
     TransactionSuccess: {
         transactionId: string

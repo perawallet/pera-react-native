@@ -10,21 +10,29 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon } from '@components/core'
 import { AddressEntryField } from '@components/AddressEntryField'
 import type { SearchableListSearchProps } from '@components/SearchableList'
 import { useStyles } from './styles'
+
+type AddressSearchInputProps = SearchableListSearchProps & {
+    /** The chains a scanned code may name; one on another chain is refused. */
+    chainIds: readonly ChainId[]
+}
 
 export const AddressSearchInput = ({
     value,
     placeholder,
     onChangeText,
     onFocus,
-}: SearchableListSearchProps) => {
+    chainIds,
+}: AddressSearchInputProps) => {
     const styles = useStyles()
 
     return (
         <AddressEntryField
+            chainIds={chainIds}
             onChangeText={onChangeText}
             value={value}
             allowQRCode

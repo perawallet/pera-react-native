@@ -25,8 +25,10 @@ vi.mock('@react-navigation/native', () => ({
 }))
 
 vi.mock('@hooks/useIsMounted', () => ({ useIsMounted: () => () => true }))
+const mockPushWebView = vi.fn()
 vi.mock('@modules/webview', () => ({
-    useWebView: () => ({ pushWebView: vi.fn() }),
+    useWebView: () => ({ pushWebView: mockPushWebView }),
+    withLanguageParam: (url: string, locale: string) => `${url}?lang=${locale}`,
 }))
 vi.mock('@hooks/useModalState', () => ({
     useModalState: () => ({ isOpen: false, open: vi.fn(), close: vi.fn() }),
@@ -82,8 +84,16 @@ vi.mock('../../../components/TermsAndConditionsSheet', () => ({
 }))
 
 vi.mock('@hooks/useToast', () => ({ useToast: () => ({ showToast: vi.fn() }) }))
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (k: string) => k }),
+vi.mock('@hooks/useLanguage')
+
+const mockFinishPendingWipe = vi.fn(async () => {})
+vi.mock('@hooks/useDeleteAllData', () => ({
+    useDeleteAllData: () => ({ finishPendingWipe: mockFinishPendingWipe }),
+}))
+
+const mockShowError = vi.fn()
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
 }))
 
 describe('useOnboardingScreen — double-tap guard', () => {
@@ -113,5 +123,53 @@ describe('useOnboardingScreen — double-tap guard', () => {
 
         expect(mockPush).toHaveBeenCalledTimes(1)
         expect(mockPush).toHaveBeenCalledWith('ImportAccountOptions')
+    })
+
+    it('opens the terms of service from the footer link', () => {
+        const { result } = renderHook(() => useOnboardingScreen())
+
+        act(() => {
+            result.current.handleTermsPress()
+        })
+
+        expect(mockPushWebView).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'terms-of-service' }),
+        )
+    })
+})
+
+describe('useOnboardingScreen — pending wipe', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mockFinishPendingWipe.mockResolvedValue(undefined)
+    })
+
+    it('finishes a pending wipe before creating the wallet', async () => {
+        const { result } = renderHook(() => useOnboardingScreen())
+
+        await act(async () => {
+            result.current.handleCreateAccount()
+        })
+
+        expect(mockFinishPendingWipe).toHaveBeenCalledTimes(1)
+        expect(mockFinishPendingWipe.mock.invocationCallOrder[0]).toBeLessThan(
+            mockBuildHdWalletAccount.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('creates and imports nothing while the pending wipe keeps failing', async () => {
+        mockFinishPendingWipe.mockRejectedValue(new Error('keystore busy'))
+        const { result } = renderHook(() => useOnboardingScreen())
+
+        await act(async () => {
+            result.current.handleCreateAccount()
+        })
+        await act(async () => {
+            result.current.handleImportAccount()
+        })
+
+        expect(mockBuildHdWalletAccount).not.toHaveBeenCalled()
+        expect(mockPush).not.toHaveBeenCalled()
+        expect(mockShowError).toHaveBeenCalledTimes(2)
     })
 })

@@ -11,18 +11,22 @@
  */
 
 import { useMemo } from 'react'
-import { Decimal } from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import {
     useCurrency,
     usePreferredCurrencyPriceQuery,
 } from '@perawallet/wallet-core-currencies'
-import { useAssetPricesQuery } from '@perawallet/wallet-core-assets'
 import {
-    isAlgoAssetId,
+    useIsNativeAssetId,
+    useAssetPricesQuery,
+} from '@perawallet/wallet-core-assets'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
     isAlgoAssetName,
     type Maybe,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UsePreferredAmountResult = {
     displayCurrency: string
@@ -35,11 +39,18 @@ export const usePreferredAmount = (
     sourceAssetId: string,
     forceFallback?: boolean,
     preFetchedUsdPrice?: Decimal,
+    scope?: ChainScope,
 ): UsePreferredAmountResult => {
+    const currencyScope = useHomeChainScope()
+    const assetScope = scope ?? currencyScope
     const { preferredCurrency, fallbackCurrency, usdToPreferred } =
-        useCurrency()
+        useCurrency(currencyScope)
+    const isAlgoAssetId = useIsNativeAssetId(currencyScope)
     const isPreferredAlgo = isAlgoAssetName(preferredCurrency)
-    const isSourceAlgo = isAlgoAssetId(sourceAssetId)
+    // Every chain's native asset shares an id shape, so ETH's 'native' would pass the id check alone.
+    const isSourceAlgo =
+        assetScope.chainId === currencyScope.chainId &&
+        isAlgoAssetId(sourceAssetId)
 
     const needsFallback = forceFallback || (isPreferredAlgo && isSourceAlgo)
 
@@ -55,7 +66,7 @@ export const usePreferredAmount = (
         [hasPreFetchedUsdPrice, sourceAssetId],
     )
     const { data: usdPrices, isPending: usdPricesPending } =
-        useAssetPricesQuery(priceIDs, !hasPreFetchedUsdPrice)
+        useAssetPricesQuery(assetScope, priceIDs, !hasPreFetchedUsdPrice)
 
     // Fallback exchange rate (needed when displaying in fallback currency)
     const { data: fallbackRate, isPending: fallbackRatePending } =
@@ -80,13 +91,11 @@ export const usePreferredAmount = (
         if (!sourceAmount) return null
         if (isPending) return null
 
-        // A resolved-but-absent price means the asset genuinely has no market
-        // value, so 0 is honest here. An absent *rate* below is not — that is
-        // a missing conversion, and it renders as a placeholder.
+        // No price row means the price is unknown, not zero: a priced asset
+        // whose fetch failed must not read as worthless.
         const resolvedUsdPrice =
-            preFetchedUsdPrice ??
-            usdPrices?.get(sourceAssetId)?.usdPrice ??
-            new Decimal(0)
+            preFetchedUsdPrice ?? usdPrices?.get(sourceAssetId)?.usdPrice
+        if (resolvedUsdPrice == null) return null
         const usdValue = sourceAmount.mul(resolvedUsdPrice)
 
         if (!needsFallback) {

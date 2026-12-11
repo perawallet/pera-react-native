@@ -10,7 +10,12 @@
  limitations under the License
  */
 
-import { queryClient, type Network } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    ErrorCategory,
+    isPeraNetworkError,
+    queryClient,
+} from '@perawallet/wallet-core-shared'
 import type {
     BackupId,
     BackupItemKey,
@@ -49,14 +54,13 @@ import {
 import { parseBackupResponse } from './responseParsers'
 import { signedBackupRequest } from './signedRequest'
 import { API_PREFIX } from './constants'
+import { isBackupDeletedError } from './backupDeleted'
 
 export const registerBackup = async (
-    network: Network,
     request: RegisterBackupRequest,
 ): Promise<RegisterBackupResponse> => {
     const response = await queryClient<unknown, RegisterBackupRequest>({
         backend: 'backup',
-        network,
         method: 'POST',
         url: `${API_PREFIX}/backup/register`,
         data: request,
@@ -69,12 +73,10 @@ export const registerBackup = async (
 }
 
 export const fetchManifest = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
 ): Promise<Manifest> => {
     const data = await signedBackupRequest<unknown>({
-        network,
         method: 'GET',
         backupId,
         pathSuffix: '/manifest',
@@ -85,33 +87,59 @@ export const fetchManifest = async (
     )
 }
 
+const HTTP_GONE = 410
+
+/** Changelog retention has pruned past the requested `from_seq`, so the deltas
+ *  that would describe the gap no longer exist. Retrying cannot help — not even
+ *  at `from_seq=0`, which is itself rejected once anything has been pruned — so
+ *  callers have to rebuild from the manifest instead. */
+export class FromSeqTooOldError extends AppError {
+    constructor(readonly fromSeq: number) {
+        super(`Backup changelog no longer reaches back to seq ${fromSeq}`, {
+            category: ErrorCategory.STORAGE,
+        })
+        this.name = 'FromSeqTooOldError'
+    }
+}
+
+export const isFromSeqTooOldError = (
+    error: unknown,
+): error is FromSeqTooOldError => error instanceof FromSeqTooOldError
+
 export const fetchDelta = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     fromSeq: number,
 ): Promise<DeltaEntry[]> => {
-    const data = await signedBackupRequest<unknown>({
-        network,
-        method: 'GET',
-        backupId,
-        pathSuffix: '/delta',
-        deviceId,
-        params: { from_seq: fromSeq },
-    })
+    let data: unknown
+    try {
+        data = await signedBackupRequest<unknown>({
+            method: 'GET',
+            backupId,
+            pathSuffix: '/delta',
+            deviceId,
+            params: { from_seq: fromSeq },
+        })
+    } catch (error) {
+        // `/delta` answers 410 for a pruned changelog and for a deleted backup;
+        // only the latter carries BACKUP_DELETED, and it is not a rebuild.
+        if (isBackupDeletedError(error)) throw error
+        if (isPeraNetworkError(error) && error.status === HTTP_GONE) {
+            throw new FromSeqTooOldError(fromSeq)
+        }
+        throw error
+    }
     return transformDeltaEntries(
         parseBackupResponse(deltaResponseSchema, data, 'delta').entries,
     )
 }
 
 export const fetchItem = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     key: BackupItemKey,
 ): Promise<EncryptedPayload> => {
     const data = await signedBackupRequest<unknown>({
-        network,
         method: 'GET',
         backupId,
         pathSuffix: `/${key}`,
@@ -122,13 +150,11 @@ export const fetchItem = async (
 }
 
 export const readItems = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     keys: BackupItemKey[],
 ): Promise<FetchedItem[]> => {
     const data = await signedBackupRequest<unknown, { keys: string[] }>({
-        network,
         method: 'POST',
         backupId,
         pathSuffix: '/items/read',
@@ -141,14 +167,12 @@ export const readItems = async (
 }
 
 export const upsertItem = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     key: BackupItemKey,
     request: UpsertItemRequest,
 ): Promise<UpsertItemResponse> => {
     const data = await signedBackupRequest<unknown, UpsertItemRequest>({
-        network,
         method: 'PUT',
         backupId,
         pathSuffix: `/${key}`,
@@ -159,13 +183,11 @@ export const upsertItem = async (
 }
 
 export const batchUpsertItems = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     request: BatchUpsertRequest,
 ): Promise<BatchUpsertResponse> => {
     const data = await signedBackupRequest<unknown, BatchUpsertRequest>({
-        network,
         method: 'POST',
         backupId,
         pathSuffix: '/items/upsert',
@@ -176,13 +198,11 @@ export const batchUpsertItems = async (
 }
 
 export const deleteItem = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
     key: BackupItemKey,
 ): Promise<DeleteItemResponse> => {
     const data = await signedBackupRequest<unknown>({
-        network,
         method: 'DELETE',
         backupId,
         pathSuffix: `/${key}`,
@@ -195,12 +215,10 @@ export const deleteItem = async (
  *  (empty path suffix, no body). The server wipes all items + the registration
  *  and pushes BACKUP_DELETED to other devices — do NOT enumerate-and-delete. */
 export const destroyBackup = async (
-    network: Network,
     backupId: BackupId,
     deviceId: DeviceId,
 ): Promise<DestroyBackupResponse> => {
     const data = await signedBackupRequest<unknown>({
-        network,
         method: 'DELETE',
         backupId,
         pathSuffix: '',

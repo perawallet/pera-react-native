@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import * as SplashScreen from 'expo-splash-screen'
 import { useAppBootstrap } from '../useAppBootstrap'
@@ -26,6 +26,15 @@ const mocks = vi.hoisted(() => {
             this.failedIds = failedIds
         }
     }
+    class KeystoreMasterKeyError extends Error {
+        readonly reason: string
+        constructor(reason: string) {
+            super(`keystore master key unreadable: ${reason}`)
+            this.name = 'KeystoreMasterKeyError'
+            this.reason = reason
+        }
+    }
+    const bindMigrationOutcomeSink = vi.fn()
     const provider = {
         initialize: vi.fn(),
         database: {},
@@ -53,18 +62,20 @@ const mocks = vi.hoisted(() => {
     }
     return {
         provider,
+        bindMigrationOutcomeSink,
         KeystoreHydrationError,
-        keystoreReady: vi.fn(),
+        KeystoreMasterKeyError,
         runKeystoreMaintenance: vi.fn(),
         getProvider: vi.fn(() => provider),
         initializeDatabase: vi.fn(),
         getDatabase: vi.fn(() => ({})),
-        seedAlgoAsset: vi.fn(),
+        seedNativeAssets: vi.fn(),
         initializeSyncService: vi.fn(),
         setOnConfirmedHandler: vi.fn(),
         createAsyncStoragePersister: vi.fn(() => ({ persistClient: vi.fn() })),
         runPasskeyAutofillBootstrap: vi.fn(),
         loggerError: vi.fn(),
+        loggerWarn: vi.fn(),
         configOverrides: {} as Record<string, string | boolean | number>,
         settingsState: { language: 'system' as string },
         settingsHasHydrated: vi.fn(() => true),
@@ -78,6 +89,8 @@ const mocks = vi.hoisted(() => {
             (_fn: (state: unknown) => void) => () => {},
         ),
         applyLaunchAccountPreference: vi.fn(),
+        hydrateAccountChainStates: vi.fn(),
+        backfillAccountRecords: vi.fn(),
     }
 })
 
@@ -86,6 +99,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     runKeystoreMaintenance: mocks.runKeystoreMaintenance,
     getProvider: mocks.getProvider,
     KeystoreHydrationError: mocks.KeystoreHydrationError,
+    KeystoreMasterKeyError: mocks.KeystoreMasterKeyError,
 }))
 
 vi.mock('@perawallet/wallet-core-database', () => ({
@@ -94,20 +108,21 @@ vi.mock('@perawallet/wallet-core-database', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    seedAlgoAsset: mocks.seedAlgoAsset,
+    seedNativeAssets: mocks.seedNativeAssets,
 }))
 
 vi.mock('@perawallet/wallet-core-background', () => ({
+    createSyncStorePorts: vi.fn(() => ({})),
     initializeSyncService: mocks.initializeSyncService,
 }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
-    setOnConfirmedHandler: mocks.setOnConfirmedHandler,
+    broadcasterChainAdapters: {
+        list: () => [{ setOnConfirmedHandler: mocks.setOnConfirmedHandler }],
+    },
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    algorandSafeQuerySerialize: (value: unknown) => value,
-    algorandSafeQueryParse: (value: unknown) => value,
+vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', () => ({
     derivePQKeygenSeed: (entropy: Uint8Array) => entropy,
 }))
 
@@ -120,16 +135,12 @@ vi.mock('expo-splash-screen', () => ({
     preventAutoHideAsync: vi.fn(),
 }))
 
-vi.mock('./providers/QueryProvider', () => ({
-    queryClient: {},
-}))
-
 vi.mock('../providers/QueryProvider', () => ({
     queryClient: {},
 }))
 
-vi.mock('./bootstrap/passkey-autofill', () => ({
-    runPasskeyAutofillBootstrap: mocks.runPasskeyAutofillBootstrap,
+vi.mock('../bootstrap/migration-outcome-sink', () => ({
+    bindMigrationOutcomeSink: mocks.bindMigrationOutcomeSink,
 }))
 
 vi.mock('../bootstrap/passkey-autofill', () => ({
@@ -147,6 +158,8 @@ vi.mock('@perawallet/wallet-core-settings', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    backfillAccountRecords: () => mocks.backfillAccountRecords(),
+    hydrateAccountChainStates: () => mocks.hydrateAccountChainStates(),
     useAccountsStore: {
         getState: () => ({
             applyLaunchAccountPreference: mocks.applyLaunchAccountPreference,
@@ -158,16 +171,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     },
 }))
 
-vi.mock('./i18n', () => ({
-    default: {
-        get language() {
-            return mocks.i18nLanguage
-        },
-        changeLanguage: mocks.i18nChangeLanguage,
-    },
-}))
 vi.mock('../i18n', () => ({
-    default: {
+    i18n: {
         get language() {
             return mocks.i18nLanguage
         },
@@ -176,10 +181,10 @@ vi.mock('../i18n', () => ({
 }))
 
 // The real `readRemoteConfigWithOverrides` is imported from its own module
-// rather than stubbed: the whole point of item 2a is that bootstrap and the
-// hook share one implementation, so a stub here would test nothing. The
-// package barrel itself can't be `importActual`'d — it pulls the zustand
-// store, which registers itself against the (mocked) shared logger.
+// rather than stubbed: bootstrap and the hook must share one implementation,
+// so a stub here would test nothing. The package barrel itself can't be
+// `importActual`'d — it pulls the zustand store, which registers itself
+// against the (mocked) shared logger.
 vi.mock('@perawallet/wallet-core-remote-config', async () => {
     const { readRemoteConfigWithOverrides } =
         await import('../../../../packages/remote-config/src/utils/readRemoteConfigWithOverrides')
@@ -196,29 +201,34 @@ vi.mock('@perawallet/wallet-core-remote-config', async () => {
 })
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
+    toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
     logger: {
         error: mocks.loggerError,
-        warn: vi.fn(),
+        warn: mocks.loggerWarn,
         debug: vi.fn(),
         info: vi.fn(),
     },
     updateBackendHeaders: vi.fn(),
+    stringifyTypedJson: (value: unknown) => value,
+    parseTypedJson: (value: unknown) => value,
 }))
 
 describe('useAppBootstrap', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
-        vi.useRealTimers()
+        vi.useFakeTimers()
         mocks.provider.initialize.mockResolvedValue({
             notifications: Promise.resolve({ token: 'fcm-token' }),
         })
-        mocks.keystoreReady.mockResolvedValue(undefined)
         mocks.runKeystoreMaintenance.mockResolvedValue({
             repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
             failedDecodeIds: [],
         })
+        mocks.bindMigrationOutcomeSink.mockClear()
+        mocks.provider.initialize.mockClear()
         mocks.initializeDatabase.mockResolvedValue(undefined)
-        mocks.seedAlgoAsset.mockResolvedValue(undefined)
+        mocks.seedNativeAssets.mockResolvedValue(undefined)
+        mocks.hydrateAccountChainStates.mockResolvedValue(undefined)
         mocks.runPasskeyAutofillBootstrap.mockResolvedValue(undefined)
         mocks.configOverrides = {}
         mocks.settingsState.language = 'system'
@@ -237,8 +247,12 @@ describe('useAppBootstrap', () => {
         mocks.accountsOnFinishHydration.mockImplementation(() => () => {})
     })
 
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+    })
+
     it('bootstraps successfully: bootstrapped true, initError false, persister set, splash hidden', async () => {
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -249,6 +263,28 @@ describe('useAppBootstrap', () => {
         expect(result.current.initError).toBeNull()
         expect(result.current.persister).toBeDefined()
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+        expect(mocks.backfillAccountRecords).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays unbootstrapped until the chain-state slice has hydrated', async () => {
+        let finishHydration: () => void = () => {}
+        mocks.hydrateAccountChainStates.mockReturnValue(
+            new Promise<void>(resolve => {
+                finishHydration = resolve
+            }),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            finishHydration()
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.bootstrapped).toBe(true)
     })
 
     // rAF does not fire while the app produces no frames, so a cold start that
@@ -259,7 +295,6 @@ describe('useAppBootstrap', () => {
         const rafSpy = vi
             .spyOn(globalThis, 'requestAnimationFrame')
             .mockImplementation(() => 0 as unknown as number)
-        vi.useFakeTimers()
 
         renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -268,12 +303,52 @@ describe('useAppBootstrap', () => {
 
         expect(rafSpy).toHaveBeenCalled()
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
-        rafSpy.mockRestore()
+    })
+
+    it('hides the splash onto the loading view when an init step never settles', async () => {
+        mocks.provider.initialize.mockReturnValue(new Promise(() => {}))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(9999)
+        })
+        expect(SplashScreen.hideAsync).not.toHaveBeenCalled()
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1)
+        })
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBeNull()
+    })
+
+    it('binds the migration outcome sink after provider.initialize() resolves', async () => {
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.bindMigrationOutcomeSink).toHaveBeenCalledOnce()
+        expect(
+            mocks.provider.initialize.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+            mocks.bindMigrationOutcomeSink.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('does not bind the migration outcome sink when provider.initialize() rejects', async () => {
+        mocks.provider.initialize.mockRejectedValue(new Error('boom'))
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.bindMigrationOutcomeSink).not.toHaveBeenCalled()
     })
 
     it('sets initError and hides splash when provider.initialize() rejects', async () => {
         mocks.provider.initialize.mockRejectedValue(new Error('boom'))
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -285,9 +360,38 @@ describe('useAppBootstrap', () => {
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
     })
 
+    it('bootstraps without waiting for a passkey autofill bootstrap that never settles', async () => {
+        mocks.runPasskeyAutofillBootstrap.mockReturnValue(new Promise(() => {}))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+    })
+
+    it('reports a data update while the database migrates an existing install', async () => {
+        mocks.initializeDatabase.mockImplementation(
+            (_database: unknown, options: { onUpgradeStart: () => void }) => {
+                options.onUpgradeStart()
+                return new Promise(() => {})
+            },
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        expect(result.current.isUpdatingData).toBe(true)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
     it('sets initError when database initialization rejects', async () => {
         mocks.initializeDatabase.mockRejectedValue(new Error('db down'))
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -303,7 +407,6 @@ describe('useAppBootstrap', () => {
     // extensions/provider's runKeystoreMaintenance spec); the app only has to
     // wait for it before declaring itself bootstrapped.
     test('waits for keystore maintenance before bootstrapping', async () => {
-        vi.useFakeTimers()
         renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -319,7 +422,6 @@ describe('useAppBootstrap', () => {
         mocks.runKeystoreMaintenance.mockRejectedValue(
             new Error('master key unreadable'),
         )
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -337,7 +439,6 @@ describe('useAppBootstrap', () => {
         mocks.runKeystoreMaintenance.mockRejectedValue(
             new mocks.KeystoreHydrationError(['k/bad']),
         )
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -348,15 +449,55 @@ describe('useAppBootstrap', () => {
         expect(result.current.initError).toBe('keystore')
     })
 
+    it('reports a keystore initError when sealed records have no readable master key', async () => {
+        mocks.runKeystoreMaintenance.mockRejectedValue(
+            new mocks.KeystoreMasterKeyError('missing'),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('keystore')
+    })
+
+    it('boots on retry once the master key reads again', async () => {
+        mocks.runKeystoreMaintenance
+            .mockRejectedValueOnce(new mocks.KeystoreMasterKeyError('locked'))
+            .mockResolvedValue({
+                repair: { repaired: 0, failed: 0 },
+                passkeySplit: { split: [], normalized: [], failed: [] },
+                failedDecodeIds: [],
+            })
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.initError).toBe('keystore-locked')
+
+        await act(async () => {
+            result.current.retryBootstrap()
+        })
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+        expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(2)
+    })
+
     // Records skipped by the reconcile still hydrate fine this session but
     // will fail the strict hydration at the next cold start — they must reach
     // crash reporting while the app still boots.
     it('logs undecodable reconcile records as a non-fatal and still bootstraps', async () => {
         mocks.runKeystoreMaintenance.mockResolvedValue({
             repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
             failedDecodeIds: ['k/bad', 'k/worse'],
         })
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -366,7 +507,8 @@ describe('useAppBootstrap', () => {
         expect(result.current.bootstrapped).toBe(true)
         expect(result.current.initError).toBeNull()
         expect(mocks.loggerError).toHaveBeenCalledWith(
-            expect.stringContaining('k/bad, k/worse'),
+            'Keystore reconcile skipped undecodable records',
+            { recordIds: ['k/bad', 'k/worse'] },
         )
     })
 
@@ -374,7 +516,6 @@ describe('useAppBootstrap', () => {
         mocks.provider.initialize.mockResolvedValue({
             notifications: Promise.resolve({ token: undefined }),
         })
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -392,7 +533,6 @@ describe('useAppBootstrap', () => {
             .mockResolvedValue({
                 notifications: Promise.resolve({ token: 'fcm-token' }),
             })
-        vi.useFakeTimers()
         const { result } = renderHook(() => useAppBootstrap())
 
         await act(async () => {
@@ -417,7 +557,6 @@ describe('useAppBootstrap', () => {
         mocks.i18nLanguage = 'de'
         mocks.settingsState.language = 'de'
         mocks.provider.remoteConfig.getBooleanValue.mockReturnValue(false)
-        vi.useFakeTimers()
 
         const { result } = renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -433,7 +572,6 @@ describe('useAppBootstrap', () => {
         mocks.settingsState.language = 'en'
         mocks.provider.remoteConfig.getBooleanValue.mockReturnValue(true)
         mocks.provider.remoteConfig.getStringValue.mockReturnValue('en')
-        vi.useFakeTimers()
 
         renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -447,7 +585,6 @@ describe('useAppBootstrap', () => {
         mocks.i18nLanguage = 'en'
         mocks.settingsState.language = 'system'
         mocks.provider.remoteConfig.getBooleanValue.mockReturnValue(false)
-        vi.useFakeTimers()
 
         renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -471,7 +608,6 @@ describe('useAppBootstrap', () => {
             finishHydration = () => fn(mocks.settingsState)
             return () => {}
         })
-        vi.useFakeTimers()
 
         const { result } = renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -494,7 +630,6 @@ describe('useAppBootstrap', () => {
     it('bootstraps anyway when settings hydration never finishes', async () => {
         mocks.settingsHasHydrated.mockReturnValue(false)
         mocks.settingsOnFinishHydration.mockImplementation(() => () => {})
-        vi.useFakeTimers()
 
         const { result } = renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -524,7 +659,6 @@ describe('useAppBootstrap', () => {
             enable_language_selection: true,
             active_locales: 'en',
         }
-        vi.useFakeTimers()
 
         renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -545,8 +679,6 @@ describe('useAppBootstrap', () => {
     // and it must land inside the bootstrap gate so the pinned
     // account is selected before the splash lifts.
     it('applies the launch account preference before bootstrap completes', async () => {
-        vi.useFakeTimers()
-
         const { result } = renderHook(() => useAppBootstrap())
         await act(async () => {
             await vi.runAllTimersAsync()
@@ -565,7 +697,6 @@ describe('useAppBootstrap', () => {
                 return () => {}
             },
         )
-        vi.useFakeTimers()
 
         renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -587,7 +718,6 @@ describe('useAppBootstrap', () => {
     it('still completes bootstrap when accounts rehydration never finishes', async () => {
         mocks.accountsHasHydrated.mockReturnValue(false)
         mocks.accountsOnFinishHydration.mockImplementation(() => () => {})
-        vi.useFakeTimers()
 
         const { result } = renderHook(() => useAppBootstrap())
         await act(async () => {
@@ -596,5 +726,23 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.bootstrapped).toBe(true)
         expect(result.current.initError).toBeNull()
+    })
+
+    it('logs passkey credentials the split left flat', async () => {
+        mocks.runKeystoreMaintenance.mockResolvedValue({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: ['cred-1'] },
+            failedDecodeIds: [],
+        })
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.loggerWarn).toHaveBeenCalledWith(
+            'Passkey credentials left flat',
+            { credentialIds: ['cred-1'] },
+        )
     })
 })

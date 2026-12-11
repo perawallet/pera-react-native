@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "react-native": "./dist/index.native.js",
       "default": "./dist/index.js"
+    },
+    "./constants": {
+      "types": "./dist/constants.d.ts",
+      "default": "./dist/constants.js"
     }
   },
   "scripts": {
@@ -19,15 +23,13 @@
     "lint": "oxlint --config ../../.oxlintrc.json src --ignore-pattern \"src/**/__tests__/**\""
   },
   "dependencies": {
-    "@algorandfoundation/algokit-utils": "catalog:",
-    "algosdk": "catalog:",
     "@algorandfoundation/keystore-core": "catalog:",
-    "@algorandfoundation/react-native-keystore": "catalog:",
     "@algorandfoundation/xhd-wallet-api": "catalog:",
     "@babel/runtime": "catalog:",
     "@joe-p/react-native-falcon": "catalog:",
+    "@noble/hashes": "catalog:",
+    "@perawallet/wallet-core-chain-contract": "workspace:*",
     "@perawallet/wallet-extension-provider": "workspace:*",
-    "@perawallet/wallet-core-blockchain": "workspace:*",
     "@perawallet/wallet-core-shared": "workspace:*",
     "@scure/bip39": "catalog:",
     "react": "catalog:",
@@ -42,9 +44,10 @@
     "falcon-1024": "catalog:",
     "fast-glob": "catalog:",
     "react-dom": "catalog:",
-    "react-native-nitro-modules": "0.36.5",
+    "react-native-nitro-modules": "0.37.1",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@algorandfoundation/react-native-keystore": "catalog:"
   }
 }

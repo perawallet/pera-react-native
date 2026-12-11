@@ -11,7 +11,12 @@
  */
 
 import { useEffect } from 'react'
-import type { MigrationPlanSummary } from '@perawallet/wallet-extension-platform'
+import type {
+    LegacyKeyFault,
+    MigrationPlanSummary,
+} from '@perawallet/wallet-extension-platform'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     useMigrationSimulatorStore,
     type ResultRow,
@@ -20,18 +25,26 @@ import {
 type UseMigrationSimulatorResult = {
     plans: MigrationPlanSummary[]
     isLoadingPlans: boolean
-    loadError: Error | null
+    loadError: Nullable<Error>
     selectedVersions: Record<string, number>
     setSelectedVersion: (dbName: string, version: number) => void
     includeUnroutable: boolean
     setIncludeUnroutable: (value: boolean) => void
     includeAuthState: boolean
     setIncludeAuthState: (value: boolean) => void
+    storeInAppSandbox: boolean
+    setStoreInAppSandbox: (value: boolean) => void
+    keyFault: LegacyKeyFault
+    setKeyFault: (value: LegacyKeyFault) => void
+    includeEmptyStoreBeside: boolean
+    setIncludeEmptyStoreBeside: (value: boolean) => void
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
+    canSimulate: boolean
     generate: () => Promise<void>
     generatePreSixxAccounts: () => Promise<void>
+    generateOrphanedSecrets: () => Promise<void>
     reset: () => Promise<void>
 }
 
@@ -57,6 +70,20 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
     const includeAuthState = useMigrationSimulatorStore(
         state => state.includeAuthState,
     )
+    const storeInAppSandbox = useMigrationSimulatorStore(
+        state => state.storeInAppSandbox,
+    )
+    const setStoreInAppSandbox = useMigrationSimulatorStore(
+        state => state.setStoreInAppSandbox,
+    )
+    const keyFault = useMigrationSimulatorStore(state => state.keyFault)
+    const setKeyFault = useMigrationSimulatorStore(state => state.setKeyFault)
+    const includeEmptyStoreBeside = useMigrationSimulatorStore(
+        state => state.includeEmptyStoreBeside,
+    )
+    const setIncludeEmptyStoreBeside = useMigrationSimulatorStore(
+        state => state.setIncludeEmptyStoreBeside,
+    )
     const lastGenerated = useMigrationSimulatorStore(
         state => state.lastGenerated,
     )
@@ -75,7 +102,11 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
     const generatePreSixxAccounts = useMigrationSimulatorStore(
         state => state.generatePreSixxAccounts,
     )
+    const generateOrphanedSecrets = useMigrationSimulatorStore(
+        state => state.generateOrphanedSecrets,
+    )
     const reset = useMigrationSimulatorStore(state => state.reset)
+    const canSimulate = getProvider().migration.devTools !== undefined
 
     return {
         plans,
@@ -87,11 +118,19 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
         setIncludeUnroutable,
         includeAuthState,
         setIncludeAuthState,
+        storeInAppSandbox,
+        setStoreInAppSandbox,
+        keyFault,
+        setKeyFault,
+        includeEmptyStoreBeside,
+        setIncludeEmptyStoreBeside,
         lastGenerated,
         results,
         isWorking,
+        canSimulate,
         generate,
         generatePreSixxAccounts,
+        generateOrphanedSecrets,
         reset,
     }
 }

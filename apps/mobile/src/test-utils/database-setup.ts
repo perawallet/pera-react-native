@@ -19,16 +19,22 @@
 //
 // or `withTestDatabase()` for all three at once.
 
+import { Decimal } from 'decimal.js'
+import { upsertAccountChainState } from '@perawallet/wallet-core-accounts'
 import {
     initializeDatabase,
     resetDatabase,
 } from '@perawallet/wallet-core-database'
 import {
-    ALGO_ASSET,
+    nativeAssetFor,
     upsertAssets,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import type { Network } from '@perawallet/wallet-core-shared'
+import {
+    type ChainScope,
+    type NetworkId,
+} from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { testDatabaseService } from './sqlite-database'
 
 /**
@@ -65,15 +71,18 @@ export const teardownTestDatabase = async (): Promise<void> => {
 // Add new helpers here as more flows need richer pre-loaded state.
 
 /**
- * Insert ALGO_ASSET into the assets cache. Required by any flow that
- * goes through `useAssetsQuery(['0'])` (send, receive, asset details,
+ * Insert the native asset into the assets cache. Required by any flow that
+ * goes through `useAssetsQuery(scope, ['0'])` (send, receive, asset details,
  * confirmation screens). Defaults to mainnet — pass `network` if your
  * test needs testnet.
  */
 export const seedAlgoAsset = async (
-    network: Network = 'mainnet',
+    networkId: NetworkId = 'mainnet',
 ): Promise<void> => {
-    await upsertAssets({ items: [ALGO_ASSET], network })
+    await upsertAssets({
+        items: [nativeAssetFor(ALGORAND_CHAIN_ID)],
+        scope: { chainId: ALGORAND_CHAIN_ID, networkId } as const,
+    })
 }
 
 /**
@@ -82,8 +91,52 @@ export const seedAlgoAsset = async (
  */
 export const seedAssets = async (
     assets: PeraAsset[],
-    network: Network = 'mainnet',
+    networkId: NetworkId = 'mainnet',
 ): Promise<void> => {
     if (assets.length === 0) return
-    await upsertAssets({ items: assets, network })
+    await upsertAssets({
+        items: assets,
+        scope: { chainId: ALGORAND_CHAIN_ID, networkId } as const,
+    })
+}
+
+type SeedAlgorandAccountStateParams = {
+    accountAddress: string
+    scope: ChainScope
+    /** microAlgos. */
+    nativeBalance: Decimal
+    /** microAlgos. */
+    minBalance?: Decimal
+    totalAssetsOptedIn?: number
+    totalCreatedAssets?: number
+    authAddress?: string
+}
+
+/**
+ * Insert an account's chain-state row the way the syncer persists it, so
+ * balance and holdings reads have data without a network round-trip.
+ */
+export const seedAlgorandAccountState = async ({
+    accountAddress,
+    scope,
+    nativeBalance,
+    minBalance = new Decimal(100_000),
+    totalAssetsOptedIn = 0,
+    totalCreatedAssets = 0,
+    authAddress,
+}: SeedAlgorandAccountStateParams): Promise<void> => {
+    await upsertAccountChainState({
+        accountAddress,
+        scope,
+        nativeBalance,
+        chainData: {
+            family: 'algorand',
+            minBalance,
+            status: 'Offline',
+            totalAssetsOptedIn,
+            totalCreatedAssets,
+            totalAppsOptedIn: 0,
+            ...(authAddress ? { authAddress } : {}),
+        },
+    })
 }

@@ -13,17 +13,15 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { getSyncService } from '@perawallet/wallet-core-background'
-import { useSyncRefresh } from '../useSyncRefresh'
+import { useSyncRefresh, useSyncRefreshAll } from '../useSyncRefresh'
 
 vi.mock('@perawallet/wallet-core-background', () => ({
     getSyncService: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
-}))
-
 const ADDRESSES = ['ADDR1', 'ADDR2']
+const ALGORAND = { chainId: 'algorand', networkId: 'mainnet' } as const
+const ETHEREUM = { chainId: 'ethereum', networkId: 'mainnet' } as const
 
 const createDeferred = () => {
     let resolve: () => void = () => {}
@@ -37,28 +35,68 @@ const createDeferred = () => {
 
 describe('useSyncRefresh', () => {
     const refreshAccounts = vi.fn()
+    const refreshSources = vi.fn()
     const invalidateQueries = vi.fn()
 
     beforeEach(() => {
         vi.clearAllMocks()
         refreshAccounts.mockResolvedValue(undefined)
+        refreshSources.mockResolvedValue(undefined)
         ;(getSyncService as Mock).mockReturnValue({
             refreshAccounts,
+            refreshSources,
             invalidateQueries,
         })
     })
 
     it('refreshes the given addresses on the active network without re-invalidating on top of refreshAccounts', async () => {
         const { result } = renderHook(() =>
-            useSyncRefresh({ addresses: ADDRESSES }),
+            useSyncRefresh({ addresses: ADDRESSES, scope: ALGORAND }),
         )
 
         await act(async () => {
             result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenCalledWith(ADDRESSES, 'mainnet')
+        expect(refreshAccounts).toHaveBeenCalledWith(ADDRESSES, {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
         expect(invalidateQueries).not.toHaveBeenCalled()
+    })
+
+    it("syncs within the caller's own chain, not the selected Algorand one", async () => {
+        const { result } = renderHook(() =>
+            useSyncRefresh({ addresses: ['0xabc'], scope: ETHEREUM }),
+        )
+
+        await act(async () => {
+            result.current.refresh()
+        })
+
+        expect(refreshAccounts).toHaveBeenCalledWith(['0xabc'], ETHEREUM)
+    })
+
+    it('keeps pulls on two chains apart, so neither joins the other', async () => {
+        const deferred = createDeferred()
+        refreshAccounts.mockReturnValue(deferred.promise)
+        const algorand = renderHook(() =>
+            useSyncRefresh({ addresses: ['0xabc'], scope: ALGORAND }),
+        )
+        const ethereum = renderHook(() =>
+            useSyncRefresh({ addresses: ['0xabc'], scope: ETHEREUM }),
+        )
+
+        act(() => {
+            algorand.result.current.refresh()
+            ethereum.result.current.refresh()
+        })
+
+        expect(refreshAccounts).toHaveBeenCalledTimes(2)
+        await act(async () => {
+            deferred.resolve()
+            await deferred.promise
+        })
     })
 
     it('reports isRefreshing while the refresh is in flight and false once it settles', async () => {
@@ -66,7 +104,7 @@ describe('useSyncRefresh', () => {
         refreshAccounts.mockReturnValue(deferred.promise)
 
         const { result } = renderHook(() =>
-            useSyncRefresh({ addresses: ADDRESSES }),
+            useSyncRefresh({ addresses: ADDRESSES, scope: ALGORAND }),
         )
         expect(result.current.isRefreshing).toBe(false)
 
@@ -87,7 +125,7 @@ describe('useSyncRefresh', () => {
         refreshAccounts.mockReturnValue(deferred.promise)
 
         const { result } = renderHook(() =>
-            useSyncRefresh({ addresses: ADDRESSES }),
+            useSyncRefresh({ addresses: ADDRESSES, scope: ALGORAND }),
         )
 
         act(() => {
@@ -109,7 +147,7 @@ describe('useSyncRefresh', () => {
         refreshAccounts.mockReturnValue(deferred.promise)
 
         const { result } = renderHook(() =>
-            useSyncRefresh({ addresses: ADDRESSES }),
+            useSyncRefresh({ addresses: ADDRESSES, scope: ALGORAND }),
         )
 
         act(() => {
@@ -136,11 +174,13 @@ describe('useSyncRefresh', () => {
         refreshAccounts.mockReturnValue(deferred.promise)
         const shared = ['SHARED_ADDR']
 
-        const overview = renderHook(() => useSyncRefresh({ addresses: shared }))
+        const overview = renderHook(() =>
+            useSyncRefresh({ addresses: shared, scope: ALGORAND }),
+        )
         // A distinct array with the same contents: the key is the addresses,
         // not the array identity.
         const history = renderHook(() =>
-            useSyncRefresh({ addresses: [...shared] }),
+            useSyncRefresh({ addresses: [...shared], scope: ALGORAND }),
         )
 
         act(() => {
@@ -170,8 +210,12 @@ describe('useSyncRefresh', () => {
             .mockReturnValueOnce(accountA.promise)
             .mockReturnValueOnce(accountB.promise)
 
-        const a = renderHook(() => useSyncRefresh({ addresses: ['A_ADDR'] }))
-        const b = renderHook(() => useSyncRefresh({ addresses: ['B_ADDR'] }))
+        const a = renderHook(() =>
+            useSyncRefresh({ addresses: ['A_ADDR'], scope: ALGORAND }),
+        )
+        const b = renderHook(() =>
+            useSyncRefresh({ addresses: ['B_ADDR'], scope: ALGORAND }),
+        )
 
         act(() => {
             a.result.current.refresh()
@@ -180,16 +224,14 @@ describe('useSyncRefresh', () => {
             b.result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenNthCalledWith(
-            1,
-            ['A_ADDR'],
-            'mainnet',
-        )
-        expect(refreshAccounts).toHaveBeenNthCalledWith(
-            2,
-            ['B_ADDR'],
-            'mainnet',
-        )
+        expect(refreshAccounts).toHaveBeenNthCalledWith(1, ['A_ADDR'], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
+        expect(refreshAccounts).toHaveBeenNthCalledWith(2, ['B_ADDR'], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
 
         await act(async () => {
             accountA.resolve()
@@ -202,13 +244,18 @@ describe('useSyncRefresh', () => {
     })
 
     it('settles a refresh with no addresses', async () => {
-        const { result } = renderHook(() => useSyncRefresh({ addresses: [] }))
+        const { result } = renderHook(() =>
+            useSyncRefresh({ addresses: [], scope: ALGORAND }),
+        )
 
         await act(async () => {
             result.current.refresh()
         })
 
-        expect(refreshAccounts).toHaveBeenCalledWith([], 'mainnet')
+        expect(refreshAccounts).toHaveBeenCalledWith([], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
         expect(result.current.isRefreshing).toBe(false)
     })
 
@@ -218,7 +265,7 @@ describe('useSyncRefresh', () => {
         })
 
         const { result } = renderHook(() =>
-            useSyncRefresh({ addresses: ADDRESSES }),
+            useSyncRefresh({ addresses: ADDRESSES, scope: ALGORAND }),
         )
 
         await act(async () => {
@@ -238,5 +285,70 @@ describe('useSyncRefresh', () => {
         })
 
         expect(refreshAccounts).toHaveBeenCalledTimes(1)
+    })
+
+    describe('useSyncRefreshAll', () => {
+        const SOURCES = [
+            { addresses: ['ALGO1'], scope: ALGORAND },
+            { addresses: ['0xabc'], scope: ETHEREUM },
+        ]
+
+        it('refreshes every network in one sync service call', async () => {
+            const { result } = renderHook(() => useSyncRefreshAll(SOURCES))
+
+            await act(async () => {
+                result.current.refresh()
+            })
+
+            expect(refreshSources).toHaveBeenCalledWith(SOURCES, {
+                isUserRefresh: false,
+            })
+            expect(result.current.isRefreshing).toBe(false)
+        })
+
+        it('skips the backend caches only for a screen that asks to', async () => {
+            const { result } = renderHook(() =>
+                useSyncRefreshAll(SOURCES, { isUserRefresh: true }),
+            )
+
+            await act(async () => {
+                result.current.refresh()
+            })
+
+            expect(refreshSources).toHaveBeenCalledWith(SOURCES, {
+                isUserRefresh: true,
+            })
+        })
+
+        it('joins a pull already in flight for the same networks', async () => {
+            const deferred = createDeferred()
+            refreshSources.mockReturnValue(deferred.promise)
+            const first = renderHook(() => useSyncRefreshAll(SOURCES))
+            const second = renderHook(() =>
+                useSyncRefreshAll([...SOURCES].reverse()),
+            )
+
+            act(() => {
+                first.result.current.refresh()
+                second.result.current.refresh()
+            })
+            await act(async () => {
+                deferred.resolve()
+                await deferred.promise
+            })
+
+            expect(refreshSources).toHaveBeenCalledTimes(1)
+        })
+
+        it('ends the pull when a network fails', async () => {
+            refreshSources.mockRejectedValue(new Error('down'))
+            const { result } = renderHook(() => useSyncRefreshAll(SOURCES))
+
+            await act(async () => {
+                result.current.refresh()
+            })
+
+            expect(result.current.isRefreshing).toBe(false)
+        })
     })
 })

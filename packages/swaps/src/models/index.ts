@@ -12,22 +12,86 @@
 
 import type { Decimal } from 'decimal.js'
 
+import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
+import type { AssetGroup, MinimalAsset } from '@perawallet/wallet-core-assets'
 import type {
-    BaseStoreState,
-    Network,
-    Nullable,
-} from '@perawallet/wallet-core-shared'
-import type { MinimalAsset } from '@perawallet/wallet-core-assets'
+    AssetRef,
+    ChainId,
+    ChainScope,
+    NetworkId,
+} from '@perawallet/wallet-core-chain-contract'
 
-export type SwapsState = BaseStoreState & {
+/** A pay amount (display units of `assetId`) for the form that mounts on `chainId` after a flip. */
+export type SwapFlippedPayAmount = {
+    chainId: ChainId
+    assetId: string
+    amount: Decimal
+}
+
+export type SwapCrossChainFlip = {
+    /** The old receive chain, which the flipped swap pays from. */
+    sourceChainId: ChainId
     fromAsset: string
     toAsset: string
+    /** The old swap scope, where the flipped swap pays out. */
+    toAssetScope: ChainScope
+    /** Display units of `fromAsset`; null carries nothing. */
+    payAmount: Nullable<Decimal>
+}
+
+export type SwapsState = BaseStoreState & {
+    /** null until the user picks one: the chain's native asset. */
+    fromAsset: Nullable<string>
+    /** null until the user picks one: the chain adapter's default receive asset. */
+    toAsset: Nullable<string>
+    /** Where `toAsset` lives; null means the swap scope. */
+    toAssetScope: Nullable<ChainScope>
+    /** The chain the user chose to pay from; null picks the default. */
+    sourceChainId: Nullable<ChainId>
+    /**
+     * The account Swap pays from, kept apart from the app-wide selection so a
+     * pick inside Swap never moves Home; null follows the selected account.
+     */
+    accountId: Nullable<string>
+    /**
+     * The account a pick made the pair for, so switching to that account keeps
+     * the pair instead of resetting it; null when the pair follows whichever
+     * account Swap is on.
+     */
+    pairAccountId: Nullable<string>
     slippage: Nullable<string>
     isLocalCurrencyInput: boolean
+    /** Handed to the form that remounts on the flipped chain; never persisted. */
+    flippedPayAmount: Nullable<SwapFlippedPayAmount>
     setFromAsset: (fromAsset: string) => void
-    setToAsset: (toAsset: string) => void
+    setToAsset: (toAsset: string, toAssetScope?: Nullable<ChainScope>) => void
+    setAccountId: (accountId: Nullable<string>) => void
+    /** Clears the pair: it belongs to the old chain. */
+    setSourceChainId: (chainId: Nullable<ChainId>) => void
+    /** Pays with `fromAsset` on `chainId`; clears the receive side and any carried flip amount: they belong to the old chain. */
+    setSourceAsset: (chainId: ChainId, fromAsset: string) => void
+    /** Pays with `fromAsset` on `chainId` from `accountId`, receiving `toAsset` when given, else the default. */
+    setAccountPair: (pair: SwapAccountPair) => void
+    /** Reverses a cross-chain pair in one write: the swap moves to the receive chain. */
+    flipAcrossChains: (flip: SwapCrossChainFlip) => void
+    /** Hands the carried amount to the form on its chain and asset, once; any other form leaves it in place. */
+    takeFlippedPayAmount: (
+        chainId: ChainId,
+        assetId: string,
+    ) => Nullable<Decimal>
     setSlippage: (slippage: Nullable<string>) => void
     setIsLocalCurrencyInput: (value: boolean) => void
+    /** Restores the default pair, keeping the account and the user's settings. */
+    resetAssetPair: () => void
+}
+
+export type SwapAccountPair = {
+    accountId: string
+    chainId: ChainId
+    fromAsset: string
+    toAsset?: string
+    /** Where `toAsset` lives; unset means `chainId`'s own network. */
+    toAssetScope?: Nullable<ChainScope>
 }
 
 export type SwapConfigurationResult = {
@@ -36,6 +100,7 @@ export type SwapConfigurationResult = {
     useLocalCurrency: boolean
 }
 
+/** The router's id for whoever fills the offer, passed through unread. */
 export type SwapProvider = string
 
 export type SwapStatus =
@@ -44,140 +109,213 @@ export type SwapStatus =
     | 'completed'
     | 'failed'
     | 'cancelled'
+    | 'expired'
+    | 'refunded'
 
-export type SwapType = 'fixed-input' | 'fixed-output'
-
-export type TransactionGroupPurpose = 'opt-in' | 'swap' | 'fee'
-
-export type SwapReason =
-    | 'other'
-    | 'user_cancelled'
-    | 'invalid_submission'
-    | 'blockchain_error'
-
-export type SwapVersion = 'v1' | 'v2'
-
-export interface DexSwapAsset extends MinimalAsset {
-    logo?: string
-    total?: string
-    verificationTier: string
-    usdValue?: Nullable<string>
+/** An asset on one chain network; `assetId` is the chain's own id for it. */
+export interface SwapAssetRef extends AssetRef {
+    networkId: NetworkId
 }
 
-export interface SwapHistoryItem {
-    /** Decimal string — backend ids exceed 2^53 and must not live in a JS number. */
-    id: string
-    idStr?: Nullable<string>
+/** `assetId` always equals `ref.assetId`. */
+export interface SwapAsset extends MinimalAsset {
+    ref: SwapAssetRef
+    logo?: string
+    verificationTier: string
+    crossChainAssetGroup: Nullable<AssetGroup>
+}
+
+export type SwapRouteKind = 'single-chain' | 'cross-chain'
+
+export type SwapFeeKind = 'pera' | 'network' | 'provider'
+
+export interface SwapFee {
+    kind: SwapFeeKind
+    asset: SwapAssetRef
+    /** Base units of `asset`. */
+    amount: Decimal
+    usdValue: Nullable<string>
+}
+
+/** What the app asked the router for; the trust anchor for validating what comes back. */
+export interface SwapQuoteRequest {
+    sourceAsset: SwapAssetRef
+    destinationAsset: SwapAssetRef
+    /** Base units of `sourceAsset`. */
+    sourceAmount: Decimal
+    sourceAddress: string
+    destinationAddress: string
+    /** Percent, e.g. "0.5"; null leaves the router's default. */
+    slippage: Nullable<string>
+}
+
+export interface SwapQuote {
+    quoteId: string
+    request: SwapQuoteRequest
     provider: SwapProvider
-    status: SwapStatus
-    completedDatetime: Nullable<string>
-    transactionGroupId: Nullable<string>
-    assetIn: DexSwapAsset
-    assetOut: DexSwapAsset
-    /** Amount of input asset swapped, in base units */
+    /** Null when the router has no name for `provider`; fall back to the id. */
+    providerDisplayName: Nullable<string>
+    providerIconUrl: Nullable<string>
+    routeKind: SwapRouteKind
+    assetIn: SwapAsset
+    assetOut: SwapAsset
+    /** Base units of `assetIn`. */
     amountIn: Decimal
-    /** Amount of output asset received, in base units */
+    /** Base units of `assetOut`, already net of every fee. */
     amountOut: Decimal
-    amountInUsdValue?: Nullable<string>
-    amountOutUsdValue?: Nullable<string>
+    /** Base units of `assetOut`; null when the route sets no minimum. */
+    minimumAmountOut: Nullable<Decimal>
+    amountInUsdValue: Nullable<string>
+    amountOutUsdValue: Nullable<string>
+    fees: SwapFee[]
+    /** Percent. */
+    priceImpact: Nullable<Decimal>
+    /** Epoch ms; null when the router gives no expiry. */
+    expiresAt: Nullable<number>
+    /** Epoch ms, client-stamped: the reference point for `isQuoteFresh`. */
+    fetchedAt: number
+    /** The source-chain address the source leg must pay; null when the router names none. */
+    depositAddress: Nullable<string>
+}
+
+export type SwapSignTransactionsStep = {
+    kind: 'sign-transactions'
+    scope: ChainScope
+    /** The router's label for the step, echoed back when reporting it. */
+    purpose: string
+    /** In the chain's own wire encoding. */
+    transactions: string[]
+    /**
+     * Positional with `transactions`: null where the wallet signs, the signed
+     * transaction where the provider already did. Null when nothing is.
+     */
+    presignedTransactions: Nullable<Nullable<string>[]>
+}
+
+export type SwapOrderStep =
+    | SwapSignTransactionsStep
+    | { kind: 'unsupported'; routerKind: string }
+
+export interface SwapOrder {
+    orderId: string
+    status: SwapStatus
+    /** Epoch ms; null when the order never expires. */
+    expiresAt: Nullable<number>
+    steps: SwapOrderStep[]
+}
+
+export interface SwapReportedTransaction {
+    scope: ChainScope
+    txHash: string
+    /** The `purpose` of the step the transaction came from. */
+    purpose: string
+}
+
+export type SwapOrderReport =
+    | { status: 'sent'; transactions: SwapReportedTransaction[] }
+    | { status: 'cancelled' }
+
+export interface SwapOrderTransaction {
+    /** Null when the router names a chain this wallet doesn't run. */
+    scope: Nullable<ChainScope>
+    txHash: string
+    role: string
+}
+
+/** Rows written before the router carry nulls for whatever they lack. */
+export interface SwapHistoryItem {
+    orderId: string
+    provider: Nullable<SwapProvider>
+    status: SwapStatus
+    assetIn: Nullable<SwapAsset>
+    assetOut: Nullable<SwapAsset>
+    /** Base units of `assetIn`. */
+    amountIn: Nullable<Decimal>
+    /** Base units of `assetOut`. */
+    amountOut: Nullable<Decimal>
+    amountInUsdValue: Nullable<string>
+    amountOutUsdValue: Nullable<string>
+    transactions: SwapOrderTransaction[]
+    /** The router's `funding_method`, passed through unread. */
+    fundingMethod: Nullable<string>
+    /** The account that paid; null on older rows or a chain this wallet doesn't run. */
+    sourceAccount: Nullable<SwapAccountAddress>
+    createdAt: string
+    updatedAt: string
+}
+
+export interface SwapAccountAddress {
+    scope: ChainScope
+    address: string
+}
+
+export type SwapAccountAddressOnDevice = SwapAccountAddress & {
+    /** Whether device registration sends this address, so the router's history can name it. */
+    isOnDevice: boolean
+}
+
+export type SwapAccountAddressWithId = SwapAccountAddressOnDevice & {
+    accountId: string
+}
+
+export interface SwapTrackedAsset {
+    ref: SwapAssetRef
+    unitName: Nullable<string>
+}
+
+/** Holds no amounts: those come from the live order. */
+export interface SwapTrackedOrder {
+    orderId: string
+    sourceScope: ChainScope
+    destinationScope: ChainScope
+    sourceAddress: string
+    destinationAddress: string
+    assetIn: SwapTrackedAsset
+    assetOut: SwapTrackedAsset
+    status: SwapStatus
+    /** Epoch ms. */
+    createdAt: number
+    /** Epoch ms of the last status change. */
+    checkedAt: number
+    /** The order's transactions as the router last listed them; absent on orders tracked before it was kept. */
+    transactions?: SwapTrackedTransaction[]
+}
+
+export interface SwapTrackedTransaction {
+    txHash: string
+    /** The router's role for it, such as `deposit` or `payout`. */
+    role: string
+}
+
+export type SwapTrackingState = BaseStoreState & {
+    orders: Record<string, SwapTrackedOrder>
+    trackOrder: (order: SwapTrackedOrder) => void
+    updateOrderStatus: (
+        orderId: string,
+        status: SwapStatus,
+        checkedAt: number,
+        transactions?: SwapTrackedTransaction[],
+    ) => void
+    removeOrder: (orderId: string) => void
+    pruneSettledOrders: (now: number) => void
 }
 
 export interface SwapDistinctPairItem {
-    assetIn: DexSwapAsset
-    assetOut: DexSwapAsset
+    assetIn: SwapAsset
+    assetOut: SwapAsset
+    /** The account that paid the newest swap of this pair. */
+    sourceAccount: Nullable<SwapAccountAddress>
     swapDatetime: string
     pairKey: string
 }
 
-export interface SwapQuote {
-    /** Decimal string — backend ids exceed 2^53; quoteIdStr is canonical. */
-    id?: string
-    quoteIdStr?: string
-    provider?: SwapProvider
-    providerDisplayName?: string
-    swapType?: SwapType
-    swapperAddress?: string
-    device?: Nullable<string>
-    assetIn: DexSwapAsset
-    assetOut: DexSwapAsset
-    /** Amount of input asset, in base units */
-    amountIn?: Decimal
-    /** Amount of input asset with slippage applied, in base units */
-    amountInWithSlippage?: Decimal
-    amountInUsdValue?: Nullable<string>
-    /** Amount of output asset, in base units */
-    amountOut?: Decimal
-    /** Amount of output asset with slippage applied, in base units */
-    amountOutWithSlippage?: Decimal
-    amountOutUsdValue?: Nullable<string>
-    slippage?: Decimal
-    price?: Decimal
-    priceImpact?: Decimal
-    peraFeeAmount?: Decimal
-    peraFeeAsset?: DexSwapAsset
-    transactionFees?: Nullable<Decimal>
-    /**
-     * Epoch ms when the quote was received (client-stamped in the
-     * transformer). Quotes older than `SWAP_QUOTE_TTL_MS` are refused at
-     * confirm time — see `isQuoteFresh`.
-     */
-    fetchedAt?: number
-}
-
-export interface TransactionGroup {
-    purpose?: TransactionGroupPurpose
-    transactionGroupId?: string
-    transactions?: Nullable<string>[]
-    signedTransactions?: Nullable<string>[]
-}
-
-export interface SwapProviderItem {
-    name: SwapProvider
-    displayName: string
-    iconUrl: string
-}
-
-export interface TopPairItem {
-    assetA: DexSwapAsset
-    assetB: DexSwapAsset
-    volume24hUsd: string
-}
-
-export interface CalculatePeraFeeResult {
-    peraFeeAmount?: Decimal
-    /** Asset id as a decimal string — uint64 ids must never live in a JS number. */
-    peraFeeAssetId?: string
-}
-
-export interface CalculateSwapAmountResult {
-    amount?: Decimal
-    peraFee?: Decimal
-    /** Asset id as a decimal string — uint64 ids must never live in a JS number. */
-    peraFeeAssetId?: string
-}
-
-export interface PrepareTransactionsResult {
-    transactionGroups?: TransactionGroup[]
-    /** Decimal string — backend ids exceed 2^53; swapIdStr is canonical. */
-    swapId?: string
-    swapIdStr?: string
-    swapVersion?: string
-}
-
-export interface SwapStatusUpdateResult {
-    status: SwapStatus
-    submittedTransactionIds?: string[]
-    reason?: SwapReason
-    appVersion?: string
-    platform?: string
-    countryCode?: string
-    swapVersion?: SwapVersion
-}
+/** A recent pair, with the account that paid for it. */
+export type SwapHistoryPair = SwapDistinctPairItem & { accountId: string }
 
 /**
  * A single slot in a group's submission order, serialized for persistence.
  * Mirrors the app-side `GroupSlot` but with the pre-signed transaction stored
- * as base64 (no `Uint8Array`/`PeraSignedTransaction` in persisted state).
+ * as base64 (no `Uint8Array` or signed-transaction object in persisted state).
  */
 export type SerializedGroupSlot =
     | { kind: 'preSigned'; signedTxnBase64: string }
@@ -186,6 +324,8 @@ export type SerializedGroupSlot =
 /** One atomic group's submission plan, serialized for persistence. */
 export interface SerializedGroupPlan {
     slots: SerializedGroupSlot[]
+    /** The router step's label, echoed back when reporting; absent on records from before the router. */
+    purpose?: string
 }
 
 /**
@@ -196,12 +336,12 @@ export interface SerializedGroupPlan {
  * reconstructs the algod client / encoders / API callbacks each session.
  */
 export interface SwapHandoffRecord {
-    /** Canonical swap id (decimal string — backend ids exceed 2^53). */
+    /** The router order id (older records hold a pre-router swap id). */
     swapIdStr: string
     /** Backend multisig sign-request id this swap is waiting on. */
     signRequestId: string
-    /** Network the sign request lives on. */
-    network: Network
+    /** Scope the sign request lives on. */
+    scope: ChainScope
     /** The shared (multisig) account proposing the swap. */
     multisigAddress: string
     /** Persistent device id for the `with-signatures` + `mark-confirmed` calls. */

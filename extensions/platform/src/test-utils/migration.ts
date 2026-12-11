@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { readAbsent } from '@perawallet/wallet-core-shared'
 import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
     type LegacyMigrationData,
@@ -51,10 +52,11 @@ export const createEmptyLegacyMigrationData = (
         swapTermsAccepted: null,
         rawFlags: {},
     },
-    auth: { pin: null },
+    auth: { pin: readAbsent() },
+    reads: null,
     accounts: [],
     undecodableAccounts: [],
-    hdWallets: [],
+    hdSeeds: [],
     contacts: [],
     notificationFilters: [],
     walletConnectV1: [],
@@ -90,6 +92,7 @@ export const createEmptyLegacyMigrationData = (
 export class StubMigrationService implements MigrationService {
     private data: LegacyMigrationData
     private hasData: boolean
+    private hasOrphanedSecrets: boolean
     private sentinel: MigrationSentinelValue | null = null
     private stepVersions: MigrationStepVersions | null = null
 
@@ -97,10 +100,12 @@ export class StubMigrationService implements MigrationService {
         options: {
             data?: LegacyMigrationData
             hasData?: boolean
+            hasOrphanedSecrets?: boolean
         } = {},
     ) {
         this.data = options.data ?? createEmptyLegacyMigrationData()
         this.hasData = options.hasData ?? false
+        this.hasOrphanedSecrets = options.hasOrphanedSecrets ?? false
     }
 
     async hasLegacyData(): Promise<boolean> {
@@ -130,14 +135,20 @@ export class StubMigrationService implements MigrationService {
         return []
     }
 
-    async simulateLegacyDatabase() {}
-
-    async simulatePreSixxAccounts() {}
-
     async resetLegacyData() {
         this.hasData = false
         this.sentinel = null
         this.stepVersions = null
+    }
+
+    async wipeLegacyData() {
+        this.hasData = false
+    }
+
+    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+        if (this.hasData || !this.hasOrphanedSecrets) return false
+        this.hasOrphanedSecrets = false
+        return true
     }
 
     async getCompletedStepVersions(): Promise<MigrationStepVersions | null> {

@@ -12,11 +12,12 @@
 
 import { useCallback } from 'react'
 import { AUTO_FUNDING_PER_TX_LIMIT_USD } from '@perawallet/wallet-core-card'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
-    formatCurrency,
-    truncateAlgorandAddress,
-} from '@perawallet/wallet-core-shared'
+    getAccountDisplayName,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import { formatCurrency } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
@@ -61,11 +62,10 @@ export const useAuthorizeCardDelegation =
                                         0,
                                         'USD',
                                     ),
-                                    account:
-                                        account.name ??
-                                        truncateAlgorandAddress(
-                                            account.address,
-                                        ),
+                                    account: getAccountDisplayName(
+                                        account,
+                                        ALGORAND_CHAIN_ID,
+                                    ),
                                 },
                             )}
                             confirmLabel={t(
@@ -78,9 +78,13 @@ export const useAuthorizeCardDelegation =
                         />
                     ),
                     options: {
-                        size: 'modal',
+                        // Short confirm copy: 'modal' is full-height (see
+                        // SheetHeader), which leaves most of the sheet empty.
+                        // ConfirmActionContent owns no container of its own, so
+                        // 'auto' must let the host create one — without it there
+                        // is nothing to measure and the sheet never appears.
+                        size: 'auto',
                         enablePanDownToClose: true,
-                        autoCreateContainer: false,
                     },
                 })
                 if (confirmed !== 'confirm') return false

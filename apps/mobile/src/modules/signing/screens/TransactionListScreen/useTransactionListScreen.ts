@@ -21,6 +21,8 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type { SigningStackParamList } from '@modules/signing/routes'
+import { useSignRequestScope } from '@modules/signing/hooks/useSignRequestScope'
+import { requesterSourceOf } from '@modules/signing/utils/requesterSource'
 
 type NavigationProp = StackNavigationProp<
     SigningStackParamList,
@@ -32,15 +34,22 @@ export const useTransactionListScreen = () => {
     const pipeline = useSigningPipeline()
     const { listItems, allTransactions, currentRequest } = pipeline
     const request = currentRequest as Optional<TransactionSignRequest>
+    const reviewScope = useSignRequestScope(currentRequest)
+    const scope =
+        currentRequest && 'txs' in currentRequest
+            ? currentRequest.txs[0]?.scope
+            : undefined
 
     const handleTransactionPress = useCallback(
         (item: SingleTransactionItem) => {
+            if (!scope) return
             navigation.navigate('TransactionDetails', {
+                scope,
                 transaction: item.transaction,
                 isExternal: item.isExternal,
             })
         },
-        [navigation],
+        [navigation, scope],
     )
 
     const handleGroupPress = useCallback(
@@ -55,15 +64,16 @@ export const useTransactionListScreen = () => {
             if (item.type === 'group') {
                 return `group-${item.groupIndex}`
             }
-            return item.transaction.id ?? `tx-${index}`
+            return item.id ?? `tx-${index}`
         },
         [],
     )
 
     return {
         listItems,
+        reviewScope,
         transactionCount: allTransactions.length,
-        sourceMetadata: request?.sourceMetadata,
+        sourceMetadata: requesterSourceOf(request),
         verifiedOrigin: request?.verifiedOrigin,
         handleTransactionPress,
         handleGroupPress,

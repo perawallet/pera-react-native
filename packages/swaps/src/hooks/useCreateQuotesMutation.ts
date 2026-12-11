@@ -10,26 +10,20 @@
  limitations under the License
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { createQuotes, fetchProviders } from '../api'
-import type { CreateQuotesRequest } from '../api'
-import { swapQueryKeys } from './querykeys'
+import { useMutation } from '@tanstack/react-query'
+import { isNotFoundError } from '@perawallet/wallet-core-shared'
+import { createSwapQuotes } from '../api'
+import type { SwapQuoteRequest } from '../models'
 
-export const useCreateQuotesMutation = () => {
-    const { network } = useNetwork()
-    const queryClient = useQueryClient()
-
-    return useMutation({
-        mutationFn: async (data: CreateQuotesRequest) => {
-            const providers = await queryClient.ensureQueryData({
-                queryKey: swapQueryKeys.providers(network),
-                queryFn: () => fetchProviders(network),
-            })
-            return createQuotes(data, network, providers)
-        },
-        // Errors are caught in the calling effect (useSwapForm); suppress
-        // TanStack Query re-throwing them as unhandled promise rejections.
+/** Runs on the request's source asset's chain and network. */
+export const useCreateQuotesMutation = () =>
+    useMutation({
+        mutationFn: (request: SwapQuoteRequest) => createSwapQuotes(request),
+        // Errors are caught in the calling effect; suppress TanStack Query
+        // re-throwing them as unhandled promise rejections.
         throwOnError: false,
+        // A 404 is a pair with no route, which the form shows. Router refusal
+        // codes already arrive as expected errors, so the cache keeps their
+        // breadcrumb.
+        meta: { isExpectedFailure: isNotFoundError },
     })
-}

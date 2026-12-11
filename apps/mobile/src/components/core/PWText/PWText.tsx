@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useContext } from 'react'
 import { Text as RNEText } from '@rneui/themed'
 import { useStyles } from './styles'
 import {
@@ -26,7 +27,8 @@ import {
 } from '../constants'
 import { scaleLineHeight } from '@theme/scaling'
 import { getTestProps } from '@utils/test-id-helper'
-import { useOverflowProbe } from '@modules/locale-tour/hooks/useOverflowProbe'
+import { useOverflowProbe } from './useOverflowProbe'
+import { PWTextToneContext } from './PWTextToneContext'
 
 export type PWTextProps = {
     children?: React.ReactNode
@@ -39,7 +41,11 @@ export type PWTextProps = {
     adjustsFontSizeToFit?: TextProps['adjustsFontSizeToFit']
     minimumFontScale?: TextProps['minimumFontScale']
     selectable?: TextProps['selectable']
+    /** false keeps the text at its style's size whatever the OS font size, for letters that are part of a fixed-size graphic. */
+    allowFontScaling?: TextProps['allowFontScaling']
     accessibilityLabel?: TextProps['accessibilityLabel']
+    /** `link` on a pressable nested in a sentence makes it its own screen-reader stop. */
+    accessibilityRole?: TextProps['accessibilityRole']
     testID?: string
     onPress?: () => void
 }
@@ -55,19 +61,27 @@ export const PWText = ({
     adjustsFontSizeToFit,
     minimumFontScale,
     selectable,
+    allowFontScaling,
     onPress,
     testID,
     ...props
 }: PWTextProps) => {
     const styles = useStyles({ variant, weight })
+    const tone = useContext(PWTextToneContext)
     const { fontScale = 1 } = useWindowDimensions()
 
-    const baseStyle = [styles.text, truncate && styles.truncate, style]
+    const baseStyle = [
+        styles.text,
+        tone === 'secondary' && styles.secondary,
+        truncate && styles.truncate,
+        style,
+    ]
     const { lineHeight, fontSize } = StyleSheet.flatten<TextStyle>(baseStyle)
+    // With scaling off, native text no longer multiplies lineHeight by the OS scale, so pre-dividing by it would shrink the line box below the glyphs.
     const scaledLineHeight = scaleLineHeight(
         lineHeight,
         fontSize,
-        fontScale,
+        allowFontScaling === false ? 1 : fontScale,
         MAX_FONT_SIZE_MULTIPLIER,
     )
 
@@ -95,6 +109,7 @@ export const PWText = ({
             adjustsFontSizeToFit={adjustsFontSizeToFit}
             minimumFontScale={resolvedMinimumFontScale}
             maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+            allowFontScaling={allowFontScaling}
             selectable={selectable}
             onPress={onPress}
             onLayout={overflowProbe.onLayout}

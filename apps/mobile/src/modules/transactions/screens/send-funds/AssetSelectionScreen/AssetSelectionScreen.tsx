@@ -10,45 +10,26 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
 import { Decimal } from 'decimal.js'
 import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { isCollectible, isPureNft } from '@perawallet/wallet-core-assets'
-import { useNavigation } from '@react-navigation/native'
-import type { StackNavigationProp } from '@react-navigation/stack'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
-import { useSendFunds } from '@modules/transactions/hooks'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountAssetSelectionList } from '@modules/assets/components/AccountAssetSelectionList'
+import { AccountAssetSelectionList } from '@modules/assets'
+import { useAssetSelectionScreen } from './useAssetSelectionScreen'
 
 const hasBalanceFilter = (item: AssetWithAccountBalance) => {
-    return item.amount.gt(Decimal(0))
+    return item.amount.gt(new Decimal(0))
 }
 
 export const AssetSelectionScreen = () => {
     const { t } = useLanguage()
-    const { setSelectedAssetId, setAmount } = useSendFunds()
-    const navigation =
-        useNavigation<StackNavigationProp<SendFundsStackParamList>>()
-
-    const handleAssetSelected = useCallback(
-        (item: AssetWithAccountBalance) => {
-            setSelectedAssetId(item.assetId)
-            // Pure collectibles have a fixed quantity of 1, so prefill
-            // the amount and skip straight to picking a destination.
-            if (
-                item.asset &&
-                isCollectible(item.asset) &&
-                isPureNft(item.asset)
-            ) {
-                setAmount(new Decimal(1))
-                navigation.navigate('SelectDestination')
-                return
-            }
-            navigation.navigate('InputAmount')
-        },
-        [navigation, setSelectedAssetId, setAmount],
-    )
+    const {
+        chainId,
+        networkName,
+        canReceive,
+        handleAssetSelected,
+        handleReceive,
+    } = useAssetSelectionScreen()
 
     return (
         <AccountAssetSelectionList
@@ -61,6 +42,32 @@ export const AssetSelectionScreen = () => {
             emptyResultTitle={t('send_funds.asset_selection.no_results_title')}
             emptyResultBody={t('send_funds.asset_selection.no_results_body')}
             filterAsset={hasBalanceFilter}
+            chainId={chainId}
+            emptyView={
+                <EmptyState
+                    visual='assets'
+                    placement='sheet'
+                    title={t('send_funds.asset_selection.empty_title', {
+                        network: networkName,
+                    })}
+                    body={t('send_funds.asset_selection.empty_body', {
+                        network: networkName,
+                    })}
+                    action={
+                        canReceive
+                            ? {
+                                  label: t(
+                                      'send_funds.asset_selection.empty_receive_action',
+                                  ),
+                                  icon: 'inflow',
+                                  onPress: handleReceive,
+                                  testID: 'send_empty_receive_button',
+                              }
+                            : undefined
+                    }
+                    testID='send_asset_empty_state'
+                />
+            }
         />
     )
 }

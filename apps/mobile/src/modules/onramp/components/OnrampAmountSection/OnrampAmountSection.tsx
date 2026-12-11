@@ -16,8 +16,9 @@ import { AmountField } from '@components/AmountField'
 import { AssetSelector } from '@components/AssetSelector'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
-import { ZERO_DECIMAL, type Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { RampToken } from '@perawallet/wallet-core-onramp'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { buildDisplayableAssetFromRampToken } from '../buildDisplayableAssetFromRampToken'
 import { useStyles } from './styles'
 import { useOnrampAmountSection } from './useOnrampAmountSection'
@@ -26,9 +27,11 @@ import { useTheme } from '@rneui/themed'
 type OnrampAmountSectionPayProps = {
     variant: 'pay'
     token: Nullable<RampToken>
-    /** Raw source amount string owned by the form (`sourceAmount`). */
-    amount: string
-    onAmountChange: (value: string) => void
+    /** Raw text of the pay field, owned by the form. */
+    amountText: string
+    onAmountTextChange: (text: string) => void
+    /** USD per unit of the token, from the selected quote when available. */
+    usdPrice: Nullable<Decimal>
     onAssetPress: () => void
 }
 
@@ -37,6 +40,8 @@ type OnrampAmountSectionReceiveProps = {
     token: Nullable<RampToken>
     /** Quoted destination amount (`destinationAmount`). */
     amount: Nullable<Decimal>
+    /** USD per unit of the token, from the selected quote when available. */
+    usdPrice: Nullable<Decimal>
     onAssetPress: () => void
     isLoading?: boolean
 }
@@ -50,6 +55,7 @@ export const OnrampAmountSection = (props: OnrampAmountSectionProps) => {
     const { t } = useLanguage()
     const { theme } = useTheme()
     const styles = useStyles()
+    const { scope } = useOnrampAccount()
 
     const {
         isPay,
@@ -58,16 +64,63 @@ export const OnrampAmountSection = (props: OnrampAmountSectionProps) => {
         hasReceiveValue,
         isReceiveLoading,
         logoUrl,
-        fiatBaseAmount,
-        shouldUseUsdFallback,
+        fiatProps,
+        sourceNetworkName,
         handleTextChange,
     } = useOnrampAmountSection({
         variant,
         token,
-        amount: props.amount,
+        amountText: variant === 'pay' ? props.amountText : '',
+        amount: variant === 'receive' ? props.amount : null,
         isLoading: variant === 'receive' ? props.isLoading : false,
-        onAmountChange: variant === 'pay' ? props.onAmountChange : undefined,
+        onAmountTextChange:
+            variant === 'pay' ? props.onAmountTextChange : undefined,
+        usdPrice: props.usdPrice,
+        accountScope: scope,
     })
+
+    const renderAmount = () => {
+        if (isPay) {
+            return (
+                <PWInput
+                    variant='h2'
+                    value={inputValue}
+                    onChangeText={handleTextChange}
+                    keyboardType='decimal-pad'
+                    placeholder='0.00'
+                    placeholderTextColor={theme.colors.textGrayLighter}
+                    containerStyle={styles.amountInputContainer}
+                    inputContainerStyle={styles.amountInputInnerContainer}
+                    inputStyle={styles.amountInput}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    testID='onramp-pay-input'
+                />
+            )
+        }
+        if (isReceiveLoading) {
+            return (
+                <PWSkeleton
+                    // lanekeep-ignore-next-line pera/no-numeric-sizes reason: amount skeleton width
+                    width={120}
+                    // lanekeep-ignore-next-line pera/no-numeric-sizes reason: amount skeleton height
+                    height={28}
+                />
+            )
+        }
+        return (
+            <PWText
+                style={
+                    hasReceiveValue ? styles.amountText : styles.amountTextMuted
+                }
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                testID='onramp-receive-amount'
+            >
+                {receiveValue || '0.00'}
+            </PWText>
+        )
+    }
 
     return (
         <AmountField
@@ -76,50 +129,29 @@ export const OnrampAmountSection = (props: OnrampAmountSectionProps) => {
                 isPay ? t('onramp.form.you_pay') : t('onramp.form.you_receive')
             }
             amountSize='h2'
-            amount={
-                isPay ? (
-                    <PWInput
-                        variant='h2'
-                        value={inputValue}
-                        onChangeText={handleTextChange}
-                        keyboardType='decimal-pad'
-                        placeholder='0.00'
-                        placeholderTextColor={theme.colors.textGrayLighter}
-                        containerStyle={styles.amountInputContainer}
-                        inputContainerStyle={styles.amountInputInnerContainer}
-                        inputStyle={styles.amountInput}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        testID='onramp-pay-input'
-                    />
-                ) : isReceiveLoading ? (
-                    <PWSkeleton
-                        width={120}
-                        height={28}
-                    />
-                ) : (
+            headerTrailing={
+                sourceNetworkName ? (
                     <PWText
-                        style={
-                            hasReceiveValue
-                                ? styles.amountText
-                                : styles.amountTextMuted
-                        }
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        testID='onramp-receive-amount'
+                        variant='footnoteMedium'
+                        style={styles.networkLine}
+                        testID='onramp-pay-network'
                     >
-                        {receiveValue || '0.00'}
+                        {t('onramp.form.network_line', {
+                            network: sourceNetworkName,
+                        })}
                     </PWText>
-                )
+                ) : undefined
             }
+            amount={renderAmount()}
             selector={
                 <AssetSelector
                     variant={variant}
                     asset={
                         token
-                            ? buildDisplayableAssetFromRampToken(token)
+                            ? buildDisplayableAssetFromRampToken(token, scope)
                             : undefined
                     }
+                    chainId={scope?.chainId ?? null}
                     label={token?.symbol ?? t('onramp.form.choose_asset')}
                     logoUrl={logoUrl}
                     onPress={onAssetPress}
@@ -128,11 +160,9 @@ export const OnrampAmountSection = (props: OnrampAmountSectionProps) => {
             }
             fiat={
                 <PreferredAmount
-                    sourceAmount={fiatBaseAmount}
-                    sourceAssetId={token?.id ?? ''}
-                    usdPrice={token?.priceInUsd ?? ZERO_DECIMAL}
-                    forceFallback={shouldUseUsdFallback}
+                    {...fiatProps}
                     variant='body'
+                    shouldHideWhenUnknown
                     style={styles.fiatValue}
                     testID={`onramp-${variant}-fiat-value`}
                 />

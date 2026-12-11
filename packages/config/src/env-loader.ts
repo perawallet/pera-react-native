@@ -27,13 +27,16 @@ export function loadEnvOverrides(): OverridesType {
     const overrides: OverridesType = {}
 
     Object.entries(overrideEnvironmentMap).forEach(([key, value]) => {
-        const envValue = process.env[value]
+        const envValue = value === undefined ? undefined : process.env[value]
         if (envValue && key) {
             if (
                 key === 'debugEnabled' ||
                 key === 'profilingEnabled' ||
                 key === 'pollingEnabled' ||
-                key === 'disableScreenCapturePrevention'
+                key === 'disableScreenCapturePrevention' ||
+                key === 'webIntegrityMintEnabled' ||
+                key === 'webIntegrityBearerEnabled' ||
+                key === 'webIntegrityEnrolEnabled'
             ) {
                 overrides[key] = envValue === 'true'
             } else {
@@ -64,12 +67,9 @@ export function getConfigWithEnvOverrides(baseConfig: Config): Config {
     try {
         return configSchema.parse(mergedConfig)
     } catch (error) {
-        console.error(
-            'Configuration validation failed with env overrides:',
-            error,
-        )
         throw new Error(
             'Invalid configuration after applying environment variables',
+            { cause: error },
         )
     }
 }

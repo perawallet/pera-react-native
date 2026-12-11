@@ -9,112 +9,75 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-
-import { PWBadge, PWTouchableOpacity, PWView } from '@components/core'
+import { PWText } from '@components/core'
+import { ChainNotice } from '@components/ChainNotice'
 import { useLanguage } from '@hooks/useLanguage'
-import type { Arc59AssetRequest } from '@perawallet/wallet-core-asa-inbox'
-import { useResolvedAddress } from '@hooks/useResolvedAddress'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { AssetInboxRequest } from '@perawallet/wallet-core-transactions'
+import { InboxAssetRow } from '../InboxAssetRow'
 import { useStyles } from './styles'
-import { AssetAmount } from '@components/AssetAmount'
-import { AssetIcon, AssetNameBadge } from '@modules/assets/components'
-import { PreferredAmount } from '@components/PreferredAmount'
-import {
-    useSingleAssetDetailsQuery,
-    toWholeUnits,
-} from '@perawallet/wallet-core-assets'
-import { useMemo } from 'react'
+import { useAssetTransferRequestItem } from './useAssetTransferRequestItem'
 
 export type AssetTransferRequestItemProps = {
-    item: Arc59AssetRequest
+    item: AssetInboxRequest
+    scope: ChainScope
+    /** Set while the list is selecting rows; undefined shows no checkbox. */
+    isSelected?: boolean
     onPress: () => void
+    onLongPress?: () => void
 }
 
 export const AssetTransferRequestItem = ({
     item,
+    scope,
+    isSelected,
     onPress,
+    onLongPress,
 }: AssetTransferRequestItemProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { asset, senders, totalAmount, usdValue } = item
-    const { data: fullAsset } = useSingleAssetDetailsQuery(asset.assetId)
-    const resolvedAsset = useMemo(() => {
-        if (!fullAsset) return asset
-        return {
-            ...fullAsset,
-            peraMetadata: {
-                ...fullAsset.peraMetadata,
-                logo: fullAsset.peraMetadata?.logo ?? asset.peraMetadata?.logo,
-                collectible:
-                    fullAsset.peraMetadata?.collectible ??
-                    asset.peraMetadata?.collectible,
-            },
-        }
-    }, [fullAsset, asset])
+    const { senders, usdValue } = item
+    const { resolvedAsset, senderDisplayName, amount, imitatedCurrency } =
+        useAssetTransferRequestItem(item, scope)
 
     const firstSender = senders.results[0]
-    const remainingCount = senders.count - 1
-    const { displayName: senderDisplayName } = useResolvedAddress(
-        firstSender?.sender.address ?? '',
-        { enabled: !!firstSender?.sender.address && !firstSender?.sender.name },
-    )
-
-    const amount = useMemo(
-        () => toWholeUnits(totalAmount, asset),
-        [totalAmount, asset],
-    )
+    const sender = firstSender?.sender.name ?? senderDisplayName
 
     return (
-        <PWTouchableOpacity
-            style={styles.container}
+        <InboxAssetRow
+            asset={resolvedAsset}
+            scope={scope}
+            amount={amount}
+            usdPrice={usdValue}
+            isSelected={isSelected}
             onPress={onPress}
-        >
-            <PWView style={styles.iconContainer}>
-                <AssetIcon
-                    asset={resolvedAsset}
-                    size='xl'
-                />
-            </PWView>
-            <PWView style={styles.contentContainer}>
-                <PWView style={styles.topRow}>
-                    <AssetNameBadge
-                        name={asset.name ?? ''}
-                        verificationTier={asset.peraMetadata?.verificationTier}
-                        textStyle={styles.nameText}
-                    />
-                    <AssetAmount
-                        value={amount}
-                        asset={asset}
-                        density='compact'
-                        variant='h4'
-                    />
-                </PWView>
-                <PWView style={styles.bottomRow}>
-                    <PWView style={styles.sendersRow}>
-                        {firstSender && (
-                            <PWBadge
-                                variant='secondary'
-                                value={
-                                    firstSender.sender.name ?? senderDisplayName
-                                }
-                            />
-                        )}
-                        {remainingCount > 0 && (
-                            <PWBadge
-                                variant='secondary'
-                                value={t('messages.claim.sender_count_more', {
-                                    count: remainingCount,
-                                })}
-                            />
-                        )}
-                    </PWView>
-                    <PreferredAmount
-                        sourceAmount={amount}
-                        sourceAssetId={asset?.assetId}
-                        showSymbol
-                        usdPrice={usdValue ?? undefined}
-                    />
-                </PWView>
-            </PWView>
-        </PWTouchableOpacity>
+            onLongPress={onLongPress}
+            footer={
+                <>
+                    {firstSender ? (
+                        <PWText
+                            variant='caption'
+                            style={styles.sender}
+                            numberOfLines={1}
+                        >
+                            {senders.count > 1
+                                ? t('messages.claim.from_senders', {
+                                      sender,
+                                      count: senders.count - 1,
+                                  })
+                                : t('messages.claim.from_sender', { sender })}
+                        </PWText>
+                    ) : null}
+                    {imitatedCurrency !== null && (
+                        <ChainNotice
+                            kind='warning'
+                            titleKey='asset.imitated_currency.marker'
+                            params={{ code: imitatedCurrency }}
+                            testID={`asset_inbox_request_imitated_currency_${resolvedAsset.assetId}`}
+                        />
+                    )}
+                </>
+            }
+        />
     )
 }

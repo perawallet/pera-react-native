@@ -12,6 +12,7 @@
 
 import { useStyles } from './styles'
 import { useAssetFavoriteButton } from './useAssetFavoriteButton'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     PWRoundIcon,
     PWTouchableOpacity,
@@ -20,21 +21,30 @@ import {
 
 export type AssetFavoriteButtonProps = {
     assetId: string
+    scope: ChainScope
     isFavorite?: boolean
 } & Omit<PWTouchableOpacityProps, 'onPress'>
 
 export const AssetFavoriteButton = ({
     assetId,
+    scope,
     isFavorite,
     style,
     ...rest
 }: AssetFavoriteButtonProps) => {
     const styles = useStyles()
-    const { handleToggleFavorite, isDisabled, isUnavailableOnNetwork } =
-        useAssetFavoriteButton(assetId, isFavorite)
+    const {
+        handleToggleFavorite,
+        isVisible,
+        isDisabled,
+        isUnavailableOnNetwork,
+    } = useAssetFavoriteButton(assetId, isFavorite, scope)
+
+    if (!isVisible) return null
 
     return (
         <PWTouchableOpacity
+            testID='asset_favorite_button'
             onPress={handleToggleFavorite}
             // Unavailable stays tappable so the press can explain why —
             // only the visual disabled state applies.

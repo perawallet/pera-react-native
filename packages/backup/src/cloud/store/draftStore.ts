@@ -11,58 +11,240 @@
  */
 
 import { create } from 'zustand'
+import {
+    handOffSecret,
+    mnemonicIndexToWord,
+    mnemonicWordsToIndices,
+    zeroBytes,
+} from '@perawallet/wallet-core-kms'
 import { registerStore } from '@perawallet/wallet-core-shared'
-import type { BaseStoreState } from '@perawallet/wallet-core-shared'
+import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
+import type { BackupId, DeviceId } from '../models'
+import type { BackupEncryptionKey } from '../credentials/backupCredentialsFile'
 
 export type CloudBackupDraft = {
-    mnemonic: string[]
+    mnemonicIndices: Uint16Array
     salt: string
 }
 
+export type CloudBackupRegistration = {
+    backupId: BackupId
+    /** Pinned to the attempt: the backup exists server-side under this device. */
+    deviceId: DeviceId
+    encryptionKey: Uint8Array
+    authSecretKey: Uint8Array
+    itemKey: Uint8Array
+}
+
 type CloudBackupDraftState = BaseStoreState & {
-    mnemonic: string[] | null
-    salt: string | null
+    mnemonicIndices: Nullable<Uint16Array>
+    salt: Nullable<string>
+    registration: Nullable<CloudBackupRegistration>
 }
 
 type CloudBackupDraftActions = {
     setDraft: (draft: CloudBackupDraft) => void
-    setMnemonic: (mnemonic: string[]) => void
-    setSalt: (salt: string) => void
+    /** `salt` is the one the registration was derived under. `false` when it is
+     *  not the held draft's — the keys are zeroed and dropped rather than
+     *  retained, so the caller must treat it as a failure. */
+    setRegistration: (
+        registration: CloudBackupRegistration,
+        salt: string,
+    ) => boolean
     clearDraft: () => void
 }
 
 export type CloudBackupDraftStore = CloudBackupDraftState &
     CloudBackupDraftActions
 
-const initialState = {
-    mnemonic: null as string[] | null,
-    salt: null as string | null,
+const initialDraftState = {
+    mnemonicIndices: null as Nullable<Uint16Array>,
+    salt: null as Nullable<string>,
+    registration: null as Nullable<CloudBackupRegistration>,
 }
 
-const createCloudBackupDraftStore = (storeName: string) => {
-    const useStore = create<CloudBackupDraftStore>()(set => ({
-        ...initialState,
-        setDraft: ({ mnemonic, salt }: CloudBackupDraft) =>
-            set({ mnemonic, salt }),
-        setMnemonic: (mnemonic: string[]) => set({ mnemonic }),
-        setSalt: (salt: string) => set({ salt }),
-        clearDraft: () => set(initialState),
-        resetState: () => set(initialState),
-    }))
+/** Setup draft: the credentials we generate. */
+export const useCloudBackupDraftStore = create<CloudBackupDraftStore>()((
+    set,
+    get,
+) => {
+    const zeroRetained = () => {
+        const { mnemonicIndices, registration } = get()
+        zeroBytes(
+            mnemonicIndices,
+            registration?.encryptionKey,
+            registration?.authSecretKey,
+            registration?.itemKey,
+        )
+    }
 
-    registerStore({
-        name: storeName,
-        clearStorage: () => useStore.getState().resetState(),
-        resetState: () => useStore.getState().resetState(),
+    const clear = () => {
+        zeroRetained()
+        set(initialDraftState)
+    }
+
+    return {
+        ...initialDraftState,
+        setDraft: ({ mnemonicIndices, salt }: CloudBackupDraft) => {
+            // Copy, don't alias: the caller zeroes its own buffer on unmount.
+            // A new phrase means a new backup id, so any registration held for
+            // the old one goes with it.
+            zeroRetained()
+            set({
+                mnemonicIndices: mnemonicIndices.slice(),
+                salt,
+                registration: null,
+            })
+        },
+        setRegistration: (
+            registration: CloudBackupRegistration,
+            salt: string,
+        ) => {
+            const {
+                mnemonicIndices,
+                salt: draftSalt,
+                registration: previous,
+            } = get()
+            // Salt is per-draft CSRNG, so it identifies the draft these keys
+            // were derived under. A mismatch means that draft is gone or
+            // replaced: retaining them would pair its backup id with another
+            // draft's phrase, and nothing would ever zero them.
+            if (!mnemonicIndices || draftSalt !== salt) {
+                zeroBytes(
+                    registration.encryptionKey,
+                    registration.authSecretKey,
+                    registration.itemKey,
+                )
+                return false
+            }
+            // Every write path that drops key buffers scrubs them first; a
+            // re-register would otherwise orphan the last attempt's keys.
+            if (previous && previous !== registration) {
+                zeroBytes(
+                    previous.encryptionKey,
+                    previous.authSecretKey,
+                    previous.itemKey,
+                )
+            }
+            set({ registration })
+            return true
+        },
+        clearDraft: clear,
+        resetState: clear,
+    }
+})
+
+/** Words live only for the caller's turn; the retained form stays the zeroable
+ *  index buffer in the store. */
+export const readCloudBackupDraftMnemonic = (): Nullable<string[]> => {
+    const { mnemonicIndices } = useCloudBackupDraftStore.getState()
+    if (!mnemonicIndices) return null
+    return Array.from(mnemonicIndices, index => mnemonicIndexToWord(index))
+}
+
+registerStore({
+    name: 'cloud-backup-draft-store',
+    clearStorage: () => useCloudBackupDraftStore.getState().resetState(),
+    resetState: () => useCloudBackupDraftStore.getState().resetState(),
+})
+
+type CloudBackupRestoreDraftState = BaseStoreState & {
+    /** Wordlist indices, when every entered token is a wordlist word. */
+    mnemonicIndices: Nullable<Uint16Array>
+    /** UTF-8 fallback for an entry containing a non-wordlist token. */
+    mnemonicRawBytes: Nullable<Uint8Array>
+    /**
+     * The key read out of a saved credentials file, carried from the options
+     * sheet to the encryption-key screen. Here rather than in route params so
+     * it never enters the navigation state tree.
+     */
+    importedKey: Nullable<BackupEncryptionKey>
+}
+
+type CloudBackupRestoreDraftActions = {
+    setMnemonic: (mnemonic: string[]) => void
+    setImportedKey: (importedKey: BackupEncryptionKey) => void
+    clearDraft: () => void
+}
+
+export type CloudBackupRestoreDraftStore = CloudBackupRestoreDraftState &
+    CloudBackupRestoreDraftActions
+
+const initialRestoreDraftState = {
+    mnemonicIndices: null as Nullable<Uint16Array>,
+    mnemonicRawBytes: null as Nullable<Uint8Array>,
+    importedKey: null as Nullable<BackupEncryptionKey>,
+}
+
+/**
+ * Restore draft: the phrase the user types, so unvalidated. The raw-bytes
+ * fallback is deliberate — preserving exactly what was typed lets the server
+ * answer NOT_FOUND vs INVALID_CREDENTIALS instead of us rejecting locally.
+ * Shape follows `pendingImportMnemonic` in `@perawallet/wallet-core-accounts`.
+ */
+export const useCloudBackupRestoreDraftStore =
+    create<CloudBackupRestoreDraftStore>()((set, get) => {
+        const clear = () => {
+            const { mnemonicIndices, mnemonicRawBytes } = get()
+            zeroBytes(mnemonicIndices, mnemonicRawBytes)
+            set(initialRestoreDraftState)
+        }
+
+        return {
+            ...initialRestoreDraftState,
+            setMnemonic: (mnemonic: string[]) => {
+                const indices = mnemonicWordsToIndices(mnemonic)
+                const { mnemonicIndices, mnemonicRawBytes } = get()
+                zeroBytes(mnemonicIndices, mnemonicRawBytes)
+                const nextIndices = handOffSecret(indices)
+                set(
+                    nextIndices
+                        ? {
+                              mnemonicIndices: nextIndices,
+                              mnemonicRawBytes: null,
+                          }
+                        : {
+                              mnemonicIndices: null,
+                              mnemonicRawBytes: new TextEncoder().encode(
+                                  mnemonic.join(' '),
+                              ),
+                          },
+                )
+            },
+            setImportedKey: (importedKey: BackupEncryptionKey) =>
+                set({ importedKey }),
+            clearDraft: clear,
+            resetState: clear,
+        }
     })
 
-    return useStore
+/**
+ * Leaves the retained buffer intact so a rejected attempt can be retried with a
+ * different encryption key; `clearDraft` is what zeroes it.
+ */
+export const readCloudBackupRestoreMnemonic = (): Nullable<string[]> => {
+    const { mnemonicIndices, mnemonicRawBytes } =
+        useCloudBackupRestoreDraftStore.getState()
+
+    if (mnemonicIndices) {
+        return Array.from(mnemonicIndices, index => mnemonicIndexToWord(index))
+    }
+    if (mnemonicRawBytes) {
+        return new TextDecoder().decode(mnemonicRawBytes).split(' ')
+    }
+    return null
 }
 
-export const useCloudBackupDraftStore = createCloudBackupDraftStore(
-    'cloud-backup-draft-store',
-)
+export const readCloudBackupImportedKey = (): Nullable<BackupEncryptionKey> =>
+    useCloudBackupRestoreDraftStore.getState().importedKey
 
-export const useCloudBackupRestoreDraftStore = createCloudBackupDraftStore(
-    'cloud-backup-restore-draft-store',
-)
+export const setCloudBackupImportedKey = (
+    importedKey: BackupEncryptionKey,
+): void =>
+    useCloudBackupRestoreDraftStore.getState().setImportedKey(importedKey)
+
+registerStore({
+    name: 'cloud-backup-restore-draft-store',
+    clearStorage: () => useCloudBackupRestoreDraftStore.getState().resetState(),
+    resetState: () => useCloudBackupRestoreDraftStore.getState().resetState(),
+})

@@ -15,15 +15,32 @@ import { requireOptionalNativeModule } from 'expo'
 import {
     decodeFromBase64,
     decodeLongString,
+    isFailed,
+    isRead,
     logger,
+    parseBridgedRead,
+    readAbsent,
+    readFailed,
+    readValue,
+    toError,
+    type Nullable,
+    type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import {
+    describeLegacyCountRead,
     type KeyValueStorageService,
+    LEGACY_ACCOUNT_TYPES,
     LEGACY_MIGRATION_SCHEMA_VERSION,
+    LegacyStoreReadError,
     type LegacyAccount,
+    type LegacyAccountType,
     type LegacyHDKey,
     type LegacyHDWallet,
     type LegacyMigrationData,
+    type LegacyReadReport,
+    type LegacySkippedRows,
+    type LegacyStoreCandidate,
+    type LegacyStoreLocation,
     type LegacyMigrationSourcePlatform,
     type LegacyPasskey,
     type LegacyUndecodableAccount,
@@ -31,6 +48,7 @@ import {
     type LegacyWalletConnectV2Session,
     MIGRATION_SENTINEL_KEY,
     MIGRATION_STEPS_KEY,
+    type MigrationDevTools,
     type MigrationPlanSummary,
     type MigrationSentinelValue,
     type MigrationService,
@@ -42,30 +60,35 @@ export class RNMigrationService implements MigrationService {
     constructor(private readonly keyValueStorage: KeyValueStorageService) {}
 
     async hasLegacyData(): Promise<boolean> {
-        log('hasLegacyData() called')
+        logger.info('[Migration] hasLegacyData() called')
         const module = getNativeModule()
         if (!module) {
-            warn(
-                'hasLegacyData() → false (native LegacyMigration module is not registered)',
+            logger.warn(
+                '[Migration] hasLegacyData() → false (native LegacyMigration module is not registered)',
             )
             return false
         }
         try {
             const present = await module.hasLegacyData()
-            log(`hasLegacyData() → ${present} (from native module)`)
+            logger.info(
+                '[Migration] hasLegacyData() resolved from the native module',
+                { present },
+            )
             return present
         } catch (err) {
-            error('hasLegacyData() native call threw', err)
+            logger.error('[Migration] hasLegacyData() native call threw', {
+                error: err,
+            })
             throw err
         }
     }
 
     async getLegacyData(): Promise<LegacyMigrationData> {
-        log('getLegacyData() called')
+        logger.info('[Migration] getLegacyData() called')
         const module = getNativeModule()
         if (!module) {
-            warn(
-                'getLegacyData() → empty payload (native LegacyMigration module is not registered)',
+            logger.warn(
+                '[Migration] getLegacyData() → empty payload (native LegacyMigration module is not registered)',
             )
             return emptyLegacyMigrationData()
         }
@@ -73,27 +96,34 @@ export class RNMigrationService implements MigrationService {
         try {
             raw = (await module.getLegacyData()) as RawLegacyMigrationData
         } catch (err) {
-            error('getLegacyData() native call threw', err)
+            logger.error('[Migration] getLegacyData() native call threw', {
+                error: err,
+            })
             throw err
         }
-        log('getLegacyData() native payload received; decoding')
+        logger.info(
+            '[Migration] getLegacyData() native payload received; decoding',
+        )
         const decoded = decodeLegacyMigrationData(raw)
-        log('getLegacyData() decoded', summarizeLegacyData(decoded))
+        logger.info(
+            '[Migration] getLegacyData() decoded',
+            summarizeLegacyData(decoded),
+        )
         return decoded
     }
 
     async isMigrationComplete(): Promise<boolean> {
         const sentinel = this.readSentinel()
         const result = sentinel !== null
-        log(
-            `isMigrationComplete() → ${result}`,
-            sentinel
+        logger.info('[Migration] isMigrationComplete() resolved', {
+            isComplete: result,
+            ...(sentinel
                 ? {
                       completedAt: new Date(sentinel.completedAt).toISOString(),
                       sourcePlatform: sentinel.sourcePlatform,
                   }
-                : undefined,
-        )
+                : {}),
+        })
         return result
     }
 
@@ -104,7 +134,7 @@ export class RNMigrationService implements MigrationService {
             completedAt: Date.now(),
             sourcePlatform,
         }
-        log('markMigrationComplete() writing sentinel', {
+        logger.info('[Migration] markMigrationComplete() writing sentinel', {
             sourcePlatform,
             completedAt: new Date(value.completedAt).toISOString(),
         })
@@ -115,7 +145,7 @@ export class RNMigrationService implements MigrationService {
     }
 
     async clearMigrationComplete(): Promise<void> {
-        log('clearMigrationComplete() removing sentinel')
+        logger.info('[Migration] clearMigrationComplete() removing sentinel')
         this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
         this.keyValueStorage.removeItem(MIGRATION_STEPS_KEY)
     }
@@ -129,24 +159,41 @@ export class RNMigrationService implements MigrationService {
         return raw as MigrationPlanSummary[]
     }
 
-    async simulateLegacyDatabase(
-        args: SimulateLegacyDatabaseArgs,
-    ): Promise<void> {
-        const module = getNativeModule()
-        if (!module || typeof module.simulateLegacyDatabase !== 'function') {
-            return
-        }
-        await module.simulateLegacyDatabase(args)
-        this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
-    }
-
-    async simulatePreSixxAccounts(): Promise<void> {
-        const module = getNativeModule()
-        if (!module || typeof module.simulatePreSixxAccounts !== 'function') {
-            return
-        }
-        await module.simulatePreSixxAccounts()
-        this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
+    readonly devTools: MigrationDevTools = {
+        simulateLegacyDatabase: async (
+            args: SimulateLegacyDatabaseArgs,
+        ): Promise<void> => {
+            const module = getNativeModule()
+            if (
+                !module ||
+                typeof module.simulateLegacyDatabase !== 'function'
+            ) {
+                return
+            }
+            await module.simulateLegacyDatabase(args)
+            this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
+        },
+        simulatePreSixxAccounts: async (): Promise<void> => {
+            const module = getNativeModule()
+            if (
+                !module ||
+                typeof module.simulatePreSixxAccounts !== 'function'
+            ) {
+                return
+            }
+            await module.simulatePreSixxAccounts()
+            this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
+        },
+        simulateOrphanedLegacySecrets: async (): Promise<void> => {
+            const module = getNativeModule()
+            if (
+                !module ||
+                typeof module.simulateOrphanedLegacySecrets !== 'function'
+            ) {
+                return
+            }
+            await module.simulateOrphanedLegacySecrets()
+        },
     }
 
     async resetLegacyData(): Promise<void> {
@@ -159,7 +206,27 @@ export class RNMigrationService implements MigrationService {
         this.keyValueStorage.removeItem(MIGRATION_STEPS_KEY)
     }
 
-    async getCompletedStepVersions(): Promise<MigrationStepVersions | null> {
+    async wipeLegacyData(): Promise<void> {
+        const module = getNativeModule()
+        if (!module || typeof module.wipeMigratedLegacyData !== 'function') {
+            throw new Error(
+                'Native LegacyMigration module cannot wipe migrated data',
+            )
+        }
+        await module.wipeMigratedLegacyData()
+    }
+
+    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+        const module = getNativeModule()
+        // Android removes an app's Keystore keys on uninstall, so only iOS
+        // implements this.
+        if (!module || typeof module.wipeOrphanedLegacySecrets !== 'function') {
+            return false
+        }
+        return module.wipeOrphanedLegacySecrets()
+    }
+
+    async getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>> {
         const raw = this.keyValueStorage.getItem(MIGRATION_STEPS_KEY)
         if (!raw) return null
         try {
@@ -169,16 +236,18 @@ export class RNMigrationService implements MigrationService {
                 parsed === null ||
                 Array.isArray(parsed)
             ) {
-                warn('getCompletedStepVersions() ignored malformed record', {
-                    raw,
-                })
+                logger.warn(
+                    '[Migration] getCompletedStepVersions() ignored malformed record',
+                    { raw },
+                )
                 return null
             }
             return parsed as MigrationStepVersions
         } catch {
-            warn('getCompletedStepVersions() ignored non-JSON record', {
-                raw,
-            })
+            logger.warn(
+                '[Migration] getCompletedStepVersions() ignored non-JSON record',
+                { raw },
+            )
             return null
         }
     }
@@ -192,7 +261,7 @@ export class RNMigrationService implements MigrationService {
         )
     }
 
-    private readSentinel(): MigrationSentinelValue | null {
+    private readSentinel(): Nullable<MigrationSentinelValue> {
         const raw = this.keyValueStorage.getItem(MIGRATION_SENTINEL_KEY)
         if (!raw) return null
         try {
@@ -201,32 +270,48 @@ export class RNMigrationService implements MigrationService {
                 parsed.sourcePlatform !== 'android' &&
                 parsed.sourcePlatform !== 'ios'
             ) {
-                warn('readSentinel() ignored malformed sentinel value', {
-                    raw,
-                })
+                logger.warn(
+                    '[Migration] readSentinel() ignored malformed sentinel value',
+                    { raw },
+                )
                 return null
             }
             return parsed
         } catch {
-            warn('readSentinel() ignored non-JSON sentinel value', { raw })
+            logger.warn(
+                '[Migration] readSentinel() ignored non-JSON sentinel value',
+                { raw },
+            )
             return null
         }
     }
 }
 
-const LOG_TAG = '[Migration]'
-
-const log = (message: string, context?: Record<string, unknown>): void => {
-    logger.info(`${LOG_TAG} ${message}`, context)
+const countKeyReads = (
+    reads: ReadResult<Uint8Array>[],
+): Record<string, number> => {
+    const counts: Record<string, number> = {}
+    for (const read of reads) {
+        const label = isFailed(read) ? `failed:${read.reason}` : read.status
+        counts[label] = (counts[label] ?? 0) + 1
+    }
+    return counts
 }
 
-const warn = (message: string, context?: Record<string, unknown>): void => {
-    logger.warn(`${LOG_TAG} ${message}`, context)
-}
-
-const error = (message: string, err: unknown): void => {
-    logger.error(`${LOG_TAG} ${message}`, { error: err })
-}
+const summarizeReads = (reads: LegacyReadReport): Record<string, unknown> => ({
+    selectedStore: reads.selectedStore,
+    storeCandidates: reads.storeCandidates.map(
+        candidate =>
+            `${candidate.location}: ${describeLegacyCountRead(candidate.accountCount)}`,
+    ),
+    accounts: describeLegacyCountRead(reads.accounts),
+    contacts: describeLegacyCountRead(reads.contacts),
+    passkeys: describeLegacyCountRead(reads.passkeys),
+    walletConnectV1: describeLegacyCountRead(reads.walletConnectV1),
+    walletConnectHistory: describeLegacyCountRead(reads.walletConnectHistory),
+    skippedRows: reads.skippedRows,
+    accountTypes: reads.accountTypes,
+})
 
 // Log summary — must never include secrets (keys, PIN, entropy, contact images).
 const summarizeLegacyData = (
@@ -235,20 +320,26 @@ const summarizeLegacyData = (
     schemaVersion: data.schemaVersion,
     sourcePlatform: data.sourcePlatform,
     accounts: data.accounts.length,
-    accountsWithSecretKey: data.accounts.filter(a => a.secretKey !== null)
+    accountsWithSecretKey: data.accounts.filter(a => isRead(a.secretKey))
         .length,
-    accountsWithHDWallet: data.accounts.filter(a => a.hdWalletId !== null)
-        .length,
+    secretKeyReads: countKeyReads(data.accounts.map(a => a.secretKey)),
+    hdEntropyReads: countKeyReads(data.hdSeeds.map(w => w.entropy)),
+    hdPrivateKeyReads: countKeyReads(
+        data.hdSeeds.flatMap(w => w.keys.map(k => k.privateKey)),
+    ),
+    accountsWithHDWallet: data.accounts.filter(a => a.hdSeedId !== null).length,
     accountsWithLedger: data.accounts.filter(a => a.ledger !== null).length,
     accountsWithJoint: data.accounts.filter(a => a.joint !== null).length,
-    hdWallets: data.hdWallets.length,
+    hdWallets: data.hdSeeds.length,
     contacts: data.contacts.length,
     notificationFilters: data.notificationFilters.length,
     walletConnectV1: data.walletConnectV1.length,
     walletConnectV2: data.walletConnectV2.length,
     passkeys: data.passkeys.length,
-    hasPin: data.auth.pin !== null,
+    hasPin: isRead(data.auth.pin),
+    pinRead: data.auth.pin.status,
     hasWalletConnectHistoryBlob: data.walletConnectHistoryBlob != null,
+    reads: data.reads === null ? null : summarizeReads(data.reads),
 })
 
 interface NativeLegacyMigrationModule {
@@ -263,19 +354,54 @@ interface NativeLegacyMigrationModule {
     simulatePreSixxAccounts?(): Promise<void>
 
     resetLegacyData?(): Promise<void>
+
+    wipeMigratedLegacyData?(): Promise<void>
+
+    wipeOrphanedLegacySecrets?(): Promise<boolean>
+
+    simulateOrphanedLegacySecrets?(): Promise<void>
 }
 
-const getNativeModule = (): NativeLegacyMigrationModule | null =>
+const getNativeModule = (): Nullable<NativeLegacyMigrationModule> =>
     requireOptionalNativeModule<NativeLegacyMigrationModule>('LegacyMigration')
 
-const decodeBase64 = (value: unknown): Uint8Array | null => {
-    if (value == null) return null
-    if (typeof value !== 'string') return null
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parseSecretBytes = (value: unknown): Uint8Array => {
+    if (typeof value !== 'string' || value.length === 0) {
+        throw new Error('A bridged secret is a non-empty base64 string')
+    }
     return decodeFromBase64(value)
 }
 
-const errorMessage = (err: unknown): string =>
-    err instanceof Error ? err.message : String(err)
+// iOS reports a status for every secret; a bare value is not that shape, so it is a failed read.
+const decodeBridgedSecret = (raw: unknown): ReadResult<Uint8Array> =>
+    parseBridgedRead(raw, parseSecretBytes)
+
+// Android still sends bare base64 or null: a string is the key, null is "none", anything else is not understood.
+const decodeUnreportedSecret = (raw: unknown): ReadResult<Uint8Array> => {
+    if (raw === null || raw === undefined) return readAbsent()
+    if (typeof raw !== 'string') return readFailed('unknown')
+    try {
+        return readValue(decodeFromBase64(raw))
+    } catch {
+        logger.warn('[Migration] an unreported secret is not valid base64')
+        return readFailed('corrupt')
+    }
+}
+
+type SecretDecoder = (raw: unknown) => ReadResult<Uint8Array>
+
+const secretDecoderFor = (
+    sourcePlatform: LegacyMigrationSourcePlatform,
+): SecretDecoder =>
+    sourcePlatform === 'ios' ? decodeBridgedSecret : decodeUnreportedSecret
+
+const decodeAccountType = (raw: unknown): LegacyAccountType =>
+    LEGACY_ACCOUNT_TYPES.find(type => type === raw) ?? 'unknown'
+
+const errorMessage = (err: unknown): string => toError(err).message
 
 const decodePerEntry = <Raw, Decoded>(
     entries: Raw[],
@@ -293,32 +419,21 @@ const decodePerEntry = <Raw, Decoded>(
     return decoded
 }
 
-const decodeAuthPin = (pin: Base64): Uint8Array | null => {
-    try {
-        return decodeBase64(pin)
-    } catch (err) {
-        warn('decodeBase64 failed for auth.pin; treating as no PIN', {
-            error: errorMessage(err),
-        })
-        return null
-    }
-}
-
-type Base64 = string | null
-type LongString = string | null
+type LongString = Nullable<string>
 
 interface RawLegacyMigrationData {
     schemaVersion: number
     sourcePlatform: LegacyMigrationSourcePlatform
     preferences: RawLegacyPreferences
-    auth: { pin: Base64 }
+    auth: { pin: unknown }
+    reads?: unknown
     accounts: RawLegacyAccount[]
     hdWallets: RawLegacyHDWallet[]
     contacts: LegacyMigrationData['contacts']
     notificationFilters: string[]
     walletConnectV1: RawLegacyWalletConnectV1Session[]
     walletConnectV2: RawLegacyWalletConnectV2Session[]
-    walletConnectHistoryBlob?: string | null
+    walletConnectHistoryBlob?: Nullable<string>
     passkeys: RawLegacyPasskey[]
     deviceIdentifiers: RawLegacyDeviceIdentifiers
     tooltipPreferences?: Partial<LegacyMigrationData['tooltipPreferences']>
@@ -338,19 +453,21 @@ type RawLegacyPreferences = Omit<
 
 interface RawLegacyAccount extends Omit<
     LegacyAccount,
-    'secretKey' | 'authAddress'
+    'secretKey' | 'authAddress' | 'hdSeedId' | 'type'
 > {
-    secretKey: Base64
-    authAddress?: string | null
+    type?: unknown
+    secretKey: unknown
+    authAddress?: Nullable<string>
+    hdWalletId: Nullable<string>
 }
 
 interface RawLegacyHDWallet extends Omit<LegacyHDWallet, 'entropy' | 'keys'> {
-    entropy: Base64
+    entropy: unknown
     keys: RawLegacyHDKey[]
 }
 
 interface RawLegacyHDKey extends Omit<LegacyHDKey, 'privateKey'> {
-    privateKey: Base64
+    privateKey: unknown
 }
 
 interface RawLegacyWalletConnectV1Session extends Omit<
@@ -365,12 +482,12 @@ interface RawLegacyWalletConnectV1Session extends Omit<
 > {
     // iOS emits null when the legacy session has no stored date.
     dateTimestampMs: LongString | number | null
-    clientId?: string | null
-    peerId?: string | null
+    clientId?: Nullable<string>
+    peerId?: Nullable<string>
     handshakeId?: LongString | number | null
-    currentKey?: string | null
-    approvedAccounts?: string[] | null
-    chainId?: number | null
+    currentKey?: Nullable<string>
+    approvedAccounts?: Nullable<string[]>
+    chainId?: Nullable<number>
 }
 
 interface RawLegacyWalletConnectV2Session extends Omit<
@@ -389,7 +506,7 @@ interface RawLegacyDeviceIdentifiers extends Omit<
     'lastSeenNotificationId' | 'legacyFallbackDeviceId'
 > {
     lastSeenNotificationId: LongString
-    legacyFallbackDeviceId?: string | null
+    legacyFallbackDeviceId?: Nullable<string>
 }
 
 const decodeLegacyMigrationData = (
@@ -400,7 +517,12 @@ const decodeLegacyMigrationData = (
             `Unsupported legacy migration schema version: ${raw.schemaVersion} (expected ${LEGACY_MIGRATION_SCHEMA_VERSION})`,
         )
     }
-    const { accounts, undecodableAccounts } = decodeAccounts(raw.accounts)
+    const decodeSecret = secretDecoderFor(raw.sourcePlatform)
+    const reads = decodeReadsOrReject(raw)
+    const { accounts, undecodableAccounts, accountTypes } = decodeAccounts(
+        raw.accounts,
+        decodeSecret,
+    )
     return {
         schemaVersion: raw.schemaVersion,
         sourcePlatform: raw.sourcePlatform,
@@ -419,10 +541,11 @@ const decodeLegacyMigrationData = (
                 'notificationRefreshTimestampMs',
             ),
         },
-        auth: { pin: decodeAuthPin(raw.auth.pin) },
+        auth: { pin: decodeSecret(raw.auth.pin) },
+        reads: reads === null ? null : { ...reads, accountTypes },
         accounts,
         undecodableAccounts,
-        hdWallets: decodeHDWallets(raw.hdWallets),
+        hdSeeds: decodeHDWallets(raw.hdWallets, decodeSecret),
         contacts: raw.contacts,
         notificationFilters: raw.notificationFilters,
         walletConnectV1: raw.walletConnectV1.map(decodeWalletConnectV1Session),
@@ -460,51 +583,84 @@ const decodeLegacyMigrationData = (
     }
 }
 
-const decodeAccount = (raw: RawLegacyAccount): LegacyAccount => ({
+const decodeAccount = (
+    { hdWalletId, type, ...raw }: RawLegacyAccount,
+    decodeSecret: SecretDecoder,
+): LegacyAccount => ({
     ...raw,
-    secretKey: decodeBase64(raw.secretKey),
+    type: decodeAccountType(type),
+    hdSeedId: hdWalletId,
+    secretKey: decodeSecret(raw.secretKey),
     authAddress: raw.authAddress ?? null,
 })
 
 const decodeAccounts = (
     raw: RawLegacyAccount[],
+    decodeSecret: SecretDecoder,
 ): {
     accounts: LegacyAccount[]
     undecodableAccounts: LegacyUndecodableAccount[]
+    accountTypes: LegacyReadReport['accountTypes']
 } => {
     const undecodableAccounts: LegacyUndecodableAccount[] = []
-    const accounts = decodePerEntry(raw, decodeAccount, (entry, err) => {
-        const error = errorMessage(err)
-        warn('decodeAccount failed; recording account as undecodable', {
-            address: entry.address,
-            error,
-        })
-        undecodableAccounts.push({
-            address: entry.address,
-            name: entry.name,
-            error,
-        })
-    })
-    return { accounts, undecodableAccounts }
+    const accountTypes = { missing: 0, unknown: 0 }
+    const accounts = decodePerEntry(
+        raw,
+        entry => {
+            const decoded = decodeAccount(entry, decodeSecret)
+            if (entry.type === null || entry.type === undefined) {
+                accountTypes.missing += 1
+            } else if (decoded.type === 'unknown') {
+                accountTypes.unknown += 1
+            }
+            return decoded
+        },
+        (entry, err) => {
+            const error = errorMessage(err)
+            logger.warn(
+                '[Migration] decodeAccount failed; recording account as undecodable',
+                { address: entry.address, error },
+            )
+            undecodableAccounts.push({
+                address: entry.address,
+                name: entry.name,
+                error,
+            })
+        },
+    )
+    return { accounts, undecodableAccounts, accountTypes }
 }
 
-const decodeHDWallet = (raw: RawLegacyHDWallet): LegacyHDWallet => ({
+const decodeHDWallet = (
+    raw: RawLegacyHDWallet,
+    decodeSecret: SecretDecoder,
+): LegacyHDWallet => ({
     ...raw,
-    entropy: decodeBase64(raw.entropy),
-    keys: raw.keys.map(decodeHDKey),
+    entropy: decodeSecret(raw.entropy),
+    keys: raw.keys.map(key => decodeHDKey(key, decodeSecret)),
 })
 
-const decodeHDWallets = (raw: RawLegacyHDWallet[]): LegacyHDWallet[] =>
-    decodePerEntry(raw, decodeHDWallet, (entry, err) => {
-        warn(
-            'decodeHDWallet failed; dropping wallet (its accounts will fail migration)',
-            { walletId: entry.walletId, error: errorMessage(err) },
-        )
-    })
+const decodeHDWallets = (
+    raw: RawLegacyHDWallet[],
+    decodeSecret: SecretDecoder,
+): LegacyHDWallet[] =>
+    decodePerEntry(
+        raw,
+        entry => decodeHDWallet(entry, decodeSecret),
+        (entry, err) => {
+            logger.warn(
+                '[Migration] decodeHDWallet failed; dropping wallet (its accounts will fail migration)',
+                { walletId: entry.walletId, error: errorMessage(err) },
+            )
+        },
+    )
 
-const decodeHDKey = (raw: RawLegacyHDKey): LegacyHDKey => ({
+const decodeHDKey = (
+    raw: RawLegacyHDKey,
+    decodeSecret: SecretDecoder,
+): LegacyHDKey => ({
     ...raw,
-    privateKey: decodeBase64(raw.privateKey),
+    privateKey: decodeSecret(raw.privateKey),
 })
 
 const decodeWalletConnectV1Session = (
@@ -533,6 +689,99 @@ const decodePasskey = (raw: RawLegacyPasskey): LegacyPasskey => ({
     ...raw,
     lastUsedAtMs: decodeLongString(raw.lastUsedAtMs, 'lastUsedAtMs'),
 })
+
+const isCount = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+const decodeCount = (value: unknown): number => {
+    if (!isCount(value)) {
+        throw new TypeError('A bridged count is a non-negative integer')
+    }
+    return value
+}
+
+const decodeCountRead = (raw: unknown): ReadResult<number> =>
+    parseBridgedRead(raw, decodeCount)
+
+const isStoreLocation = (value: unknown): value is LegacyStoreLocation =>
+    value === 'sandbox' || value === 'appGroup'
+
+const decodeStoreCandidate = (raw: unknown): Nullable<LegacyStoreCandidate> => {
+    if (!isRecord(raw) || !isStoreLocation(raw.location)) return null
+    return {
+        location: raw.location,
+        accountCount: decodeCountRead(raw.accountCount),
+    }
+}
+
+const decodeSkippedRows = (raw: unknown): Nullable<LegacySkippedRows> => {
+    if (!isRecord(raw)) return null
+    const { contacts, passkeys, walletConnectV1 } = raw
+    if (!isCount(contacts) || !isCount(passkeys) || !isCount(walletConnectV1)) {
+        return null
+    }
+    return { contacts, passkeys, walletConnectV1 }
+}
+
+/** `accountTypes` is counted while the accounts decode; native does not send it. */
+const decodeReadReport = (
+    raw: unknown,
+): Nullable<Omit<LegacyReadReport, 'accountTypes'>> => {
+    if (!isRecord(raw) || !Array.isArray(raw.storeCandidates)) return null
+    const storeCandidates: LegacyStoreCandidate[] = []
+    for (const entry of raw.storeCandidates) {
+        const candidate = decodeStoreCandidate(entry)
+        if (candidate === null) return null
+        storeCandidates.push(candidate)
+    }
+    const skippedRows = decodeSkippedRows(raw.skippedRows)
+    if (skippedRows === null) return null
+    const selectedStore = raw.selectedStore ?? null
+    if (selectedStore !== null && !isStoreLocation(selectedStore)) return null
+    return {
+        storeCandidates,
+        selectedStore,
+        accounts: decodeCountRead(raw.accounts),
+        contacts: decodeCountRead(raw.contacts),
+        passkeys: decodeCountRead(raw.passkeys),
+        walletConnectV1: decodeCountRead(raw.walletConnectV1),
+        walletConnectHistory: decodeCountRead(raw.walletConnectHistory),
+        skippedRows,
+    }
+}
+
+/**
+ * iOS reports read status, and a payload without it, or whose accounts read
+ * failed, may be missing accounts: reject before any secret is decoded, so
+ * the caller retries next launch. Android has no report.
+ */
+const decodeReadsOrReject = (
+    raw: RawLegacyMigrationData,
+): Nullable<Omit<LegacyReadReport, 'accountTypes'>> => {
+    if (raw.sourcePlatform !== 'ios') return null
+    const reads = decodeReadReport(raw.reads)
+    if (reads === null) {
+        logger.error('[Migration] getLegacyData() payload has no valid reads')
+        throw new LegacyStoreReadError('unknown')
+    }
+    if (isFailed(reads.accounts)) {
+        logger.error(
+            '[Migration] getLegacyData() could not read the accounts',
+            {
+                reason: reads.accounts.reason,
+                storeCandidates: reads.storeCandidates.map(
+                    candidate =>
+                        `${candidate.location}: ${describeLegacyCountRead(candidate.accountCount)}`,
+                ),
+            },
+        )
+        throw new LegacyStoreReadError(
+            reads.accounts.reason,
+            reads.storeCandidates,
+        )
+    }
+    return reads
+}
 
 const emptyLegacyMigrationData = (): LegacyMigrationData => ({
     schemaVersion: LEGACY_MIGRATION_SCHEMA_VERSION,
@@ -566,10 +815,11 @@ const emptyLegacyMigrationData = (): LegacyMigrationData => ({
         swapTermsAccepted: null,
         rawFlags: {},
     },
-    auth: { pin: null },
+    auth: { pin: readAbsent() },
+    reads: null,
     accounts: [],
     undecodableAccounts: [],
-    hdWallets: [],
+    hdSeeds: [],
     contacts: [],
     notificationFilters: [],
     walletConnectV1: [],

@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+// @vitest-environment node
+
 import { describe, it, expect } from 'vitest'
 import {
     deserializeLedgerAccount,
@@ -40,7 +42,7 @@ describe('serialized ledger navigation params', () => {
     it('round-trips both selectable-account kinds', () => {
         const derived: LedgerSelectableAccount = { kind: 'derived', account }
         const rekeyed: LedgerSelectableAccount = {
-            kind: 'rekeyed',
+            kind: 'delegated',
             address: 'REKEYED222',
             authAccount: account,
         }

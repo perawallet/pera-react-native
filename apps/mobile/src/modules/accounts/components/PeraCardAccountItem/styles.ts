@@ -57,13 +57,8 @@ export const useStyles = makeStyles(theme => {
         subtitle: {
             color: theme.colors.textGray,
         },
-        statusRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.xs,
-        },
         statusLabel: {
-            color: theme.colors.textGrayLighter,
+            color: theme.colors.textGray,
         },
         // Activated state: indent the card and draw an L-connector up toward
         // the account it is nested under.

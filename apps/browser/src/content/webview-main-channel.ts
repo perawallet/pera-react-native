@@ -17,12 +17,13 @@
 // only in the RPC surface they install afterward (window.peraMobileInterface
 // vs window.bidaliProvider) — that surface-specific logic stays in each call
 // site's own file.
-import type { DiscoverChannelHandshake } from '@perawallet/wallet-extension-platform-chrome'
+import type { DiscoverChannelHandshake } from '@perawallet/wallet-core-browser-runtime'
 import {
     WEBVIEW_BRIDGE_TOKEN_PARAM,
     WEBVIEW_BRIDGE_HANDSHAKE_EVENT,
     WEBVIEW_BRIDGE_RELAY_READY_EVENT,
-} from '@perawallet/wallet-extension-platform-chrome'
+} from '@perawallet/wallet-core-browser-runtime'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type WebviewMainChannel = {
     token: string
@@ -40,7 +41,7 @@ export type WebviewMainChannel = {
  */
 export const connectWebviewMainChannel = (
     eventPrefix: string,
-): WebviewMainChannel | null => {
+): Nullable<WebviewMainChannel> => {
     const token = new URLSearchParams(window.location.search).get(
         WEBVIEW_BRIDGE_TOKEN_PARAM,
     )
@@ -61,7 +62,7 @@ export const connectWebviewMainChannel = (
         )
     }
     // Re-dispatch if the ISOLATED relay loads after us (same recovery the
-    // ARC-0027 pair uses in inject-main.ts/relay-isolated.ts).
+    // window.pera pair uses in inject-main.ts/relay-isolated.ts).
     window.addEventListener(WEBVIEW_BRIDGE_RELAY_READY_EVENT, dispatchHandshake)
     dispatchHandshake()
 

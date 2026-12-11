@@ -15,6 +15,8 @@ import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useRunAfterDelay } from '@hooks/useRunAfterDelay'
 import { useToast } from '@hooks/useToast'
+import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
+import { useEnableSwapDestinationChain } from '../../hooks/useEnableSwapDestinationChain'
 import {
     useSwapExecution,
     type SwapExecutionStatus,
@@ -25,18 +27,25 @@ import {
     AnalyticsMetadataKey,
     type RequiredEventPayloads,
 } from '@analytics'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
+    scopeOfSwapAsset,
+    swapFeeOf,
+    useEnsureSwapDestination,
     useSwapHistoryInvalidator,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
+import { logger, type Maybe } from '@perawallet/wallet-core-shared'
 import type { SwapConfirmationResult } from './SwapConfirmationContent'
 
 const buildSwapStatusPayload = (
     quote: SwapQuote,
+    scope: ChainScope,
 ): RequiredEventPayloads[SwapEvent.Failed] => {
-    const usd = (value: string | null | undefined) =>
+    const usd = (value: Maybe<string>) =>
         value != null ? Number(value) : undefined
     return {
+        [AnalyticsMetadataKey.ChainId]: scope.chainId,
         [AnalyticsMetadataKey.InputAsaId]: quote.assetIn.assetId,
         [AnalyticsMetadataKey.InputAsaName]: quote.assetIn.unitName ?? '',
         [AnalyticsMetadataKey.InputAmountAsAsa]:
@@ -49,43 +58,77 @@ const buildSwapStatusPayload = (
         [AnalyticsMetadataKey.OutputAmountAsUsd]: usd(quote.amountOutUsdValue),
         [AnalyticsMetadataKey.SwapDate]: new Date().toISOString(),
         [AnalyticsMetadataKey.SwapDateTimestamp]: Date.now(),
-        [AnalyticsMetadataKey.SwapAddress]: quote.swapperAddress ?? '',
+        [AnalyticsMetadataKey.SwapAddress]: quote.request.sourceAddress,
     }
 }
 
 const SUCCESS_DISPLAY_MS = 3000
 
 type UseSwapConfirmationActionsParams = {
+    scope: ChainScope
     quote: SwapQuote
+    canChooseProvider: boolean
 }
 
 type UseSwapConfirmationActionsResult = {
     swapStatus: SwapExecutionStatus
     handleSlideConfirm: () => Promise<void>
-    handleClose: (isCommitted: boolean, isCancellable: boolean) => void
+    handleClose: () => void
 }
 
 export const useSwapConfirmationActions = ({
+    scope,
     quote,
+    canChooseProvider,
 }: UseSwapConfirmationActionsParams): UseSwapConfirmationActionsResult => {
     const { resolve, dismiss } = useBottomSheetResult<SwapConfirmationResult>()
     const { invalidate: invalidateSwapHistory } = useSwapHistoryInvalidator()
-    const swapExecution = useSwapExecution()
+    const swapExecution = useSwapExecution({ canChooseProvider })
     const successCloseTimer = useRunAfterDelay()
     const inFlightRef = useRef(false)
+    const hasFinishedRef = useRef(false)
     const { t } = useLanguage()
     const { infoToast } = useToast()
+    const { playSuccess } = useTransactionOutcomeHaptics()
+    const destinationScope = scopeOfSwapAsset(quote.request.destinationAsset)
+    const { ensureReceivable } = useEnsureSwapDestination(destinationScope)
+    const { enableDestinationChain } = useEnableSwapDestinationChain()
 
     const { execute, cancel, reset, status: swapStatus } = swapExecution
-    const quoteIdStr = quote.quoteIdStr
-
     const handleSlideConfirm = useCallback(async () => {
-        if (!quoteIdStr || inFlightRef.current) return
-        trackEvent(SwapEvent.Confirm)
+        if (inFlightRef.current || hasFinishedRef.current) return
+        trackEvent(SwapEvent.Confirm, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         inFlightRef.current = true
         try {
-            const outcome = await execute(quote)
+            // A same-chain payout is readied by the source chain's own order
+            // steps; only another chain needs it done here.
+            const outcome =
+                quote.routeKind === 'cross-chain'
+                    ? await execute(quote, async () => {
+                          await enableDestinationChain(quote)
+                          return ensureReceivable({
+                              address: quote.request.destinationAddress,
+                              scope: destinationScope,
+                              assetId: quote.assetOut.assetId,
+                          })
+                      })
+                    : await execute(quote)
+            if (hasFinishedRef.current) {
+                if (outcome.kind !== 'cancelled') {
+                    logger.warn('Swap outcome after the sheet closed', {
+                        kind: outcome.kind,
+                    })
+                }
+                return
+            }
+            // Resolution starts an animation; confirm events can still arrive
+            // before the sheet unmounts.
+            hasFinishedRef.current = true
             if (outcome.kind === 'success') {
+                // With the sheet's confirmed state, which the same status flip renders.
+                playSuccess()
                 // The pair chips and the "see all" list are both derived from
                 // the account's swap record, which this swap just changed.
                 // Nothing else refreshes them and the swap screen stays mounted
@@ -94,14 +137,21 @@ export const useSwapConfirmationActions = ({
                 // persisted.
                 invalidateSwapHistory()
                 trackEvent(SwapEvent.Completed, {
-                    ...buildSwapStatusPayload(quote),
-                    [AnalyticsMetadataKey.PeraFeeAsAlgo]:
-                        quote.peraFeeAmount?.toNumber(),
-                    [AnalyticsMetadataKey.NetworkFeeAsAlgo]:
-                        quote.transactionFees?.toNumber(),
+                    ...buildSwapStatusPayload(quote, scope),
+                    [AnalyticsMetadataKey.PeraFeeAsAlgo]: swapFeeOf(
+                        quote,
+                        'pera',
+                    )?.amount.toNumber(),
+                    [AnalyticsMetadataKey.NetworkFeeAsAlgo]: swapFeeOf(
+                        quote,
+                        'network',
+                    )?.amount.toNumber(),
                 })
                 successCloseTimer.schedule(() => {
-                    resolve({ kind: 'confirm' })
+                    resolve({
+                        kind: 'confirm',
+                        isPaidOutLater: outcome.isPaidOutLater,
+                    })
                 }, SUCCESS_DISPLAY_MS)
                 return
             }
@@ -133,7 +183,7 @@ export const useSwapConfirmationActions = ({
                 resolve({ kind: 'cancelled' })
                 return
             }
-            trackEvent(SwapEvent.Failed, buildSwapStatusPayload(quote))
+            trackEvent(SwapEvent.Failed, buildSwapStatusPayload(quote, scope))
             resolve({
                 kind: 'error',
                 message: outcome.message,
@@ -143,34 +193,36 @@ export const useSwapConfirmationActions = ({
             inFlightRef.current = false
         }
     }, [
+        scope,
         quote,
-        quoteIdStr,
         execute,
+        ensureReceivable,
+        enableDestinationChain,
+        destinationScope,
         successCloseTimer,
         resolve,
         t,
         infoToast,
         invalidateSwapHistory,
+        playSuccess,
     ])
 
-    const handleClose = useCallback(
-        (isCommitted: boolean, isCancellable: boolean) => {
-            // While preparing, closing must genuinely abandon the attempt:
-            // the in-flight execute() observes the cancel after prepare
-            // settles and resolves the sheet as cancelled — a slow prepare
-            // can never resume into the signing sheet with nobody watching.
-            if (isCancellable) {
-                cancel()
-                return
+    const handleClose = useCallback(() => {
+        if (hasFinishedRef.current) {
+            successCloseTimer.flush()
+            return
+        }
+        if (inFlightRef.current) {
+            if (cancel()) {
+                hasFinishedRef.current = true
+                resolve({ kind: 'cancelled' })
             }
-            // Signing onward the swap may already be committing — the sheet
-            // stays until the outcome lands.
-            if (isCommitted) return
+        } else {
+            hasFinishedRef.current = true
             successCloseTimer.flush()
             dismiss()
-        },
-        [cancel, successCloseTimer, dismiss],
-    )
+        }
+    }, [cancel, successCloseTimer, resolve, dismiss])
 
     // Reset execution state once on mount so a re-opened sheet starts clean.
     useEffect(() => {

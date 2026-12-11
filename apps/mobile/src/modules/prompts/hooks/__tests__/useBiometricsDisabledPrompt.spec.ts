@@ -11,11 +11,12 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 
 const acknowledgeMock = vi.fn()
 const enableMock = vi.fn()
-const showToastMock = vi.fn()
+const errorToastMock = vi.fn()
+const checkPinEnabledMock = vi.fn()
 const biometricsState = {
     disabledReason: null as string | null,
 }
@@ -26,10 +27,11 @@ vi.mock('@perawallet/wallet-core-security', () => ({
         acknowledgeBiometricsDisabled: acknowledgeMock,
         enableBiometrics: enableMock,
     }),
+    usePinCode: () => ({ checkPinEnabled: checkPinEnabledMock }),
 }))
 
 vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ showToast: showToastMock }),
+    useToast: () => ({ errorToast: errorToastMock }),
 }))
 
 import { useBiometricsDisabledPrompt } from '../useBiometricsDisabledPrompt'
@@ -39,6 +41,7 @@ describe('useBiometricsDisabledPrompt', () => {
         vi.clearAllMocks()
         biometricsState.disabledReason = 'enrollment-changed'
         enableMock.mockResolvedValue({ ok: true })
+        checkPinEnabledMock.mockResolvedValue(false)
     })
 
     it('is not due while nothing has disabled biometrics', () => {
@@ -57,6 +60,51 @@ describe('useBiometricsDisabledPrompt', () => {
         expect(result.current.reason).toBe('enrollment-changed')
     })
 
+    it('is due, with the reason, when the binding needs to be re-armed', () => {
+        biometricsState.disabledReason = 'rebind-required'
+
+        const { result } = renderHook(() => useBiometricsDisabledPrompt())
+
+        expect(result.current.isDue).toBe(true)
+        expect(result.current.reason).toBe('rebind-required')
+    })
+
+    describe('with a PIN set', () => {
+        beforeEach(() => {
+            checkPinEnabledMock.mockResolvedValue(true)
+        })
+
+        it('asks for the PIN instead of enabling', async () => {
+            const { result } = renderHook(() => useBiometricsDisabledPrompt())
+
+            await act(() => result.current.enable())
+
+            expect(result.current.isVerifyingPin).toBe(true)
+            expect(enableMock).not.toHaveBeenCalled()
+        })
+
+        it('enables once the PIN is verified', async () => {
+            const { result } = renderHook(() => useBiometricsDisabledPrompt())
+            await act(() => result.current.enable())
+
+            await act(() => result.current.handlePinVerified())
+
+            expect(result.current.isVerifyingPin).toBe(false)
+            expect(enableMock).toHaveBeenCalledTimes(1)
+        })
+
+        it('keeps the offer and stays off when the PIN step is closed', async () => {
+            const { result } = renderHook(() => useBiometricsDisabledPrompt())
+            await act(() => result.current.enable())
+
+            act(() => result.current.cancelPinVerification())
+
+            expect(result.current.isVerifyingPin).toBe(false)
+            expect(enableMock).not.toHaveBeenCalled()
+            expect(acknowledgeMock).not.toHaveBeenCalled()
+        })
+    })
+
     it('re-enables biometrics with an OS prompt', async () => {
         const { result } = renderHook(() => useBiometricsDisabledPrompt())
 
@@ -68,7 +116,7 @@ describe('useBiometricsDisabledPrompt', () => {
                 cancelLabel: expect.any(String),
             }),
         )
-        expect(showToastMock).not.toHaveBeenCalled()
+        expect(errorToastMock).not.toHaveBeenCalled()
     })
 
     // The reported bug: with biometrics off at the OS level the enable fails
@@ -81,8 +129,9 @@ describe('useBiometricsDisabledPrompt', () => {
             const { result } = renderHook(() => useBiometricsDisabledPrompt())
             await result.current.enable()
 
-            expect(showToastMock).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(errorToastMock).toHaveBeenCalledWith(
+                'security.biometrics_disabled.unavailable_title',
+                'security.biometrics_disabled.unavailable_body',
             )
         },
     )
@@ -118,7 +167,7 @@ describe('useBiometricsDisabledPrompt', () => {
         const { result } = renderHook(() => useBiometricsDisabledPrompt())
         await result.current.enable()
 
-        expect(showToastMock).not.toHaveBeenCalled()
+        expect(errorToastMock).not.toHaveBeenCalled()
     })
 
     // A declined OS prompt is still an answer: the offer is spent before the

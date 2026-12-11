@@ -11,62 +11,166 @@
  */
 
 import { useCallback, useMemo } from 'react'
-import type { Decimal } from 'decimal.js'
+import { Decimal } from 'decimal.js'
 import {
-    type AccountBalanceHistoryItem,
+    accountValueKey,
+    addressOn,
+    type AccountHoldingSource,
+    type PortfolioValueHistoryItem,
+    useAccountHoldingSources,
     useAccountSummaryQuery,
+    useAccountValueTotalsQuery,
     useAllAccounts,
-    useCanSignWith,
+    useCanSignOnAnyChain,
+    useFailedFirstReadChainIds,
     type WalletAccount,
+    useAccountScope,
 } from '@perawallet/wallet-core-accounts'
+import { useIsSyncCatchingUp } from '@perawallet/wallet-core-background'
+import {
+    countsTowardFiatTotals,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    useChainAvailability,
+    type ChainAvailability,
+} from '@hooks/useChainAvailability'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import { useSettings } from '@perawallet/wallet-core-settings'
 import { useChartInteraction } from '@hooks/useChartInteraction'
-import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { chartEndValueOf } from '@modules/accounts/utils/chartEndValue'
+import type {
+    HistoryPeriod,
+    Nullable,
+    Optional,
+} from '@perawallet/wallet-core-shared'
 
 export type UseAccountOverviewHeaderResult = {
-    portfolioAlgoValue: Decimal
-    /** `null` while the preferred-currency rate is unresolved — renders as a placeholder, not 0. */
+    /** Unavailable: the header shows a notice instead of balances and actions. */
+    availability: ChainAvailability
+    /** Undefined for a chain this build doesn't register. */
+    chainName: Optional<string>
+    /** The sources the total counts; the chart sums exactly these. */
+    chartSources: AccountHoldingSource[]
+    /** Converts the total and the chart alike. */
+    currencyScope: ChainScope
+    /**
+     * Across every chain the account is on, leaving out holdings that don't
+     * count toward a fiat total (test networks). `null` while any counted value
+     * or the preferred-currency rate is unknown — renders as a placeholder, not 0.
+     */
     portfolioPreferredValue: Nullable<Decimal>
+    /** What the chart and its trend end on, stamped now: the total once it has settled, `null` before then or with no fiat total. */
+    chartEndValue: Nullable<Decimal>
+    /** The same total in USD (display units). */
+    portfolioUsdValue: Nullable<Decimal>
+    /** False when every chain the account is on is a test network: there's no fiat total to show. */
+    hasFiatTotal: boolean
     /** False while held assets are still enriching — the total is still settling. */
     isBalanceComplete: boolean
     isPending: boolean
     period: HistoryPeriod
+    /** The change line's period: the chart's while it's shown; with no chart there is none to follow, so the last 24 hours. */
+    trendPeriod: HistoryPeriod
     setPeriod: (period: HistoryPeriod) => void
-    selectedPoint: Nullable<AccountBalanceHistoryItem>
+    selectedPoint: Nullable<PortfolioValueHistoryItem>
     hasBalance: boolean
     canSign: boolean
     togglePrivacyMode: () => void
     handleChartSelectionChange: (
-        selected: Nullable<AccountBalanceHistoryItem>,
+        selected: Nullable<PortfolioValueHistoryItem>,
     ) => void
 }
 
 export const useAccountOverviewHeader = (
     account: WalletAccount,
+    isChartShown: boolean,
 ): UseAccountOverviewHeaderResult => {
-    const { usdToPreferred } = useCurrency()
-    const canSign = useCanSignWith(account)
-    // Cheap SQL-aggregate total — no full-holdings materialization for the header.
-    const {
-        algoAmount,
-        portfolioAlgoValue,
-        portfolioUsdValue,
-        isComplete,
-        isPending,
-    } = useAccountSummaryQuery(account?.address)
+    const scope = useAccountScope(account, useHomeChainScope().chainId)
+    const availability = useChainAvailability(scope.chainId)
+    const sources = useAccountHoldingSources(account)
+    // Test-network holdings never count as money, so they stay out of the total.
+    const countedSources = useMemo(
+        () =>
+            sources.filter(source =>
+                countsTowardFiatTotals(getProvider().chains, source.scope),
+            ),
+        [sources],
+    )
+    const failedFirstReadChainIds = useFailedFirstReadChainIds(countedSources)
+    const countedScopes = useMemo(
+        () => countedSources.map(source => source.scope),
+        [countedSources],
+    )
+    // After launch, a return to the app, a reconnect or a settled send, the
+    // affected chains are re-read a couple at a time, and the total is stale
+    // until each one lands.
+    const isCatchingUp = useIsSyncCatchingUp(countedScopes)
+    const hasFiatTotal = countedSources.length > 0
+    // An all-test-network account has no fiat total, but still charts its holdings.
+    const chartSources = hasFiatTotal ? countedSources : sources
+    const chainName = chainDisplayNameOf(scope.chainId)
+    const currencyScope = useHomeChainScope()
+    const { usdToPreferred } = useCurrency(currencyScope)
+    const canSign = useCanSignOnAnyChain(account)
+    // Cheap SQL aggregates — no full-holdings materialization for the header.
+    const { nativeAmount, isComplete } = useAccountSummaryQuery(
+        addressOn(account, scope),
+        scope,
+    )
+    const valuedAccounts = useMemo(() => [account], [account])
+    const { accountValueTotals, isPending } = useAccountValueTotalsQuery(
+        valuedAccounts,
+        currencyScope,
+        availability.isAvailable,
+    )
+    // Summed over the chains the list reads, not every chain the account has
+    // an entry on. One unknown value, a failed read's placeholder zero
+    // included, makes the total unknown.
+    const portfolioFiatValue = useMemo(
+        () =>
+            countedSources.reduce<Nullable<Decimal>>((total, source) => {
+                const read =
+                    accountValueTotals.get(
+                        accountValueKey(source.scope.chainId, source.address),
+                    )?.fiatValue ?? null
+                const fiatValue =
+                    read?.isZero() &&
+                    failedFirstReadChainIds.has(source.scope.chainId)
+                        ? null
+                        : read
+                return total === null || fiatValue === null
+                    ? null
+                    : total.plus(fiatValue)
+            }, new Decimal(0)),
+        [countedSources, accountValueTotals, failedFirstReadChainIds],
+    )
     const allAccounts = useAllAccounts()
-    // Show the "get started" empty state only for a lone account with no ALGO
-    // (a brand-new wallet). Any funded account, or any account in a multi-
-    // account wallet, shows its balance (even 0) — gated on data, not value.
-    const isOnlyEmptyAccount = allAccounts.length <= 1 && algoAmount.isZero()
+    // The account's first chain is the first source (registry order), and keeps
+    // today's native-balance test; any other chain counts once it holds value.
+    const isEmptyOnOtherChains = sources.slice(1).every(source => {
+        const nativeValue = accountValueTotals.get(
+            accountValueKey(source.scope.chainId, source.address),
+        )?.nativeValue
+        return nativeValue !== null && (nativeValue?.isZero() ?? true)
+    })
+    // Show the "get started" empty state only for a lone account with nothing
+    // on any chain (a brand-new wallet). Any funded account, or any account in a
+    // multi-account wallet, shows its balance (even 0) — gated on data, not value.
+    const isOnlyEmptyAccount =
+        allAccounts.length <= 1 && nativeAmount.isZero() && isEmptyOnOtherChains
     const portfolioPreferredValue = useMemo(
-        () => usdToPreferred(portfolioUsdValue),
-        [usdToPreferred, portfolioUsdValue],
+        () => usdToPreferred(portfolioFiatValue),
+        [usdToPreferred, portfolioFiatValue],
     )
 
     const { period, setPeriod, selectedPoint, setSelectedPoint } =
-        useChartInteraction<AccountBalanceHistoryItem>()
+        useChartInteraction<PortfolioValueHistoryItem>()
+
+    const trendPeriod = isChartShown ? period : 'one-day'
 
     const { privacyMode, setPrivacyMode } = useSettings()
     const togglePrivacyMode = useCallback(() => {
@@ -78,18 +182,29 @@ export const useAccountOverviewHeader = (
     // re-rendered every tab at each end of a scrub — seconds of stall on a large
     // account. The chart's gesture now blocks its ancestors natively instead.
     const handleChartSelectionChange = useCallback(
-        (selected: Nullable<AccountBalanceHistoryItem>) => {
+        (selected: Nullable<PortfolioValueHistoryItem>) => {
             setSelectedPoint(selected)
         },
         [setSelectedPoint],
     )
 
     return {
-        portfolioAlgoValue,
+        availability,
+        chainName,
+        chartSources,
+        currencyScope,
         portfolioPreferredValue,
-        isBalanceComplete: isComplete,
+        chartEndValue: chartEndValueOf({
+            total: portfolioPreferredValue,
+            hasFiatTotal,
+            isPending,
+        }),
+        portfolioUsdValue: portfolioFiatValue,
+        hasFiatTotal,
+        isBalanceComplete: isComplete && !isCatchingUp,
         isPending,
         period,
+        trendPeriod,
         setPeriod,
         selectedPoint,
         // Drives the balance-vs-"get started" layout. True for any funded

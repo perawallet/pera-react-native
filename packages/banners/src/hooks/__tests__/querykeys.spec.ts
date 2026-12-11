@@ -20,21 +20,21 @@ import {
 import type { Query } from '@tanstack/react-query'
 
 describe('banners querykeys', () => {
-    test('banners list key is module-scoped and includes network + device', () => {
-        const key = getBannersQueryKey('mainnet', 'dev-1')
+    test('banners list key is module-scoped and includes deployment + device', () => {
+        const key = getBannersQueryKey('live', 'dev-1')
         expect(key.at(0)).toBe(BANNERS_MODULE_PREFIX)
-        expect(key).toContainEqual({ network: 'mainnet', deviceID: 'dev-1' })
+        expect(key).toContainEqual({ deployment: 'live', deviceID: 'dev-1' })
     })
 
     test('spot banners list key is distinct from regular banners', () => {
-        const k1 = getBannersQueryKey('mainnet', 'dev-1')
-        const k2 = getSpotBannersQueryKey('mainnet', 'dev-1')
+        const k1 = getBannersQueryKey('live', 'dev-1')
+        const k2 = getSpotBannersQueryKey('live', 'dev-1')
         expect(k1).not.toEqual(k2)
     })
 
     test('invalidateAllBannersPredicate matches keys under the prefix', () => {
         const matching = {
-            queryKey: getBannersQueryKey('mainnet', 'dev-1'),
+            queryKey: getBannersQueryKey('live', 'dev-1'),
         } as unknown as Query
         const other = {
             queryKey: ['unrelated'],

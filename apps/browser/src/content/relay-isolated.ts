@@ -11,57 +11,136 @@
  */
 
 import {
-    DAPP_RELAY_SCOPE,
+    DAPP_PAGE_REQUEST_SCOPE,
+    EIP1193_ERROR_CODE,
+    JsonRpcErrorCode,
     WC_PAGE_PAIR_SCOPE,
-} from '@perawallet/wallet-extension-platform-chrome'
+    isDappPageRequestAck,
+    isDappPageResponseMessage,
+    isDappProvider,
+    type DappProvider,
+} from '@perawallet/wallet-core-browser-runtime'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     CHANNEL_HANDSHAKE_EVENT,
     CHANNEL_RELAY_READY_EVENT,
     CONNECT_MODAL_PAIR_EVENT,
-    type BridgeRequestEnvelope,
-    type BridgeResponseEnvelope,
     type ConnectModalPairDetail,
+    type DappBridgeNotificationEnvelope,
+    type DappBridgeRequestEnvelope,
+    type DappBridgeResponseEnvelope,
 } from './channel'
 
 // Isolated-world relay. Learns the MAIN script's per-load channel names from the
-// handshake, then round-trips each request to the SW over chrome.runtime and
-// dispatches the response back on the response channel.
-let requestEventName: string | null = null
-let responseEventName: string | null = null
+// handshake, then carries page requests out to the service worker and carries
+// its answers and wallet-initiated notifications back in, dispatching both on
+// the response channel.
+let requestEventName: Nullable<string> = null
+let responseEventName: Nullable<string> = null
+
+// A prerendered page is not frame 0 until it activates, and the worker answers
+// only the top frame, so its requests wait for activation instead of being refused.
+const whenActivated = (run: () => void): void => {
+    if (!(document as Document & { prerendering?: boolean }).prerendering) {
+        run()
+        return
+    }
+    document.addEventListener('prerenderingchange', run, { once: true })
+}
 
 const onRequest = (e: Event): void => {
-    const { id, request } = (e as CustomEvent).detail as BridgeRequestEnvelope
+    const { id, request, provider } = (e as CustomEvent)
+        .detail as DappBridgeRequestEnvelope
+    if (!isDappProvider(provider)) return
+    whenActivated(() => forwardSafely(id, request, provider))
+}
+
+const forwardSafely = (
+    id: string,
+    request: unknown,
+    provider: DappProvider,
+): void => {
     try {
-        forwardRequest(id, request)
+        forwardRequest(id, request, provider)
     } catch {
-        // Extension context invalidated — the page outlived an extension
-        // reload or update, and sendMessage then throws SYNCHRONOUSLY rather
-        // than reporting via lastError. Same guard the connect-modal handler
-        // below already has. Without it every dApp request after an update
-        // raises an uncaught exception in the PAGE's console (attributed to
-        // the site, not the wallet). Swallowed deliberately: MAIN's own 120s
-        // MethodTimedOutError is what tells the dApp, exactly as in the
-        // worker-died case handled inside the callback.
+        // Extension context invalidated: the page outlived an extension reload
+        // or update, and sendMessage throws SYNCHRONOUSLY rather than through
+        // lastError. Nothing can ever answer this request, so it is answered
+        // here rather than left to MAIN's backstop, which a queued EIP-1193
+        // method waits out for nearly twenty minutes.
+        answerUnreachable(id, request, provider)
     }
 }
 
-const forwardRequest = (id: string, request: unknown): void => {
+const UNREACHABLE_CODE: Record<DappProvider, number> = {
+    pera: JsonRpcErrorCode.RequestTimedOut,
+    eip1193: EIP1193_ERROR_CODE.disconnected,
+}
+
+const answerUnreachable = (
+    id: string,
+    request: unknown,
+    provider: DappProvider,
+): void => {
+    if (!responseEventName) return
+    const rpcId =
+        typeof request === 'object' && request !== null && 'id' in request
+            ? (request as { id: unknown }).id
+            : id
+    window.dispatchEvent(
+        new CustomEvent(responseEventName, {
+            detail: {
+                id,
+                provider,
+                response: {
+                    jsonrpc: '2.0',
+                    id: rpcId,
+                    error: {
+                        code: UNREACHABLE_CODE[provider],
+                        message:
+                            'The wallet extension was reloaded; reload the page',
+                    },
+                },
+            } satisfies DappBridgeResponseEnvelope,
+        }),
+    )
+}
+
+const hasUserActivation = (): boolean =>
+    (navigator as Navigator & { userActivation?: { isActive: boolean } })
+        .userActivation?.isActive === true
+
+const forwardRequest = (
+    id: string,
+    request: unknown,
+    provider: DappProvider,
+): void => {
     chrome.runtime.sendMessage(
-        { scope: DAPP_RELAY_SCOPE, request },
-        (response: unknown) => {
+        // Read here, in the ISOLATED world: a page script cannot alter this
+        // world's view of the window's user-activation state.
+        {
+            scope: DAPP_PAGE_REQUEST_SCOPE,
+            provider,
+            request,
+            hasUserActivation: hasUserActivation(),
+        },
+        (ack: unknown) => {
             // A SW killed mid-call invokes this with `lastError` set and no
-            // response. Dispatching `{ id, response: undefined }` would resolve
-            // MAIN's pending entry with a bogus success, handing the dapp an
-            // undefined result and preventing the timeout backstop from ever
-            // firing. Read lastError (to silence the unchecked-lastError
-            // warning) and bail without dispatching — MAIN's own timeout
-            // delivers the terminal error.
+            // ack. Read lastError (to silence the unchecked-lastError warning)
+            // and bail — MAIN's own timeout delivers the terminal error.
             const lastError = chrome.runtime.lastError
-            if (lastError || response === undefined) return
+            if (lastError || ack === undefined) return
             if (!responseEventName) return
+            // Accepted requests are answered later on DAPP_PAGE_RESPONSE_SCOPE;
+            // only a refusal carries its response in the ack.
+            if (!isDappPageRequestAck(ack) || ack.ok) return
             window.dispatchEvent(
                 new CustomEvent(responseEventName, {
-                    detail: { id, response } satisfies BridgeResponseEnvelope,
+                    detail: {
+                        id,
+                        provider,
+                        response: ack.response,
+                    } satisfies DappBridgeResponseEnvelope,
                 }),
             )
         },
@@ -86,9 +165,46 @@ window.addEventListener(CHANNEL_HANDSHAKE_EVENT, (e: Event) => {
     window.addEventListener(requestEventName, onRequest)
 })
 
+// Answers and notifications from the wallet. Only the service worker (an
+// extension-id sender with no tab) may speak on this scope, and only for this
+// document's origin — a stale tab id must never surface another site's traffic.
+// `window.origin` is the document's real origin: a `sandbox` CSP makes it
+// 'null' while `location.origin` still names the host the SW authorizes.
+chrome.runtime.onMessage.addListener(
+    (
+        message: unknown,
+        sender: chrome.runtime.MessageSender,
+        sendResponse: (ack: unknown) => void,
+    ) => {
+        if (!isDappPageResponseMessage(message)) return false
+        if (sender.id !== chrome.runtime.id || sender.tab !== undefined)
+            return false
+        if (
+            message.origin !== window.location.origin ||
+            message.origin !== window.origin
+        )
+            return false
+        if (!responseEventName) return false
+        const { payload, provider } = message
+        const detail:
+            | DappBridgeResponseEnvelope
+            | DappBridgeNotificationEnvelope =
+            'id' in payload
+                ? { id: String(payload.id), provider, response: payload }
+                : { provider, notification: payload }
+        window.dispatchEvent(new CustomEvent(responseEventName, { detail }))
+        // Receipt by the relay, not proof the page settled: without any answer
+        // chrome.tabs.sendMessage rejects, the SW reports the response as
+        // undelivered, and the handler never clears the request's TTL timer.
+        // Synchronous, so `return false` (no channel held open) is correct.
+        sendResponse({ ok: true })
+        return false
+    },
+)
+
 // Connect-modal pair requests are one-way: forward to the SW and drop. The SW
-// validates `sender.origin`, so a pair failure is deliberately invisible to
-// the dapp.
+// validates `sender.origin` and refuses pairs without user activation, so a
+// pair failure is deliberately invisible to the dapp.
 window.addEventListener(CONNECT_MODAL_PAIR_EVENT, (event: Event) => {
     const detail = (event as CustomEvent<ConnectModalPairDetail>).detail
     if (typeof detail?.uri !== 'string') return
@@ -97,7 +213,13 @@ window.addEventListener(CONNECT_MODAL_PAIR_EVENT, (event: Event) => {
         // would leave a dead-SW rejection unhandled. lastError is read only to
         // silence Chrome's unchecked-lastError warning.
         chrome.runtime.sendMessage(
-            { scope: WC_PAGE_PAIR_SCOPE, uri: detail.uri },
+            {
+                scope: WC_PAGE_PAIR_SCOPE,
+                uri: detail.uri,
+                // Read in this ISOLATED world, like onRequest above: a page
+                // dispatching the fixed pair event cannot forge it.
+                hasUserActivation: hasUserActivation(),
+            },
             () => {
                 void chrome.runtime.lastError
             },

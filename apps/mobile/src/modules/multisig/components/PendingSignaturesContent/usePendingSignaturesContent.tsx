@@ -11,13 +11,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { trackEvent, MultisigEvent } from '@analytics'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import {
-    useNetwork,
-    useTransactionEncoder,
-} from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import {
     ACTIONABLE_SIGN_REQUEST_STATUSES,
     FINALIZED_SIGN_REQUEST_STATUSES,
@@ -29,10 +27,18 @@ import {
     type MultisigSignRequest,
     type SignRequestStatus,
 } from '@perawallet/wallet-core-multisig'
-import { formatTimeRemaining, logger } from '@perawallet/wallet-core-shared'
+import {
+    formatTimeRemaining,
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
+import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useBottomSheet, useBottomSheetResult } from '@modules/bottom-sheet'
+import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { useLanguage } from '@hooks/useLanguage'
+import { useToast } from '@hooks/useToast'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useMultisigSignRequestDecline } from '../../hooks/useMultisigSignRequestDecline'
 import { usePendingSignaturesSheetStore } from '../../stores/usePendingSignaturesSheetStore'
@@ -50,23 +56,23 @@ import { splitLocalUnsignedSigners } from '../../utils/splitLocalUnsignedSigners
 
 export type UsePendingSignaturesContentResult = {
     isLoading: boolean
-    signRequest: MultisigSignRequest | null
-    status: SignRequestStatus | null
+    signRequest: Nullable<MultisigSignRequest>
+    status: Nullable<SignRequestStatus>
     /**
      * Keyed on {@link bannerVariant}, so the header can never disagree with the
      * banner rendered beneath it.
      */
-    titleKey: string
+    titleKey: I18nKey
     bannerVariant: StatusBannerVariant
     /**
      * Fallback when the backend supplies no `failReasonDisplay`. Status-specific
      * so an expired request reads "canceled" rather than "failed".
      */
-    failureBannerKey: string
+    failureBannerKey: I18nKey
     signedCount: number
     threshold: number
-    timeRemaining: string | null
-    failReason: string | null
+    timeRemaining: Nullable<string>
+    failReason: Nullable<string>
     signers: SignerRow[]
     handleClose: () => void
     /**
@@ -103,33 +109,32 @@ export type UsePendingSignaturesContentResult = {
  */
 export const FAILED_RECOVERY_WINDOW_MS = 30_000
 
-const FAILURE_BANNER_KEY_BY_STATUS: Partial<Record<SignRequestStatus, string>> =
-    {
-        expired: 'multisig.pending_signatures.canceled',
-        declined: 'multisig.pending_signatures.declined',
-        failed: 'multisig.pending_signatures.failed_default',
-    }
+const FAILURE_BANNER_KEY_BY_STATUS: Partial<
+    Record<SignRequestStatus, I18nKey>
+> = {
+    expired: i18nKey('multisig.pending_signatures.canceled'),
+    declined: i18nKey('multisig.pending_signatures.declined'),
+    failed: i18nKey('multisig.pending_signatures.failed_default'),
+}
 
-const TITLE_KEY_BY_VARIANT: Record<StatusBannerVariant, string> = {
-    waiting: 'multisig.pending_signatures.title',
-    submitting: 'multisig.pending_signatures.title_submitting',
-    success: 'multisig.pending_signatures.title_success',
-    failure: 'multisig.pending_signatures.title_failure',
+const TITLE_KEY_BY_VARIANT: Record<StatusBannerVariant, I18nKey> = {
+    waiting: i18nKey('multisig.pending_signatures.title'),
+    submitting: i18nKey('multisig.pending_signatures.title_submitting'),
+    success: i18nKey('multisig.pending_signatures.title_success'),
+    failure: i18nKey('multisig.pending_signatures.title_failure'),
 }
 
 export const usePendingSignaturesContent =
     (): UsePendingSignaturesContentResult => {
         const { t } = useLanguage()
-        const { network } = useNetwork()
-        const deviceId = useDeviceID(network) ?? ''
+        const { errorToast } = useToast()
         const accounts = useAllAccounts()
-        const { decodeTransaction } = useTransactionEncoder()
         const { addSignRequest, pendingSignRequests } = useSigningRequest()
         const signRequestId = usePendingSignaturesSheetStore(
             state => state.signRequestId,
         )
-        const closeSheet = usePendingSignaturesSheetStore(
-            state => state.closeSheet,
+        const openedChainId = usePendingSignaturesSheetStore(
+            state => state.chainId,
         )
         const { dismiss } = useBottomSheetResult<void>()
         const { request: requestBottomSheet } = useBottomSheet()
@@ -142,6 +147,13 @@ export const usePendingSignaturesContent =
         const draft = useDraftSignRequestStore(state =>
             isDraft && signRequestId ? state.drafts[signRequestId] : undefined,
         )
+        // A sign-request deeplink names no chain; the multisig chain stands in.
+        const fallbackChainId = useCapableChainId('multisig')
+        const selectedScope = useSelectedScope(
+            draft?.scope.chainId ?? openedChainId ?? fallbackChainId,
+        )
+        const scope = draft?.scope ?? selectedScope
+        const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
 
         // Tracks whether the bounded recovery window for a `failed` request
         // has elapsed. While false, a `failed` request is treated as still
@@ -156,7 +168,7 @@ export const usePendingSignaturesContent =
             isError,
             refetch,
         } = useSignRequestDetailQuery({
-            network,
+            scope,
             deviceId,
             signRequestId: signRequestId ?? '',
             // Disable the backend query in draft mode — there is no backend
@@ -236,9 +248,10 @@ export const usePendingSignaturesContent =
                 return { localKey: [], hardware: new Set<string>() }
             }
             return splitLocalUnsignedSigners(
-                getLocalUnsignedSigners(signRequest, accounts),
+                getLocalUnsignedSigners(signRequest, accounts, scope.chainId),
+                scope.chainId,
             )
-        }, [signRequest, status, accounts])
+        }, [signRequest, status, accounts, scope.chainId])
 
         /**
          * The signing store is the source of truth: once the actor finishes,
@@ -270,15 +283,16 @@ export const usePendingSignaturesContent =
         // terminal status keeps its own message even if a marker lingers.
         const failureBannerKey =
             isUndeliverable && (status === 'ready' || status === 'submitting')
-                ? 'multisig.pending_signatures.delivery_failed'
+                ? i18nKey('multisig.pending_signatures.delivery_failed')
                 : ((status && FAILURE_BANNER_KEY_BY_STATUS[status]) ??
-                  'multisig.pending_signatures.failed_default')
+                  i18nKey('multisig.pending_signatures.failed_default'))
 
         const handleClose = useCallback(() => {
-            trackEvent(MultisigEvent.CloseForNow)
-            closeSheet()
+            trackEvent(MultisigEvent.CloseForNow, {
+                [AnalyticsMetadataKey.ChainId]: scope.chainId,
+            })
             dismiss()
-        }, [closeSheet, dismiss])
+        }, [dismiss, scope.chainId])
 
         const canSign = localKeyUnsignedSigners.length > 0
 
@@ -289,7 +303,8 @@ export const usePendingSignaturesContent =
                     const cosignRequest = buildMultisigCosignRequest({
                         signRequest,
                         signerAddress: address,
-                        decodeTransaction,
+                        scope,
+                        localAccounts: accounts,
                     })
                     addSignRequest(cosignRequest)
                 } catch (error) {
@@ -298,9 +313,13 @@ export const usePendingSignaturesContent =
                     logger.error('Skipping invalid multisig cosign request', {
                         error,
                     })
+                    errorToast(
+                        t('multisig.pending_signatures.cosign_rejected_title'),
+                        t('multisig.pending_signatures.cosign_rejected_body'),
+                    )
                 }
             },
-            [signRequest, decodeTransaction, addSignRequest],
+            [signRequest, addSignRequest, accounts, errorToast, t, scope],
         )
 
         const handleSign = useCallback(() => {
@@ -314,9 +333,12 @@ export const usePendingSignaturesContent =
                 inFlightAddresses: inFlightCosignAddresses,
                 threshold,
                 signedCount,
+                chainId: scope.chainId,
             })
             if (toDispatch.length === 0) return
-            trackEvent(MultisigEvent.ConfirmTransaction)
+            trackEvent(MultisigEvent.ConfirmTransaction, {
+                [AnalyticsMetadataKey.ChainId]: scope.chainId,
+            })
             for (const address of toDispatch) {
                 dispatchCosign(address)
             }
@@ -327,6 +349,7 @@ export const usePendingSignaturesContent =
             threshold,
             signedCount,
             dispatchCosign,
+            scope.chainId,
         ])
 
         const handleSignParticipant = useCallback(
@@ -359,10 +382,13 @@ export const usePendingSignaturesContent =
         } = useMultisigSignRequestDecline({
             mode: 'cancel',
             signRequest,
+            chainId: scope.chainId,
         })
 
         const handleCancel = useCallback(async () => {
-            trackEvent(MultisigEvent.CancelTransaction)
+            trackEvent(MultisigEvent.CancelTransaction, {
+                [AnalyticsMetadataKey.ChainId]: scope.chainId,
+            })
             const confirmed = await requestBottomSheet<boolean>({
                 contents: (
                     <ConfirmActionContent
@@ -384,9 +410,8 @@ export const usePendingSignaturesContent =
             })
             if (!confirmed) return
             await cancelMutationCall()
-            closeSheet()
             dismiss()
-        }, [requestBottomSheet, t, cancelMutationCall, closeSheet, dismiss])
+        }, [requestBottomSheet, t, cancelMutationCall, dismiss, scope.chainId])
 
         return {
             isLoading,
@@ -422,8 +447,8 @@ export const usePendingSignaturesContent =
  * pending — no responses exist until a Ledger row bootstraps the real propose.
  */
 const synthesizeDraftSignRequest = (
-    draft: DraftSignRequest | undefined,
-): MultisigSignRequest | null => {
+    draft: Optional<DraftSignRequest>,
+): Nullable<MultisigSignRequest> => {
     if (!draft) return null
     return {
         id: draft.localId,

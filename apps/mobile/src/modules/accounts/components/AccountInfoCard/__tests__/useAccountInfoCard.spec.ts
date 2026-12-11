@@ -13,13 +13,20 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useAccountInfoCard } from '../useAccountInfoCard'
-import type {
-    HDWalletAccount,
-    HardwareWalletAccount,
-    MultiSigAccount,
-    RekeyTransition,
-    WalletAccount,
+import {
+    useAccountChainStateStore,
+    useAccountsStore,
+    type HardwareWalletAccount,
+    type LocalAccount,
+    type MultiSigAccount,
+    type DelegateTransition,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { accountForType } from '@test-utils/accountCustody'
+import {
+    registerAlgorandAccountsAdapter,
+    seedAuthority,
+} from '@test-utils/algorandAccountsAdapter'
 
 const mockNavigate = vi.fn()
 vi.mock('@routes/navigationRef', () => ({
@@ -29,19 +36,38 @@ vi.mock('@routes/navigationRef', () => ({
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => ({
         t: (key: string, params?: Record<string, unknown>) => {
-            if (params?.number != null)
-                return key.replace('{{number}}', String(params.number))
+            if (params?.number != null) return `${key} #${params.number}`
             if (params?.count != null) return `${key} (${params.count})`
+            if (params?.network != null) return `${key} (${params.network})`
             return key
         },
     }),
 }))
 
-const mockUseAccountInformationQuery = vi.fn()
-const mockUseHDWalletGroups = vi.fn()
+type ChainOption = { chainId: string; isEnabled: boolean; address?: string }
+
+const enabledOptionsOf = (account: WalletAccount): ChainOption[] =>
+    Object.entries(account.chains).map(([chainId, entry]) => ({
+        chainId,
+        isEnabled: true,
+        address: entry?.address,
+    }))
+
+const mockUseHdSeedGroups = vi.fn()
 const mockUseLedgerDeviceGroups = vi.fn()
 const mockUseCanSignWith = vi.fn<() => boolean>()
-const mockUseRekeyTransition = vi.fn<() => RekeyTransition | null>()
+const mockUseDelegatedTransition = vi.fn<() => DelegateTransition | null>()
+const mockOptionsFor = vi.fn<(account: WalletAccount) => ChainOption[]>()
+
+let mockIsMultichain = true
+vi.mock('../../../hooks/useIsMultichain', () => ({
+    useIsMultichain: () => mockIsMultichain,
+}))
+
+vi.mock('@hooks/useCapableChainIds', () => ({
+    useCapableChainId: () => 'base',
+    useCapableChainIds: () => ['base'],
+}))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -50,83 +76,117 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         >()
     return {
         ...actual,
-        useAccountInformationQuery: (...args: unknown[]) =>
-            mockUseAccountInformationQuery(...args),
-        useHDWalletGroups: () => mockUseHDWalletGroups(),
+        useHdSeedGroups: () => mockUseHdSeedGroups(),
+        useCapabilityChainResolver:
+            () =>
+            ({ chains }: { chains: Record<string, unknown> }) =>
+                Object.keys(chains)[0],
         useLedgerDeviceGroups: () => mockUseLedgerDeviceGroups(),
         useCanSignWith: () => mockUseCanSignWith(),
-        useRekeyTransition: () => mockUseRekeyTransition(),
+        useDelegatedTransition: () => mockUseDelegatedTransition(),
+        accountChainOptions: (
+            account: WalletAccount,
+            isOn: (chainId: string) => boolean,
+        ) => mockOptionsFor(account).filter(option => isOn(option.chainId)),
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
     // The accounts barrel subscribes to the network store at load.
     useNetworkStore: {
         getState: () => ({ network: 'mainnet' }),
         subscribe: () => () => {},
     },
-    microAlgosToAlgos: (v: bigint) => ({ toString: () => String(v) }),
+    chainDisplayNameOf: (chainId: string) =>
+        ({ algorand: 'Algorand', ethereum: 'Ethereum', base: 'Base' })[chainId],
 }))
 
-const hdAccount: HDWalletAccount = {
-    id: 'hd-account',
-    type: 'hdWallet',
-    address: 'HD_ADDR',
-    keyPairId: 'key-1',
-    hdWalletDetails: {
-        account: 0,
-        change: 0,
-        keyIndex: 0,
-        derivationType: 9,
+vi.mock('@perawallet/wallet-core-chain-contract', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-contract')
+    >()),
+    addressCodecs: {
+        has: () => true,
+        get: (chainId: string) => ({
+            truncate: (address: string) => `${chainId}:${address}`,
+            isValid: (address: string) => !address.startsWith('bad'),
+            normalize: (address: string) => {
+                if (address.startsWith('bad')) throw new Error('bad address')
+                return address.toUpperCase()
+            },
+        }),
     },
+}))
+
+const hdAccount: LocalAccount = {
+    id: 'hd-account',
+    name: 'Account #1',
+    custody: { kind: 'local', seed: 'bip39', hd: { account: 0, keyIndex: 0 } },
+    chains: { algorand: { address: 'HD_ADDR', keyPairId: 'key-1' } },
 }
 
 const ledgerAccount: HardwareWalletAccount = {
     id: 'ledger-account',
-    type: 'hardware',
-    address: 'LEDGER_ADDR',
-    hardwareDetails: {
-        manufacturer: 'ledger',
-        deviceId: 'device-abc',
-        deviceName: 'My Ledger',
+    name: 'Ledger Account #1',
+    custody: {
+        kind: 'hardware',
+        device: {
+            manufacturer: 'ledger',
+            deviceId: 'device-abc',
+            deviceName: 'My Ledger',
+            transportType: 'ble',
+        },
         accountIndex: 0,
-        transportType: 'ble',
     },
+    chains: { algorand: { address: 'LEDGER_ADDR' } },
 }
 
 const watchAccount: WalletAccount = {
     id: 'watch-account',
-    type: 'watch',
-    address: 'WATCH_ADDR',
+    name: '',
+    custody: { kind: 'watch' },
+    chains: { algorand: { address: 'WATCH_ADDR' } },
 }
 
 const multisigAccount: MultiSigAccount = {
     id: 'multisig-account',
-    type: 'multisig',
-    address: 'MULTISIG_ADDR',
-    multisigDetails: {
-        threshold: 2,
-        addresses: ['ADDR_1', 'ADDR_2', 'ADDR_3'],
-        version: 1,
+    name: '',
+    custody: { kind: 'multisig' },
+    chains: {
+        algorand: {
+            address: 'MULTISIG_ADDR',
+            native: {
+                family: 'algorand',
+                multisig: {
+                    threshold: 2,
+                    addresses: ['ADDR_1', 'ADDR_2', 'ADDR_3'],
+                    version: 1,
+                },
+            },
+        },
     },
 }
 
 const quantumAccount: WalletAccount = {
     id: 'quantum-account',
-    type: 'quantum',
-    address: 'QUANTUM_ADDR',
-    keyPairId: 'key-1',
+    name: '',
+    custody: { kind: 'local', seed: 'quantum' },
+    chains: { algorand: { address: 'QUANTUM_ADDR', keyPairId: 'key-1' } },
 }
 
 describe('useAccountInfoCard', () => {
     beforeEach(() => {
+        registerAlgorandAccountsAdapter()
+        useAccountChainStateStore.getState().resetState()
         vi.clearAllMocks()
-        mockUseAccountInformationQuery.mockReturnValue({
-            data: { minBalance: BigInt(100_000) },
-            isLoading: false,
-        })
-        mockUseHDWalletGroups.mockReturnValue({
-            hdWalletGroups: [
+        useAccountsStore.setState({ accounts: [] })
+        mockOptionsFor.mockImplementation(enabledOptionsOf)
+        mockIsMultichain = true
+        mockUseHdSeedGroups.mockReturnValue({
+            hdSeedGroups: [
                 {
                     keyPairId: 'key-1',
                     accounts: [hdAccount],
@@ -134,7 +194,7 @@ describe('useAccountInfoCard', () => {
                     accountCount: 1,
                 },
             ],
-            hasMultipleHDWallets: false,
+            hasMultipleHdSeeds: false,
         })
         mockUseLedgerDeviceGroups.mockReturnValue({
             ledgerDeviceGroups: [
@@ -149,7 +209,7 @@ describe('useAccountInfoCard', () => {
             hasMultipleLedgerDevices: false,
         })
         mockUseCanSignWith.mockReturnValue(true)
-        mockUseRekeyTransition.mockReturnValue(null)
+        mockUseDelegatedTransition.mockReturnValue(null)
     })
 
     test('HD wallet account: showStructure true with wallet label and wallet icon', () => {
@@ -158,9 +218,12 @@ describe('useAccountInfoCard', () => {
         )
         expect(result.current.showStructure).toBe(true)
         expect(result.current.structureIcon).toBe('wallet')
-        expect(result.current.structureLabel).toBe('account_info.wallet_label')
-        expect(result.current.structureAccounts).toEqual([hdAccount])
-        expect(result.current.structureMainAddress).toBe(hdAccount.address)
+        expect(result.current.structureLabel).toBe(
+            'account_info.wallet_label #1',
+        )
+        expect(result.current.structureRows.map(row => row.account)).toEqual([
+            hdAccount,
+        ])
     })
 
     test('Ledger account: showStructure true with deviceName and ledger icon', () => {
@@ -170,22 +233,58 @@ describe('useAccountInfoCard', () => {
         expect(result.current.showStructure).toBe(true)
         expect(result.current.structureIcon).toBe('ledger')
         expect(result.current.structureLabel).toBe('My Ledger')
-        expect(result.current.structureAccounts).toEqual([ledgerAccount])
-        expect(result.current.structureMainAddress).toBe(ledgerAccount.address)
+        expect(result.current.structureRows.map(row => row.account)).toEqual([
+            ledgerAccount,
+        ])
     })
 
-    test('Ledger account with sub-addresses: structureMainAddress is the firstAccount address', () => {
-        const subLedgerAccount: HardwareWalletAccount = {
-            id: 'ledger-sub-account',
-            type: 'hardware',
-            address: 'LEDGER_SUB_ADDR',
-            hardwareDetails: {
-                manufacturer: 'ledger',
-                deviceId: 'device-abc',
-                deviceName: 'My Ledger',
-                accountIndex: 1,
-                transportType: 'ble',
+    test('Ledger account paired over USB with the Android device path as its name: headed and scanned as Ledger (USB)', () => {
+        const usbAccount: HardwareWalletAccount = {
+            ...ledgerAccount,
+            custody: {
+                ...ledgerAccount.custody,
+                device: {
+                    ...ledgerAccount.custody.device,
+                    deviceName: '/dev/bus/usb/001/002',
+                    transportType: 'usb',
+                },
             },
+        }
+        const { result } = renderHook(() =>
+            useAccountInfoCard({ account: usbAccount, onClose: vi.fn() }),
+        )
+
+        expect(result.current.structureLabel).toBe(
+            'account_info.ledger_usb_device',
+        )
+        act(() => {
+            result.current.handleScanAddresses()
+        })
+        expect(mockNavigate).toHaveBeenCalledWith(
+            'AddAccount',
+            expect.objectContaining({
+                params: expect.objectContaining({
+                    deviceName: 'account_info.ledger_usb_device',
+                }),
+            }),
+        )
+    })
+
+    test("Ledger account with sub-addresses: the device's first account is the main one", () => {
+        const subLedgerAccount: HardwareWalletAccount = {
+            name: 'Ledger Account #2',
+            id: 'ledger-sub-account',
+            custody: {
+                kind: 'hardware',
+                device: {
+                    manufacturer: 'ledger',
+                    deviceId: 'device-abc',
+                    deviceName: 'My Ledger',
+                    transportType: 'ble',
+                },
+                accountIndex: 1,
+            },
+            chains: { algorand: { address: 'LEDGER_SUB_ADDR' } },
         }
         mockUseLedgerDeviceGroups.mockReturnValueOnce({
             ledgerDeviceGroups: [
@@ -205,10 +304,11 @@ describe('useAccountInfoCard', () => {
                 onClose: vi.fn(),
             }),
         )
-        expect(result.current.structureMainAddress).toBe(ledgerAccount.address)
-        expect(result.current.structureAccounts).toEqual([
-            ledgerAccount,
-            subLedgerAccount,
+        expect(
+            result.current.structureRows.map(row => [row.account, row.name]),
+        ).toEqual([
+            [ledgerAccount, ledgerAccount.name],
+            [subLedgerAccount, 'Ledger Account #2'],
         ])
     })
 
@@ -217,11 +317,294 @@ describe('useAccountInfoCard', () => {
             useAccountInfoCard({ account: watchAccount, onClose: vi.fn() }),
         )
         expect(result.current.showStructure).toBe(false)
-        expect(result.current.structureAccounts).toEqual([])
-        expect(result.current.structureMainAddress).toBe('')
+        expect(result.current.structureRows).toEqual([])
+    })
+
+    describe('structure rows', () => {
+        const hdSibling = (
+            id: string,
+            chains: WalletAccount['chains'],
+            name?: string,
+            account = 1,
+        ): LocalAccount => ({
+            id,
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account, keyIndex: 0 },
+            },
+            chains,
+            name: name ?? '',
+        })
+
+        const withHdGroup = (accounts: WalletAccount[]) =>
+            mockUseHdSeedGroups.mockReturnValue({
+                hdSeedGroups: [
+                    {
+                        keyPairId: 'key-1',
+                        accounts,
+                        firstAccount: accounts[0],
+                        accountCount: accounts.length,
+                    },
+                ],
+                hasMultipleHdSeeds: false,
+            })
+
+        const render = (account: WalletAccount = hdAccount) =>
+            renderHook(() => useAccountInfoCard({ account, onClose: vi.fn() }))
+
+        const sibling = hdSibling('hd-sibling', {
+            algorand: { address: 'SIB_ADDR', keyPairId: 'key-2' },
+            ethereum: { address: '0xabc', keyPairId: 'key-3' },
+        })
+
+        test('lists each account in the wallet with its enabled chains in order', () => {
+            withHdGroup([hdAccount, sibling])
+            mockOptionsFor.mockImplementation(account =>
+                account.id === hdAccount.id
+                    ? [
+                          {
+                              chainId: 'algorand',
+                              isEnabled: true,
+                              address: 'HD_ADDR',
+                          },
+                          {
+                              chainId: 'ethereum',
+                              isEnabled: true,
+                              address: '0xdef',
+                          },
+                          {
+                              chainId: 'base',
+                              isEnabled: false,
+                              address: '0xdef',
+                          },
+                      ]
+                    : enabledOptionsOf(account),
+            )
+
+            const { result } = render()
+
+            expect(
+                result.current.structureRows[0].chains.map(c => c.chainId),
+            ).toEqual(['algorand', 'ethereum'])
+        })
+
+        test("marks only the sheet's account as viewing", () => {
+            withHdGroup([hdAccount, sibling])
+
+            const { result } = render()
+
+            expect(
+                result.current.structureRows.map(row => row.isViewing),
+            ).toEqual([true, false])
+        })
+
+        test('gives truncated and normalized addresses per chain', () => {
+            withHdGroup([hdAccount, sibling])
+
+            const { result } = render()
+
+            expect(result.current.structureRows[1].chains[1]).toEqual({
+                chainId: 'ethereum',
+                displayName: 'Ethereum',
+                address: 'ethereum:0xabc',
+                copyValue: '0XABC',
+            })
+        })
+
+        test('copies an address its codec cannot parse as stored, rather than throwing', () => {
+            const malformed = hdSibling('malformed', {
+                ethereum: { address: 'bad-address', keyPairId: 'key-8' },
+            })
+            withHdGroup([hdAccount, malformed])
+
+            const { result } = render()
+
+            expect(result.current.structureRows[1].chains[0].copyValue).toBe(
+                'bad-address',
+            )
+        })
+
+        test('shows each account by its stored name, an address name included', () => {
+            const namedAfterAddress = hdSibling(
+                'full-name',
+                { algorand: { address: 'FULL_ADDR', keyPairId: 'key-4' } },
+                'FULL_ADDR',
+                2,
+            )
+            const named = hdSibling(
+                'savings',
+                { algorand: { address: 'SAV_ADDR', keyPairId: 'key-5' } },
+                'Savings',
+                3,
+            )
+            withHdGroup([hdAccount, namedAfterAddress, named])
+
+            const { result } = render()
+
+            expect(result.current.structureRows.map(row => row.name)).toEqual([
+                hdAccount.name,
+                'FULL_ADDR',
+                'Savings',
+            ])
+        })
+
+        test('opens one row at a time and closes it on a second tap', () => {
+            const third = hdSibling('hd-third', {
+                algorand: { address: 'THIRD_ADDR', keyPairId: 'key-6' },
+            })
+            withHdGroup([hdAccount, sibling, third])
+            const { result } = render()
+
+            act(() => result.current.handleToggleRow('hd-sibling'))
+            expect(result.current.expandedRowId).toBe('hd-sibling')
+
+            act(() => result.current.handleToggleRow('hd-third'))
+            expect(result.current.expandedRowId).toBe('hd-third')
+
+            act(() => result.current.handleToggleRow('hd-third'))
+            expect(result.current.expandedRowId).toBeUndefined()
+        })
+
+        test('never opens the viewing row', () => {
+            withHdGroup([hdAccount, sibling])
+            const { result } = render()
+
+            act(() => result.current.handleToggleRow(hdAccount.id))
+
+            expect(result.current.structureRows[0].canExpand).toBe(false)
+            expect(result.current.expandedRowId).toBeUndefined()
+        })
+
+        test('never opens a row with no chain shown', () => {
+            withHdGroup([hdAccount, sibling])
+            mockOptionsFor.mockImplementation(account =>
+                account.id === 'hd-sibling' ? [] : enabledOptionsOf(account),
+            )
+            const { result } = render()
+
+            act(() => result.current.handleToggleRow('hd-sibling'))
+
+            expect(result.current.structureRows[1].canExpand).toBe(false)
+            expect(result.current.expandedRowId).toBeUndefined()
+        })
+
+        test('gives the subtitle to Universal Wallets only', () => {
+            const { result: hd } = render()
+            const { result: ledger } = render(ledgerAccount)
+
+            expect(hd.current.structureSubtitle).toBe(
+                'account_info.universal_wallet_subtitle',
+            )
+            expect(ledger.current.structureSubtitle).toBeUndefined()
+            expect(
+                ledger.current.structureRows[0].chains.map(c => c.chainId),
+            ).toEqual(['algorand'])
+        })
+
+        test('labels a Universal Wallet scan without a chain name, with one chain or several', () => {
+            const { result: multichain } = render()
+            mockIsMultichain = false
+            const { result: singleChain } = render()
+
+            expect(multichain.current.scanLabel).toBe(
+                'account_info.scan_new_wallet_accounts',
+            )
+            expect(singleChain.current.scanLabel).toBe(
+                'account_info.scan_new_wallet_accounts',
+            )
+        })
+
+        test('keeps the plain scan label on a Ledger account when one chain is active', () => {
+            mockIsMultichain = false
+
+            const { result } = render(ledgerAccount)
+
+            expect(result.current.scanLabel).toBe(
+                'account_info.scan_new_addresses',
+            )
+        })
+
+        test('drops the subtitle when one chain is active', () => {
+            mockIsMultichain = false
+
+            const { result } = render()
+
+            expect(result.current.structureSubtitle).toBeUndefined()
+        })
+
+        test('reports whether more than one chain is active', () => {
+            const { result: multichain } = render()
+            mockIsMultichain = false
+            const { result: singleChain } = render()
+
+            expect(multichain.current.isMultichain).toBe(true)
+            expect(singleChain.current.isMultichain).toBe(false)
+        })
+
+        test("names the Ledger account's chain in its scan label", () => {
+            const { result } = render(ledgerAccount)
+
+            expect(result.current.scanLabel).toBe(
+                'account_info.scan_new_accounts (Algorand)',
+            )
+        })
+
+        test("names the Ledger account's own chain in its scan label", () => {
+            const ethereumLedger: HardwareWalletAccount = {
+                ...ledgerAccount,
+                chains: { ethereum: { address: '0xledger' } },
+            }
+            mockUseLedgerDeviceGroups.mockReturnValue({
+                ledgerDeviceGroups: [
+                    {
+                        deviceId: 'device-abc',
+                        deviceName: 'My Ledger',
+                        accounts: [ethereumLedger],
+                        firstAccount: ethereumLedger,
+                        accountCount: 1,
+                    },
+                ],
+                hasMultipleLedgerDevices: false,
+            })
+
+            const { result } = render(ethereumLedger)
+
+            expect(result.current.scanLabel).toBe(
+                'account_info.scan_new_accounts (Ethereum)',
+            )
+        })
+
+        test('names the first Ledger chain when the device account is on no Ledger chain', () => {
+            const chainless: HardwareWalletAccount = {
+                ...ledgerAccount,
+                chains: {},
+            }
+            mockUseLedgerDeviceGroups.mockReturnValue({
+                ledgerDeviceGroups: [
+                    {
+                        deviceId: 'device-abc',
+                        deviceName: 'My Ledger',
+                        accounts: [chainless],
+                        firstAccount: chainless,
+                        accountCount: 1,
+                    },
+                ],
+                hasMultipleLedgerDevices: false,
+            })
+
+            const { result } = render(chainless)
+
+            expect(result.current.scanLabel).toBe(
+                'account_info.scan_new_accounts (Base)',
+            )
+        })
     })
 
     test('Multisig account: resolves the shared account type label', () => {
+        useAccountsStore.setState({
+            accounts: [multisigAccount, accountForType('standalone', 'ADDR_1')],
+        })
         const { result } = renderHook(() =>
             useAccountInfoCard({
                 account: multisigAccount,
@@ -249,11 +632,12 @@ describe('useAccountInfoCard', () => {
 
     test('RekeyedSignable account with a transition shows the "Rekeyed (Signed by …)" label', () => {
         mockUseCanSignWith.mockReturnValue(true)
-        mockUseRekeyTransition.mockReturnValue({
-            from: 'algo25',
-            to: 'hardware',
+        mockUseDelegatedTransition.mockReturnValue({
+            from: accountForType('standalone'),
+            to: accountForType('hardware'),
         })
-        const rekeyed = { ...ledgerAccount, rekeyAddress: 'AUTH' }
+        const rekeyed = ledgerAccount
+        seedAuthority('LEDGER_ADDR', 'AUTH')
         const { result } = renderHook(() =>
             useAccountInfoCard({ account: rekeyed, onClose: vi.fn() }),
         )
@@ -264,8 +648,9 @@ describe('useAccountInfoCard', () => {
 
     test('RekeyedSignable account without a known auth account falls back to generic label', () => {
         mockUseCanSignWith.mockReturnValue(true)
-        mockUseRekeyTransition.mockReturnValue(null)
-        const rekeyed = { ...ledgerAccount, rekeyAddress: 'AUTH' }
+        mockUseDelegatedTransition.mockReturnValue(null)
+        const rekeyed = ledgerAccount
+        seedAuthority('LEDGER_ADDR', 'AUTH')
         const { result } = renderHook(() =>
             useAccountInfoCard({ account: rekeyed, onClose: vi.fn() }),
         )
@@ -285,7 +670,7 @@ describe('useAccountInfoCard', () => {
         expect(onClose).toHaveBeenCalled()
         expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
             screen: 'SearchAccounts',
-            params: { account: hdAccount, notifyOnEmpty: true },
+            params: { account: hdAccount },
         })
     })
 
@@ -301,6 +686,7 @@ describe('useAccountInfoCard', () => {
         expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
             screen: 'LedgerFetchAccounts',
             params: {
+                chainId: 'algorand',
                 deviceId: 'device-abc',
                 deviceName: 'My Ledger',
                 transportType: 'ble',

@@ -18,20 +18,26 @@ import {
     PWSheetLayout,
     PWText,
     PWToolbar,
+    PWView,
 } from '@components/core'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { BalancePercentageSection } from './BalancePercentageSection'
 import { SlippageToleranceSection } from './SlippageToleranceSection'
 import { PrimaryCurrencyToggle } from './PrimaryCurrencyToggle'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useSwapConfigurationContent } from './useSwapConfigurationContent'
+import { useStyles } from './styles'
 
-export type SwapConfigurationContentProps = Record<string, never>
+export type SwapConfigurationContentProps = {
+    scope: ChainScope
+}
 
-export const SwapConfigurationContent = (
-    _: SwapConfigurationContentProps = {},
-) => {
+export const SwapConfigurationContent = ({
+    scope,
+}: SwapConfigurationContentProps) => {
     const { t } = useLanguage()
+    const styles = useStyles()
     const { resolve, dismiss } = useBottomSheetResult<SwapConfigurationResult>()
 
     const handleApplyInternal = useCallback(
@@ -44,15 +50,20 @@ export const SwapConfigurationContent = (
     const {
         balanceText,
         setBalanceText,
+        selectedBalancePreset,
+        selectBalancePreset,
         isBalanceError,
         slippageText,
         setSlippageText,
-        isSlippageError,
+        selectedSlippagePreset,
+        selectSlippageOption,
+        slippageError,
         useLocalCurrency,
         setUseLocalCurrency,
         isApplyEnabled,
         handleApply,
     } = useSwapConfigurationContent({
+        scope,
         onApply: handleApplyInternal,
     })
 
@@ -89,21 +100,27 @@ export const SwapConfigurationContent = (
                 />
             }
         >
-            <BalancePercentageSection
-                text={balanceText}
-                onTextChange={setBalanceText}
-                isError={isBalanceError}
-            />
-            <SlippageToleranceSection
-                text={slippageText}
-                onTextChange={setSlippageText}
-                isError={isSlippageError}
-            />
-            <PrimaryCurrencyToggle
-                value={useLocalCurrency}
-                onValueChange={setUseLocalCurrency}
-                testID='swap_local_currency_toggle'
-            />
+            <PWView style={styles.sections}>
+                <BalancePercentageSection
+                    text={balanceText}
+                    onTextChange={setBalanceText}
+                    selectedPreset={selectedBalancePreset}
+                    onPresetSelect={selectBalancePreset}
+                    isError={isBalanceError}
+                />
+                <SlippageToleranceSection
+                    text={slippageText}
+                    onTextChange={setSlippageText}
+                    selectedPreset={selectedSlippagePreset}
+                    onOptionSelect={selectSlippageOption}
+                    error={slippageError}
+                />
+                <PrimaryCurrencyToggle
+                    value={useLocalCurrency}
+                    onValueChange={setUseLocalCurrency}
+                    testID='swap_local_currency_toggle'
+                />
+            </PWView>
         </PWSheetLayout>
     )
 }

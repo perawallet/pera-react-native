@@ -56,6 +56,10 @@ import {
     sealCanary13Record,
 } from '../../__fixtures__/keystoreFormats'
 import { createDeclinedRegister } from '../../declined'
+import {
+    isModuleDeferred,
+    resetDeferredRevisions,
+} from '../../deferredRevisions'
 import { LAYOUT_VERSION_KEY } from '../0003-remove-layout-version-stamp'
 import { migration } from '../0004-adopt-material-less-records'
 import { PREFLIGHT_MODULE_ID, preflightMigrations } from '../index'
@@ -483,12 +487,9 @@ describe('0004-adopt-material-less-records', () => {
     })
 
     // Not a fresh install — that returns at `candidates.length === 0`, below.
-    // The fixture here *was* sealed: what makes resolving safe is that upstream
-    // takes the identical branch (`legacy.js:87-88`) and is ledgered too, so
-    // nothing adopts behind us — not any claim that nothing was ever sealed.
-    // Recording a decline would be just as wrong as writing, hence both
-    // assertions.
-    it('is a no-op when the master key is missing, not a throw', async () => {
+    // The fixture was sealed, so the read failed: defer rather than ledger, or
+    // a later adoption leaves these records unadopted for good. No decline either.
+    it('defers to the next launch when the master key is missing, without throwing', async () => {
         const storage = await seeded({
             id: 'watch-1',
             type: 'ed25519',
@@ -496,6 +497,7 @@ describe('0004-adopt-material-less-records', () => {
             extractable: false,
             publicKey: new Uint8Array(32).fill(3),
         })
+        resetDeferredRevisions()
         const before = storage.entries()
         masterKeyForRead = vi.fn(async () => {
             throw new MasterKeyNotFoundError()
@@ -508,6 +510,7 @@ describe('0004-adopt-material-less-records', () => {
         expect(
             createDeclinedRegister(noteStoreApi()).read(PREFLIGHT_MODULE_ID),
         ).toEqual([])
+        expect(isModuleDeferred(PREFLIGHT_MODULE_ID)).toBe(true)
     })
 
     // Same reasoning as `0002`: declining ledgers this revision (`apply.js:125`)

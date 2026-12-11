@@ -13,10 +13,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useInvalidateAssetPrices } from '@perawallet/wallet-core-assets'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import {
     ALGO_ASSET_NAME,
-    isAlgoAssetName,
+    isIntegrityRequiredError,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     USD_CURRENCY_ID,
@@ -27,14 +28,14 @@ import {
 } from '@perawallet/wallet-core-currencies'
 import { useNetworkStatus, useNetworkStatusStore } from '@modules/network'
 import { trackEvent, SettingsEvent, AnalyticsMetadataKey } from '@analytics'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UseSettingsCurrencyScreenResult = {
     setCurrency: (currency: Currency) => void
-    search: string | undefined
+    search: Optional<string>
     setSearch: (v?: string) => void
     filteredData: Currency[]
     preferredCurrency: string
-    fallbackCurrency: string
     /**
      * True when the device is offline AND the selected currency needs a fiat
      * rate we have no cached copy of — i.e. amounts elsewhere in the app
@@ -42,36 +43,39 @@ type UseSettingsCurrencyScreenResult = {
      * preferred currency is a local persisted value.
      */
     isRateUnavailableOffline: boolean
+    isOffline: boolean
+    isIntegrityBlocked: boolean
+    isError: boolean
+    refetch: () => void
 }
 
 export const useSettingsCurrencyScreen =
     (): UseSettingsCurrencyScreenResult => {
-        const {
-            setPreferredCurrency,
-            setFallbackCurrency,
-            fallbackCurrency,
-            preferredCurrency,
-        } = useCurrency()
+        const scope = useHomeChainScope()
+        const deployment = useWalletDeployment()
+        const { setCurrencyPreference, preferredCurrency } = useCurrency(scope)
         const [search, setSearch] = useState<string>()
         const [filteredData, setFilteredData] = useState<Currency[]>([])
 
-        const { data } = useCurrenciesQuery()
+        const { data, isPaused, isError, error, refetch } = useCurrenciesQuery()
         const { invalidateAssetPrices } = useInvalidateAssetPrices()
-        const { network } = useNetwork()
         const { hasInternet } = useNetworkStatus()
         const queryClient = useQueryClient()
 
+        // docs/OFFLINE_PAUSED_STATE.md: an error while offline is the offline
+        // state, not a fault to retry.
+        const isOffline = isPaused || (isError && !hasInternet)
+        const isIntegrityBlocked = isError && isIntegrityRequiredError(error)
+
         const isRateUnavailableOffline = useMemo(() => {
             if (hasInternet) return false
-            // USD is the identity path in useCurrency, and ALGO rides the
-            // DB-backed algo-usd query, which works offline.
+            // USD is the identity path in useCurrency.
             if (preferredCurrency === USD_CURRENCY_ID) return false
-            if (isAlgoAssetName(preferredCurrency)) return false
 
             return !queryClient.getQueryData(
-                currencyQueryKeys.price(network, preferredCurrency),
+                currencyQueryKeys.price(deployment, preferredCurrency),
             )
-        }, [hasInternet, preferredCurrency, network, queryClient])
+        }, [hasInternet, preferredCurrency, deployment, queryClient])
 
         useEffect(() => {
             if (!search?.length) {
@@ -92,13 +96,10 @@ export const useSettingsCurrencyScreen =
             trackEvent(SettingsEvent.ChangeCurrency, {
                 [AnalyticsMetadataKey.Id]: currency.id,
             })
-            if (isAlgoAssetName(currency.id)) {
-                setPreferredCurrency(ALGO_ASSET_NAME)
-                setFallbackCurrency(USD_CURRENCY_ID)
-            } else {
-                setPreferredCurrency(currency.id)
-                setFallbackCurrency(ALGO_ASSET_NAME)
-            }
+            setCurrencyPreference({
+                preferredCurrency: currency.id,
+                fallbackCurrency: ALGO_ASSET_NAME,
+            })
             // Read connectivity at press time, not from render state.
             // Offline this would only queue refetches that cannot run.
             if (useNetworkStatusStore.getState().hasInternet) {
@@ -112,7 +113,10 @@ export const useSettingsCurrencyScreen =
             setSearch,
             filteredData,
             preferredCurrency,
-            fallbackCurrency,
             isRateUnavailableOffline,
+            isOffline,
+            isIntegrityBlocked,
+            isError,
+            refetch: () => void refetch(),
         }
     }

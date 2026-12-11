@@ -10,11 +10,9 @@
  limitations under the License
  */
 
-import type { Nullable } from '../utils/types'
+import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '../utils/types'
 
-/**
- * Error severity levels
- */
 export enum ErrorSeverity {
     LOW = 'low',
     MEDIUM = 'medium',
@@ -22,9 +20,6 @@ export enum ErrorSeverity {
     CRITICAL = 'critical',
 }
 
-/**
- * Error categories for classification
- */
 export enum ErrorCategory {
     NETWORK = 'network',
     VALIDATION = 'validation',
@@ -35,23 +30,16 @@ export enum ErrorCategory {
     UNKNOWN = 'unknown',
     KMS = 'kms',
     WALLETCONNECT = 'walletconnect',
+    CONNECTIONS = 'connections',
     STAKING = 'staking',
     TRANSACTIONS = 'transactions',
 }
 
 export type ErrorMessageKeys = {
-    titleKey: string
-    bodyKey: string
+    titleKey: I18nKey
+    bodyKey: I18nKey
 }
 
-export const messageKeysFor = (base: string): ErrorMessageKeys => ({
-    titleKey: `${base}.title`,
-    bodyKey: `${base}.body`,
-})
-
-/**
- * Metadata attached to every error
- */
 export interface ErrorMetadata {
     severity: ErrorSeverity
     category: ErrorCategory
@@ -61,12 +49,12 @@ export interface ErrorMetadata {
      * `errors.general.*` and its `message` stays log-only. Resolved in the app
      * layer — packages must never import i18n.
      */
-    messageKey?: string
+    messageKey?: I18nKey
     /**
      * Overrides the category title. Only for errors specific enough to name the
      * situation ("Asset frozen"); leaving it unset is the norm.
      */
-    titleKey?: string
+    titleKey?: I18nKey
     /** Interpolation values for `messageKey`; also attached to logs. */
     params?: Record<string, unknown>
     recoverable: boolean
@@ -78,12 +66,16 @@ export interface ErrorMetadata {
      * loud message on screen and still deserves nothing in Crashlytics.
      */
     expected?: boolean
+    /**
+     * A stable, namespaced code for the failure (`<source>.<code>`),
+     * independent of message and copy. Crash reports group by it and analytics
+     * carry it. Set it on an error one factory builds for many causes, whose
+     * shared stack can't tell them apart.
+     */
+    reportCode?: string
 }
 
-/**
- * Base error class for all application errors
- * Extends Error with structured metadata for logging and user feedback
- */
+// oxlint-disable-next-line pera/typed-domain-errors -- the base every domain error extends
 export class AppError extends Error {
     public readonly metadata: ErrorMetadata
     public readonly timestamp: Date
@@ -99,7 +91,6 @@ export class AppError extends Error {
         this.timestamp = new Date()
         this.originalError = originalError
 
-        // Merge with defaults
         this.metadata = {
             severity: ErrorSeverity.MEDIUM,
             category: ErrorCategory.UNKNOWN,
@@ -108,7 +99,7 @@ export class AppError extends Error {
             ...metadata,
         }
 
-        // Capture stack trace (V8 extension available in Node.js and most JS engines)
+        // `captureStackTrace` is a V8 extension; absent on other engines.
         const ErrorWithStackTrace = Error as typeof Error & {
             captureStackTrace?: (
                 target: object,
@@ -120,16 +111,10 @@ export class AppError extends Error {
         }
     }
 
-    /**
-     * Check if error is minor (LOW severity)
-     */
     isMinor(): boolean {
         return this.metadata.severity === ErrorSeverity.LOW
     }
 
-    /**
-     * Check if error should be reported to Crashlytics
-     */
     shouldReport(): boolean {
         return (
             this.metadata.severity === ErrorSeverity.HIGH ||
@@ -137,9 +122,6 @@ export class AppError extends Error {
         )
     }
 
-    /**
-     * Serialize error for logging
-     */
     toJSON() {
         return {
             name: this.name,
@@ -152,7 +134,24 @@ export class AppError extends Error {
     }
 }
 
-/** Checks if an error has the retryable flag set. */
+const MAX_REPORT_CODE_DEPTH = 8
+
+/** The outermost declared `reportCode` on the `originalError` chain. */
+export const reportCodeOf = (error: unknown): Optional<string> => {
+    let current: unknown = error
+    for (
+        let depth = 0;
+        depth < MAX_REPORT_CODE_DEPTH && current instanceof AppError;
+        depth++
+    ) {
+        if (current.metadata.reportCode !== undefined) {
+            return current.metadata.reportCode
+        }
+        current = current.originalError
+    }
+    return undefined
+}
+
 export const isRetryableError = (error: Nullable<Error>): boolean => {
     if (!error || !(error instanceof AppError)) return false
     return error.metadata.retryable === true

@@ -10,29 +10,32 @@
  limitations under the License
  */
 
-import React, { useMemo } from 'react'
+import React from 'react'
 import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native'
 import { AssetAmount } from '@components/AssetAmount'
 import { CurrencyAmount } from '@components/CurrencyAmount'
-import { PWView } from '@components/core'
-import { isCollectible } from '@perawallet/wallet-core-assets'
+import { PWDivider, PWView } from '@components/core'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { type AccountHoldingsLiteRow } from '@perawallet/wallet-core-accounts'
 import {
-    assetFromHoldingLiteRow,
-    type AccountHoldingsLiteRow,
-} from '@perawallet/wallet-core-accounts'
-import {
-    displayCurrencyToAssetId,
-    isAlgoAssetId,
-    pow10,
-} from '@perawallet/wallet-core-shared'
-import { AssetItemView } from '@modules/assets/components/AssetItem/AssetItemView'
-import { CollectibleListItem } from '@modules/assets/components/CollectibleListItem'
-import { AssetRowSkeleton } from '@modules/assets/components/AssetRowSkeleton'
-import type { AssetFiatConverter } from '../useAssetListFiat'
+    AssetItemView,
+    CollectibleListItem,
+    AssetPriceLine,
+    AssetRowSkeleton,
+    type AssetFiatConverter,
+} from '@modules/assets'
+import { ChainLabel } from '@modules/chain-ui/icon'
+import type { AssetGroupMemberIdentity } from '../ExpandableAssetGroup'
 import { useStyles } from './styles'
+import { useAssetListItemView } from './useAssetListItemView'
 
 export type AssetListItemViewProps = {
     holding: AccountHoldingsLiteRow
+    chainId: ChainId
+    /** Listed under its group: shows as the group, under a header naming its own network. */
+    group?: AssetGroupMemberIdentity
+    /** The account spans more than one chain: the icon names its network (a group member's header names it instead). */
+    shouldShowChainBadge?: boolean
     /** List-level converter; the row converts its own value (observer-free). */
     convertFiat: AssetFiatConverter
     onPress?: (event: GestureResponderEvent) => void
@@ -49,39 +52,27 @@ export type AssetListItemViewProps = {
  */
 const AssetListItemViewBase = ({
     holding,
+    chainId,
+    group,
+    shouldShowChainBadge = false,
     convertFiat,
     onPress,
     style,
 }: AssetListItemViewProps) => {
     const styles = useStyles()
+    const isGroupMember = group !== undefined
 
-    const asset = useMemo(() => assetFromHoldingLiteRow(holding), [holding])
-
-    const amount = useMemo(
-        () =>
-            asset ? holding.amount.div(pow10(asset.decimals)) : holding.amount,
-        [holding.amount, asset],
-    )
-
-    const fiat = useMemo(
-        () => convertFiat(holding.assetId, holding.usdPrice, amount),
-        [convertFiat, holding.assetId, holding.usdPrice, amount],
-    )
-
-    const collectibleItem = useMemo(() => {
-        if (asset && isCollectible(asset)) {
-            return {
-                assetId: holding.assetId,
-                asset,
-                collectible: asset.peraMetadata?.collectible,
-                amount,
-            }
-        }
-        return null
-    }, [asset, holding.assetId, amount])
+    const {
+        asset,
+        displayAmount,
+        fiat,
+        fiatAssetId,
+        unitPrice,
+        collectibleItem,
+    } = useAssetListItemView({ holding, chainId, convertFiat })
 
     if (!asset) {
-        return <AssetRowSkeleton />
+        return <AssetRowSkeleton style={style} />
     }
 
     if (collectibleItem) {
@@ -93,48 +84,75 @@ const AssetListItemViewBase = ({
         )
     }
 
-    const balance = (
-        <PWView style={styles.amountContainer}>
-            {/* No unit next to the figure: the row already carries it under the
-                asset name, and a long one squeezed the amount out.
-                ALGO keeps its glyph — that's the brand mark, not a unit name. */}
-            <AssetAmount
-                asset={asset}
-                value={amount}
-                density='compact'
-                showSymbol={isAlgoAssetId(holding.assetId)}
-                style={styles.primaryAmount}
-                numberOfLines={1}
-            />
-            {/* Dynamic currency: usually the preferred currency, but ALGO-
-                denominated holdings fall back to the fiat currency when the
-                preferred currency is ALGO (see useAssetListFiat). Must honor
-                fiat.displayCurrency, so this is CurrencyAmount (not
-                PreferredAmount, which would force the ALGO label onto a fiat
-                value). */}
-            <CurrencyAmount
-                currency={fiat.displayCurrency}
-                assetId={displayCurrencyToAssetId(fiat.displayCurrency)}
-                value={fiat.value}
-                precision='compact'
-                showSymbol
-                variant='body'
-                style={styles.secondaryAmount}
-                numberOfLines={1}
-            />
-        </PWView>
+    const amount = (
+        <AssetAmount
+            chainId={chainId}
+            asset={asset}
+            value={displayAmount}
+            density='list'
+            variant='body'
+            style={styles.amount}
+            numberOfLines={1}
+        />
     )
+    // An unpriced asset shows no value rather than a placeholder.
+    const value =
+        fiat.value == null ? undefined : (
+            // Dynamic currency: usually the preferred currency, but ALGO-
+            // denominated holdings fall back to the fiat currency when the
+            // preferred currency is ALGO (see useAssetListFiatConverter). Must
+            // honor fiat.displayCurrency, so this is CurrencyAmount (not
+            // PreferredAmount, which would force the ALGO label onto a fiat value).
+            <PWView style={styles.valueColumn}>
+                <CurrencyAmount
+                    chainId={chainId}
+                    currency={fiat.displayCurrency}
+                    assetId={fiatAssetId}
+                    isFiat={fiatAssetId === null}
+                    value={fiat.value}
+                    precision='compact'
+                    showSymbol
+                    style={styles.value}
+                    numberOfLines={1}
+                />
+                {unitPrice ? <AssetPriceLine price={unitPrice} /> : null}
+            </PWView>
+        )
 
-    return (
+    const row = (
         <AssetItemView
             asset={asset}
-            right={balance}
+            chainId={chainId}
+            title={group?.name}
+            iconAsset={group?.icon ?? undefined}
+            right={value}
+            shouldCapRightSlot
+            shouldTopAlignRight
+            subtitle={amount}
+            showChainBadge={shouldShowChainBadge && !isGroupMember}
+            iconSize={isGroupMember ? 'md' : undefined}
             showFavorite
             showDeletedLabel
             copyableAssetId
             onPress={onPress}
-            style={style}
+            style={isGroupMember ? styles.groupMember : style}
         />
+    )
+
+    if (!isGroupMember) {
+        return row
+    }
+    // The list's row margin stays off the wrapper: a member spaces itself
+    // (groupMember), and both would stack under it.
+    return (
+        <PWView>
+            <PWView style={styles.networkHeader}>
+                <PWDivider style={styles.networkHeaderLine} />
+                <ChainLabel chainId={chainId} />
+                <PWDivider style={styles.networkHeaderLine} />
+            </PWView>
+            {row}
+        </PWView>
     )
 }
 

@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import type { Nullable } from '@perawallet/wallet-core-shared'
+
 /**
  * What the bridge advertises when we have no usable app locale. Deliberately a
  * region-qualified tag rather than bare `en`: it is the value `getPublicSettings`
@@ -30,7 +32,20 @@ export const WEBVIEW_FALLBACK_LANGUAGE = 'en-US'
  * bootstrap that calls `changeLanguage` has run, and an empty `language` would
  * be worse for the web app than a definite default.
  */
-export const resolveWebviewLanguage = (appLocale?: string | null): string => {
+export const resolveWebviewLanguage = (
+    appLocale?: Nullable<string>,
+): string => {
     const trimmed = appLocale?.trim()
     return trimmed ? trimmed : WEBVIEW_FALLBACK_LANGUAGE
 }
+
+/**
+ * Appends `lang=<resolved locale>` so perawallet.app can serve a localized
+ * page. Built by concatenation because RN's `URLSearchParams.set` is not
+ * implemented on native.
+ */
+export const withLanguageParam = (
+    url: string,
+    appLocale?: Nullable<string>,
+): string =>
+    `${url}${url.includes('?') ? '&' : '?'}lang=${encodeURIComponent(resolveWebviewLanguage(appLocale))}`

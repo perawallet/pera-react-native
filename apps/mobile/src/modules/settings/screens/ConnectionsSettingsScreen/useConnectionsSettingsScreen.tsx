@@ -11,17 +11,20 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import { useNavigation } from '@react-navigation/native'
+import { type NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { ConnectionSettingsRow } from '@perawallet/wallet-core-connections'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
-import { useErrorToast } from '@hooks/useErrorToast'
+import { useCapability } from '@hooks/useCapability'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import { useDappConnectionsStore } from '@modules/settings/hooks/useDappConnectionsStore'
-import { useWalletConnectSessionsControl } from '@modules/walletconnect/hooks/useWalletConnectSessionsControl'
+import { useConnectionSettingsList } from '@modules/settings/hooks/useConnectionSettingsList'
+import type { SettingsStackParamsList } from '@modules/settings/routes'
+import { connectionKindCopy } from '@modules/settings/utils/connectionKindCopy'
 import {
-    toComparableTime,
-    toUnifiedDappPermission,
-    toUnifiedWalletConnectConnection,
+    toUnifiedConnection,
     type UnifiedConnection,
     type UseConnectionsSettingsScreenResult,
 } from './connectionsSettingsHelpers'
@@ -35,88 +38,59 @@ export type {
 export const useConnectionsSettingsScreen =
     (): UseConnectionsSettingsScreenResult => {
         const { t } = useLanguage()
-        const { connections: walletConnectConnections, disconnect } =
-            useWalletConnectSessionsControl()
-        const { sites, isLoading, revoke } = useDappConnectionsStore()
+        // `handleRevoke` is fire-and-forget with its own toast, so it is wrapped in
+        // the confirmation sheet rather than handed to the row: a straight swap
+        // would make revoke a single unguarded tap.
+        const {
+            connections: connectionRows,
+            isHydrated,
+            handleRevoke: revokeConnection,
+        } = useConnectionSettingsList()
         const { request: requestBottomSheet } = useBottomSheet()
         const scannerState = useModalState()
-        const { showError } = useErrorToast()
+        const canConnect = useCapability({ anyChain: 'dappConnect' })
+        const navigation =
+            useNavigation<NativeStackNavigationProp<SettingsStackParamsList>>()
 
-        const handleRevokeError = useCallback(
-            (error: unknown) => {
-                showError(error, t('common.error.title'))
+        const openConnection = useCallback(
+            (row: ConnectionSettingsRow) => {
+                navigation.navigate('WalletConnectSettings', {
+                    screen: 'WalletConnectSettingsDetails',
+                    params: { connection: row },
+                })
             },
-            [showError, t],
+            [navigation],
         )
 
-        const handleDisconnectError = useCallback(
-            (error: unknown) => {
-                showError(
-                    error,
-                    t('walletconnect.settings.disconnect_failed_title'),
-                )
-            },
-            [showError, t],
+        const connections = useMemo(
+            () =>
+                connectionRows
+                    .map(row =>
+                        toUnifiedConnection(
+                            row,
+                            revokeConnection,
+                            chainDisplayNameOf,
+                            openConnection,
+                        ),
+                    )
+                    .sort((a, b) => b.connectedAt - a.connectedAt),
+            [connectionRows, revokeConnection, openConnection],
         )
-
-        const connections = useMemo(() => {
-            const unified: UnifiedConnection[] = [
-                ...walletConnectConnections.map(connection =>
-                    toUnifiedWalletConnectConnection(
-                        connection,
-                        disconnect,
-                        handleDisconnectError,
-                        t('walletconnect.settings.unknown_peer'),
-                    ),
-                ),
-                ...sites.map(site =>
-                    toUnifiedDappPermission(site, revoke, handleRevokeError),
-                ),
-            ]
-            return unified.sort(
-                (a, b) =>
-                    toComparableTime(b.connectedAt) -
-                    toComparableTime(a.connectedAt),
-            )
-        }, [
-            walletConnectConnections,
-            disconnect,
-            sites,
-            revoke,
-            handleRevokeError,
-            handleDisconnectError,
-            t,
-        ])
 
         const confirmRevoke = useCallback(
             async (connection: UnifiedConnection) => {
-                const isWalletConnect = connection.kind === 'walletconnect'
+                const copy = connectionKindCopy(connection.kind)
                 const confirmed = await requestBottomSheet<boolean>({
                     contents: (
                         <ConfirmActionContent
                             icon='trash'
                             iconVariant='error'
-                            title={t(
-                                isWalletConnect
-                                    ? 'walletconnect.settings.delete_title'
-                                    : 'settings.connected_sites.revoke_title',
-                            )}
-                            message={t(
-                                isWalletConnect
-                                    ? 'walletconnect.settings.delete_body'
-                                    : 'settings.connected_sites.revoke_body',
-                                { origin: connection.subtitle },
-                            )}
-                            confirmLabel={t(
-                                isWalletConnect
-                                    ? 'common.delete.label'
-                                    : 'settings.connected_sites.revoke_confirm',
-                            )}
-                            cancelLabel={t(
-                                isWalletConnect
-                                    ? 'common.cancel.label'
-                                    : 'settings.connected_sites.revoke_cancel',
-                            )}
+                            title={t(copy.deleteTitleKey)}
+                            message={t(copy.deleteBodyKey, {
+                                origin: connection.subtitle,
+                            })}
+                            confirmLabel={t(copy.confirmKey)}
+                            cancelLabel={t(copy.cancelKey)}
                             confirmVariant='destructive'
                             testID='connections_settings_revoke_confirm_bottom_sheet'
                             confirmTestID='connections_settings_revoke_confirm_button'
@@ -145,9 +119,10 @@ export const useConnectionsSettingsScreen =
 
         return {
             connections,
-            isLoading,
+            isHydrated,
             handleRevoke,
             keyExtractor,
             scannerState,
+            canConnect,
         }
     }

@@ -16,7 +16,6 @@ import {
     PWIcon,
     PWSheetLayout,
     PWText,
-    PWTouchableOpacity,
     PWView,
 } from '@components/core'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
@@ -25,32 +24,29 @@ import { usePassphraseAcknowledgeContent } from './usePassphraseAcknowledgeConte
 import { useStyles } from './styles'
 
 export type PassphraseAcknowledgeContentProps = {
+    address: string
+    accountId?: string
     testID?: string
 }
 
 export type PassphraseAcknowledgeContentResult = 'confirm'
 
-const ACKNOWLEDGE_ROW_KEYS = [
-    'view_passphrase.acknowledge.row_screen',
-    'view_passphrase.acknowledge.row_share',
-    'view_passphrase.acknowledge.row_lose',
-    'view_passphrase.acknowledge.row_pera',
-] as const
-
 export const PassphraseAcknowledgeContent = ({
+    address,
+    accountId,
     testID = 'passphrase_acknowledge_bottom_sheet',
 }: PassphraseAcknowledgeContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
     const { resolve, dismiss } =
         useBottomSheetResult<PassphraseAcknowledgeContentResult>()
-    const { checked, allChecked, toggle } = usePassphraseAcknowledgeContent({
-        rowCount: ACKNOWLEDGE_ROW_KEYS.length,
-    })
+    const { rowKeys, scopeText, checked, allChecked, toggle, scrollRef } =
+        usePassphraseAcknowledgeContent({ address, accountId })
 
     return (
         <PWSheetLayout
             testID={testID}
+            scrollRef={scrollRef}
             header={
                 <SheetHeader title={t('view_passphrase.acknowledge.title')} />
             }
@@ -85,30 +81,38 @@ export const PassphraseAcknowledgeContent = ({
                 >
                     {t('view_passphrase.acknowledge.description')}
                 </PWText>
+                {scopeText !== null && (
+                    <PWText
+                        variant='body'
+                        style={styles.scope}
+                        testID={`${testID}_scope`}
+                    >
+                        {scopeText}
+                    </PWText>
+                )}
                 <PWView style={styles.rows}>
-                    {ACKNOWLEDGE_ROW_KEYS.map((key, index) => (
-                        <PWTouchableOpacity
+                    {rowKeys.map((key, index) => (
+                        <PWCheckbox
                             key={key}
+                            label={
+                                <PWText
+                                    variant='body'
+                                    style={styles.rowText}
+                                >
+                                    {t(key)}
+                                </PWText>
+                            }
+                            boxPosition='trailing'
+                            isChecked={checked[index]}
+                            onPress={() => toggle(index)}
                             style={[
                                 styles.row,
                                 index !== 0
                                     ? styles.separatorBorder
                                     : undefined,
                             ]}
-                            onPress={() => toggle(index)}
                             testID={`${testID}_row_${index}`}
-                        >
-                            <PWText
-                                variant='body'
-                                style={styles.rowText}
-                            >
-                                {t(key)}
-                            </PWText>
-                            <PWCheckbox
-                                checked={checked[index]}
-                                onPress={() => toggle(index)}
-                            />
-                        </PWTouchableOpacity>
+                        />
                     ))}
                 </PWView>
             </PWView>

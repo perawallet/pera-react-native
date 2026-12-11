@@ -10,5 +10,46 @@
  limitations under the License
  */
 
-export * from './repository'
-export * from './schema'
+export {
+    DuplicateTransactionBatchError,
+    findTransactionBatch,
+    getRunningTransactionBatches,
+    getTransactionBatch,
+    recordTransactionBatch,
+    retireReviewApproval,
+    updateTransactionBatch,
+    getOpenSubmissionAttempts,
+    getOpenSubmissionAttemptsForIntent,
+    getUnsyncedSubmissionSpends,
+    getSubmissionAttemptsByTxIds,
+    getSubmissionAttemptsAtNonce,
+    getSubmissionAttemptsWithHistoryEntry,
+    getReplaceableSubmissionAttempt,
+    markSubmissionUnknown,
+    pruneResolvedSubmissionAttempts,
+    recordSubmissionAttempt,
+    recordSubmissionOutcome,
+    resolveSubmissionAttempt,
+    setOpenSubmissionStatus,
+    type SetOpenSubmissionStatusParams,
+} from './repository'
+export { subscribeToSubmissionLedger } from './ledger-events'
+export { SubmissionAttemptsSchema, TransactionBatchesSchema } from './schema'
+export {
+    DELEGATION_SUBMISSION_FLOW,
+    LANDABLE_SUBMISSION_STATUSES,
+    OPEN_SUBMISSION_STATUSES,
+    REVIEW_APPROVAL_TTL_MS,
+    STALE_OPEN_ATTEMPT_MS,
+    type IntentKey,
+    type ReplaceableSubmissionAttempt,
+    type UnsyncedSubmissionSpend,
+    type SubmissionAttempt,
+    type SubmissionAttemptWithHistoryEntry,
+    type SubmissionFlow,
+    type SubmissionHistoryEntry,
+    type SubmissionStatus,
+    type TransactionBatch,
+    type TransactionBatchOutcome,
+    type TransactionBatchState,
+} from './types'

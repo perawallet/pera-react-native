@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
     getLockoutRemainingSeconds: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-extension-keystore-chrome', () => ({
+vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     verifyVaultPassword: mocks.verifyVaultPassword,
     verifyPasskey: mocks.verifyPasskey,
     isPasskeyUnlockSupported: mocks.isPasskeyUnlockSupported,
@@ -79,7 +79,13 @@ describe('useVaultPasswordPrompt', () => {
             useVaultPasswordPrompt({ onVerified: vi.fn() }),
         )
 
-        await waitFor(() => expect(result.current.canUsePasskey).toBe(false))
+        await waitFor(() => {
+            expect(mocks.isPasskeyUnlockSupported).toHaveBeenCalled()
+            expect(mocks.isPasskeyUnlockEnabled).toHaveBeenCalled()
+        })
+        await act(async () => {})
+
+        expect(result.current.canUsePasskey).toBe(false)
         expect(mocks.verifyPasskey).not.toHaveBeenCalled()
     })
 
@@ -89,7 +95,13 @@ describe('useVaultPasswordPrompt', () => {
             useVaultPasswordPrompt({ onVerified: vi.fn() }),
         )
 
-        await waitFor(() => expect(result.current.canUsePasskey).toBe(false))
+        await waitFor(() => {
+            expect(mocks.isPasskeyUnlockSupported).toHaveBeenCalled()
+            expect(mocks.isPasskeyUnlockEnabled).toHaveBeenCalled()
+        })
+        await act(async () => {})
+
+        expect(result.current.canUsePasskey).toBe(false)
         expect(mocks.verifyPasskey).not.toHaveBeenCalled()
     })
 
@@ -114,7 +126,9 @@ describe('useVaultPasswordPrompt', () => {
     it('does not auto-launch once a lockout counted at mount reaches zero', async () => {
         vi.useFakeTimers()
         try {
-            mocks.getLockoutRemainingSeconds.mockResolvedValue(30)
+            mocks.getLockoutRemainingSeconds
+                .mockResolvedValueOnce(30)
+                .mockResolvedValue(0)
             const { result } = renderHook(() =>
                 useVaultPasswordPrompt({ onVerified: vi.fn() }),
             )
@@ -136,6 +150,48 @@ describe('useVaultPasswordPrompt', () => {
         } finally {
             vi.useRealTimers()
         }
+    })
+
+    it('re-reads the lockout when the countdown reaches zero so the vault clears it', async () => {
+        vi.useFakeTimers()
+        mocks.getLockoutRemainingSeconds
+            .mockResolvedValueOnce(2)
+            .mockResolvedValue(0)
+        const { result } = renderHook(() =>
+            useVaultPasswordPrompt({ onVerified: vi.fn() }),
+        )
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+        expect(result.current.lockoutSeconds).toBe(2)
+        expect(mocks.getLockoutRemainingSeconds).toHaveBeenCalledOnce()
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(2000)
+        })
+
+        expect(mocks.getLockoutRemainingSeconds).toHaveBeenCalledTimes(2)
+        expect(result.current.lockoutSeconds).toBe(0)
+    })
+
+    it('restarts the countdown when the re-read still reports a lockout', async () => {
+        vi.useFakeTimers()
+        mocks.getLockoutRemainingSeconds
+            .mockResolvedValueOnce(1)
+            .mockResolvedValueOnce(5)
+            .mockResolvedValue(0)
+        const { result } = renderHook(() =>
+            useVaultPasswordPrompt({ onVerified: vi.fn() }),
+        )
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000)
+        })
+
+        expect(result.current.lockoutSeconds).toBe(5)
     })
 
     it('treats a cancelled prompt as a silent no-op and leaves the password usable', async () => {
@@ -162,7 +218,7 @@ describe('useVaultPasswordPrompt', () => {
 
     it('surfaces a passkey failure and still allows the password', async () => {
         const { PasskeyUnlockError } =
-            await import('@perawallet/wallet-extension-keystore-chrome')
+            await import('@perawallet/wallet-extension-vault-chrome')
         mocks.verifyPasskey.mockRejectedValue(new PasskeyUnlockError())
         const onVerified = vi.fn()
         const { result } = renderHook(() =>
@@ -181,7 +237,7 @@ describe('useVaultPasswordPrompt', () => {
 
     it('clears hasPasskeyError on a password submission, so only one error row renders', async () => {
         const { PasskeyUnlockError } =
-            await import('@perawallet/wallet-extension-keystore-chrome')
+            await import('@perawallet/wallet-extension-vault-chrome')
         mocks.verifyPasskey.mockRejectedValue(new PasskeyUnlockError())
         mocks.verifyVaultPassword.mockResolvedValue(false)
         const { result } = renderHook(() =>
@@ -201,7 +257,7 @@ describe('useVaultPasswordPrompt', () => {
 
     it('seeds the countdown when the passkey reports a lockout', async () => {
         const { VaultLockedOutError } =
-            await import('@perawallet/wallet-extension-keystore-chrome')
+            await import('@perawallet/wallet-extension-vault-chrome')
         mocks.verifyPasskey.mockRejectedValue(new VaultLockedOutError(45))
         const { result } = renderHook(() =>
             useVaultPasswordPrompt({ onVerified: vi.fn() }),

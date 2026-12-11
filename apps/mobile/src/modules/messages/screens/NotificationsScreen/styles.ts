@@ -12,12 +12,15 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(() => {
+export const useStyles = makeStyles(theme => {
     return {
-        emptyView: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
+        markAllRow: {
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            paddingTop: theme.spacing.md,
+        },
+        markAllSpent: {
+            opacity: 0,
         },
     }
 })

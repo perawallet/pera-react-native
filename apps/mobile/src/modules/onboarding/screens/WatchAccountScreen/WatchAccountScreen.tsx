@@ -11,42 +11,50 @@
  */
 
 import React from 'react'
-import { ActivityIndicator } from 'react-native'
-import { PWButton, PWScreen, PWText, PWView } from '@components/core'
+import {
+    PWButton,
+    PWLoadingIndicator,
+    PWScreen,
+    PWText,
+    PWView,
+} from '@components/core'
 import { AddressEntryField } from '@components/AddressEntryField'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useWatchAccountScreen } from './useWatchAccountScreen'
 import { useStyles } from './styles'
 import { useLanguage } from '@hooks/useLanguage'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 
 export const WatchAccountScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
     const {
         address,
-        resolvedAddress,
+        watchableChainIds,
+        truncatedResolvedAddress,
         isValidAddress,
         isDuplicateAddress,
-        isNfdResolved,
-        isNfdResolving,
-        nfdName,
+        isNameResolved,
+        isNameResolving,
+        resolvedName,
         handleAddressChange,
         handleWatchAccount,
+        descriptionKey,
+        invalidAddressKey,
     } = useWatchAccountScreen()
 
     const showInvalidError =
         address.length > 0 &&
         !isValidAddress &&
-        !isNfdResolving &&
+        !isNameResolving &&
         !address.includes('.')
 
-    const errorMessage =
-        address.length > 0 && isDuplicateAddress
-            ? t('onboarding.watch_account.duplicate_address')
-            : showInvalidError
-              ? t('onboarding.watch_account.invalid_address')
-              : undefined
+    const errorMessageOf = () => {
+        if (address.length > 0 && isDuplicateAddress) {
+            return t('onboarding.watch_account.duplicate_address')
+        }
+        return showInvalidError ? t(invalidAddressKey) : undefined
+    }
+    const errorMessage = errorMessageOf()
 
     return (
         <PWScreen
@@ -62,10 +70,11 @@ export const WatchAccountScreen = () => {
         >
             <ScreenHeader
                 title={t('onboarding.watch_account.title')}
-                description={t('onboarding.watch_account.description')}
+                description={t(descriptionKey)}
             />
 
             <AddressEntryField
+                chainIds={watchableChainIds}
                 testID='watch_account_address_input'
                 placeholder={t('onboarding.watch_account.address_placeholder')}
                 value={address}
@@ -74,28 +83,28 @@ export const WatchAccountScreen = () => {
                 onScanned={handleAddressChange}
                 errorMessage={errorMessage}
             />
-            {isNfdResolving && (
-                <PWView style={styles.nfdStatus}>
-                    <ActivityIndicator size='small' />
+            {isNameResolving && (
+                <PWView style={styles.nameStatus}>
+                    <PWLoadingIndicator size='sm' />
                     <PWText
                         variant='caption'
-                        style={styles.nfdStatusText}
+                        style={styles.nameStatusText}
                     >
-                        {t('address_entry.nfd_resolving')}
+                        {t('address_entry.name_resolving')}
                     </PWText>
                 </PWView>
             )}
-            {isNfdResolved && nfdName && (
-                <PWView style={styles.nfdStatus}>
+            {isNameResolved && resolvedName && (
+                <PWView style={styles.nameStatus}>
                     <PWText
                         variant='caption'
-                        style={styles.nfdStatusText}
+                        style={styles.nameStatusText}
                     >
-                        {t('address_entry.nfd_resolved', {
-                            name: nfdName,
+                        {t('address_entry.name_resolved', {
+                            name: resolvedName,
                         })}
                         {' — '}
-                        {truncateAlgorandAddress(resolvedAddress)}
+                        {truncatedResolvedAddress}
                     </PWText>
                 </PWView>
             )}

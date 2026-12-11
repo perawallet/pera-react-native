@@ -1,5 +1,5 @@
 /*
- Copyright 2022-2025 Pera Wallet, LDA
+ Copyright 2022-2026 Pera Wallet, LDA
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
  You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -10,6 +10,11 @@
  limitations under the License
  */
 
+import {
+    toError,
+    type Optional,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     decodeWireValues,
     encodeWireValues,
@@ -81,7 +86,7 @@ export class DatabaseHost {
         message: unknown,
         sender: chrome.runtime.MessageSender,
         sendResponse: (response?: unknown) => void,
-    ): boolean | undefined => {
+    ): Optional<boolean> => {
         if (!isDbMessage(message)) return undefined
         // Threat model: content scripts share this onMessage listener with
         // every extension page. Trusted senders are our own popup/expanded/
@@ -124,8 +129,7 @@ export class DatabaseHost {
                 return {
                     ok: false,
                     code: 'exec-failed',
-                    error:
-                        error instanceof Error ? error.message : String(error),
+                    error: toError(error).message,
                 }
             }
         }
@@ -134,13 +138,13 @@ export class DatabaseHost {
     }
 }
 
-let activeHost: DatabaseHost | null = null
+let activeHost: Nullable<DatabaseHost> = null
 
-export const setActiveDatabaseHost = (host: DatabaseHost | null): void => {
+export const setActiveDatabaseHost = (host: Nullable<DatabaseHost>): void => {
     activeHost = host
 }
 
-export const getActiveDatabaseHost = (): DatabaseHost | null => activeHost
+export const getActiveDatabaseHost = (): Nullable<DatabaseHost> => activeHost
 
 export const startDatabaseHost = (executor: SqlExecutor): DatabaseHost => {
     const host = new DatabaseHost(executor)

@@ -10,14 +10,14 @@
  limitations under the License
  */
 
-import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
+import { useHistoricUsdToPreferred } from '@perawallet/wallet-core-currencies'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
 import type { AccountAssetBalanceHistoryItem, WalletAccount } from '../models'
+import { chainAccountOf } from '../credentials/accessors'
 import { useQuery, type RefetchOptions } from '@tanstack/react-query'
-import { fetchAccountAssetBalanceHistory } from './endpoints'
-import { Decimal } from 'decimal.js'
+import { fetchHoldingBalanceHistory } from '../chain-adapter'
 import { getAccountAssetBalanceHistoryQueryKey } from './querykeys'
 
 export type UseAccountsAssetsBalanceHistoryQueryResult = {
@@ -27,65 +27,62 @@ export type UseAccountsAssetsBalanceHistoryQueryResult = {
     isError: boolean
     isPaused: boolean
     error: Nullable<Error>
-    /** True when the active network has no Pera backend — this can never succeed here. */
+    /** True when the chain has no holding history source — this can never succeed here. */
     isUnavailableOnNetwork: boolean
     refetch: (options?: RefetchOptions) => unknown
 }
 
 export const useAccountsAssetsBalanceHistoryQuery = (
-    account: WalletAccount,
+    account: Nullable<WalletAccount>,
     assetId: string,
     period: HistoryPeriod,
+    scope: ChainScope,
+    enabled = true,
 ): UseAccountsAssetsBalanceHistoryQueryResult => {
-    const { network } = useNetwork()
-    const { preferredCurrency, usdToPreferred } = useCurrency()
-    const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
+    const address = account
+        ? (chainAccountOf(account, scope.chainId)?.address ?? '')
+        : ''
+    const isUnavailableOnNetwork = !useChainCapability(
+        scope.chainId,
+        'balanceHistory',
+    )
+
+    const isQueryEnabled = enabled && !!account && !isUnavailableOnNetwork
+    const { usdToPreferredAt, isPending: isRatesPending } =
+        useHistoricUsdToPreferred(scope, period, isQueryEnabled)
 
     const query = useQuery({
         queryKey: getAccountAssetBalanceHistoryQueryKey(
-            network,
-            account.address,
+            scope,
+            address,
             assetId,
             period,
-            preferredCurrency,
         ),
-        enabled: !isUnavailableOnNetwork,
-        queryFn: () =>
-            fetchAccountAssetBalanceHistory(
-                account.address,
-                assetId,
-                period,
-                preferredCurrency,
-                network,
-            ),
-        // `data` / `data.results` can be absent when the endpoint answers with
-        // an empty or 204 body (the fetch layer yields `undefined` for those).
-        // Guard so a not-ready response collapses to an empty chart instead of
-        // throwing and surfacing as a query error.
-        select: data =>
-            data?.results?.map(item => ({
-                datetime: new Date(item.datetime),
-                amount: new Decimal(item.amount ?? '0'),
-                preferredValue: usdToPreferred(
-                    new Decimal(item.usd_value ?? '0'),
-                ),
-                round: item.round,
-            })) ?? [],
+        enabled: isQueryEnabled,
+        queryFn: ({ signal }) =>
+            fetchHoldingBalanceHistory(address, assetId, period, scope, signal),
+        select: points =>
+            points.map(point => {
+                const datetime = new Date(point.timestamp)
+                return {
+                    datetime,
+                    amount: point.amount,
+                    preferredValue: usdToPreferredAt(point.usdValue, datetime),
+                }
+            }),
     })
 
     return {
         data: query.data ?? [],
-        isPending: isUnavailableOnNetwork ? false : query.isPending,
+        isPending: isQueryEnabled && (query.isPending || isRatesPending),
         isSuccess: query.isSuccess,
         isError: query.isError,
         isPaused: query.isPaused,
         error: query.error,
         isUnavailableOnNetwork,
         // The observer's refetch() ignores `enabled` and would still fire the
-        // doomed Pera request on a non-backed network.
+        // doomed request on a chain without the source.
         refetch: (options?: RefetchOptions) =>
-            isUnavailableOnNetwork
-                ? Promise.resolve(query)
-                : query.refetch(options),
+            isQueryEnabled ? query.refetch(options) : Promise.resolve(query),
     }
 }

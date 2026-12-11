@@ -11,13 +11,13 @@
  */
 
 import { useIsFocused } from '@react-navigation/native'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useSelectedAccountAddress } from '@perawallet/wallet-core-accounts'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import {
     hasPendingRampOrder,
     useRampHistoryInfiniteQuery,
 } from '@perawallet/wallet-core-onramp'
+import { useOnrampAccount } from './useOnrampAccount'
 
 /**
  * Drives the "needs attention" dot on the History tab. Observes the same
@@ -30,14 +30,14 @@ import {
  * anywhere", this needs a dedicated pending-only signal again.
  */
 export const useHasPendingRampOrders = (): boolean => {
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network) ?? ''
-    const { selectedAccountAddress } = useSelectedAccountAddress()
+    const { scope, address } = useOnrampAccount()
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
     const isFocused = useIsFocused()
 
     const { items } = useRampHistoryInfiniteQuery({
+        scope,
         deviceId,
-        accountAddress: selectedAccountAddress ?? '',
+        accountAddress: address ?? '',
         isActive: isFocused,
     })
 

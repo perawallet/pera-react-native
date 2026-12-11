@@ -34,9 +34,11 @@ const mockProps = {
 } as unknown as NavigationHeaderProps
 
 describe('NavigationHeader', () => {
-    it('renders title from options', () => {
+    it('lets a long title wrap to a second line', () => {
         render(<NavigationHeader {...mockProps} />)
-        expect(screen.getByText('Test Title')).toBeTruthy()
+        expect(
+            screen.getByText('Test Title').getAttribute('numberoflines'),
+        ).toBe('2')
     })
 
     it('prioritizes headerTitle over title', () => {
@@ -63,7 +65,6 @@ describe('NavigationHeader', () => {
             },
         } as unknown as NavigationHeaderProps
         render(<NavigationHeader {...props} />)
-        // Should not render "Ignored Title" or "Test Screen"
         expect(screen.queryByText('Ignored Title')).toBeNull()
         expect(screen.queryByText('Test Screen')).toBeNull()
     })
@@ -129,29 +130,16 @@ describe('NavigationHeader', () => {
         expect(screen.queryByText('Original')).toBeNull()
     })
 
-    it('renders custom headerLeft', () => {
+    it.each(['headerLeft', 'headerRight'])('renders custom %s', slot => {
         const props = {
             ...mockProps,
             options: {
                 headerShown: true,
                 title: 'Test',
-                headerLeft: () => <Text>Custom Back</Text>,
+                [slot]: () => <Text>Custom {slot}</Text>,
             },
         } as unknown as NavigationHeaderProps
         render(<NavigationHeader {...props} />)
-        expect(screen.getByText('Custom Back')).toBeTruthy()
-    })
-
-    it('renders custom headerRight', () => {
-        const props = {
-            ...mockProps,
-            options: {
-                headerShown: true,
-                title: 'Test',
-                headerRight: () => <Text>Action Button</Text>,
-            },
-        } as unknown as NavigationHeaderProps
-        render(<NavigationHeader {...props} />)
-        expect(screen.getByText('Action Button')).toBeTruthy()
+        expect(screen.getByText(`Custom ${slot}`)).toBeTruthy()
     })
 })

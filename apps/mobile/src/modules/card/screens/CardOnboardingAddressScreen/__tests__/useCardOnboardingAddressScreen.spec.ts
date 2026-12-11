@@ -14,16 +14,16 @@ import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-    OnboardingNotVerifiedError,
     OnboardingStep,
     type SupportedCountry,
     type SupportedUsState,
 } from '@perawallet/wallet-core-card'
 import { config } from '@perawallet/wallet-core-config'
+import { logger } from '@perawallet/wallet-core-shared'
 
 const mockMutateAsync = vi.fn()
+const mockRefetchRecord = vi.fn()
 const mockConsentMutateAsync = vi.fn()
-const mockLinkMutateAsync = vi.fn()
 const mockSetCountryIso = vi.fn()
 const mockSetAllowMarketing = vi.fn()
 const mockSetAllowSms = vi.fn()
@@ -32,6 +32,7 @@ let mockAllowSms: boolean | null = true
 let mockOnboardingId: string | null = 'mock-onboarding-id'
 let mockOnboardingStep: OnboardingStep = OnboardingStep.EmailSend
 let mockCountryIso: string | null = 'GB'
+let mockProgressEmail: string | null = null
 let mockSettings:
     | {
           countries: SupportedCountry[]
@@ -41,10 +42,6 @@ let mockSettings:
           termsAndConditionsUrls?: { us: string | null; intl: string | null }
       }
     | undefined
-// The gate's own derivation is unit-tested in the card package
-// (useOnboardingKycGate.test.ts); here only the screen's wiring matters.
-let mockIsKycRequired = false
-const mockMarkServerRefused = vi.fn()
 
 vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<
@@ -52,10 +49,6 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     >('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useOnboardingKycGate: () => ({
-            isKycRequired: mockIsKycRequired,
-            markServerRefused: mockMarkServerRefused,
-        }),
         useSubmitAddressMutation: () => ({
             mutate: vi.fn(),
             mutateAsync: mockMutateAsync,
@@ -78,54 +71,36 @@ vi.mock('@perawallet/wallet-core-card', async () => {
             data: null,
             reset: vi.fn(),
         }),
-        useLinkConsentMutation: () => ({
-            mutate: vi.fn(),
-            mutateAsync: mockLinkMutateAsync,
-            isPending: false,
-            isError: false,
-            isSuccess: false,
-            isPaused: false,
-            error: null,
-            data: null,
-            reset: vi.fn(),
-        }),
         useRegistrationSettingsQuery: () => ({
             data: mockSettings,
             isLoading: false,
             isError: false,
             refetch: vi.fn(),
         }),
-        useCardStore: Object.assign(
-            (
-                selector: (state: {
-                    onboardingId: string | null
-                    onboardingStep: OnboardingStep
-                    countryIso: string | null
-                    allowMarketing: boolean | null
-                    allowSms: boolean | null
-                    setCountryIso: (iso: string) => void
-                    setAllowMarketing: (allow: boolean) => void
-                    setAllowSms: (allow: boolean) => void
-                }) => unknown,
-            ) =>
-                selector({
-                    onboardingId: mockOnboardingId,
-                    onboardingStep: mockOnboardingStep,
-                    countryIso: mockCountryIso,
-                    allowMarketing: mockAllowMarketing,
-                    allowSms: mockAllowSms,
-                    setCountryIso: mockSetCountryIso,
-                    setAllowMarketing: mockSetAllowMarketing,
-                    setAllowSms: mockSetAllowSms,
-                }),
-            {
-                getState: () => ({
-                    consentSetId: null,
-                    allowMarketing: mockAllowMarketing,
-                    allowSms: mockAllowSms,
-                }),
-            },
-        ),
+        useOnboardingDetailsQuery: () => ({ refetch: mockRefetchRecord }),
+        useCardStore: (
+            selector: (state: {
+                onboardingId: string | null
+                onboardingStep: OnboardingStep
+                countryIso: string | null
+                allowMarketing: boolean | null
+                allowSms: boolean | null
+                setCountryIso: (iso: string) => void
+                setAllowMarketing: (allow: boolean) => void
+                setAllowSms: (allow: boolean) => void
+            }) => unknown,
+        ) =>
+            selector({
+                onboardingId: mockOnboardingId,
+                onboardingStep: mockOnboardingStep,
+                countryIso: mockCountryIso,
+                allowMarketing: mockAllowMarketing,
+                allowSms: mockAllowSms,
+                setCountryIso: mockSetCountryIso,
+                setAllowMarketing: mockSetAllowMarketing,
+                setAllowSms: mockSetAllowSms,
+            }),
+        getCardOnboardingProgress: () => ({ email: mockProgressEmail }),
     }
 })
 
@@ -140,8 +115,12 @@ vi.mock('@modules/bottom-sheet', () => ({
 }))
 
 const mockPushWebView = vi.fn()
-vi.mock('@modules/webview', () => ({
+vi.mock('@modules/webview', async () => ({
+    ...(await vi.importActual<
+        typeof import('@modules/webview/hooks/handlers-shared')
+    >('@modules/webview/hooks/handlers-shared')),
     useWebView: () => ({ pushWebView: mockPushWebView }),
+    withLanguageParam: (url: string, locale: string) => `${url}?lang=${locale}`,
 }))
 
 const mockOpenURL = vi.fn()
@@ -164,6 +143,11 @@ vi.mock('@routes/capabilities', () => ({
     routeCapabilities: mockCapabilities,
 }))
 
+const mockGoToNextStep = vi.fn()
+vi.mock('@modules/card/hooks/useCardOnboardingRouter', () => ({
+    useCardOnboardingRouter: () => ({ goToNextStep: mockGoToNextStep }),
+}))
+
 const mockNavigate = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: mockNavigate }),
@@ -180,11 +164,10 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useCardOnboardingAddressScreen } from '../useCardOnboardingAddressScreen'
+import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 
 const gb: SupportedCountry = {
     id: 'gb',
@@ -192,6 +175,7 @@ const gb: SupportedCountry = {
     name: 'United Kingdom',
     callingCode: '44',
     canSignUp: true,
+    cardProvider: null,
 }
 const us: SupportedCountry = {
     id: 'us',
@@ -199,6 +183,7 @@ const us: SupportedCountry = {
     name: 'United States',
     callingCode: '1',
     canSignUp: true,
+    cardProvider: null,
 }
 const california: SupportedUsState = {
     id: 'ca',
@@ -207,14 +192,18 @@ const california: SupportedUsState = {
     canSignUp: true,
 }
 
+beforeEach(() => {
+    registerAlgorandCardAdapter()
+})
+
 describe('useCardOnboardingAddressScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         Object.assign(mockCapabilities, { inAppWebView: true })
         mockOnboardingId = 'mock-onboarding-id'
-        mockIsKycRequired = false
         mockOnboardingStep = OnboardingStep.EmailSend
         mockCountryIso = 'GB'
+        mockProgressEmail = null
         mockAllowMarketing = true
         mockAllowSms = true
         mockSettings = {
@@ -226,54 +215,11 @@ describe('useCardOnboardingAddressScreen', () => {
             },
         }
         mockMutateAsync.mockResolvedValue({
-            accessToken: 'tok',
+            accessToken: null,
             onboardingId: 'mock-onboarding-id',
-            userId: 'mock-user-id',
+            userId: null,
         })
         mockConsentMutateAsync.mockResolvedValue({ consentSetId: 'cs_1' })
-        mockLinkMutateAsync.mockResolvedValue(undefined)
-    })
-
-    describe('KYC gating', () => {
-        it('surfaces the gate and offers a route back to verification', () => {
-            mockIsKycRequired = true
-            const { result } = renderHook(() =>
-                useCardOnboardingAddressScreen(),
-            )
-
-            expect(result.current.isKycRequired).toBe(true)
-
-            act(() => {
-                result.current.handleVerifyIdentity()
-            })
-            expect(mockNavigate).toHaveBeenCalledWith(
-                'CardOnboardingVerification',
-            )
-        })
-
-        it('marks the gate refused and keeps the user here when the server rejects the submit', async () => {
-            mockMutateAsync.mockRejectedValueOnce(
-                new OnboardingNotVerifiedError(),
-            )
-            const { result } = renderHook(() =>
-                useCardOnboardingAddressScreen(),
-            )
-            fillValidAddress(result)
-
-            await act(async () => {
-                result.current.handleConfirm()
-            })
-
-            expect(mockMarkServerRefused).toHaveBeenCalledTimes(1)
-            expect(mockNavigate).not.toHaveBeenCalledWith(
-                'CardOnboardingStatus',
-            )
-            // Our copy, never Baanx's "User is not verified".
-            expect(mockErrorToast).toHaveBeenCalledWith(
-                'peraCard.kyc_required.title',
-                'peraCard.kyc_required.body',
-            )
-        })
     })
 
     it('starts with an invalid form and is not submitting', () => {
@@ -290,9 +236,25 @@ describe('useCardOnboardingAddressScreen', () => {
         await waitFor(() => expect(result.current.selectedCountry).toEqual(gb))
     })
 
-    it('reveals the US state requirement when residence switches to US', async () => {
+    it('reveals the US state requirement for a US resident', async () => {
+        mockCountryIso = 'US'
+        const { result } = renderHook(() => useCardOnboardingAddressScreen())
+
+        await waitFor(() => expect(result.current.isUsResident).toBe(true))
+    })
+
+    it('locks the country field once the residence is known', async () => {
+        const { result } = renderHook(() => useCardOnboardingAddressScreen())
+
+        await waitFor(() => expect(result.current.selectedCountry).toEqual(gb))
+        expect(result.current.isCountryLocked).toBe(true)
+    })
+
+    it('offers the picker only when no residence was stored', async () => {
+        mockCountryIso = null
         mockRequest.mockResolvedValueOnce(us)
         const { result } = renderHook(() => useCardOnboardingAddressScreen())
+        expect(result.current.isCountryLocked).toBe(false)
 
         act(() => {
             result.current.handleSelectCountry()
@@ -425,7 +387,7 @@ describe('useCardOnboardingAddressScreen', () => {
         })
     })
 
-    it('submits the address and returns to the setup checklist', async () => {
+    it('submits the address and moves on to identity verification', async () => {
         const { result } = renderHook(() => useCardOnboardingAddressScreen())
         fillValidAddress(result)
 
@@ -434,9 +396,50 @@ describe('useCardOnboardingAddressScreen', () => {
         })
 
         await waitFor(() =>
-            expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus'),
+            expect(mockGoToNextStep).toHaveBeenCalledWith({
+                localStep: OnboardingStep.Verification,
+            }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('US: a separate mailing address posts the flag and continues to the mailing step', async () => {
+        mockCountryIso = 'US'
+        mockMutateAsync.mockResolvedValueOnce({
+            accessToken: null,
+            onboardingId: 'mock-onboarding-id',
+            userId: null,
+        })
+        const { result } = renderHook(() => useCardOnboardingAddressScreen())
+        await waitFor(() => expect(result.current.isUsResident).toBe(true))
+        expect(result.current.isSameMailingAddress).toBe(true)
+
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                addressLine1: '1 Main Street',
+                city: 'Los Angeles',
+                zip: '90001',
+                usState: 'CA',
+            })
+            result.current.handleToggleCardTerms()
+            result.current.handleTogglePlatformTerms()
+            result.current.handleToggleSameMailingAddress()
+        })
+        await act(async () => {
+            result.current.handleConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mockGoToNextStep).toHaveBeenCalledWith({
+                localStep: OnboardingStep.MailingAddress,
+            }),
+        )
+        expect(mockMutateAsync).toHaveBeenCalledWith(
+            expect.objectContaining({
+                isSameMailingAddress: false,
+                usState: 'CA',
+            }),
+        )
     })
 
     it("surfaces Baanx's own error message when the submit is rejected", async () => {
@@ -457,13 +460,25 @@ describe('useCardOnboardingAddressScreen', () => {
                 'Registration is not in the expected phase',
             ),
         )
-        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(mockGoToNextStep).not.toHaveBeenCalled()
     })
 
-    it('routes a duplicate submission to sign-in (registration finished but no session was stored)', async () => {
+    const GONE_RECORD = {
+        data: undefined,
+        error: {
+            response: { status: 404 },
+            data: { message: 'Invalid onboarding ID' },
+        },
+    }
+
+    it("continues from the record's phase when a duplicate means an earlier save already landed", async () => {
         mockMutateAsync.mockRejectedValueOnce({
             response: { status: 409 },
             data: { message: 'Duplicate onboardingId - record already exists' },
+        })
+        mockRefetchRecord.mockResolvedValueOnce({
+            data: { phase: 'MAILING_ADDRESS' },
+            error: null,
         })
         const { result } = renderHook(() => useCardOnboardingAddressScreen())
         fillValidAddress(result)
@@ -472,17 +487,87 @@ describe('useCardOnboardingAddressScreen', () => {
             result.current.handleConfirm()
         })
 
-        // The session token only arrives on a successful address response, so
-        // a duplicate retry must send the user to sign in for one — landing on
-        // the checklist tokenless would strand them.
         await waitFor(() =>
-            expect(mockNavigate).toHaveBeenCalledWith('CardSignIn'),
+            expect(mockGoToNextStep).toHaveBeenCalledWith({
+                phase: 'MAILING_ADDRESS',
+                localStep: OnboardingStep.Verification,
+            }),
         )
-        expect(mockInfoToast).toHaveBeenCalledWith(
-            'peraCard.address.already_registered_title',
-            'peraCard.address.already_registered_body',
+        expect(mockNavigate).not.toHaveBeenCalledWith(
+            'CardSignIn',
+            expect.anything(),
         )
-        expect(mockErrorToast).not.toHaveBeenCalled()
+        expect(mockInfoToast).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [
+            'a duplicate',
+            {
+                response: { status: 409 },
+                data: {
+                    message: 'Duplicate onboardingId - record already exists',
+                },
+            },
+        ],
+        [
+            "Baanx's 'Create user failed'",
+            {
+                response: { status: 400 },
+                data: { message: 'Create user failed' },
+            },
+        ],
+    ])(
+        'routes %s to sign-in once the record has become an account',
+        async (_label, failure) => {
+            mockMutateAsync.mockRejectedValueOnce(failure)
+            mockRefetchRecord.mockResolvedValueOnce(GONE_RECORD)
+            mockProgressEmail = 'user@example.com'
+            const { result } = renderHook(() =>
+                useCardOnboardingAddressScreen(),
+            )
+            fillValidAddress(result)
+
+            await act(async () => {
+                result.current.handleConfirm()
+            })
+
+            await waitFor(() =>
+                expect(mockNavigate).toHaveBeenCalledWith('CardSignIn', {
+                    email: 'user@example.com',
+                    finishesRegistration: true,
+                }),
+            )
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'peraCard.address.already_registered_title',
+                'peraCard.address.already_registered_body',
+            )
+            expect(mockErrorToast).not.toHaveBeenCalled()
+        },
+    )
+
+    it('shows the error when the record cannot be read after a duplicate', async () => {
+        mockMutateAsync.mockRejectedValueOnce({
+            response: { status: 409 },
+            data: { message: 'Duplicate onboardingId - record already exists' },
+        })
+        mockRefetchRecord.mockResolvedValueOnce({
+            data: undefined,
+            error: { response: { status: 503 } },
+        })
+        const { result } = renderHook(() => useCardOnboardingAddressScreen())
+        fillValidAddress(result)
+
+        await act(async () => {
+            result.current.handleConfirm()
+        })
+
+        await waitFor(() => expect(mockErrorToast).toHaveBeenCalled())
+        expect(mockNavigate).not.toHaveBeenCalledWith(
+            'CardSignIn',
+            expect.anything(),
+        )
+        expect(mockGoToNextStep).not.toHaveBeenCalled()
     })
 
     it('opens the intl Baanx card T&C and Pera platform T&C links', () => {
@@ -498,7 +583,7 @@ describe('useCardOnboardingAddressScreen', () => {
         // The second checkbox is Pera's own T&C.
         act(() => result.current.handleOpenPlatformTerms())
         expect(mockPushWebView).toHaveBeenCalledWith({
-            url: config.termsOfServiceUrl,
+            url: `${config.termsOfServiceUrl}?lang=en`,
             id: 'platform-terms',
         })
         expect(mockOpenURL).not.toHaveBeenCalled()
@@ -512,15 +597,15 @@ describe('useCardOnboardingAddressScreen', () => {
         expect(mockOpenURL).toHaveBeenCalledWith('https://baanx/intl-terms.pdf')
 
         act(() => result.current.handleOpenPlatformTerms())
-        expect(mockOpenURL).toHaveBeenCalledWith(config.termsOfServiceUrl)
+        expect(mockOpenURL).toHaveBeenCalledWith(
+            `${config.termsOfServiceUrl}?lang=en`,
+        )
         expect(mockPushWebView).not.toHaveBeenCalled()
     })
 
-    it('opens the US Baanx card T&C once the resident is in the US', async () => {
-        mockRequest.mockResolvedValueOnce(us)
+    it('opens the US Baanx card T&C for a US resident', async () => {
+        mockCountryIso = 'US'
         const { result } = renderHook(() => useCardOnboardingAddressScreen())
-
-        act(() => result.current.handleSelectCountry())
         await waitFor(() => expect(result.current.isUsResident).toBe(true))
 
         act(() => result.current.handleOpenCardTerms())
@@ -540,10 +625,45 @@ describe('useCardOnboardingAddressScreen', () => {
 
         act(() => result.current.handleOpenCardTerms())
         expect(mockPushWebView).toHaveBeenCalledWith({
-            url: config.termsOfServiceUrl,
+            url: `${config.termsOfServiceUrl}?lang=en`,
             id: 'card-terms',
         })
     })
+
+    it.each([true, false])(
+        'refuses a non-https Baanx card T&C link instead of opening Pera terms (inAppWebView: %s)',
+        inAppWebView => {
+            mockCapabilities.inAppWebView = inAppWebView
+            const warnSpy = vi
+                .spyOn(logger, 'warn')
+                .mockImplementation(() => {})
+            mockSettings = {
+                countries: [gb, us],
+                usStates: [california],
+                termsAndConditionsUrls: {
+                    us: 'http://baanx/us-terms.pdf',
+                    intl: 'http://baanx/intl-terms.pdf',
+                },
+            }
+            const { result } = renderHook(() =>
+                useCardOnboardingAddressScreen(),
+            )
+
+            act(() => result.current.handleOpenCardTerms())
+
+            expect(mockPushWebView).not.toHaveBeenCalled()
+            expect(mockOpenURL).not.toHaveBeenCalled()
+            expect(warnSpy).toHaveBeenCalledWith(
+                '[card] refused the Baanx card terms URL',
+                { jurisdiction: 'intl' },
+            )
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'peraCard.account.error_title',
+                'peraCard.account.error_body',
+            )
+            warnSpy.mockRestore()
+        },
+    )
 
     it('renders and falls back when settings lack the links block entirely', () => {
         // A settings shape without `termsAndConditionsUrls` (e.g. a stale
@@ -553,7 +673,7 @@ describe('useCardOnboardingAddressScreen', () => {
 
         act(() => result.current.handleOpenCardTerms())
         expect(mockPushWebView).toHaveBeenCalledWith({
-            url: config.termsOfServiceUrl,
+            url: `${config.termsOfServiceUrl}?lang=en`,
             id: 'card-terms',
         })
     })

@@ -10,17 +10,23 @@
  limitations under the License
  */
 
+import { afterAll, beforeAll } from 'vitest'
+import { isCommonAssetRequest } from 'msw'
 import { setupServer } from 'msw/node'
 import {
+    mockAccountsBalanceHistory,
     mockAlgodPendingTransaction,
+    mockAlgodSimulate,
     mockAlgodStatusAfterBlock,
-} from '@perawallet/wallet-core-blockchain/test-handlers'
+    mockAssetItems,
+} from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { mockGetCurrency } from '@perawallet/wallet-core-currencies/test-handlers'
-import { mockNfdBulkRead } from '@perawallet/wallet-core-nfd/test-handlers'
+import { mockAddressNames } from '@perawallet/wallet-core-names/test-handlers'
 
-// Shared MSW server for integration tests. Starts with only the ambient
-// baseline handlers below — tests opt in per-scenario via `server.use(...)`,
-// importing factories from each domain package's `*/test-handlers` barrel and
+// Shared MSW server for integration tests. vitest.integration-setup.ts owns its
+// listen / resetHandlers / close lifecycle, so flow files never call those.
+// Starts with only the ambient baseline handlers below — tests opt in
+// per-scenario via `server.use(...)`, importing factories from each domain package's `*/test-handlers` barrel and
 // fixtures from `__integration__/__fixtures__/`. This keeps the contract
 // explicit: unhandled requests warn, surfacing missing mocks immediately.
 //
@@ -28,11 +34,11 @@ import { mockNfdBulkRead } from '@perawallet/wallet-core-nfd/test-handlers'
 // regardless of scenario. They survive `server.resetHandlers()`; tests can
 // still override them with `server.use(...)`.
 export const server = setupServer(
-    // The NFD batch queue bulk-reads names for any address rendered on
+    // The name batch queue bulk-reads names for any address rendered on
     // screen. Unhandled, the request escapes to staging, 403s, and
     // error-logs after the test ends — racing vitest's worker teardown
     // ("Closing rpc while onUserConsoleLog was pending") and failing CI.
-    mockNfdBulkRead({ response: { results: [] } }),
+    mockAddressNames({ response: { results: [] } }),
     // The preferred-currency query (default USD) fires from any screen that
     // renders a fiat value — same escape-to-staging teardown race as above
     // (it has failed CI runs blaming whichever integration file happened to
@@ -58,6 +64,46 @@ export const server = setupServer(
     // exercise confirmation override both via server.use.
     mockAlgodPendingTransaction(),
     mockAlgodStatusAfterBlock(),
+    // Every WalletConnect transaction request is simulated before review, to
+    // decline a group already on chain. Unhandled, that is a real node
+    // round-trip holding each review sheet back by up to the check's timeout.
+    mockAlgodSimulate(),
+    // Every Algorand asset sync reads its batch from the v4 asset item; none
+    // here, so no asset gains metadata or a group unless a test supplies it.
+    mockAssetItems(),
+    // Home's change line reads the 24h wealth history whenever the Overview
+    // renders; no history here, so no line unless a test supplies some.
+    mockAccountsBalanceHistory({ response: { results: [] } }),
 )
+
+export type UnhandledRequestMode = 'warn' | 'bypass'
+
+let unhandledRequestMode: UnhandledRequestMode = 'warn'
+
+// Both modes let the request through to the network; 'bypass' only drops the
+// warning. Call inside a describe body; the mode reverts when that suite ends.
+export const setSuiteUnhandledRequestMode = (
+    mode: UnhandledRequestMode,
+): void => {
+    let previous: UnhandledRequestMode
+    beforeAll(() => {
+        previous = unhandledRequestMode
+        unhandledRequestMode = mode
+    })
+    afterAll(() => {
+        unhandledRequestMode = previous
+    })
+}
+
+export const onUnhandledRequest = (
+    request: Request,
+    print: { warning: () => void },
+): void => {
+    // A callback strategy skips MSW's own static-asset filter, so reapply it to
+    // warn exactly where the built-in 'warn' strategy would.
+    if (unhandledRequestMode === 'warn' && !isCommonAssetRequest(request)) {
+        print.warning()
+    }
+}
 
 export { http, HttpResponse } from 'msw'

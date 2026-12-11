@@ -12,26 +12,27 @@
 
 import { useCallback } from 'react'
 import { PWFlatList, PWScreen, PWView } from '@components/core'
-import { TransactionPreview } from '@modules/transactions/components/transaction-details/TransactionPreview'
 import type { SingleTransactionItem } from '@perawallet/wallet-core-signing'
 import { GroupDetailHeader } from './GroupDetailHeader'
 import { useStyles } from './styles'
 import { useGroupDetailScreen } from './useGroupDetailScreen'
+import { TransactionPreviewRow } from '../../transactions/TransactionPreviewRow'
 
 export const GroupDetailScreen = () => {
     const styles = useStyles()
-    const { transactions, handleTransactionPress, keyExtractor } =
+    const { transactions, reviewScope, handleTransactionPress, keyExtractor } =
         useGroupDetailScreen()
 
     const renderItem = useCallback(
         ({ item }: { item: SingleTransactionItem }) => (
-            <TransactionPreview
+            <TransactionPreviewRow
                 transaction={item.transaction}
+                scope={reviewScope}
                 isExternal={item.isExternal}
                 onPress={() => handleTransactionPress(item)}
             />
         ),
-        [handleTransactionPress],
+        [handleTransactionPress, reviewScope],
     )
 
     const ItemSeparator = useCallback(

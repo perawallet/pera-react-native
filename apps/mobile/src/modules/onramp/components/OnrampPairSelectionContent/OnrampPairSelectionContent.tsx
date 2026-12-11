@@ -11,8 +11,15 @@
  */
 
 import { useCallback } from 'react'
-import { PWText, PWView } from '@components/core'
-import { AssetSelectionList } from '@modules/assets/components'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
+import { FilterSelection } from '@components/FilterSelection'
+import { AssetSelectionList } from '@modules/assets'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { OnrampAssetItemView } from './OnrampAssetItemView'
@@ -23,11 +30,12 @@ import {
 import { useStyles } from './styles'
 
 export type OnrampPairSelectionContentProps = {
-    variant?: 'source' | 'destination'
+    /** The chain and network the sheet opens on; the chain chips can switch it. */
+    scope: ChainScope
 }
 
 export const OnrampPairSelectionContent = ({
-    variant = 'destination',
+    scope,
 }: OnrampPairSelectionContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -36,30 +44,34 @@ export const OnrampPairSelectionContent = ({
         searchFilter,
         setSearchFilter,
         isLoading,
+        listScope,
+        chainOptions,
+        selectedChainId,
+        handleSelectChain,
         handleTokenSelected,
-    } = useOnrampPairSelectionContent({ variant })
+    } = useOnrampPairSelectionContent({ scope })
+    // The account can be funded on more than one chain, so the chips and each row say which.
+    const isChainShown = chainOptions.length > 0
 
     const renderItem = useCallback(
         ({ item }: { item: OnrampSelectableToken }) => (
             <OnrampAssetItemView
                 token={item.token}
+                asset={item.asset}
+                scope={listScope}
                 balance={item.balance}
+                showChainBadge={isChainShown}
                 onPress={() => handleTokenSelected(item.token)}
                 style={styles.item}
                 testID={`onramp-asset-row-${item.token.id}`}
             />
         ),
-        [handleTokenSelected, styles],
+        [handleTokenSelected, styles, listScope, isChainShown],
     )
-
-    const title =
-        variant === 'destination'
-            ? t('onramp.pair_selection.title_to')
-            : t('onramp.pair_selection.title_from')
 
     return (
         <>
-            <SheetHeader title={title} />
+            <SheetHeader title={t('onramp.pair_selection.title_to')} />
             <PWView style={styles.body}>
                 <AssetSelectionList
                     data={items}
@@ -68,17 +80,25 @@ export const OnrampPairSelectionContent = ({
                     searchValue={searchFilter}
                     onSearchChange={setSearchFilter}
                     searchPlaceholder={t('onramp.pair_selection.search')}
+                    searchAccessory={
+                        isChainShown ? (
+                            <FilterSelection<Nullable<ChainId>>
+                                options={chainOptions}
+                                selectedValue={selectedChainId}
+                                onSelect={handleSelectChain}
+                                testID='onramp_destination_chain_filter'
+                            />
+                        ) : undefined
+                    }
                     isLoading={isLoading && items.length === 0}
                     cardLayout
                     ListEmptyComponent={
-                        <PWView style={styles.centered}>
-                            <PWText
-                                variant='body'
-                                style={styles.emptyText}
-                            >
-                                {t('onramp.pair_selection.empty')}
-                            </PWText>
-                        </PWView>
+                        <EmptyState
+                            visual='assets'
+                            placement='sheet'
+                            title={t('onramp.pair_selection.empty')}
+                            body={t('onramp.pair_selection.empty_body')}
+                        />
                     }
                 />
             </PWView>

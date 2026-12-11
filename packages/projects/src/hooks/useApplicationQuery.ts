@@ -11,13 +11,14 @@
  */
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { fetchApplication } from '../api/applications'
 import { projectQueryKeys } from './querykeys'
 import type { PeraApplication } from '../models/types'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type UseApplicationQueryParams = {
+    scope: ChainScope
     applicationId: string
     isEnabled?: boolean
 }
@@ -29,15 +30,14 @@ export type UseApplicationQueryResult = UseQueryResult<
 export const useApplicationQuery = (
     params: UseApplicationQueryParams,
 ): UseApplicationQueryResult => {
-    const { applicationId, isEnabled = true } = params
-    const { network } = useNetwork()
+    const { scope, applicationId, isEnabled = true } = params
 
     return useQuery({
-        queryKey: projectQueryKeys.application(applicationId, network),
-        queryFn: async ({ signal }) =>
+        queryKey: projectQueryKeys.application(applicationId, scope),
+        queryFn: async ({ signal }): Promise<Nullable<PeraApplication>> =>
             fetchApplication({
                 applicationId,
-                network,
+                scope,
                 signal,
             }),
         enabled: isEnabled && !!applicationId.length,

@@ -10,49 +10,38 @@
  limitations under the License
  */
 
-import React, { useCallback, useRef } from 'react'
+import React from 'react'
 import {
-    PWCheckbox,
     PWFlatList,
     PWScreen,
     PWText,
     PWTouchableOpacity,
     PWView,
-    type PWFlatListRef,
 } from '@components/core'
+import { AssetAmount } from '@components/AssetAmount'
+import { KeyValueRow } from '@components/KeyValueRow'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
-import { AccountAssetItemView } from '@modules/assets/components/AssetItem/AccountAssetItemView'
-import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import { useRemoveAssetsScreen } from './useRemoveAssetsScreen'
-import { useStyles } from './styles'
 
 export const RemoveAssetsScreen = () => {
-    const styles = useStyles()
-    const listRef = useRef<PWFlatListRef>(null)
-
-    const handleAfterRemove = useCallback(() => {
-        // Defer the scroll so it runs after FlashList re-renders with the
-        // shrunken dataset; scrolling synchronously while cells are being
-        // recycled produces a jittery animation.
-        requestAnimationFrame(() => {
-            listRef.current?.scrollToOffset({ offset: 0, animated: true })
-        })
-    }, [])
-
     const {
         removableAssets,
         selectedAssetIds,
         isAllSelected,
         isRemoving,
+        scope,
+        nativeAsset,
+        fee,
         isSelectAllVisible,
         isRemoveSelectedVisible,
-        handleToggleSelect,
         handleToggleSelectAll,
         handleRemoveSelected,
         t,
-    } = useRemoveAssetsScreen({ onAfterRemove: handleAfterRemove })
+        listRef,
+        renderItem,
+    } = useRemoveAssetsScreen()
 
     useNavigationHeader({
         right: isSelectAllVisible ? (
@@ -69,45 +58,34 @@ export const RemoveAssetsScreen = () => {
         ) : null,
     })
 
-    const renderItem = useCallback(
-        ({ item }: { item: AssetWithAccountBalance }) => {
-            const isSelected = selectedAssetIds.has(item.assetId)
-
-            return (
-                <PWTouchableOpacity
-                    style={styles.itemContainer}
-                    onPress={() => handleToggleSelect(item.assetId)}
-                    testID={`remove_asset_row_${item.assetId}`}
-                >
-                    <PWView style={styles.assetInfo}>
-                        <AccountAssetItemView
-                            accountBalance={item}
-                            iconSize='md'
-                        />
-                    </PWView>
-                    <PWView pointerEvents='none'>
-                        <PWCheckbox checked={isSelected} />
-                    </PWView>
-                </PWTouchableOpacity>
-            )
-        },
-        [selectedAssetIds, handleToggleSelect, styles],
-    )
-
     return (
         <PWScreen
             testID='remove_assets_screen'
             scroll='never'
             footer={
                 isRemoveSelectedVisible ? (
-                    <ConfirmAction
-                        title={t('common.slide_to_confirm.label')}
-                        onConfirm={handleRemoveSelected}
-                        isLoading={isRemoving}
-                        isDisabled={selectedAssetIds.size === 0 || isRemoving}
-                        style={CONFIRM_ACTION_LAYOUT}
-                        testID='remove_assets_confirm_slide'
-                    />
+                    <PWView style={CONFIRM_ACTION_LAYOUT}>
+                        {!!selectedAssetIds.size && (
+                            <KeyValueRow title={t('asset_opt_out.fee_label')}>
+                                <AssetAmount
+                                    chainId={scope.chainId}
+                                    asset={nativeAsset}
+                                    value={fee}
+                                    showSymbol
+                                    ignorePrivacyMode
+                                />
+                            </KeyValueRow>
+                        )}
+                        <ConfirmAction
+                            title={t('common.slide_to_confirm.label')}
+                            onConfirm={handleRemoveSelected}
+                            isLoading={isRemoving}
+                            isDisabled={
+                                selectedAssetIds.size === 0 || isRemoving
+                            }
+                            testID='remove_assets_confirm_slide'
+                        />
+                    </PWView>
                 ) : undefined
             }
         >
@@ -117,7 +95,9 @@ export const RemoveAssetsScreen = () => {
                 renderItem={renderItem}
                 keyExtractor={item => item.assetId}
                 ListEmptyComponent={
-                    <EmptyView
+                    <EmptyState
+                        visual='assets'
+                        placement='screen'
                         title={t('remove_assets.empty_title')}
                         body={t('remove_assets.empty_body')}
                     />

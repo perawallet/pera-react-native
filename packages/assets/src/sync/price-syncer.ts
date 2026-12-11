@@ -11,42 +11,46 @@
  */
 
 import {
-    fetchAssetPrices,
-    fetchPublicAssetDetails,
-    ASSET_PRICES_MAX_IDS_PER_REQUEST,
-} from '../api'
-import {
     upsertAssetPrices,
     getStaleOrMissingPriceAssetIds,
     recordPriceMisses,
     clearPriceMisses,
+    type AssetPriceRow,
 } from '../db'
 
-import { Decimal } from 'decimal.js'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
 import {
-    isAlgoAssetId,
-    ALGO_ASSET_ID,
-    partition,
-    type Network,
-} from '@perawallet/wallet-core-shared'
+    toScopeKey,
+    type AssetPrice,
+    type AssetRef,
+    type ChainScope,
+    type ChainScopeKey,
+} from '@perawallet/wallet-core-chain-contract'
+import { isChainRefusedError, partition } from '@perawallet/wallet-core-shared'
+import { assetsAdapterFor } from '../chain-adapter'
 
-const PRICE_BATCH_SIZE = ASSET_PRICES_MAX_IDS_PER_REQUEST
 const PRICE_FETCH_CONCURRENCY = 5
+
+const toRows = (prices: AssetPrice[]): AssetPriceRow[] =>
+    prices.map(p => ({
+        assetId: p.assetRef.assetId,
+        usdPrice: p.usdPrice,
+        usdChange24hPercent: p.usdChange24hPercent,
+    }))
+
 // Below the sync service's 60 s price-resync cadence so the periodic pass
 // always refreshes, while the overlapping enrichment/post-submission callers
-// (which have no gate of their own) dedupe against it. Gates the ALGO fetch
-// and the non-ALGO batches alike.
+// (which have no gate of their own) dedupe against it. Gates the native-asset
+// fetch and the other batches alike.
 const PRICE_CACHE_TTL_MS = 30_000
-// Ids the bulk endpoint returned no price for never get a price row, so the
+// Ids the price source returned no price for never get a price row, so the
 // TTL gate alone would refetch them on every pass forever. Misses are
-// persisted per id+network (asset_price_misses) and retried on this slower
+// persisted per id+scope (asset_price_misses) and retried on this slower
 // cadence — durable across any portfolio size, unlike the capped in-memory
 // map this replaced, which thrashed on large accounts and let every
 // priceless id refetch every minute (PERA JS-thread saturation incident).
 const PRICE_MISS_RETRY_MS = 10 * 60 * 1000
 
-// Sharing one in-flight pass per network keeps a switch-triggered pileup of
+// Sharing one in-flight pass per scope keeps a switch-triggered pileup of
 // whole-wallet passes (the sync tick, refreshAccounts) from running the
 // (whole-wallet-sized) stale gate several times over. Size alone
 // doesn't prove a list is whole-wallet — the per-account enrichment callers
@@ -57,30 +61,33 @@ const PRICE_MISS_RETRY_MS = 10 * 60 * 1000
 // are targeted enrichments and stay independent.
 const WHOLE_WALLET_PASS_MIN_IDS = 256
 type InFlightPricePass = { ids: Set<string>; pass: Promise<void> }
-const inFlightWholeWalletPasses = new Map<Network, InFlightPricePass>()
+// Keyed by the scope key, not the scope: a fresh scope object per call
+// would never hit the map, so concurrent passes would stop sharing.
+const inFlightWholeWalletPasses = new Map<ChainScopeKey, InFlightPricePass>()
 
 export function fetchAndPersistPrices(
     assetIds: string[],
-    network: Network,
+    scope: ChainScope,
 ): Promise<void> {
     if (assetIds.length < WHOLE_WALLET_PASS_MIN_IDS) {
-        return runPricePass(assetIds, network)
+        return runPricePass(assetIds, scope)
     }
 
-    const inFlight = inFlightWholeWalletPasses.get(network)
+    const key = toScopeKey(scope)
+    const inFlight = inFlightWholeWalletPasses.get(key)
     if (inFlight && assetIds.every(id => inFlight.ids.has(id))) {
         return inFlight.pass
     }
 
-    const pass = runPricePass(assetIds, network).finally(() => {
-        if (inFlightWholeWalletPasses.get(network)?.pass === pass) {
-            inFlightWholeWalletPasses.delete(network)
+    const pass = runPricePass(assetIds, scope).finally(() => {
+        if (inFlightWholeWalletPasses.get(key)?.pass === pass) {
+            inFlightWholeWalletPasses.delete(key)
         }
     })
     // First large pass in wins the shareable slot; a concurrent non-covered
     // pass runs unregistered rather than evicting it.
     if (!inFlight) {
-        inFlightWholeWalletPasses.set(network, {
+        inFlightWholeWalletPasses.set(key, {
             ids: new Set(assetIds),
             pass,
         })
@@ -90,50 +97,43 @@ export function fetchAndPersistPrices(
 
 async function runPricePass(
     assetIds: string[],
-    network: Network,
+    scope: ChainScope,
 ): Promise<void> {
     if (assetIds.length === 0) return
-    // No Pera backend on this network — both fetchAssetPrices and
-    // fetchPublicAssetDetails (the ALGO branch) below would only throw.
-    if (!isPeraBackedNetwork(network)) return
+    const adapter = assetsAdapterFor(scope)
+    const nativeId = adapter.getNativeAsset().assetId
+    const ref = (assetId: string): AssetRef => ({
+        chainId: scope.chainId,
+        assetId,
+    })
 
-    const nonAlgoIds = assetIds.filter(id => !isAlgoAssetId(id))
+    const nonNativeIds = assetIds.filter(id => id !== nativeId)
     const staleIds = await getStaleOrMissingPriceAssetIds({
-        assetIds: nonAlgoIds,
-        network,
+        assetIds: nonNativeIds,
+        scope,
         ttlMs: PRICE_CACHE_TTL_MS,
         missRetryMs: PRICE_MISS_RETRY_MS,
     })
-    const batches = partition(staleIds, PRICE_BATCH_SIZE)
+    const batches = partition(staleIds, adapter.maxPriceIdsPerRequest)
 
-    // ALGO uses a different endpoint, so it doesn't compete with the
-    // throttled batches for the bulk-assets endpoint.
-    let algoSkippedFresh = false
-    const algoResult = await Promise.allSettled([
+    // Priced in its own call, outside the throttled batches and the miss gate,
+    // so neither failure sinks the other.
+    let nativeSkippedFresh = false
+    const nativeResult = await Promise.allSettled([
         (async () => {
-            const staleAlgo = await getStaleOrMissingPriceAssetIds({
-                assetIds: [ALGO_ASSET_ID],
-                network,
+            const staleNative = await getStaleOrMissingPriceAssetIds({
+                assetIds: [nativeId],
+                scope,
                 ttlMs: PRICE_CACHE_TTL_MS,
             })
-            if (staleAlgo.length === 0) {
-                algoSkippedFresh = true
+            if (staleNative.length === 0) {
+                nativeSkippedFresh = true
                 return
             }
 
-            const algoDetails = await fetchPublicAssetDetails(
-                ALGO_ASSET_ID,
-                network,
-            )
-            await upsertAssetPrices({
-                prices: [
-                    {
-                        assetId: ALGO_ASSET_ID,
-                        usdPrice: new Decimal(algoDetails.usd_value ?? '0'),
-                    },
-                ],
-                network,
-            })
+            const prices = await adapter.getPrices([ref(nativeId)], scope)
+            if (prices.length === 0) return
+            await upsertAssetPrices({ prices: toRows(prices), scope })
         })(),
     ])
 
@@ -144,26 +144,20 @@ async function runPricePass(
         const slice = batches.slice(i, i + PRICE_FETCH_CONCURRENCY)
         const sliceResults = await Promise.allSettled(
             slice.map(async batch => {
-                const response = await fetchAssetPrices(batch, network)
-                // The endpoint answers every requested id; `price: null`
-                // means "no price known", not a transport gap — persist it
-                // as a miss rather than inventing a 0 price.
-                const prices = response
-                    .filter(r => r.price !== null)
-                    .map(r => ({
-                        assetId: r.asset_id,
-                        usdPrice: new Decimal(r.price as string),
-                    }))
-                const pricedIds = new Set(prices.map(p => p.assetId))
+                // An id the source has no price for is left out, not priced
+                // 0: persist it as a miss instead.
+                const prices = await adapter.getPrices(batch.map(ref), scope)
+                const rows = toRows(prices)
+                const pricedIds = new Set(rows.map(p => p.assetId))
                 const hitIds = batch.filter(id => pricedIds.has(id))
                 const missedIds = batch.filter(id => !pricedIds.has(id))
                 if (missedIds.length > 0) {
-                    await recordPriceMisses({ assetIds: missedIds, network })
+                    await recordPriceMisses({ assetIds: missedIds, scope })
                 }
                 if (hitIds.length > 0) {
-                    await clearPriceMisses({ assetIds: hitIds, network })
+                    await clearPriceMisses({ assetIds: hitIds, scope })
                 }
-                await upsertAssetPrices({ prices, network })
+                await upsertAssetPrices({ prices: rows, scope })
             }),
         )
         batchResults.push(...sliceResults)
@@ -171,13 +165,16 @@ async function runPricePass(
 
     // A fresh-skip did no work, so it must not count as a success when
     // deciding whether the whole pass failed.
-    const results = algoSkippedFresh
+    const results = nativeSkippedFresh
         ? batchResults
-        : [...algoResult, ...batchResults]
+        : [...nativeResult, ...batchResults]
 
     // Re-throw if all batches failed
     const allFailed = results.every(r => r.status === 'rejected')
     if (allFailed && results.length > 0) {
+        const reasons = (results as PromiseRejectedResult[]).map(r => r.reason)
+        // Kept recognisable, so the sync logs a refused chain as expected.
+        if (reasons.every(isChainRefusedError)) throw reasons[0]
         throw new Error('All price sync batches failed')
     }
 }

@@ -11,15 +11,19 @@
  */
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { PWView } from '@components/core'
-import { PWWebView } from '@modules/webview/components/PWWebView'
+import { PWButton, PWView } from '@components/core'
+import { EmptyView } from '@components/EmptyView'
+import { useLanguage } from '@hooks/useLanguage'
+import { PWWebView } from '@modules/webview/browser'
 import { useBidaliWebViewScreen } from './useBidaliWebViewScreen'
 import { useStyles } from './styles'
 
 export const BidaliWebViewScreen = () => {
     const insets = useSafeAreaInsets()
     const styles = useStyles({ bottomInset: insets.bottom })
+    const { t } = useLanguage()
     const {
+        isAvailable,
         url,
         bidaliProviderJS,
         onClose,
@@ -28,9 +32,28 @@ export const BidaliWebViewScreen = () => {
         webviewRef,
     } = useBidaliWebViewScreen()
 
+    if (!isAvailable) {
+        return (
+            <PWView style={styles.container}>
+                <EmptyView
+                    title={t('giftCard.unavailable.title')}
+                    body={t('giftCard.unavailable.body')}
+                    button={
+                        <PWButton
+                            variant='primary'
+                            title={t('common.close.label')}
+                            onPress={onClose}
+                        />
+                    }
+                />
+            </PWView>
+        )
+    }
+
     return (
         <PWView style={styles.container}>
             <PWWebView
+                // oxlint-disable-next-line pera/no-unvalidated-open-url -- buildBidaliUrl over the services config base URL
                 url={url}
                 enablePeraConnect={false}
                 showControls

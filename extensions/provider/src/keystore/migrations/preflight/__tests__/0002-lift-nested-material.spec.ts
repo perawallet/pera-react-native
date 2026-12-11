@@ -28,10 +28,9 @@ import { assertIdempotent } from '@algorandfoundation/provider-migrations/testin
 // dist does: `driver.js` and `errors.js` depend only on `@scure/base` and
 // `keystore-core`, so the prefixes, `serializeKey` and the error class this
 // revision branches on are the genuine articles and an upstream change to any
-// of them still breaks this test. `crypto.js` and `state.js` cannot follow —
-// they pull in react-native-keychain/quick-crypto/mmkv — so `sealData`,
-// `openData` and `decode` come from the shared format stand-ins. Paths are
-// relative because the package's `exports` map publishes only `.`.
+// of them still breaks this test. `sealData`, `openData` and `decode` come from
+// the shared format stand-ins (see `keystoreFormats.ts`). Paths are relative
+// because the package's `exports` map publishes only `.`.
 vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const driver =
         await import('../../../../../node_modules/@algorandfoundation/react-native-keystore/dist/storage/driver.js')
@@ -68,6 +67,10 @@ import {
 } from '../../__fixtures__/keystoreFormats'
 import { SECRET_FIELDS } from '../../canary13'
 import { createDeclinedRegister } from '../../declined'
+import {
+    isModuleDeferred,
+    resetDeferredRevisions,
+} from '../../deferredRevisions'
 import { migration } from '../0002-lift-nested-material'
 import { PREFLIGHT_MODULE_ID, preflightMigrations } from '../index'
 
@@ -316,13 +319,11 @@ describe('0002-lift-nested-material', () => {
     })
 
     // Not a fresh install — that returns at `candidates.length === 0`, below.
-    // The fixture here *was* sealed: what makes resolving safe is that upstream
-    // takes the identical branch (`legacy.js:87-88`) and is ledgered too, so
-    // nothing adopts behind us — not any claim that nothing was ever sealed.
-    // Recording a decline would be just as wrong as writing, hence both
-    // assertions.
-    it('is a no-op when the master key is missing, not a throw', async () => {
+    // The fixture was sealed, so the read failed: defer rather than ledger, or
+    // a later adoption copies the record unlifted. No decline either.
+    it('defers to the next launch when the master key is missing, without throwing', async () => {
         const storage = await seeded(nestedAndTopLevel())
+        resetDeferredRevisions()
         const before = storage.entries()
         masterKeyForRead = vi.fn(async () => {
             throw new MasterKeyNotFoundError()
@@ -528,7 +529,7 @@ describe('0002-lift-nested-material', () => {
 
     // `SECRET_FIELDS` is the whole vocabulary of what counts as material.
     // Nested `seed` and `key` carriers are as dangerous as `privateKey` and
-    // were previously covered by nothing.
+    // so they need their own coverage.
     it.each(['privateKey', 'seed', 'key'])(
         'lifts a nested %s out of the plaintext bucket',
         async field => {

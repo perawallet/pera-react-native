@@ -11,12 +11,23 @@
  */
 
 import { NavigationContainer } from '@react-navigation/native'
+import { useHasAccounts } from '@perawallet/wallet-core-accounts'
+import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { BottomSheetManager } from '@modules/bottom-sheet'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { StakingScreen } from '@modules/staking/screens/StakingScreen'
-import { DiscoverDetailScreen } from '@modules/discover/screens/DiscoverDetailScreen'
+import { StakingScreen } from '@modules/staking'
+import { useIsNativeDiscover } from '@hooks/useIsNativeDiscover'
+import {
+    DiscoverAllFavoritesScreen,
+    DiscoverDappsScreen,
+    DiscoverDetailScreen,
+    DiscoverNewsDetailScreen,
+    DiscoverNewsScreen,
+    DiscoverSearchScreen,
+} from '@modules/discover/routes'
 import { withAgeGate } from '@components/AgeGated'
-import { BannersCarouselModalScreen } from '@modules/banners/screens/BannersCarouselModalScreen'
+import { BannersCarouselModalScreen } from '@modules/banners/routes'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import {
     OnboardingStackNavigator,
@@ -28,28 +39,33 @@ import { ContactsStackNavigator } from '@modules/contacts/routes'
 import { SettingsStackNavigator } from '@modules/settings/routes'
 import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
+import { useCapabilityCheck } from '@hooks/useCapability'
+import {
+    MESSAGES_REQUIREMENTS,
+    rekeyRequirementFor,
+} from '@hooks/capabilityRequirements'
 import { getNavigationTheme } from '@theme/theme'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
-import { TransactionDetailsScreen } from '@modules/signing/screens/TransactionDetailsScreen'
-import { GroupTransactionListScreen } from '@modules/transactions/screens/GroupTransactionListScreen'
-import { useHasAccounts } from '@perawallet/wallet-core-accounts'
-import { useIsOnboarding } from '@modules/onboarding/hooks'
-import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
-import { MigrationSplashScreen } from '@modules/migration/screens/MigrationSplashScreen'
+import { TransactionDetailsScreen } from '@modules/signing/routes'
+import { GroupTransactionListScreen } from '@modules/algorand/routes'
+import { useIsOnboarding } from '@modules/onboarding'
+import { MigrationSplashScreen } from '@modules/migration'
 
 import type { RootStackParamList } from './types'
-import { fullScreenLayout } from '@layouts/index'
+import { fullScreenLayout, safeAreaLayout } from '@layouts/index'
 import { headeredScreen } from './screen-options'
 import { MessagesStackNavigator } from '@modules/messages/routes'
-import { MultisigStackNavigator } from '@modules/multisig'
+import { MultisigStackNavigator } from '@modules/multisig/routes'
 import { PeraCardStackNavigator, peraCardFlowScreens } from '@modules/card'
 import { BackupStackNavigator } from '@modules/backup'
-import { RekeyToLedgerStackNavigator } from '@modules/rekey/routes/rekey-to-ledger'
-import { RekeyToQuantumStackNavigator } from '@modules/rekey/routes/rekey-to-quantum'
-import { RekeyToSharedStackNavigator } from '@modules/rekey/routes/rekey-to-shared'
-import { RekeyToStandardStackNavigator } from '@modules/rekey/routes/rekey-to-standard'
-import { RescanRekeyedStackNavigator } from '@modules/rekey/routes/rescan-rekeyed'
-import { UndoRekeyStackNavigator } from '@modules/rekey/routes/undo-rekey'
+import {
+    RekeyToLedgerStackNavigator,
+    RekeyToQuantumStackNavigator,
+    RekeyToSharedStackNavigator,
+    RekeyToStandardStackNavigator,
+    RescanRekeyedStackNavigator,
+    UndoRekeyStackNavigator,
+} from '@modules/rekey'
 import { SearchStackNavigator } from '@modules/search'
 import { navigationRef } from './navigationRef'
 
@@ -58,6 +74,9 @@ const RootStack = createNativeStackNavigator<RootStackParamList>()
 // Age-gated at the navigator so the screen (and its data fetching) only mounts
 // for users who pass the gate; blocked users see the restricted view instead.
 const GatedStakingScreen = withAgeGate(StakingScreen)
+// Deeplinks reach these directly, past the age-gated Discover tab.
+const GatedDiscoverNewsScreen = withAgeGate(DiscoverNewsScreen)
+const GatedDiscoverNewsDetailScreen = withAgeGate(DiscoverNewsDetailScreen)
 
 export const MainRoutes = () => {
     const showOnboarding = useShowOnboarding()
@@ -67,6 +86,11 @@ export const MainRoutes = () => {
     const { isOnboarding } = useIsOnboarding()
     const { needsMigration } = useNeedsMigration()
     const isPeraCardEnabled = useIsPeraCardEnabled()
+    const isAllowed = useCapabilityCheck()
+    // A multichain build shows the native Discover, which owns the search
+    // route; an Algorand-only one keeps the web app and its detail route.
+    const isNativeDiscover = useIsNativeDiscover()
+    const rekeyRequirement = rekeyRequirementFor(ALGORAND_CHAIN_ID)
 
     return (
         <NavigationContainer
@@ -101,14 +125,16 @@ export const MainRoutes = () => {
                             name='TabBar'
                             component={TabBarStackNavigator}
                         />
-                        <RootStack.Screen
-                            name='Messages'
-                            options={{
-                                headerShown: false,
-                            }}
-                            layout={fullScreenLayout}
-                            component={MessagesStackNavigator}
-                        />
+                        {MESSAGES_REQUIREMENTS.some(isAllowed) && (
+                            <RootStack.Screen
+                                name='Messages'
+                                options={{
+                                    headerShown: false,
+                                }}
+                                layout={fullScreenLayout}
+                                component={MessagesStackNavigator}
+                            />
+                        )}
                         <RootStack.Screen
                             name='Settings'
                             component={SettingsStackNavigator}
@@ -117,18 +143,25 @@ export const MainRoutes = () => {
                             name='Contacts'
                             component={ContactsStackNavigator}
                         />
-                        <RootStack.Screen
-                            name='Search'
-                            component={SearchStackNavigator}
-                        />
+                        {isAllowed({ anyChain: 'assetSearch' }) && (
+                            <RootStack.Screen
+                                name='Search'
+                                component={SearchStackNavigator}
+                            />
+                        )}
                         <RootStack.Screen
                             name='AddAccount'
                             component={AddAccountStackNavigator}
                         />
-                        <RootStack.Screen
-                            name='Multisig'
-                            component={MultisigStackNavigator}
-                        />
+                        {isAllowed({
+                            platform: 'sharedAccounts',
+                            anyChain: 'multisig',
+                        }) && (
+                            <RootStack.Screen
+                                name='Multisig'
+                                component={MultisigStackNavigator}
+                            />
+                        )}
                         {isPeraCardEnabled && (
                             <>
                                 <RootStack.Screen
@@ -146,62 +179,159 @@ export const MainRoutes = () => {
                                 ))}
                             </>
                         )}
-                        <RootStack.Screen
-                            name='BackupWallet'
-                            component={BackupStackNavigator}
-                            options={{ headerShown: false }}
-                        />
-                        <RootStack.Screen
-                            name='RekeyToStandard'
-                            component={RekeyToStandardStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='RekeyToQuantum'
-                            component={RekeyToQuantumStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='UndoRekey'
-                            component={UndoRekeyStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='RekeyToLedger'
-                            component={RekeyToLedgerStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='RekeyToShared'
-                            component={RekeyToSharedStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='RescanRekeyed'
-                            component={RescanRekeyedStackNavigator}
-                        />
-                        <RootStack.Screen
-                            name='Staking'
-                            options={headeredScreen('staking.title')}
-                            layout={fullScreenLayout}
-                            component={GatedStakingScreen}
-                        />
-                        <RootStack.Screen
-                            name='DiscoverDetail'
-                            options={headeredScreen(
-                                'asset_details.markets.title',
+                        {isAllowed({ anyChain: 'mnemonicBackup' }) && (
+                            <RootStack.Screen
+                                name='BackupWallet'
+                                component={BackupStackNavigator}
+                                options={{ headerShown: false }}
+                            />
+                        )}
+                        {isAllowed(rekeyRequirement) && (
+                            <RootStack.Screen
+                                name='RekeyToStandard'
+                                component={RekeyToStandardStackNavigator}
+                            />
+                        )}
+                        {isAllowed({
+                            ...rekeyRequirement,
+                            anyChain: 'quantumAccounts',
+                        }) && (
+                            <RootStack.Screen
+                                name='RekeyToQuantum'
+                                component={RekeyToQuantumStackNavigator}
+                            />
+                        )}
+                        {isAllowed(rekeyRequirement) && (
+                            <RootStack.Screen
+                                name='UndoRekey'
+                                component={UndoRekeyStackNavigator}
+                            />
+                        )}
+                        {isAllowed({
+                            ...rekeyRequirement,
+                            anyChain: 'ledger',
+                        }) && (
+                            <RootStack.Screen
+                                name='RekeyToLedger'
+                                component={RekeyToLedgerStackNavigator}
+                            />
+                        )}
+                        {isAllowed({
+                            ...rekeyRequirement,
+                            anyChain: 'multisig',
+                        }) && (
+                            <RootStack.Screen
+                                name='RekeyToShared'
+                                component={RekeyToSharedStackNavigator}
+                            />
+                        )}
+                        {isAllowed(rekeyRequirement) && (
+                            <RootStack.Screen
+                                name='RescanRekeyed'
+                                component={RescanRekeyedStackNavigator}
+                            />
+                        )}
+                        {isAllowed({
+                            platform: 'staking',
+                            anyChain: 'staking',
+                        }) && (
+                            <RootStack.Screen
+                                name='Staking'
+                                options={headeredScreen('staking.title')}
+                                layout={fullScreenLayout}
+                                component={GatedStakingScreen}
+                            />
+                        )}
+                        {!isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverDetail'
+                                    options={headeredScreen(
+                                        'asset_details.markets.title',
+                                    )}
+                                    layout={fullScreenLayout}
+                                    component={DiscoverDetailScreen}
+                                />
                             )}
-                            layout={fullScreenLayout}
-                            component={DiscoverDetailScreen}
-                        />
+                        {isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverSearch'
+                                    layout={safeAreaLayout}
+                                    component={DiscoverSearchScreen}
+                                />
+                            )}
+                        {isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverDapps'
+                                    options={headeredScreen(
+                                        'discover.dapps.title',
+                                    )}
+                                    layout={fullScreenLayout}
+                                    component={DiscoverDappsScreen}
+                                />
+                            )}
+                        {isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverNews'
+                                    options={headeredScreen(
+                                        'discover.news.title',
+                                    )}
+                                    layout={fullScreenLayout}
+                                    component={GatedDiscoverNewsScreen}
+                                />
+                            )}
+                        {isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverNewsDetail'
+                                    options={headeredScreen(
+                                        'discover.news.title',
+                                    )}
+                                    layout={fullScreenLayout}
+                                    component={GatedDiscoverNewsDetailScreen}
+                                />
+                            )}
+                        {isNativeDiscover &&
+                            isAllowed({
+                                platform: 'discoverTab',
+                                anyChain: 'discover',
+                            }) && (
+                                <RootStack.Screen
+                                    name='DiscoverAllFavorites'
+                                    options={headeredScreen(
+                                        'discover.favorites.title',
+                                    )}
+                                    layout={fullScreenLayout}
+                                    component={DiscoverAllFavoritesScreen}
+                                />
+                            )}
                         <RootStack.Screen
                             name='BannersCarouselModal'
                             component={BannersCarouselModalScreen}
                             options={{
-                                // Full-screen on both platforms. `modal` is an
-                                // iOS-only presentation — Android has no
-                                // page-sheet equivalent and renders it
-                                // full-screen anyway — so the same banner
-                                // looked like a sheet on one platform and a
-                                // takeover on the other, and different again
-                                // from the auto-open prompt, which is a
-                                // full-bleed overlay.
-                                presentation: 'fullScreenModal',
+                                // A full-screen card sliding up, not a native
+                                // modal: iOS presents a modal as its own view
+                                // controller above the AutoLockGuard's PIN
+                                // overlay, so it stayed tappable while locked.
+                                animation: 'slide_from_bottom',
                                 headerShown: false,
                             }}
                         />

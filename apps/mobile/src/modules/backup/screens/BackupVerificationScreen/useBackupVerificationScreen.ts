@@ -11,7 +11,6 @@
  */
 
 import { useCallback, useEffect, useMemo } from 'react'
-import * as Haptics from 'expo-haptics'
 import { trackEvent, OnboardingEvent } from '@analytics'
 import {
     useNavigation,
@@ -19,31 +18,30 @@ import {
     type RouteProp,
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import {
-    useAccountsStore,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { MNEMONIC_WORDLIST } from '@perawallet/wallet-core-kms'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import {
     useBackupQuiz,
+    usePassphraseAccount,
     useRandomMnemonicForAddress,
-    type BackupQuizItem,
+    type BackupQuizQuestion,
 } from '../../hooks'
 import type { BackupStackParamList } from '../../routes/types'
 
 const VERIFICATION_WORD_COUNT = 3
 
 export type UseBackupVerificationScreenResult = {
-    items: BackupQuizItem[]
+    items: BackupQuizQuestion[]
     onSelect: (questionIdx: number, word: string) => void
     onSubmit: () => void
     isFilled: boolean
     hasAccount: boolean
     isLoading: boolean
-    error: Error | null
+    error: Nullable<Error>
 }
 
 export const useBackupVerificationScreen =
@@ -57,16 +55,11 @@ export const useBackupVerificationScreen =
             >()
         const route =
             useRoute<RouteProp<BackupStackParamList, 'BackupVerification'>>()
-        const accounts = useAccountsStore(
-            (state: { accounts: WalletAccount[] }) => state.accounts,
-        )
-
         const address = route.params?.address
-        const account = useMemo<WalletAccount | null>(() => {
-            if (!address) return null
-            return accounts.find(a => a.address === address) ?? null
-        }, [address, accounts])
-
+        const account = usePassphraseAccount(
+            address ?? '',
+            route.params?.accountId,
+        )
         const { picks, isLoading, error } = useRandomMnemonicForAddress(
             address,
             account,
@@ -75,7 +68,8 @@ export const useBackupVerificationScreen =
 
         const markBackupComplete = useMarkMnemonicBackupComplete()
         const { t } = useLanguage()
-        const { showToast } = useToast()
+        const { errorToast } = useToast()
+        const haptics = useHaptics()
 
         useEffect(() => {
             trackEvent(OnboardingEvent.VerifyPassphrase)
@@ -88,15 +82,9 @@ export const useBackupVerificationScreen =
         }, [account, markBackupComplete, navigation])
 
         const onWrong = useCallback(() => {
-            void Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Error,
-            )
-            showToast({
-                title: t('backup.verification.error_message'),
-                body: '',
-                type: 'error',
-            })
-        }, [showToast, t])
+            haptics.error()
+            errorToast(t('backup.verification.error_message'), '')
+        }, [errorToast, haptics, t])
 
         const correctPairs = useMemo(() => picks ?? [], [picks])
 

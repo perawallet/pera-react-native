@@ -12,32 +12,62 @@
 
 import { useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
-import { AccountAssetItemView } from '@modules/assets/components'
-import type { PWTouchableOpacityProps } from '@components/core'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { RampToken } from '@perawallet/wallet-core-onramp'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { AccountAssetItemView } from '@modules/assets'
+import { PWText, type PWTouchableOpacityProps } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { buildAccountBalanceFromRampToken } from './buildAccountBalanceFromRampToken'
+import { useOnrampAssetItemViewStyles } from './styles'
 
 export type OnrampAssetItemViewProps = {
     token: RampToken
     balance: Nullable<Decimal>
+    asset: Nullable<PeraAsset>
+    scope: ChainScope
+    /** Draws the token's network on its icon. */
+    showChainBadge?: boolean
 } & PWTouchableOpacityProps
 
 export const OnrampAssetItemView = ({
     token,
     balance,
+    asset,
+    scope,
+    showChainBadge = false,
     ...rest
 }: OnrampAssetItemViewProps) => {
+    const { t } = useLanguage()
+    const styles = useOnrampAssetItemViewStyles()
     const accountBalance = useMemo(
-        () => buildAccountBalanceFromRampToken(token, balance),
-        [token, balance],
+        () => buildAccountBalanceFromRampToken(token, balance, scope, asset),
+        [token, balance, scope, asset],
     )
 
     return (
         <AccountAssetItemView
             accountBalance={accountBalance}
+            scope={scope}
             logoUrl={token.logo ?? undefined}
             showBalance={balance !== null}
+            showChainBadge={showChainBadge}
+            subtitle={
+                <PWText
+                    variant='footnoteMedium'
+                    numberOfLines={1}
+                    style={styles.network}
+                    testID={`onramp-asset-network-${token.id}`}
+                >
+                    {t('onramp.source_selection.network_suffix', {
+                        symbol: token.symbol,
+                        network:
+                            chainDisplayNameOf(scope.chainId) ?? scope.chainId,
+                    })}
+                </PWText>
+            }
             {...rest}
         />
     )

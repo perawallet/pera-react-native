@@ -12,51 +12,54 @@
 
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
+import { markSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
-import type { MeldQuote, XoQuote } from '../../models'
+import type { RampQuote } from '../../models'
 import {
+    filterQuotesByPaymentMethod,
     parseRampAmount,
+    isRampQuoteExpired,
+    isRampQuoteOrdered,
     pickBestQuote,
-    quoteDestinationAmount,
+    quoteUsdPrices,
     sortQuotesByDestinationDesc,
 } from '..'
 
-const buildMeldQuote = (
+const buildQuote = (
     quoteId: string,
     destinationAmount: number,
-): MeldQuote => ({
+    paymentMethodId = 'CARD',
+    overrides: Partial<RampQuote> = {},
+): RampQuote => ({
     kind: 'meld',
     quoteId,
-    paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
+    provider: 'STRIPE',
+    paymentMethod: { id: paymentMethodId, logo: null, name: paymentMethodId },
     sourceAmount: new Decimal(100),
     destinationAmount: new Decimal(destinationAmount),
-    sourceCurrencyCode: 'USD',
-    destinationCurrencyCode: 'ALGO',
-    totalFee: new Decimal(1),
-    networkFee: null,
-    transactionFee: new Decimal(1),
-    exchangeRate: new Decimal(5),
-    paymentMethodType: 'CARD',
-    serviceProvider: 'STRIPE',
-    institutionName: null,
-    lowKyc: false,
+    sourceValueInUsd: null,
+    destinationValueInUsd: null,
+    expiresAt: null,
+    ...overrides,
 })
 
-const buildXoQuote = (
-    quoteId: string,
-    rate: number,
-    minerFee: number,
-): XoQuote => ({
-    kind: 'xo',
-    quoteId,
-    paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
-    amount: { assetId: 'ALGO', value: new Decimal(rate) },
-    min: { assetId: 'USD', value: new Decimal(10) },
-    max: { assetId: 'USD', value: new Decimal(5000) },
-    minerFee: { assetId: 'USDC', value: new Decimal(minerFee) },
-    expiry: Date.now() + 60_000,
-    pairId: 'pair-xo',
-    providerQuoteId: `provider-${quoteId}`,
+describe('isRampQuoteExpired', () => {
+    it('is expired from its expiry on, and never without one', () => {
+        const quote = buildQuote('q', 1, 'CARD', { expiresAt: 1_000 })
+
+        expect(isRampQuoteExpired(quote, 999)).toBe(false)
+        expect(isRampQuoteExpired(quote, 1_000)).toBe(true)
+        expect(isRampQuoteExpired(buildQuote('q', 1), 1e15)).toBe(false)
+    })
+})
+
+describe('isRampQuoteOrdered', () => {
+    it('follows the registry of quotes already sent to the router', () => {
+        markSwapQuoteOrdered('ordered-quote')
+
+        expect(isRampQuoteOrdered(buildQuote('ordered-quote', 1))).toBe(true)
+        expect(isRampQuoteOrdered(buildQuote('fresh-quote', 1))).toBe(false)
+    })
 })
 
 describe('parseRampAmount', () => {
@@ -77,53 +80,119 @@ describe('parseRampAmount', () => {
     })
 })
 
-describe('quoteDestinationAmount', () => {
-    it('reads the Meld destination amount straight off the quote', () => {
-        const quote = buildMeldQuote('meld-1', 500)
-        expect(quoteDestinationAmount(quote, '100').toString()).toBe('500')
-    })
-
-    it('computes XO as sourceAmount * rate - minerFee', () => {
-        const quote = buildXoQuote('xo-1', 5, 1)
-        expect(quoteDestinationAmount(quote, '10').toString()).toBe('49')
-    })
-
-    it('treats an unparseable XO source amount as zero', () => {
-        const quote = buildXoQuote('xo-1', 5, 1)
-        expect(quoteDestinationAmount(quote, '').toString()).toBe('-1')
-        expect(quoteDestinationAmount(quote, '1.2.3').toString()).toBe('-1')
-    })
-})
-
 describe('pickBestQuote', () => {
     it('returns null for an empty list', () => {
-        expect(pickBestQuote([], '10')).toBeNull()
+        expect(pickBestQuote([])).toBeNull()
     })
 
-    it('picks the highest fee-adjusted destination amount across kinds', () => {
-        // xo-low: 10 * 5 - 1 = 49; xo-high: 10 * 5 - 0.1 = 49.9; meld: 49.5
+    it('picks the highest destination amount', () => {
         const quotes = [
-            buildXoQuote('xo-low', 5, 1),
-            buildMeldQuote('meld-1', 49.5),
-            buildXoQuote('xo-high', 5, 0.1),
+            buildQuote('low', 49),
+            buildQuote('high', 49.9),
+            buildQuote('mid', 49.5),
         ]
-        expect(pickBestQuote(quotes, '10')?.quoteId).toBe('xo-high')
+
+        expect(pickBestQuote(quotes)?.quoteId).toBe('high')
     })
 })
 
 describe('sortQuotesByDestinationDesc', () => {
     it('sorts highest destination first without mutating the input', () => {
         const quotes = [
-            buildMeldQuote('meld-low', 10),
-            buildMeldQuote('meld-high', 30),
-            buildMeldQuote('meld-mid', 20),
+            buildQuote('low', 10),
+            buildQuote('high', 30),
+            buildQuote('mid', 20),
         ]
-        const sorted = sortQuotesByDestinationDesc(quotes, '100')
+
+        const sorted = sortQuotesByDestinationDesc(quotes)
+
         expect(sorted.map(quote => quote.quoteId)).toEqual([
-            'meld-high',
-            'meld-mid',
-            'meld-low',
+            'high',
+            'mid',
+            'low',
         ])
-        expect(quotes[0]?.quoteId).toBe('meld-low')
+        expect(quotes[0]?.quoteId).toBe('low')
+    })
+})
+
+describe('filterQuotesByPaymentMethod', () => {
+    it('keeps only the quotes offering that payment method', () => {
+        const quotes = [
+            buildQuote('card-a', 10, 'CREDIT_DEBIT_CARD'),
+            buildQuote('apple-a', 11, 'APPLE_PAY'),
+            buildQuote('card-b', 12, 'CREDIT_DEBIT_CARD'),
+        ]
+
+        const filtered = filterQuotesByPaymentMethod(
+            quotes,
+            'CREDIT_DEBIT_CARD',
+        )
+
+        expect(filtered.map(quote => quote.quoteId)).toEqual([
+            'card-a',
+            'card-b',
+        ])
+    })
+
+    it('returns every quote when no payment method is selected', () => {
+        const quotes = [
+            buildQuote('card-a', 10, 'CREDIT_DEBIT_CARD'),
+            buildQuote('apple-a', 11, 'APPLE_PAY'),
+        ]
+
+        expect(filterQuotesByPaymentMethod(quotes, null)).toHaveLength(2)
+    })
+})
+
+describe('quoteUsdPrices', () => {
+    it('divides each USD value by its amount', () => {
+        const prices = quoteUsdPrices(
+            buildQuote('q', 1000, 'CARD', {
+                sourceValueInUsd: new Decimal(100),
+                destinationValueInUsd: new Decimal(80),
+            }),
+        )
+
+        expect(prices.source?.toString()).toBe('1')
+        expect(prices.destination?.toString()).toBe('0.08')
+    })
+
+    it('is null when the quote carries no USD value', () => {
+        expect(quoteUsdPrices(buildQuote('q', 1000))).toEqual({
+            source: null,
+            destination: null,
+        })
+    })
+
+    it.each(['0', '-1', 'NaN', 'Infinity'])(
+        'ignores an unusable source USD value of %s independently of the destination',
+        value => {
+            const prices = quoteUsdPrices(
+                buildQuote('q', 1000, 'CARD', {
+                    sourceValueInUsd: new Decimal(value),
+                    destinationValueInUsd: new Decimal(80),
+                }),
+            )
+
+            expect(prices.source).toBeNull()
+            expect(prices.destination?.toString()).toBe('0.08')
+        },
+    )
+
+    it('is null for an amount of zero instead of dividing by it', () => {
+        const prices = quoteUsdPrices(
+            buildQuote('q', 0, 'CARD', {
+                destinationValueInUsd: new Decimal(0),
+            }),
+        )
+
+        expect(prices.destination).toBeNull()
+    })
+
+    it('is null without a quote', () => {
+        expect(quoteUsdPrices(null)).toEqual({
+            source: null,
+            destination: null,
+        })
     })
 })

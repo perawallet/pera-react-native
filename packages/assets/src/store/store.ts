@@ -11,9 +11,12 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
 import type { AssetPreferencesState, AssetSortMode } from '../models'
-import { registerStore, type WithPersist } from '@perawallet/wallet-core-shared'
+import {
+    guardedPersist,
+    registerStore,
+    type WithPersist,
+} from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 const STORE_NAME = 'asset-preferences-store'
@@ -23,12 +26,13 @@ const initialState = {
     hideZeroBalance: false,
     displayNfts: false,
     displayOptedInNfts: false,
+    showSuspicious: false,
 }
 
 export const useAssetPreferencesStore: UseBoundStore<
     WithPersist<StoreApi<AssetPreferencesState>, unknown>
 > = create<AssetPreferencesState>()(
-    persist(
+    guardedPersist(
         set => ({
             ...initialState,
             setAssetSortMode: (mode: AssetSortMode) => {
@@ -43,17 +47,21 @@ export const useAssetPreferencesStore: UseBoundStore<
             setDisplayOptedInNfts: (display: boolean) => {
                 set({ displayOptedInNfts: display })
             },
+            setShowSuspicious: (show: boolean) => {
+                set({ showSuspicious: show })
+            },
             resetState: () => set(initialState),
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
+            storage: () => getProvider().keyValueStorage,
             version: 2,
             partialize: state => ({
                 assetSortMode: state.assetSortMode,
                 hideZeroBalance: state.hideZeroBalance,
                 displayNfts: state.displayNfts,
                 displayOptedInNfts: state.displayOptedInNfts,
+                showSuspicious: state.showSuspicious,
             }),
         },
     ),

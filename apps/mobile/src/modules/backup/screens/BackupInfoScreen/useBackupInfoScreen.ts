@@ -17,10 +17,15 @@ import {
     type RouteProp,
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent, OnboardingEvent } from '@analytics'
+import { useIsCloudBackupAvailableFor } from '@hooks/useIsCloudBackupAvailable'
+import { useLanguage } from '@hooks/useLanguage'
+import { usePassphraseAccount, usePassphraseReach } from '../../hooks'
 import type { BackupStackParamList } from '../../routes/types'
 
 export type UseBackupInfoScreenResult = {
+    body: string
     onContinue: () => void
 }
 
@@ -31,13 +36,33 @@ export const useBackupInfoScreen = (): UseBackupInfoScreenResult => {
         >()
     const route = useRoute<RouteProp<BackupStackParamList, 'BackupInfo'>>()
     const address = route.params?.address
+    const accountId = route.params?.accountId
+    const { t } = useLanguage()
+    const { isMultiNetwork, networkNames } = usePassphraseReach({
+        address: address ?? '',
+        accountId,
+    })
+    const isCloudBackupAvailable = useIsCloudBackupAvailableFor(
+        usePassphraseAccount(address ?? '', accountId),
+    )
+    let bodyKey = i18nKey('backup.info.body')
+    if (isMultiNetwork) {
+        bodyKey = isCloudBackupAvailable
+            ? i18nKey('backup.info.body_all_networks_with_cloud_backup')
+            : i18nKey('backup.info.body_all_networks')
+    } else if (isCloudBackupAvailable) {
+        bodyKey = i18nKey('backup.info.body_with_cloud_backup')
+    }
+    const body = isMultiNetwork
+        ? t(bodyKey, { networks: networkNames.join(', ') })
+        : t(bodyKey)
 
     const onContinue = useCallback(() => {
         if (address) {
             trackEvent(OnboardingEvent.BeginPassphrase)
-            navigation.navigate('BackupWriteDown', { address })
+            navigation.navigate('BackupWriteDown', { address, accountId })
         }
-    }, [navigation, address])
+    }, [navigation, address, accountId])
 
-    return { onContinue }
+    return { body, onContinue }
 }

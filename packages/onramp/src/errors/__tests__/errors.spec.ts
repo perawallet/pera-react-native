@@ -11,53 +11,75 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { FeeDelegationAttestationRequiredError } from '@perawallet/wallet-core-fee-delegation'
-import { PeraNetworkError } from '@perawallet/wallet-core-shared'
-import { resolveRampQuoteLimits, toOnrampUserMessage } from '..'
+import { Decimal } from 'decimal.js'
+import {
+    NoConnectionError,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
+import {
+    isTransientRampError,
+    isSourceAmountTooHighError,
+    isSourceAmountTooLowError,
+    RampAmountOutOfRangeError,
+    RampAttestationRequiredError,
+    RampSponsorUnavailableError,
+    resolveRampQuoteLimits,
+    toOnrampUserMessage,
+} from '..'
 
-// The Pera API returns SourceAmountIsTooLow errors with this shape:
-// {
-//   type: 'SourceAmountIsTooLow',
-//   fallback_message: '...',
-//   detail: {
-//     non_field_errors: ["{'message': 'Amount is too low.', 'min_amount': '10.00', 'max_amount': '5000.00'}"]
-//   }
-// }
-// The `detail.non_field_errors[0]` is a single-quoted JSON string that must be
-// normalised (replace ' → ") and parsed to extract min_amount / max_amount.
-const sourceAmountIsTooLowError = {
-    type: 'SourceAmountIsTooLow',
-    fallback_message: 'Amount is too low.',
-    detail: {
-        non_field_errors: [
-            "{'message': 'Amount is too low.', 'min_amount': '10.00', 'max_amount': '5000.00'}",
+const tooLow = (
+    min: Decimal | null = new Decimal(600),
+    max: Decimal | null = null,
+) => new RampAmountOutOfRangeError('min', { min, max }, 'Amount is too low.')
+
+describe('RampAmountOutOfRangeError', () => {
+    it('is an expected outcome, kept out of crash reporting', () => {
+        expect(tooLow().metadata.expected).toBe(true)
+    })
+})
+
+describe('RampSponsorUnavailableError', () => {
+    it('declares the fee-coverage copy and is an expected outcome', () => {
+        const error = new RampSponsorUnavailableError()
+
+        expect(error.metadata.expected).toBe(true)
+        expect(error.metadata.titleKey).toBe(
+            'errors.fee_delegation.unavailable.title',
+        )
+        expect(error.metadata.messageKey).toBe(
+            'errors.fee_delegation.unavailable.body',
+        )
+    })
+})
+
+describe('isTransientRampError', () => {
+    it.each([
+        ['offline', new NoConnectionError(), true],
+        ['a timeout', new PeraNetworkError('timeout'), true],
+        ['a 5xx', new PeraNetworkError('server', { status: 503 }), true],
+        [
+            "an upstream's rate limit",
+            new PeraNetworkError('client', {
+                status: 429,
+                backendCode: 'upstream_rate_limited',
+            }),
+            true,
         ],
-    },
-}
+        ['a refused amount', tooLow(), false],
+        [
+            'a 4xx validation error',
+            new PeraNetworkError('client', {
+                status: 400,
+                backendCode: 'unsupported_pair',
+            }),
+            false,
+        ],
+    ])('treats %s as transient: %s', (_label, error, expected) => {
+        expect(isTransientRampError(error)).toBe(expected)
+    })
+})
 
 describe('toOnrampUserMessage', () => {
-    it('maps SourceAmountIsTooLow to a message containing the min limit', () => {
-        const result = toOnrampUserMessage(sourceAmountIsTooLowError)
-        expect(result).toContain('10')
-    })
-
-    it('maps SourceAmountIsTooLow to a message containing the max limit', () => {
-        const result = toOnrampUserMessage(sourceAmountIsTooLowError)
-        expect(result).toContain('5000')
-    })
-
-    it('unwraps a ky HTTPError that carries the exception body on .data', () => {
-        // The shared client throws an HTTPError with the parsed body on `.data`.
-        const httpError = {
-            name: 'HTTPError',
-            status: 400,
-            data: sourceAmountIsTooLowError,
-        }
-        const result = toOnrampUserMessage(httpError)
-        expect(result).toContain('10')
-        expect(result).toContain('5000')
-    })
-
     it('maps a PeraException with fallback_message to that message', () => {
         const err = {
             type: 'SomeOtherError',
@@ -67,36 +89,73 @@ describe('toOnrampUserMessage', () => {
         expect(toOnrampUserMessage(err)).toBe('Payment method not available.')
     })
 
-    it('returns a generic fallback for an unknown Error', () => {
-        expect(toOnrampUserMessage(new Error('boom'))).toMatch(
-            /something went wrong/i,
+    it.each([
+        ['an unknown Error', new Error('boom')],
+        ['undefined', undefined],
+        ['null', null],
+    ])('has no message for %s', (_name, error) => {
+        expect(toOnrampUserMessage(error)).toBeNull()
+    })
+
+    it('maps RampAttestationRequiredError to the onramp wording', () => {
+        expect(toOnrampUserMessage(new RampAttestationRequiredError())).toBe(
+            'Device verification is required to fund this account.',
         )
     })
 
-    it('returns a generic fallback for a non-error value', () => {
-        expect(toOnrampUserMessage(undefined)).toMatch(/something went wrong/i)
+    it("surfaces the router's message for a refused amount", () => {
+        expect(toOnrampUserMessage(tooLow())).toBe('Amount is too low.')
     })
 
-    it('returns a generic fallback for null', () => {
-        expect(toOnrampUserMessage(null)).toMatch(/something went wrong/i)
-    })
-
-    it('maps FeeDelegationAttestationRequiredError to the onramp wording', () => {
-        expect(
-            toOnrampUserMessage(new FeeDelegationAttestationRequiredError()),
-        ).toBe('Device verification is required to fund this account.')
-    })
-
-    it('surfaces a bun-backend error body message', () => {
+    it.each([
+        ['pair_restricted_in_country', 403, 'Not available in your country.'],
+        ['invalid_status_transition', 409, 'The order cannot be cancelled.'],
+    ])('surfaces the router message of a %s error', (code, status, message) => {
         const httpError = {
             name: 'HTTPError',
-            status: 422,
-            data: {
-                error: 'Too many opt-ins (max 4)',
-                code: 'TOO_MANY_OPT_INS',
-            },
+            status,
+            data: { error: message, code },
         }
-        expect(toOnrampUserMessage(httpError)).toBe('Too many opt-ins (max 4)')
+
+        expect(toOnrampUserMessage(httpError)).toBe(message)
+    })
+
+    it.each([
+        ['route_unavailable', 'The XO route is temporarily unavailable'],
+        ['upstream_unavailable', 'Meld is unavailable, try again shortly'],
+    ])(
+        "has no message for a 5xx %s, whose text is the backend's English diagnostic",
+        (code, message) => {
+            const body = { error: message, code }
+            const wrapped = new PeraNetworkError('server', {
+                status: 503,
+                originalError: Object.assign(new Error('http'), {
+                    data: body,
+                }),
+            })
+
+            expect(toOnrampUserMessage(wrapped)).toBeNull()
+            expect(
+                toOnrampUserMessage({
+                    name: 'HTTPError',
+                    status: 503,
+                    data: body,
+                }),
+            ).toBeNull()
+        },
+    )
+
+    it("has no message for an upstream's rate limit relayed as a 429", () => {
+        expect(
+            toOnrampUserMessage({
+                name: 'HTTPError',
+                status: 429,
+                data: {
+                    error: 'Meld rate limit exceeded',
+                    code: 'upstream_rate_limited',
+                },
+            }),
+        ).toBeNull()
     })
 
     it('maps server-side integrity-token rejections to the attestation wording', () => {
@@ -127,90 +186,91 @@ describe('toOnrampUserMessage', () => {
         })
         expect(toOnrampUserMessage(wrapped)).toBe('Specific onramp message')
     })
+
+    it('falls back rather than echoing a serialised dict as the message', () => {
+        const result = toOnrampUserMessage({
+            type: 'SomeOtherError',
+            fallback_message: "{'message': 'nope'}",
+            detail: {},
+        })
+
+        expect(result).toBeNull()
+    })
 })
 
-const buildTooLowError = (leaf: string) => ({
-    type: 'SourceAmountIsTooLow',
-    fallback_message: 'Amount is too low.',
-    detail: { non_field_errors: [leaf] },
+describe('isSourceAmountTooLowError', () => {
+    it('is true for a refused minimum, with or without a limit', () => {
+        expect(isSourceAmountTooLowError(tooLow())).toBe(true)
+        expect(isSourceAmountTooLowError(tooLow(null))).toBe(true)
+    })
+
+    it('is true through a network-error wrapper', () => {
+        const wrapped = new PeraNetworkError('client', {
+            status: 400,
+            originalError: tooLow(),
+        })
+
+        expect(isSourceAmountTooLowError(wrapped)).toBe(true)
+    })
+
+    it('is false for a refused maximum and for other errors', () => {
+        const tooHigh = new RampAmountOutOfRangeError(
+            'max',
+            { min: null, max: new Decimal(5000) },
+            'Too high.',
+        )
+
+        expect(isSourceAmountTooLowError(tooHigh)).toBe(false)
+        expect(isSourceAmountTooLowError(new Error('boom'))).toBe(false)
+    })
+})
+
+describe('isSourceAmountTooHighError', () => {
+    it('is true only for a refused maximum', () => {
+        const tooHigh = new RampAmountOutOfRangeError(
+            'max',
+            { min: null, max: new Decimal(5000) },
+            'Too high.',
+        )
+
+        expect(isSourceAmountTooHighError(tooHigh)).toBe(true)
+        expect(isSourceAmountTooHighError(tooLow())).toBe(false)
+        expect(isSourceAmountTooHighError(undefined)).toBe(false)
+    })
 })
 
 describe('resolveRampQuoteLimits', () => {
-    it('extracts both limits from the canonical payload', () => {
-        const limits = resolveRampQuoteLimits(sourceAmountIsTooLowError)
+    it('returns both limits', () => {
+        const error = new RampAmountOutOfRangeError(
+            'min',
+            { min: new Decimal(600), max: new Decimal(5000) },
+            'Too low.',
+        )
 
-        expect(limits?.min?.toString()).toBe('10')
+        const limits = resolveRampQuoteLimits(error)
+
+        expect(limits?.min?.toString()).toBe('600')
         expect(limits?.max?.toString()).toBe('5000')
     })
 
-    it('extracts a min-only payload with a null max', () => {
-        const limits = resolveRampQuoteLimits(
-            buildTooLowError("{'message': 'Too low.', 'min_amount': '600.00'}"),
-        )
+    it('keeps a min-only limit with a null max', () => {
+        const limits = resolveRampQuoteLimits(tooLow())
 
         expect(limits?.min?.toString()).toBe('600')
         expect(limits?.max).toBeNull()
     })
 
-    it('extracts a max-only payload with a null min', () => {
-        const limits = resolveRampQuoteLimits(
-            buildTooLowError(
-                "{'message': 'Too high.', 'max_amount': '5000.00'}",
-            ),
-        )
-
-        expect(limits?.min).toBeNull()
-        expect(limits?.max?.toString()).toBe('5000')
-    })
-
-    it('returns null when the leaf is malformed', () => {
-        // An apostrophe inside the message corrupts the quote normalisation.
-        const limits = resolveRampQuoteLimits(
-            buildTooLowError(
-                "{'message': 'isn't allowed', 'min_amount': '600.00'}",
-            ),
-        )
-
-        expect(limits).toBeNull()
-    })
-
-    it('returns null when no amount is parseable', () => {
-        const limits = resolveRampQuoteLimits(
-            buildTooLowError("{'message': 'Too low.', 'min_amount': 'abc'}"),
-        )
-
-        expect(limits).toBeNull()
-    })
-
-    it('resolves through a ky HTTPError .data wrapper', () => {
-        const limits = resolveRampQuoteLimits({
-            name: 'HTTPError',
-            status: 400,
-            data: sourceAmountIsTooLowError,
-        })
-
-        expect(limits?.min?.toString()).toBe('10')
+    it('returns null when the router named neither bound', () => {
+        expect(resolveRampQuoteLimits(tooLow(null, null))).toBeNull()
     })
 
     it('resolves through a PeraNetworkError wrapper', () => {
         const wrapped = new PeraNetworkError('client', {
             status: 400,
-            originalError: Object.assign(new Error('http'), {
-                data: sourceAmountIsTooLowError,
-            }),
+            originalError: tooLow(),
         })
 
-        expect(resolveRampQuoteLimits(wrapped)?.min?.toString()).toBe('10')
-    })
-
-    it('returns null for other Pera exception types', () => {
-        expect(
-            resolveRampQuoteLimits({
-                type: 'SomeOtherError',
-                fallback_message: 'Nope.',
-                detail: {},
-            }),
-        ).toBeNull()
+        expect(resolveRampQuoteLimits(wrapped)?.min?.toString()).toBe('600')
     })
 
     it('returns null for plain errors and non-error values', () => {

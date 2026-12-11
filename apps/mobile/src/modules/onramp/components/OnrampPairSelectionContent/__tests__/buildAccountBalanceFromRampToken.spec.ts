@@ -13,48 +13,95 @@
 // @vitest-environment node
 
 import { Decimal } from 'decimal.js'
-import { PeraAssetVerificationTier } from '@perawallet/wallet-core-assets'
-import type { RampToken } from '@perawallet/wallet-core-onramp'
+import {
+    PeraAssetVerificationTier,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
+import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
+import {
+    makeAlgoToken,
+    makeRampToken,
+    USDC_ROUTER_ID,
+} from '@test-utils/rampFixtures'
 import { buildAccountBalanceFromRampToken } from '../buildAccountBalanceFromRampToken'
 
-const makeToken = (overrides: Partial<RampToken> = {}): RampToken => ({
-    id: 'USDC_ALGORAND',
-    symbol: 'USDC',
-    name: 'USD Coin',
-    fractionDecimals: 6,
-    logo: 'https://example.com/usdc.png',
-    network: { id: 'algorand', name: 'Algorand', logo: null },
-    priceInUsd: new Decimal(1),
-    ...overrides,
-})
+const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+
+const assetWithTier = (
+    verificationTier: PeraAssetVerificationTier,
+): PeraAsset =>
+    ({
+        assetId: '31566704',
+        peraMetadata: { verificationTier },
+    }) as PeraAsset
 
 describe('buildAccountBalanceFromRampToken', () => {
+    beforeEach(() => {
+        registerAlgorandRampAdapter()
+    })
+
     it('maps ALGO to asset id 0', () => {
         const result = buildAccountBalanceFromRampToken(
-            makeToken({ id: 'ALGO', symbol: 'ALGO', name: 'Algorand' }),
+            makeAlgoToken(),
+            null,
+            MAINNET,
             null,
         )
         expect(result.assetId).toBe('0')
     })
 
-    it('maps name, unit name and decimals from the token', () => {
-        const result = buildAccountBalanceFromRampToken(makeToken(), null)
-        expect(result.assetId).toBe('USDC_ALGORAND')
+    it("maps a token to its asset on the network, with the token's names", () => {
+        const result = buildAccountBalanceFromRampToken(
+            makeRampToken(),
+            null,
+            MAINNET,
+            null,
+        )
+        expect(result.assetId).toBe('31566704')
         expect(result.asset?.name).toBe('USD Coin')
         expect(result.asset?.unitName).toBe('USDC')
         expect(result.asset?.decimals).toBe(6)
     })
 
-    it('applies the verified tier to known tokens', () => {
-        const result = buildAccountBalanceFromRampToken(makeToken(), null)
+    it('keeps the router id for a token with no asset on the network', () => {
+        const result = buildAccountBalanceFromRampToken(
+            makeRampToken({ id: 'other:1/token:7', symbol: 'MYS' }),
+            null,
+            MAINNET,
+            null,
+        )
+        expect(result.assetId).toBe('other:1/token:7')
+    })
+
+    it("takes the verification tier from the token's asset", () => {
+        const result = buildAccountBalanceFromRampToken(
+            makeRampToken(),
+            null,
+            MAINNET,
+            assetWithTier(PeraAssetVerificationTier.suspicious),
+        )
+        expect(result.asset?.peraMetadata?.verificationTier).toBe(
+            PeraAssetVerificationTier.suspicious,
+        )
+    })
+
+    it('verifies the native coin', () => {
+        const result = buildAccountBalanceFromRampToken(
+            makeAlgoToken(),
+            null,
+            MAINNET,
+            null,
+        )
         expect(result.asset?.peraMetadata?.verificationTier).toBe(
             PeraAssetVerificationTier.verified,
         )
     })
 
-    it('falls back to the default tier for unknown tokens', () => {
+    it('falls back to the default tier until the asset loads', () => {
         const result = buildAccountBalanceFromRampToken(
-            makeToken({ id: 'MYSTERY', symbol: 'MYS' }),
+            makeRampToken({ id: USDC_ROUTER_ID }),
+            null,
+            MAINNET,
             null,
         )
         expect(result.asset?.peraMetadata?.verificationTier).toBe(
@@ -64,14 +111,21 @@ describe('buildAccountBalanceFromRampToken', () => {
 
     it('uses the provided balance as the amount', () => {
         const result = buildAccountBalanceFromRampToken(
-            makeToken({ id: 'ALGO', symbol: 'ALGO' }),
+            makeAlgoToken(),
             new Decimal(12.5),
+            MAINNET,
+            null,
         )
         expect(result.amount.toString()).toBe('12.5')
     })
 
     it('defaults the amount to zero when balance is null', () => {
-        const result = buildAccountBalanceFromRampToken(makeToken(), null)
+        const result = buildAccountBalanceFromRampToken(
+            makeRampToken(),
+            null,
+            MAINNET,
+            null,
+        )
         expect(result.amount.toString()).toBe('0')
     })
 })

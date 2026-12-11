@@ -74,6 +74,8 @@ const ALGORITHMS: KeyStoreCapability[] = [
 ]
 
 const FALCON_KEY_TYPE = 'falcon-1024'
+const SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1'
+const SECP256K1_IMPORTED_KEY_TYPE = 'secp256k1'
 
 // Length of a real compressed Falcon-1024 signature for this build (max 1423,
 // typical 1228). Size-sensitive flows assert on it — the WC PQ-fee test checks
@@ -111,14 +113,26 @@ const falconShapedSignature = (
 }
 
 // Reached through kms's PQ seam rather than the Falcon library directly: the
-// seam is the only sanctioned home for that import (see
-// `packages/blockchain/src/pq/__tests__/pqLibraryFirewall.spec.ts`), and going
-// through it is also what guarantees a child minted here lands on the address
-// the shared quantum fixture derives. Imported lazily because kms reaches the
-// provider singleton, which imports this module — a top-level import would
-// close the cycle at module-evaluation time.
+// seam is the only sanctioned home for that import (see the lanekeep rule
+// `pera/pq-library-seam`), and going through it is also what guarantees a
+// child minted here lands on the address the shared quantum fixture derives.
+// Imported lazily because kms reaches the provider singleton, which imports
+// this module — a top-level import would close the cycle at
+// module-evaluation time.
 const loadPQProvider = async () =>
     (await import('@perawallet/wallet-core-kms')).getPQProvider()
+
+// No package exports the shim's internals; the relative path reaches the same
+// secp256k1 code the device keystore runs. Lazy because this module loads for
+// every spec that reaches the provider, and only Ethereum flows need it.
+const loadSecp256k1Binding = async () =>
+    (
+        await import('../../../../extensions/provider/src/keystore/shims/secp256k1/binding')
+    ).secp256k1Binding
+const loadBip39SeedFromEntropy = async () =>
+    (
+        await import('../../../../extensions/provider/src/keystore/shims/secp256k1/bip39Seed')
+    ).bip39SeedFromEntropy
 
 // Module-level in-memory key map. Mirrors what production stores in MMKV
 // (minus encryption). Keep this exported so tests can reset between runs
@@ -144,7 +158,14 @@ export const storage = {
     clearAll: (): void => {
         keyData.clear()
     },
+    trim: (): void => {},
 }
+
+let masterKeyDestroyCount = 0
+export const destroyMasterKey = async (): Promise<void> => {
+    masterKeyDestroyCount += 1
+}
+export const getMasterKeyDestroyCount = (): number => masterKeyDestroyCount
 
 // Master key plumbing — returned for compatibility with `hydrateKeystore`,
 // which decrypts MMKV entries with it. Our storage is plaintext, so the key
@@ -442,11 +463,19 @@ const createKeyStoreApi = (
         },
         // Mirrors `keyStore.deriveFromSeed` for HD wallets. Parses the BIP44
         // path to extract account/keyIndex, runs `xhdApi.keyGen`, and stores
-        // the derived public key alongside its derivation coords.
+        // the derived public key alongside its derivation coords. A secp256k1
+        // request derives through the device shim's BIP-32 code instead, from
+        // the BIP39 seed of the stored entropy.
         async deriveFromSeed(
             seedId: string,
             path: string,
-            opts?: { mode?: string; id?: string },
+            opts?: {
+                mode?: string
+                id?: string
+                curve?: string
+                algorithm?: string
+                metadata?: Record<string, unknown>
+            },
             _ctx?: unknown,
         ): Promise<string> {
             if (!reactiveStore) throw new Error('Keystore store missing')
@@ -455,6 +484,36 @@ const createKeyStoreApi = (
                 throw new Error(
                     `Test keystore: seed not found or missing privateKey: ${seedId}`,
                 )
+            }
+            if (opts?.curve === 'secp256k1') {
+                const secp256k1Binding = await loadSecp256k1Binding()
+                const bip39SeedFromEntropy = await loadBip39SeedFromEntropy()
+                const seed = await bip39SeedFromEntropy(
+                    globalThis.crypto.subtle,
+                    parent.privateKey,
+                )
+                let privateKey: Uint8Array
+                try {
+                    privateKey = secp256k1Binding.deriveChildPrivateKey(
+                        seed,
+                        path,
+                    )
+                } finally {
+                    seed.fill(0)
+                }
+                const id = opts.id ?? newDerivedKeyId()
+                await commit({
+                    store: reactiveStore,
+                    keyData: {
+                        id,
+                        type: SECP256K1_DERIVED_KEY_TYPE,
+                        algorithm: opts.algorithm,
+                        publicKey: secp256k1Binding.publicKeyOf(privateKey),
+                        privateKey,
+                        metadata: { ...opts.metadata, path },
+                    },
+                })
+                return id
             }
             const parts = path
                 .replace(/^m\/?/, '')
@@ -500,7 +559,19 @@ const createKeyStoreApi = (
             _format?: string,
             _ctx?: unknown,
         ): Promise<string> {
-            await commit({ store: reactiveStore, keyData: data })
+            // The engine computes an imported secp256k1 key's public half.
+            const keyData =
+                data.type === SECP256K1_IMPORTED_KEY_TYPE &&
+                !data.publicKey &&
+                data.privateKey
+                    ? {
+                          ...data,
+                          publicKey: (await loadSecp256k1Binding()).publicKeyOf(
+                              data.privateKey,
+                          ),
+                      }
+                    : data
+            await commit({ store: reactiveStore, keyData })
             return data.id
         },
         async export(

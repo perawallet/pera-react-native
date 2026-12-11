@@ -21,35 +21,48 @@ import {
 } from '@components/core'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { CopyableText } from '@components/CopyableText'
-import { AssetIcon, AssetNameBadge } from '@modules/assets/components'
+import { AssetIcon } from '@components/AssetIcon'
+import { AssetNameBadge } from '@modules/assets'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useAssetClaimDetailScreen } from './useAssetClaimDetailScreen'
 import { AssetAmount } from '@components/AssetAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { AddressDisplay } from '@components/AddressDisplay'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-blockchain'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-shared'
 import { isCollectible } from '@perawallet/wallet-core-assets'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
+import { InfoCallout } from '@components/InfoCallout'
 
 export const AssetClaimDetailScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
     const {
         request,
+        chainId,
         amount,
+        nativeSymbol,
+        claimGainLabel,
         receiverAccount,
+        isClaimBlocked,
+        isRejectBlocked,
+        imitatedCurrency,
+        isSuspicious,
         handleClaim,
+        canBuy,
+        handleAddFunds,
         handleRejectPress,
         handleCopyAssetId,
     } = useAssetClaimDetailScreen()
 
     if (!request) {
         return (
-            <EmptyView
-                title={t('arc59.requests.empty_title')}
-                body={t('arc59.requests.empty_body')}
+            <EmptyState
+                visual='inbox'
+                placement='screen'
+                title={t('asset_inbox.requests.empty_title')}
+                body={t('asset_inbox.requests.empty_body')}
             />
         )
     }
@@ -58,39 +71,70 @@ export const AssetClaimDetailScreen = () => {
         <PWScreen
             footer={
                 <>
-                    {!request.microAlgoGainOnClaim.isZero() && (
+                    {claimGainLabel && (
                         <>
                             <PWDivider style={styles.separator} />
-                            <PWView style={styles.algoGainRow}>
+                            <PWView style={styles.nativeGainRow}>
                                 <PWIcon
                                     name='info'
                                     variant='secondary'
-                                    style={styles.algoGainIcon}
+                                    style={styles.nativeGainIcon}
                                 />
                                 <PWText
                                     variant='caption'
-                                    style={styles.algoGainText}
+                                    style={styles.nativeGainText}
                                 >
-                                    {t('arc59.claim.algo_gain', {
-                                        amount: baseUnitsToDisplayUnits(
-                                            request.microAlgoGainOnClaim,
-                                            6,
-                                        ),
+                                    {t('asset_inbox.claim.native_gain', {
+                                        amount: claimGainLabel,
                                     })}
                                 </PWText>
                             </PWView>
                         </>
                     )}
+                    {(isClaimBlocked || isRejectBlocked) && (
+                        <PWView style={styles.insufficientCallout}>
+                            <InfoCallout
+                                icon='warning'
+                                iconVariant='error'
+                                iconSize='sm'
+                                titleVariant='bodySemibold'
+                                title={t(
+                                    'messages.claim.insufficient_native_title',
+                                    { symbol: nativeSymbol },
+                                )}
+                                body={t(
+                                    isClaimBlocked
+                                        ? 'messages.claim.insufficient_native_claim'
+                                        : 'messages.claim.insufficient_native_reject',
+                                    { symbol: nativeSymbol },
+                                )}
+                                testID='asset_inbox_claim_insufficient_funds'
+                            />
+                            {canBuy && (
+                                <PWButton
+                                    variant='secondary'
+                                    title={t(
+                                        'messages.claim.insufficient_native_cta',
+                                    )}
+                                    onPress={handleAddFunds}
+                                    style={styles.addFundsButton}
+                                    testID='asset_inbox_claim_add_funds'
+                                />
+                            )}
+                        </PWView>
+                    )}
                     <PWView style={[styles.footer, CONFIRM_ACTION_LAYOUT]}>
                         <ConfirmAction
                             title={t('common.slide_to_confirm.label')}
                             onConfirm={handleClaim}
-                            testID='arc59_claim_confirm_slide'
+                            isDisabled={isClaimBlocked}
+                            testID='asset_inbox_claim_confirm_slide'
                         />
                         <PWButton
                             variant='linkNeutral'
-                            title={t('arc59.claim.reject')}
+                            title={t('asset_inbox.claim.reject')}
                             onPress={handleRejectPress}
+                            isDisabled={isRejectBlocked}
                         />
                     </PWView>
                 </>
@@ -99,9 +143,10 @@ export const AssetClaimDetailScreen = () => {
             <PWView style={styles.amountSection}>
                 <PWView
                     style={styles.assetPreview}
-                    testID='arc59_claim_asset_preview'
+                    testID='asset_inbox_claim_asset_preview'
                 >
                     <AssetIcon
+                        chainId={chainId}
                         asset={request.asset}
                         size='3xl'
                         shape={
@@ -116,6 +161,7 @@ export const AssetClaimDetailScreen = () => {
                     }
                 />
                 <AssetAmount
+                    chainId={chainId}
                     variant='h2'
                     value={amount}
                     asset={request.asset}
@@ -128,6 +174,36 @@ export const AssetClaimDetailScreen = () => {
                     usdPrice={request.usdValue ?? undefined}
                 />
             </PWView>
+
+            {isSuspicious && (
+                <InfoCallout
+                    icon='warning'
+                    iconVariant='error'
+                    iconSize='sm'
+                    titleVariant='bodySemibold'
+                    title={t('asset_details.token_warning.suspicious_title')}
+                    body={t('asset_details.token_warning.body')}
+                    style={styles.imitatedCurrencyCallout}
+                    testID='asset_inbox_claim_suspicious'
+                />
+            )}
+
+            {imitatedCurrency !== null && (
+                <InfoCallout
+                    icon='warning'
+                    iconVariant='warning'
+                    iconSize='sm'
+                    titleVariant='bodySemibold'
+                    title={t('asset.imitated_currency.title', {
+                        code: imitatedCurrency,
+                    })}
+                    body={t('asset.imitated_currency.body', {
+                        code: imitatedCurrency,
+                    })}
+                    style={styles.imitatedCurrencyCallout}
+                    testID='asset_inbox_claim_imitated_currency'
+                />
+            )}
 
             {request.id && (
                 <>
@@ -182,6 +258,7 @@ export const AssetClaimDetailScreen = () => {
                             showCopy={false}
                         />
                         <AssetAmount
+                            chainId={chainId}
                             value={baseUnitsToDisplayUnits(
                                 senderItem.amount,
                                 request.asset.decimals,

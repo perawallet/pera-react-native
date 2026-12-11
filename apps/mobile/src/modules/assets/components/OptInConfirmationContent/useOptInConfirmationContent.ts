@@ -10,15 +10,18 @@
  limitations under the License
  */
 
-import { ALGO_ASSET, toWholeUnits } from '@perawallet/wallet-core-assets'
-import { useMinimumFeeConfig } from '@perawallet/wallet-core-blockchain'
-import { useMinFeeForSender } from '@perawallet/wallet-core-signing'
+import { useNativeAsset, toWholeUnits } from '@perawallet/wallet-core-assets'
+import {
+    useFeeConfig,
+    useMinFeeForSender,
+} from '@perawallet/wallet-core-signing'
 
 import type { Decimal } from 'decimal.js'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 type UseOptInConfirmationContentResult = {
     /**
-     * Fee shown to the user, in ALGO (whole units). Falls back to the
+     * Fee shown to the user, in the scope's native asset (whole units). Falls back to the
      * remote-config minimum transaction fee when no override is provided.
      */
     resolvedFee: Decimal
@@ -26,14 +29,16 @@ type UseOptInConfirmationContentResult = {
 
 export const useOptInConfirmationContent = (
     accountAddress: string,
+    scope: ChainScope,
     feeOverride?: Decimal,
 ): UseOptInConfirmationContentResult => {
-    const { minTxnFee } = useMinimumFeeConfig()
+    const nativeAsset = useNativeAsset(scope)
+    const { minTxnFee } = useFeeConfig(scope.chainId)
     // Sender-aware so a quantum account is quoted the PQ multiple it will
     // actually pay, matching what useAssetOptInMutation builds.
-    const { minFee } = useMinFeeForSender(accountAddress)
+    const { minFee } = useMinFeeForSender(accountAddress, scope.chainId)
     return {
         resolvedFee:
-            feeOverride ?? toWholeUnits(minFee ?? minTxnFee, ALGO_ASSET),
+            feeOverride ?? toWholeUnits(minFee ?? minTxnFee, nativeAsset),
     }
 }

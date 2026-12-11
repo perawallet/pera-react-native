@@ -12,56 +12,77 @@
 
 import { useEffect, useState } from 'react'
 import * as SplashScreen from 'expo-splash-screen'
+import { seedNativeAssets } from '@perawallet/wallet-core-assets'
 import {
-    algorandSafeQuerySerialize,
-    algorandSafeQueryParse,
-    derivePQKeygenSeed,
-} from '@perawallet/wallet-core-blockchain'
-import { seedAlgoAsset } from '@perawallet/wallet-core-assets'
-import { initializeSyncService } from '@perawallet/wallet-core-background'
+    createSyncStorePorts,
+    initializeSyncService,
+} from '@perawallet/wallet-core-background'
 import {
     initializeDatabase,
     getDatabase,
 } from '@perawallet/wallet-core-database'
 import {
     logger,
-    updateBackendHeaders,
+    parseTypedJson,
+    stringifyTypedJson,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     readRemoteConfigWithOverrides,
     RemoteConfigKeys,
     useRemoteConfigStore,
 } from '@perawallet/wallet-core-remote-config'
-import { setOnConfirmedHandler } from '@perawallet/wallet-core-signing'
+import { broadcasterChainAdapters } from '@perawallet/wallet-core-signing'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    backfillAccountRecords,
+    hydrateAccountChainStates,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import {
     getProvider,
     KeystoreHydrationError,
+    KeystoreMasterKeyError,
     runKeystoreMaintenance,
     usePeraProvider,
 } from '@perawallet/wallet-extension-provider'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import { queryClient } from './providers/QueryProvider'
+import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenance'
 import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
+import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
+import { updateQueryHeaders } from './bootstrap/query-headers'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 import { getEffectiveSupportedLocales } from './i18n/effectiveLocales'
 import { resolveLocale } from './i18n/locales'
-import i18n from './i18n'
+import { i18n } from './i18n'
 
 /**
- * 'keystore' means hydration refused undecodable wallet records — retrying
- * cannot succeed and the UI must say so instead of a generic "try again".
+ * 'keystore' means the wallet's keys cannot be opened: hydration refused
+ * undecodable records, or the master key is unreadable. Retrying usually
+ * cannot succeed (a locked device is the exception), so the UI must say so
+ * instead of a generic "try again".
  */
-export type AppInitError = 'keystore' | 'generic'
+export type AppInitError = 'keystore' | 'keystore-locked' | 'generic'
+
+// A master key that is only locked reads once the device is unlocked, so that
+// case gets copy that points to Retry instead of to support.
+const initErrorFor = (err: unknown): AppInitError => {
+    if (err instanceof KeystoreMasterKeyError) {
+        return err.reason === 'locked' ? 'keystore-locked' : 'keystore'
+    }
+    return err instanceof KeystoreHydrationError ? 'keystore' : 'generic'
+}
 
 export type UseAppBootstrapResult = {
     bootstrapped: boolean
-    persister: Persister | undefined
+    persister: Optional<Persister>
     fcmToken: Nullable<string>
-    initError: AppInitError | null
+    initError: Nullable<AppInitError>
+    /** An app update is migrating the local database, which can take a while. */
+    isUpdatingData: boolean
     retryBootstrap: () => void
 }
 
@@ -70,23 +91,13 @@ export type UseAppBootstrapResult = {
 // enough that a foreground start always hides on the frame path instead.
 const SPLASH_HIDE_BACKSTOP_MS = 1000
 
+// Armed when bootstrap starts, so an init step that never settles still drops
+// the splash onto the loading view instead of leaving the user on it forever.
+const SPLASH_HARD_BACKSTOP_MS = 10_000
+
 // Ceiling on the wait for store rehydration; see waitForStoreHydration for why
 // an unguarded wait can hang forever.
 const STORE_HYDRATION_TIMEOUT_MS = 2000
-
-const updateQueryHeaders = () => {
-    const deviceInfo = getProvider().deviceInfo
-    const headers = new Map<string, string>()
-    headers.set('App-Name', deviceInfo.getAppName())
-    headers.set('App-Package-Name', deviceInfo.getAppPackage())
-    headers.set('App-Version', deviceInfo.getAppVersion())
-    headers.set('Client-Type', deviceInfo.getDevicePlatform())
-    headers.set('Device-Version', deviceInfo.getDeviceLocale())
-    headers.set('Device-OS-Version', deviceInfo.getDeviceOSVersion())
-    headers.set('Device-Model', deviceInfo.getDeviceModelId())
-    headers.set('User-Agent', deviceInfo.getUserAgent())
-    updateBackendHeaders(headers)
-}
 
 const resolveEffectiveLocale = (): string => {
     // Reads the same dev-override layer `useRemoteConfig()` applies, via the
@@ -117,8 +128,8 @@ const resolveEffectiveLocale = (): string => {
 // Runs after rehydration, behind the bootstrapped splash gate, so switching
 // language never causes a visible flash (design doc §4.4). Unlike
 // i18n/index.ts's import-time BASE_LOCALE default, Remote Config has
-// already been fetched by the time this runs (provider.initialize() above
-// awaits it) — so this is the one place real locale resolution happens, for
+// already been fetched, or its bounded fetch has fallen back to cached values,
+// by the time this runs (provider.initialize() above awaits it) — so this is the one place real locale resolution happens, for
 // every user, not just ones with a saved override. A saved override that
 // falls outside the currently-effective set (Remote Config rolled back, or
 // that locale deactivated) correctly falls through resolveLocale's chain
@@ -146,7 +157,8 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     const [persister, setPersister] = useState<Persister>()
     const [bootstrapped, setBootstrapped] = useState(false)
     const [fcmToken, setFcmToken] = useState<Nullable<string>>(null)
-    const [initError, setInitError] = useState<AppInitError | null>(null)
+    const [initError, setInitError] = useState<Nullable<AppInitError>>(null)
+    const [isUpdatingData, setIsUpdatingData] = useState(false)
     const [retryNonce, setRetryNonce] = useState(0)
     const provider = usePeraProvider()
 
@@ -161,6 +173,14 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         }
 
         const runBootstrap = async () => {
+            let splashHidden = false
+            const hideSplash = () => {
+                if (splashHidden) return
+                splashHidden = true
+                void SplashScreen.hideAsync()
+            }
+            setTimeout(hideSplash, SPLASH_HARD_BACKSTOP_MS)
+
             try {
                 // Awaits crash reporting, remote config, analytics and SSL
                 // pinning — which the calls below genuinely depend on — but not
@@ -169,32 +189,41 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 // offline start; nothing in bootstrap needs the
                 // token, so it lands whenever it lands.
                 const { notifications } = await provider.initialize()
+                bindMigrationOutcomeSink()
                 void notifications.then(({ token }) =>
                     setFcmToken(token ?? null),
                 )
 
                 // do startup hydration and setup in parallel to speed up time
                 // to interactive. Keystore/database failures must fail the whole
-                // bootstrap; only the passkey branch is allowed to fail silently.
+                // bootstrap.
                 //
                 // A throw here (an unreadable master key) deliberately fails
                 // bootstrap: the alternative is presenting an empty wallet,
                 // which is what prompts users to wipe and re-onboard on top of
                 // keys that were still on disk.
-                const keystoreBranch = runKeystoreMaintenance({
-                    deriveKeygenSeed: derivePQKeygenSeed,
-                })
-                    .then(({ repair, failedDecodeIds }) => {
+                const keystoreBranch = runKeystoreMaintenance(
+                    keystoreMaintenanceDependencies,
+                )
+                    .then(({ repair, passkeySplit, failedDecodeIds }) => {
                         if (failedDecodeIds.length > 0) {
                             // Non-fatal this session, but these exact records
                             // will fail the strict hydration at the next cold
                             // start — surface them while the app still boots.
                             logger.error(
-                                `Keystore reconcile skipped undecodable records: ${failedDecodeIds.join(', ')}`,
+                                'Keystore reconcile skipped undecodable records',
+                                { recordIds: failedDecodeIds },
                             )
                         }
                         if (repair.repaired > 0 || repair.failed > 0) {
                             logger.info('Quantum key material repaired', repair)
+                        }
+                        if (passkeySplit.failed.length > 0) {
+                            // Hidden from the Android chooser until a later
+                            // launch splits them; the pass retries every launch.
+                            logger.warn('Passkey credentials left flat', {
+                                credentialIds: passkeySplit.failed,
+                            })
                         }
                     })
                     .catch(err => {
@@ -204,15 +233,24 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                         throw err
                     })
 
-                const passkeyBranch = runPasskeyAutofillBootstrap().catch(err =>
+                // Not awaited: nothing below reads its result, it re-runs
+                // from usePasskeyAutofillLifecycle anyway, and its Keychain
+                // read and OS credential-store callbacks have no bound, so
+                // awaiting it could hold the app on the loading view forever.
+                void runPasskeyAutofillBootstrap().catch(err =>
                     logger.error('Passkey autofill bootstrap failed', {
                         error: err,
                     }),
                 )
 
-                const databaseBranch = initializeDatabase(
-                    provider.database,
-                ).then(() => seedAlgoAsset(getDatabase()))
+                const databaseBranch = initializeDatabase(provider.database, {
+                    // Lifted now rather than at the backstop, or the message
+                    // explaining the wait stays hidden behind the splash.
+                    onUpgradeStart: () => {
+                        setIsUpdatingData(true)
+                        hideSplash()
+                    },
+                }).then(() => seedNativeAssets(getDatabase()))
 
                 const languageBranch = syncLanguagePreference().catch(err =>
                     logger.error('Language preference sync failed', {
@@ -229,40 +267,43 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 await Promise.all([
                     keystoreBranch,
-                    passkeyBranch,
                     databaseBranch,
                     languageBranch,
                     launchAccountBranch,
                 ])
 
+                // Needs the hydrated keystore and accounts store, both awaited above.
+                backfillAccountRecords()
+
+                // Runs before the splash lifts so signing never reads an unhydrated slice.
+                await hydrateAccountChainStates()
+
                 initializeSyncService({
                     queryClient,
-                    registerCompletionHandler: setOnConfirmedHandler,
+                    stores: createSyncStorePorts(),
+                    chains: getProvider().chains,
+                    registerCompletionHandler: handler =>
+                        broadcasterChainAdapters
+                            .list()
+                            .forEach(adapter =>
+                                adapter.setOnConfirmedHandler(handler),
+                            ),
                 })
 
                 updateQueryHeaders()
 
                 const reactQueryPersistor = createAsyncStoragePersister({
                     storage: provider.keyValueStorage,
-                    serialize: algorandSafeQuerySerialize,
-                    deserialize: algorandSafeQueryParse,
+                    serialize: stringifyTypedJson,
+                    deserialize: parseTypedJson,
                 })
 
                 setPersister(reactQueryPersistor)
 
                 setBootstrapped(true)
             } catch (err) {
-                // The console transport drops the metadata object entirely, so
-                // the underlying cause must live in the message string itself.
-                logger.error(
-                    `App bootstrap failed: ${err instanceof Error ? err.message : String(err)}`,
-                    { error: err },
-                )
-                setInitError(
-                    err instanceof KeystoreHydrationError
-                        ? 'keystore'
-                        : 'generic',
-                )
+                logger.error('App bootstrap failed', { error: err })
+                setInitError(initErrorFor(err))
             } finally {
                 // Deferred so the initial layout lands before the native splash
                 // goes away. Two frames is what that actually needs; the
@@ -276,13 +317,6 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 // it. `setTimeout` fires regardless, which is the one property
                 // the old code had and this must not lose. Whichever runs first
                 // wins; `hideSplash` is idempotent.
-                let splashHidden = false
-                const hideSplash = () => {
-                    if (splashHidden) return
-                    splashHidden = true
-                    void SplashScreen.hideAsync()
-                }
-
                 requestAnimationFrame(() => {
                     requestAnimationFrame(hideSplash)
                 })
@@ -298,6 +332,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         persister,
         fcmToken,
         initError,
+        isUpdatingData,
         retryBootstrap,
     }
 }

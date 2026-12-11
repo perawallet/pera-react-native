@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import type { Optional } from '@perawallet/wallet-core-shared'
+
 type Translate = (key: string) => string
 
 type AutoFundingHintParams = {
@@ -23,8 +25,6 @@ type AutoFundingHintParams = {
      * the generic can't-sign one.
      */
     isLedgerAccount?: boolean
-    /** Shown when Auto is enabled and available (e.g. the per-tx limit hint). */
-    fallback?: string
 }
 
 /**
@@ -37,9 +37,8 @@ export const resolveAutoFundingHint = (
         isAutoFundingEnabled,
         isAutoUnavailable,
         isLedgerAccount = false,
-        fallback,
     }: AutoFundingHintParams,
-): string | undefined => {
+): Optional<string> => {
     if (!isAutoFundingEnabled) {
         return t('peraCard.account.funding_type_auto_coming_soon_hint')
     }
@@ -48,5 +47,5 @@ export const resolveAutoFundingHint = (
             ? t('peraCard.account.funding_type_auto_ledger_hint')
             : t('peraCard.account.funding_type_auto_unavailable_hint')
     }
-    return fallback
+    return undefined
 }

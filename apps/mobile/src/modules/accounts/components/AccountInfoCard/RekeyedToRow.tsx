@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import {
+    chainAccountOf,
     getAccountDisplayName,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -20,8 +21,9 @@ import {
     dedupeSecondaryLabel,
     truncateAlgorandAddress,
 } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useClipboard } from '@hooks/useClipboard'
-import { AccountIcon } from '../AccountIcon'
+import { AccountIcon } from '@components/AccountIcon'
 import type { useStyles } from './styles'
 
 type RekeyedToRowProps = {
@@ -42,9 +44,14 @@ export const RekeyedToRow = ({
     undoLabel,
 }: RekeyedToRowProps) => {
     const { copyToClipboard } = useClipboard()
-    const address = authAccount?.address ?? authAddress
+    const address =
+        (authAccount &&
+            chainAccountOf(authAccount, ALGORAND_CHAIN_ID)?.address) ??
+        authAddress
     const truncated = truncateAlgorandAddress(address)
-    const title = authAccount ? getAccountDisplayName(authAccount) : truncated
+    const title = authAccount
+        ? getAccountDisplayName(authAccount, ALGORAND_CHAIN_ID)
+        : truncated
     const secondary = dedupeSecondaryLabel(title, truncated)
 
     const handleCopyAddress = useCallback(() => {
@@ -97,6 +104,7 @@ export const RekeyedToRow = ({
                 </PWTouchableOpacity>
                 {onUndoRekey && (
                     <PWTouchableOpacity
+                        testID='account_info_undo_rekey_link'
                         style={styles.rekeyedUndo}
                         onPress={onUndoRekey}
                         hitSlop={8}

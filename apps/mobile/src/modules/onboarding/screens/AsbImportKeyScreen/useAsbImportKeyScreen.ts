@@ -12,13 +12,14 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-    ASB_RECOVERY_MNEMONIC_WORD_COUNT,
-    AsbErrorReason,
-    AsbImportError,
+    SecureBackupErrorReason,
+    SecureBackupImportError,
     decryptBackupPayload,
+    secureBackupRecoveryWordCount,
 } from '@perawallet/wallet-core-backup'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -52,6 +53,7 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
     const setPayload = useAsbImportFlowStore(state => state.setPayload)
 
     const [isProcessing, setIsProcessing] = useState(false)
+    const wordCount = secureBackupRecoveryWordCount(ALGORAND_CHAIN_ID)
 
     // The flow store is wiped after a successful import (and on backgrounding,
     // for the decrypted payload). If the user navigates back into this screen
@@ -91,7 +93,7 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
         areAllWordsValid,
         getMnemonicIndices,
     } = useMnemonicWordEntry({
-        wordCount: ASB_RECOVERY_MNEMONIC_WORD_COUNT,
+        wordCount,
         onTooManyWords,
         onInsufficientSlots,
     })
@@ -102,7 +104,7 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
         if (!envelope || isProcessing) return
 
         setIsProcessing(true)
-        let mnemonicIndices: Uint16Array | null = null
+        let mnemonicIndices: Nullable<Uint16Array> = null
         try {
             // Zeroable indices straight from the slot state — no word array
             // is assembled. `canContinue` gates on every word being a
@@ -110,13 +112,19 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
             // same user copy as a bad key.
             mnemonicIndices = getMnemonicIndices()
             if (!mnemonicIndices) {
-                throw new AsbImportError(AsbErrorReason.InvalidRecoveryKey)
+                throw new SecureBackupImportError(
+                    SecureBackupErrorReason.InvalidRecoveryKey,
+                )
             }
             // The crypto stack is synchronous but `setIsProcessing` triggers a
             // re-render before the heavy work runs; without an await/microtask
             // boundary the loading indicator never paints.
             await Promise.resolve()
-            const payload = decryptBackupPayload(envelope, mnemonicIndices)
+            const payload = decryptBackupPayload(
+                envelope,
+                mnemonicIndices,
+                ALGORAND_CHAIN_ID,
+            )
             setPayload(payload)
             // `replace` (not `push`) so the Key screen unmounts on success: the
             // input hook wipes the typed words on unmount, and back-navigating
@@ -125,10 +133,10 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
             navigation.replace('AsbImportSelectAccounts')
         } catch (e) {
             const reason =
-                e instanceof AsbImportError
+                e instanceof SecureBackupImportError
                     ? e.reason
-                    : AsbErrorReason.DecryptionFailed
-            if (!(e instanceof AsbImportError)) {
+                    : SecureBackupErrorReason.DecryptionFailed
+            if (!(e instanceof SecureBackupImportError)) {
                 logger.error('Unexpected ASB decryption error', { error: e })
             }
             errorToast(
@@ -157,7 +165,7 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
         canContinue,
         isProcessing,
         suggestions,
-        wordCount: ASB_RECOVERY_MNEMONIC_WORD_COUNT,
+        wordCount,
         setFocused,
         handleWordChange,
         handleSelectSuggestion,

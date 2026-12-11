@@ -13,7 +13,7 @@
 import type { Decimal } from 'decimal.js'
 import { PWView } from '@components/core'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { RampQuoteLimits, RampToken } from '@perawallet/wallet-core-onramp'
+import type { RampToken } from '@perawallet/wallet-core-onramp'
 import { OnrampAmountSection } from '../OnrampAmountSection'
 import { OnrampMinMaxPill } from '../OnrampMinMaxPill'
 import { useStyles } from './styles'
@@ -21,12 +21,16 @@ import { useStyles } from './styles'
 export type OnrampAmountFieldsProps = {
     sourceToken: Nullable<RampToken>
     destinationToken: Nullable<RampToken>
-    sourceAmount: string
+    sourceAmountText: string
     destinationAmount: Nullable<Decimal>
-    limits: Nullable<RampQuoteLimits>
+    sourceUsdPrice: Nullable<Decimal>
+    destinationUsdPrice: Nullable<Decimal>
+    /** A pay and a receive asset are both chosen, so MIN and MAX have limits to fill. */
+    hasPair: boolean
     isReceiveLoading: boolean
-    onSourceAmountChange: (amount: string) => void
-    onSetSourceAmount: (amount: string) => void
+    onSourceAmountTextChange: (text: string) => void
+    onMinPress: () => void
+    onMaxPress: () => void
     onOpenSource: () => void
     onOpenDestination: () => void
 }
@@ -34,45 +38,37 @@ export type OnrampAmountFieldsProps = {
 export const OnrampAmountFields = ({
     sourceToken,
     destinationToken,
-    sourceAmount,
+    sourceAmountText,
     destinationAmount,
-    limits,
+    sourceUsdPrice,
+    destinationUsdPrice,
+    hasPair,
     isReceiveLoading,
-    onSourceAmountChange,
-    onSetSourceAmount,
+    onSourceAmountTextChange,
+    onMinPress,
+    onMaxPress,
     onOpenSource,
     onOpenDestination,
 }: OnrampAmountFieldsProps) => {
     const styles = useStyles()
-
-    // Destructure so narrowing survives into the JSX closures below.
-    const min = limits?.min ?? null
-    const max = limits?.max ?? null
 
     return (
         <>
             <OnrampAmountSection
                 variant='pay'
                 token={sourceToken}
-                amount={sourceAmount}
-                onAmountChange={onSourceAmountChange}
+                amountText={sourceAmountText}
+                onAmountTextChange={onSourceAmountTextChange}
+                usdPrice={sourceUsdPrice}
                 onAssetPress={onOpenSource}
             />
 
             <PWView style={styles.receiveWrapper}>
-                {min || max ? (
+                {hasPair ? (
                     <PWView style={styles.minMaxPill}>
                         <OnrampMinMaxPill
-                            onMin={
-                                min
-                                    ? () => onSetSourceAmount(min.toString())
-                                    : undefined
-                            }
-                            onMax={
-                                max
-                                    ? () => onSetSourceAmount(max.toString())
-                                    : undefined
-                            }
+                            onMin={onMinPress}
+                            onMax={onMaxPress}
                         />
                     </PWView>
                 ) : null}
@@ -81,6 +77,7 @@ export const OnrampAmountFields = ({
                     variant='receive'
                     token={destinationToken}
                     amount={destinationAmount}
+                    usdPrice={destinationUsdPrice}
                     onAssetPress={onOpenDestination}
                     isLoading={isReceiveLoading}
                 />

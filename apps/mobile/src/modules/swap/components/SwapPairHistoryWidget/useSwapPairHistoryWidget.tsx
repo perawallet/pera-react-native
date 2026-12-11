@@ -10,72 +10,128 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo, type ReactElement } from 'react'
 import {
-    useDistinctPairsHistoryQuery,
-    useSwaps,
-    type SwapDistinctPairItem,
+    useRecentSwapPairsQuery,
+    scopeOfSwapAsset,
+    useSwapAccountNames,
+    useSwapSigningAccounts,
+    useSwapsStore,
+    type SwapHistoryPair,
 } from '@perawallet/wallet-core-swaps'
-import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { PWView } from '@components/core'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { SwapHistoryContent } from '@modules/swap/components/SwapHistoryContent'
 import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 
-import { VISIBLE_SWAP_STATUSES } from '../../constants'
+import { SwapPairChip } from './SwapPairChip'
+import { useStyles } from './styles'
 
 export type UseSwapPairHistoryWidgetResult = {
-    pairs: SwapDistinctPairItem[]
+    pairs: SwapHistoryPair[]
+    hasHistory: boolean
     isLoading: boolean
     isError: boolean
     isEnabled: boolean
-    address: string
-    handlePairPress: (pair: SwapDistinctPairItem) => void
+    handlePairPress: (pair: SwapHistoryPair) => void
     handleSeeAllPress: () => void
+    renderPair: (params: { item: SwapHistoryPair }) => ReactElement
+    keyExtractor: (item: SwapHistoryPair) => string
+    renderSeparator: () => ReactElement
 }
 
-export const useSwapPairHistoryWidget = (): UseSwapPairHistoryWidgetResult => {
-    const selectedAccount = useSelectedAccount()
-    const { setFromAsset, setToAsset } = useSwaps()
-    const address = selectedAccount?.address ?? ''
-    const { request: requestBottomSheet } = useBottomSheet()
-
-    const { data, isLoading, isError } = useDistinctPairsHistoryQuery(
-        address,
-        VISIBLE_SWAP_STATUSES,
-        address.length > 0,
+export const useSwapPairHistoryWidget = (
+    scope: ChainScope,
+): UseSwapPairHistoryWidgetResult => {
+    const setAccountPair = useSwapsStore(state => state.setAccountPair)
+    // The same names and the same more-than-one rule as See all.
+    const { names, isMultiAccount } = useSwapAccountNames(
+        useSwapSigningAccounts(),
     )
+    const nameById = useMemo(
+        () => new Map(names.map(({ accountId, name }) => [accountId, name])),
+        [names],
+    )
+    const { request: requestBottomSheet } = useBottomSheet()
+    const styles = useStyles()
+
+    const { pairs, hasHistory, isLoading, isError, isEnabled } =
+        useRecentSwapPairsQuery()
 
     const handlePairPress = useCallback(
-        (pair: SwapDistinctPairItem) => {
+        (pair: SwapHistoryPair) => {
             trackEvent(SwapEvent.SelectHistory, {
+                [AnalyticsMetadataKey.ChainId]: pair.assetIn.ref.chainId,
                 [AnalyticsMetadataKey.SwapPairing]: `${pair.assetIn.unitName}/${pair.assetOut.unitName}`,
             })
-            setFromAsset(String(pair.assetIn.assetId))
-            setToAsset(String(pair.assetOut.assetId))
+            const fromScope = scopeOfSwapAsset(pair.assetIn.ref)
+            const toScope = scopeOfSwapAsset(pair.assetOut.ref)
+            setAccountPair({
+                accountId: pair.accountId,
+                chainId: pair.assetIn.ref.chainId,
+                fromAsset: pair.assetIn.assetId,
+                toAsset: pair.assetOut.assetId,
+                toAssetScope:
+                    toScopeKey(fromScope) === toScopeKey(toScope)
+                        ? null
+                        : toScope,
+            })
         },
-        [setFromAsset, setToAsset],
+        [setAccountPair],
     )
 
     const handleSeeAllPress = useCallback(() => {
-        if (!address) return
-        trackEvent(SwapEvent.HistorySeeAll)
+        trackEvent(SwapEvent.HistorySeeAll, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         void requestBottomSheet<void>({
-            contents: <SwapHistoryContent address={address} />,
+            contents: <SwapHistoryContent />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-    }, [address, requestBottomSheet])
+    }, [scope.chainId, requestBottomSheet])
+
+    const renderPair = useCallback(
+        ({ item }: { item: SwapHistoryPair }) => (
+            <SwapPairChip
+                assetIn={item.assetIn}
+                assetOut={item.assetOut}
+                accountName={
+                    isMultiAccount ? nameById.get(item.accountId) : undefined
+                }
+                onPress={() => handlePairPress(item)}
+            />
+        ),
+        [handlePairPress, nameById, isMultiAccount],
+    )
+
+    const keyExtractor = useCallback(
+        (item: SwapHistoryPair) => item.pairKey,
+        [],
+    )
+
+    const renderSeparator = useCallback(
+        () => <PWView style={styles.separator} />,
+        [styles.separator],
+    )
 
     return {
-        pairs: data ?? [],
+        pairs,
+        hasHistory,
         isLoading,
         isError,
-        isEnabled: address.length > 0,
-        address,
+        isEnabled,
         handlePairPress,
         handleSeeAllPress,
+        renderPair,
+        keyExtractor,
+        renderSeparator,
     }
 }

@@ -15,26 +15,50 @@ import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 
 import {
+    useAccountChainOptionsResolver,
+    useAccountValueTotalsQuery,
     useAllAccounts,
+    useSortedAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
-import { useReceiveFunds } from '@modules/transactions/hooks'
+import { AccountPicker } from '@components/AccountPicker'
+import {
+    needsChainSelection,
+    useReceiveFunds,
+} from '@modules/transactions/hooks'
 
-import type { ReceiveFundsStackParamList } from '../../../routes/receive-funds/types'
+import type { ReceiveFundsStackParamList } from '@modules/transactions/routes/receive-funds/types'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 export const AccountSelectionScreen = () => {
-    const accounts = useAllAccounts()
+    const scope = useHomeChainScope()
+    const allAccounts = useAllAccounts()
+    const { accountValueTotals } = useAccountValueTotalsQuery(
+        allAccounts,
+        scope,
+    )
+    // Same reason as the send flow's address picker: the switcher and the sort
+    // sheet render the user's chosen order, so every account list has to.
+    const { sortedAccounts: accounts } = useSortedAccounts(
+        allAccounts,
+        accountValueTotals,
+        scope.chainId,
+    )
     const { setSelectedAccount } = useReceiveFunds()
+    const optionsOf = useAccountChainOptionsResolver('receive')
     const navigation =
         useNavigation<StackNavigationProp<ReceiveFundsStackParamList>>()
 
     const handleSelected = useCallback(
         (account: WalletAccount) => {
             setSelectedAccount(account)
-            navigation.navigate('QRView')
+            navigation.navigate(
+                needsChainSelection(optionsOf(account))
+                    ? 'ChainSelection'
+                    : 'QRView',
+            )
         },
-        [navigation, setSelectedAccount],
+        [navigation, optionsOf, setSelectedAccount],
     )
 
     return (

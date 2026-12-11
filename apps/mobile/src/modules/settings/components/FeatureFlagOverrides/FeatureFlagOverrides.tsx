@@ -21,6 +21,7 @@ export const FeatureFlagOverrides = () => {
     const {
         configOverrides,
         booleanFlagKeys,
+        booleanFlagValues,
         stringFlagKeys,
         setStringOverride,
         expanded,
@@ -48,7 +49,7 @@ export const FeatureFlagOverrides = () => {
                                 variant='caption'
                                 style={styles.flagCaption}
                             >
-                                {configOverrides[key]
+                                {booleanFlagValues[key]
                                     ? t('settings.developer.enabled')
                                     : t('settings.developer.disabled')}
                                 : {key}
@@ -57,6 +58,7 @@ export const FeatureFlagOverrides = () => {
                         <PWSwitch
                             value={expanded?.includes(key) ?? false}
                             onValueChange={() => toggleExpand(key)}
+                            testID={`feature_flag_expand_${key}`}
                         />
                     </PWView>
 
@@ -71,6 +73,7 @@ export const FeatureFlagOverrides = () => {
                             <PWSwitch
                                 value={configOverrides[key] === true}
                                 onValueChange={() => toggleOverride(key)}
+                                testID={`feature_flag_override_${key}`}
                             />
                         </PWView>
                     )}

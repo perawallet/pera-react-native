@@ -10,55 +10,109 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
-
-import { trackScreen, AnalyticsScreenName } from '@analytics'
-
 import { PWButton, PWScreen } from '@components/core'
+import { AddressReuseGuardProvider } from '@components/AddressReuseGuard'
+import { ChainNotice } from '@components/ChainNotice'
 import { LoadingView } from '@components/LoadingView'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
-import { TransactionDisplay } from '@modules/transactions/components/TransactionDisplay'
-import { GroupTransactionsPanel } from '@modules/transactions/components/transaction-details'
 import { ExternalTransactionCallout } from '@modules/signing/components/ExternalTransactionCallout'
+import { SuspectedPoisoningNotice } from '@modules/transactions'
+import { RelatedTransactions } from '@modules/signing/transactions/RelatedTransactions'
+import { TransactionDetailBody } from '@modules/signing/transactions/TransactionDetailBody'
+import { SwapPayoutCard } from './SwapPayoutCard'
 import { useTransactionDetailsScreen } from './useTransactionDetailsScreen'
 
 export const TransactionDetailsScreen = () => {
     const { t } = useLanguage()
 
-    // Tracked in-screen rather than via the navigator's screenListeners: this
-    // screen is also mounted inside the signing flow's own NavigationContainer
-    // (SignRequestView), which has no screenListeners, so a centralized listener
-    // would miss that path.
-    useEffect(() => {
-        trackScreen(AnalyticsScreenName.TransactionDetail)
-    }, [])
-
     const {
         renderState,
-        groupTransactions,
-        currentTransactionId,
+        scope,
+        groupId,
         isExternal,
-        handleTransactionPress,
+        notice,
+        suspectedPoisoning,
+        swapPayout,
+        addressReuseGuard,
+        handleRelatedTransactionPress,
         handleRetry,
+        handleClose,
     } = useTransactionDetailsScreen()
+
+    const poisoningFooter = suspectedPoisoning ? (
+        <PWButton
+            variant='primary'
+            title={t('transactions.suspected_poisoning.dismiss')}
+            onPress={handleClose}
+            testID='suspected_poisoning_dismiss'
+        />
+    ) : undefined
 
     if (renderState.kind === 'content') {
         return (
-            <PWScreen testID='transaction_details_screen'>
-                <TransactionDisplay
-                    transaction={renderState.transaction}
-                    onInnerTransactionsPress={handleTransactionPress}
-                />
-                {isExternal && <ExternalTransactionCallout />}
-                {groupTransactions.length > 1 && (
-                    <GroupTransactionsPanel
-                        groupTransactions={groupTransactions}
-                        currentTransactionId={currentTransactionId}
-                        onGroupTransactionPress={handleTransactionPress}
+            <AddressReuseGuardProvider guard={addressReuseGuard}>
+                <PWScreen
+                    testID='transaction_details_screen'
+                    footer={poisoningFooter}
+                >
+                    {notice && (
+                        <ChainNotice
+                            {...notice}
+                            testID='transaction_details_notice'
+                        />
+                    )}
+                    {suspectedPoisoning && (
+                        <SuspectedPoisoningNotice
+                            suspectedPoisoning={suspectedPoisoning}
+                            scope={scope}
+                        />
+                    )}
+                    <TransactionDetailBody
+                        transaction={renderState.transaction}
+                        scope={scope}
+                        onRelatedTransactionPress={
+                            handleRelatedTransactionPress
+                        }
                     />
-                )}
-            </PWScreen>
+                    {swapPayout && <SwapPayoutCard payout={swapPayout} />}
+                    {isExternal && <ExternalTransactionCallout />}
+                    <RelatedTransactions
+                        groupId={groupId}
+                        currentTransaction={renderState.transaction}
+                        onRelatedTransactionPress={
+                            handleRelatedTransactionPress
+                        }
+                    />
+                </PWScreen>
+            </AddressReuseGuardProvider>
+        )
+    }
+
+    if (renderState.kind === 'record') {
+        const { RecordDetailBody, record } = renderState
+        return (
+            <AddressReuseGuardProvider guard={addressReuseGuard}>
+                <PWScreen
+                    testID='transaction_details_screen'
+                    footer={poisoningFooter}
+                >
+                    {notice && (
+                        <ChainNotice
+                            {...notice}
+                            testID='transaction_details_notice'
+                        />
+                    )}
+                    {suspectedPoisoning && (
+                        <SuspectedPoisoningNotice
+                            suspectedPoisoning={suspectedPoisoning}
+                            scope={scope}
+                        />
+                    )}
+                    <RecordDetailBody record={record} />
+                    {swapPayout && <SwapPayoutCard payout={swapPayout} />}
+                </PWScreen>
+            </AddressReuseGuardProvider>
         )
     }
 

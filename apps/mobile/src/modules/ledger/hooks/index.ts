@@ -13,5 +13,8 @@
 export { useBlePermissions } from './useBlePermissions'
 export { useBluetoothState } from './useBluetoothState'
 export { useLedgerConnection } from './useLedgerConnectionProvider'
+export { useSupportedLedgerTransports } from './useSupportedLedgerTransports'
 export { useLedgerErrorAction } from './useLedgerErrorAction'
 export { useLedgerExpandedTabHandoff } from './useLedgerExpandedTabHandoff'
+export { useLedgerHandoffTabExit } from './useLedgerHandoffTabExit'
+export { useLedgerFlowChainId } from './useLedgerFlowChainId'

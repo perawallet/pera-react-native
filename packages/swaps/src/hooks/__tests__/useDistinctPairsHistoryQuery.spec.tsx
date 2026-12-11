@@ -10,28 +10,30 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { useDistinctPairsHistoryQuery } from '../useDistinctPairsHistoryQuery'
-import { fetchDistinctPairsHistory } from '../../api'
+import { fetchSwapHistory } from '../../api'
+import { makeSwapHistoryItem } from '../../__tests__/swapHistoryFixture'
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
+const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
+const ETH_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
+const ACCOUNT = { scope: SCOPE, address: 'ADDRESS' }
+
+vi.mock('../../api', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../api')>()),
+    fetchSwapHistory: vi.fn(),
 }))
 
-vi.mock('../../api', () => ({
-    fetchDistinctPairsHistory: vi.fn(),
+vi.mock('@perawallet/wallet-core-device', () => ({
+    useDeviceIdLookup: () => (deployment: string | null) =>
+        deployment ? `device-${deployment}` : null,
 }))
-
-const mockAsset = { assetId: 0, verificationTier: 'verified' as const }
-const mockPairItem = {
-    assetIn: mockAsset,
-    assetOut: { assetId: 31566704, verificationTier: 'verified' as const },
-    swapDatetime: '2024-01-01T00:00:00Z',
-    pairKey: '0-31566704',
-}
 
 function createWrapper() {
     const queryClient = new QueryClient({
@@ -47,48 +49,315 @@ function createWrapper() {
 
 describe('swaps/useDistinctPairsHistoryQuery', () => {
     beforeEach(() => {
-        vi.mocked(fetchDistinctPairsHistory).mockResolvedValue([mockPairItem])
+        vi.mocked(fetchSwapHistory).mockReset()
     })
 
-    test('returns distinct pairs on success', async () => {
+    test('derives the distinct pairs from the newest history page', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a' }),
+                makeSwapHistoryItem({ orderId: 'b' }),
+                makeSwapHistoryItem({ orderId: 'c', status: 'failed' }),
+            ],
+            next: 'more',
+        })
+
         const { result } = renderHook(
-            () => useDistinctPairsHistoryQuery('ADDRESS'),
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
             { wrapper: createWrapper() },
         )
 
-        await waitFor(() => expect(result.current.isFetched).toBe(true))
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(fetchSwapHistory).toHaveBeenCalledWith(
+            {
+                deviceId: 'device-live',
+                accounts: ['fake-a:main:ADDRESS'],
+                limit: 50,
+            },
+            SCOPE,
+        )
+        expect(result.current.data).toHaveLength(1)
+        expect(result.current.data?.[0].pairKey).toBe(
+            'algorand/native|algorand/31566704',
+        )
+    })
 
-        expect(result.current.data).toEqual([mockPairItem])
+    test('returns more than ten distinct pairs', async () => {
+        const base = makeSwapHistoryItem()
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: Array.from({ length: 12 }, (_, index) =>
+                makeSwapHistoryItem({
+                    orderId: `order-${index}`,
+                    assetOut: {
+                        ...base.assetOut!,
+                        assetId: `${index}`,
+                        ref: { ...base.assetOut!.ref, assetId: `${index}` },
+                    },
+                }),
+            ),
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.data).toHaveLength(12))
+    })
+
+    test('keeps who paid each pair', async () => {
+        const paidBy = { scope: SCOPE, address: 'SECOND' }
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', sourceAccount: paidBy }),
+            ],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.data?.[0].sourceAccount).toEqual(paidBy)
+    })
+
+    test('reports history when every swap is pending or failed', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', status: 'pending' }),
+                makeSwapHistoryItem({ orderId: 'b', status: 'failed' }),
+            ],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.hasHistory).toBe(true))
+        expect(result.current.data).toEqual([])
+    })
+
+    test('reports no history when every order expired or was cancelled', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', status: 'expired' }),
+                makeSwapHistoryItem({ orderId: 'b', status: 'cancelled' }),
+            ],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.hasHistory).toBe(false)
+    })
+
+    test('reports no history before any swap', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.hasHistory).toBe(false)
+    })
+
+    test('names the accounts in batches and merges their pairs newest first', async () => {
+        const accounts = Array.from({ length: 25 }, (_, index) => ({
+            scope: SCOPE,
+            address: `ADDR${index}`,
+        }))
+        vi.mocked(fetchSwapHistory)
+            .mockResolvedValueOnce({
+                results: [
+                    makeSwapHistoryItem({
+                        orderId: 'older',
+                        createdAt: '2026-10-01T10:00:00Z',
+                    }),
+                ],
+                next: null,
+            })
+            .mockResolvedValueOnce({
+                results: [
+                    makeSwapHistoryItem({
+                        orderId: 'newer',
+                        assetOut: makeSwapHistoryItem().assetIn,
+                        assetIn: makeSwapHistoryItem().assetOut,
+                        createdAt: '2026-10-02T10:00:00Z',
+                    }),
+                ],
+                next: null,
+            })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery(accounts),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.data).toHaveLength(2))
+        const batches = vi
+            .mocked(fetchSwapHistory)
+            .mock.calls.map(([params]) => params.accounts.length)
+        expect(batches).toEqual([20, 5])
+        expect(result.current.data?.map(pair => pair.swapDatetime)).toEqual([
+            '2026-10-02T10:00:00Z',
+            '2026-10-01T10:00:00Z',
+        ])
+    })
+
+    test("keeps the other batches' pairs when one fails", async () => {
+        const accounts = Array.from({ length: 21 }, (_, index) => ({
+            scope: SCOPE,
+            address: `ADDR${index}`,
+        }))
+        vi.mocked(fetchSwapHistory)
+            .mockRejectedValueOnce(new Error('boom'))
+            .mockResolvedValueOnce({
+                results: [makeSwapHistoryItem({ orderId: 'a' })],
+                next: null,
+            })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery(accounts),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.isError).toBe(false)
+        expect(result.current.data).toHaveLength(1)
+    })
+
+    test('leaves out an account on a network the router has no id for, keeping the rest', async () => {
+        const customNode = {
+            scope: { chainId: 'algorand', networkId: 'custom' } as ChainScope,
+            address: 'CUSTOM',
+        }
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [makeSwapHistoryItem({ orderId: 'a' })],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([customNode, ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(fetchSwapHistory).toHaveBeenCalledWith(
+            expect.objectContaining({ accounts: ['fake-a:main:ADDRESS'] }),
+            SCOPE,
+        )
+        expect(result.current.data).toHaveLength(1)
+    })
+
+    test('asks each deployment with its own device id and network', async () => {
+        const testnet = {
+            scope: { chainId: 'algorand', networkId: 'testnet' } as ChainScope,
+            address: 'TESTNET',
+        }
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT, testnet]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(fetchSwapHistory).toHaveBeenCalledTimes(2))
+        expect(fetchSwapHistory).toHaveBeenCalledWith(
+            expect.objectContaining({
+                deviceId: 'device-live',
+                accounts: ['fake-a:main:ADDRESS'],
+            }),
+            SCOPE,
+        )
+        expect(fetchSwapHistory).toHaveBeenCalledWith(
+            expect.objectContaining({
+                deviceId: 'device-developer',
+                accounts: ['fake-a:test:TESTNET'],
+            }),
+            testnet.scope,
+        )
         expect(result.current.isError).toBe(false)
     })
 
-    test('data is undefined while pending', () => {
-        vi.mocked(fetchDistinctPairsHistory).mockReturnValue(
-            new Promise(() => {}),
-        )
+    test('leaves out orders the wallet did not fund itself', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', fundingMethod: 'deposit' }),
+            ],
+            next: null,
+        })
 
         const { result } = renderHook(
-            () => useDistinctPairsHistoryQuery('ADDRESS'),
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
             { wrapper: createWrapper() },
         )
 
-        expect(result.current.data).toBeUndefined()
-        expect(result.current.isPending).toBe(true)
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.data).toEqual([])
+    })
+
+    test('is disabled without an account', () => {
+        renderHook(() => useDistinctPairsHistoryQuery([]), {
+            wrapper: createWrapper(),
+        })
+
+        expect(fetchSwapHistory).not.toHaveBeenCalled()
     })
 
     test('sets isError on failure', async () => {
-        vi.mocked(fetchDistinctPairsHistory).mockRejectedValue(
-            new Error('Network error'),
-        )
+        vi.mocked(fetchSwapHistory).mockRejectedValue(new Error('boom'))
 
         const { result } = renderHook(
-            () => useDistinctPairsHistoryQuery('ADDRESS'),
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
             { wrapper: createWrapper() },
         )
 
         await waitFor(() => expect(result.current.isError).toBe(true))
+    })
 
-        expect(result.current.data).toBeUndefined()
-        expect(result.current.error).toBeInstanceOf(Error)
+    test('reads the pairs of the accounts the router accepts when it refuses one', async () => {
+        vi.mocked(fetchSwapHistory).mockImplementation(async params => {
+            if (params.accounts.includes('fake-b:main:0xETH')) {
+                throw new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'account_not_on_device',
+                })
+            }
+            return { results: [makeSwapHistoryItem()], next: null }
+        })
+
+        const { result } = renderHook(
+            () =>
+                useDistinctPairsHistoryQuery([
+                    ACCOUNT,
+                    { scope: ETH_SCOPE, address: '0xETH' },
+                ]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.data).toHaveLength(1))
+        expect(result.current.isError).toBe(false)
+        expect(vi.mocked(fetchSwapHistory).mock.calls.at(-1)?.[0]).toEqual({
+            deviceId: 'device-live',
+            accounts: ['fake-a:main:ADDRESS'],
+            limit: 50,
+        })
     })
 })

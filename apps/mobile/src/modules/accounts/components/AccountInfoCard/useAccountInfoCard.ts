@@ -12,24 +12,45 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    getAccountDisplayName,
     type WalletAccount,
-    isHDWalletAccount,
+    accountChainOptions,
+    hardwareDetailsOf,
+    hardwareDeviceNameOf,
+    hdIndexOf,
     isLedgerAccount,
-    useCanSignWith,
-    useHDWalletGroups,
+    useCapabilityChainResolver,
+    useHdSeedGroups,
     useLedgerDeviceGroups,
-    useAccountInformationQuery,
+    accountChainIdOf,
+    useRegisteredChainIds,
 } from '@perawallet/wallet-core-accounts'
-import { microAlgosToAlgos } from '@perawallet/wallet-core-blockchain'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
+import { useCapableChainId } from '@hooks/useCapableChainIds'
+import { useIsMultichain } from '../../hooks/useIsMultichain'
 import { useLanguage } from '@hooks/useLanguage'
 import { navigationRef } from '@routes/navigationRef'
-import type { Decimal } from 'decimal.js'
 import {
     useAccountTypeLabel,
     type AccountTypeLabel,
-} from '@modules/accounts/hooks/useAccountTypeLabel'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+} from '@hooks/useAccountTypeLabel'
+import {
+    chainAddressCopyValue,
+    displayChainOption,
+} from '@utils/chainOptionDisplay'
 import type { IconName } from '@components/core'
+import type { ChainAddress } from '@components/ChainAddressList'
+
+export type AccountStructureRow = {
+    account: WalletAccount
+    name: string
+    isViewing: boolean
+    /** Not the sheet's own account, and on at least one shown chain. */
+    canExpand: boolean
+    chains: ChainAddress[]
+}
 
 type UseAccountInfoCardParams = {
     account: WalletAccount
@@ -40,14 +61,16 @@ type UseAccountInfoCardResult = {
     isExpanded: boolean
     handleToggleExpanded: () => void
     accountType: AccountTypeLabel
-    minBalanceAlgos: Nullable<Decimal>
-    isMinBalanceLoading: boolean
-    showMinBalance: boolean
     showStructure: boolean
+    /** More than one chain is active; otherwise the tree keeps its single-chain layout. */
+    isMultichain: boolean
     structureLabel: string
+    structureSubtitle: Optional<string>
     structureIcon: IconName
-    structureAccounts: WalletAccount[]
-    structureMainAddress: string
+    structureRows: AccountStructureRow[]
+    expandedRowId: Optional<string>
+    handleToggleRow: (accountId: string) => void
+    scanLabel: string
     handleScanAddresses: () => void
 }
 
@@ -57,131 +80,198 @@ export const useAccountInfoCard = ({
 }: UseAccountInfoCardParams): UseAccountInfoCardResult => {
     const { t } = useLanguage()
     const [isExpanded, setIsExpanded] = useState(false)
+    const [expandedRowId, setExpandedRowId] = useState<Optional<string>>()
 
-    const { data: accountInfo, isLoading: isMinBalanceLoading } =
-        useAccountInformationQuery(account.address)
+    const isMultichain = useIsMultichain()
+    const registeredChainIds = useRegisteredChainIds()
 
-    const { hdWalletGroups } = useHDWalletGroups()
+    const { hdSeedGroups } = useHdSeedGroups()
     const { ledgerDeviceGroups } = useLedgerDeviceGroups()
+    const ledgerChainOf = useCapabilityChainResolver('ledger')
+    const firstLedgerChainId = useCapableChainId('ledger')
 
-    const isHDWallet = isHDWalletAccount(account)
+    const isHDWallet = hdIndexOf(account) !== undefined
     const isLedger = isLedgerAccount(account)
-    const showMinBalance = useCanSignWith(account)
+    const hardwareDetails = useMemo(
+        () => (isLedger ? hardwareDetailsOf(account) : undefined),
+        [isLedger, account],
+    )
     const accountType = useAccountTypeLabel(account)
+
+    // A USB account whose saved name was unusable still needs a heading.
+    const ledgerDeviceLabel = useMemo(() => {
+        if (!hardwareDetails) return ''
+        const name = hardwareDeviceNameOf(account)
+        if (name) return name
+        return hardwareDetails.transportType === 'usb'
+            ? t('account_info.ledger_usb_device')
+            : ''
+    }, [account, hardwareDetails, t])
 
     const handleToggleExpanded = useCallback(() => {
         setIsExpanded(prev => !prev)
     }, [])
 
-    const minBalanceAlgos = useMemo(() => {
-        if (accountInfo?.minBalance == null) return null
-        return microAlgosToAlgos(accountInfo.minBalance)
-    }, [accountInfo?.minBalance])
-
-    const hdWalletGroupIndex = useMemo(() => {
+    const hdSeedGroupIndex = useMemo(() => {
         if (!isHDWallet) return -1
         // Account.keyPairId is the derived child id; match by membership
         // rather than by id since the group's `seedKeyId` is the parent.
-        return hdWalletGroups.findIndex(group =>
+        return hdSeedGroups.findIndex(group =>
             group.accounts.some(a => a.id === account.id),
         )
-    }, [isHDWallet, hdWalletGroups, account.id])
+    }, [isHDWallet, hdSeedGroups, account.id])
 
     const ledgerDeviceGroup = useMemo(() => {
-        if (!isLedgerAccount(account)) return null
+        if (!hardwareDetails) return null
         return (
             ledgerDeviceGroups.find(
-                g => g.deviceId === account.hardwareDetails.deviceId,
+                g => g.deviceId === hardwareDetails.deviceId,
             ) ?? null
         )
-    }, [account, ledgerDeviceGroups])
+    }, [hardwareDetails, ledgerDeviceGroups])
 
     const structureLabel = useMemo(() => {
         if (isHDWallet) {
             return t('account_info.wallet_label', {
-                number: hdWalletGroupIndex + 1,
+                number: hdSeedGroupIndex + 1,
             })
         }
-        if (isLedgerAccount(account)) {
-            return account.hardwareDetails.deviceName
-        }
-        return ''
-    }, [isHDWallet, account, hdWalletGroupIndex, t])
+        return ledgerDeviceLabel
+    }, [isHDWallet, ledgerDeviceLabel, hdSeedGroupIndex, t])
+
+    const structureSubtitle =
+        isHDWallet && isMultichain
+            ? t('account_info.universal_wallet_subtitle')
+            : undefined
 
     const structureIcon: IconName = isLedger ? 'ledger' : 'wallet'
 
-    const structureAccounts = useMemo<WalletAccount[]>(() => {
-        if (isHDWallet && hdWalletGroupIndex >= 0) {
-            return hdWalletGroups[hdWalletGroupIndex].accounts
+    const structureGroup = useMemo<
+        Nullable<{
+            accounts: WalletAccount[]
+            firstAccount: WalletAccount
+        }>
+    >(() => {
+        if (isHDWallet && hdSeedGroupIndex >= 0) {
+            return hdSeedGroups[hdSeedGroupIndex]
         }
         if (isLedger && ledgerDeviceGroup) {
-            return ledgerDeviceGroup.accounts
+            return ledgerDeviceGroup
         }
-        return []
+        return null
     }, [
         isHDWallet,
-        hdWalletGroupIndex,
-        hdWalletGroups,
+        hdSeedGroupIndex,
+        hdSeedGroups,
         isLedger,
         ledgerDeviceGroup,
     ])
 
-    const structureMainAddress = useMemo<string>(() => {
-        if (isHDWallet && hdWalletGroupIndex >= 0) {
-            return hdWalletGroups[hdWalletGroupIndex].firstAccount.address
-        }
-        if (isLedger && ledgerDeviceGroup) {
-            return ledgerDeviceGroup.firstAccount.address
-        }
-        return ''
-    }, [
-        isHDWallet,
-        hdWalletGroupIndex,
-        hdWalletGroups,
-        isLedger,
-        ledgerDeviceGroup,
-    ])
+    const structureRows = useMemo<AccountStructureRow[]>(() => {
+        if (!structureGroup) return []
+        return structureGroup.accounts.map(member => {
+            const options = accountChainOptions(member, () => true).filter(
+                option => option.isEnabled && option.address,
+            )
+            const chains = options.map(option => {
+                const displayed = displayChainOption(option)
+                return {
+                    chainId: option.chainId,
+                    displayName: displayed.displayName,
+                    address: displayed.address ?? '',
+                    copyValue: chainAddressCopyValue(
+                        option.chainId,
+                        option.address ?? '',
+                    ),
+                }
+            })
+            const isViewing = member.id === account.id
+            return {
+                account: member,
+                name: getAccountDisplayName(
+                    member,
+                    options[0]?.chainId ??
+                        accountChainIdOf(member, registeredChainIds),
+                ),
+                isViewing,
+                canExpand: !isViewing && chains.length > 0,
+                chains,
+            }
+        })
+    }, [structureGroup, account.id, registeredChainIds])
 
-    const showStructure =
-        isHDWallet || (isLedger && structureAccounts.length > 0)
+    const showStructure = isHDWallet || (isLedger && structureRows.length > 0)
+
+    const handleToggleRow = useCallback(
+        (accountId: string) => {
+            const row = structureRows.find(
+                candidate => candidate.account.id === accountId,
+            )
+            if (!row?.canExpand) return
+            setExpandedRowId(current =>
+                current === accountId ? undefined : accountId,
+            )
+        },
+        [structureRows],
+    )
+
+    // Only a Ledger scan walks a single chain, so its label names that chain. A
+    // Ledger account on no Ledger chain falls back the way the Ledger flow does.
+    const scanChainId: ChainId = hardwareDetails
+        ? (ledgerChainOf(account) ?? firstLedgerChainId)
+        : accountChainIdOf(account, registeredChainIds)
+    let scanLabel = t('account_info.scan_new_addresses')
+    if (isHDWallet) {
+        scanLabel = t('account_info.scan_new_wallet_accounts')
+    } else if (isMultichain) {
+        scanLabel = t('account_info.scan_new_accounts', {
+            network: chainDisplayNameOf(scanChainId) ?? scanChainId,
+        })
+    }
 
     const handleScanAddresses = useCallback(() => {
-        if (isHDWalletAccount(account)) {
+        if (isHDWallet) {
             onClose()
             navigationRef.navigate('AddAccount', {
                 screen: 'SearchAccounts',
-                params: {
-                    account,
-                    notifyOnEmpty: true,
-                },
+                params: { account },
             })
             return
         }
-        if (isLedgerAccount(account)) {
+        if (hardwareDetails) {
             onClose()
             navigationRef.navigate('AddAccount', {
                 screen: 'LedgerFetchAccounts',
                 params: {
-                    deviceId: account.hardwareDetails.deviceId,
-                    deviceName: account.hardwareDetails.deviceName,
-                    transportType: account.hardwareDetails.transportType,
+                    chainId: scanChainId,
+                    deviceId: hardwareDetails.deviceId,
+                    deviceName: ledgerDeviceLabel,
+                    transportType: hardwareDetails.transportType,
                 },
             })
         }
-    }, [account, onClose])
+    }, [
+        account,
+        isHDWallet,
+        hardwareDetails,
+        ledgerDeviceLabel,
+        scanChainId,
+        onClose,
+    ])
 
     return {
         isExpanded,
         handleToggleExpanded,
         accountType,
-        minBalanceAlgos,
-        isMinBalanceLoading,
-        showMinBalance,
         showStructure,
+        isMultichain,
         structureLabel,
+        structureSubtitle,
         structureIcon,
-        structureAccounts,
-        structureMainAddress,
+        structureRows,
+        expandedRowId,
+        handleToggleRow,
+        scanLabel,
         handleScanAddresses,
     }
 }

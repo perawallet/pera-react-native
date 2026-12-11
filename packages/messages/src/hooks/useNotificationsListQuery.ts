@@ -11,9 +11,11 @@
  */
 
 import { useCallback } from 'react'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import {
+    useAnyEnabledChainHasCapability,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query'
 import {
     fetchNotificationList,
@@ -21,22 +23,30 @@ import {
     type NotificationsListResponse,
 } from '../api/notifications'
 import type { PeraNotification } from '../models'
+import { renderNotificationMessage } from '../messageTemplate'
 import { getNotificationsListQueryKey } from './querykeys'
 import { getQueryRenderState } from '@perawallet/wallet-core-shared'
 import type { Maybe, Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 const mapNotificationResponseToNotification = (
     response: NotificationResponse,
-): PeraNotification => ({
-    id: response.id,
-    type: response.type,
-    accountAddress: response.account_address,
-    message: response.message,
-    url: response.url,
-    createdAt: new Date(response.creation_datetime),
-    isUnread: response.is_unread,
-    icon: response.icon ?? null,
-})
+): PeraNotification => {
+    const templated = {
+        type: response.type,
+        messageTemplate: response.message,
+        messageArguments: response.arguments ?? {},
+    }
+    return {
+        ...templated,
+        id: response.id,
+        accountAddress: response.account_address,
+        message: renderNotificationMessage(templated),
+        url: response.url,
+        createdAt: new Date(response.creation_datetime),
+        isUnread: response.is_unread,
+        icon: response.icon ?? null,
+    }
+}
 
 const extractCursor = (url: Nullable<string>): Maybe<string> => {
     if (!url) return undefined
@@ -59,9 +69,13 @@ export type UseNotificationsListQueryResult = {
     isPaused: boolean
     /** The fetch failed while the query was allowed to run — pair with a retry affordance. */
     isError: boolean
+    /** The failure behind `isError`, for callers that branch on its kind (an integrity refusal); null otherwise. */
+    error: unknown
     isFetchingNextPage: boolean
     isRefetching: boolean
     fetchNextPage: () => void
+    /** False while the query is disabled. */
+    hasNextPage: boolean
     refetch: () => void
     /** True when the active network has no Pera backend — this can never succeed here. */
     isUnavailableOnNetwork: boolean
@@ -76,16 +90,17 @@ export type UseNotificationsListQueryResult = {
 
 export const useNotificationsListQuery =
     (): UseNotificationsListQueryResult => {
-        const { network } = useNetwork()
-        const deviceID = useDeviceID(network)
-        const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
+        const deployment = useWalletDeployment()
+        const deviceID = useDeploymentDeviceID(deployment)
+        const isUnavailableOnNetwork =
+            !useAnyEnabledChainHasCapability('notifications')
         const isEnabled = !!deviceID?.length && !isUnavailableOnNetwork
 
         const query = useInfiniteQuery({
-            queryKey: getNotificationsListQueryKey(network, deviceID!),
-            queryFn: ({ pageParam }) =>
+            queryKey: getNotificationsListQueryKey(deployment, deviceID!),
+            queryFn: ({ pageParam }): Promise<NotificationsListResponse> =>
                 fetchNotificationList(
-                    network,
+                    deployment,
                     deviceID ?? '',
                     pageParam as Optional<string>,
                 ),
@@ -109,20 +124,26 @@ export const useNotificationsListQuery =
         const { isPaused, isError } = getQueryRenderState(query)
 
         // The observer's fetchNextPage()/refetch() ignore `enabled` and would
-        // still fire the doomed Pera request on a non-backed network. Both
-        // guards MUST be referentially stable: NotificationsScreen refetches on
+        // still fire the doomed Pera request on a non-backed network, or with
+        // no device id (`/v2/devices//notifications/`, a 404). Both guards
+        // MUST be referentially stable: NotificationsScreen refetches on
         // focus with `refetch` in its effect deps, so a per-render identity
         // re-runs the effect after every render the refetch itself causes — an
         // infinite request loop with the refresh spinner pinned.
+        const { fetchNextPage: fetchNextQueryPage, refetch: refetchQuery } =
+            query
+        // A list shorter than the screen fires onEndReached right after the
+        // focus refetch starts. Cancelling that refetch keeps the stale pages:
+        // new rows, and text re-rendered in a newly picked language, never show.
         const fetchNextPage = useCallback(() => {
-            if (isUnavailableOnNetwork) return
-            void query.fetchNextPage()
-        }, [isUnavailableOnNetwork, query.fetchNextPage])
+            if (!isEnabled) return
+            void fetchNextQueryPage({ cancelRefetch: false })
+        }, [isEnabled, fetchNextQueryPage])
 
         const refetch = useCallback(() => {
-            if (isUnavailableOnNetwork) return
-            void query.refetch()
-        }, [isUnavailableOnNetwork, query.refetch])
+            if (!isEnabled) return
+            void refetchQuery()
+        }, [isEnabled, refetchQuery])
 
         return {
             data: query.data ?? [],
@@ -134,12 +155,14 @@ export const useNotificationsListQuery =
             isPending: isEnabled && !isPaused ? query.isPending : false,
             isPaused,
             isError,
+            error: query.error ?? null,
             isDeviceUnregistered: !isUnavailableOnNetwork && !deviceID?.length,
             isFetchingNextPage: isUnavailableOnNetwork
                 ? false
                 : query.isFetchingNextPage,
             isRefetching: isUnavailableOnNetwork ? false : query.isRefetching,
             fetchNextPage,
+            hasNextPage: isEnabled && query.hasNextPage,
             refetch,
             isUnavailableOnNetwork,
         }

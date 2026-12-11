@@ -11,6 +11,7 @@
  */
 
 import type { KeyData } from '@algorandfoundation/keystore-core'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 /**
  * canary.13 record shape. `seed` is untyped upstream but real: both versions'
@@ -54,7 +55,7 @@ export type LiftedMaterial = { id: string; bytes: Uint8Array }
  */
 export const liftSecrets = <T>(
     value: T,
-    ownerId: string | undefined,
+    ownerId: Optional<string>,
     lifted: LiftedMaterial[],
 ): T => {
     if (Array.isArray(value)) {
@@ -130,7 +131,7 @@ const carriesMaterial = (value: unknown): boolean => {
  * it nor keeps it), so a `{ key: { … } }` is invisible to a single-secret gate
  * yet would still be serialised into plaintext `k/`.
  */
-const carriesSecretName = (value: unknown): boolean => {
+export const carriesSecretName = (value: unknown): boolean => {
     if (value instanceof Uint8Array || value === null) return false
     if (Array.isArray(value)) return value.some(carriesSecretName)
     if (typeof value !== 'object') return false
@@ -168,13 +169,13 @@ export type NestedRootShape = { rootId: string; rootMaterial: Uint8Array }
  */
 export const recognizedNestedShape = (
     record: Canary13Record,
-): NestedRootShape | undefined => {
+): Optional<NestedRootShape> => {
     const lifted: LiftedMaterial[] = []
     liftSecrets(record, record.id, lifted)
     if (lifted.length !== 1) return undefined
 
     const [only] = lifted
-    const nested = (record.metadata as { rootKey?: Canary13Record } | undefined)
+    const nested = (record.metadata as Optional<{ rootKey?: Canary13Record }>)
         ?.rootKey
     if (nested === undefined) return undefined
     if (typeof only.id !== 'string' || nested.id !== only.id) return undefined
@@ -228,6 +229,28 @@ const parseBip44Path = (path: string): number[] =>
             return hardened ? index + 0x80_00_00_00 : index
         })
 
+const rawDerivationPathOf = (
+    meta: Record<string, unknown>,
+): Optional<string> => {
+    if (typeof meta.derivationPath === 'string') return meta.derivationPath
+    if (typeof meta.path === 'string') return meta.path
+    return undefined
+}
+
+/**
+ * The one encoding two copies of the same key are compared in. A canary.13
+ * Ed25519 key is the 64-byte libsodium secret key, and its re-encoded `m/` is
+ * PKCS#8 over the same seed, so the raw bytes of the two never match. Always a
+ * new buffer, for the caller to zero.
+ */
+export const canonicalMaterial = (
+    type: string,
+    bytes: Uint8Array,
+): Uint8Array =>
+    type === 'ed25519' && bytes.length === LIBSODIUM_SECRET_KEY_LENGTH
+        ? toPkcs8(bytes.subarray(0, 32))
+        : Uint8Array.from(bytes)
+
 export type NormalizeInput = {
     record: Canary13Record
     /**
@@ -266,7 +289,7 @@ export const normalizeCanary13Record = ({
         metadata: { ...(record.metadata ?? {}) },
     }
     const meta = metadata.metadata as Record<string, unknown>
-    let bytes: Uint8Array | undefined
+    let bytes: Optional<Uint8Array>
 
     if (record.type === LEGACY_FALCON_TYPE) {
         metadata.type = 'falcon-1024'
@@ -303,12 +326,7 @@ export const normalizeCanary13Record = ({
         // `sign` reads the parsed `bip44Path` and `derivationType`, and
         // silently derives from `undefined` segments without them.
         if (meta.bip44Path === undefined) {
-            const rawPath =
-                typeof meta.derivationPath === 'string'
-                    ? meta.derivationPath
-                    : typeof meta.path === 'string'
-                      ? meta.path
-                      : undefined
+            const rawPath = rawDerivationPathOf(meta)
             if (rawPath !== undefined) {
                 meta.bip44Path = parseBip44Path(rawPath)
             }

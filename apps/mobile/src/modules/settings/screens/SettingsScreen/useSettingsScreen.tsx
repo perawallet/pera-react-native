@@ -24,14 +24,14 @@ import { trackEvent, SettingsEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import {
-    clearAccountsStore,
-    useDeleteAllData,
-} from '@modules/settings/hooks/useDeleteAllData'
+import { clearAccountsStore, useDeleteAllData } from '@hooks/useDeleteAllData'
 import { DeleteAllSuccessContent } from '@modules/settings/components/DeleteAllSuccessContent'
 import { useWebView } from '@modules/webview'
 import { routeCapabilities } from '@routes/capabilities'
-import { useSettingsOptions } from './useSettingsOptions'
+import {
+    useSettingsOptions,
+    type SettingsOptionItem,
+} from './useSettingsOptions'
 
 import type { SettingsStackParamsList } from '@modules/settings/routes'
 
@@ -65,23 +65,19 @@ export const useSettingsScreen = () => {
 
     const openWebView = (url: string) => {
         if (!routeCapabilities.inAppWebView) {
+            // oxlint-disable-next-line pera/no-unvalidated-open-url -- callers pass network config URLs
             void Linking.openURL(url)
             return
         }
         const id = generateUniqueId()
+        // oxlint-disable-next-line pera/no-unvalidated-open-url -- callers pass network config URLs
         pushWebView({
             url,
             id,
         })
     }
 
-    const handleTapEvent = (page: {
-        title: string
-        icon: string
-        url?: string
-        route?: keyof SettingsStackParamsList
-        action?: 'scanRekeyed'
-    }) => {
+    const handleTapEvent = (page: SettingsOptionItem) => {
         if (page.action === 'scanRekeyed') {
             // Root-level flow, not a settings sub-screen: no sourceAddress
             // sweeps every signable key.
@@ -94,6 +90,8 @@ export const useSettingsScreen = () => {
         if (page.route) {
             if (page.route === 'PasskeysSettings') {
                 trackEvent(SettingsEvent.PassKey)
+            } else if (page.route === 'CloudBackupSettings') {
+                trackEvent(SettingsEvent.CloudBackup)
             }
             goToSettingsPage(page.route)
         } else if (page.url) {
@@ -141,8 +139,19 @@ export const useSettingsScreen = () => {
             options: { size: 'auto', enablePanDownToClose: true },
         })
         if (!confirmed) return
-        await deleteAllData()
-        await showDeleteSuccess()
+        try {
+            await deleteAllData()
+        } catch (error) {
+            logger.error('Delete all data did not complete', { error })
+            clearAccountsStore()
+            return
+        }
+        if (routeCapabilities.deleteAllDataSuccessSheet) {
+            await showDeleteSuccess()
+        } else {
+            // The vault shell owns navigation after the wipe.
+            clearAccountsStore()
+        }
     }, [requestBottomSheet, t, deleteAllData, showDeleteSuccess])
 
     return {

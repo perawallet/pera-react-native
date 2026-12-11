@@ -11,13 +11,14 @@
  */
 
 import { useCallback } from 'react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
-    DuplicateAddressError,
-    useContacts,
-} from '@perawallet/wallet-core-contacts'
+    useAllAccounts,
+    findAccountByAddressOn,
+} from '@perawallet/wallet-core-accounts'
+import { useContacts } from '@perawallet/wallet-core-contacts'
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import { trackEvent, MultisigEvent } from '@analytics'
+import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -28,6 +29,7 @@ import {
     useMultisigCreationStore,
     type Participant,
 } from '../../hooks/useMultisigCreation'
+import type { MultisigStackParamList } from '../../routes/types'
 
 const MAX_PARTICIPANTS = 16
 
@@ -44,6 +46,8 @@ type UseCreateMultisigScreenResult = {
 
 export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
     const navigation = useAppNavigation()
+    const { chainId } =
+        useRoute<RouteProp<MultisigStackParamList, 'CreateMultisig'>>().params
     const { request: requestBottomSheet } = useBottomSheet()
     const accounts = useAllAccounts()
     const { addContact, contacts } = useContacts()
@@ -58,8 +62,9 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
     const canContinue = participants.length >= 2
 
     const isParticipantInWallet = useCallback(
-        (address: string) => accounts.some(a => a.address === address),
-        [accounts],
+        (address: string) =>
+            !!findAccountByAddressOn(accounts, chainId, address),
+        [accounts, chainId],
     )
 
     const handleAddAddress = useCallback(
@@ -72,38 +77,40 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
             // NFD search result.
             const existingName =
                 participants.find(p => p.address === address)?.name ??
-                contacts.find(c => c.address === address)?.name
+                contacts.find(c => c.addresses.algorand === address)?.name
             addParticipant({ address, name: existingName ?? nfdName })
 
             // Auto-save a non-wallet address as a contact so it gets a
             // friendly name and is reusable later. Skip wallet accounts and
             // addresses that are already contacts.
-            const isWalletAccount = accounts.some(a => a.address === address)
-            const isExistingContact = contacts.some(c => c.address === address)
+            const isWalletAccount = !!findAccountByAddressOn(
+                accounts,
+                chainId,
+                address,
+            )
+            const isExistingContact = contacts.some(
+                c => c.addresses.algorand === address,
+            )
             if (isWalletAccount || isExistingContact) return
 
-            try {
-                // Prefer the NFD name as the nickname; only an address
-                // typed/pasted without an NFD falls back to a truncation.
-                addContact({
-                    address,
-                    name: nfdName ?? truncateAlgorandAddress(address),
-                    ...(nfdName ? { nfd: nfdName } : {}),
-                })
-            } catch (e) {
-                // Defensive: ignore a concurrent duplicate; rethrow anything
-                // else since that would be a real bug.
-                if (!(e instanceof DuplicateAddressError)) throw e
-            }
+            // Prefer the NFD name as the nickname; only an address
+            // typed/pasted without an NFD falls back to a truncation.
+            addContact({
+                addresses: { algorand: address },
+                name: nfdName ?? truncateAlgorandAddress(address),
+                ...(nfdName ? { nfd: nfdName } : {}),
+            })
         },
-        [accounts, contacts, addContact, addParticipant, participants],
+        [accounts, chainId, contacts, addContact, addParticipant, participants],
     )
 
     const handleOpenAddParticipant = useCallback(async () => {
-        trackEvent(MultisigEvent.AddAccount)
+        trackEvent(MultisigEvent.AddAccount, {
+            [AnalyticsMetadataKey.ChainId]: chainId,
+        })
 
         const result = await requestBottomSheet<AddParticipantResult>({
-            contents: <AddParticipantContent />,
+            contents: <AddParticipantContent chainId={chainId} />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
@@ -112,33 +119,39 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
         })
         if (!result) return
         handleAddAddress(result.address, result.nfdName)
-    }, [requestBottomSheet, handleAddAddress])
+    }, [requestBottomSheet, handleAddAddress, chainId])
 
     const handleEditParticipant = useCallback(
         (index: number) => {
             const participant = participants[index]
             if (!participant) return
-            trackEvent(MultisigEvent.EditAccount)
+            trackEvent(MultisigEvent.EditAccount, {
+                [AnalyticsMetadataKey.ChainId]: chainId,
+            })
             navigation.push('EditParticipant', {
                 index,
                 address: participant.address,
             })
         },
-        [navigation, participants],
+        [chainId, navigation, participants],
     )
 
     const handleRemoveParticipant = useCallback(
         (index: number) => {
-            trackEvent(MultisigEvent.RemoveAddress)
+            trackEvent(MultisigEvent.RemoveAddress, {
+                [AnalyticsMetadataKey.ChainId]: chainId,
+            })
             removeParticipant(index)
         },
-        [removeParticipant],
+        [chainId, removeParticipant],
     )
 
     const handleContinue = useCallback(() => {
-        trackEvent(MultisigEvent.AddAccountContinue)
-        navigation.push('SetThreshold')
-    }, [navigation])
+        trackEvent(MultisigEvent.AddAccountContinue, {
+            [AnalyticsMetadataKey.ChainId]: chainId,
+        })
+        navigation.push('SetThreshold', { chainId })
+    }, [navigation, chainId])
 
     return {
         participants,

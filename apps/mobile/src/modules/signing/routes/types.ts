@@ -10,17 +10,27 @@
  limitations under the License
  */
 
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
-import type { TransactionHistoryItem } from '@perawallet/wallet-core-transactions'
+import type {
+    ChainScope,
+    TransactionNative,
+    TransactionRecord,
+} from '@perawallet/wallet-core-chain-contract'
+import type {
+    SuspectedPoisoning,
+    TransactionHistoryItem,
+} from '@perawallet/wallet-core-transactions'
 import type { PeraArbitraryDataMessage } from '@perawallet/wallet-core-signing'
+import type { SwapPayoutRef } from '@perawallet/wallet-core-swaps'
 import type { StackScreenProps } from '@react-navigation/stack'
 
 export type SigningStackParamList = {
     SingleTransaction: undefined
     TransactionList: undefined
     TransactionDetails: {
+        /** Picks the chain UI that fetches and renders the transaction. */
+        scope: ChainScope
         /**
-         * In-memory-only param. PeraDisplayableTransaction holds bigint /
+         * In-memory-only param. TransactionNative holds bigint /
          * Uint8Array / raw-txn fields that don't survive JSON serialization,
          * so this signing stack must NOT enable nav-state persistence or deep
          * linking — doing so would silently drop/corrupt the txn. Passing the
@@ -30,7 +40,7 @@ export type SigningStackParamList = {
          * TransactionHistoryItem is also non-serializable (holds Decimal fields),
          * so the same constraint applies.
          */
-        transaction?: PeraDisplayableTransaction
+        transaction?: TransactionNative
         transactionId?: string
         /**
          * The SQLite history row the user tapped. Lets the screen render
@@ -39,7 +49,19 @@ export type SigningStackParamList = {
          * non-serializability constraint described above.
          */
         historyTransaction?: TransactionHistoryItem
+        /**
+         * The history record the user tapped, on a chain that keeps no cached
+         * rows. The screen renders it through the chain's `RecordDetailBody`.
+         * Non-serializable like `historyTransaction`.
+         */
+        historyRecord?: TransactionRecord
+        /** The account whose history lists the transaction; set by a link that names only the id. */
+        accountAddress?: string
+        /** Set when the history marked the entry; the screen explains it and guards copying its counterparty. */
+        suspectedPoisoning?: SuspectedPoisoning
         groupId?: string
+        /** Set by Swap History for a cross-chain swap; the screen links its receive-chain leg. */
+        swapPayout?: SwapPayoutRef
         /**
          * Set by the signing-list / group-detail navigation when the wallet won't
          * sign this txn. Drives the inline callout on TransactionDetailsScreen.
@@ -53,6 +75,7 @@ export type SigningStackParamList = {
     ArbitraryDataSigningDetails: { message: PeraArbitraryDataMessage }
     Arc60Signing: undefined
     Arc60SigningDetails: undefined
+    MessageSigning: undefined
 }
 
 export type SigningStackScreenProps<T extends keyof SigningStackParamList> =

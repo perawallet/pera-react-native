@@ -11,16 +11,15 @@
  */
 
 import { useMemo } from 'react'
-import { useQueries } from '@tanstack/react-query'
 import {
-    fetchRekeyedAddresses,
-    getRekeyedAddressesQueryKey,
-    isQuantumAccount,
+    addressOn,
     useAllAccounts,
+    useAnyDelegatedAddressesQuery,
 } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useKMS } from '@perawallet/wallet-core-kms'
-import { isLegacyQuantumChild } from '@modules/accounts/utils/legacyQuantum'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { isLegacyQuantumChild } from '@modules/accounts'
 
 export type UseLegacyQuantumPromptResult = {
     /** The wallet holds at least one legacy-derivation quantum account. */
@@ -38,31 +37,23 @@ export type UseLegacyQuantumPromptResult = {
 export const useLegacyQuantumPrompt = (): UseLegacyQuantumPromptResult => {
     const accounts = useAllAccounts()
     const { getKey } = useKMS()
-    const { network } = useNetwork()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
 
     const legacyAddresses = useMemo(
         () =>
             accounts
-                .filter(isQuantumAccount)
-                .filter(account => isLegacyQuantumChild(getKey, account))
-                .map(account => account.address),
-        [accounts, getKey],
+                .filter(account =>
+                    isLegacyQuantumChild(getKey, account, scope.chainId),
+                )
+                .flatMap(account => addressOn(account, scope) ?? []),
+        [accounts, getKey, scope],
     )
 
-    // Shares its query key with `useRekeyedAddressesQuery` (the per-account
-    // marker's own lookup), so a prior fetch for the same address is reused
-    // instead of doubling the indexer round-trip.
-    const lookups = useQueries({
-        queries: legacyAddresses.map(address => ({
-            queryKey: getRekeyedAddressesQueryKey(address, network),
-            queryFn: () => fetchRekeyedAddresses(address, network),
-            staleTime: 30_000,
-        })),
-    })
+    const { hasDelegatedAddresses, isEveryLookupSuccessful } =
+        useAnyDelegatedAddressesQuery(legacyAddresses, scope)
 
-    const shouldUseDependentAwareCopy = lookups.some(
-        lookup => !lookup.isSuccess || (lookup.data?.length ?? 0) > 0,
-    )
+    const shouldUseDependentAwareCopy =
+        hasDelegatedAddresses || !isEveryLookupSuccessful
 
     return {
         isDue: legacyAddresses.length > 0,

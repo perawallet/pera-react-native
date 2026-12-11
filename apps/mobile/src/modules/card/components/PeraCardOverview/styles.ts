@@ -36,15 +36,16 @@ export const useStyles = makeStyles(theme => ({
     balanceLabel: {
         color: theme.colors.textGray,
     },
-    // Compact spendable line: hugs its content (label + info icon) instead
-    // of stretching edge-to-edge.
-    spendableRow: {
+    fundingTypeRow: {
         flexDirection: 'row',
         alignItems: 'center',
         alignSelf: 'flex-start',
+        gap: theme.spacing.xs,
     },
-    fundingLabel: {
-        color: theme.colors.textGray,
+    fundingTypeLabelGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.sm,
     },
     // Action buttons (stacked)
     buttons: {
@@ -59,21 +60,6 @@ export const useStyles = makeStyles(theme => ({
     },
     rowGroup: {
         gap: theme.spacing.sm,
-    },
-    cardRow: {
-        backgroundColor: theme.colors.layerGrayLightest,
-        borderWidth: theme.borders.sm,
-        borderColor: theme.colors.layerGray,
-        borderRadius: theme.spacing.lg,
-        paddingHorizontal: theme.spacing.lg,
-    },
-    rowRight: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.spacing.sm,
-    },
-    rowValue: {
-        color: theme.colors.textMain,
     },
     // Transactions
     sectionHeader: {

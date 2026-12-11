@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     type IconName,
     PWDivider,
@@ -27,6 +29,8 @@ import { useAccountActions } from './useAccountActions'
 export type AccountActionsContentProps = {
     address: string
     label?: string
+    /** The address's chain; its capabilities decide which actions show. */
+    chainId?: ChainId
 }
 
 type ActionRow = {
@@ -35,56 +39,92 @@ type ActionRow = {
     title: string
     subtitle: string
     onPress: () => void
+    isDisabled?: boolean
 }
 
 export const AccountActionsContent = ({
     address,
     label,
+    chainId,
 }: AccountActionsContentProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
     const { dismiss } = useBottomSheetResult<void>()
     const {
-        existingContact,
+        existingContacts,
+        canSend,
+        sendUnavailableNote,
+        canAddWatchAccount,
         openSendTransaction,
         openWatchAddress,
-        openContact,
-    } = useAccountActions({ address, label, onClose: dismiss })
+        addContact,
+        editContact,
+    } = useAccountActions({
+        address,
+        label,
+        chainId,
+        onClose: dismiss,
+    })
 
-    const contactAction: ActionRow = existingContact
-        ? {
-              id: 'edit-contact',
-              icon: 'contacts',
-              title: t('address_actions.edit_contact'),
-              subtitle: t('address_actions.edit_contact_subtitle', {
-                  name: existingContact.name,
-              }),
-              onPress: openContact,
-          }
-        : {
-              id: 'add-contact',
-              icon: 'contacts',
-              title: t('address_actions.add_contact'),
-              subtitle: t('address_actions.add_contact_subtitle'),
-              onPress: openContact,
-          }
+    const contactActions: ActionRow[] =
+        existingContacts.length > 0
+            ? existingContacts.map(contact => ({
+                  id: `edit-contact-${contact.id}`,
+                  icon: 'contacts',
+                  title: t('address_actions.edit_contact'),
+                  subtitle: t('address_actions.edit_contact_subtitle', {
+                      name: contact.name,
+                  }),
+                  onPress: () => editContact(contact),
+              }))
+            : [
+                  {
+                      id: 'add-contact',
+                      icon: 'contacts',
+                      title: t('address_actions.add_contact'),
+                      subtitle: t('address_actions.add_contact_subtitle'),
+                      onPress: addContact,
+                  },
+              ]
+
+    const sendActionOf = (): Nullable<ActionRow> => {
+        if (canSend) {
+            return {
+                id: 'send-transaction',
+                icon: 'transactions/send',
+                title: t('address_actions.send_transaction'),
+                subtitle: t('address_actions.send_transaction_subtitle'),
+                onPress: openSendTransaction,
+            }
+        }
+        if (sendUnavailableNote) {
+            return {
+                id: 'send-transaction',
+                icon: 'transactions/send',
+                title: t('address_actions.send_transaction'),
+                subtitle: sendUnavailableNote,
+                onPress: () => undefined,
+                isDisabled: true,
+            }
+        }
+        return null
+    }
+    const sendAction = sendActionOf()
 
     const actions: ActionRow[] = [
-        {
-            id: 'send-transaction',
-            icon: 'transactions/send',
-            title: t('address_actions.send_transaction'),
-            subtitle: t('address_actions.send_transaction_subtitle'),
-            onPress: openSendTransaction,
-        },
-        {
-            id: 'watch-address',
-            icon: 'eye',
-            title: t('address_actions.watch_address'),
-            subtitle: t('address_actions.watch_address_subtitle'),
-            onPress: openWatchAddress,
-        },
-        contactAction,
+        ...(sendAction ? [sendAction] : []),
+        ...(canAddWatchAccount
+            ? [
+                  {
+                      id: 'watch-address',
+                      icon: 'eye' as const,
+                      title: t('address_actions.watch_address'),
+                      subtitle: t('address_actions.watch_address_subtitle'),
+                      onPress: openWatchAddress,
+                  },
+              ]
+            : []),
+        ...contactActions,
     ]
 
     return (
@@ -115,8 +155,12 @@ export const AccountActionsContent = ({
             {actions.map(action => (
                 <PWTouchableOpacity
                     key={action.id}
-                    style={styles.optionRow}
+                    style={[
+                        styles.optionRow,
+                        action.isDisabled && styles.optionRowDisabled,
+                    ]}
                     onPress={action.onPress}
+                    disabled={action.isDisabled}
                     testID={`account-actions-${action.id}`}
                 >
                     <PWIcon
@@ -128,7 +172,7 @@ export const AccountActionsContent = ({
                         <PWText
                             variant='body'
                             style={styles.optionSubtitle}
-                            numberOfLines={1}
+                            numberOfLines={action.isDisabled ? 2 : 1}
                         >
                             {action.subtitle}
                         </PWText>

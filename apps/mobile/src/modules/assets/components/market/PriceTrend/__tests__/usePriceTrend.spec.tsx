@@ -14,7 +14,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { useAssetPriceHistoryQuery } from '@perawallet/wallet-core-assets'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { usePriceTrend } from '../usePriceTrend'
+
+const SCOPE = { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
     const actual =
@@ -34,10 +37,13 @@ const mockQuery = (
     data: ReturnType<typeof point>[] | undefined,
     isPaused: boolean,
     isUnavailableOnNetwork = false,
+    { isError = false, isSuccess = false } = {},
 ) => {
     vi.mocked(useAssetPriceHistoryQuery).mockReturnValue({
         data,
         isPaused,
+        isError,
+        isSuccess,
         isUnavailableOnNetwork,
     } as unknown as ReturnType<typeof useAssetPriceHistoryQuery>)
 }
@@ -47,11 +53,33 @@ describe('usePriceTrend', () => {
         vi.mocked(useAssetPriceHistoryQuery).mockReset()
     })
 
+    it('reads the price history on the scope it is given', () => {
+        mockQuery([point(100), point(150)], false)
+        const testnet = {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'testnet',
+        } as const
+
+        renderHook(() =>
+            usePriceTrend({
+                assetId: '123',
+                period: 'one-week',
+                scope: testnet,
+            }),
+        )
+
+        expect(useAssetPriceHistoryQuery).toHaveBeenCalledWith(
+            testnet,
+            '123',
+            'one-week',
+        )
+    })
+
     it('computes the percent and absolute change across the series', () => {
         mockQuery([point(100), point(150)], false)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.changePercentage.toNumber()).toBe(50)
@@ -67,6 +95,7 @@ describe('usePriceTrend', () => {
             usePriceTrend({
                 assetId: '123',
                 period: 'one-week',
+                scope: SCOPE,
                 selectedDataPoint: point(80),
             }),
         )
@@ -79,7 +108,7 @@ describe('usePriceTrend', () => {
         mockQuery(undefined, true)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(true)
@@ -89,7 +118,7 @@ describe('usePriceTrend', () => {
         mockQuery([], true)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(true)
@@ -99,7 +128,7 @@ describe('usePriceTrend', () => {
         mockQuery([point(100), point(150)], true)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(false)
@@ -110,7 +139,7 @@ describe('usePriceTrend', () => {
         mockQuery(undefined, false, true)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(true)
@@ -122,17 +151,47 @@ describe('usePriceTrend', () => {
         mockQuery([point(100), point(150)], false, true)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(true)
+    })
+
+    it('hides the trend when the history failed with no data', () => {
+        mockQuery(undefined, false, false, { isError: true })
+
+        const { result } = renderHook(() =>
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
+        )
+
+        expect(result.current.isHidden).toBe(true)
+    })
+
+    it('hides the trend when the history loaded an empty series', () => {
+        mockQuery([], false, false, { isSuccess: true })
+
+        const { result } = renderHook(() =>
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
+        )
+
+        expect(result.current.isHidden).toBe(true)
+    })
+
+    it('keeps the trend when a refetch failed but stale points remain', () => {
+        mockQuery([point(100), point(150)], false, false, { isError: true })
+
+        const { result } = renderHook(() =>
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
+        )
+
+        expect(result.current.isHidden).toBe(false)
     })
 
     it('does not hide the trend during an online load', () => {
         mockQuery(undefined, false)
 
         const { result } = renderHook(() =>
-            usePriceTrend({ assetId: '123', period: 'one-week' }),
+            usePriceTrend({ assetId: '123', period: 'one-week', scope: SCOPE }),
         )
 
         expect(result.current.isHidden).toBe(false)

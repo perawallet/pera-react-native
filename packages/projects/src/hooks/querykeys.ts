@@ -10,16 +10,31 @@
  limitations under the License
  */
 
-import type { Network } from '@perawallet/wallet-core-shared'
+import type {
+    ChainScope,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import type { DiscoverPlatform } from '../api/projects/endpoints'
 
 const MODULE_PREFIX = 'projects'
 
 export const projectQueryKeys = {
     all: [MODULE_PREFIX] as const,
 
-    byUrl: (url: string, network: Network) =>
-        [MODULE_PREFIX, 'by-url', { url, network }] as const,
+    byUrl: (url: string, scope: ChainScope) =>
+        [MODULE_PREFIX, 'by-url', { url, scope }] as const,
 
-    application: (applicationId: string, network: Network) =>
-        [MODULE_PREFIX, 'application', { applicationId, network }] as const,
+    discover: (
+        deployment: WalletMode,
+        platform: DiscoverPlatform,
+        chains: readonly string[],
+    ) =>
+        [
+            MODULE_PREFIX,
+            'discover',
+            { deployment, platform, chains: [...chains].sort() },
+        ] as const,
+
+    application: (applicationId: string, scope: ChainScope) =>
+        [MODULE_PREFIX, 'application', { applicationId, scope }] as const,
 }

@@ -12,17 +12,30 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+    addressOn,
     useAccountSummaryQuery,
     useEnsureAccountEnriched,
+    useAccountHoldingSources,
     useSelectedAccount,
     type WalletAccount,
+    useAccountScope,
 } from '@perawallet/wallet-core-accounts'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import { ReceiveFundsContent } from '@modules/transactions/components/receive-funds/ReceiveFundsContent'
-import { SendFundsContent } from '@modules/transactions/components/send-funds/SendFundsContent'
-import { useReceiveFunds } from '@modules/transactions/hooks'
-import { useSyncRefresh } from '@hooks/useSyncRefresh'
-import { trackEvent, HomeEvent, AccountDetailsEvent } from '@analytics'
+import { useReceiveFunds } from '@modules/transactions'
+import {
+    ReceiveFundsContent,
+    SendFundsContent,
+    SEND_FUNDS_SHEET_ID,
+} from '@modules/transactions/routes'
+import { useSyncRefreshAll } from '@hooks/useSyncRefresh'
+import {
+    trackEvent,
+    HomeEvent,
+    AccountDetailsEvent,
+    AnalyticsMetadataKey,
+} from '@analytics'
 import { AccountOptionsContent } from '../AccountOptionsContent'
 import type { UseAccountOverviewModalResult } from './AccountOverviewModalContext'
 
@@ -33,6 +46,8 @@ export type UseAccountOverviewParams = {
 export type UseAccountOverviewResult = {
     openSendFunds: () => void
     openReceiveFunds: () => void
+    /** Opens receive straight on the chain's QR for `account`, which must already hold the chain. */
+    openReceiveFundsOn: (account: WalletAccount, chainId: ChainId) => void
     openAccountOptions: () => void
     isLoading: boolean
     isRefreshing: boolean
@@ -44,12 +59,18 @@ export const useAccountOverview = ({
     account,
 }: UseAccountOverviewParams): UseAccountOverviewResult => {
     const selectedAccount = useSelectedAccount()
-    const { setSelectedAccount, setCanSelectAccount } = useReceiveFunds()
+    const scope = useAccountScope(account, useHomeChainScope().chainId)
+    const address = addressOn(account, scope)
+    const { setSelectedAccount, setCanSelectAccount, setChainId } =
+        useReceiveFunds()
     const { request: requestBottomSheet } = useBottomSheet()
 
     const openSendFunds = useCallback(() => {
-        trackEvent(HomeEvent.Send)
+        trackEvent(HomeEvent.Send, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         void requestBottomSheet({
+            id: SEND_FUNDS_SHEET_ID,
             contents: <SendFundsContent />,
             options: {
                 size: 'modal',
@@ -58,56 +79,94 @@ export const useAccountOverview = ({
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet])
+    }, [requestBottomSheet, scope.chainId])
+
+    const requestReceiveSheet = useCallback(
+        (sheetAccount: WalletAccount, chainId?: ChainId) => {
+            void requestBottomSheet({
+                contents: (
+                    <ReceiveFundsContent
+                        account={sheetAccount}
+                        chainId={chainId}
+                    />
+                ),
+                options: {
+                    size: 'modal',
+                    enablePanDownToClose: true,
+                    autoCreateContainer: false,
+                },
+            })
+        },
+        [requestBottomSheet],
+    )
 
     const openReceiveFunds = useCallback(() => {
-        trackEvent(HomeEvent.Receive)
+        trackEvent(HomeEvent.Receive, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         if (selectedAccount) {
             setCanSelectAccount(false)
             setSelectedAccount(selectedAccount)
         }
-        void requestBottomSheet({
-            contents: <ReceiveFundsContent account={account} />,
-            options: {
-                size: 'modal',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
+        requestReceiveSheet(account)
     }, [
         account,
-        requestBottomSheet,
+        requestReceiveSheet,
+        scope.chainId,
         selectedAccount,
         setCanSelectAccount,
         setSelectedAccount,
     ])
 
+    const openReceiveFundsOn = useCallback(
+        (current: WalletAccount, chainId: ChainId) => {
+            trackEvent(HomeEvent.Receive, {
+                [AnalyticsMetadataKey.ChainId]: chainId,
+            })
+            // The sheet picks its first screen on its first render, before its own effects can write the store.
+            setCanSelectAccount(false)
+            setSelectedAccount(current)
+            setChainId(chainId)
+            requestReceiveSheet(current, chainId)
+        },
+        [
+            requestReceiveSheet,
+            setCanSelectAccount,
+            setSelectedAccount,
+            setChainId,
+        ],
+    )
+
     const openAccountOptions = useCallback(() => {
-        trackEvent(AccountDetailsEvent.More)
+        trackEvent(AccountDetailsEvent.More, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         void requestBottomSheet({
             contents: (
                 <AccountOptionsContent
                     account={account}
-                    onShowAddress={openReceiveFunds}
+                    onShowAddress={openReceiveFundsOn}
                 />
             ),
             options: {
-                size: 'modal',
+                // Content-sized: the sheet swaps its whole body for a short
+                // confirm panel when removing an account, and must shrink to it.
+                size: 'auto',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, account, openReceiveFunds])
+    }, [requestBottomSheet, account, openReceiveFundsOn, scope.chainId])
 
     // Reveal the header as soon as the (cheap, SQL-aggregate) balance summary
-    // resolves. The chart history is a separate, slower network query that's
-    // gated on chart visibility — it must not hold the header in a skeleton
-    // (and previously did, blocking ~10s on the wealth endpoint timeout).
+    // resolves. The value-change history is a separate, slower network query —
+    // it must not hold the header in a skeleton (it would otherwise wait out
+    // the wealth endpoint's timeout).
     const { isPending: isBalancesPending, isPaused: isBalancesPaused } =
-        useAccountSummaryQuery(account?.address)
+        useAccountSummaryQuery(address, scope)
     // Guarantee the viewed account's holdings + metadata + prices are fetched
     // and enriched, regardless of the background poll's gating.
-    useEnsureAccountEnriched(account?.address)
+    useEnsureAccountEnriched(address, scope)
     const [hasCompletedInitialLoad, setHasCompletedInitialLoad] =
         useState(false)
     // A paused read counts as loaded: it will not resolve while offline, and
@@ -122,27 +181,40 @@ export const useAccountOverview = ({
     }, [hasCompletedInitialLoad, isBalancesPending, isBalancesPaused])
     const isLoading = !hasCompletedInitialLoad
 
-    const refreshAddresses = useMemo(
-        () => (account?.address ? [account.address] : []),
-        [account?.address],
+    // Every network the account holds, as the overview shows them all.
+    const sources = useAccountHoldingSources(account)
+    const refreshTargets = useMemo(
+        () =>
+            sources.map(({ address, scope }) => ({
+                addresses: [address],
+                scope,
+            })),
+        [sources],
     )
-    const { isRefreshing, refresh: handleRefresh } = useSyncRefresh({
-        addresses: refreshAddresses,
-    })
+    const { isRefreshing, refresh: handleRefresh } =
+        useSyncRefreshAll(refreshTargets)
 
     const contextValue = useMemo<UseAccountOverviewModalResult>(
         () => ({
             account,
             openSendFunds,
             openReceiveFunds,
+            openReceiveFundsOn,
             openAccountOptions,
         }),
-        [account, openSendFunds, openReceiveFunds, openAccountOptions],
+        [
+            account,
+            openSendFunds,
+            openReceiveFunds,
+            openReceiveFundsOn,
+            openAccountOptions,
+        ],
     )
 
     return {
         openSendFunds,
         openReceiveFunds,
+        openReceiveFundsOn,
         openAccountOptions,
         isLoading,
         isRefreshing,

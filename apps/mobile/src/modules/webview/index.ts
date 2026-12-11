@@ -10,6 +10,33 @@
  limitations under the License
  */
 
-export { useWebViewStore, useWebView, useWebViewStack } from './hooks'
-export type { WebViewRequest } from './hooks'
-export { WebViewOverlay } from './components'
+// PWWebView (`@modules/webview/browser`) and WebViewOverlay (`@modules/webview/shell`)
+// mount the dApp bridge, which reaches signing, connections and deep links; the
+// many consumers that only open a URL through `useWebView` must not pull that in.
+export {
+    useWebView,
+    useWebViewStack,
+    useWebViewStore,
+    type WebViewRequest,
+} from './hooks/useWebViewStore'
+export {
+    generateBridgeToken,
+    hasValidBridgeToken,
+    isSafeRelativePath,
+    isTrustedWebviewOrigin,
+    openExplorerUrl,
+    openValidatedBrowserUrl,
+    toValidatedBrowserUrl,
+    type WebviewMessageSecurity,
+} from './hooks/handlers'
+export {
+    resolveWebviewLanguage,
+    withLanguageParam,
+} from './hooks/webviewLanguage'
+export {
+    joinWebViewScripts,
+    webViewScript,
+    type WebViewScript,
+} from './utils/webViewScript'
+export { HARDENED_WEBVIEW_PROPS } from './components/PWWebView/hardenedWebViewProps'
+export { webViewDappTransport } from './utils/webViewDappTransport'

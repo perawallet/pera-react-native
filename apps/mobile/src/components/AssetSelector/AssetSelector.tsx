@@ -10,23 +10,14 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
-import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
+import { type DisplayableAsset } from '@perawallet/wallet-core-assets'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
-    useAssetsQuery,
-    type DisplayableAsset,
-} from '@perawallet/wallet-core-assets'
-import type { Optional } from '@perawallet/wallet-core-shared'
-import { AssetIcon } from '@modules/assets/components/AssetIcon'
-import { useStyles } from './styles'
-
-type AssetSelectorVariant = 'pay' | 'receive'
-
-type AssetSelectorBaseProps = {
-    variant: AssetSelectorVariant
-    onPress: () => void
-    testID?: string
-}
+    AssetSelectorContent,
+    type AssetSelectorBaseProps,
+} from './AssetSelectorContent'
+import { AssetSelectorById } from './AssetSelectorById'
 
 export type AssetSelectorProps = AssetSelectorBaseProps &
     (
@@ -38,91 +29,14 @@ export type AssetSelectorProps = AssetSelectorBaseProps &
         | {
               /** Pre-resolved asset, bypassing `useAssetsQuery`. */
               asset: Optional<DisplayableAsset>
+              /** The asset's chain; null draws it as a token. */
+              chainId: Nullable<ChainId>
               /** Label shown next to the icon (e.g. token symbol). */
               label: string
               /** Direct logo URL, forwarded to `AssetIcon`. */
               logoUrl?: string
           }
     )
-
-type AssetSelectorContentProps = AssetSelectorBaseProps & {
-    asset: Optional<DisplayableAsset>
-    label: string
-    logoUrl?: string
-}
-
-const AssetSelectorContent = ({
-    variant,
-    onPress,
-    testID,
-    asset,
-    label,
-    logoUrl,
-}: AssetSelectorContentProps) => {
-    const styles = useStyles({ variant })
-
-    return (
-        <PWTouchableOpacity
-            style={styles.container}
-            onPress={onPress}
-            testID={testID}
-        >
-            <PWView style={styles.content}>
-                {asset ? (
-                    <>
-                        <AssetIcon
-                            asset={asset}
-                            logoUrl={logoUrl}
-                            style={styles.icon}
-                            size='lg'
-                        />
-                        <PWText
-                            variant='h4'
-                            truncate
-                            style={styles.assetName}
-                        >
-                            {label}
-                        </PWText>
-                    </>
-                ) : (
-                    // Placeholder is a CTA phrase; shrink it to fit rather than
-                    // ellipsize ("Choose an asset" clips to "Choose an ass…").
-                    <PWText
-                        variant='h4'
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        style={styles.assetName}
-                    >
-                        {label}
-                    </PWText>
-                )}
-                <PWIcon name='chevron-right' />
-            </PWView>
-        </PWTouchableOpacity>
-    )
-}
-
-type AssetSelectorByIdProps = AssetSelectorBaseProps & {
-    assetId: string
-    fallbackLabel?: string
-}
-
-const AssetSelectorById = ({
-    assetId,
-    fallbackLabel,
-    ...rest
-}: AssetSelectorByIdProps) => {
-    const { data: assets } = useAssetsQuery([assetId])
-    const asset = useMemo(() => assets?.get(assetId), [assets, assetId])
-
-    return (
-        <AssetSelectorContent
-            {...rest}
-            asset={asset}
-            label={asset?.unitName ?? fallbackLabel ?? ''}
-        />
-    )
-}
 
 export const AssetSelector = (props: AssetSelectorProps) => {
     if ('assetId' in props) {

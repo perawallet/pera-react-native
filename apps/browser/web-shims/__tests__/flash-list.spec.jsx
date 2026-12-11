@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 // Plain-JS spec (not .spec.tsx) deliberately — see react-native-pager-view's
 // sibling spec for why: web-shims/ is untyped JS outside tsc's include glob.
 import React from 'react'
@@ -47,12 +48,19 @@ describe('@shopify/flash-list web shim', () => {
     })
 
     it('defaults onScrollToIndexFailed to a no-op so scrollToIndex without getItemLayout cannot throw', () => {
-        render(<FlashList data={[]} renderItem={() => null} />)
+        render(
+            <FlashList
+                data={[]}
+                renderItem={() => null}
+            />,
+        )
 
         expect(flatListProps.current.onScrollToIndexFailed).toBeTypeOf(
             'function',
         )
-        expect(() => flatListProps.current.onScrollToIndexFailed({})).not.toThrow()
+        expect(() =>
+            flatListProps.current.onScrollToIndexFailed({}),
+        ).not.toThrow()
     })
 
     it('lets a caller-supplied onScrollToIndexFailed override the default', () => {
@@ -137,5 +145,67 @@ describe('@shopify/flash-list web shim', () => {
 
         const wrappedRenderItem = flatListProps.current.renderItem
         expect(wrappedRenderItem).toBe(originalRenderItem)
+    })
+
+    describe('ItemSeparatorComponent', () => {
+        const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+        const Separator = vi.fn(() => null)
+
+        const renderCell = index =>
+            render(
+                flatListProps.current.renderItem({
+                    item: rows[index],
+                    index,
+                }),
+            )
+
+        beforeEach(() => {
+            Separator.mockClear()
+        })
+
+        it('gives each separator both neighbours, as FlashList does', () => {
+            render(
+                <FlashList
+                    data={rows}
+                    renderItem={({ item }) => item.id}
+                    ItemSeparatorComponent={Separator}
+                />,
+            )
+
+            renderCell(0)
+
+            expect(Separator).toHaveBeenCalledWith(
+                { leadingItem: rows[0], trailingItem: rows[1] },
+                undefined,
+            )
+            expect(flatListProps.current.ItemSeparatorComponent).toBeUndefined()
+        })
+
+        it('draws no separator after the last row', () => {
+            render(
+                <FlashList
+                    data={rows}
+                    renderItem={({ item }) => item.id}
+                    ItemSeparatorComponent={Separator}
+                />,
+            )
+
+            renderCell(2)
+
+            expect(Separator).not.toHaveBeenCalled()
+        })
+
+        it('leaves grid separators to FlatList', () => {
+            render(
+                <FlashList
+                    data={rows}
+                    renderItem={({ item }) => item.id}
+                    ItemSeparatorComponent={Separator}
+                    numColumns={2}
+                />,
+            )
+
+            expect(flatListProps.current.ItemSeparatorComponent).toBe(Separator)
+        })
     })
 })

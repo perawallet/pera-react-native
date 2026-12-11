@@ -10,21 +10,30 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWTouchableOpacity } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader, useBottomSheet } from '@modules/bottom-sheet'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import { AddAssetView } from '@modules/assets/components/AddAssetView'
-import { AsaVerificationInfoContent } from '@modules/assets/components/AsaVerificationInfoContent'
+import { AddAssetInfoContent } from '@modules/assets/components/AddAssetInfoContent'
 import { useStyles } from './styles'
 
 export type AddAssetContentVariant = 'asset' | 'collectible'
 
 export type AddAssetContentProps = {
     variant?: AddAssetContentVariant
+    /** The network chip the sheet opens on; null opens on All. */
+    chainId: Nullable<ChainId>
+    /** Names the sheet's network and says other networks need no opt-in. */
+    isMultiChain?: boolean
 }
 
 export const AddAssetContent = ({
     variant = 'asset',
+    chainId,
+    isMultiChain = false,
 }: AddAssetContentProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -35,9 +44,9 @@ export const AddAssetContent = ({
             ? t('add_asset.collectible_title')
             : t('add_asset.title')
 
-    const handleOpenVerificationInfo = () => {
+    const handleOpenInfo = () => {
         void requestBottomSheet<void>({
-            contents: <AsaVerificationInfoContent />,
+            contents: <AddAssetInfoContent />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
@@ -50,10 +59,15 @@ export const AddAssetContent = ({
         <>
             <SheetHeader
                 title={title}
+                subtitle={
+                    isMultiChain && chainId ? (
+                        <ChainLabel chainId={chainId} />
+                    ) : undefined
+                }
                 rightAction={
                     <PWTouchableOpacity
                         style={styles.headerAction}
-                        onPress={handleOpenVerificationInfo}
+                        onPress={handleOpenInfo}
                     >
                         <PWIcon
                             name='info'
@@ -62,7 +76,11 @@ export const AddAssetContent = ({
                     </PWTouchableOpacity>
                 }
             />
-            <AddAssetView variant={variant} />
+            <AddAssetView
+                variant={variant}
+                chainId={chainId}
+                isMultiChain={isMultiChain}
+            />
         </>
     )
 }

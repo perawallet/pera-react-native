@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { Linking } from 'react-native'
 import {
     PWIcon,
     PWScreen,
@@ -26,70 +25,25 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { QRScannerView } from '@components/QRScannerView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsGiftCardsEnabled } from '@hooks/useIsGiftCardsEnabled'
-import { useBottomSheet } from '@modules/bottom-sheet'
-import { ReceiveFundsContent } from '@modules/transactions/components/receive-funds/ReceiveFundsContent'
-import { BidaliContent } from '@modules/gift-card/components/BidaliContent'
-import { BIDALI_SHEET_OPTIONS } from '@modules/gift-card/sheet-options'
-import { PasteLinkContent } from '@modules/menu/components/PasteLinkContent'
-import { useCallback } from 'react'
-import { useWebView } from '@modules/webview'
-import { config } from '@perawallet/wallet-core-config'
-import { trackEvent, MenuEvent, FundEvent } from '@analytics'
+import { trackEvent, MenuEvent } from '@analytics'
 import { routeCapabilities } from '@routes/capabilities'
 import { useMenuScreen } from './useMenuScreen'
 
 export const MenuScreen = () => {
     const styles = useStyles()
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
-    const { isScannerVisible, openScanner, closeScanner } = useMenuScreen()
+    const {
+        canStake,
+        isScannerVisible,
+        openScanner,
+        closeScanner,
+        openReceiveFunds,
+        openBidali,
+        openPasteLink,
+        openHelpCenter,
+    } = useMenuScreen()
     const { t } = useLanguage()
-    const { request: requestBottomSheet } = useBottomSheet()
     const isGiftCardsEnabled = useIsGiftCardsEnabled()
-    const { pushWebView } = useWebView()
-
-    const openReceiveFunds = useCallback(() => {
-        trackEvent(MenuEvent.Receive)
-        void requestBottomSheet({
-            contents: <ReceiveFundsContent />,
-            options: {
-                size: 'modal',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const openBidali = useCallback(() => {
-        trackEvent(FundEvent.BidaliSelected)
-        void requestBottomSheet({
-            contents: <BidaliContent />,
-            options: BIDALI_SHEET_OPTIONS,
-        })
-    }, [requestBottomSheet])
-
-    const openPasteLink = useCallback(() => {
-        trackEvent(MenuEvent.PasteLink)
-        void requestBottomSheet({
-            contents: <PasteLinkContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const openHelpCenter = useCallback(() => {
-        if (!routeCapabilities.inAppWebView) {
-            // react-native-web maps Linking.openURL to window.open (new tab).
-            void Linking.openURL(config.supportBaseUrl)
-            return
-        }
-        pushWebView({
-            url: config.supportBaseUrl,
-            id: 'help-center',
-        })
-    }, [pushWebView])
 
     const goToSettings = () => {
         navigation.push('Settings')
@@ -157,7 +111,7 @@ export const MenuScreen = () => {
             </PWView>
 
             <PWView style={styles.menuContainer}>
-                {routeCapabilities.staking && (
+                {canStake && (
                     <PanelButton
                         title={t('menu.staking')}
                         titleWeight='h3'
@@ -174,6 +128,7 @@ export const MenuScreen = () => {
                         leftIcon='gift'
                         rightIcon='chevron-right'
                         onPress={openBidali}
+                        testID='menu_gift_card_button'
                     />
                 )}
                 <PanelButton
@@ -182,6 +137,7 @@ export const MenuScreen = () => {
                     leftIcon='inflow'
                     rightIcon='chevron-right'
                     onPress={openReceiveFunds}
+                    testID='menu_receive_button'
                 />
                 <PanelButton
                     title={t('menu.contacts')}
@@ -197,6 +153,7 @@ export const MenuScreen = () => {
                     leftIcon='feedback'
                     rightIcon='chevron-right'
                     onPress={openHelpCenter}
+                    testID='menu_help_button'
                 />
             </PWView>
             {routeCapabilities.qrScanner && (

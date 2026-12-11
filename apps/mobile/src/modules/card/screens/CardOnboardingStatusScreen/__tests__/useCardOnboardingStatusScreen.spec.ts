@@ -35,6 +35,38 @@ let mockVerificationState: string | null = null
 let mockOnboardingStep: OnboardingStep = OnboardingStep.Verification
 let mockConnectedAddress: string | null = null
 let mockStoredFundingType: FundingType | null = null
+let mockIsAuthenticated = false
+let mockOnboardingRecord: {
+    phase: string | null
+    email: string | null
+    countryOfResidence?: string | null
+} = {
+    phase: null,
+    email: 'john@example.com',
+}
+let mockStoredCountryIso: string | null = 'GB'
+const mockFinishRegistration = vi.fn()
+const mockTryAgain = vi.fn()
+const FINISH_IDLE = {
+    accountPreparation: 'none',
+    isLoginLocked: false,
+    canTryAgain: false,
+    handleTryAgain: mockTryAgain,
+    handleSignIn: vi.fn(),
+}
+vi.mock('../useFinishRegistrationOnVerified', () => ({
+    useFinishRegistrationOnVerified: (...args: unknown[]) =>
+        mockFinishRegistration(...args),
+}))
+let mockIsCardOnOtherAccount = false
+let mockIsCardLookupPending = false
+vi.mock('../useStatusCardOnOtherAccount', () => ({
+    useStatusCardOnOtherAccount: () => ({
+        isCardOnOtherAccount: mockIsCardOnOtherAccount,
+        isCardLookupPending: mockIsCardLookupPending,
+    }),
+}))
+const mockGoToNextStep = vi.fn()
 
 vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<
@@ -43,42 +75,51 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     return {
         ...actual,
         // The poll mechanics (give-up limits, restart) are unit-tested in the
-        // card package's useOnboardingKycPoll.test — here only the wiring matters.
+        // card package's useOnboardingKycPoll.spec — here only the wiring matters.
         useOnboardingKycPoll: () => ({
             verificationState: mockVerificationState,
             isStateUnknown: mockIsStateUnknown,
             isLoading: mockIsLoading,
             hasPollTimedOut: mockHasPollTimedOut,
+            hasAccountSignal: mockHasAccountSignal,
+            isRecordMissing: mockIsRecordMissing,
             restartPolling: mockRestartPolling,
             refetch: vi.fn(),
         }),
+        useFundingAddressLinkMutation: () => ({
+            checkFundingAddress: mockCheckFundingAddress,
+            isPending: false,
+        }),
+        useCardSession: () => ({ isAuthenticated: mockIsAuthenticated }),
+        useOnboardingDetailsQuery: () => ({ data: mockOnboardingRecord }),
         useCardStore: Object.assign(
             (
                 selector: (state: {
                     onboardingId: string | null
                     onboardingStep: OnboardingStep
                     connectedFundingSourceAddress: string | null
+                    countryIso: string | null
+                    contactVerificationId: string | null
+                    email: string | null
                 }) => unknown,
             ) =>
                 selector({
                     onboardingId: 'mock-onboarding-id',
                     onboardingStep: mockOnboardingStep,
                     connectedFundingSourceAddress: mockConnectedAddress,
+                    countryIso: mockStoredCountryIso,
+                    contactVerificationId: 'mock-contact-id',
+                    email: null,
                 }),
-            {
-                getState: () => ({
-                    selectedFundingType: mockStoredFundingType,
-                    setOnboardingStep: mockSetOnboardingStep,
-                    setConnectedFundingSourceAddress:
-                        mockSetConnectedFundingSourceAddress,
-                }),
-            },
         ),
+        getCardFundingType: () => mockStoredFundingType,
+        setCardOnboardingStep: (step: unknown) => mockSetOnboardingStep(step),
+        setCardFundingSourceAddress: (address: unknown) =>
+            mockSetConnectedFundingSourceAddress(address),
     }
 })
 
-// Keep the real account-type helpers (they read `type`/`rekeyAddress` off the
-// account) and only stub the accounts list so the eligibility filter is real.
+// Keep the real account-type helpers (they read `type` off the account) and only stub the accounts list so the eligibility filter is real.
 let mockAccounts: WalletAccount[] = []
 let mockSelectedAddress: string | null = null
 vi.mock('@perawallet/wallet-core-accounts', async () => {
@@ -88,17 +129,25 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockAccounts,
-        useSelectedAccountAddress: () => ({
-            selectedAccountAddress: mockSelectedAddress,
-            setSelectedAccountAddress: vi.fn(),
-        }),
+        useSelectedAccount: () =>
+            mockSelectedAddress === null
+                ? null
+                : {
+                      id: mockSelectedAddress,
+                      custody: { kind: 'local', seed: null },
+                      chains: { algorand: { address: mockSelectedAddress } },
+                  },
     }
 })
 
 const mockLogout = vi.fn()
 let mockHasPollTimedOut = false
+const mockCheckFundingAddress = vi.fn()
+const mockShowCardError = vi.fn()
 let mockIsStateUnknown = false
 let mockIsLoading = false
+let mockHasAccountSignal = false
+let mockIsRecordMissing = false
 const mockRestartPolling = vi.fn()
 vi.mock('@modules/card/hooks', async () => ({
     // Real support hook (over the mocked webview + capabilities) so the
@@ -107,6 +156,8 @@ vi.mock('@modules/card/hooks', async () => ({
         typeof import('../../../hooks/useOpenCardSupport')
     >('../../../hooks/useOpenCardSupport')),
     useCardOnboardingLogout: () => ({ handleLogout: mockLogout }),
+    useCardOnboardingRouter: () => ({ goToNextStep: mockGoToNextStep }),
+    useCardErrorToast: () => mockShowCardError,
     useCardFundingSourcePicker: () => ({
         pickFundingSource: mockPickFundingSource,
     }),
@@ -176,18 +227,17 @@ vi.mock('@react-navigation/native', async () => {
 })
 
 const mockErrorToast = vi.fn()
+const mockInfoToast = vi.fn()
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
         successToast: vi.fn(),
         errorToast: mockErrorToast,
-        infoToast: vi.fn(),
+        infoToast: mockInfoToast,
         showToast: vi.fn(),
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 let mockIsAutoFundingEnabled = true
 vi.mock('@hooks/useIsCardAutoFundingEnabled', () => ({
@@ -195,21 +245,42 @@ vi.mock('@hooks/useIsCardAutoFundingEnabled', () => ({
 }))
 
 import { useCardOnboardingStatusScreen } from '../useCardOnboardingStatusScreen'
+import {
+    custodyForType,
+    type AlgorandAccountKind,
+} from '@test-utils/accountCustody'
 
 const account = (
     address: string,
-    type: WalletAccount['type'],
-    extra: Partial<WalletAccount> = {},
-): WalletAccount => ({ address, type, ...extra }) as WalletAccount
+    type: AlgorandAccountKind,
+    {
+        keyPairId,
+        ...extra
+    }: Partial<WalletAccount> & { keyPairId?: string } = {},
+): WalletAccount => ({
+    id: address,
+    name: '',
+    custody: custodyForType(type),
+    chains: { algorand: { address, ...(keyPairId ? { keyPairId } : {}) } },
+    ...extra,
+})
 
 beforeEach(() => {
     vi.clearAllMocks()
+    // Free unless a test says otherwise: the preflight is not what is under
+    // test in most of these.
+    mockCheckFundingAddress.mockResolvedValue({
+        state: 'unlinked',
+        cardAddress: null,
+    })
     Object.assign(mockCapabilities, { inAppWebView: true })
     mockVerificationState = null
     mockHasPollTimedOut = false
     mockIsStateUnknown = false
     mockIsLoading = false
     mockOnboardingStep = OnboardingStep.Verification
+    mockHasAccountSignal = false
+    mockIsRecordMissing = false
     mockConnectedAddress = null
     mockStoredFundingType = null
     mockAccounts = []
@@ -220,10 +291,16 @@ beforeEach(() => {
     mockCanCreateCard.mockReturnValue(true)
     mockCanAutoFund.mockReturnValue(true)
     mockIsAutoFundingEnabled = true
+    mockIsAuthenticated = false
+    mockOnboardingRecord = { phase: null, email: 'john@example.com' }
+    mockStoredCountryIso = 'GB'
+    mockFinishRegistration.mockReturnValue(FINISH_IDLE)
+    mockIsCardOnOtherAccount = false
+    mockIsCardLookupPending = false
 })
 
 describe('useCardOnboardingStatusScreen', () => {
-    it('reports pending while Veriff reviews', () => {
+    it('reports pending while KYC is under review', () => {
         mockVerificationState = 'PENDING'
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
@@ -282,7 +359,6 @@ describe('useCardOnboardingStatusScreen', () => {
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
         expect(result.current.documentsState).toBe('pending')
-        expect(result.current.isKycSubmitted).toBe(false)
     })
 
     it('keeps an unsubmitted KYC actionable even after the poll gives up', () => {
@@ -306,22 +382,144 @@ describe('useCardOnboardingStatusScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingVerification')
     })
 
-    it('unlocks the details step only once KYC is submitted (PENDING/VERIFIED)', () => {
-        mockVerificationState = 'PENDING'
+    it('locks the documents row until every form is in', () => {
+        mockOnboardingStep = OnboardingStep.Address
+        mockVerificationState = 'UNVERIFIED'
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
-        expect(result.current.isKycSubmitted).toBe(true)
+        expect(result.current.areDetailsSubmitted).toBe(false)
+        expect(result.current.documentsState).toBe('locked')
     })
 
-    it('keeps the details step unlocked when a submitted review poll errors', () => {
-        // documentsState becomes 'error' on a PENDING poll failure, but the
-        // underlying KYC state (PENDING) is still submitted.
-        mockVerificationState = 'PENDING'
-        mockHasPollTimedOut = true
+    it("trusts Baanx's phase over the device's step for the details row", () => {
+        mockOnboardingStep = OnboardingStep.Verification
+        mockOnboardingRecord = {
+            phase: 'ADDITIONAL_DETAILS',
+            email: 'john@example.com',
+        }
+        mockVerificationState = 'UNVERIFIED'
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
-        expect(result.current.documentsState).toBe('error')
-        expect(result.current.isKycSubmitted).toBe(true)
+        expect(result.current.areDetailsSubmitted).toBe(false)
+    })
+
+    it('marks the details done once the forms are in', () => {
+        mockVerificationState = 'UNVERIFIED'
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.areDetailsSubmitted).toBe(true)
+        expect(result.current.documentsState).toBe('unverified')
+    })
+
+    it('hands the KYC verdict and the email to the finish-registration hook', () => {
+        mockVerificationState = 'VERIFIED'
+        renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(mockFinishRegistration).toHaveBeenLastCalledWith(
+            expect.anything(),
+            {
+                verificationState: 'VERIFIED',
+                areDetailsSubmitted: true,
+                isRegistrationComplete: false,
+                isAuthenticated: false,
+                email: 'john@example.com',
+                hasAccountSignal: false,
+            },
+        )
+    })
+
+    it('tells the finish-registration hook when a verified record still owes forms', () => {
+        mockVerificationState = 'VERIFIED'
+        mockOnboardingRecord = {
+            phase: 'PERSONAL_INFORMATION',
+            email: 'john@example.com',
+        }
+        renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(mockFinishRegistration).toHaveBeenLastCalledWith(
+            expect.anything(),
+            expect.objectContaining({ areDetailsSubmitted: false }),
+        )
+    })
+
+    it('asks for a sign-in, without claiming the identity is verified, when the record went missing', () => {
+        mockIsRecordMissing = true
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.documentsState).toBe('record-missing')
+    })
+
+    it('reads every form as in once the record has become an account', () => {
+        mockOnboardingStep = OnboardingStep.EmailSend
+        mockVerificationState = 'VERIFIED'
+        mockHasAccountSignal = true
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.areDetailsSubmitted).toBe(true)
+    })
+
+    it.each([
+        ['preparing', 'preparing'],
+        ['slow', 'preparing-slow'],
+        ['stalled', 'preparing-stalled'],
+        ['sign-in', 'sign-in-required'],
+    ])(
+        'shows the account as being prepared (%s) while Baanx finishes it',
+        (accountPreparation, documentsState) => {
+            mockVerificationState = 'VERIFIED'
+            mockFinishRegistration.mockReturnValue({
+                ...FINISH_IDLE,
+                accountPreparation,
+            })
+
+            const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+            expect(result.current.documentsState).toBe(documentsState)
+            expect(result.current.isRegistrationComplete).toBe(false)
+        },
+    )
+
+    it('shows the locked account and offers no retry', () => {
+        mockVerificationState = 'VERIFIED'
+        mockFinishRegistration.mockReturnValue({
+            ...FINISH_IDLE,
+            isLoginLocked: true,
+        })
+
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.documentsState).toBe('account-locked')
+        expect(result.current.canTryAgain).toBe(false)
+    })
+
+    it('passes "Try again" through to the finish-registration hook', () => {
+        mockVerificationState = 'VERIFIED'
+        mockFinishRegistration.mockReturnValue({
+            ...FINISH_IDLE,
+            accountPreparation: 'preparing',
+            canTryAgain: true,
+        })
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        act(() => result.current.handleTryAgain())
+
+        expect(result.current.canTryAgain).toBe(true)
+        expect(mockTryAgain).toHaveBeenCalledTimes(1)
+    })
+
+    it("routes by the record's residence when this device holds none", () => {
+        mockStoredCountryIso = null
+        mockOnboardingStep = OnboardingStep.MailingAddress
+        mockOnboardingRecord = {
+            phase: 'MAILING_ADDRESS',
+            email: 'john@example.com',
+            countryOfResidence: 'US',
+        }
+        mockVerificationState = 'UNVERIFIED'
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        // A US record still owes its mailing address.
+        expect(result.current.areDetailsSubmitted).toBe(false)
     })
 
     it('redirects a back action to the wallet home once KYC is verified', () => {
@@ -381,43 +579,25 @@ describe('useCardOnboardingStatusScreen', () => {
         })
     })
 
-    it('continues to personal details and advances the stored step', () => {
-        // PENDING is the only state under which the CTA renders at all.
-        mockVerificationState = 'PENDING'
+    it('opens the form the router picks from the phase and the stored step', () => {
+        mockOnboardingStep = OnboardingStep.Address
+        mockOnboardingRecord = {
+            phase: 'PHYSICAL_ADDRESS',
+            email: 'john@example.com',
+        }
+        mockVerificationState = 'UNVERIFIED'
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
         act(() => {
             result.current.handleEnterDetails()
         })
 
-        expect(mockSetOnboardingStep).toHaveBeenCalledWith(
-            OnboardingStep.PersonalDetails,
-        )
-        expect(mockNavigate).toHaveBeenCalledWith(
-            'CardOnboardingPersonalDetails',
-        )
+        expect(mockGoToNextStep).toHaveBeenCalledWith({
+            phase: 'PHYSICAL_ADDRESS',
+            localStep: OnboardingStep.Address,
+            verificationState: 'UNVERIFIED',
+        })
     })
-
-    it.each([
-        ['unfetched', null],
-        ['unverified', 'UNVERIFIED'],
-    ])(
-        'refuses to enter details on a %s record: routes to verification without persisting the step',
-        (_label, state) => {
-            mockVerificationState = state
-            const { result } = renderHook(() => useCardOnboardingStatusScreen())
-
-            act(() => {
-                result.current.handleEnterDetails()
-            })
-
-            // Persisting a step Baanx will refuse is its own latent bug.
-            expect(mockSetOnboardingStep).not.toHaveBeenCalled()
-            expect(mockNavigate).toHaveBeenCalledWith(
-                'CardOnboardingVerification',
-            )
-        },
-    )
 
     it('marks registration complete only at the Completed step', () => {
         mockOnboardingStep = OnboardingStep.Address
@@ -432,17 +612,39 @@ describe('useCardOnboardingStatusScreen', () => {
     it('resolves the connected funding source from the wallet', () => {
         mockOnboardingStep = OnboardingStep.Completed
         mockConnectedAddress = 'ADDR1'
-        mockAccounts = [account('ADDR1', 'algo25', { name: 'Spending' })]
+        mockAccounts = [account('ADDR1', 'standalone', { name: 'Spending' })]
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
         expect(result.current.isFundsConnected).toBe(true)
-        expect(result.current.connectedAccount?.address).toBe('ADDR1')
+        expect(result.current.connectedAccount?.chains.algorand?.address).toBe(
+            'ADDR1',
+        )
     })
 
-    it('connects the chosen account locally — no network call', async () => {
-        // Baanx has no Algorand funding-source-link endpoint yet; this must
-        // never call one. Selecting an account just records it locally — the
-        // create-card call itself binds the address on-chain.
+    it('withholds card creation when the issued card is bound to another account', () => {
+        mockOnboardingStep = OnboardingStep.Completed
+        mockConnectedAddress = 'ADDR1'
+        mockAccounts = [account('ADDR1', 'standalone', { name: 'Spending' })]
+        mockIsCardOnOtherAccount = true
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.isFundsConnected).toBe(false)
+    })
+
+    it('withholds card creation until Baanx says whether a card exists', () => {
+        mockOnboardingStep = OnboardingStep.Completed
+        mockConnectedAddress = 'ADDR1'
+        mockAccounts = [account('ADDR1', 'standalone', { name: 'Spending' })]
+        mockIsCardLookupPending = true
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        expect(result.current.isFundsConnected).toBe(false)
+    })
+
+    it('connects the chosen account locally, without linking it anywhere', async () => {
+        // Baanx has no Algorand funding-source-link endpoint, and the preflight
+        // below is a read: selecting an account still only records it locally,
+        // and the create-card call is what binds the address on-chain.
         mockOnboardingStep = OnboardingStep.Completed
         mockPickFundingSource.mockResolvedValue(account('ADDR1', 'hdWallet'))
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
@@ -457,6 +659,71 @@ describe('useCardOnboardingStatusScreen', () => {
             ),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    // The reported failure: the address belongs to another Baanx user, so
+    // creation would 400 after three signing prompts. Refuse at selection.
+    it('refuses an account another Baanx user already holds', async () => {
+        mockOnboardingStep = OnboardingStep.Completed
+        mockPickFundingSource.mockResolvedValue(account('ADDR1', 'hdWallet'))
+        mockCheckFundingAddress.mockResolvedValue({
+            state: 'linked_to_other',
+            cardAddress: null,
+        })
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        act(() => {
+            result.current.handleConnectAccount('connect')
+        })
+
+        await waitFor(() => expect(mockShowCardError).toHaveBeenCalled())
+        expect(mockSetConnectedFundingSourceAddress).not.toHaveBeenCalled()
+        expect(mockTrackEvent).not.toHaveBeenCalledWith(
+            CardEvent.CreateVerifyAccountSelect,
+        )
+    })
+
+    // Linked to this user with no card yet is the resumable case: the backend
+    // finishes the half-made creation, so it must not be refused here.
+    it('accepts an account this user already holds', async () => {
+        mockOnboardingStep = OnboardingStep.Completed
+        mockPickFundingSource.mockResolvedValue(account('ADDR1', 'hdWallet'))
+        mockCheckFundingAddress.mockResolvedValue({
+            state: 'linked_to_caller',
+            cardAddress: null,
+        })
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        act(() => {
+            result.current.handleConnectAccount('connect')
+        })
+
+        await waitFor(() =>
+            expect(mockSetConnectedFundingSourceAddress).toHaveBeenCalledWith(
+                'ADDR1',
+            ),
+        )
+        expect(mockShowCardError).not.toHaveBeenCalled()
+    })
+
+    // An unanswerable preflight is not a refusal: the create call stays the
+    // backstop, so a failed check must not block a legitimate account.
+    it('connects anyway when the preflight cannot be answered', async () => {
+        mockOnboardingStep = OnboardingStep.Completed
+        mockPickFundingSource.mockResolvedValue(account('ADDR1', 'hdWallet'))
+        mockCheckFundingAddress.mockRejectedValue(new Error('offline'))
+        const { result } = renderHook(() => useCardOnboardingStatusScreen())
+
+        act(() => {
+            result.current.handleConnectAccount('connect')
+        })
+
+        await waitFor(() =>
+            expect(mockSetConnectedFundingSourceAddress).toHaveBeenCalledWith(
+                'ADDR1',
+            ),
+        )
+        expect(mockShowCardError).not.toHaveBeenCalled()
     })
 
     it('does nothing when the picker resolves without an account', async () => {
@@ -546,7 +813,7 @@ describe('useCardOnboardingStatusScreen', () => {
     it('navigates to the signing screen with the selected funding type when the account can sign', () => {
         mockOnboardingStep = OnboardingStep.Completed
         mockConnectedAddress = 'ADDR1'
-        mockAccounts = [account('ADDR1', 'algo25')]
+        mockAccounts = [account('ADDR1', 'standalone')]
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
         act(() => {
@@ -622,9 +889,8 @@ describe('useCardOnboardingStatusScreen', () => {
     })
 
     it('disables Auto for a Ledger account even when it can create a card', () => {
-        // Auto availability is decoupled from card creation: once ARC-60 lets
-        // Ledger create a card (canCreateCard true), Auto must stay disabled
-        // because Ledger can never sign the AutoDraw LSig (canAutoFund false).
+        // Auto availability is decoupled from card creation: a Ledger creates
+        // a card but can never sign the AutoDraw LSig (canAutoFund false).
         mockOnboardingStep = OnboardingStep.Completed
         mockConnectedAddress = 'ADDR1'
         mockAccounts = [
@@ -644,7 +910,7 @@ describe('useCardOnboardingStatusScreen', () => {
     it('flags auto funding unavailable when the kill-switch flag is off', () => {
         mockOnboardingStep = OnboardingStep.Completed
         mockConnectedAddress = 'ADDR1'
-        mockAccounts = [account('ADDR1', 'algo25')]
+        mockAccounts = [account('ADDR1', 'standalone')]
         mockIsAutoFundingEnabled = false
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 
@@ -655,7 +921,7 @@ describe('useCardOnboardingStatusScreen', () => {
     it('migrates the Auto default to Manual when the kill-switch flag is off', () => {
         mockOnboardingStep = OnboardingStep.Completed
         mockConnectedAddress = 'ADDR1'
-        mockAccounts = [account('ADDR1', 'algo25')]
+        mockAccounts = [account('ADDR1', 'standalone')]
         mockIsAutoFundingEnabled = false
         const { result } = renderHook(() => useCardOnboardingStatusScreen())
 

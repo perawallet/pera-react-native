@@ -50,10 +50,12 @@ export type { MockGetCardStatusParams } from './api/card/msw-handlers'
 export {
     mockGetUser,
     mockGetVerificationSession,
+    mockSetUserTaxId,
 } from './api/user/msw-handlers'
 export type {
     MockGetUserParams,
     MockGetVerificationSessionParams,
+    MockSetUserTaxIdParams,
 } from './api/user/msw-handlers'
 
 export {
@@ -73,32 +75,24 @@ export {
 export type { MockListCardTransactionsParams } from './api/transactions/msw-handlers'
 
 export {
-    mockGetInternalWallets,
-    mockWithdrawFromWallet,
-} from './api/wallet/msw-handlers'
-export type { MockGetInternalWalletsParams } from './api/wallet/msw-handlers'
+    mockGetWalletBalance,
+    mockGetWalletHistory,
+    mockWithdrawWalletBalance,
+} from './api/wallet-balance/msw-handlers'
+export type {
+    MockGetWalletBalanceParams,
+    MockGetWalletHistoryParams,
+    MockWithdrawWalletBalanceParams,
+} from './api/wallet-balance/msw-handlers'
 
 export {
     mockGetDelegationToken,
-    mockGetDelegationProgram,
-    mockPostAlgorandDelegationApproval,
     mockGetExternalWallets,
 } from './api/delegation/msw-handlers'
 export type {
     MockGetDelegationTokenParams,
-    MockGetDelegationProgramParams,
-    MockPostAlgorandDelegationApprovalParams,
     MockGetExternalWalletsParams,
 } from './api/delegation/msw-handlers'
-
-export {
-    mockApproveEscrowCard,
-    mockPostDelegatorLsig,
-} from './api/escrow/msw-handlers'
-export type {
-    MockApproveEscrowCardParams,
-    MockPostDelegatorLsigParams,
-} from './api/escrow/msw-handlers'
 
 export { mockCreateCard } from './api/card-creation/msw-handlers'
 export type { MockCreateCardParams } from './api/card-creation/msw-handlers'
@@ -109,15 +103,20 @@ export {
     mockSendPhoneVerification,
     mockVerifyPhone,
     mockSubmitPersonalDetails,
+    mockSubmitAdditionalDetails,
     mockSubmitAddress,
+    mockSubmitMailingAddress,
     mockSubmitOnboardingConsent,
     mockLinkOnboardingConsent,
-    mockConnectFundingSource,
     mockGetRegistrationSettings,
 } from './api/onboarding/msw-handlers'
 export type {
-    MockConnectFundingSourceParams,
+    OnboardingDetailsApiResponse,
+    RegistrationSettingsApiResponse,
+} from './api/onboarding/schema'
+export type {
     MockGetRegistrationSettingsParams,
+    MockRegisterStepParams,
     MockSubmitOnboardingConsentParams,
     MockLinkOnboardingConsentParams,
 } from './api/onboarding/msw-handlers'

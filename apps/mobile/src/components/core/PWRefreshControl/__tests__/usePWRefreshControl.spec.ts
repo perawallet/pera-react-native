@@ -12,23 +12,19 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    useNetworkStatusStore,
-    useOfflineFeedbackStore,
-} from '@modules/network'
+import { useNetworkStatusStore } from '@hooks/useNetworkStatusStore'
+import { useOfflineFeedbackStore } from '@hooks/useOfflineFeedbackStore'
 import { usePWRefreshControl } from '../usePWRefreshControl'
 
-// The `@modules/network` barrel also re-exports useNetworkStatusListener,
-// which imports the real @react-native-community/netinfo native module —
-// that module can't be parsed under vitest/jsdom, so it must be mocked.
-vi.mock('@react-native-community/netinfo', () => ({
-    default: {
-        addEventListener: vi.fn(),
-    },
+const mockHaptics = vi.hoisted(() => ({ light: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
 }))
 
 describe('usePWRefreshControl', () => {
     beforeEach(() => {
+        mockHaptics.light.mockClear()
         useNetworkStatusStore.setState({ hasInternet: true })
         useOfflineFeedbackStore.setState({ emphasisNonce: 0 })
     })
@@ -66,6 +62,24 @@ describe('usePWRefreshControl', () => {
 
         expect(onRefresh).not.toHaveBeenCalled()
         expect(useOfflineFeedbackStore.getState().emphasisNonce).toBe(1)
+    })
+
+    it('plays the light haptic on a pull, online or offline', () => {
+        const { result } = renderHook(() =>
+            usePWRefreshControl({ isRefreshing: false, onRefresh: vi.fn() }),
+        )
+
+        act(() => {
+            result.current.handleRefresh()
+        })
+        act(() => {
+            useNetworkStatusStore.setState({ hasInternet: false })
+        })
+        act(() => {
+            result.current.handleRefresh()
+        })
+
+        expect(mockHaptics.light).toHaveBeenCalledTimes(2)
     })
 
     it('reports no refresh in progress while offline', () => {

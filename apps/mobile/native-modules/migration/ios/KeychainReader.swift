@@ -11,31 +11,47 @@
  */
 
 import Foundation
+import LocalAuthentication
 import Security
 
 final class KeychainReader {
 
-    func readPin() throws -> Data? {
-        try readGeneric(
+    private let context: LAContext
+
+    init(context: LAContext = KeychainReader.nonInteractiveContext()) {
+        self.context = context
+    }
+
+    /// Items behind biometrics or a passcode fail with `errSecInteractionNotAllowed` instead of showing a prompt.
+    static func nonInteractiveContext() -> LAContext {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return context
+    }
+
+    func readPin() -> LegacyRead<Data> {
+        readGeneric(
             service: LegacyMigrationConstants.KeychainService.tokenPrivate,
             account: LegacyMigrationConstants.KeychainAccount.pinCode
         )
     }
 
-    func readBiometricEnabled() throws -> Bool {
-        let data = try readGeneric(
+    /// The flag is an item whose presence is the answer.
+    func readBiometricEnabled() -> LegacyRead<Bool> {
+        readGeneric(
             service: LegacyMigrationConstants.KeychainService.tokenPrivate,
             account: LegacyMigrationConstants.KeychainAccount.biometricFlag
-        )
-        return data != nil
+        ).map { _ in true }
     }
 
-    func readAccountSecretKey(for address: String) throws -> Data? {
+    func readAccountSecretKey(for address: String) -> LegacyRead<Data> {
         let account = LegacyMigrationConstants.KeychainAccount.privateKeyPrefix + address
-        return try readGeneric(
+        return readGeneric(
             service: LegacyMigrationConstants.KeychainService.tokenPrivate,
             account: account
-        )
+        ).flatMap { data -> LegacyRead<Data> in
+            data.count == 64 ? .read(data) : .failed(.corrupt)
+        }
     }
 
     struct HDWalletSeedJSON: Decodable {
@@ -50,58 +66,65 @@ final class KeychainReader {
         let privateKey: String?
     }
 
-    func readHDWalletSeed(walletId: String) throws -> HDWalletSeedJSON? {
+    func readHDWalletSeed(walletId: String) -> LegacyRead<HDWalletSeedJSON> {
         let account = LegacyMigrationConstants.KeychainAccount.hdWalletPrefix + walletId
-        guard let data = try readGeneric(
+        return readGeneric(
             service: LegacyMigrationConstants.KeychainService.hdwallet,
             account: account
-        ) else { return nil }
-        return try decodeJSON(data, as: HDWalletSeedJSON.self, context: "hdwallet seed \(walletId)")
+        ).flatMap { decodeJSON($0, as: HDWalletSeedJSON.self) }
     }
 
-    func readHDAddress(walletId: String, address: String) throws -> HDWalletAddressJSON? {
+    func readHDAddress(walletId: String, address: String) -> LegacyRead<HDWalletAddressJSON> {
         let account = LegacyMigrationConstants.KeychainAccount.hdAddressPrefix
             + walletId + "." + address
-        guard let data = try readGeneric(
+        return readGeneric(
             service: LegacyMigrationConstants.KeychainService.hdwallet,
             account: account
-        ) else { return nil }
-        return try decodeJSON(data, as: HDWalletAddressJSON.self, context: "hdwallet address \(address)")
+        ).flatMap { decodeJSON($0, as: HDWalletAddressJSON.self) }
     }
 
-    private func readGeneric(service: String, account: String) throws -> Data? {
+    static func failure(for status: OSStatus) -> BridgeReadFailure {
+        switch status {
+        case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled:
+            return .locked
+        case errSecMissingEntitlement, errSecNoAccessForItem:
+            return .unavailable
+        default:
+            return .unknown
+        }
+    }
+
+    private func readGeneric(service: String, account: String) -> LegacyRead<Data> {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseAuthenticationContext as String: context,
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound {
-            return nil
+            return .absent
         }
         guard status == errSecSuccess else {
-            throw LegacyMigrationError.keychain(
-                status,
-                "SecItemCopyMatching(service=\(service), account=\(account))"
-            )
+            LegacyReadLog.failed("keychain \(service)", code: Int(status))
+            return .failed(Self.failure(for: status))
         }
-        return result as? Data
+        guard let data = result as? Data else {
+            LegacyReadLog.failed("keychain \(service) result type", code: Int(status))
+            return .failed(.corrupt)
+        }
+        return .read(data)
     }
+}
 
-    private func decodeJSON<T: Decodable>(
-        _ data: Data,
-        as type: T.Type,
-        context: String
-    ) throws -> T {
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw LegacyMigrationError.decode(
-                "JSONDecoder failed for \(context): \(error.localizedDescription)"
-            )
-        }
+private func decodeJSON<T: Decodable>(_ data: Data, as type: T.Type) -> LegacyRead<T> {
+    do {
+        return .read(try JSONDecoder().decode(T.self, from: data))
+    } catch {
+        LegacyReadLog.failed("keychain JSON decode of \(T.self)", code: 0)
+        return .failed(.corrupt)
     }
 }

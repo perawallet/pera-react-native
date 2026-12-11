@@ -14,9 +14,10 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AssetPrices } from '../models'
 import { getAssetPricesQueryKey } from './querykeys'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useStableIdList } from '@perawallet/wallet-core-shared'
+import { logger, useStableIdList } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { getAssetPricesByIds } from '../db'
+import { fetchAndPersistPrices } from '../sync/price-syncer'
 
 type UseAssetPricesQueryResult = {
     data: AssetPrices
@@ -27,22 +28,48 @@ type UseAssetPricesQueryResult = {
     isPaused: boolean
 }
 
+type UseAssetPricesQueryOptions = {
+    /**
+     * Fetch+persist the prices of the ids (those fresh enough are skipped)
+     * before reading, for flows that value assets the user may not hold (a
+     * signing review). Best effort: a failed fetch falls back to the stored
+     * rows rather than failing.
+     */
+    fetchMissing?: boolean
+}
+
 export const useAssetPricesQuery = (
+    scope: ChainScope,
     ids: string[],
     enabled?: boolean,
+    { fetchMissing = false }: UseAssetPricesQueryOptions = {},
 ): UseAssetPricesQueryResult => {
-    const { network } = useNetwork()
-
     // Keep a stable reference to ids — only update when the actual content
     // changes. This prevents query recomputation when callers pass a new array
     // with the same values.
     const stableIds = useStableIdList(ids)
 
+    const isEnabled = enabled ?? true
+
     const query = useQuery({
-        queryKey: getAssetPricesQueryKey(stableIds, network),
-        enabled: enabled ?? true,
+        queryKey: getAssetPricesQueryKey(stableIds, scope, { fetchMissing }),
+        enabled: isEnabled,
         staleTime: Infinity,
-        queryFn: () => getAssetPricesByIds({ assetIds: stableIds, network }),
+        queryFn: async () => {
+            if (fetchMissing) {
+                // Every requested id, not only those with no row: a token the
+                // user doesn't hold is never refreshed by the background sync,
+                // and the fetch skips any price fresher than its own TTL.
+                try {
+                    await fetchAndPersistPrices(stableIds, scope)
+                } catch (error) {
+                    logger.warn('Could not fetch prices for requested assets', {
+                        error,
+                    })
+                }
+            }
+            return getAssetPricesByIds({ assetIds: stableIds, scope })
+        },
         // SQLite is the source of truth; run the queryFn even while offline instead
         // of pausing it (TanStack's default networkMode: 'online'), which would strand
         // consumers in `pending`.
@@ -59,7 +86,7 @@ export const useAssetPricesQuery = (
         })
         return {
             data: assetPrices,
-            isPending: query.isPending,
+            isPending: isEnabled && query.isPending,
             isFetched: query.isFetched,
             isRefetching: query.isRefetching,
             isError: query.isError,
@@ -67,6 +94,7 @@ export const useAssetPricesQuery = (
         }
     }, [
         query.data,
+        isEnabled,
         query.isPending,
         query.isFetched,
         query.isRefetching,

@@ -34,6 +34,13 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => ({
         flex: 1,
         textAlign: 'center',
     },
+    chips: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        gap: theme.spacing.sm,
+        marginBottom: theme.spacing.lg,
+    },
     qrSection: {
         alignItems: 'center',
         gap: theme.spacing.md,
@@ -51,9 +58,5 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => ({
     actions: {
         gap: theme.spacing.sm,
         marginTop: theme.spacing.xl,
-    },
-    actionButton: {
-        minHeight: theme.spacing['3xl'],
-        borderRadius: theme.borderRadius.xs,
     },
 }))

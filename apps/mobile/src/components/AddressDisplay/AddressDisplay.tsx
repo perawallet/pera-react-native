@@ -20,11 +20,13 @@ import {
     PWView,
 } from '@components/core'
 import { dedupeSecondaryLabel } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { CopyableText } from '@components/CopyableText'
 import { ContactAvatar } from '@components/ContactAvatar'
 import type { ContactAvatarVariant } from '@components/ContactAvatar/styles'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { AccountIcon } from '@modules/accounts/components/AccountIcon'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { AccountIcon } from '@components/AccountIcon'
+import { ChainAvatarBadge } from '@modules/chain-ui/icon'
 import type { SvgProps } from 'react-native-svg'
 import { useStyles } from './styles'
 import {
@@ -35,6 +37,11 @@ import {
 
 export type AddressDisplayProps = {
     address: string
+    /**
+     * How the address reads under a name or contact, and alone unless
+     * `unnamedAddressFormat` says otherwise. `full` wraps instead of truncating,
+     * except on the icon and secondary-address layouts, which still truncate.
+     */
     addressFormat?: AddressFormat
     displayType?: AddressDisplayType
     showCopy?: boolean
@@ -55,6 +62,18 @@ export type AddressDisplayProps = {
      * pushing them to the far right.
      */
     hugContent?: boolean
+    /** The address's chain; the selected Algorand scope when unset. */
+    scope?: ChainScope
+    /** Pins the address's chain icon to the avatar's bottom-left corner. Not drawn by the unified layout. */
+    showChainBadge?: boolean
+    /** Hides the backup warning when the address resolves to the user's account. */
+    hideBackupBadge?: boolean
+    /**
+     * How the address reads when no account, contact or name service names it;
+     * `addressFormat` when unset. `full` wraps instead of truncating, so an
+     * unknown address can be compared in full.
+     */
+    unnamedAddressFormat?: AddressFormat
 } & PWTouchableOpacityProps
 
 export const AddressDisplay = ({
@@ -70,25 +89,39 @@ export const AddressDisplay = ({
     contactAvatarVariant = 'default',
     trailing,
     hugContent = false,
+    scope,
+    showChainBadge = false,
+    hideBackupBadge = false,
+    unnamedAddressFormat,
     ...rest
 }: AddressDisplayProps) => {
     const styles = useStyles({ hugContent })
     const {
+        chainId,
         account,
         contact,
-        nfdName,
+        addressName,
         truncatedAddress,
+        unnamedAddress,
         fallbackIconName,
-        copyAddress,
+        copyIcon,
         unifiedLabels,
     } = useAddressDisplay({
         address,
         addressFormat,
         displayType,
         showSecondaryAddress,
+        scope,
+        unnamedAddressFormat,
     })
 
     const isUnifiedLayout = !!iconName || showSecondaryAddress
+    const chainBadge = showChainBadge ? (
+        <ChainAvatarBadge
+            chainId={chainId}
+            corner='left'
+        />
+    ) : null
 
     let content: ReactNode
 
@@ -138,6 +171,9 @@ export const AddressDisplay = ({
                 account={account}
                 textProps={textProps}
                 showChevron={false}
+                chainId={scope?.chainId}
+                showChainBadge={showChainBadge}
+                hideBackupBadge={hideBackupBadge}
             />
         )
     } else if (contact) {
@@ -157,11 +193,14 @@ export const AddressDisplay = ({
         )
         content = (
             <PWView style={styles.contactContainer}>
-                <ContactAvatar
-                    size='md'
-                    contact={contact}
-                    variant={contactAvatarVariant}
-                />
+                <PWView>
+                    <ContactAvatar
+                        size='md'
+                        contact={contact}
+                        variant={contactAvatarVariant}
+                    />
+                    {chainBadge}
+                </PWView>
                 {showSecondary ? (
                     <PWView style={styles.addressTextStack}>
                         {primaryText}
@@ -169,7 +208,7 @@ export const AddressDisplay = ({
                             variant='footnoteMedium'
                             weight={400}
                             style={styles.secondaryText}
-                            truncate
+                            truncate={addressFormat !== 'full'}
                             ellipsizeMode='middle'
                         >
                             {truncatedAddress}
@@ -181,16 +220,19 @@ export const AddressDisplay = ({
             </PWView>
         )
     } else {
-        const showAvatar = !!nfdName || forceShowIcon
+        const showAvatar = !!addressName || forceShowIcon
         content = (
             <PWView style={styles.contactContainer}>
                 {showAvatar && (
-                    <ContactAvatar
-                        size='md'
-                        variant={contactAvatarVariant}
-                    />
+                    <PWView>
+                        <ContactAvatar
+                            size='md'
+                            variant={contactAvatarVariant}
+                        />
+                        {chainBadge}
+                    </PWView>
                 )}
-                {nfdName ? (
+                {addressName ? (
                     <PWView style={styles.addressTextStack}>
                         <PWText
                             variant={textProps?.variant ?? 'bodyLarge'}
@@ -198,13 +240,13 @@ export const AddressDisplay = ({
                             {...textProps}
                             truncate
                         >
-                            {nfdName}
+                            {addressName}
                         </PWText>
                         <PWText
                             variant='footnoteMedium'
                             weight={400}
                             style={styles.secondaryText}
-                            truncate
+                            truncate={addressFormat !== 'full'}
                             ellipsizeMode='middle'
                         >
                             {truncatedAddress}
@@ -215,10 +257,13 @@ export const AddressDisplay = ({
                         variant={textProps?.variant ?? 'bodyLarge'}
                         weight={textProps?.variant ? undefined : 500}
                         {...textProps}
-                        truncate
+                        style={[styles.unnamedAddress, textProps?.style]}
+                        truncate={
+                            (unnamedAddressFormat ?? addressFormat) !== 'full'
+                        }
                         ellipsizeMode='middle'
                     >
-                        {truncatedAddress}
+                        {unnamedAddress}
                     </PWText>
                 )}
             </PWView>
@@ -258,10 +303,9 @@ export const AddressDisplay = ({
             <PWView style={styles.copyIconContainer}>
                 <PWIcon
                     name='copy'
-                    size='md'
                     variant='secondary'
                     {...iconProps}
-                    onPress={copyAddress}
+                    {...copyIcon}
                 />
             </PWView>
         </CopyableText>

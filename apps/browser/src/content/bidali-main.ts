@@ -19,14 +19,26 @@
 // iframe) where no bridge host exists on the other side. Reuses the exact
 // handshake preamble discover-main.ts runs, via the shared
 // connectWebviewMainChannel helper (webview-main-channel.ts).
+import type { Nullable, Maybe } from '@perawallet/wallet-core-shared'
+import { BIDALI_BALANCES_PARAM, BIDALI_CURRENCIES_PARAM } from './bidali-params'
 import { connectWebviewMainChannel } from './webview-main-channel'
 
-// Mirrors SUPPORTED_CURRENCIES in useBidaliTransport.ts.
-const PAYMENT_CURRENCIES = ['algorand', 'usdcalgorand']
+const parseCurrencies = (raw: Nullable<string>): string[] => {
+    if (!raw) return []
+    try {
+        const parsed: unknown = JSON.parse(raw)
+        return Array.isArray(parsed)
+            ? parsed.filter(
+                  (currency): currency is string =>
+                      typeof currency === 'string',
+              )
+            : []
+    } catch {
+        return []
+    }
+}
 
-const BALANCES_PARAM = 'peraBidaliBalances'
-
-const parseBalances = (raw: string | null): Record<string, string> => {
+const parseBalances = (raw: Nullable<string>): Record<string, string> => {
     if (!raw) return {}
     try {
         const parsed: unknown = JSON.parse(raw)
@@ -61,8 +73,10 @@ if (mainChannel) {
     window.bidaliProvider = {
         key: searchParams.get('key') ?? '',
         name: 'perawallet',
-        paymentCurrencies: PAYMENT_CURRENCIES,
-        balances: parseBalances(searchParams.get(BALANCES_PARAM)),
+        paymentCurrencies: parseCurrencies(
+            searchParams.get(BIDALI_CURRENCIES_PARAM),
+        ),
+        balances: parseBalances(searchParams.get(BIDALI_BALANCES_PARAM)),
 
         onPaymentRequest: (req: unknown) => {
             if (req == null || typeof req !== 'object') return
@@ -101,10 +115,11 @@ if (mainChannel) {
     // with anything that carries security weight.
     window.addEventListener('message', event => {
         if (event.source !== window) return
-        const data = event.data as
-            | { jsonrpc?: unknown; method?: unknown; params?: unknown }
-            | null
-            | undefined
+        const data = event.data as Maybe<{
+            jsonrpc?: unknown
+            method?: unknown
+            params?: unknown
+        }>
         if (
             !data ||
             data.jsonrpc !== '2.0' ||

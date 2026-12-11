@@ -17,13 +17,34 @@ import {
     readMasterKey,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
-import type { KeyData } from '@algorandfoundation/keystore-core'
-import { logger } from '@perawallet/wallet-core-shared'
+import type { Key, KeyData } from '@algorandfoundation/keystore-core'
+import {
+    logger,
+    toError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { PasskeyAutofillService } from '@perawallet/wallet-extension-passkey-autofill'
+import {
+    PasskeyAutofillBootstrapError,
+    type PasskeyBootstrapStep,
+} from '../errors'
 
 export interface BootstrapPasskeyAutofillOptions {
     /** Required. The service registered on the provider. */
     service: PasskeyAutofillService
+    /** Confirms which wallet roots are backed by an account. */
+    getPasskeyAnchorSeedIds?: (keys: readonly Key[]) => ReadonlySet<string>
+    /** Mints the main key of `seedKeyId` from its BIP39 entropy child. */
+    mintPasskeyMainKey?: (
+        seedKeyId: string,
+        entropyChildId: string,
+    ) => Promise<string>
+    /**
+     * True while the host app is backgrounded; the identity-store refresh is
+     * then deferred to the next run. Absent, the refresh always runs.
+     */
+    isAppInBackground?: () => boolean
     /**
      * Android-only intent action ids matching the values declared in the
      * autofill Expo plugin / AndroidManifest.xml.
@@ -84,6 +105,8 @@ const isMasterKeyNotFoundError = (err: unknown): boolean =>
  * `skipped`: no wallet yet, nothing to publish. `failed`: a native step
  * rejected and the remaining steps were NOT applied — the native side is at
  * most a prefix of the intended configuration, never a mix of old and new.
+ * `ready` can also mean the identity refresh was deferred to the next
+ * foreground run.
  */
 export type PasskeyBootstrapOutcome = 'ready' | 'skipped' | 'failed'
 
@@ -91,12 +114,28 @@ export type PasskeyBootstrapOutcome = 'ready' | 'skipped' | 'failed'
 // `step` context; the outer catch recognises it and must not log twice.
 const BOOTSTRAP_ABORT = Symbol('passkey-bootstrap-abort')
 
-const abortStep = (step: string, err: unknown): never => {
-    logger.error(err as Error, { step })
+const abortStep = (step: PasskeyBootstrapStep, err: unknown): never => {
+    logger.error(new PasskeyAutofillBootstrapError(step, toError(err)), {
+        step,
+    })
     throw BOOTSTRAP_ABORT
 }
 
-let activeBootstrap: Promise<PasskeyBootstrapOutcome> | null = null
+let activeBootstrap: Nullable<Promise<PasskeyBootstrapOutcome>> = null
+let bootstrapPauseCount = 0
+
+export const withPasskeyAutofillPaused = async <T>(
+    operation: () => Promise<T>,
+): Promise<T> => {
+    bootstrapPauseCount += 1
+    try {
+        // A native bridge write already in flight must settle before cleanup.
+        await activeBootstrap?.catch(() => undefined)
+        return await operation()
+    } finally {
+        bootstrapPauseCount -= 1
+    }
+}
 
 /**
  * Bootstraps the native passkey autofill subsystem. Idempotent, and overlapping
@@ -109,6 +148,7 @@ let activeBootstrap: Promise<PasskeyBootstrapOutcome> | null = null
 export const bootstrapPasskeyAutofill = (
     options: BootstrapPasskeyAutofillOptions,
 ): Promise<PasskeyBootstrapOutcome> => {
+    if (bootstrapPauseCount > 0) return Promise.resolve('skipped')
     if (activeBootstrap) return activeBootstrap
 
     activeBootstrap = runBootstrap(options).finally(() => {
@@ -120,10 +160,36 @@ export const bootstrapPasskeyAutofill = (
 const runBootstrap = async (
     options: BootstrapPasskeyAutofillOptions,
 ): Promise<PasskeyBootstrapOutcome> => {
-    const { service, intentActions } = options
+    const {
+        service,
+        intentActions,
+        getPasskeyAnchorSeedIds,
+        mintPasskeyMainKey,
+        isAppInBackground = () => false,
+    } = options
 
-    let masterKey: Buffer | null = null
+    let masterKey: Nullable<Buffer> = null
     try {
+        let parentKeys = findParentKeyCandidates()
+        const anchorIds = getPasskeyAnchorSeedIds?.(parentKeys.keys)
+        let registrationParent = findRegistrationParent(parentKeys, anchorIds)
+        if (
+            mintPasskeyMainKey &&
+            (!registrationParent ||
+                !parentKeys.mainKeys.includes(registrationParent)) &&
+            (await mintAnchoredMainKey(
+                parentKeys,
+                anchorIds,
+                mintPasskeyMainKey,
+            ))
+        ) {
+            parentKeys = findParentKeyCandidates()
+            registrationParent = findRegistrationParent(parentKeys, anchorIds)
+        }
+        await service
+            .setRegistrationParentKeyId(registrationParent?.id ?? '')
+            .catch(err => abortStep('setRegistrationParentKeyId', err))
+
         try {
             masterKey = await readMasterKey()
         } catch (err) {
@@ -154,7 +220,7 @@ const runBootstrap = async (
             masterKeyBytes.fill(0)
         }
 
-        await configureParentKey(service)
+        await configureParentKey(service, parentKeys, registrationParent)
 
         await service
             .configureIntentActions(
@@ -162,6 +228,10 @@ const runBootstrap = async (
                 intentActions.createPasskeyAction,
             )
             .catch(err => abortStep('configureIntentActions', err))
+
+        // Identity-store writes made while backgrounded appear to fail with an
+        // opaque internalError (code 0); the next foreground run refreshes.
+        if (isAppInBackground()) return 'ready'
 
         // Only meaningful when Pera is the active credential provider —
         // otherwise iOS rejects with `storeDisabled`, a benign expected state
@@ -180,6 +250,18 @@ const runBootstrap = async (
                     logger.warn(
                         'AutoFill identity store disabled; skipping refresh',
                         { step: 'refreshCredentialIdentities' },
+                    )
+                    return
+                }
+                // The app left the foreground mid-write, so the same iOS
+                // rejection applies; the next foreground run retries.
+                if (isAppInBackground()) {
+                    logger.warn(
+                        'App backgrounded during AutoFill identity refresh; skipping',
+                        {
+                            step: 'refreshCredentialIdentities',
+                            error: String(err),
+                        },
                     )
                     return
                 }
@@ -203,8 +285,10 @@ const runBootstrap = async (
 
 // Code-unit order, deliberately locale-independent: the pick must be the same
 // on every launch and every device.
-const byId = (a: KeyData, b: KeyData): number =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+const byId = (a: KeyData, b: KeyData): number => {
+    if (a.id < b.id) return -1
+    return a.id > b.id ? 1 : 0
+}
 
 /**
  * Every derivation-parent candidate, from one pass over the plaintext `k/`
@@ -217,11 +301,15 @@ const byId = (a: KeyData, b: KeyData): number =>
  * `getAllKeys` order is arbitrary — without the sort, which root wins a tie
  * would silently change between launches.
  */
-const findParentKeyCandidates = (): {
+type ParentKeyCandidates = {
+    keys: KeyData[]
     mainKeys: KeyData[]
     hdRoots: KeyData[]
-} => {
+}
+
+const findParentKeyCandidates = (): ParentKeyCandidates => {
     let scanned = 0
+    const keys: KeyData[] = []
     const mainKeys: KeyData[] = []
     const hdRoots: KeyData[] = []
 
@@ -242,7 +330,9 @@ const findParentKeyCandidates = (): {
             continue
         }
 
-        const scheme = (record.metadata as { scheme?: unknown } | undefined)
+        if (!record || typeof record !== 'object') continue
+        keys.push(record)
+        const scheme = (record.metadata as Optional<{ scheme?: unknown }>)
             ?.scheme
         if (
             record.type === 'hd-root-key' &&
@@ -263,20 +353,90 @@ const findParentKeyCandidates = (): {
         )
     }
 
-    return { mainKeys: mainKeys.sort(byId), hdRoots: hdRoots.sort(byId) }
+    return { keys, mainKeys: mainKeys.sort(byId), hdRoots: hdRoots.sort(byId) }
+}
+
+/** Each anchored root's BIP39 entropy child id, keyed by root id. */
+const anchoredEntropyChildren = (
+    keys: readonly KeyData[],
+    anchorIds: ReadonlySet<string>,
+): Map<string, string> => {
+    const byRoot = new Map<string, string>()
+    for (const key of keys) {
+        const { entropyKey, parentKeyId } = key.metadata ?? {}
+        if (
+            key.type !== 'secret-key' ||
+            entropyKey !== true ||
+            typeof parentKeyId !== 'string' ||
+            !anchorIds.has(parentKeyId)
+        )
+            continue
+        const seen = byRoot.get(parentKeyId)
+        if (seen === undefined || key.id < seen) byRoot.set(parentKeyId, key.id)
+    }
+    return byRoot
+}
+
+const findRegistrationParent = (
+    { keys, mainKeys, hdRoots }: ParentKeyCandidates,
+    anchorIds: Optional<ReadonlySet<string>>,
+): Optional<KeyData> => {
+    if (!anchorIds?.size) return undefined
+
+    const entropyIds = new Set(
+        anchoredEntropyChildren(keys, anchorIds).values(),
+    )
+
+    return (
+        mainKeys.find(key => {
+            const parentKeyId = key.metadata?.parentKeyId
+            return (
+                typeof parentKeyId === 'string' && entropyIds.has(parentKeyId)
+            )
+        }) ?? hdRoots.find(root => anchorIds.has(root.id))
+    )
+}
+
+/**
+ * Mints a main key on the lowest-id account-backed root with an entropy child,
+ * as the extension's `resolveMainKeyId` does. Without it, a device whose only
+ * main key sits on an abandoned import's seed (`repairs/0003` picks by id, not
+ * by account) would register new mobile passkeys under the XHD root while the
+ * extension registers them under the main key, from the same mnemonic.
+ */
+const mintAnchoredMainKey = async (
+    { keys, hdRoots }: ParentKeyCandidates,
+    anchorIds: Optional<ReadonlySet<string>>,
+    mint: NonNullable<BootstrapPasskeyAutofillOptions['mintPasskeyMainKey']>,
+): Promise<boolean> => {
+    if (!anchorIds?.size) return false
+    const entropyByRoot = anchoredEntropyChildren(keys, anchorIds)
+    const root = hdRoots.find(({ id }) => entropyByRoot.has(id))
+    const entropyChildId = root && entropyByRoot.get(root.id)
+    if (!root || !entropyChildId) return false
+
+    try {
+        await mint(root.id, entropyChildId)
+        return true
+    } catch (err) {
+        // Registration falls back to the anchored root; the next refresh retries.
+        logger.error(err as Error, { step: 'mintPasskeyMainKey' })
+        return false
+    }
 }
 
 const configureParentKey = async (
     service: PasskeyAutofillService,
+    { mainKeys, hdRoots }: ParentKeyCandidates,
+    registrationParent: Optional<KeyData>,
 ): Promise<void> => {
-    const { mainKeys, hdRoots } = findParentKeyCandidates()
-
     if (mainKeys.length > 0) {
-        if (mainKeys.length > 1) {
-            // The dp256 main key is a device-wide singleton (`usePasskeyMainKey`
-            // short-circuits on it; repair 0003 mints at most one). A second one
-            // is an invariant violation worth a crash report, but not worth
-            // killing autofill over — the deterministic pick keeps it alive.
+        // An account-backed main key beside ones left on abandoned imports'
+        // seeds is expected; several with none account-backed is not.
+        if (
+            mainKeys.length > 1 &&
+            !(registrationParent && mainKeys.includes(registrationParent))
+        ) {
             logger.error(
                 new Error(
                     `Expected one passkey main key, found ${mainKeys.length}: ${mainKeys
@@ -297,8 +457,12 @@ const configureParentKey = async (
             // Legitimate for a multi-wallet user whose main key hasn't been
             // minted yet; the id-sorted pick is stable but still arbitrary.
             logger.warn(
-                `Multiple HD roots and no passkey main key; wiring ${hdRoots[0].id} of ${hdRoots.length} candidates`,
-                { step: 'configureParentKey' },
+                'Multiple HD roots and no passkey main key; wiring the first by id',
+                {
+                    step: 'configureParentKey',
+                    hdRootId: hdRoots[0].id,
+                    candidateCount: hdRoots.length,
+                },
             )
         }
         // Deprecated upstream, but it is what a wallet with no main key yet

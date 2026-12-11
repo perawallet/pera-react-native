@@ -19,21 +19,19 @@
   },
   "dependencies": {
     "@babel/runtime": "catalog:",
-    "@algorandfoundation/wallet-provider": "catalog:",
-    "@expensify/react-native-wallet": "^0.1.22",
+    "@expensify/react-native-wallet": "catalog:",
     "@perawallet/wallet-extension-platform": "workspace:*",
-    "@perawallet/wallet-core-hardware-wallet": "workspace:*",
     "@perawallet/wallet-core-config": "workspace:*",
     "@perawallet/wallet-core-shared": "workspace:*",
     "react": "catalog:",
     "react-native": "catalog:",
     "react-native-mmkv": "catalog:",
+    "react-native-cloud-storage": "3.3.0",
     "react-native-ssl-public-key-pinning": "catalog:",
     "@react-native-firebase/analytics": "catalog:",
     "@react-native-firebase/crashlytics": "catalog:",
     "@react-native-firebase/messaging": "catalog:",
     "@react-native-firebase/remote-config": "catalog:",
-    "@notifee/react-native": "catalog:",
     "drizzle-orm": "catalog:",
     "expo-sqlite": "catalog:",
     "@expo/app-integrity": "catalog:",
@@ -42,7 +40,7 @@
     "expo-device": "catalog:",
     "expo-local-authentication": "catalog:",
     "expo-localization": "catalog:",
-    "zustand": "catalog:",
+    "expo-notifications": "catalog:",
     "expo": "catalog:"
   },
   "devDependencies": {
@@ -52,6 +50,8 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@testing-library/react": "catalog:",
-    "@perawallet/wallet-core-devtools": "workspace:*"
+    "@perawallet/wallet-core-devtools": "workspace:*",
+    "@types/better-sqlite3": "^7.6.0",
+    "better-sqlite3": "^13.0.3"
   }
 }

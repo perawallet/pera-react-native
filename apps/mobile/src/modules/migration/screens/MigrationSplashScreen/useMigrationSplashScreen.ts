@@ -11,11 +11,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     useCreateAccount,
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
@@ -25,6 +26,7 @@ import {
     useNeedsMigration,
     type MigrationRunResult,
 } from '@perawallet/wallet-core-migrate'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const SUCCESS_DISMISS_DELAY_MS = 3000
 
@@ -38,8 +40,9 @@ export type UseMigrationSplashScreenResult = {
 }
 
 export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
-    const importAccount = useImportAccount()
-    const { createHdWalletAccountForSeed } = useCreateAccount()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const importAccount = useImportAccount(scope)
+    const { createHdWalletAccountForSeed } = useCreateAccount(scope)
     const { createHDWalletKey, hasSeedWithEntropy } = useKMS()
     const markAccountBackedUp = useMarkMnemonicBackupComplete()
     const { dismiss, setSkipped } = useNeedsMigration()
@@ -72,12 +75,13 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
         startedRef.current = true
 
         let cancelled = false
-        let successTimer: ReturnType<typeof setTimeout> | null = null
+        let successTimer: Nullable<ReturnType<typeof setTimeout>> = null
 
         const run = async () => {
             let result: MigrationRunResult
             try {
                 result = await runMigration(getProvider().migration, {
+                    chainId: ALGORAND_CHAIN_ID,
                     importAccount: importAccountRef.current,
                     createHdWalletAccount: createHdWalletAccountRef.current,
                     createHDWalletKey: createHDWalletKeyRef.current,

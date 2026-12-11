@@ -11,16 +11,16 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     PWButton,
     PWIcon,
+    PWLoadingIndicator,
+    PWScreen,
     PWText,
     PWTouchableIcon,
     PWTouchableOpacity,
     PWView,
-    PWScreen,
 } from '@components/core'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { EmptyView } from '@components/EmptyView'
@@ -97,7 +97,7 @@ export const ViewPasswordScreen = () => {
                 style={styles.centered}
                 testID='view_password_loading_state'
             >
-                <ActivityIndicator />
+                <PWLoadingIndicator />
             </PWView>
         )
     }

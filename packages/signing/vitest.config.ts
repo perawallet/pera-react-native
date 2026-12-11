@@ -12,7 +12,10 @@
 
 import { defineConfig } from 'vitest/config'
 import { coverageConfig } from '@perawallet/wallet-core-devtools/vitest/coverage'
-import { poolConfig } from '@perawallet/wallet-core-devtools/vitest/pool'
+import {
+    poolConfig,
+    vmGlobalsSetup,
+} from '@perawallet/wallet-core-devtools/vitest/pool'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -20,14 +23,65 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
     test: {
+        ...poolConfig,
         coverage: coverageConfig,
         globals: true,
-        environment: 'jsdom',
-        setupFiles: ['./vitest.setup.ts'],
+        environment: 'node',
+        setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
     },
     resolve: {
         conditions: ['default'],
         alias: {
+            // Test-only: the real Algorand accounts adapter, so specs resolve
+            // signers with the production rules. Not a package dependency,
+            // because chain-algorand depends on signing.
+            '@perawallet/wallet-core-chain-algorand/accounts': path.resolve(
+                __dirname,
+                '../chain-algorand/src/accounts/index.ts',
+            ),
+            '@perawallet/wallet-core-chain-algorand/descriptor': path.resolve(
+                __dirname,
+                '../chain-algorand/src/descriptor/index.ts',
+            ),
+            // Test-only: Ethereum's planner and known-answer vectors, so a spec
+            // runs Ethereum signing through the machine.
+            '@perawallet/wallet-core-chain-ethereum/testing': path.resolve(
+                __dirname,
+                '../chain-ethereum/src/__tests__/testing.ts',
+            ),
+            // The chain sources above import deeplinks, which builds after
+            // signing (deeplinks → walletconnect → signing), so its dist
+            // doesn't exist yet when this suite runs on a cold turbo cache.
+            '@perawallet/wallet-core-deeplinks': path.resolve(
+                __dirname,
+                '../deeplinks/src/index.ts',
+            ),
+            // Same for connections (connections → signing). Subpath first:
+            // the barrel key prefix-matches it.
+            '@perawallet/wallet-core-connections/dappRequest': path.resolve(
+                __dirname,
+                '../connections/src/dappRequest.ts',
+            ),
+            '@perawallet/wallet-core-connections': path.resolve(
+                __dirname,
+                '../connections/src/index.ts',
+            ),
+            // The chain sources above also import signing itself, whose dist
+            // turbo builds in parallel with this suite (`test` waits only on
+            // `^build`). Constants first: the barrel key prefix-matches it.
+            '@perawallet/wallet-core-signing/constants': path.resolve(
+                __dirname,
+                'src/constants.ts',
+            ),
+            '@perawallet/wallet-core-signing': path.resolve(
+                __dirname,
+                'src/index.ts',
+            ),
+            '@perawallet/wallet-core-walletconnect/shared/deeplink':
+                path.resolve(
+                    __dirname,
+                    '../walletconnect/src/shared/deeplink.ts',
+                ),
             '@perawallet/wallet-extension-provider': path.resolve(
                 __dirname,
                 '../../extensions/provider/src/index.ts',
@@ -35,6 +89,11 @@ export default defineConfig({
             '@perawallet/wallet-extension-platform-driver': path.resolve(
                 __dirname,
                 '../../extensions/platform-driver/src/index.ts',
+            ),
+            // Before the bare specifier: an alias key also prefix-matches its subpaths.
+            '@perawallet/wallet-extension-platform/test-utils': path.resolve(
+                __dirname,
+                '../../extensions/platform/src/test-utils/index.ts',
             ),
             '@perawallet/wallet-extension-platform': path.resolve(
                 __dirname,
@@ -48,13 +107,21 @@ export default defineConfig({
                 __dirname,
                 '../ledger/src/index.ts',
             ),
+            // Must precede the barrel entry: these aliases prefix-match, so
+            // the barrel would otherwise swallow the subpath.
+            '@perawallet/wallet-core-kms/constants': path.resolve(
+                __dirname,
+                '../kms/src/constants.ts',
+            ),
             '@perawallet/wallet-core-kms': path.resolve(
                 __dirname,
                 '../kms/src/index.ts',
             ),
-            '@perawallet/wallet-core-blockchain': path.resolve(
+            // Source, not dist: the dist reaches a second getProvider()
+            // instance the mocks here never see.
+            '@perawallet/wallet-core-chain-shared': path.resolve(
                 __dirname,
-                '../blockchain/src/index.ts',
+                '../chain-shared/src/index.ts',
             ),
             '@perawallet/wallet-core-assets': path.resolve(
                 __dirname,
@@ -70,5 +137,4 @@ export default defineConfig({
             ),
         },
     },
-    ...poolConfig,
 })

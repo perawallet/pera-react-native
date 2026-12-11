@@ -13,34 +13,58 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    topActions: {
+        flexDirection: 'row',
+        gap: theme.spacing.md,
+        paddingHorizontal: theme.spacing.xl,
+        marginBottom: theme.spacing.lg,
+    },
+    // Four columns at the default gap and padding are too narrow for two-word labels, so
+    // this trades edge padding for column width.
+    topActionsFour: {
+        gap: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.sm,
+    },
+    topAction: {
+        flex: 1,
+    },
+    writeDownPassphraseOption: {
+        marginBottom: theme.spacing.lg,
+    },
     accountInfoContainer: {
         paddingHorizontal: theme.spacing.xl,
         marginBottom: theme.spacing.lg,
     },
-    divider: {
-        marginVertical: theme.spacing.sm,
-        marginHorizontal: theme.spacing.xl,
+    networksTitle: {
+        paddingHorizontal: theme.spacing.xl,
+        marginBottom: theme.spacing.md,
     },
-    optionRow: {
+    networkList: {
+        paddingHorizontal: theme.spacing.xl,
+        gap: theme.spacing.sm,
+    },
+    seeAllButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        minHeight: theme.spacing['3xl'] + theme.spacing.lg,
-        paddingHorizontal: theme.spacing.xl,
-        gap: theme.spacing.lg,
-        minWidth: 0,
+        justifyContent: 'center',
+        gap: theme.spacing.sm,
+        padding: theme.spacing.md,
+        borderWidth: theme.borders.sm,
+        borderColor: theme.colors.layerGray,
+        borderRadius: theme.borderRadius.lg,
+        backgroundColor: theme.colors.layerGrayLightest,
     },
-    optionRowDisabled: {
-        opacity: 0.5,
+    chainIconStack: {
+        flexDirection: 'row',
     },
-    optionTextContainer: {
-        flex: 1,
-        minWidth: 0,
-        flexDirection: 'column',
+    // The ring matches seeAllButton's fill so each overlapping icon stays distinct.
+    stackedChainIcon: {
+        marginLeft: -theme.spacing.xs,
+        borderWidth: theme.borders.md,
+        borderColor: theme.colors.layerGrayLightest,
+        borderRadius: theme.borderRadius.full,
     },
-    optionSubtitle: {
-        color: theme.colors.textGray,
-    },
-    dangerText: {
-        color: theme.colors.negative,
+    sharedAccountOptions: {
+        marginTop: theme.spacing.lg,
     },
 }))

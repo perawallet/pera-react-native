@@ -12,7 +12,9 @@
 
 import { useCallback, useRef } from 'react'
 import {
-    AccountTypes,
+    chainIdOfAddress,
+    hasRecoverySeed,
+    signingKeyOn,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -20,7 +22,7 @@ import {
     BACKUP_ACCESS_DOMAIN,
     type ExecuteWithMnemonicHandler,
 } from '@perawallet/wallet-core-kms'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 
 export type UseMnemonicForAddressResult = {
     /**
@@ -33,13 +35,19 @@ export type UseMnemonicForAddressResult = {
     executeWithMnemonic: <T>(
         handler: ExecuteWithMnemonicHandler<T>,
     ) => Promise<T>
+    /**
+     * Re-saves the wallet's passphrase on this device from `mnemonicIndices`,
+     * once kms has checked it belongs to this wallet. The indices stay the
+     * caller's to zero.
+     */
+    restoreEntropy: (mnemonicIndices: Uint16Array) => Promise<void>
 }
 
 const DOMAIN = BACKUP_ACCESS_DOMAIN
 
 export const useMnemonicForAddress = (
     address: Optional<string>,
-    account: WalletAccount | null,
+    account: Nullable<WalletAccount>,
 ): UseMnemonicForAddressResult => {
     const kms = useKMS()
     const kmsRef = useRef(kms)
@@ -49,34 +57,46 @@ export const useMnemonicForAddress = (
     const addressRef = useRef(address)
     addressRef.current = address
 
+    const resolveKeyPairId = useCallback((): string => {
+        const currentAddress = addressRef.current
+        const currentAccount = accountRef.current
+
+        if (!currentAddress) {
+            throw new Error('Account not found')
+        }
+        const chainId = currentAccount
+            ? chainIdOfAddress(currentAccount, currentAddress)
+            : undefined
+        if (!currentAccount || !chainId) {
+            throw new Error('Account not found')
+        }
+
+        const keyPairId = signingKeyOn(currentAccount, chainId)
+        if (!hasRecoverySeed(currentAccount) || !keyPairId) {
+            throw new Error('Account type does not support backup')
+        }
+        return keyPairId
+    }, [])
+
     const executeWithMnemonic = useCallback(
-        async <T>(handler: ExecuteWithMnemonicHandler<T>): Promise<T> => {
-            const currentAddress = addressRef.current
-            const currentAccount = accountRef.current
-
-            if (!currentAddress) {
-                throw new Error('Account not found')
-            }
-            if (!currentAccount || currentAccount.address !== currentAddress) {
-                throw new Error('Account not found')
-            }
-
-            if (
-                currentAccount.type !== AccountTypes.hdWallet &&
-                currentAccount.type !== AccountTypes.algo25 &&
-                currentAccount.type !== AccountTypes.quantum
-            ) {
-                throw new Error('Account type does not support backup')
-            }
-
-            return kmsRef.current.executeWithMnemonic(
-                currentAccount.keyPairId,
+        async <T>(handler: ExecuteWithMnemonicHandler<T>): Promise<T> =>
+            kmsRef.current.executeWithMnemonic(
+                resolveKeyPairId(),
                 DOMAIN,
                 handler,
-            )
-        },
-        [],
+            ),
+        [resolveKeyPairId],
     )
 
-    return { executeWithMnemonic }
+    const restoreEntropy = useCallback(
+        async (mnemonicIndices: Uint16Array): Promise<void> =>
+            kmsRef.current.restoreHDEntropy(
+                resolveKeyPairId(),
+                DOMAIN,
+                mnemonicIndices,
+            ),
+        [resolveKeyPairId],
+    )
+
+    return { executeWithMnemonic, restoreEntropy }
 }

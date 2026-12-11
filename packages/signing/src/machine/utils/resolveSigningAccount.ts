@@ -10,12 +10,17 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
-    canSignDirectly,
     resolveAuthAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { SignableData, SourceMetadata } from '../../pipeline/types'
+import {
+    isKeyedBySigner,
+    type SignableData,
+    type SignableGroup,
+    type SourceMetadata,
+} from '../../pipeline/types'
 
 /**
  * Picks the account whose key produces the signature for a signable group.
@@ -23,19 +28,15 @@ import type { SignableData, SourceMetadata } from '../../pipeline/types'
  * - `multisig-cosign` source: the participant slot is bound to its ORIGINAL
  *   pubkey at multisig creation. Rekey indirection MUST NOT be followed —
  *   the participant signs with its own key.
- * - `arbitrary-data` data: the dApp verifies the signature off-chain against
- *   the requested account's own pubkey, and the ARC-1 response carries only
- *   raw signatures — there is no field to report that a different key signed.
- *   The rekey hop MUST NOT be followed.
- * - `arc60` data: the hop is followed only as a FALLBACK, when the requested
- *   signer holds no key of its own. SIWA names the authenticated account
- *   (`account_address`) separately from the signing key, so a verifier
- *   resolves the auth-addr on chain — which makes the auth account the right
- * producer for a keyless rekeyed signer. A signer that can sign
- *   directly must NOT hop: a dApp that resolved the auth address itself names
- *   that account as `signer`, and hopping again off its own chained rekey
- *   would sign with a key the authenticated account's auth-addr never
- *   designated.
+ * - `arbitrary-data` / `auth-data` data: the signature is verified off-chain
+ *   against the requested signer's own pubkey (the request's `signer` is the
+ *   public key that signs and has no auth-addr concept), and both response
+ *   shapes carry only the raw signature, so nothing could report that a
+ *   different key signed. The rekey hop MUST NOT be followed; a signer that
+ *   holds no key of its own is refused by the leaf signer. A dApp that wants
+ *   a rekeyed account authenticated names the auth address as `signer` and
+ *   the account in the sign-in message; the chain's `validateAuthData`
+ *   enforces that shape and refuses a rekeyed account signing for itself.
  * - Transactions (any other shape): standard rekey rule — resolve the single
  *   rekey hop to the auth account, which holds the signing key. Rekey
  *   indirection is not transitive, so this is one hop, not a chain.
@@ -50,11 +51,35 @@ export const resolveSigningAccount = (
     source: SourceMetadata,
     dataType: SignableData['type'],
     allAccounts: WalletAccount[],
+    chainId: ChainId,
 ): WalletAccount => {
     if (source.type === 'multisig-cosign') return signerAccount
-    if (dataType === 'arbitrary-data') return signerAccount
-    if (dataType === 'arc60' && canSignDirectly(signerAccount)) {
+    if (
+        dataType === 'arbitrary-data' ||
+        dataType === 'auth-data' ||
+        dataType === 'message'
+    ) {
         return signerAccount
     }
-    return resolveAuthAccount(signerAccount, allAccounts)
+    return resolveAuthAccount(signerAccount, allAccounts, chainId)
 }
+
+/**
+ * {@link resolveSigningAccount} for a group: a group keyed by its signer
+ * already names the account whose key signs.
+ */
+export const resolveGroupSigningAccount = (
+    group: Pick<SignableGroup, 'source' | 'data'>,
+    signerAccount: WalletAccount,
+    allAccounts: WalletAccount[],
+    chainId: ChainId,
+): WalletAccount =>
+    isKeyedBySigner(group.data)
+        ? signerAccount
+        : resolveSigningAccount(
+              signerAccount,
+              group.source,
+              group.data.type,
+              allAccounts,
+              chainId,
+          )

@@ -11,23 +11,8 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { getTypography } from '@theme/typography'
-
-const NETWORK_TEXT_FONT_SIZE = 10
 
 export const useStyles = makeStyles(theme => {
-    const mainnetText = {
-        ...getTypography(theme, 'caption'),
-        color: theme.colors.positive,
-        textTransform: 'uppercase' as const,
-        fontSize: NETWORK_TEXT_FONT_SIZE,
-    }
-    const testnetText = {
-        ...getTypography(theme, 'caption'),
-        color: theme.colors.testnetBg,
-        textTransform: 'uppercase' as const,
-        fontSize: NETWORK_TEXT_FONT_SIZE,
-    }
     return {
         container: {
             flex: 1,
@@ -73,12 +58,6 @@ export const useStyles = makeStyles(theme => {
         accountDisplay: {
             flexGrow: 1,
         },
-        networkContainer: {
-            alignItems: 'center',
-            gap: theme.spacing.xs,
-        },
-        mainnetText,
-        testnetText,
         accountContainer: {
             marginTop: theme.spacing.md,
             gap: theme.spacing.lg,

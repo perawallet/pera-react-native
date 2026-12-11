@@ -14,11 +14,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import type {
     MultiSigAccount,
-    MultiSigDetails,
     WalletAccount,
     WatchAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { Network, Nullable } from '@perawallet/wallet-core-shared'
+import type { MultisigParameters } from '@perawallet/wallet-core-multisig'
+import type {
+    ChainId,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 const {
     networkMock,
@@ -26,46 +30,66 @@ const {
     accountsMock,
     createMultisigAccountMock,
     loggerMock,
+    chainIdsMock,
 } = vi.hoisted(() => ({
-    networkMock: { current: 'testnet' as Network },
+    chainIdsMock: { current: ['algorand'] as string[] },
+    networkMock: { current: 'testnet' as 'mainnet' | 'testnet' },
     deviceIdMock: { current: 'device-testnet' as Nullable<string> },
     accountsMock: { current: [] as WalletAccount[] },
     createMultisigAccountMock: vi.fn(),
     loggerMock: { warn: vi.fn(), error: vi.fn() },
 }))
 
-// Faithful re-implementation of the real useOnNetworkSwitch (effect-timed,
-// fires once per real switch) driven by the same mocked network value.
-vi.mock('@perawallet/wallet-core-blockchain', async () => {
+// Faithful re-implementation of the real useOnDeploymentSwitch (effect-timed,
+// fires once per real switch) driven by the same mocked network value: the
+// mainnet network is the live deployment, every other is developer.
+vi.mock('@perawallet/wallet-core-chain-shared', async () => {
     const { useEffect, useRef } = await import('react')
+    const deploymentOf = (): WalletMode =>
+        networkMock.current === 'mainnet' ? 'live' : 'developer'
     return {
-        useNetwork: () => ({ network: networkMock.current }),
-        useOnNetworkSwitch: (handler: (from: Network, to: Network) => void) => {
-            const network = networkMock.current
+        useWalletDeployment: deploymentOf,
+        useNetworkStore: <T>(selector: (state: object) => T): T => selector({}),
+        selectChainNetworkId: () => networkMock.current,
+        useOnDeploymentSwitch: (
+            handler: (from: WalletMode, to: WalletMode) => void,
+        ) => {
+            const deployment = deploymentOf()
             const handlerRef = useRef(handler)
             handlerRef.current = handler
-            const previousNetworkRef = useRef(network)
+            const previousDeploymentRef = useRef(deployment)
             useEffect(() => {
-                const previousNetwork = previousNetworkRef.current
-                if (previousNetwork === network) return
-                previousNetworkRef.current = network
-                handlerRef.current(previousNetwork, network)
-            }, [network])
+                const previousDeployment = previousDeploymentRef.current
+                if (previousDeployment === deployment) return
+                previousDeploymentRef.current = deployment
+                handlerRef.current(previousDeployment, deployment)
+            }, [deployment])
         },
     }
 })
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => deviceIdMock.current,
+    useDeviceStore: <T>(selector: (state: object) => T): T => selector({}),
+    deviceIdForDeployment: () => deviceIdMock.current,
+}))
+
+vi.mock('@perawallet/wallet-core-config', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    deploymentOf: () => 'live',
+}))
+
+vi.mock('@hooks/useCapableChainIds', () => ({
+    useCapableChainIds: () => chainIdsMock.current,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    AccountTypes: {
-        algo25: 'algo25',
-        hdWallet: 'hdWallet',
-        hardware: 'hardware',
-        multisig: 'multisig',
-        watch: 'watch',
+    isMultisigAccount: (account: { custody?: { kind: string } }) =>
+        account.custody?.kind === 'multisig',
+    chainAccountOf: (account: WalletAccount, chainId: ChainId) =>
+        account.chains[chainId],
+    multisigParametersOf: (account: WalletAccount, chainId: ChainId) => {
+        const native = account.chains[chainId]?.native
+        return native?.family === 'algorand' ? native.multisig : undefined
     },
     useAllAccounts: () => accountsMock.current,
 }))
@@ -80,7 +104,10 @@ vi.mock('@perawallet/wallet-core-shared', () => ({
 
 import { useSyncMultisigAccountsOnNetworkSwitch } from '../useSyncMultisigAccountsOnNetworkSwitch'
 
-const DETAILS: MultiSigDetails = {
+// Inlined: the chain fixtures load packages this spec mocks out.
+const ETHEREUM_CHAIN_ID: ChainId = 'ethereum'
+
+const DETAILS: MultisigParameters = {
     threshold: 2,
     addresses: ['P1', 'P2'],
     version: 1,
@@ -88,19 +115,22 @@ const DETAILS: MultiSigDetails = {
 
 const multisigAccount = (
     address: string,
-    multisigDetails: MultiSigDetails = DETAILS,
+    multisig: MultisigParameters = DETAILS,
+    chainId: ChainId = 'algorand',
 ): MultiSigAccount => ({
     id: `multisig-${address}`,
-    type: 'multisig',
-    address,
+    custody: { kind: 'multisig' },
     name: address,
-    multisigDetails,
+    chains: {
+        [chainId]: { address, native: { family: 'algorand', multisig } },
+    },
 })
 
 const watchAccount = (address: string): WatchAccount => ({
     id: `watch-${address}`,
-    type: 'watch',
-    address,
+    name: '',
+    custody: { kind: 'watch' },
+    chains: { algorand: { address } },
 })
 
 const renderSync = () =>
@@ -109,6 +139,7 @@ const renderSync = () =>
 describe('useSyncMultisigAccountsOnNetworkSwitch', () => {
     beforeEach(() => {
         networkMock.current = 'testnet'
+        chainIdsMock.current = ['algorand']
         deviceIdMock.current = 'device-testnet'
         accountsMock.current = []
         createMultisigAccountMock.mockReset()
@@ -137,12 +168,15 @@ describe('useSyncMultisigAccountsOnNetworkSwitch', () => {
         rerender()
 
         expect(createMultisigAccountMock).toHaveBeenCalledTimes(2)
-        expect(createMultisigAccountMock).toHaveBeenCalledWith('mainnet', {
-            version: 1,
-            threshold: 2,
-            participant_addresses: ['P1', 'P2'],
-            device_id: 'device-mainnet',
-        })
+        expect(createMultisigAccountMock).toHaveBeenCalledWith(
+            { chainId: 'algorand', networkId: 'mainnet' },
+            {
+                version: 1,
+                threshold: 2,
+                participant_addresses: ['P1', 'P2'],
+                device_id: 'device-mainnet',
+            },
+        )
     })
 
     it('waits for the new network device id — registers only once it is available', () => {
@@ -160,9 +194,44 @@ describe('useSyncMultisigAccountsOnNetworkSwitch', () => {
         rerender()
         expect(createMultisigAccountMock).toHaveBeenCalledTimes(1)
         expect(createMultisigAccountMock).toHaveBeenCalledWith(
-            'mainnet',
+            { chainId: 'algorand', networkId: 'mainnet' },
             expect.objectContaining({ device_id: 'device-mainnet' }),
         )
+    })
+
+    it('registers each joint account on its own multisig chain, Ethereum included', () => {
+        chainIdsMock.current = ['algorand', ETHEREUM_CHAIN_ID]
+        accountsMock.current = [
+            multisigAccount('MSIG1'),
+            multisigAccount('MSIG2', DETAILS, ETHEREUM_CHAIN_ID),
+        ]
+        const { rerender } = renderSync()
+
+        networkMock.current = 'mainnet'
+        deviceIdMock.current = 'device-mainnet'
+        rerender()
+
+        expect(createMultisigAccountMock).toHaveBeenCalledTimes(2)
+        expect(createMultisigAccountMock).toHaveBeenCalledWith(
+            { chainId: 'algorand', networkId: 'mainnet' },
+            expect.objectContaining({ device_id: 'device-mainnet' }),
+        )
+        expect(createMultisigAccountMock).toHaveBeenCalledWith(
+            { chainId: ETHEREUM_CHAIN_ID, networkId: 'mainnet' },
+            expect.objectContaining({ device_id: 'device-mainnet' }),
+        )
+    })
+
+    it('skips joint accounts on a chain without multisig', () => {
+        chainIdsMock.current = [ETHEREUM_CHAIN_ID]
+        accountsMock.current = [multisigAccount('MSIG1')]
+        const { rerender } = renderSync()
+
+        networkMock.current = 'mainnet'
+        deviceIdMock.current = 'device-mainnet'
+        rerender()
+
+        expect(createMultisigAccountMock).not.toHaveBeenCalled()
     })
 
     it('does nothing when there are no multisig accounts', () => {

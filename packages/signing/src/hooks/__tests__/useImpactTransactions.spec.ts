@@ -10,32 +10,44 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
+import type {
+    ChainId,
+    ChainScope,
+    TransactionNative,
+} from '@perawallet/wallet-core-chain-contract'
+import { registerFakePlannerAdapter } from '../../__tests__/fakePlannerAdapter'
 import { useSigningPipeline } from '../useSigningPipeline'
 import { useGroupSimulationQuery } from '../useGroupSimulationQuery'
 import { useImpactTransactions } from '../useImpactTransactions'
+
+const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
 vi.mock('../useSigningPipeline', () => ({ useSigningPipeline: vi.fn() }))
 vi.mock('../useGroupSimulationQuery', () => ({
     useGroupSimulationQuery: vi.fn(),
 }))
 
-const payment = { txType: 'pay' } as unknown as PeraDisplayableTransaction
-const appCall = { txType: 'appl' } as unknown as PeraDisplayableTransaction
+const payment = { txType: 'pay' } as unknown as TransactionNative
+const appCall = { txType: 'appl' } as unknown as TransactionNative
 const innerTxn = {
     txType: 'pay',
     id: 'inner',
-} as unknown as PeraDisplayableTransaction
+} as unknown as TransactionNative
 
 const SIGNERS = new Set(['ADDR_A'])
 
-const mockPipeline = (allTransactions: PeraDisplayableTransaction[]) => {
+const mockPipeline = (allTransactions: TransactionNative[]) => {
     vi.mocked(useSigningPipeline).mockReturnValue({
         allTransactions,
         signableAddresses: SIGNERS,
-        currentRequest: { id: 'req-1', txs: allTransactions },
+        currentRequest: {
+            id: 'req-1',
+            type: 'transactions',
+            txs: allTransactions,
+        },
     } as unknown as ReturnType<typeof useSigningPipeline>)
 }
 
@@ -43,24 +55,29 @@ const mockSimulation = (
     over: Partial<ReturnType<typeof useGroupSimulationQuery>> = {},
 ) => {
     vi.mocked(useGroupSimulationQuery).mockReturnValue({
-        data: undefined,
+        data: [],
         isFetching: false,
+        isSuccess: false,
         isError: false,
         error: null,
         ...over,
-    } as unknown as ReturnType<typeof useGroupSimulationQuery>)
+    })
 }
 
 describe('useImpactTransactions', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockSimulation()
+        registerFakePlannerAdapter({
+            needsSimulation: transactions =>
+                transactions.some(tx => tx.txType === 'appl'),
+        })
     })
 
     test('returns the top-level group untouched and disables simulation without an app call', () => {
         mockPipeline([payment])
 
-        const { result } = renderHook(() => useImpactTransactions())
+        const { result } = renderHook(() => useImpactTransactions(SCOPE))
 
         expect(result.current.transactions).toEqual([payment])
         expect(result.current.signableAddresses).toBe(SIGNERS)
@@ -74,7 +91,7 @@ describe('useImpactTransactions', () => {
         mockPipeline([appCall])
         mockSimulation({ data: [innerTxn] })
 
-        const { result } = renderHook(() => useImpactTransactions())
+        const { result } = renderHook(() => useImpactTransactions(SCOPE))
 
         expect(useGroupSimulationQuery).toHaveBeenCalledWith(
             expect.objectContaining({ enabled: true }),
@@ -82,11 +99,35 @@ describe('useImpactTransactions', () => {
         expect(result.current.transactions).toEqual([appCall, innerTxn])
     })
 
+    test("simulates a chain-neutral request's full group from its Algorand group facts", () => {
+        const signable = { scope: SCOPE, payload: {}, chainData: {} }
+        const groupContext = [
+            signable,
+            { scope: SCOPE, payload: {}, chainData: {} },
+        ]
+        vi.mocked(useSigningPipeline).mockReturnValue({
+            allTransactions: [appCall],
+            signableAddresses: SIGNERS,
+            currentRequest: {
+                id: 'req-neutral',
+                type: 'transactions',
+                txs: [signable],
+                chainData: { algorand: { groupContext } },
+            },
+        } as unknown as ReturnType<typeof useSigningPipeline>)
+
+        renderHook(() => useImpactTransactions(SCOPE))
+
+        expect(useGroupSimulationQuery).toHaveBeenCalledWith(
+            expect.objectContaining({ groupTxs: groupContext, enabled: true }),
+        )
+    })
+
     test('flags isSimulating while an app-call group is still fetching', () => {
         mockPipeline([appCall])
         mockSimulation({ isFetching: true })
 
-        const { result } = renderHook(() => useImpactTransactions())
+        const { result } = renderHook(() => useImpactTransactions(SCOPE))
 
         expect(result.current.isSimulating).toBe(true)
     })
@@ -95,7 +136,7 @@ describe('useImpactTransactions', () => {
         mockPipeline([appCall])
         mockSimulation({ isError: true, error: new Error('simulate failed') })
 
-        const { result } = renderHook(() => useImpactTransactions())
+        const { result } = renderHook(() => useImpactTransactions(SCOPE))
 
         expect(result.current.simulationFailed).toBe(true)
     })
@@ -104,8 +145,25 @@ describe('useImpactTransactions', () => {
         mockPipeline([payment])
         mockSimulation({ isError: true })
 
-        const { result } = renderHook(() => useImpactTransactions())
+        const { result } = renderHook(() => useImpactTransactions(SCOPE))
 
         expect(result.current.simulationFailed).toBe(false)
+    })
+
+    test('never simulates on a chain with no planner', () => {
+        mockPipeline([appCall])
+        const scope: ChainScope = {
+            chainId: 'fixturehex' as ChainId,
+            networkId: 'devnet',
+        }
+
+        const { result } = renderHook(() => useImpactTransactions(scope))
+
+        expect(result.current.transactions).toEqual([appCall])
+        expect(result.current.isSimulating).toBe(false)
+        expect(result.current.simulationFailed).toBe(false)
+        expect(useGroupSimulationQuery).toHaveBeenCalledWith(
+            expect.objectContaining({ enabled: false }),
+        )
     })
 })

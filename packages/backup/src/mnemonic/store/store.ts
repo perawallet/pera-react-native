@@ -11,8 +11,11 @@
  */
 
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import { registerStore } from '@perawallet/wallet-core-shared'
+import {
+    guardedPersist,
+    registerStore,
+    type Maybe,
+} from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { MnemonicBackupStore } from '../models'
 
@@ -23,10 +26,11 @@ const initialState = {
 }
 
 export const useMnemonicBackupStore = create<MnemonicBackupStore>()(
-    persist(
+    guardedPersist(
         (set, get) => ({
             ...initialState,
             markBackedUp: (keyId: string) => {
+                if (get().backedUpKeyIds[keyId]) return
                 set({
                     backedUpKeyIds: {
                         ...get().backedUpKeyIds,
@@ -34,7 +38,15 @@ export const useMnemonicBackupStore = create<MnemonicBackupStore>()(
                     },
                 })
             },
-            isBackedUp: (keyId: string | null | undefined) => {
+            upgradeBackedUpKeyIds: (seedIdByKeyId: Record<string, string>) => {
+                const next = { ...get().backedUpKeyIds }
+                for (const [keyId, seedId] of Object.entries(seedIdByKeyId)) {
+                    delete next[keyId]
+                    next[seedId] = true
+                }
+                set({ backedUpKeyIds: next })
+            },
+            isBackedUp: (keyId: Maybe<string>) => {
                 if (!keyId) return false
                 return !!get().backedUpKeyIds[keyId]
             },
@@ -42,7 +54,7 @@ export const useMnemonicBackupStore = create<MnemonicBackupStore>()(
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
+            storage: () => getProvider().keyValueStorage,
             version: 1,
             partialize: state => ({
                 backedUpKeyIds: state.backedUpKeyIds,

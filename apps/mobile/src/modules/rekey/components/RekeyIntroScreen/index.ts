@@ -11,7 +11,11 @@
  */
 
 export { RekeyIntroScreen } from './RekeyIntroScreen'
-export type { RekeyIntroScreenProps } from './RekeyIntroScreen'
+export type {
+    RekeyIntroCopy,
+    RekeyIntroExpectation,
+    RekeyIntroScreenProps,
+} from './RekeyIntroScreen'
 export { useRekeyIntroScreen } from './useRekeyIntroScreen'
 export type {
     RekeyIntroNavConfig,

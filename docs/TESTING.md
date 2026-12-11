@@ -12,6 +12,27 @@ pnpm --filter mobile test    # Mobile app tests only
 Tests are colocated with source in `__tests__/` folders. `.spec.tsx` for anything with JSX,
 `.spec.ts` for pure logic and hooks.
 
+### Pool and environment
+
+Every workspace runs on Vitest's `vmThreads` pool, set once in `poolConfig`
+(`packages/devtools/vitest/pool.js`): each spec file gets a fresh VM context inside a long-lived
+worker, instead of a new process that boots jsdom and the module graph again. Two consequences:
+
+- The VM context lacks some Node globals that msw and WebCrypto users need. `vmGlobalsSetup` restores
+  them, so it is listed first in every workspace's `setupFiles`.
+- A spec that redefines `window.location` or `window.top`, reaches Node's module internals, or needs
+  `instanceof` to hold for an object from Node's own realm fails there. List it in that workspace's
+  forks-only specs (`forksOnlySpecs` in `apps/mobile/vitest.config.ts`, `FORKS_ONLY_SPECS` in
+  `packages/chain-algorand/vitest.config.ts`) and it runs in a `forks` project instead.
+
+Packages default to the `node` environment. A spec that needs the DOM, usually one that renders a
+hook with `renderHook`, opts in with a `// @vitest-environment jsdom` comment after its license
+header.
+
+lanekeep enforces all three: `pera/vitest-pool-config` (the pool and the setup),
+`pera/dom-spec-environment` (the pragma), and `pera/no-workspace-require-in-tests`, because a mock
+that `require()`s an ESM workspace package passes on Node 24 and fails on CI's Node 22.
+
 ## What to test
 
 The pyramid for this repo, from most to least invested in:
@@ -47,6 +68,18 @@ The pyramid for this repo, from most to least invested in:
 - Assert style values (color, padding, fontWeight). Theme tokens are reviewed in PRs, not tests.
 - Re-test React Native primitives on every wrapper (`renders children`, `forwards testID`).
 - Use snapshots.
+
+`pnpm lint` enforces the checks a path or a name can decide: `pera/no-module-component-specs`,
+`pera/no-primitive-retest`, `pera/no-assertionless-test` and `pera/no-snapshot-tests`. A spec kept
+deliberately takes a `lanekeep-ignore-next-line` with a reason.
+
+### Coverage
+
+`pnpm test:coverage` holds every workspace to 80% on lines, statements, branches and functions.
+`.github/workflows/ci-coverage.yml` enforces the gate nightly on the chain packages it lists, and a
+drop below it turns that run red. The mobile count leaves out what the table above sends to integration tests: PascalCase `.tsx` files
+under `apps/mobile/src/modules/`, `routes/` folders, and the dev-gallery catalogs. Module hooks
+(`use*`) still count, so a gap there is a missing hook test, not a missing render test.
 
 ## Writing a component test
 
@@ -88,22 +121,67 @@ it('renders with secondary variant', () => {
 })
 ```
 
+## The mobile Vitest harness
+
+`apps/mobile/vitest.config.ts` defines the `unit` and `integration` projects, plus `unit-forks` for
+the forks-only specs. All three start from
+`apps/mobile/vitest.setup.ts`, which is only an ordered list of imports from
+`apps/mobile/src/test-utils/mocks/`; each module there registers the `vi.mock`s for one concern and
+says why at the top of each mock:
+
+| Module                                    | Covers                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `dom-style.ts`                            | Flattens array `style` props on DOM tags (must load first)                |
+| `platform.ts`                             | Platform driver, provider, passkey autofill, `wallet-extension-platform`  |
+| `react-native.ts`                         | Unit-only DOM stubs for react-native's components                         |
+| `react-native-apis.ts`                    | Factory for the native-only APIs (Platform, Alert, Linking, AppState, …)  |
+| `native-modules.ts`, `expo.ts`            | Keychain, MMKV, crypto, netinfo, clipboard, camera; the expo-\* modules   |
+| `firebase.ts`, `navigation.ts`            | Firebase and expo-notifications; the react-navigation stubs               |
+| `animation-gesture.ts`                    | Reanimated, worklets, gesture-handler, Lottie                             |
+| `third-party-ui.ts`                       | Safe area, gorhom bottom sheet, FlashList, pager, charts, WebView, SVG, … |
+| `rneui.ts`, `pw-icon.ts`                  | Unit-only `@rneui/themed` and `PWIcon` stubs                              |
+| `wallet-core-shared.ts`, `wallet-core.ts` | Unit-only stubs of the `@perawallet/wallet-core-*` packages               |
+
+`vi.mock` calls are hoisted within the module that makes them, so a mock module registers its mocks
+when `vitest.setup.ts` imports it. A spec's own `vi.mock` of the same path still wins.
+
+**Unit project.** react-native is the DOM stub set in `react-native.ts`, `@rneui/themed` is stubbed,
+and the PW design system renders for real on top of them. The one design-system stub is `PWIcon`: a
+real icon is an anonymous `<svg>`, so the stub exposes which glyph was chosen as `icon-${name}`.
+Every `.svg` import compiles to a component, as it does under Metro.
+
+A spec that only needs `t` to echo its key calls `vi.mock('@hooks/useLanguage')` with no factory,
+which picks up `apps/mobile/src/hooks/__mocks__/useLanguage.ts`.
+
+**Integration project.** `apps/mobile/vitest.integration-setup.ts` runs after the unit setup and
+takes the stubs off: react-native resolves to react-native-web with only the `react-native-apis.ts`
+stubs spread over it, `@rneui/themed` and `PWIcon` are real, the app's own theme is installed, and
+the wallet-core packages run for real. The single core component still stubbed is `PWSlideToConfirm`,
+whose pan gesture and worklet cannot fire under jsdom; the stand-in confirms on click.
+
 ## Integration tests
 
-Flow tests live in `apps/mobile/src/__integration__/<flow>.test.tsx` and run real React Query, real
+Flow tests live in `apps/mobile/src/__integration__/<flow>.spec.tsx` and run real React Query, real
 Zustand stores, real domain hooks and the real KMS keystore. Only the network is mocked (MSW) and the
 platform's native services are swapped for in-memory test implementations.
 
-Three test-only aliases, wired in `vitest.config.ts`. Each stand-in explains itself at the top of
+Test-only aliases, wired in `vitest.config.ts`. Each stand-in explains itself at the top of
 its own file, including what it deliberately does not reproduce; read those rather than trusting a
 summary here.
 
-| Real module                                         | Stand-in                                   |
-| --------------------------------------------------- | ------------------------------------------ |
-| `@perawallet/wallet-extension-platform-driver`      | `src/test-utils/platform-driver-test.ts`   |
-| `@algorandfoundation/react-native-keystore`         | `src/test-utils/algorand-keystore-test.ts` |
-| `@perawallet/wallet-extension-ledger-react-native*` | `src/test-utils/ledger-extension-stub.ts`  |
-| `@react-navigation/native`, `native-stack`          | `src/test-utils/test-navigator.tsx`        |
+| Real module                                         | Stand-in                                    |
+| --------------------------------------------------- | ------------------------------------------- |
+| `@perawallet/wallet-extension-platform-driver`      | `src/test-utils/platform-driver-test.ts`    |
+| `@algorandfoundation/react-native-keystore`         | `src/test-utils/algorand-keystore-test.ts`  |
+| `@perawallet/wallet-extension-ledger-react-native*` | `src/test-utils/ledger-extension-stub.ts`   |
+| `crypto` (for its `argon2`)                         | `src/test-utils/node-crypto-with-argon2.ts` |
+| `@react-navigation/native`, `native-stack`          | `src/test-utils/test-navigator.tsx`         |
+
+The platform driver has a second layer. `src/test-utils/mocks/platform.ts`, loaded by
+`vitest.setup.ts`, `vi.mock`s the driver, so a spec gets that factory rather than
+`platform-driver-test.ts`, and a fake added only to the alias target stays invisible. A service a
+flow must drive goes in the factory. A spec that needs the fuller in-memory driver opts in with
+`vi.unmock('@perawallet/wallet-extension-platform-driver')`, as `migration-inbox.spec.tsx` does.
 
 The keystore double is the one to watch: it mirrors the real library's shape rather than an
 approximation, because a drifting double leaves the whole flow suite green against an API the library
@@ -113,10 +191,10 @@ aliased separately to its real source so consumers still get types and constants
 
 ### algod and indexer via algokit-utils
 
-`algokit-utils` makes its REST calls through `fetch`, which MSW intercepts cleanly (verified in
-`apps/mobile/src/__integration__/algokit-smoke.test.ts`). Handler factories for the common algod and
-indexer endpoints live in `packages/blockchain/src/msw-handlers.ts` and are re-exported via
-`@perawallet/wallet-core-blockchain/test-handlers`:
+`algokit-utils` makes its REST calls through `fetch`, which MSW intercepts cleanly. Handler
+factories for the common algod and indexer endpoints live in
+`packages/chain-algorand/src/blockchain/msw-handlers.ts` and are re-exported via
+`@perawallet/wallet-core-chain-algorand/test-handlers`:
 
 ```typescript
 import {
@@ -124,7 +202,7 @@ import {
     mockAlgodTransactionParams,
     mockAlgodSendRawTransaction,
     mockIndexerAccountTransactions,
-} from '@perawallet/wallet-core-blockchain/test-handlers'
+} from '@perawallet/wallet-core-chain-algorand/test-handlers'
 
 server.use(
     mockAlgodAccountInformation({
@@ -140,7 +218,8 @@ tests only override the value they're asserting on. Path globs match both algono
 
 `apps/mobile/vitest.integration-setup.ts` then `vi.unmock`s
 `@perawallet/wallet-extension-provider`, `@perawallet/wallet-core-kms`,
-`@perawallet/wallet-core-accounts` and `@perawallet/wallet-core-blockchain` on top of the unit setup,
+`@perawallet/wallet-core-accounts`, `@perawallet/wallet-core-chain-algorand/blockchain` and
+`@perawallet/wallet-core-chain-shared` on top of the unit setup,
 so account creation, key management, provider-singleton code and algokit clients all run end-to-end
 against the in-memory implementations and MSW.
 
@@ -153,10 +232,6 @@ import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { USD_EUR_GBP } from './__fixtures__/currencies'
 
 describe('Flow: …', () => {
-    beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }))
-    afterEach(() => server.resetHandlers())
-    afterAll(() => server.close())
-
     it('Given …, when …, then …', async () => {
         server.use(mockListCurrencies({ response: USD_EUR_GBP }))
         renderWithNavigation(SettingsCurrencyScreen, 'SettingsCurrency')
@@ -173,6 +248,23 @@ Files under `apps/mobile/src/__integration__/` are picked up by the integration 
 (configured in `apps/mobile/vitest.config.ts`). Files outside it belong to the unit project and keep
 the speed-oriented mocks intact.
 
+The harness owns the rest, so a flow file carries none of it:
+
+- **MSW lifecycle.** `vitest.integration-setup.ts` starts the shared server before a file's own
+  hooks, resets handlers after each test, and closes it after the file. Register per-test handlers
+  in the test or a `beforeEach`; anything added in `beforeAll` is reset after the first test.
+- **Unhandled requests warn** and still reach the network. A suite that deliberately leaves an
+  incidental background fetch unmocked calls `setSuiteUnhandledRequestMode('bypass')` from
+  `@test-utils/msw-server` in its `describe` body, with a comment naming the request; the mode
+  reverts when that suite ends. Prefer mocking the request.
+- **Timeouts.** The integration project sets `testTimeout: 30_000`, so tests take no timeout
+  argument unless they want a tighter one. `waitFor` still defaults to 1s; pass
+  `{ timeout: SLOW_WAIT_TIMEOUT_MS }` from `__fixtures__/timeouts.ts` for a step that runs real key
+  derivation.
+- **Hook tests.** `renderHook(…, { wrapper: createQueryClientWrapper() })` from
+  `@test-utils/render` gives a bare `QueryClientProvider` with the test client defaults; use
+  `render` when the screen needs the full `TestProviders` tree.
+
 If a flow test needs the real implementation of a package not yet in the unmock list, add a single
 line to `apps/mobile/vitest.integration-setup.ts` rather than putting `vi.unmock` in the test file.
 `@perawallet/wallet-extension-*` packages stay mocked: they hit MMKV, biometrics and secure storage,
@@ -180,8 +272,21 @@ which only work on a real device.
 
 ### Quirks to know
 
-- Assert with `getByTestId`, not `getByText`. The global PW component mocks pass `title` and friends
-  as DOM attributes, not text content.
+- Components render through react-native-web, so pressables are focusable `<div>`s, not
+  `<button>`s, and report `disabled` through `aria-disabled`. `apps/mobile/src/test-utils/rnw.ts`
+  has the helpers: `isElementDisabled`, `closestPressable` and `queryPressableByText`,
+  `getInputErrorMessage` (PWInput's `${testID}-error` node), `getSwitchControl`, and `longPress`
+  (react-native-web fires `onLongPress` from a held press, not a context-menu event).
+- `PWTouchableOpacity` swallows a second press within its double-press guard. A flow that presses
+  the same re-rendered button twice calls `waitPastDoublePressGuard()` between the presses.
+- Re-query an element inside `waitFor` rather than holding a reference across renders: real
+  layouts remount subtrees, and a detached node keeps its stale attributes. To wait for a button to
+  enable, use `findEnabledByTestId` from `rnw.ts`, which does that re-query on every poll.
+- To prove something did not happen, wait for the signal that the path has settled (the error toast,
+  the mutation's rejection, a ready-only element), then assert the absence. A fixed sleep passes on a
+  fast machine and proves nothing on a slow one; keep one only where the path has no such signal.
+- Components render what they render: `PWChip` upper-cases its title, and a `PWImage` shows up as
+  the `expo-image` stub's `<img>`.
 - For text inputs use `fireEvent.change(input, { target: { value: '…' } })`. `fireEvent.changeText`
   is `@testing-library/react-native`-only and doesn't exist on the DOM testing library this project
   uses via react-native-web.
@@ -212,9 +317,11 @@ export const mockListCurrencies = ({ response, status = 200 }: …): HttpHandler
     http.get('*/v1/currencies/', () => HttpResponse.json(response, { status }))
 ```
 
-Tests import via the test-only sub-export `@perawallet/wallet-core-<domain>/test-handlers`, wired
-through `apps/mobile/vitest.config.ts` aliases and `apps/mobile/tsconfig.json` paths. That sub-export
-deliberately does not exist in `package.json#exports`, so production code can't reach it.
+Tests import via the test-only sub-export `@perawallet/wallet-core-<domain>/test-handlers`. Mobile's
+vitest aliases it to source whenever `src/test-handlers.ts` exists (`apps/mobile/vitest.aliases.ts`
+generates every workspace package alias from `package.json#exports`), and `apps/mobile/tsconfig.json`
+`paths` types it. That sub-export deliberately does not exist in `package.json#exports`, so
+production code can't reach it.
 
 To add a factory:
 
@@ -224,9 +331,8 @@ To add a factory:
 3. If the package has no other handlers yet, add `"msw": "catalog:"` to its `devDependencies` and
    confirm its `vite.config.ts` dts plugin excludes `**/{handlers,*-handlers}.ts`, which every
    package in the repo carries.
-4. For mobile imports, add a deep alias `@perawallet/wallet-core-<domain>/test-handlers` in
-   `apps/mobile/vitest.config.ts` _before_ the package's main alias, plus a matching entry in
-   `apps/mobile/tsconfig.json` `paths`.
+4. For mobile imports, add a matching entry in `apps/mobile/tsconfig.json` `paths`. The vitest
+   alias is generated; check the package isn't in `vitest.config.ts`'s dist-resolved lists.
 5. Run `pnpm build && pnpm lint:bundle`. The leak guard greps every `dist/` for msw imports and fails
    CI if a handler enters the prod bundle.
 
@@ -235,6 +341,32 @@ To add a factory:
 Fixture data (named scenarios like `USD_EUR_GBP`, `JPY_ONLY`) lives in
 `apps/mobile/src/__integration__/__fixtures__/<domain>.ts`. Name a fixture after the shape it
 describes, not the test that uses it, so it stays reusable.
+
+Shared setup helpers live there too: `registerFakeLedgerProvider` (`ledger.ts`) registers a Ledger
+BLE transport, with an optional blocking signer for tests that assert the awaiting-approval UI.
+
+### Recorded backend responses
+
+The Pera backend routes the EVM chains call have recorded responses in
+`packages/chain-ethereum/src/__tests__/backend-recordings/`. Each one's `*.contract.spec.ts` parses
+every row strictly with the schema the app uses, so a backend change the app would silently drop fails
+CI. Two routes the app calls have no recording: NFT holdings
+(`/api/v3/evm/{id}/accounts/{addr}/nfts/`) and NFT metadata (`/api/v4/nfts/`). The backend doesn't
+serve either yet, so there is no route test to record from. Add both once it does.
+
+Staging can't be recorded from a laptop or CI: its Cloudflare answers `/api/v3/evm/*` and
+`/api/v4/*` with a 403 HTML page for anything but the app, whatever the token. The recordings come
+instead from the backend's own route tests: run `bun install` in an `algorand-backend` checkout's
+`bun/`, then `node tools/dev/record-backend-responses.mjs <checkout>`. They hold the real routes'
+output over the test suites' fake data. Refresh them when the backend changes one of these routes,
+and never edit them by hand. A new EVM route needs an entry in that script and a contract spec. A
+spec that fails after a refresh means the schema or the backend is wrong, not the recording.
+
+## On-device benchmarks
+
+Timing and heap for the wallet's own operations on a real device (startup work, queries, sync, import,
+cloud backup, signing) live in a separate benchmark app, not in the test suites. See
+`apps/benchmarks/README.md`.
 
 ## Locale tour (i18n screenshot QA)
 

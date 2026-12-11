@@ -15,13 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     unlockVault: vi.fn(),
+    sealLegacyKvRecords: vi.fn(),
+    resealLegacyMaterial: vi.fn(),
+    discardLegacyKey: vi.fn(),
     unlockWithPasskey: vi.fn(),
     isPasskeyUnlockSupported: vi.fn().mockResolvedValue(false),
     isPasskeyUnlockEnabled: vi.fn().mockResolvedValue(false),
     getLockoutRemainingSeconds: vi.fn().mockResolvedValue(0),
 }))
 
-vi.mock('@perawallet/wallet-extension-keystore-chrome', () => ({
+vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     unlockVault: mocks.unlockVault,
     unlockWithPasskey: mocks.unlockWithPasskey,
     isPasskeyUnlockSupported: mocks.isPasskeyUnlockSupported,
@@ -53,6 +56,15 @@ vi.mock('@perawallet/wallet-extension-keystore-chrome', () => ({
     },
 }))
 
+vi.mock('@perawallet/wallet-extension-platform-chrome', () => ({
+    sealLegacyKvRecords: mocks.sealLegacyKvRecords,
+}))
+
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    resealLegacyMaterial: mocks.resealLegacyMaterial,
+    discardLegacyKey: mocks.discardLegacyKey,
+}))
+
 import { useUnlockScreen } from '../useUnlockScreen.web'
 
 describe('useUnlockScreen', () => {
@@ -69,7 +81,7 @@ describe('useUnlockScreen', () => {
 
     it('sets hasError and clears password on wrong password', async () => {
         const { InvalidPasswordError } =
-            await import('@perawallet/wallet-extension-keystore-chrome')
+            await import('@perawallet/wallet-extension-vault-chrome')
         mocks.unlockVault.mockRejectedValue(
             new InvalidPasswordError('wrong password'),
         )
@@ -78,6 +90,24 @@ describe('useUnlockScreen', () => {
         await act(() => result.current.handleUnlock())
         expect(result.current.hasError).toBe(true)
         expect(result.current.password).toBe('')
+    })
+
+    it('hands both unlock paths the same legacy migrations', async () => {
+        const { result } = renderHook(() => useUnlockScreen())
+        act(() => result.current.setPassword('correctpassword'))
+        await act(() => result.current.handleUnlock())
+        await act(() => result.current.handlePasskeyUnlock())
+
+        const expected = {
+            migrateLegacyRecords: mocks.sealLegacyKvRecords,
+            resealLegacyKeystore: mocks.resealLegacyMaterial,
+            discardLegacyKeystoreKey: mocks.discardLegacyKey,
+        }
+        expect(mocks.unlockVault).toHaveBeenCalledWith(
+            'correctpassword',
+            expected,
+        )
+        expect(mocks.unlockWithPasskey).toHaveBeenCalledWith(expected)
     })
 
     it('clears password without error on successful unlock', async () => {
@@ -107,7 +137,7 @@ describe('useUnlockScreen', () => {
 
     it('sets hasCorruptedVaultError and does not rethrow on VaultCorruptedError', async () => {
         const { VaultCorruptedError } =
-            await import('@perawallet/wallet-extension-keystore-chrome')
+            await import('@perawallet/wallet-extension-vault-chrome')
         mocks.unlockVault.mockRejectedValue(new VaultCorruptedError())
         const { result } = renderHook(() => useUnlockScreen())
         act(() => result.current.setPassword('anypassword'))
@@ -153,7 +183,7 @@ describe('useUnlockScreen', () => {
 
         it('handlePasskeyUnlock sets hasPasskeyError (not hasError) on PasskeyUnlockError', async () => {
             const { PasskeyUnlockError } =
-                await import('@perawallet/wallet-extension-keystore-chrome')
+                await import('@perawallet/wallet-extension-vault-chrome')
             mocks.unlockWithPasskey.mockRejectedValue(new PasskeyUnlockError())
             const { result } = renderHook(() => useUnlockScreen())
             await act(() => result.current.handlePasskeyUnlock())
@@ -163,7 +193,7 @@ describe('useUnlockScreen', () => {
 
         it('handlePasskeyUnlock routes VaultCorruptedError to hasCorruptedVaultError', async () => {
             const { VaultCorruptedError } =
-                await import('@perawallet/wallet-extension-keystore-chrome')
+                await import('@perawallet/wallet-extension-vault-chrome')
             mocks.unlockWithPasskey.mockRejectedValue(new VaultCorruptedError())
             const { result } = renderHook(() => useUnlockScreen())
             await act(() => result.current.handlePasskeyUnlock())
@@ -317,6 +347,50 @@ describe('useUnlockScreen', () => {
 
                 expect(mocks.unlockWithPasskey).not.toHaveBeenCalled()
             })
+
+            it('re-reads the lockout when the countdown reaches zero so the vault clears it', async () => {
+                mocks.getLockoutRemainingSeconds
+                    .mockResolvedValueOnce(2)
+                    .mockResolvedValue(0)
+                const { result } = renderHook(() => useUnlockScreen())
+                await settle()
+                expect(mocks.getLockoutRemainingSeconds).toHaveBeenCalledOnce()
+
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(2000)
+                })
+
+                expect(mocks.getLockoutRemainingSeconds).toHaveBeenCalledTimes(
+                    2,
+                )
+                expect(result.current.lockoutSeconds).toBe(0)
+            })
+
+            it('restarts the countdown when the re-read still reports a lockout', async () => {
+                mocks.getLockoutRemainingSeconds
+                    .mockResolvedValueOnce(1)
+                    .mockResolvedValueOnce(5)
+                    .mockResolvedValue(0)
+                const { result } = renderHook(() => useUnlockScreen())
+                await settle()
+
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1000)
+                })
+
+                expect(result.current.lockoutSeconds).toBe(5)
+            })
+
+            it('keeps counting down when the system clock jumps forward', async () => {
+                mocks.getLockoutRemainingSeconds.mockResolvedValue(30)
+                const { result } = renderHook(() => useUnlockScreen())
+                await settle()
+
+                vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+                act(() => vi.advanceTimersByTime(1000))
+
+                expect(result.current.lockoutSeconds).toBe(29)
+            })
         })
 
         it('surfaces hasPasskeyError, without rejecting, when the auto-launch itself throws an unexpected error', async () => {
@@ -345,7 +419,7 @@ describe('useUnlockScreen', () => {
 
         it('sets lockoutSeconds from VaultLockedOutError on a failed unlock', async () => {
             const { VaultLockedOutError } =
-                await import('@perawallet/wallet-extension-keystore-chrome')
+                await import('@perawallet/wallet-extension-vault-chrome')
             mocks.unlockVault.mockRejectedValue(new VaultLockedOutError(30))
             const { result } = renderHook(() => useUnlockScreen())
             act(() => result.current.setPassword('anypassword'))
@@ -355,7 +429,7 @@ describe('useUnlockScreen', () => {
 
         it('counts down lockoutSeconds every second and stops at 0', async () => {
             const { VaultLockedOutError } =
-                await import('@perawallet/wallet-extension-keystore-chrome')
+                await import('@perawallet/wallet-extension-vault-chrome')
             mocks.unlockVault.mockRejectedValue(new VaultLockedOutError(2))
             const { result } = renderHook(() => useUnlockScreen())
             act(() => result.current.setPassword('anypassword'))
@@ -378,7 +452,7 @@ describe('useUnlockScreen', () => {
 
         it('handlePasskeyUnlock sets lockoutSeconds from VaultLockedOutError', async () => {
             const { VaultLockedOutError } =
-                await import('@perawallet/wallet-extension-keystore-chrome')
+                await import('@perawallet/wallet-extension-vault-chrome')
             mocks.unlockWithPasskey.mockRejectedValue(
                 new VaultLockedOutError(45),
             )
@@ -409,7 +483,10 @@ describe('useUnlockScreen', () => {
             act(() => result.current.setPassword('correctpassword'))
             await act(() => result.current.handleUnlock())
 
-            expect(mocks.unlockVault).toHaveBeenCalledWith('correctpassword')
+            expect(mocks.unlockVault).toHaveBeenCalledWith(
+                'correctpassword',
+                expect.anything(),
+            )
             expect(result.current.password).toBe('')
 
             // Let the still-pending passkey challenge resolve so it doesn't

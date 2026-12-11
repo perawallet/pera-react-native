@@ -15,6 +15,7 @@ import {
     useCreateAccount,
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -22,22 +23,25 @@ import {
     runMigration,
     type MigrationRunResult,
 } from '@perawallet/wallet-core-migrate'
+import { toError, type Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type UseRunMigrationResult = {
     run: () => Promise<MigrationRunResult>
     isMigrating: boolean
-    result: MigrationRunResult | null
-    error: Error | null
+    result: Nullable<MigrationRunResult>
+    error: Nullable<Error>
 }
 
 export const useRunMigration = (): UseRunMigrationResult => {
-    const importAccount = useImportAccount()
-    const { createHdWalletAccountForSeed } = useCreateAccount()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const importAccount = useImportAccount(scope)
+    const { createHdWalletAccountForSeed } = useCreateAccount(scope)
     const { createHDWalletKey, hasSeedWithEntropy } = useKMS()
     const markAccountBackedUp = useMarkMnemonicBackupComplete()
     const [isMigrating, setIsMigrating] = useState(false)
-    const [result, setResult] = useState<MigrationRunResult | null>(null)
-    const [error, setError] = useState<Error | null>(null)
+    const [result, setResult] = useState<Nullable<MigrationRunResult>>(null)
+    const [error, setError] = useState<Nullable<Error>>(null)
 
     const run = useCallback(async (): Promise<MigrationRunResult> => {
         setIsMigrating(true)
@@ -45,6 +49,7 @@ export const useRunMigration = (): UseRunMigrationResult => {
         setError(null)
         try {
             const runResult = await runMigration(getProvider().migration, {
+                chainId: ALGORAND_CHAIN_ID,
                 importAccount,
                 createHdWalletAccount: createHdWalletAccountForSeed,
                 createHDWalletKey,
@@ -54,7 +59,7 @@ export const useRunMigration = (): UseRunMigrationResult => {
             setResult(runResult)
             return runResult
         } catch (e) {
-            const err = e instanceof Error ? e : new Error(String(e))
+            const err = toError(e)
             setError(err)
             throw err
         } finally {

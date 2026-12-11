@@ -11,6 +11,7 @@
  */
 
 import type { AnalyticsMetadataKey as Key } from '../metadata-keys'
+import type { ChainPayload } from '../chain-payload'
 
 /** Swap flow. */
 export enum SwapEvent {
@@ -18,13 +19,12 @@ export enum SwapEvent {
     SelectBottomAsset = 'swapscr_asset_bot_select', // Selected the bottom (to) asset (asset name)
     HistorySeeAll = 'swapscr_swap_history_see_all', // Tapped "see all" on swap history (opt. pairing)
     SelectHistory = 'swapscr_swap_history_select', // Picked a swap from history (opt. pairing)
-    SelectHistoryInSeeAll = 'swapscr_swap_history_see_all_asset_select', // Picked a swap from the full history list (opt. pairing)
-    SelectTopPair = 'swapscr_swap_top_select', // Selected a top trading pair (opt. pairing)
+    SelectHistoryInSeeAll = 'swapscr_swap_history_see_all_select', // Picked a swap from the full history list (opt. pairing)
     SelectProviderOpen = 'swapscr_swap_select_provider', // Opened the provider selector (opt. router)
     SelectProviderRouter = 'swapscr_swap_select_provider_router', // Chose a specific router (opt. router)
     SettingsApply = 'swapscr_swap_settings_apply', // Applied swap settings
-    SettingsLocalCurrencyOn = 'swapscr_swap_settings_local_currency_on', // Turned local-currency display on
-    SettingsLocalCurrencyOff = 'swapscr_swap_settings_local_currency_off', // Turned local-currency display off
+    SettingsLocalCurrencyOn = 'swapscr_swap_settings_currency_on', // Turned local-currency display on
+    SettingsLocalCurrencyOff = 'swapscr_swap_settings_currency_off', // Turned local-currency display off
     Completed = 'swapscr_assets_completed', // A swap completed (full details: assets, amounts, fees)
     Failed = 'swapscr_assets_failed', // A swap failed (asset/amount details)
     Confirm = 'swapscr_assets_confirm', // Slid to confirm the swap
@@ -32,6 +32,8 @@ export enum SwapEvent {
     EnterNumbers = 'swapscr_enter_amount_tap', // Started entering an amount
     SelectFromToken = 'swapscr_select_top_asset_tap', // Opened the from-token selector (asset id)
     SelectToToken = 'swapscr_select_lower_asset_tap', // Opened the to-token selector (asset id)
+    SelectFromChainFilter = 'swapscr_asset_top_chain_filter_select', // Picked a chain chip in the from-token selector
+    SelectToChainFilter = 'swapscr_asset_bot_chain_filter_select', // Picked a chain chip in the to-token selector
 }
 
 /**
@@ -55,45 +57,46 @@ type SwapStatusPayload = {
     [Key.SwapAddress]: string
 }
 
-export interface SwapRequiredPayloads {
-    [SwapEvent.SelectTopAsset]: {
-        [Key.AssetName]: string
-    }
-    [SwapEvent.SelectBottomAsset]: {
-        [Key.AssetName]: string
-    }
-    [SwapEvent.SelectFromToken]: {
-        [Key.AssetId]: string
-    }
-    [SwapEvent.SelectToToken]: {
-        [Key.AssetId]: string
-    }
-    [SwapEvent.Completed]: SwapStatusPayload & {
-        [Key.PeraFeeAsAlgo]?: number
-        [Key.PeraFeeAsUsd]?: number
-        [Key.ExchangeFeeAsAlgo]?: number
-        [Key.NetworkFeeAsAlgo]?: number
-    }
-    [SwapEvent.Failed]: SwapStatusPayload
+type SwapPairingPayload = ChainPayload & {
+    [Key.SwapPairing]?: string
 }
 
-export interface SwapOptionalPayloads {
-    [SwapEvent.SelectTopPair]: {
-        [Key.SwapPairing]?: string
+type SwapRouterPayload = ChainPayload & {
+    [Key.RouterName]?: string
+}
+
+export interface SwapRequiredPayloads {
+    [SwapEvent.SelectTopAsset]: ChainPayload & {
+        [Key.AssetName]: string
     }
-    [SwapEvent.HistorySeeAll]: {
-        [Key.SwapPairing]?: string
+    [SwapEvent.SelectBottomAsset]: ChainPayload & {
+        [Key.AssetName]: string
     }
-    [SwapEvent.SelectHistory]: {
-        [Key.SwapPairing]?: string
+    [SwapEvent.SelectFromToken]: ChainPayload & {
+        [Key.AssetId]: string
     }
-    [SwapEvent.SelectHistoryInSeeAll]: {
-        [Key.SwapPairing]?: string
+    [SwapEvent.SelectToToken]: ChainPayload & {
+        [Key.AssetId]: string
     }
-    [SwapEvent.SelectProviderOpen]: {
-        [Key.RouterName]?: string
-    }
-    [SwapEvent.SelectProviderRouter]: {
-        [Key.RouterName]?: string
-    }
+    [SwapEvent.Completed]: ChainPayload &
+        SwapStatusPayload & {
+            [Key.PeraFeeAsAlgo]?: number
+            [Key.PeraFeeAsUsd]?: number
+            [Key.ExchangeFeeAsAlgo]?: number
+            [Key.NetworkFeeAsAlgo]?: number
+        }
+    [SwapEvent.Failed]: ChainPayload & SwapStatusPayload
+    [SwapEvent.HistorySeeAll]: SwapPairingPayload
+    [SwapEvent.SelectHistory]: SwapPairingPayload
+    [SwapEvent.SelectHistoryInSeeAll]: SwapPairingPayload
+    [SwapEvent.SelectProviderOpen]: SwapRouterPayload
+    [SwapEvent.SelectProviderRouter]: SwapRouterPayload
+    [SwapEvent.SettingsApply]: ChainPayload
+    [SwapEvent.SettingsLocalCurrencyOn]: ChainPayload
+    [SwapEvent.SettingsLocalCurrencyOff]: ChainPayload
+    [SwapEvent.Confirm]: ChainPayload
+    [SwapEvent.ConfirmSwapButton]: ChainPayload
+    [SwapEvent.EnterNumbers]: ChainPayload
+    [SwapEvent.SelectFromChainFilter]: ChainPayload
+    [SwapEvent.SelectToChainFilter]: ChainPayload
 }

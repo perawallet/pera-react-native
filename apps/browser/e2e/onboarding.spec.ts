@@ -19,6 +19,7 @@ import {
 } from '@playwright/test'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
 const dist = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -69,10 +70,15 @@ test('onboards in the expanded tab: password → create wallet → home', async 
     const pageErrors = trackPageErrors(page)
     await page.goto(`chrome-extension://${extensionId}/expanded.html`)
 
-    // --- Vault: create password ---
-    await page.getByTestId('create-password-input').fill(PASSWORD)
-    await page.getByTestId('create-password-confirm-input').fill(PASSWORD)
-    await page.getByTestId('create-password-submit').click()
+    // --- Vault: create password, by keyboard (the other specs click) ---
+    const passwordInput = page.getByTestId('create-password-input')
+    const confirmInput = page.getByTestId('create-password-confirm-input')
+    await passwordInput.fill(PASSWORD)
+    await passwordInput.press('Enter')
+    await expect(confirmInput).toBeFocused()
+    await confirmInput.fill(PASSWORD)
+    await confirmInput.press('Enter')
+    await skipPasskeyUnlockStep(page)
 
     // --- Onboarding: tap "Create wallet" button ---
     // testID from OnboardingScreen.tsx: 'onboarding_create_wallet_button'
@@ -120,11 +126,11 @@ test('onboards in the expanded tab: password → create wallet → home', async 
     })
     expect(pageErrors, 'page threw an uncaught error').toEqual([])
 
-    // Regression guard (M3 home-crash): the home screen's corner-radius
+    // Regression guard for the home-crash: the home screen's corner-radius
     // reveal animation (useAccountScreenAnimation) assigns a shared value a
     // couple hundred ms after mount. On web that goes through reanimated's
-    // valueSetter, which previously threw `_getAnimationTimestamp is not a
-    // function` because the web-shims/react-native-worklets.js stub never set
+    // valueSetter, which throws `_getAnimationTimestamp is not a
+    // function` unless the web-shims/react-native-worklets.js stub sets
     // that global — an uncaught error with no error boundary in the web tree,
     // which unmounts React's entire root and blanks the screen. Wait past
     // that window and assert the screen is still there with no new errors.
@@ -155,11 +161,14 @@ test('onboards in the expanded tab: password → create wallet → home', async 
 // and the correct password restores home.
 test('locked popup shows unlock; wrong password errors; right password unlocks', async () => {
     // Force-lock by clearing the session master key from the service worker.
-    // SESSION_MASTER_KEY = 'vault:master-key'
-    // (see extensions/keystore-chrome/src/vault/session.ts)
+    // SESSION_MASTER_KEY = 'vault:master-key', SESSION_UNLOCKED_KEY = 'vault:unlocked'
+    // (see extensions/vault-chrome/src/vault/session.ts)
     const [serviceWorker] = context.serviceWorkers()
     await serviceWorker.evaluate(async () => {
-        await chrome.storage.session.remove('vault:master-key')
+        await chrome.storage.session.remove([
+            'vault:master-key',
+            'vault:unlocked',
+        ])
     })
 
     const page = await context.newPage()
@@ -189,10 +198,12 @@ test('locked popup shows unlock; wrong password errors; right password unlocks',
     await expect(async () => {
         await page.getByTestId('unlock-password-input').fill(PASSWORD)
         await page.getByTestId('unlock-submit').click()
+        // Wide enough for one Argon2id derivation on a CI runner: a retry
+        // that starts after the unlock landed finds no password input.
         await expect(page.getByTestId('account_screen')).toBeVisible({
-            timeout: 1000,
+            timeout: 10_000,
         })
-    }).toPass({ timeout: 15_000 })
+    }).toPass({ timeout: 30_000 })
     expect(pageErrors, 'page threw an uncaught error').toEqual([])
     await page.close()
 })
@@ -200,12 +211,15 @@ test('locked popup shows unlock; wrong password errors; right password unlocks',
 // Phase 4: Corrupted vault blob. MUST be the LAST test in this file — it
 // overwrites the real wrapped-master-key blob with an unrecoverable one, so
 // no later test in this serial suite can unlock the vault again.
-// Key literals cross-reference extensions/keystore-chrome/src/storage-keys.ts:
-// SESSION_MASTER_KEY = 'vault:master-key', VAULT_STORAGE_KEY = 'vault:wrapped-master-key'.
+// Key literals cross-reference extensions/vault-chrome/src/storage-keys.ts:
+// SESSION_MASTER_KEY = 'vault:master-key', SESSION_UNLOCKED_KEY = 'vault:unlocked', VAULT_STORAGE_KEY = 'vault:wrapped-master-key'.
 test('corrupted vault blob surfaces the corrupted error, not wrong-password', async () => {
     const [serviceWorker] = context.serviceWorkers()
     await serviceWorker.evaluate(async () => {
-        await chrome.storage.session.remove('vault:master-key')
+        await chrome.storage.session.remove([
+            'vault:master-key',
+            'vault:unlocked',
+        ])
         const stored = await chrome.storage.local.get(
             'vault:wrapped-master-key',
         )

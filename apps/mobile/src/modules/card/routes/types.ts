@@ -11,6 +11,8 @@
  */
 
 import type { NavigatorScreenParams } from '@react-navigation/native'
+import type { CardWalletKind } from '@perawallet/wallet-core-card'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { CardOnboardingStackParamList } from './card-onboarding/types'
 
 /**
@@ -39,8 +41,15 @@ export type PeraCardAccountStackParamList = {
  */
 export type PeraCardFlowParamList = {
     CardAddFunds: undefined
+    // lanekeep-ignore-next-line pera/amount-types reason: React Navigation params must be serializable, so the amount travels as a string
     CardConfirmSwap: { sourceAssetId: string; amount: string }
     CardWithdraw: undefined
+    /** The wait between the withdraw request and its claim, plus Cancel. */
+    CardWithdrawStatus: undefined
+    CardWalletBalance: { kind: CardWalletKind }
+    CardWalletBalanceWithdraw: { kind: CardWalletKind }
+    /** Adds the tax ID a card order needs, when onboarding didn't collect one. */
+    CardTaxId: undefined
 }
 
 /**
@@ -49,15 +58,16 @@ export type PeraCardFlowParamList = {
  */
 export type PeraCardStackParamList = {
     PeraCardIntro: undefined
-    // `email` prefills the sign-in form: handed back by the forgot-password
-    // flow so the user returns to a ready-to-submit screen.
-    CardSignIn: { email?: string } | undefined
+    // `email` prefills the sign-in form (forgot-password hands it back).
+    // `finishesRegistration` marks a sign-in that completes this device's
+    // onboarding, the only kind that may link the stashed consent set.
+    CardSignIn: Optional<{ email?: string; finishesRegistration?: boolean }>
     CardOnboarding: NavigatorScreenParams<CardOnboardingStackParamList>
     // Forgot-password flow. Its state rides in params, NOT the card store:
     // the store persists to disk and the reset token is a short-lived,
     // single-use secret. `email` rides along to the last screen so it can be
     // handed back to CardSignIn.
-    CardForgotPassword: { email?: string } | undefined
+    CardForgotPassword: Optional<{ email?: string }>
     CardForgotPasswordVerify: { email: string }
     CardForgotPasswordNewPassword: { email: string; token: string }
 }

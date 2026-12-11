@@ -19,8 +19,9 @@ describe('useLedgerExpandedTabHandoff (native default)', () => {
         const { result } = renderHook(() => useLedgerExpandedTabHandoff())
 
         expect(result.current.isPopupSurface).toBe(false)
+        expect(result.current.isHandoffTab).toBe(false)
         await expect(
-            result.current.openLedgerExpandedTab('usb'),
+            result.current.openLedgerExpandedTab('usb', 'algorand'),
         ).resolves.toBeUndefined()
     })
 })

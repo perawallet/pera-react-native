@@ -20,10 +20,10 @@ import type { KeyData } from '@algorandfoundation/keystore-core'
  * `MATERIAL_PREFIX`, `METADATA_PREFIX`, `serializeKey` and
  * `MasterKeyNotFoundError` are re-exported from the package's real dist in each
  * spec's `vi.mock` factory instead, because their modules only depend on
- * `@scure/base` and `keystore-core`. These three cannot follow: `crypto.js`
- * pulls in `react-native-keychain` and `react-native-quick-crypto`, and
- * `state.js` pulls in `react-native-mmkv` — neither resolves under vitest, and
- * `vi.mock` does not reach inside an externalised dependency's own graph.
+ * `@scure/base` and `keystore-core`. `crypto.js` and `state.js` pull in
+ * `react-native-keychain`, `react-native-quick-crypto` and `react-native-mmkv`;
+ * the vitest config stubs those so the real ones load too, and
+ * `preflightGate.spec.ts` uses them. Specs here keep these stand-ins.
  *
  * They re-implement the on-disk formats read out of that dist over the same
  * AES-256-GCM primitives, so they pin behaviour and the metadata/material
@@ -129,6 +129,32 @@ const decodeRecord = (data: string): KeyData => {
 }
 
 /**
+ * An HD root as canary.13's `importKey` wrote it (`store.js:467-483`). The
+ * layout migration left this flat record in place as the credential providers'
+ * shadow of its `k/` + `m/` pair.
+ */
+export const canary13HdRoot = ({
+    id,
+    privateKey,
+    type = 'hd-root-key',
+    metadata = { name: 'Imported Root Key' },
+}: {
+    id: string
+    privateKey: Uint8Array
+    type?: string
+    metadata?: Record<string, unknown>
+}): Record<string, unknown> => ({
+    id,
+    type,
+    algorithm: 'raw',
+    format: 'raw',
+    extractable: true,
+    keyUsages: ['deriveKey', 'deriveBits'],
+    privateKey,
+    metadata,
+})
+
+/**
  * The record canary.13's `deriveFromSeed` actually wrote: no material of its
  * own, the parent's private key nested under `metadata.rootKey`.
  * See `react-native-keystore@1.0.0-canary.13/dist/store.js:282-303`.
@@ -160,18 +186,10 @@ export const canary13DerivedChild = ({
             // record verbatim (`store.js:294`); a real one carries the full
             // `importKey` "hd-root-key" shape (`store.js:467-483`), not a
             // trimmed-down subset.
-            rootKey: {
+            rootKey: canary13HdRoot({
                 id: parentKeyId,
-                type: 'hd-root-key',
-                algorithm: 'raw',
-                format: 'raw',
-                extractable: true,
-                keyUsages: ['deriveKey', 'deriveBits'],
                 privateKey: rootPrivateKey,
-                metadata: {
-                    name: 'Imported Root Key',
-                },
-            },
+            }),
         },
     }) as unknown as KeyData
 
@@ -202,4 +220,35 @@ export const sealCanary13Record = async (
         content: base64.encode(sealed.slice(0, -GCM_TAG_LENGTH)),
         tag: base64.encode(sealed.slice(-GCM_TAG_LENGTH)),
     })
+}
+
+const ED25519_PKCS8_PREFIX = new Uint8Array([
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,
+    0x04, 0x22, 0x04, 0x20,
+])
+
+/**
+ * The Ed25519 key a seed derives, through WebCrypto, with canary.13's raw
+ * libsodium secret key (seed || public key) that `createAlgo25Key` stored.
+ */
+export const ed25519FromSeed = async (
+    subtle: SubtleCrypto,
+    seed: Uint8Array,
+): Promise<{ publicKey: Uint8Array; libsodiumSecretKey: Uint8Array }> => {
+    const pkcs8 = new Uint8Array([...ED25519_PKCS8_PREFIX, ...seed])
+    const key = await subtle.importKey(
+        'pkcs8',
+        pkcs8 as BufferSource,
+        { name: 'Ed25519' },
+        true,
+        ['sign'],
+    )
+    const jwk = await subtle.exportKey('jwk', key)
+    // `@scure/base`'s base64url requires the padding a JWK omits.
+    const publicKey = base64url.decode(jwk.x!.padEnd(44, '='))
+
+    return {
+        publicKey,
+        libsodiumSecretKey: new Uint8Array([...seed, ...publicKey]),
+    }
 }

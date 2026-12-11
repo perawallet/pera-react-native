@@ -10,12 +10,9 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import {
-    AccountTypes,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     type MultisigSignRequest,
     type SignRequestStatus,
@@ -43,13 +40,14 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
     useNetworkStore: {
         getState: () => ({ network: 'mainnet' }),
         subscribe: () => () => {},
     },
-    useTransactionEncoder: () => ({ decodeTransaction: vi.fn(() => ({})) }),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
@@ -64,19 +62,21 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
 })
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => 'device-id',
-    DeviceAccountTypes: {
-        algo25: 'algo25',
-        hdWallet: 'hdWallet',
-        hardware: 'hardware',
-        multisig: 'multisig',
-        watch: 'watch',
-        quantum: 'quantum',
-    },
+    logEvent: vi.fn(),
+    createBaseLogger: vi.fn(() => vi.fn()),
+    useDeploymentDeviceID: () => 'device-id',
 }))
 
 const pendingSignRequestsMock = vi.fn<() => unknown[]>(() => [])
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    // Stands in for the chain's planner, which reads the cosigner from `chainData`.
+    reviewGroupOf: (request: {
+        txs?: unknown[]
+        chainData?: { signerOverrides?: Map<number, string> }
+    }) => ({
+        transactions: request.txs ?? [],
+        signerOverrides: request.chainData?.signerOverrides,
+    }),
     useSigningRequest: () => ({
         addSignRequest: addSignRequestMock,
         pendingSignRequests: pendingSignRequestsMock(),
@@ -128,6 +128,11 @@ import {
     usePendingSignaturesContent,
 } from '../usePendingSignaturesContent'
 import { usePendingSignaturesSheetStore } from '../../../stores/usePendingSignaturesSheetStore'
+import {
+    ETHEREUM_CHAIN_ID,
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 
 const buildSignRequest = (
     overrides: Partial<MultisigSignRequest> = {},
@@ -179,16 +184,19 @@ const mockQueryReturn = (
 
 const buildAccount = (address: string): WalletAccount => ({
     id: `algo25-${address}`,
-    type: AccountTypes.algo25,
-    address,
-    keyPairId: `kp-${address}`,
+    name: '',
+    custody: { kind: 'local', seed: null },
+    chains: { algorand: { address: address, keyPairId: `kp-${address}` } },
 })
 
 describe('usePendingSignaturesContent', () => {
     beforeEach(() => {
         vi.useFakeTimers()
         vi.setSystemTime(new Date('2026-05-06T10:00:00Z'))
-        usePendingSignaturesSheetStore.setState({ signRequestId: null })
+        usePendingSignaturesSheetStore.setState({
+            signRequestId: null,
+            chainId: null,
+        })
         useSignRequestDetailQueryMock.mockReset()
         mockQueryReturn(undefined)
         localUnsignedSignersMock.mockReturnValue([])
@@ -197,6 +205,10 @@ describe('usePendingSignaturesContent', () => {
         buildCosignArgsMock.mockClear()
         mockDismiss.mockClear()
         refetchMock.mockClear()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('derives signedCount, signer rows and waiting banner for a pending request', () => {
@@ -409,7 +421,7 @@ describe('usePendingSignaturesContent', () => {
         })
     })
 
-    it('handleClose clears the signRequestId in the store and dismisses the sheet', () => {
+    it('handleClose dismisses the current sheet for the driver to advance', () => {
         usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
         mockQueryReturn(buildSignRequest())
 
@@ -417,9 +429,9 @@ describe('usePendingSignaturesContent', () => {
 
         result.current.handleClose()
 
-        expect(
-            usePendingSignaturesSheetStore.getState().signRequestId,
-        ).toBeNull()
+        expect(usePendingSignaturesSheetStore.getState().signRequestId).toBe(
+            'sr-1',
+        )
         expect(mockDismiss).toHaveBeenCalledTimes(1)
     })
 
@@ -587,7 +599,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sr-1',
-                    signerOverrides: new Map([[0, 'A']]),
+                    chainData: { signerOverrides: new Map([[0, 'A']]) },
                 },
             ])
 
@@ -618,7 +630,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sr-1',
-                    signerOverrides: new Map([[0, 'A']]),
+                    chainData: { signerOverrides: new Map([[0, 'A']]) },
                 },
             ])
 
@@ -767,7 +779,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sr-1',
-                    signerOverrides: new Map([[0, 'L']]),
+                    chainData: { signerOverrides: new Map([[0, 'L']]) },
                 },
             ])
 
@@ -863,7 +875,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sr-1',
-                    signerOverrides: new Map([[0, 'C']]),
+                    chainData: { signerOverrides: new Map([[0, 'C']]) },
                 },
             ])
 
@@ -885,7 +897,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: 'sr-OTHER',
-                    signerOverrides: new Map([[0, 'C']]),
+                    chainData: { signerOverrides: new Map([[0, 'C']]) },
                 },
             ])
 
@@ -897,6 +909,82 @@ describe('usePendingSignaturesContent', () => {
         })
     })
 
+    describe('chain resolution', () => {
+        afterEach(() => {
+            restoreAlgorandOnlyChains()
+            useDraftSignRequestStore.getState().resetState()
+        })
+
+        it('reads the request on the chain its opener passed', () => {
+            registerEthereumChain()
+            usePendingSignaturesSheetStore.setState({
+                signRequestId: 'sr-1',
+                chainId: ETHEREUM_CHAIN_ID,
+            })
+
+            renderHook(() => usePendingSignaturesContent())
+
+            expect(useSignRequestDetailQueryMock).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: expect.objectContaining({
+                        chainId: ETHEREUM_CHAIN_ID,
+                    }),
+                }),
+            )
+        })
+
+        it('falls back to the multisig chain when the opener named none', () => {
+            usePendingSignaturesSheetStore.setState({ signRequestId: 'sr-1' })
+
+            renderHook(() => usePendingSignaturesContent())
+
+            expect(useSignRequestDetailQueryMock).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: expect.objectContaining({ chainId: 'algorand' }),
+                }),
+            )
+        })
+
+        it("uses a draft's own scope over the opener's chain", () => {
+            registerEthereumChain()
+            useDraftSignRequestStore.setState({
+                drafts: {
+                    'draft-eth': {
+                        localId: 'draft-eth',
+                        scope: {
+                            chainId: ETHEREUM_CHAIN_ID,
+                            networkId: 'sepolia',
+                        },
+                        multisigAddress: 'DRAFT_MULTISIG',
+                        multisigDetails: {
+                            threshold: 1,
+                            version: 1,
+                            participantAddresses: ['L1'],
+                        },
+                        rawTransactionsBase64: ['raw'],
+                        proposeType: 'async',
+                        createdAt: new Date('2026-05-06T09:00:00Z'),
+                    },
+                },
+            })
+            usePendingSignaturesSheetStore.setState({
+                signRequestId: 'draft-eth',
+                chainId: 'algorand',
+            })
+
+            renderHook(() => usePendingSignaturesContent())
+
+            expect(useSignRequestDetailQueryMock).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: {
+                        chainId: ETHEREUM_CHAIN_ID,
+                        networkId: 'sepolia',
+                    },
+                }),
+            )
+        })
+    })
+
     describe('draft mode (deferred propose)', () => {
         const DRAFT_ID = 'draft-test-1'
 
@@ -905,7 +993,7 @@ describe('usePendingSignaturesContent', () => {
                 drafts: {
                     [DRAFT_ID]: {
                         localId: DRAFT_ID,
-                        network: 'mainnet',
+                        scope: { chainId: 'algorand', networkId: 'mainnet' },
                         multisigAddress: 'DRAFT_MULTISIG',
                         multisigDetails: {
                             threshold: 2,
@@ -1028,7 +1116,7 @@ describe('usePendingSignaturesContent', () => {
                     type: 'transactions',
                     sourceType: 'multisig-cosign',
                     signRequestId: DRAFT_ID,
-                    signerOverrides: new Map([[0, 'L1']]),
+                    chainData: { signerOverrides: new Map([[0, 'L1']]) },
                 },
             ])
 
@@ -1054,7 +1142,7 @@ describe('usePendingSignaturesContent', () => {
                         type: 'transactions',
                         sourceType: 'multisig-cosign',
                         signRequestId: DRAFT_ID,
-                        signerOverrides: new Map([[0, 'L1']]),
+                        chainData: { signerOverrides: new Map([[0, 'L1']]) },
                     },
                 ])
 
@@ -1095,7 +1183,7 @@ describe('usePendingSignaturesContent', () => {
                         type: 'transactions',
                         sourceType: 'multisig-cosign',
                         signRequestId: 'sr-1',
-                        signerOverrides: new Map([[0, 'C']]),
+                        chainData: { signerOverrides: new Map([[0, 'C']]) },
                     },
                 ])
 
@@ -1163,13 +1251,16 @@ describe('usePendingSignaturesContent', () => {
 
 const buildHardwareAccount = (address: string): WalletAccount => ({
     id: `hardware-${address}`,
-    type: AccountTypes.hardware,
-    address,
-    hardwareDetails: {
-        manufacturer: 'ledger',
-        deviceId: 'dev-1',
-        deviceName: 'Ledger Nano X',
+    name: '',
+    custody: {
+        kind: 'hardware',
+        device: {
+            manufacturer: 'ledger',
+            deviceId: 'dev-1',
+            deviceName: 'Ledger Nano X',
+            transportType: 'ble',
+        },
         accountIndex: 0,
-        transportType: 'ble',
     },
+    chains: { algorand: { address } },
 })

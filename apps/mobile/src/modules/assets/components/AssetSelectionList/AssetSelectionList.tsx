@@ -10,19 +10,17 @@
  limitations under the License
  */
 
-import React, { useCallback, useMemo } from 'react'
-import { ActivityIndicator } from 'react-native'
+import React from 'react'
 import type { ListRenderItemInfo } from '@shopify/flash-list'
 
-import { PWView } from '@components/core'
+import { PWLoadingIndicator, PWView } from '@components/core'
 import { SearchableList } from '@components/SearchableList'
-import { AssetRowSkeleton } from '@modules/assets/components/AssetRowSkeleton'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useStyles } from './styles'
-
-type SkeletonItem = { readonly __assetSkeleton: true; readonly id: string }
-
-const isSkeletonItem = (item: unknown): item is SkeletonItem =>
-    typeof item === 'object' && item !== null && '__assetSkeleton' in item
+import {
+    useAssetSelectionList,
+    type SkeletonItem,
+} from './useAssetSelectionList'
 
 export type AssetSelectionListProps<T> = {
     data: readonly T[] | null | undefined
@@ -33,16 +31,20 @@ export type AssetSelectionListProps<T> = {
     onSearchChange?: (value: string) => void
     searchPlaceholder?: string
     autoFocusSearch?: boolean
+    /** Pinned under the search input, such as filter chips. */
+    searchAccessory?: React.ReactNode
 
     isLoading?: boolean
     skeletonCount?: number
     ListEmptyComponent?: React.ComponentType | React.ReactElement
     ListHeaderComponent?: React.ComponentType | React.ReactElement
+    /** Shown after the rows; the next-page spinner takes its place while a page loads. */
+    ListFooterComponent?: React.ComponentType | React.ReactElement
 
     onEndReached?: () => void
     isFetchingNextPage?: boolean
 
-    ItemSeparatorComponent?: React.ComponentType | null
+    ItemSeparatorComponent?: Nullable<React.ComponentType>
     cardLayout?: boolean
     inBottomSheet?: boolean
 }
@@ -55,10 +57,12 @@ export const AssetSelectionList = <T,>({
     onSearchChange,
     searchPlaceholder,
     autoFocusSearch,
+    searchAccessory,
     isLoading = false,
     skeletonCount = 5,
     ListEmptyComponent,
     ListHeaderComponent,
+    ListFooterComponent,
     onEndReached,
     isFetchingNextPage = false,
     ItemSeparatorComponent,
@@ -67,48 +71,22 @@ export const AssetSelectionList = <T,>({
 }: AssetSelectionListProps<T>) => {
     const styles = useStyles()
 
-    // While the initial load is in-flight, render skeleton rows as list data so
-    // they're top-aligned and full-width (instead of a centered empty state).
-    const showSkeletons = isLoading && (data?.length ?? 0) === 0
+    const { showSkeletons, listData, renderRow, keyExtractorFn } =
+        useAssetSelectionList({
+            data,
+            renderItem,
+            keyExtractor,
+            isLoading,
+            skeletonCount,
+        })
 
-    const skeletonItems = useMemo<SkeletonItem[]>(
-        () =>
-            Array.from({ length: skeletonCount }, (_, i) => ({
-                __assetSkeleton: true as const,
-                id: `asset-skeleton-${i}`,
-            })),
-        [skeletonCount],
-    )
-
-    const listData = (
-        showSkeletons ? skeletonItems : (data ?? [])
-    ) as readonly (T | SkeletonItem)[]
-
-    const renderRow = useCallback(
-        (info: ListRenderItemInfo<T | SkeletonItem>) => {
-            if (isSkeletonItem(info.item)) {
-                return (
-                    <PWView style={styles.skeletonRow}>
-                        <AssetRowSkeleton />
-                    </PWView>
-                )
-            }
-            return renderItem(info as ListRenderItemInfo<T>)
-        },
-        [renderItem, styles],
-    )
-
-    const keyExtractorFn = useCallback(
-        (item: T | SkeletonItem) =>
-            isSkeletonItem(item) ? item.id : keyExtractor(item),
-        [keyExtractor],
-    )
-
-    const footerComponent = isFetchingNextPage ? (
+    const spinnerFooter = (
         <PWView style={styles.footer}>
-            <ActivityIndicator />
+            <PWLoadingIndicator />
         </PWView>
-    ) : undefined
+    )
+    const contentFooter = showSkeletons ? undefined : ListFooterComponent
+    const footerComponent = isFetchingNextPage ? spinnerFooter : contentFooter
 
     return (
         <SearchableList<T | SkeletonItem>
@@ -120,10 +98,11 @@ export const AssetSelectionList = <T,>({
             searchPlaceholder={searchPlaceholder}
             onSearchChange={onSearchChange}
             autoFocusSearch={autoFocusSearch}
+            searchAccessory={searchAccessory}
             ListEmptyComponent={showSkeletons ? undefined : ListEmptyComponent}
             ListHeaderComponent={ListHeaderComponent}
             ListFooterComponent={footerComponent}
-            ItemSeparatorComponent={ItemSeparatorComponent ?? undefined}
+            ItemSeparatorComponent={ItemSeparatorComponent}
             cardLayout={cardLayout}
             onEndReached={onEndReached}
             onEndReachedThreshold={0.5}

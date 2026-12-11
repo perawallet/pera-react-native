@@ -17,7 +17,7 @@ import {
     withSpring,
     type SharedValue,
 } from 'react-native-reanimated'
-import { PWDRAWER_SPRING_CONFIG } from '@components/core/PWDrawer/constants'
+import { PWDRAWER_SPRING_CONFIG } from '@components/core'
 import { SCREEN_ANIMATION_DURATION_MS } from '@constants/ui'
 import { useAccountSwitcherActions } from '@modules/accounts/hooks/useAccountSwitcherActions'
 
@@ -45,6 +45,7 @@ export type UseAccountDrawerResult = {
     markClosed: () => void
     handleSelected: () => void
     handleAddAccount: () => void
+    canSearch: boolean
     handleSearch: () => void
     handlePeraCardActivate: () => void
     handlePeraCardOpen: () => void
@@ -54,6 +55,7 @@ export type UseAccountDrawerResult = {
 export const useAccountDrawer = (): UseAccountDrawerResult => {
     const [isOpen, setIsOpen] = useState(false)
     const {
+        canSearch,
         goToAddAccount,
         goToSearch,
         goToPeraCardActivation,
@@ -161,6 +163,7 @@ export const useAccountDrawer = (): UseAccountDrawerResult => {
         markClosed,
         handleSelected: closeDrawer,
         handleAddAccount,
+        canSearch,
         handleSearch,
         handlePeraCardActivate,
         handlePeraCardOpen,

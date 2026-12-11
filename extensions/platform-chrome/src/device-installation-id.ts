@@ -1,5 +1,5 @@
 /*
- Copyright 2022-2025 Pera Wallet, LDA
+ Copyright 2022-2026 Pera Wallet, LDA
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
  You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -18,8 +18,8 @@ export const DEVICE_INSTALLATION_ID_STORAGE_KEY = 'device:installation-id'
  * Returns this install's stable identifier, minting one if absent. Also serves
  * as the GA4 client id (see ChromeAnalyticsService).
  *
- * Not the backend device row id (`useDeviceID` in
- * `@perawallet/wallet-core-device`), which is server-assigned, per-network, and
+ * Not the backend device row id (`useDeploymentDeviceID` in
+ * `@perawallet/wallet-core-device`), which is server-assigned, per-deployment, and
  * recreated whenever the server stops recognising it.
  *
  * Cross-context safety: the background service worker calls this from

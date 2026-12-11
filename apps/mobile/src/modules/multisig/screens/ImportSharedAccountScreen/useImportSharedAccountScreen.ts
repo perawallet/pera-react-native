@@ -12,19 +12,22 @@
 
 import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
-    canSignViaParticipants,
+    chainAccountOf,
+    findAccountByAddressOn,
     useAllAccounts,
 } from '@perawallet/wallet-core-accounts'
 import {
     useMultisigAccountDetailQuery,
     useDeleteImportInboxMutation,
 } from '@perawallet/wallet-core-multisig'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useAppNavigation } from '@hooks/useAppNavigation'
-import { useExitAccountFlow } from '@modules/onboarding/hooks'
+import { useExitAccountFlow } from '@modules/onboarding'
 import type { MultisigStackParamList } from '../../routes/types'
+import { canSignAsParticipant } from '../../utils/participantEligibility'
 
 type UseImportSharedAccountScreenResult = {
     address: string
@@ -48,19 +51,19 @@ export const useImportSharedAccountScreen =
         const navigation = useAppNavigation()
         const route =
             useRoute<RouteProp<MultisigStackParamList, 'ImportSharedAccount'>>()
-        const { address } = route.params
+        const { address, chainId } = route.params
 
-        const { network } = useNetwork()
+        const scope = useSelectedScope(chainId)
         const accounts = useAllAccounts()
         const { exitAccountFlow } = useExitAccountFlow()
-        const deviceId = useDeviceID(network) ?? ''
+        const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
         const deleteImportInboxMutation = useDeleteImportInboxMutation({
-            network,
+            scope,
             deviceId,
         })
 
         const { data, isLoading, isError, refetch } =
-            useMultisigAccountDetailQuery({ network, address })
+            useMultisigAccountDetailQuery({ scope, address })
 
         const participantAddresses = useMemo(
             () => data?.participantAddresses ?? [],
@@ -71,19 +74,33 @@ export const useImportSharedAccountScreen =
 
         const isUserIncluded = useMemo(() => {
             const participantSet = new Set(participantAddresses)
-            return accounts.some(a => participantSet.has(a.address))
-        }, [accounts, participantAddresses])
+            return accounts.some(a => {
+                const held = chainAccountOf(a, chainId)?.address
+                return held !== undefined && participantSet.has(held)
+            })
+        }, [accounts, participantAddresses, chainId])
 
         // Stricter than `isUserIncluded`: a watch-only participant is included
         // but can't co-sign, so the screen warns when this is false.
         const canUserSign = useMemo(
-            () => canSignViaParticipants(participantAddresses, accounts),
-            [accounts, participantAddresses],
+            () =>
+                participantAddresses.some(participantAddress => {
+                    const participant = findAccountByAddressOn(
+                        accounts,
+                        chainId,
+                        participantAddress,
+                    )
+                    return (
+                        !!participant &&
+                        canSignAsParticipant(participant, chainId)
+                    )
+                }),
+            [accounts, participantAddresses, chainId],
         )
 
         const isAlreadyImported = useMemo(
-            () => accounts.some(a => a.address === address),
-            [accounts, address],
+            () => !!findAccountByAddressOn(accounts, chainId, address),
+            [accounts, chainId, address],
         )
 
         const isAddDisabled = isLoading || isError || isAlreadyImported || !data
@@ -96,12 +113,22 @@ export const useImportSharedAccountScreen =
                 deleteImportInboxMutation.mutate({ multisigAddress: address })
             }
             navigation.push('NameMultisig', {
-                address: data.address,
-                threshold: data.threshold,
-                addresses: data.participantAddresses,
-                version: data.version,
+                chainId,
+                imported: {
+                    address: data.address,
+                    threshold: data.threshold,
+                    addresses: data.participantAddresses,
+                    version: data.version,
+                },
             })
-        }, [navigation, data, deviceId, deleteImportInboxMutation, address])
+        }, [
+            navigation,
+            data,
+            deviceId,
+            deleteImportInboxMutation,
+            address,
+            chainId,
+        ])
 
         const handleRetry = useCallback(() => {
             void refetch()

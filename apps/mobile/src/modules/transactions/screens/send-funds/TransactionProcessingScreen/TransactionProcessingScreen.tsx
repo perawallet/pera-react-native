@@ -10,9 +10,8 @@
  limitations under the License
  */
 
-import LottieView from 'lottie-react-native'
-
-import { PWScreen, PWText, PWView } from '@components/core'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { PWLottie, PWScreen, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import peraTransactionLoading from '@assets/animations/pera-transaction-loading.json'
 import { useStyles } from './styles'
@@ -22,8 +21,13 @@ export const TransactionProcessingScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
 
-    const { isHardwareSender, hardwareDeviceName } =
-        useTransactionProcessingScreen()
+    const {
+        isHardwareSender,
+        hardwareDeviceName,
+        ledgerAppName,
+        isAwaitingConfirmation,
+        networkName,
+    } = useTransactionProcessingScreen()
 
     // Hardware-wallet sends start with a silent BLE-scan / connect phase
     // (LedgerConnectionError after ~20s on a cold pair). Without a
@@ -31,23 +35,40 @@ export const TransactionProcessingScreen = () => {
     // until either the device prompts (and the LedgerSigningContent sheet
     // takes over) or the connect times out.
     const titleKey = isHardwareSender
-        ? 'send_funds.processing.title_hardware'
-        : 'send_funds.processing.title'
-    const subtitleKey = isHardwareSender
-        ? hardwareDeviceName
-            ? 'send_funds.processing.subtitle_hardware'
-            : 'send_funds.processing.subtitle_hardware_noDevice'
-        : 'send_funds.processing.subtitle'
-    const subtitleParams =
-        isHardwareSender && hardwareDeviceName
-            ? { deviceName: hardwareDeviceName }
-            : undefined
+        ? i18nKey('send_funds.processing.title_hardware')
+        : i18nKey('send_funds.processing.title')
+    const subtitleOf = () => {
+        if (isHardwareSender) {
+            return {
+                key: hardwareDeviceName
+                    ? i18nKey('send_funds.processing.subtitle_hardware')
+                    : i18nKey(
+                          'send_funds.processing.subtitle_hardware_noDevice',
+                      ),
+                params: {
+                    deviceName: hardwareDeviceName,
+                    appName: ledgerAppName,
+                },
+            }
+        }
+        if (isAwaitingConfirmation) {
+            return {
+                key: i18nKey('send_funds.processing.broadcast_subtitle'),
+                params: { network: networkName },
+            }
+        }
+        return {
+            key: i18nKey('send_funds.processing.subtitle'),
+            params: { network: networkName },
+        }
+    }
+    const subtitle = subtitleOf()
 
     return (
         <PWScreen scroll='never'>
             <PWView style={styles.contentContainer}>
                 <PWView style={styles.spinnerCircle}>
-                    <LottieView
+                    <PWLottie
                         autoPlay
                         loop
                         source={peraTransactionLoading}
@@ -61,7 +82,7 @@ export const TransactionProcessingScreen = () => {
                     {t(titleKey)}
                 </PWText>
                 <PWText style={styles.subtitle}>
-                    {t(subtitleKey, subtitleParams)}
+                    {t(subtitle.key, subtitle.params)}
                 </PWText>
             </PWView>
         </PWScreen>

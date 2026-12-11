@@ -15,31 +15,29 @@ import {
     NavigationIndependentTree,
 } from '@react-navigation/native'
 
-import { useEffect } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
+import { useNavigationDocumentTitle } from '@hooks/useNavigationDocumentTitle'
 import { getNavigationTheme } from '@theme/theme'
-import { trackScreen, AnalyticsScreenName } from '@analytics'
 import { TransactionErrorBoundary } from '@modules/transactions/components/TransactionErrorBoundary/TransactionErrorBoundary'
-import { ReceiveFundsRoutes } from '../../../routes/receive-funds'
+import { ReceiveFundsRoutes } from '@modules/transactions/routes/receive-funds'
 import { useReceiveFundsContent } from './useReceiveFundsContent'
 
 export type ReceiveFundsContentProps = {
     account?: WalletAccount
+    chainId?: ChainId
 }
 
-export const ReceiveFundsContent = ({ account }: ReceiveFundsContentProps) => {
+export const ReceiveFundsContent = ({
+    account,
+    chainId,
+}: ReceiveFundsContentProps) => {
     const { t } = useLanguage()
     const isDarkMode = useIsDarkMode()
-    useReceiveFundsContent(account)
-
-    // Tracked in-screen rather than via the navigator's screenListeners: this
-    // is rendered as a bottom sheet (its own NavigationContainer below), not a
-    // route in the app's main navigator.
-    useEffect(() => {
-        trackScreen(AnalyticsScreenName.ShowQr)
-    }, [])
+    const documentTitle = useNavigationDocumentTitle()
+    useReceiveFundsContent(account, chainId)
 
     return (
         <TransactionErrorBoundary t={t}>
@@ -50,6 +48,7 @@ export const ReceiveFundsContent = ({ account }: ReceiveFundsContentProps) => {
                     container and shows through the transparent header as a
                     grey band. */}
                 <NavigationContainer
+                    documentTitle={documentTitle}
                     theme={getNavigationTheme(isDarkMode ? 'dark' : 'light')}
                 >
                     <ReceiveFundsRoutes />

@@ -10,13 +10,18 @@
  limitations under the License
  */
 
-import { DeterministicP256 } from '@algorandfoundation/dp256'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { deriveLiquidAuthMainKey } from '@perawallet/wallet-core-kms'
 import {
+    credentialIdBytesToStandardBase64,
+    derivePasskeyCredential,
+    p256RawPublicKey,
+    p256RawPublicKeyToSpkiDer,
+} from '@perawallet/wallet-core-passkeys/crypto'
+import {
     decodeFromBase64,
-    encodeToBase64,
     hexToBytes,
+    type Nullable,
 } from '@perawallet/wallet-core-shared'
 
 /**
@@ -38,38 +43,19 @@ import {
  * unsignable credential.
  */
 
-const dp256 = new DeterministicP256()
-
-/**
- * P-256 SPKI DER prefix through the BIT STRING header. Full SPKI = this 26-byte
- * prefix + `0x04` + the 64-byte `X || Y` = 91 bytes. `getPurePKBytes` returns
- * the raw point without `0x04`, so the indicator is spliced back in.
- */
-const P256_SPKI_PREFIX = Uint8Array.from([
-    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
-    0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03,
-    0x42, 0x00,
-])
-
-/**
- * Matches `KeyPair.public.encoded` on the native side — its
- * `getKeyPairFromCredential` reconstructs from this DER, and
- * `generateCredentialId` hashes exactly these bytes.
- */
-export const p256RawPublicKeyToSpkiDer = (pubRaw: Uint8Array): Uint8Array => {
-    const der = new Uint8Array(P256_SPKI_PREFIX.length + 1 + pubRaw.length)
-    der.set(P256_SPKI_PREFIX, 0)
-    der[P256_SPKI_PREFIX.length] = 0x04
-    der.set(pubRaw, P256_SPKI_PREFIX.length + 1)
-    return der
-}
+// Moved to `@perawallet/wallet-core-passkeys`, which derives the same SPKI DER
+// and credential-id encoding for the entropy-based path; re-exported here so
+// existing importers of this module keep compiling.
+export { credentialIdBytesToStandardBase64, p256RawPublicKeyToSpkiDer }
 
 /**
  * Accepts standard base64 (what the migration data carries) plus url-safe base64
  * and hex — the legacy DB has been seen in more than one encoding across
  * platforms. Null when it doesn't decode to a plausible 32-byte digest.
  */
-export const decodeCredentialIdToBytes = (raw: string): Uint8Array | null => {
+export const decodeCredentialIdToBytes = (
+    raw: string,
+): Nullable<Uint8Array> => {
     if (/^[0-9a-fA-F]{64}$/.test(raw)) {
         return hexToBytes(raw)
     }
@@ -86,14 +72,9 @@ export const decodeCredentialIdToBytes = (raw: string): Uint8Array | null => {
     }
 }
 
-/** Standard-base64 (with padding) — the exact MMKV key the native provider's
- * `getCredential` derives via `Base64.encodeToString(credentialId, DEFAULT)`. */
-export const credentialIdBytesToStandardBase64 = (bytes: Uint8Array): string =>
-    encodeToBase64(bytes)
-
 /** PBKDF2 is heavy, so callers cache this per HD seed across its passkeys. */
-export const deriveMainKey = (mnemonic: string): Promise<Uint8Array> =>
-    deriveLiquidAuthMainKey(mnemonic)
+export const deriveMainKey = (mnemonicBytes: Uint8Array): Promise<Uint8Array> =>
+    deriveLiquidAuthMainKey(mnemonicBytes)
 
 /**
  * Which public-key encoding the legacy platform hashed for the `credentialId` —
@@ -127,17 +108,20 @@ export const deriveLegacyPasskeyCredentialFromMainKey = async (params: {
         counter = 0,
         credentialIdBasis = 'spki-der',
     } = params
-    const privateKey = await dp256.genDomainSpecificKeyPair(
-        derivedMainKey,
+    const {
+        privateKey,
+        publicKeySpkiDer,
+        credentialIdBytes: spkiDigest,
+    } = await derivePasskeyCredential({
+        mainKey: derivedMainKey,
         origin,
-        userName,
+        identity: userName,
         counter,
-    )
-    const pubRaw = dp256.getPurePKBytes(privateKey)
-    const publicKeySpkiDer = p256RawPublicKeyToSpkiDer(pubRaw)
-    const credentialIdBytes = sha256(
-        credentialIdBasis === 'raw-point' ? pubRaw : publicKeySpkiDer,
-    )
+    })
+    const credentialIdBytes =
+        credentialIdBasis === 'raw-point'
+            ? sha256(p256RawPublicKey(privateKey))
+            : spkiDigest
     return {
         credentialId: credentialIdBytesToStandardBase64(credentialIdBytes),
         credentialIdBytes,

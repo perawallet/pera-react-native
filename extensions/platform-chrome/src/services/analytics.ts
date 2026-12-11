@@ -12,9 +12,11 @@
 
 import type { AnalyticsService } from '@perawallet/wallet-extension-platform'
 import { config } from '@perawallet/wallet-core-config'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ensureDeviceInstallationID } from '../device-installation-id'
 
 const MEASUREMENT_PROTOCOL_URL = 'https://www.google-analytics.com/mp/collect'
+const ANALYTICS_SEND_TIMEOUT_MS = 10_000
 
 /**
  * Sends events via GA4's Measurement Protocol (a plain HTTPS POST) instead of
@@ -24,7 +26,10 @@ const MEASUREMENT_PROTOCOL_URL = 'https://www.google-analytics.com/mp/collect'
  * in the same GA4 property mobile's Firebase Analytics SDK reports to.
  */
 export class ChromeAnalyticsService implements AnalyticsService {
-    private clientIdPromise: Promise<string> | null = null
+    private clientIdPromise: Nullable<Promise<string>> = null
+    // ponytail: on by default because the extension does not ask for analytics
+    // consent yet; default it off once it does, as the mobile app is.
+    private isCollectionEnabled = true
 
     initializeAnalytics(): void {
         // No SDK/session to stand up — client_id is resolved lazily per
@@ -32,10 +37,20 @@ export class ChromeAnalyticsService implements AnalyticsService {
     }
 
     logEvent(key: string, payload?: Record<string, unknown>): void {
-        if (!config.firebaseMeasurementId || !config.gaMeasurementApiSecret) {
+        if (
+            !this.isCollectionEnabled ||
+            !config.firebaseMeasurementId ||
+            !config.gaMeasurementApiSecret
+        ) {
             return
         }
         void this.send(key, payload)
+    }
+
+    // Measurement Protocol keeps nothing on the device, so there is no stored
+    // analytics data to clear when collection is turned off.
+    setCollectionEnabled(isEnabled: boolean): void {
+        this.isCollectionEnabled = isEnabled
     }
 
     private async send(
@@ -48,16 +63,18 @@ export class ChromeAnalyticsService implements AnalyticsService {
 
             const url = `${MEASUREMENT_PROTOCOL_URL}?measurement_id=${config.firebaseMeasurementId}&api_secret=${config.gaMeasurementApiSecret}`
 
+            // oxlint-disable-next-line no-restricted-globals -- GA4's Measurement Protocol is a third-party host, and the extension has no analytics client
             await fetch(url, {
                 method: 'POST',
                 body: JSON.stringify({
                     client_id: clientId,
                     events: [{ name: key, params: payload ?? {} }],
                 }),
+                signal: AbortSignal.timeout(ANALYTICS_SEND_TIMEOUT_MS),
             })
         } catch {
             // Best-effort — analytics must never surface an error to the
-            // caller (packages/analytics/src/log.ts already wraps every
+            // caller (packages/device/src/analytics/log.ts already wraps every
             // call in its own try/catch, but this belt-and-braces guard
             // keeps the promise from producing an unhandled rejection).
         }

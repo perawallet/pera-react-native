@@ -10,28 +10,28 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     type RouteProp,
     useNavigation,
     useRoute,
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import { zeroBytes } from '@perawallet/wallet-core-kms'
-import { usePinCode } from '@perawallet/wallet-core-security'
-import { logger } from '@perawallet/wallet-core-shared'
-import { useMnemonicForAddress } from '../../hooks'
+import { MissingEntropyError, zeroBytes } from '@perawallet/wallet-core-kms'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import { usePinGatedScreen } from '@modules/security'
+import { useMnemonicForAddress, usePassphraseAccount } from '../../hooks'
 import type { BackupStackParamList } from '../../routes/types'
 
 export type UseBackupReminderMnemonicScreenResult = {
-    wordIndices: Uint16Array | null
+    wordIndices: Nullable<Uint16Array>
     isLoading: boolean
-    error: Error | null
-    isPinVisible: boolean
+    error: Nullable<Error>
     isPinGateResolved: boolean
-    handlePinVerified: () => void
+    /** The passphrase can't be read on this device and can be restored by typing it. */
+    isEntropyMissing: boolean
     onContinue: () => void
+    onRestore: () => void
 }
 
 export const useBackupReminderMnemonicScreen =
@@ -46,36 +46,42 @@ export const useBackupReminderMnemonicScreen =
         const route =
             useRoute<RouteProp<BackupStackParamList, 'BackupMnemonic'>>()
         const address = route.params?.address
-        const account = useAccountsStore(
-            state => state.accounts.find(a => a.address === address) ?? null,
-        )
-        const { checkPinEnabled } = usePinCode()
-        const [isPinGateResolved, setIsPinGateResolved] = useState(false)
-        const [isPinVisible, setIsPinVisible] = useState(false)
+        const accountId = route.params?.accountId
+        const account = usePassphraseAccount(address ?? '', accountId)
         const { executeWithMnemonic } = useMnemonicForAddress(address, account)
-        const [indices, setIndices] = useState<Uint16Array | null>(null)
+        // The buffer is held in a ref as well as state because the unmount wipe
+        // has to happen outside React's update queue: a `setState` updater is
+        // not invoked on an unmounted fiber, so zeroing inside one is a no-op
+        // exactly when the unmount cleanup needs it.
+        const bufferRef = useRef<Nullable<Uint16Array>>(null)
+        const [indices, setIndices] = useState<Nullable<Uint16Array>>(null)
         const [isLoading, setIsLoading] = useState(true)
-        const [error, setError] = useState<Error | null>(null)
+        const [error, setError] = useState<Nullable<Error>>(null)
         const [focusToken, setFocusToken] = useState(0)
 
         // Defense-in-depth: if any caller reaches this screen without going
         // through BackupReminderWriteDownScreen (e.g. future deep link, new
         // navigation entry), re-check the PIN before exposing the mnemonic.
-        useEffect(() => {
-            let cancelled = false
-            void (async () => {
-                const isPinEnabled = await checkPinEnabled()
-                if (cancelled) return
-                if (isPinEnabled) {
-                    setIsPinVisible(true)
-                } else {
-                    setIsPinGateResolved(true)
-                }
-            })()
-            return () => {
-                cancelled = true
-            }
-        }, [checkPinEnabled])
+        const isPinGateResolved = usePinGatedScreen()
+
+        // Zero the retained index buffer before dropping it so the phrase
+        // doesn't linger in memory waiting on GC. State and ref share one
+        // buffer, so this also wipes what the grid renders; `setIndices` lands
+        // in the same synchronous block, so no render observes the zeroed copy.
+        const clearIndices = useCallback(() => {
+            zeroBytes(bufferRef.current)
+            bufferRef.current = null
+            setIndices(null)
+        }, [])
+
+        const retainIndices = useCallback((source: Uint16Array) => {
+            // Wipe the buffer being replaced — re-fetch on focus would
+            // otherwise leave one behind per visit.
+            zeroBytes(bufferRef.current)
+            const retained = source.slice()
+            bufferRef.current = retained
+            setIndices(retained)
+        }, [])
 
         useEffect(() => {
             if (!isPinGateResolved) return
@@ -86,16 +92,13 @@ export const useBackupReminderMnemonicScreen =
                 // Retain a zeroable copy of the index buffer; the words are
                 // derived at render and never put into state. executeWithMnemonic
                 // wipes its own copy once this handler returns.
-                if (!cancelled) setIndices(src.slice())
+                if (!cancelled) retainIndices(src)
             })
                 .catch(err => {
                     logger.error(
                         'BackupMnemonic: failed to retrieve mnemonic',
                         {
-                            error:
-                                err instanceof Error
-                                    ? err.message
-                                    : String(err),
+                            error: toError(err).message,
                             stack: err instanceof Error ? err.stack : undefined,
                         },
                     )
@@ -107,16 +110,7 @@ export const useBackupReminderMnemonicScreen =
             return () => {
                 cancelled = true
             }
-        }, [isPinGateResolved, executeWithMnemonic, focusToken])
-
-        // Zero the retained index buffer before dropping it so the phrase
-        // doesn't linger in memory waiting on GC.
-        const clearIndices = useCallback(() => {
-            setIndices(previous => {
-                zeroBytes(previous)
-                return null
-            })
-        }, [])
+        }, [isPinGateResolved, executeWithMnemonic, focusToken, retainIndices])
 
         // Native stack keeps this screen mounted while verification sits on top,
         // so returning fires a focus event, not a remount; re-fetch on focus.
@@ -130,18 +124,21 @@ export const useBackupReminderMnemonicScreen =
         // on a detached fiber.
         useEffect(() => () => clearIndices(), [clearIndices])
 
-        const handlePinVerified = useCallback(() => {
-            setIsPinVisible(false)
-            setIsPinGateResolved(true)
-        }, [])
-
         const onContinue = useCallback(() => {
             if (!address) return
             // Zero the buffer before leaving so the phrase doesn't linger in
             // memory behind the verification screen; returning re-fetches it.
             clearIndices()
-            navigation.navigate('BackupVerification', { address })
-        }, [address, navigation, clearIndices])
+            navigation.navigate('BackupVerification', { address, accountId })
+        }, [address, accountId, navigation, clearIndices])
+
+        const onRestore = useCallback(() => {
+            if (!address) return
+            navigation.replace('BackupRestorePassphrase', {
+                address,
+                accountId,
+            })
+        }, [address, accountId, navigation])
 
         return {
             // The component resolves each word from the index buffer at render
@@ -150,9 +147,9 @@ export const useBackupReminderMnemonicScreen =
             wordIndices: indices,
             isLoading,
             error,
-            isPinVisible,
             isPinGateResolved,
-            handlePinVerified,
+            isEntropyMissing: error instanceof MissingEntropyError,
             onContinue,
+            onRestore,
         }
     }

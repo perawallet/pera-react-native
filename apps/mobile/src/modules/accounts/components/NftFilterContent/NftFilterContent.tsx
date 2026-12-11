@@ -28,10 +28,16 @@ export const NftFilterContent = () => {
     const { t } = useLanguage()
     const { dismiss } = useBottomSheetResult<void>()
     const {
+        canShowOptedIn,
         showOptedIn,
         showWatchAccounts,
+        showSuspicious,
+        canShowHidden,
+        showHidden,
         handleToggleOptedIn,
         handleToggleWatchAccounts,
+        handleToggleSuspicious,
+        handleToggleHidden,
         commitChanges,
     } = useNftFilterContent()
 
@@ -56,23 +62,27 @@ export const NftFilterContent = () => {
                 />
             }
         >
-            <PWView style={styles.filterRow}>
-                <PWView style={styles.filterTextContainer}>
-                    <PWText style={styles.filterLabel}>
-                        {t('account_details.nfts.filter_opted_in')}
-                    </PWText>
-                    <PWText
-                        variant='caption'
-                        style={styles.filterDescription}
-                    >
-                        {t('account_details.nfts.filter_opted_in_description')}
-                    </PWText>
+            {canShowOptedIn && (
+                <PWView style={styles.filterRow}>
+                    <PWView style={styles.filterTextContainer}>
+                        <PWText style={styles.filterLabel}>
+                            {t('account_details.nfts.filter_opted_in')}
+                        </PWText>
+                        <PWText
+                            variant='caption'
+                            style={styles.filterDescription}
+                        >
+                            {t(
+                                'account_details.nfts.filter_opted_in_description',
+                            )}
+                        </PWText>
+                    </PWView>
+                    <PWSwitch
+                        value={showOptedIn}
+                        onValueChange={handleToggleOptedIn}
+                    />
                 </PWView>
-                <PWSwitch
-                    value={showOptedIn}
-                    onValueChange={handleToggleOptedIn}
-                />
-            </PWView>
+            )}
 
             <PWView style={styles.filterRow}>
                 <PWView style={styles.filterTextContainer}>
@@ -93,6 +103,50 @@ export const NftFilterContent = () => {
                     onValueChange={handleToggleWatchAccounts}
                 />
             </PWView>
+
+            <PWView style={styles.filterRow}>
+                <PWView style={styles.filterTextContainer}>
+                    <PWText style={styles.filterLabel}>
+                        {t('account_details.nfts.filter_suspicious')}
+                    </PWText>
+                    <PWText
+                        variant='caption'
+                        style={styles.filterDescription}
+                    >
+                        {t(
+                            'account_details.nfts.filter_suspicious_description',
+                        )}
+                    </PWText>
+                </PWView>
+                <PWSwitch
+                    value={showSuspicious}
+                    onValueChange={handleToggleSuspicious}
+                    testID='nft_filter_suspicious'
+                />
+            </PWView>
+
+            {canShowHidden && (
+                <PWView style={styles.filterRow}>
+                    <PWView style={styles.filterTextContainer}>
+                        <PWText style={styles.filterLabel}>
+                            {t('account_details.nfts.filter_hidden')}
+                        </PWText>
+                        <PWText
+                            variant='caption'
+                            style={styles.filterDescription}
+                        >
+                            {t(
+                                'account_details.nfts.filter_hidden_description',
+                            )}
+                        </PWText>
+                    </PWView>
+                    <PWSwitch
+                        value={showHidden}
+                        onValueChange={handleToggleHidden}
+                        testID='nft_filter_hidden'
+                    />
+                </PWView>
+            )}
         </PWSheetLayout>
     )
 }

@@ -11,17 +11,23 @@
  */
 
 import { fromCallback } from 'xstate'
-import { isHardwareWalletAccount } from '@perawallet/wallet-core-accounts'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    findAccountByAddressOn,
+    isHardwareWalletAccount,
+    type HardwareWalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import { logger, toError } from '@perawallet/wallet-core-shared'
 import { HardwareWalletError } from '../../pipeline/errors'
 import { createHardwareStrategy } from '../../pipeline/signing/createHardwareStrategy'
-import { resolveSigningAccount } from '../utils/resolveSigningAccount'
+import type { SigningPhase } from '../../pipeline/types'
+import { signMessageGroupOnDevice } from '../actors/signers/signMessageGroupOnDevice'
+import { signPlannedGroupOnDevice } from '../actors/signers/signPlannedGroupOnDevice'
+import { resolveGroupSigningAccount } from '../utils/resolveSigningAccount'
 import {
     classifyLedgerErrorKind,
     isLedgerError,
 } from '../../utils/classifyLedgerErrorKind'
 import type { LedgerErrorPresetKind } from '../../types/ledgerErrorPresetKind'
-import type { SigningPhase } from '../../pipeline/types'
 import type {
     HardwareSigningEvent,
     HardwareSigningInput,
@@ -79,13 +85,9 @@ export const hardwareSignActor = fromCallback<
     HardwareSigningEvent,
     HardwareSigningInput
 >(({ input, sendBack }) => {
-    const { groups, allAccounts, hardwareWalletRegistry, encodeTransaction } =
-        input
+    const { groups, allAccounts, hardwareWalletRegistry, scope } = input
 
-    const strategy = createHardwareStrategy({
-        hardwareWalletRegistry,
-        encodeTransaction,
-    })
+    const strategy = createHardwareStrategy({ chainId: scope.chainId })
 
     let cancelled = false
     // Aborting on stop reaches the BLE layer: the strategy stops sending
@@ -121,7 +123,7 @@ export const hardwareSignActor = fromCallback<
         onError: (error: Error) => {
             if (cancelled) return
             // Only genuine Ledger device/transport errors drive the BLE-class
-            // teardown gate. Non-device failures (e.g. ARC-60 validation
+            // teardown gate. Non-device failures (e.g. auth-data validation
             // errors wrapped in SigningError) bypass the gate and surface as
             // an immediate inline error instead of pinning the troubleshooting
             // sheet open.
@@ -134,29 +136,69 @@ export const hardwareSignActor = fromCallback<
         },
     }
 
+    const signGroupOnDevice = async (
+        group: (typeof groups)[number],
+        account: HardwareWalletAccount,
+    ) => {
+        switch (group.data.type) {
+            case 'transactions': {
+                return signPlannedGroupOnDevice({
+                    group,
+                    account,
+                    scope,
+                    registry: hardwareWalletRegistry,
+                    callbacks,
+                })
+            }
+            case 'message':
+            case 'auth-data': {
+                return signMessageGroupOnDevice({
+                    group,
+                    account,
+                    allAccounts,
+                    scope,
+                    registry: hardwareWalletRegistry,
+                    callbacks,
+                })
+            }
+            case 'arbitrary-data': {
+                return strategy.sign(group, account, callbacks)
+            }
+            default: {
+                // Fail closed: returning here would report an unknown group
+                // type (e.g. from a stale build) as GROUP_SIGNED.
+                const exhaustive: never = group.data
+                throw new HardwareWalletError(
+                    'unsupported_data_type',
+                    new Error(
+                        `Unsupported group type: ${(exhaustive as { type: string }).type}`,
+                    ),
+                )
+            }
+        }
+    }
+
     void (async () => {
         try {
             for (const group of groups) {
-                const signerAccount = allAccounts.find(
-                    a => a.address === group.signerAddress,
+                const signerAccount = findAccountByAddressOn(
+                    allAccounts,
+                    scope.chainId,
+                    group.signerAddress,
                 )
                 if (!signerAccount) {
                     throw new HardwareWalletError('signer_not_found')
                 }
-                const accountForSigning = resolveSigningAccount(
+                const accountForSigning = resolveGroupSigningAccount(
+                    group,
                     signerAccount,
-                    group.source,
-                    group.data.type,
                     allAccounts,
+                    scope.chainId,
                 )
                 if (!isHardwareWalletAccount(accountForSigning)) {
                     throw new HardwareWalletError('signer_not_found')
                 }
-                const result = await strategy.sign(
-                    group,
-                    accountForSigning,
-                    callbacks,
-                )
+                const result = await signGroupOnDevice(group, accountForSigning)
                 if (cancelled) return
                 sendBack({ type: 'GROUP_SIGNED', result })
                 // Mirrors the parent's totalTxs accounting: transaction
@@ -172,7 +214,7 @@ export const hardwareSignActor = fromCallback<
             // onError may have already fired via strategy callbacks; this catches
             // anything thrown synchronously or escaping the strategy (e.g. the
             // signer_not_found guards above).
-            const error = err instanceof Error ? err : new Error(String(err))
+            const error = toError(err)
             const event = isLedgerError(error)
                 ? ('STRATEGY_ERROR' as const)
                 : ('NON_LEDGER_ERROR' as const)

@@ -11,15 +11,50 @@
  */
 
 import { renderHook, act } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useMenuScreen } from '../useMenuScreen'
 
 vi.mock('@analytics', () => ({
     trackEvent: vi.fn(),
-    MenuEvent: { QrScan: 'QrScan' },
+    MenuEvent: { QrScan: 'QrScan', Receive: 'Receive', PasteLink: 'PasteLink' },
+    FundEvent: { BidaliSelected: 'BidaliSelected' },
+}))
+
+const mocks = vi.hoisted(() => ({ requestBottomSheet: vi.fn() }))
+
+vi.mock('@modules/bottom-sheet', () => ({
+    useBottomSheet: () => ({ request: mocks.requestBottomSheet }),
+}))
+
+vi.mock('@modules/transactions/routes', () => ({
+    ReceiveFundsContent: () => null,
+}))
+
+vi.mock('@modules/gift-card/routes', () => ({
+    BidaliContent: () => null,
+}))
+
+vi.mock('@modules/menu/components/PasteLinkContent', () => ({
+    PasteLinkContent: () => null,
 }))
 
 describe('useMenuScreen', () => {
+    beforeEach(() => {
+        useRemoteConfigStore.getState().resetState()
+        vi.clearAllMocks()
+    })
+
+    it('offers staking only while the staking capability is on', () => {
+        const { result } = renderHook(() => useMenuScreen())
+        expect(result.current.canStake).toBe(true)
+
+        act(() => setCapabilityOverrides({ staking: false }))
+
+        expect(result.current.canStake).toBe(false)
+    })
+
     it('starts with the scanner closed', () => {
         const { result } = renderHook(() => useMenuScreen())
 
@@ -49,5 +84,17 @@ describe('useMenuScreen', () => {
         })
 
         expect(result.current.isScannerVisible).toBe(false)
+    })
+
+    it('asks the bottom sheet for the receive funds content', () => {
+        const { result } = renderHook(() => useMenuScreen())
+
+        act(() => {
+            result.current.openReceiveFunds()
+        })
+
+        expect(mocks.requestBottomSheet).toHaveBeenCalledWith(
+            expect.objectContaining({ contents: expect.anything() }),
+        )
     })
 })

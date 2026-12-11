@@ -10,13 +10,47 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { updateLastSeenNotification } from '../api/notifications'
+import { useCallback, useRef } from 'react'
+import {
+    type InfiniteData,
+    useMutation,
+    useQueryClient,
+} from '@tanstack/react-query'
+import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import {
+    useAnyEnabledChainHasCapability,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
+import {
+    updateLastSeenNotification,
+    type MessageStatusResponse,
+    type NotificationStatusResponse,
+    type NotificationsListResponse,
+} from '../api/notifications'
+import {
+    getMessageStatusQueryKey,
+    getNotificationStatusQueryKey,
+    getNotificationsListQueryKey,
+} from './querykeys'
+import {
+    markMessageStatusNotificationsRead,
+    markNotificationsReadUpTo,
+} from './readState'
 import { useInboxInvalidator } from './useInboxInvalidator'
+
+// TanStack swaps a pending mutation's options on every render, so the deployment and device travel in the variables.
+type MarkNotificationsAsReadVariables = {
+    lastSeenNotificationId: number
+    deployment: WalletMode
+    deviceID: string
+}
+
+type ReadStateSnapshot = {
+    list?: InfiniteData<NotificationsListResponse>
+    messageStatus?: MessageStatusResponse
+    notificationStatus?: NotificationStatusResponse
+}
 
 type UseMarkNotificationsAsReadMutationResult = {
     markAsRead: (lastSeenNotificationId: number) => void
@@ -26,33 +60,122 @@ type UseMarkNotificationsAsReadMutationResult = {
 
 export const useMarkNotificationsAsReadMutation =
     (): UseMarkNotificationsAsReadMutationResult => {
-        const { network } = useNetwork()
-        const deviceID = useDeviceID(network)
-        const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
+        const deployment = useWalletDeployment()
+        const deviceID = useDeploymentDeviceID(deployment)
+        const isUnavailableOnNetwork =
+            !useAnyEnabledChainHasCapability('notifications')
         const { invalidate } = useInboxInvalidator()
+        const queryClient = useQueryClient()
 
         const { mutate } = useMutation({
-            mutationFn: (lastSeenNotificationId: number) =>
+            mutationFn: ({
+                lastSeenNotificationId,
+                deployment,
+                deviceID,
+            }: MarkNotificationsAsReadVariables) =>
                 updateLastSeenNotification(
-                    network,
-                    deviceID ?? '',
+                    deployment,
+                    deviceID,
                     lastSeenNotificationId,
                 ),
-            onSuccess: () => {
+            // Clear the dots and badges now rather than after the PUT and the
+            // refetch it triggers: "Mark all as read" otherwise looks inert.
+            onMutate: async ({
+                lastSeenNotificationId,
+                deployment,
+                deviceID,
+            }): Promise<ReadStateSnapshot> => {
+                const listKey = getNotificationsListQueryKey(
+                    deployment,
+                    deviceID,
+                )
+                const messageStatusKey = getMessageStatusQueryKey(
+                    deployment,
+                    deviceID,
+                )
+                const notificationStatusKey = getNotificationStatusQueryKey(
+                    deployment,
+                    deviceID,
+                )
+                await Promise.all([
+                    queryClient.cancelQueries({ queryKey: listKey }),
+                    queryClient.cancelQueries({ queryKey: messageStatusKey }),
+                    queryClient.cancelQueries({
+                        queryKey: notificationStatusKey,
+                    }),
+                ])
+
+                const snapshot: ReadStateSnapshot = {
+                    list: queryClient.getQueryData(listKey),
+                    messageStatus: queryClient.getQueryData(messageStatusKey),
+                    notificationStatus: queryClient.getQueryData(
+                        notificationStatusKey,
+                    ),
+                }
+
+                if (snapshot.list) {
+                    queryClient.setQueryData(
+                        listKey,
+                        markNotificationsReadUpTo(
+                            snapshot.list,
+                            lastSeenNotificationId,
+                        ),
+                    )
+                }
+                if (snapshot.messageStatus) {
+                    queryClient.setQueryData(
+                        messageStatusKey,
+                        markMessageStatusNotificationsRead(
+                            snapshot.messageStatus,
+                        ),
+                    )
+                }
+                if (snapshot.notificationStatus) {
+                    queryClient.setQueryData<NotificationStatusResponse>(
+                        notificationStatusKey,
+                        { has_new_notification: false },
+                    )
+                }
+
+                return snapshot
+            },
+            onError: (_error, { deployment, deviceID }, snapshot) => {
+                if (!snapshot) return
+                queryClient.setQueryData(
+                    getNotificationsListQueryKey(deployment, deviceID),
+                    snapshot.list,
+                )
+                queryClient.setQueryData(
+                    getMessageStatusQueryKey(deployment, deviceID),
+                    snapshot.messageStatus,
+                )
+                queryClient.setQueryData(
+                    getNotificationStatusQueryKey(deployment, deviceID),
+                    snapshot.notificationStatus,
+                )
+            },
+            // Settled, not success: a rollback restores the pre-tap snapshot,
+            // which may predate a push that landed meanwhile.
+            onSettled: () => {
                 invalidate()
             },
             throwOnError: false,
         })
 
-        // The caller is an unmount effect with no UI to explain a doomed
+        // One caller is an unmount effect with no UI to explain a doomed
         // request, so the guard lives here rather than at the call site.
         // Identity must stay stable: that effect lists `markAsRead` as a
         // dependency, so a fresh function each render would run its
-        // mark-as-read cleanup on every render instead of on unmount.
+        // mark-as-read cleanup on every render instead of on unmount. The ref
+        // keeps it stable while still posting the deployment and device
+        // current at the call.
+        const target = useRef({ deployment, deviceID: deviceID ?? '' })
+        target.current = { deployment, deviceID: deviceID ?? '' }
+
         const markAsRead = useCallback(
             (lastSeenNotificationId: number) => {
                 if (isUnavailableOnNetwork) return
-                mutate(lastSeenNotificationId)
+                mutate({ lastSeenNotificationId, ...target.current })
             },
             [isUnavailableOnNetwork, mutate],
         )

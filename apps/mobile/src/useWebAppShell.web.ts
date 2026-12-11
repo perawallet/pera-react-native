@@ -11,36 +11,44 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { getSurface } from '@perawallet/wallet-extension-platform-chrome'
+import { getCurrentApproval } from '@perawallet/wallet-core-browser-runtime'
+import { requireSessionMasterKey } from '@perawallet/wallet-extension-vault-chrome'
 import {
-    getCurrentApproval,
-    getSurface,
-} from '@perawallet/wallet-extension-platform-chrome'
-import {
-    armAutoLock,
-    requireSessionMasterKey,
-} from '@perawallet/wallet-extension-keystore-chrome'
-import { useVaultLockState } from '@modules/vault'
-import { useShowOnboarding } from '@hooks/useShowOnboarding'
-import {
+    checkLegacyMaterial,
     getKeystore,
     getProvider,
-    resealLegacyMaterial,
     setEngineKeySource,
 } from '@perawallet/wallet-extension-provider'
 import {
     getDatabase,
     initializeDatabase,
 } from '@perawallet/wallet-core-database'
-import { seedAlgoAsset } from '@perawallet/wallet-core-assets'
+import { seedNativeAssets } from '@perawallet/wallet-core-assets'
 import {
+    createSyncStorePorts,
     getSyncService,
     initializeSyncService,
 } from '@perawallet/wallet-core-background'
-import { setOnConfirmedHandler } from '@perawallet/wallet-core-signing'
-import { useHasAccounts } from '@perawallet/wallet-core-accounts'
+import { broadcasterChainAdapters } from '@perawallet/wallet-core-signing'
+import {
+    backfillAccountRecords,
+    hydrateAccountChainStates,
+    useAccountsStore,
+    useHasAccounts,
+} from '@perawallet/wallet-core-accounts'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
+import { usePasskeySetupStore, useVaultLockState } from '@modules/vault'
+import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
+import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { queryClient } from '@providers/QueryProvider'
+import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
+import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
+
+// Past it this launch backfills nothing and the next one retries; see
+// waitForStoreHydration for why the wait needs a ceiling at all.
+const ACCOUNTS_HYDRATION_TIMEOUT_MS = 2000
 
 // The keystore asks for this on every seal and open. Registered here because
 // the provider cannot import the vault, and every surface that opens material
@@ -50,6 +58,7 @@ setEngineKeySource(requireSessionMasterKey)
 export type WebShellState =
     | 'resolving'
     | 'create-password'
+    | 'passkey-setup'
     | 'onboarding'
     | 'main'
     | 'approval-placeholder'
@@ -63,6 +72,8 @@ type UseWebAppShellResult = {
 
 export const useWebAppShell = (): UseWebAppShellResult => {
     const { isInitialized, isUnlocked } = useVaultLockState()
+    const isPasskeySetupPending = usePasskeySetupStore(state => state.isPending)
+    const hydratePasskeySetup = usePasskeySetupStore(state => state.hydrate)
     const showOnboarding = useShowOnboarding()
     const hasAccounts = useHasAccounts()
     const [isBootstrapped, setIsBootstrapped] = useState(false)
@@ -75,10 +86,13 @@ export const useWebAppShell = (): UseWebAppShellResult => {
     // the approval surface below, discovering a pending approval here (enable
     // OR sign: both open in the toolbar popup) means an async round-trip over
     // runtime messaging. null = still checking.
-    const [hasPendingApproval, setHasPendingApproval] = useState<
-        boolean | null
-    >(null)
+    const [hasPendingApproval, setHasPendingApproval] =
+        useState<Nullable<boolean>>(null)
     const pendingApprovalCheckStarted = useRef(false)
+
+    useEffect(() => {
+        void hydratePasskeySetup()
+    }, [hydratePasskeySetup])
 
     useEffect(() => {
         if (getSurface() !== 'popup' || pendingApprovalCheckStarted.current) {
@@ -95,12 +109,11 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         platformInitStarted.current = true
         // Counterpart to the same line in the service worker entry point —
         // Metro resolves packages/*/src while esbuild resolves packages/*/dist,
-        // so compare the two before blaming the backend. Host and channel
-        // only; never the API key.
+        // so compare the two before blaming the backend.
         logger.info('Web shell config', {
             appEnvironment: config.appEnvironment,
             build: config.appBuildNumber || '(local)',
-            hasApiKey: config.backendAPIKey.length > 0,
+            integrityHeaderEnabled: config.webIntegrityBearerEnabled,
         })
         // Chrome's initialize() already Promise.allSettled's the three
         // services, so a single failing one cannot take the others down. Push
@@ -108,9 +121,12 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         // the token lands whenever it lands and then reaches the device store.
         void getProvider()
             .initialize()
-            .then(({ notifications }) =>
-                notifications.then(({ token }) => setFcmToken(token ?? null)),
-            )
+            .then(({ notifications }) => {
+                bindMigrationOutcomeSink()
+                return notifications.then(({ token }) =>
+                    setFcmToken(token ?? null),
+                )
+            })
             .catch(error => {
                 logger.error('Web platform services init failed', { error })
             })
@@ -122,41 +138,54 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         const bootstrap = async (): Promise<void> => {
             // Mirrors native App.tsx:126-156 minus native-only branches
             // (push token, passkey autofill, splash): keystore first (needs
-            // the unlocked master key), then the legacy re-seal, then DB
+            // the unlocked master key), then the legacy check, then DB
             // through the offscreen proxy, then the sync service.
             await getKeystore().ready
-            // Profiles written before the vault sealed material hold records
-            // under the driver's old auto-generated key; nothing may open
-            // material before they move.
-            const resealReport = await resealLegacyMaterial()
-            if (resealReport.unrecoverable.length > 0) {
-                logger.warn('Keystore records unrecoverable after re-seal', {
-                    ids: resealReport.unrecoverable,
+            // The unlock re-sealed what the vault allowed; leftover
+            // native-CryptoKey children re-mint here, before anything opens
+            // material.
+            const checkReport = await checkLegacyMaterial()
+            if (checkReport.unrecoverable.length > 0) {
+                logger.warn('Keystore records unrecoverable after unlock', {
+                    ids: checkReport.unrecoverable,
                 })
             }
-            if (resealReport.resealed > 0 || resealReport.reminted > 0) {
-                logger.info('Keystore records re-sealed', {
-                    resealed: resealReport.resealed,
-                    reminted: resealReport.reminted,
+            if (checkReport.reminted > 0) {
+                logger.info('Keystore children re-minted', {
+                    reminted: checkReport.reminted,
                 })
             }
+            // The offscreen document can't open the keystore, so it reads what
+            // this records (quantum public keys) through the synced accounts store.
+            await waitForStoreHydration(
+                useAccountsStore,
+                ACCOUNTS_HYDRATION_TIMEOUT_MS,
+            )
+            backfillAccountRecords()
             await initializeDatabase(getProvider().database)
-            await seedAlgoAsset(getDatabase())
+            useDatabaseReadinessStore.getState().setReadiness('ready')
+            await seedNativeAssets(getDatabase())
+            await hydrateAccountChainStates()
             initializeSyncService({
                 queryClient,
-                registerCompletionHandler: setOnConfirmedHandler,
+                stores: createSyncStorePorts(),
+                chains: getProvider().chains,
+                registerCompletionHandler: handler =>
+                    broadcasterChainAdapters
+                        .list()
+                        .forEach(adapter =>
+                            adapter.setOnConfirmedHandler(handler),
+                        ),
             })
             setIsBootstrapped(true)
         }
         bootstrap().catch(error => {
             logger.error('Web shell bootstrap failed', { error })
+            const { readiness, setReadiness } =
+                useDatabaseReadinessStore.getState()
+            if (readiness === 'pending') setReadiness('failed')
             setHasBootstrapError(true)
         })
-    }, [isUnlocked])
-
-    useEffect(() => {
-        if (!isUnlocked) return
-        void armAutoLock() // sliding window: surface open re-arms
     }, [isUnlocked])
 
     // Sync runs while a UI context is open AND the wallet is usable
@@ -173,7 +202,7 @@ export const useWebAppShell = (): UseWebAppShellResult => {
     if (getSurface() === 'approval') {
         // The SW's approval bridge opens this popup at
         // approval.html?requestId=…; a requestId in the query string means
-        // there's a real ARC-0027 enable request to render. Any other
+        // there's a real approval request to render. Any other
         // navigation into the approval surface (e.g. opened by hand) falls
         // back to the placeholder. This check stays ahead of the
         // resolving/create-password/error branches below — same as before
@@ -200,6 +229,12 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         return { shellState: 'resolving', fcmToken }
     }
     if (!isInitialized) return { shellState: 'create-password', fcmToken }
+    // Ahead of the bootstrap wait: bootstrap runs under the step, and the
+    // session flag brings the step back after a lock mid-ceremony.
+    if (isUnlocked && isPasskeySetupPending === null)
+        return { shellState: 'resolving', fcmToken }
+    if (isUnlocked && isPasskeySetupPending)
+        return { shellState: 'passkey-setup', fcmToken }
     if (isUnlocked && !isBootstrapped)
         return { shellState: 'resolving', fcmToken }
     // isInitialized && !isUnlocked never reaches here — VaultGate intercepts.

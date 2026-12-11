@@ -23,7 +23,7 @@ import {
     useAutofillServiceStatus,
 } from '@perawallet/wallet-core-passkeys'
 import { useLoginsQuery, type Login } from '@perawallet/wallet-core-passwords'
-import { openCredentialProviderSettings } from '@modules/settings/screens/SettingsPasskeysScreen/openCredentialProviderSettings'
+import { openCredentialProviderSettings } from '@modules/settings'
 
 /**
  * Which autofill banner the screen should show, if any. 'unsupported' is a

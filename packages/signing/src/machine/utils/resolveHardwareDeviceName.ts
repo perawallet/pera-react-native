@@ -10,9 +10,15 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    findAccountByAddressOn,
+    hardwareDeviceNameOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { AnalyzedSignableGroup } from '../../pipeline/types'
-import { resolveSigningAccount } from './resolveSigningAccount'
+import { resolveGroupSigningAccount } from './resolveSigningAccount'
 
 /**
  * Resolves the human-readable device name for the account that will actually
@@ -28,21 +34,24 @@ import { resolveSigningAccount } from './resolveSigningAccount'
 export const resolveHardwareDeviceName = (
     groups: AnalyzedSignableGroup[],
     allAccounts: WalletAccount[],
-): string | null => {
+    chainId: ChainId,
+): Nullable<string> => {
     const firstGroup = groups[0]
     if (!firstGroup) return null
-    const signerAccount = allAccounts.find(
-        a => a.address === firstGroup.signerAddress,
+    const signerAccount = findAccountByAddressOn(
+        allAccounts,
+        chainId,
+        firstGroup.signerAddress,
     )
     if (!signerAccount) return null
 
     let accountForSigning: WalletAccount
     try {
-        accountForSigning = resolveSigningAccount(
+        accountForSigning = resolveGroupSigningAccount(
+            firstGroup,
             signerAccount,
-            firstGroup.source,
-            firstGroup.data.type,
             allAccounts,
+            chainId,
         )
     } catch {
         // Rekey target not held — the sign itself will fail with a typed
@@ -50,8 +59,5 @@ export const resolveHardwareDeviceName = (
         return null
     }
 
-    return (
-        (accountForSigning as { hardwareDetails?: { deviceName?: string } })
-            .hardwareDetails?.deviceName ?? null
-    )
+    return hardwareDeviceNameOf(accountForSigning)
 }

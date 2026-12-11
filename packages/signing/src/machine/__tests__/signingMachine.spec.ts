@@ -10,14 +10,45 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { registerAlgorandRulesAs } from '../../__tests__/registerAlgorandAccounts'
 import { createActor, fromPromise, waitFor, setup } from 'xstate'
-import { AppError } from '@perawallet/wallet-core-shared'
-import { AlgodError } from '@perawallet/wallet-core-blockchain'
-import { signingMachine } from '../signingMachine'
-import { SubmissionError } from '../../pipeline/errors'
-import type { SigningMachineInput } from '../context'
+import { Address } from 'algosdk'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { AppError } from '@perawallet/wallet-core-shared'
+import { config } from '@perawallet/wallet-core-config'
+import { registerFakeBroadcaster } from '../../__tests__/fakeBroadcaster'
+import {
+    asUnsignedAlgorandTransaction,
+    fakeAlgorandTransactionPlanner,
+    makeTestAddress,
+    makeTestPaymentTx,
+    makeUnsignedTransaction,
+    registerFakeTransactionPlanner,
+} from '../../__tests__/transactions'
+import { registerFakeLocalKeySignerAdapter } from '../../__tests__/fakeLocalKeySignerAdapter'
+import { SIGNING_KEY_DOMAIN } from '../../constants'
+import {
+    fakeReviewerAdapter,
+    registerFakeReviewerAdapter,
+} from '../../__tests__/fakeReviewerAdapter'
+import { reviewerChainAdapters } from '../../chain-adapter'
+import { signingMachine } from '../signingMachine'
+import { analyzerActor } from '../actors/analyzerActor'
+import {
+    GenesisHashMismatchError,
+    ReviewRequiredError,
+    SigningError,
+    SubmissionError,
+} from '../../pipeline/errors'
+import type { SigningMachineInput } from '../context'
+import {
+    algo25Account,
+    ledgerAccount,
+    multisigAccount,
+    quantumAccount,
+} from '../../__tests__/accounts'
 import type {
     SignableAnalysis,
     SigningResult,
@@ -28,28 +59,28 @@ import type { TransactionSignRequest } from '../../models'
 const MOCK_ADDRESS =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 
-const mockAlgo25Account: WalletAccount = {
-    type: 'algo25',
-    address: MOCK_ADDRESS,
-    keyPairId: 'key-1',
-} as unknown as WalletAccount
+const mockAlgo25Account = algo25Account(MOCK_ADDRESS, { keyPairId: 'key-1' })
 
-const mockTx = {
-    sender: { toString: () => MOCK_ADDRESS },
-    fee: 1000n,
-    type: 'pay',
-} as never
+// Only what the fake Algorand planner and planner adapter read off the payload.
+const mockAlgorandTx = (sender: string) =>
+    asUnsignedAlgorandTransaction({
+        sender: { toString: () => sender },
+        fee: 1000n,
+        type: 'pay',
+        bytesToSign: () => new Uint8Array(),
+    } as never)
+
+const mockTx = mockAlgorandTx(MOCK_ADDRESS)
 
 const mockRequest: TransactionSignRequest = {
     id: 'req-1',
     type: 'transactions',
-    transport: 'algod',
+    transport: 'network',
     txs: [mockTx],
 }
 
 const mockAnalysis: SignableAnalysis = {
     totalFees: 1000n,
-    transactionSummaries: [],
     warnings: [],
     signableAddresses: [MOCK_ADDRESS],
     riskLevel: 'low',
@@ -68,7 +99,7 @@ const mockTransportResult: TransportResult = {
 const mockDeps = {
     signTransactions: vi.fn(),
     signArbitraryData: vi.fn(),
-    signArc60: vi.fn(),
+    signAuthData: vi.fn(),
     encodeSignedTransactions: vi
         .fn()
         .mockReturnValue([new Uint8Array([1, 2, 3])]),
@@ -83,7 +114,7 @@ const mockDeps = {
     },
     proposeSignRequest: vi.fn(),
     addSignatures: vi.fn(),
-    network: 'mainnet' as never,
+    scope: { chainId: 'algorand', networkId: 'mainnet' },
 }
 
 const makeInput = (
@@ -117,9 +148,10 @@ const mockedMachine = signingMachine.provide({
 describe('signingMachine', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        registerFakeTransactionPlanner(fakeAlgorandTransactionPlanner())
     })
 
-    it('reaches completed for a localKey account via algod', async () => {
+    it('reaches completed for a local-key account via algod', async () => {
         const actor = createActor(mockedMachine, { input: makeInput() })
         actor.start()
 
@@ -184,20 +216,11 @@ describe('signingMachine', () => {
     })
 
     it('honors USER_REJECTED while still in validating (cancel during analyzer run)', async () => {
-        // Regression: previously USER_REJECTED was only handled in
-        // awaiting_user. A cancel pressed while the analyzer was still
-        // running was silently dropped, leaving the actor alive and the
-        // single-flight queue blocked for every subsequent request.
+        // A dropped cancel would leave the actor alive and block the single-flight queue.
         const slowMachine = signingMachine.provide({
             actors: {
                 analyzerActor: fromPromise(
-                    () =>
-                        new Promise<SignableAnalysis[]>(resolve => {
-                            // Never resolves on its own — only the
-                            // USER_REJECTED transition can move the
-                            // machine out of validating.
-                            setTimeout(() => resolve([mockAnalysis]), 60_000)
-                        }),
+                    () => new Promise<SignableAnalysis[]>(() => {}),
                 ),
                 localKeySignerActor: fromPromise(
                     async (): Promise<SigningResult[]> => [mockSigningResult],
@@ -352,15 +375,16 @@ describe('signingMachine', () => {
         expect(state.context.error?.message).toMatch(/network error/)
     })
 
-    it('resolves signerAddress and groupSignerTypes in context', async () => {
+    it('resolves signerAddress and groupSigners in context', async () => {
         const actor = createActor(mockedMachine, { input: makeInput() })
         actor.start()
 
         const state = await waitFor(actor, s => s.matches('awaiting_user'))
         expect(state.context.signerAddress).toBe(MOCK_ADDRESS)
-        expect(state.context.groupSignerTypes?.get(MOCK_ADDRESS)).toBe(
-            'localKey',
-        )
+        expect(state.context.groupSigners?.get(MOCK_ADDRESS)).toEqual({
+            custody: 'local',
+            scheme: 'ed25519',
+        })
     })
 
     it('stores analyses in context after validating', async () => {
@@ -377,18 +401,16 @@ describe('signingMachine', () => {
         const CONTRACT_ADDRESS =
             'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'
 
-        const contractTx = {
-            sender: { toString: () => CONTRACT_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const contractTx = mockAlgorandTx(CONTRACT_ADDRESS)
 
         const requestWithOverride: TransactionSignRequest = {
             id: 'req-override',
             type: 'transactions',
             transport: 'callback',
             txs: [contractTx],
-            signerOverrides: new Map([[0, MOCK_ADDRESS]]),
+            chainData: {
+                algorand: { signerOverrides: new Map([[0, MOCK_ADDRESS]]) },
+            },
         }
 
         const actor = createActor(mockedMachine, {
@@ -400,9 +422,12 @@ describe('signingMachine', () => {
 
         // signerAddress should be the override (user), not the contract sender
         expect(state.context.signerAddress).toBe(MOCK_ADDRESS)
-        expect(state.context.groupSignerTypes?.get(MOCK_ADDRESS)).toBe(
-            'localKey',
-        )
+        expect(
+            state.context.groupSigners?.get(`${MOCK_ADDRESS}#signer`),
+        ).toEqual({
+            custody: 'local',
+            scheme: 'ed25519',
+        })
         // The group should use the overridden address
         expect(state.context.signableGroups?.[0]?.signerAddress).toBe(
             MOCK_ADDRESS,
@@ -413,11 +438,7 @@ describe('signingMachine', () => {
         const CONTRACT_ADDRESS =
             'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'
 
-        const contractTx = {
-            sender: { toString: () => CONTRACT_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const contractTx = mockAlgorandTx(CONTRACT_ADDRESS)
 
         // External source (webview) sends mixed group: user tx + contract tx
         const mixedRequest: TransactionSignRequest = {
@@ -450,11 +471,7 @@ describe('signingMachine', () => {
         const CONTRACT_ADDRESS =
             'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'
 
-        const contractTx = {
-            sender: { toString: () => CONTRACT_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const contractTx = mockAlgorandTx(CONTRACT_ADDRESS)
 
         const allContractRequest: TransactionSignRequest = {
             id: 'req-all-contract',
@@ -478,16 +495,12 @@ describe('signingMachine', () => {
         const UNKNOWN_ADDRESS =
             'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU'
 
-        const unknownTx = {
-            sender: { toString: () => UNKNOWN_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const unknownTx = mockAlgorandTx(UNKNOWN_ADDRESS)
 
         const localRequest: TransactionSignRequest = {
             id: 'req-local-unknown',
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
             // sourceType defaults to 'local' when absent
             txs: [unknownTx],
         }
@@ -501,25 +514,18 @@ describe('signingMachine', () => {
         expect(state.context.error?.message).toMatch(/no signable/i)
     })
 
-    it('signs groups sequentially for a mixed localKey + multisig request', async () => {
+    it('signs groups sequentially for a mixed local + multisig request', async () => {
         const MULTISIG_ADDRESS =
             'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
 
-        const mockMultisigAccount: WalletAccount = {
-            type: 'multisig',
-            address: MULTISIG_ADDRESS,
-        } as unknown as WalletAccount
+        const mockMultisigAccount = multisigAccount(MULTISIG_ADDRESS)
 
-        const mockTxFromMultisig = {
-            sender: { toString: () => MULTISIG_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const mockTxFromMultisig = mockAlgorandTx(MULTISIG_ADDRESS)
 
         const mixedRequest: TransactionSignRequest = {
             id: 'req-mixed',
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
             txs: [mockTx, mockTxFromMultisig],
         }
 
@@ -580,7 +586,7 @@ describe('signingMachine', () => {
 
         const state = await waitFor(actor, s => s.matches('completed'))
 
-        // localKeySignerActor received only the localKey group
+        // localKeySignerActor received only the local group
         expect(capturedLocalKeyGroups).toHaveLength(1)
         expect(capturedLocalKeyGroups[0]?.signerAddress).toBe(MOCK_ADDRESS)
 
@@ -593,8 +599,8 @@ describe('signingMachine', () => {
         expect(state.context.signingResults).toEqual(
             expect.arrayContaining([localKeyResult, multisigResult]),
         )
-        expect(state.context.completedSignerTypes).toEqual(
-            expect.arrayContaining(['localKey', 'multisig']),
+        expect(state.context.completedCustodies).toEqual(
+            expect.arrayContaining(['local', 'multisig']),
         )
     })
 
@@ -626,6 +632,7 @@ describe('signingMachine', () => {
             })
 
         it('times out a hung transport and routes to failed, RETRY re-enters transporting', async () => {
+            const broadcaster = registerFakeBroadcaster()
             const actor = createActor(makeHangingTransportMachine(50), {
                 input: makeInput(),
             })
@@ -639,6 +646,12 @@ describe('signingMachine', () => {
                 timeout: 1000,
             })
             expect(failed.context.failedDuringState).toBe('transporting')
+            expect(broadcaster.submitTimeoutError).toHaveBeenCalledWith(
+                config.signingTransportTimeout,
+            )
+            expect(failed.context.error).toBe(
+                vi.mocked(broadcaster.submitTimeoutError).mock.results[0].value,
+            )
 
             // canRetryTransporting must hold → RETRY returns to transporting.
             actor.send({ type: 'RETRY' })
@@ -688,7 +701,9 @@ describe('signingMachine', () => {
                     new SubmissionError(
                         ['TXID'],
                         'unknown-outcome',
-                        new AlgodError('network_unavailable', {}),
+                        Object.assign(new Error('offline'), {
+                            code: 'network_unavailable',
+                        }),
                     ),
                 )
                 .mockResolvedValueOnce({ txIds: ['TXID'] })
@@ -751,28 +766,14 @@ describe('signingMachine', () => {
         const HW_ADDRESS =
             'HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH'
 
-        const hwAccount = {
-            type: 'hardware',
-            address: HW_ADDRESS,
-            hardwareDetails: {
-                manufacturer: 'ledger',
-                deviceId: 'device-1',
-                deviceName: 'Nano X',
-                accountIndex: 0,
-                transportType: 'ble',
-            },
-        } as unknown as WalletAccount
+        const hwAccount = ledgerAccount(HW_ADDRESS)
 
-        const hwTx = {
-            sender: { toString: () => HW_ADDRESS },
-            fee: 1000n,
-            type: 'pay',
-        } as never
+        const hwTx = mockAlgorandTx(HW_ADDRESS)
 
         const hwRequest: TransactionSignRequest = {
             id: 'req-hw',
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
             txs: [hwTx],
         }
 
@@ -787,7 +788,6 @@ describe('signingMachine', () => {
                 request: hwRequest,
                 allAccounts: [hwAccount],
                 hardwareWalletRegistry: {} as never,
-                encodeTransaction: vi.fn() as never,
             })
 
         // A controllable stand-in for hardwareSigningMachine that mirrors the
@@ -904,7 +904,7 @@ describe('signingMachine', () => {
 
             const state = await waitFor(actor, s => s.matches('completed'))
             expect(state.context.signingResults).toEqual([hwResult])
-            expect(state.context.completedSignerTypes).toContain('hardware')
+            expect(state.context.completedCustodies).toContain('hardware')
         })
 
         it('hardware child rejected → machine reaches rejected state', async () => {
@@ -958,6 +958,371 @@ describe('signingMachine', () => {
             const state = await waitFor(actor, s => s.matches('failed'))
             expect(state.context.error).toBe(cause)
             expect(state.context.failedDuringState).toBe('signing')
+        })
+    })
+
+    describe('on a chain other than Algorand', () => {
+        const SECOND_CHAIN_ID: ChainId = 'ethereum'
+        const secondScope = { chainId: SECOND_CHAIN_ID, networkId: 'mainnet' }
+
+        beforeAll(() => registerAlgorandRulesAs(SECOND_CHAIN_ID))
+
+        const secondChainAccount = {
+            ...mockAlgo25Account,
+            chains: {
+                [SECOND_CHAIN_ID]: {
+                    address: MOCK_ADDRESS,
+                    keyPairId: 'key-1',
+                },
+            },
+        } as WalletAccount
+        const secondChainRequest: TransactionSignRequest = {
+            ...mockRequest,
+            txs: [makeUnsignedTransaction(MOCK_ADDRESS, secondScope)],
+        }
+        const secondChainInput = (): SigningMachineInput =>
+            makeInput({
+                request: secondChainRequest,
+                scope: secondScope,
+                allAccounts: [secondChainAccount],
+            })
+
+        const secondDecode = vi.fn()
+        const secondAutoApproveLocal = vi.fn()
+
+        // The real analyzer, so the machine resolves the reviewer itself.
+        const realAnalyzerMachine = mockedMachine.provide({
+            actors: { analyzerActor },
+        })
+
+        beforeEach(() => {
+            secondDecode.mockReset().mockResolvedValue({
+                totalFees: 7n,
+                signableAddresses: [MOCK_ADDRESS],
+            })
+            secondAutoApproveLocal.mockReset().mockReturnValue(true)
+            // Algorand's reviewer refuses every request, so reaching it fails.
+            registerFakeReviewerAdapter({
+                decoder: {
+                    decode: vi.fn(async () => {
+                        throw new GenesisHashMismatchError(
+                            'mainnet',
+                            0,
+                            'EXPECTED',
+                            'ACTUAL',
+                        )
+                    }),
+                },
+            })
+            reviewerChainAdapters.register(
+                fakeReviewerAdapter({
+                    chainId: SECOND_CHAIN_ID,
+                    decoder: { decode: secondDecode },
+                    policy: { autoApproveLocal: secondAutoApproveLocal },
+                }),
+            )
+            registerFakeTransactionPlanner()
+        })
+
+        it("reviews the request with its own chain's reviewer", async () => {
+            const actor = createActor(realAnalyzerMachine, {
+                input: secondChainInput(),
+            })
+            actor.start()
+
+            const state = await waitFor(actor, s => s.matches('awaiting_user'))
+
+            expect(state.context.analyses?.map(a => a.totalFees)).toEqual([7n])
+        })
+
+        it("refuses a local request its chain's policy won't sign unreviewed", async () => {
+            secondAutoApproveLocal.mockReturnValue(false)
+
+            const actor = createActor(realAnalyzerMachine, {
+                input: secondChainInput(),
+            })
+            actor.start()
+
+            const state = await waitFor(actor, s => s.matches('failed'))
+
+            expect(state.context.error).toBeInstanceOf(ReviewRequiredError)
+            expect(state.can({ type: 'RETRY' })).toBe(false)
+        })
+
+        it("plans, signs and assembles a chain-neutral request through its chain's planner", async () => {
+            const transaction = makeUnsignedTransaction(
+                MOCK_ADDRESS,
+                secondScope,
+            )
+            const keyStore = {
+                sign: vi.fn(async (_keyPairId: string, payload: Uint8Array) =>
+                    payload.map(byte => byte ^ 0xff),
+                ),
+            }
+            // Only delivery is stubbed: review, signing and assembly are real.
+            const machine = signingMachine.provide({
+                actors: {
+                    transportActor: fromPromise(
+                        async (): Promise<TransportResult> =>
+                            mockTransportResult,
+                    ),
+                },
+            })
+            const actor = createActor(machine, {
+                input: {
+                    ...secondChainInput(),
+                    keyStore,
+                    request: { ...mockRequest, txs: [transaction] },
+                },
+            })
+            actor.start()
+
+            await waitFor(actor, s => s.matches('awaiting_user'))
+            actor.send({ type: 'USER_APPROVED' })
+            const state = await waitFor(actor, s => s.matches('completed'))
+
+            expect(state.context.signableGroups).toEqual([
+                expect.objectContaining({
+                    data: {
+                        type: 'transactions',
+                        transactions: [transaction],
+                    },
+                    signerAddress: MOCK_ADDRESS,
+                }),
+            ])
+            expect(secondDecode).toHaveBeenCalledWith(
+                state.context.signableGroups?.[0],
+                expect.anything(),
+            )
+            const planned = new Uint8Array(
+                new TextEncoder().encode(MOCK_ADDRESS),
+            )
+            expect(keyStore.sign).toHaveBeenCalledExactlyOnceWith(
+                'key-1',
+                planned,
+                SIGNING_KEY_DOMAIN,
+            )
+            expect(state.context.signingResults).toEqual([
+                {
+                    signedData: {
+                        type: 'signed-transactions',
+                        signed: [
+                            {
+                                scope: secondScope,
+                                id: `signed-by-${MOCK_ADDRESS}`,
+                                bytes: planned.map(byte => byte ^ 0xff),
+                            },
+                        ],
+                        historyEntries: [
+                            {
+                                summary: expect.objectContaining({
+                                    kind: 'transfer',
+                                }),
+                                chainData: { family: 'evm' },
+                            },
+                        ],
+                    },
+                    signers: [{ address: MOCK_ADDRESS }],
+                    originalIndices: [0],
+                },
+            ])
+            expect(state.context.transportResult).toEqual(mockTransportResult)
+        })
+
+        it('leaves a request a review screen shows to the user, whatever the policy', async () => {
+            secondAutoApproveLocal.mockReturnValue(false)
+
+            const actor = createActor(realAnalyzerMachine, {
+                input: {
+                    ...secondChainInput(),
+                    request: {
+                        ...secondChainRequest,
+                        sourceType: 'walletconnect',
+                    },
+                },
+            })
+            actor.start()
+
+            await waitFor(actor, s => s.matches('awaiting_user'))
+
+            expect(secondAutoApproveLocal).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('on Algorand, a chain-neutral request', () => {
+        const SENDER = makeTestAddress(1).toString()
+        const strategyResult: SigningResult = {
+            signedData: { type: 'transactions', signed: [] },
+            signers: [{ address: SENDER }],
+        }
+        const signGroups = vi.fn(async () => [strategyResult])
+        const keyStore = {
+            sign: vi.fn(async (_keyPairId: string, payload: Uint8Array) =>
+                payload.slice(0, 64),
+            ),
+        }
+        let transportInput: { isKeyedByPlanner: boolean } | undefined
+
+        const machine = signingMachine.provide({
+            actors: {
+                analyzerActor: fromPromise(
+                    async (): Promise<SignableAnalysis[]> => [
+                        { ...mockAnalysis, signableAddresses: [SENDER] },
+                    ],
+                ),
+                transportActor: fromPromise(async ({ input }) => {
+                    transportInput = input as { isKeyedByPlanner: boolean }
+                    return mockTransportResult
+                }),
+            },
+        })
+
+        const neutralRequest = (
+            overrides: Partial<TransactionSignRequest> = {},
+        ): TransactionSignRequest =>
+            ({
+                ...mockRequest,
+                txs: [
+                    asUnsignedAlgorandTransaction(
+                        makeTestPaymentTx(Address.fromString(SENDER), {
+                            receiver: makeTestAddress(2),
+                        }),
+                    ),
+                ],
+                ...overrides,
+            }) as TransactionSignRequest
+
+        const sign = async (input: Partial<SigningMachineInput>) => {
+            const actor = createActor(machine, {
+                input: makeInput({
+                    keyStore,
+                    allAccounts: [
+                        algo25Account(SENDER, { keyPairId: 'key-1' }),
+                    ],
+                    ...input,
+                }),
+            })
+            actor.start()
+            await waitFor(actor, s => s.matches('awaiting_user'))
+            actor.send({ type: 'USER_APPROVED' })
+            return waitFor(actor, s => s.matches('completed'))
+        }
+
+        beforeEach(() => {
+            registerFakeTransactionPlanner(fakeAlgorandTransactionPlanner())
+            registerFakeLocalKeySignerAdapter({ signGroups })
+            transportInput = undefined
+        })
+
+        it('signs an ed25519 key through the planner, never the Algorand strategy', async () => {
+            const state = await sign({ request: neutralRequest() })
+
+            expect(keyStore.sign).toHaveBeenCalledTimes(1)
+            expect(signGroups).not.toHaveBeenCalled()
+            expect(state.context.signingResults?.[0].signedData.type).toBe(
+                'signed-transactions',
+            )
+            // Keyed by the account it signs for, so transport follows its rekey.
+            expect(transportInput?.isKeyedBySigner).toBe(false)
+        })
+
+        it("signs a key in a scheme the planner doesn't plan through the Algorand strategy", async () => {
+            const state = await sign({
+                request: neutralRequest(),
+                allAccounts: [quantumAccount(SENDER, { keyPairId: 'key-q' })],
+            })
+
+            expect(signGroups).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    groups: [
+                        expect.objectContaining({
+                            signerAddress: SENDER,
+                        }),
+                    ],
+                }),
+            )
+            expect(keyStore.sign).not.toHaveBeenCalled()
+            expect(state.context.signingResults).toEqual([strategyResult])
+        })
+
+        it('refuses to sign a group that changed after the review', async () => {
+            const request = neutralRequest()
+            const actor = createActor(machine, {
+                input: makeInput({
+                    keyStore,
+                    allAccounts: [
+                        algo25Account(SENDER, { keyPairId: 'key-1' }),
+                    ],
+                    request,
+                }),
+            })
+            actor.start()
+            await waitFor(actor, s => s.matches('awaiting_user'))
+            // What a review-time step that mutates its input would leave:
+            // a group id of a group that does not exist.
+            ;(
+                request.txs[0].payload as {
+                    transaction: { group?: Uint8Array }
+                }
+            ).transaction.group = new Uint8Array(32).fill(1)
+            actor.send({ type: 'USER_APPROVED' })
+
+            const state = await waitFor(actor, s => s.matches('failed'))
+
+            expect(state.context.error?.message).toContain(
+                'group ID does not match',
+            )
+            expect(state.context.failedDuringState).toBe('signing')
+            expect(keyStore.sign).not.toHaveBeenCalled()
+        })
+
+        it('re-checks the group when signing is retried', async () => {
+            const request = neutralRequest()
+            keyStore.sign.mockRejectedValueOnce(
+                new SigningError('signer unavailable'),
+            )
+            const actor = createActor(machine, {
+                input: makeInput({
+                    keyStore,
+                    allAccounts: [
+                        algo25Account(SENDER, { keyPairId: 'key-1' }),
+                    ],
+                    request,
+                }),
+            })
+            actor.start()
+            await waitFor(actor, s => s.matches('awaiting_user'))
+            actor.send({ type: 'USER_APPROVED' })
+            await waitFor(actor, s => s.matches('failed'))
+            ;(
+                request.txs[0].payload as {
+                    transaction: { group?: Uint8Array }
+                }
+            ).transaction.group = new Uint8Array(32).fill(1)
+
+            actor.send({ type: 'RETRY' })
+
+            // The re-check and the route back to `failed` are synchronous,
+            // so a signer that ran would already be a second `sign` call.
+            const state = actor.getSnapshot()
+            expect(state.matches('failed')).toBe(true)
+            expect(state.context.error?.message).toContain(
+                'group ID does not match',
+            )
+            expect(keyStore.sign).toHaveBeenCalledTimes(1)
+        })
+
+        it('signs a multisig cosignature through the Algorand strategy, which the planner cannot assemble', async () => {
+            await sign({
+                request: neutralRequest({
+                    sourceType: 'multisig-cosign',
+                    signRequestId: 'sign-request-1',
+                    transport: 'callback',
+                }),
+            })
+
+            expect(signGroups).toHaveBeenCalledTimes(1)
+            expect(keyStore.sign).not.toHaveBeenCalled()
         })
     })
 })

@@ -12,11 +12,9 @@
 
 import { useCallback } from 'react'
 import type { Decimal } from 'decimal.js'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useSelectedAccountAddress } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
 import {
     useCancelRampOrderMutation,
+    useRampDepositInstructions,
     toOnrampUserMessage,
     type OnrampStatus,
     type RampHistoryItem,
@@ -30,6 +28,7 @@ import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet, useBottomSheetResult } from '@modules/bottom-sheet'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 
 type UseOnrampOrderDetailsResult = {
     status: OnrampStatus
@@ -46,17 +45,17 @@ type UseOnrampOrderDetailsResult = {
     destinationAmountLabel: Nullable<string>
     /** Network display name (e.g. "Solana"); null when unavailable. */
     networkName: Nullable<string>
-    /** Payment method name; null when unavailable. */
-    paymentMethodName: Nullable<string>
     /** Long datetime, e.g. "Dec 23, 2025 at 11:16 PM". */
     createdAtLabel: string
+    /** When a pending deposit order stops accepting funds; null otherwise. */
+    payByLabel: Nullable<string>
     /** "1 {SRC} ≈ {rate} {DST}" or null when amounts are missing/zero. */
     exchangeRateLabel: Nullable<string>
-    /** Receiving address (XO order's `toAddress`, else the selected account). */
+    /** Receiving address (the order's `toAddress`, else the selected account). */
     toAddress: Nullable<string>
     /** Source token logo for the QR center; null when unavailable. */
     sourceLogo: Nullable<string>
-    /** Pay-in (deposit) address for a pending XO order; null otherwise. */
+    /** Pay-in (deposit) address of a pending deposit order; null otherwise. */
     payInAddress: Nullable<string>
     payInAddressTag: Nullable<string>
     /** Order id used to prefill the support email subject. */
@@ -85,18 +84,32 @@ export const useOnrampOrderDetails = (
     item: RampHistoryItem,
 ): UseOnrampOrderDetailsResult => {
     const { t } = useLanguage()
-    const { network } = useNetwork()
     const { dismiss } = useBottomSheetResult()
     const { request: requestBottomSheet } = useBottomSheet()
     const { successToast, errorToast } = useToast()
-    const deviceId = useDeviceID(network)
-    const { selectedAccountAddress } = useSelectedAccountAddress()
+    const { scope, address: selectedAccountAddress } = useOnrampAccount()
     const { mutateAsync: cancelOrder, isPending: isCancelling } =
         useCancelRampOrderMutation()
 
-    const isXo = item.provider.toLowerCase() === 'xo'
+    // A legacy order has no funding method, so its provider says what it was.
+    const isXo =
+        item.kind === 'xo' ||
+        (item.kind === null && item.provider.toLowerCase() === 'xo')
+    // A router that predates order-item steps sends no pay-in address; this
+    // device kept the instructions of the deposit orders it placed.
+    const rememberedDeposit = useRampDepositInstructions(item.id)
+    const payInAddress = item.payInAddress ?? rememberedDeposit?.address ?? null
+    const payInAddressTag =
+        item.payInAddressTag ?? rememberedDeposit?.memo ?? null
+    // The router flips a pending order to expired on a periodic job, so a row can
+    // still read pending for minutes after its address stopped being watched.
+    const isPastDeadline =
+        item.expiresAt !== undefined && Date.parse(item.expiresAt) <= Date.now()
     const isPendingXo =
-        isXo && item.status === 'pending' && Boolean(item.payInAddress)
+        isXo &&
+        item.status === 'pending' &&
+        payInAddress !== null &&
+        !isPastDeadline
 
     const sourceSymbol = item.pair.sourceToken.symbol
     const destinationSymbol = item.pair.destinationToken.symbol
@@ -112,7 +125,7 @@ export const useOnrampOrderDetails = (
             : null
 
     const handleCancelOrder = useCallback(async () => {
-        if (!item.swapOrderId || !deviceId || !selectedAccountAddress) return
+        if (item.status !== 'pending' || scope === null) return
 
         // Confirm before cancelling — cancellation is irreversible.
         const confirmed = await requestBottomSheet<boolean>({
@@ -134,11 +147,7 @@ export const useOnrampOrderDetails = (
         if (!confirmed) return
 
         try {
-            await cancelOrder({
-                swapOrderId: item.swapOrderId,
-                deviceId,
-                accountAddress: selectedAccountAddress,
-            })
+            await cancelOrder({ scope, orderId: item.id })
             dismiss()
             successToast('', t('onramp.order_review.cancel_success'))
         } catch (error) {
@@ -148,13 +157,16 @@ export const useOnrampOrderDetails = (
                     t('errors.network.no_connection.body'),
                 )
             } else {
-                errorToast('', toOnrampUserMessage(error))
+                errorToast(
+                    '',
+                    toOnrampUserMessage(error) ?? t('errors.general.body'),
+                )
             }
         }
     }, [
-        item.swapOrderId,
-        deviceId,
-        selectedAccountAddress,
+        item.id,
+        item.status,
+        scope,
         cancelOrder,
         dismiss,
         requestBottomSheet,
@@ -176,18 +188,21 @@ export const useOnrampOrderDetails = (
             destinationSymbol,
         ),
         networkName: item.pair.sourceToken.network.name || null,
-        paymentMethodName: item.paymentMethod.name || null,
         createdAtLabel: formatDatetime(
             item.creationDatetime,
             undefined,
             'medium',
         ),
         exchangeRateLabel,
+        payByLabel:
+            isPendingXo && item.expiresAt
+                ? formatDatetime(item.expiresAt, undefined, 'medium')
+                : null,
         toAddress: item.toAddress ?? selectedAccountAddress ?? null,
         sourceLogo: item.pair.sourceToken.logo ?? null,
-        payInAddress: item.payInAddress ?? null,
-        payInAddressTag: item.payInAddressTag ?? null,
-        contactOrderId: item.swapOrderId ?? item.id,
+        payInAddress,
+        payInAddressTag,
+        contactOrderId: item.id,
         isCancelling,
         handleCancelOrder,
     }

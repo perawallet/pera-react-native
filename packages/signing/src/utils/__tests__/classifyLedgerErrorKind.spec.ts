@@ -15,11 +15,13 @@ import {
     LedgerAddressMismatchError,
     LedgerAppNotOpenError,
     LedgerAppOutdatedError,
+    LedgerBlindSigningRequiredError,
     LedgerBluetoothDisabledError,
     LedgerConnectionError,
     LedgerDeviceBusyError,
     LedgerDeviceLockedError,
     LedgerDeviceNotFoundError,
+    LedgerDevicePickerUnavailableError,
     LedgerDisconnectedError,
     LedgerLocationServicesDisabledError,
     LedgerNetworkError,
@@ -41,6 +43,7 @@ import { SigningError } from '../../pipeline/errors'
 import {
     classifyLedgerErrorKind,
     isLedgerError,
+    ledgerAppNameOf,
 } from '../classifyLedgerErrorKind'
 
 describe('classifyLedgerErrorKind', () => {
@@ -49,9 +52,11 @@ describe('classifyLedgerErrorKind', () => {
         [new LedgerPermissionDeniedError(), 'bluetooth_permission'],
         [new LedgerScanTimeoutError('x'), 'scan_timeout'],
         [new LedgerDeviceNotFoundError(), 'device_not_found'],
+        [new LedgerDevicePickerUnavailableError(), 'device_picker_unavailable'],
         [new LedgerDeviceBusyError(), 'device_busy'],
         [new LedgerUserRejectedError(), 'user_rejected'],
         [new LedgerAppNotOpenError(), 'app_not_open'],
+        [new LedgerBlindSigningRequiredError(), 'blind_signing_required'],
         [new LedgerAddressMismatchError('A', 'B'), 'address_mismatch'],
         [
             new LedgerSigningError('Empty signature returned by Ledger device'),
@@ -123,7 +128,7 @@ describe('isLedgerError', () => {
     })
 
     it('returns false for a SigningError wrapping a non-device failure', () => {
-        // The hardware strategy wraps ARC-60 validation failures (and any
+        // The hardware strategy wraps auth-data validation failures (and any
         // other non-device error) in a SigningError before reaching onError.
         // Such a wrapper must NOT be treated as a device error, so the failure
         // surfaces inline rather than in the troubleshooting sheet.
@@ -134,5 +139,28 @@ describe('isLedgerError', () => {
         expect(isLedgerError('string')).toBe(false)
         expect(isLedgerError(null)).toBe(false)
         expect(isLedgerError(undefined)).toBe(false)
+    })
+})
+
+describe('ledgerAppNameOf', () => {
+    it.each([
+        [
+            'an app that is not open',
+            new LedgerAppNotOpenError({ appName: 'Ethereum' }),
+        ],
+        [
+            'a blind-signing refusal',
+            new LedgerBlindSigningRequiredError({ appName: 'Ethereum' }),
+        ],
+    ])('names the app of %s', (_name, error) => {
+        expect(ledgerAppNameOf(error)).toBe('Ethereum')
+    })
+
+    it.each([
+        ['an app error that carries no name', new LedgerAppNotOpenError()],
+        ['an error about no app', new LedgerDisconnectedError()],
+        ['anything else', 'boom'],
+    ])('names none for %s', (_name, error) => {
+        expect(ledgerAppNameOf(error)).toBeUndefined()
     })
 })

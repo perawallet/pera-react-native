@@ -24,11 +24,10 @@ const {
  * `CMakeLists.txt` + `nitrogen/generated/android`) is picked up automatically
  * by React Native / Nitro autolinking during `expo prebuild` — no manual
  * podspec or Gradle wiring is required, which is why there is no Podfile edit
- * here (contrast withMLKitSimulatorExclusion.js, which patches generated
- * xcconfigs).
+ * here.
  *
  * Nitro HybridObjects only work under the React Native New Architecture
- * (Fabric / TurboModules). Expo SDK 57 (RN 0.86) defaults New Arch ON, and the
+ * (Fabric / TurboModules). Expo defaults New Arch ON, and the
  * app already ships other Nitro modules (react-native-mmkv keystore,
  * react-native-quick-crypto, react-native-nitro-image), so this is effectively
  * already true. This plugin pins the flag explicitly on both platforms so that

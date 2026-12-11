@@ -10,78 +10,92 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
-    hasSigningKeys,
-    isHardwareWalletAccount,
-    isMultisigAccount,
+    chainAccountOf,
+    findAccountByAddressOn,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type {
-    SignableGroup,
-    SigningResult,
-    SourceCallbacks,
-    SourceMetadata,
+import {
+    ScopeChangedError,
+    toScopeKey,
+    transactionPlanners,
+    type ChainId,
+    type ChainScope,
+    type TransactionPlanner,
+    type UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
+import { toError, type Optional } from '@perawallet/wallet-core-shared'
+import { recordReviewApproval } from '../db/repository'
+import {
+    groupSignerKeyOf,
+    isInteractiveSource,
+    isKeyedByPlanner,
+    signerKeyOf,
+    type SignableGroup,
+    type SigningResult,
+    type SourceCallbacks,
+    type SourceMetadata,
 } from '../pipeline/types'
 import {
     CannotSignError,
+    GenesisHashMismatchError,
     HardwareWalletError,
+    InvalidSignableDataError,
+    SignerKeyMissingError,
     SigningError,
 } from '../pipeline/errors'
 import {
-    validateCosignSubsetIntegrity,
-    validateTransactionGroupIntegrity,
-} from '../utils/validateTransactionGroupIntegrity'
-import { resolveSigningAccount } from './utils/resolveSigningAccount'
+    plannerAdapterForScope,
+    plannerChainAdapters,
+    type SignedFor,
+} from '../chain-adapter'
+import { isPlannerSigned } from './utils/isPlannerSigned'
+import { resolveGroupSigningAccount } from './utils/resolveSigningAccount'
+import {
+    hasSignerCredential,
+    resolveSignerCredential,
+} from './utils/resolveSignerCredential'
 import type {
-    GroupSignerTypeMap,
-    ResolvedSignerType,
+    GroupSignerMap,
     SigningMachineContext,
     SigningMachineDeps,
     SigningMachineInput,
 } from './context'
-import type { SignRequest } from '../models'
+import type {
+    ReviewApproval,
+    SignRequest,
+    TransactionSignRequest,
+    UnsignedTransactionSignRequest,
+} from '../models'
 import {
     isTransactionRequest,
     isArbitraryDataRequest,
-    isArc60Request,
+    isAuthDataRequest,
+    isMessageRequest,
+    isUnsignedTransaction,
+    isUnsignedTransactionRequest,
 } from '../models'
 
 /**
- * Routes on the AUTH account — whatever actually authorizes the signature once
- * {@link resolveSigningAccount} has applied the rekey/cosign rules, not the
- * sender. That also covers the externally-rekeyed multisig (one whose on-chain
- * auth is a standard/Ledger account we hold): the auth key signs, rather than
- * failing with NoLocalParticipantsError.
+ * Resolves each group's signer from the AUTH account, whatever authorizes the
+ * signature once {@link resolveSigningAccount} has applied the rekey/cosign
+ * rules, not the sender. That also covers the externally-rekeyed multisig (one
+ * whose on-chain auth is a standard/Ledger account we hold): the auth key
+ * signs, rather than failing with NoLocalParticipantsError.
  */
-const determineSignerType = (
-    signerAccount: WalletAccount,
-    authAccount: WalletAccount,
-): ResolvedSignerType => {
-    if (isMultisigAccount(authAccount)) {
-        return 'multisig'
-    }
-    if (isHardwareWalletAccount(authAccount)) {
-        return 'hardware'
-    }
-    if (hasSigningKeys(authAccount)) {
-        return 'localKey'
-    }
-    throw new CannotSignError(
-        signerAccount.address,
-        `No signing capability found for account type: ${authAccount.type}`,
-    )
-}
-
-/** Rekey and multisig-cosign handling live in {@link resolveSigningAccount}. */
-export const buildGroupSignerTypeMap = (
+export const buildGroupSignerMap = (
     groups: SignableGroup[],
     allAccounts: WalletAccount[],
-): GroupSignerTypeMap => {
-    const map: GroupSignerTypeMap = new Map()
+    chainId: ChainId,
+): GroupSignerMap => {
+    const map: GroupSignerMap = new Map()
     for (const group of groups) {
-        if (map.has(group.signerAddress)) continue
-        const signerAccount = allAccounts.find(
-            a => a.address === group.signerAddress,
+        const key = groupSignerKeyOf(group)
+        if (map.has(key)) continue
+        const signerAccount = findAccountByAddressOn(
+            allAccounts,
+            chainId,
+            group.signerAddress,
         )
         if (!signerAccount) {
             throw new CannotSignError(
@@ -89,36 +103,105 @@ export const buildGroupSignerTypeMap = (
                 'signer account not found in wallet',
             )
         }
-        const authAccount = resolveSigningAccount(
+        const authAccount = resolveGroupSigningAccount(
+            group,
             signerAccount,
-            group.source,
-            group.data.type,
             allAccounts,
+            chainId,
         )
-        map.set(
-            group.signerAddress,
-            determineSignerType(signerAccount, authAccount),
-        )
+        if (
+            group.data.type === 'transactions' &&
+            group.data.isKeyedBySigner &&
+            !hasSignerCredential(authAccount, chainId)
+        ) {
+            throw new SignerKeyMissingError(group.signerAddress)
+        }
+        map.set(key, resolveSignerCredential(authAccount, chainId))
     }
     return map
+}
+
+// A transaction request's `approve` gets its chain's wire-encoded signed
+// transactions, whichever signer produced them.
+// Reaching delivery means the user approved this review, so what it listed is
+// recorded here, never by the caller, for the transactions signed after it. A
+// batch of one still lists `followingTxs`, empty: its first call may be rebuilt
+// and signed again after a restart.
+const approvalOf = async (
+    request: TransactionSignRequest,
+    scope: ChainScope,
+): Promise<Optional<ReviewApproval>> => {
+    if (
+        !isUnsignedTransactionRequest(request) ||
+        request.followingTxs === undefined ||
+        !isInteractiveSource(request.sourceType)
+    ) {
+        return undefined
+    }
+    const token = await recordReviewApproval({
+        scope,
+        transactions: [...request.txs, ...request.followingTxs],
+    })
+    return { token }
+}
+
+const transactionApproveOf = (
+    request: TransactionSignRequest,
+    scope: ChainScope,
+): SourceCallbacks['approve'] => {
+    const approve = request.approve
+    return (
+        approve &&
+        (async (result, submission) => {
+            // Already in the chain's wire form, and a chain with no
+            // planner adapter has no `signedTransactionsOf` to ask.
+            const signed =
+                result.signedData.type === 'signed-transactions'
+                    ? result.signedData.signed
+                    : plannerAdapterForScope(scope).signedTransactionsOf(
+                          result,
+                          scope,
+                      )
+            const approval = await approvalOf(request, scope)
+            await (approval
+                ? approve(signed, submission, approval)
+                : approve(signed, submission))
+        })
+    )
+}
+
+// A serializable delivery context so the multisig sync-flow handoff can
+// answer the dApp after an app kill.
+const handoffDeliveryOf = (
+    request: TransactionSignRequest,
+    scope: ChainScope,
+): SourceMetadata['handoffDelivery'] => {
+    if (
+        !isUnsignedTransactionRequest(request) ||
+        !plannerChainAdapters.has(scope.chainId)
+    ) {
+        return undefined
+    }
+    const delivery = plannerChainAdapters
+        .get(scope.chainId)
+        .handoffDeliveryOf(request)
+    return delivery && { clientId: request.transportId ?? '', ...delivery }
 }
 
 /**
  * Dispatches on the tagged fields (`sourceType`, `transport`), NOT on whether an
  * `approve` callback happens to be present, so the selector stays predictable
  * as new caller shapes appear.
- *
- * Delivery needs no quantum special-casing: a PQ signature is a `pqsig` field
- * on the same `PeraSignedTransaction`, not a separate carrier, so it reaches
- * the request's `approve` unchanged. Whether the dApp's node accepts a Falcon
- * signature is network-gated, not a wallet concern.
  */
-const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
+const buildSourceMetadata = (
+    request: SignRequest,
+    scope: ChainScope,
+): SourceMetadata => {
     const sourceType = request.sourceType ?? 'local'
-    const isLocalAlgod =
-        sourceType === 'local' && request.transport !== 'callback'
+    const isLocalNetwork =
+        sourceType === 'local' && request.transport === 'network'
 
-    if (isLocalAlgod) {
+    if (isLocalNetwork) {
         return { type: 'local' }
     }
 
@@ -139,15 +222,10 @@ const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
     // Wrap the typed request callback into the generic SourceCallbacks shape.
     let approveCallback: SourceCallbacks['approve']
 
-    if (isTransactionRequest(request) && request.approve) {
-        const txApprove = request.approve
-        approveCallback = async (result: SigningResult) => {
-            if (result.signedData.type === 'transactions') {
-                await txApprove(result.signedData.signed)
-            }
-        }
+    if (isTransactionRequest(request)) {
+        approveCallback = transactionApproveOf(request, scope)
     } else if (
-        (isArbitraryDataRequest(request) || isArc60Request(request)) &&
+        (isArbitraryDataRequest(request) || isAuthDataRequest(request)) &&
         request.approve
     ) {
         const dataApprove = request.approve
@@ -164,8 +242,8 @@ const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
                         signer,
                     })),
                 )
-            } else if (result.signedData.type === 'arc60') {
-                // ARC-60 produces a single signature; project the result
+            } else if (result.signedData.type === 'auth-data') {
+                // Auth-data signing produces a single signature; project the result
                 // through the same `[{ signature, signer }]` shape so the
                 // callback consumer (WalletConnect bridge) doesn't need to
                 // branch on the modality.
@@ -175,6 +253,13 @@ const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
                         signer: result.signers[0]?.address ?? '',
                     },
                 ])
+            }
+        }
+    } else if (isMessageRequest(request) && request.approve) {
+        const messageApprove = request.approve
+        approveCallback = async (result: SigningResult) => {
+            if (result.signedData.type === 'message') {
+                await messageApprove(result.signedData.signed)
             }
         }
     }
@@ -202,18 +287,156 @@ const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
                 ? request.onProposed
                 : undefined,
         },
-        // WalletConnect-only: a serializable delivery context so the multisig
-        // sync-flow handoff can answer the dApp after an app kill. Gated on
-        // `payloadId`, which only the WalletConnect handler sets.
-        handoffDelivery:
-            isTransactionRequest(request) && request.payloadId !== undefined
-                ? {
-                      clientId: request.transportId ?? '',
-                      payloadId: request.payloadId,
-                      indicesToSign: request.signableIndices ?? [],
-                      totalLength: request.totalLength ?? 0,
-                  }
-                : undefined,
+        handoffDelivery: isTransactionRequest(request)
+            ? handoffDeliveryOf(request, scope)
+            : undefined,
+        replacesTxId: isTransactionRequest(request)
+            ? request.replacesTxId
+            : undefined,
+    }
+}
+
+const MIXED_SHAPES = 'the request mixes legacy and chain-neutral transactions'
+const LEGACY_SHAPE = 'transactions must be sent as chain-neutral transactions'
+
+const isTransactionsGroup = (group: SignableGroup): boolean =>
+    group.data.type === 'transactions'
+
+/**
+ * Groups chain-neutral transactions by signer. As on the Algorand path, a
+ * transaction no wallet account signs is left out.
+ */
+const buildUnsignedTransactionGroups = (
+    request: UnsignedTransactionSignRequest,
+    allAccounts: WalletAccount[],
+    scope: ChainScope,
+    source: SourceMetadata,
+): SignableGroup[] => {
+    const planner = transactionPlanners.get(scope.chainId)
+    const plannedSigners = request.txs.map(tx => {
+        if (!isUnsignedTransaction(tx)) {
+            throw new InvalidSignableDataError(MIXED_SHAPES)
+        }
+        // Planned first: a planner refuses another chain's transaction.
+        const signers = planSigners(planner, tx)
+        // Built for another network than the chain's selected one, by a dApp
+        // or before the user switched.
+        if (tx.scope.networkId !== scope.networkId) {
+            throw new ScopeChangedError(tx.scope, scope)
+        }
+        return signers
+    })
+
+    const signedForKeys = signedForAddresses(request, allAccounts, scope)
+
+    const bySigner = new Map<
+        string,
+        SignedFor & { txs: UnsignedTransaction[]; indices: number[] }
+    >()
+    for (const [i, tx] of request.txs.entries()) {
+        const signedFor = signedForKeys
+            ? signedForKeys[i]
+            : heldPlannedSigner(plannedSigners[i], allAccounts, scope)
+        if (!signedFor) continue
+
+        const key = signerKeyOf(signedFor.address, signedFor.isSigner)
+        const entry = bySigner.get(key) ?? {
+            ...signedFor,
+            txs: [],
+            indices: [],
+        }
+        entry.txs.push(tx)
+        entry.indices.push(i)
+        bySigner.set(key, entry)
+    }
+
+    return [...bySigner.values()].map(
+        ({ address: signerAddress, isSigner, txs, indices }) => ({
+            data: {
+                type: 'transactions',
+                transactions: txs,
+                ...(signedForKeys && {
+                    chainData: plannerAdapterForScope(
+                        scope,
+                    ).signableGroupChainData(request, indices),
+                }),
+                ...(isSigner && { isKeyedBySigner: true as const }),
+            },
+            source,
+            signerAddress,
+            originalIndices: indices,
+        }),
+    )
+}
+
+// Keyed to the first key the wallet can sign with here, else the first it
+// holds; the review lists every held signer.
+const heldPlannedSigner = (
+    signers: string[],
+    allAccounts: WalletAccount[],
+    scope: ChainScope,
+): Optional<SignedFor> => {
+    const held = [...new Set(signers)].flatMap(
+        signer =>
+            findAccountByAddressOn(allAccounts, scope.chainId, signer) ?? [],
+    )
+    const account =
+        held.find(candidate => candidate.custody.kind === 'local') ?? held[0]
+    // The wallet's spelling, so the group key and every later lookup agree.
+    const address = account && chainAccountOf(account, scope.chainId)?.address
+    // Without chain data the group is keyed by planner, which already signs
+    // as `address`; the flag only marks groups that carry chain data.
+    return address === undefined ? undefined : { address, isSigner: false }
+}
+
+/**
+ * The chain's group check. Run at ingest and again right before signing:
+ * review-time steps (simulation, fee planning) run in between, and a group
+ * that changed since the review must not reach a signer.
+ */
+export const validateRequestGroup = (
+    request: UnsignedTransactionSignRequest,
+    scope: ChainScope,
+): void => {
+    const adapter = plannerChainAdapters.get(scope.chainId)
+    adapter.validateGroup(adapter.reviewGroupOf(request).transactions, {
+        isCosigner: request.sourceType === 'multisig-cosign',
+    })
+}
+
+// Undefined for a chain that keys by planned signer; see `signedForAddresses` on the planner adapter.
+const signedForAddresses = (
+    request: UnsignedTransactionSignRequest,
+    allAccounts: WalletAccount[],
+    scope: ChainScope,
+): Optional<Optional<SignedFor>[]> => {
+    if (!plannerChainAdapters.has(scope.chainId)) return undefined
+    const addresses = plannerChainAdapters
+        .get(scope.chainId)
+        .signedForAddresses(request)
+    if (!addresses) return undefined
+    validateRequestGroup(request, scope)
+    const knownAddresses = new Set(
+        allAccounts.flatMap(
+            a => chainAccountOf(a, scope.chainId)?.address ?? [],
+        ),
+    )
+    return addresses.map(signedFor =>
+        knownAddresses.has(signedFor.address) ? signedFor : undefined,
+    )
+}
+
+// A payload the chain can't read is untrusted data, not an internal fault; a
+// wrong network keeps its own user-facing error.
+const planSigners = (
+    planner: TransactionPlanner,
+    transaction: UnsignedTransaction,
+): string[] => {
+    try {
+        return planner.plan(transaction).map(entry => entry.signer)
+    } catch (error) {
+        if (error instanceof GenesisHashMismatchError) throw error
+        throw new InvalidSignableDataError(toError(error).message)
     }
 }
 
@@ -228,60 +451,27 @@ const buildSourceMetadata = (request: SignRequest): SourceMetadata => {
 const buildSignableGroups = (
     request: SignRequest,
     allAccounts: WalletAccount[],
+    scope: SigningMachineInput['scope'],
 ): SignableGroup[] => {
-    const source = buildSourceMetadata(request)
+    const source = buildSourceMetadata(request, scope)
 
     if (isTransactionRequest(request)) {
-        // Group integrity is checked over the full payload: sources that filter
-        // `txs` supply the original via `groupContext`, others fall back to
-        // `txs`.
-        //
-        // Multisig co-sign is the exception — the co-signer only holds the
-        // signable subset, so the full-group hash can't match. Its validator
-        // skips the recompute; contiguity is still enforced, and full-group
-        // integrity is verified on the submitter and by algod.
-        const txsToValidate = request.groupContext ?? request.txs
-        if (request.sourceType === 'multisig-cosign') {
-            validateCosignSubsetIntegrity(txsToValidate)
-        } else {
-            validateTransactionGroupIntegrity(txsToValidate)
+        // A request persisted before every source built chain-neutral
+        // transactions can still rehydrate in the old shape.
+        const txs: readonly unknown[] = request.txs
+        if (!isUnsignedTransactionRequest(request)) {
+            // An empty request is left to the caller's "nothing to sign" refusal.
+            if (txs.length === 0) return []
+            throw new InvalidSignableDataError(
+                txs.some(isUnsignedTransaction) ? MIXED_SHAPES : LEGACY_SHAPE,
+            )
         }
-
-        const knownAddresses = new Set(allAccounts.map(a => a.address))
-        const rawBytes = request.rawTransactionsBase64
-
-        // Group transactions by sender, preserving original position
-        const bySender = new Map<
-            string,
-            { txs: typeof request.txs; indices: number[] }
-        >()
-        for (const [i, tx] of request.txs.entries()) {
-            const addr = request.signerOverrides?.get(i) ?? tx.sender.toString()
-
-            // Skip transactions whose signer is not a known account
-            if (!knownAddresses.has(addr)) continue
-
-            if (!bySender.has(addr)) {
-                bySender.set(addr, { txs: [], indices: [] })
-            }
-            const entry = bySender.get(addr)!
-            entry.txs.push(tx)
-            entry.indices.push(i)
-        }
-
-        return [...bySender.entries()].map(([addr, { txs, indices }]) => ({
-            data: {
-                type: 'transactions' as const,
-                transactions: txs,
-                indicesToSign: txs.map((_, i) => i),
-                ...(rawBytes && {
-                    rawTransactionsBase64: indices.map(i => rawBytes[i]),
-                }),
-            },
+        return buildUnsignedTransactionGroups(
+            request,
+            allAccounts,
+            scope,
             source,
-            signerAddress: addr,
-            originalIndices: indices,
-        }))
+        )
     }
 
     if (isArbitraryDataRequest(request)) {
@@ -310,16 +500,32 @@ const buildSignableGroups = (
         ]
     }
 
-    if (isArc60Request(request)) {
+    if (isAuthDataRequest(request)) {
         return [
             {
                 data: {
-                    type: 'arc60',
-                    stdSigData: request.stdSigData,
+                    type: 'auth-data',
+                    authData: request.authData,
                     metadata: request.metadata,
                 },
                 source,
-                signerAddress: request.stdSigData.signer,
+                signerAddress: request.authData.signer,
+            },
+        ]
+    }
+
+    if (isMessageRequest(request)) {
+        const { message } = request
+        // Stamped when the request was queued; the user may have switched
+        // network while it waited behind another.
+        if (toScopeKey(message.scope) !== toScopeKey(scope)) {
+            throw new ScopeChangedError(message.scope, scope)
+        }
+        return [
+            {
+                data: { type: 'message', request: message },
+                source,
+                signerAddress: message.signer,
             },
         ]
     }
@@ -334,11 +540,11 @@ const buildSignableGroups = (
 const extractDeps = (input: SigningMachineInput): SigningMachineDeps => ({
     signTransactions: input.signTransactions,
     signArbitraryData: input.signArbitraryData,
-    signArc60: input.signArc60,
+    signAuthData: input.signAuthData,
     createTransport: input.createTransport,
-    network: input.network,
-    encodeTransaction: input.encodeTransaction,
+    scope: input.scope,
     hardwareWalletRegistry: input.hardwareWalletRegistry,
+    keyStore: input.keyStore,
 })
 
 /**
@@ -351,7 +557,7 @@ export const resolveInitialContext = (
 ): SigningMachineContext => {
     const { request, allAccounts } = input
 
-    const signableGroups = buildSignableGroups(request, allAccounts)
+    let signableGroups = buildSignableGroups(request, allAccounts, input.scope)
 
     if (signableGroups.length === 0) {
         throw new CannotSignError(
@@ -361,13 +567,41 @@ export const resolveInitialContext = (
     }
 
     const signerAddress = signableGroups[0].signerAddress
-    const groupSignerTypes = buildGroupSignerTypeMap(
+    const groupSigners = buildGroupSignerMap(
         signableGroups,
         allAccounts,
+        input.scope.chainId,
     )
 
-    const hasHardwareSigners = [...groupSignerTypes.values()].includes(
-        'hardware',
+    // A planner-signed group and one the chain's own signer signs have no
+    // common signed shape to deliver in. A chain that groups by the account
+    // signed for (Algorand) hands every group to its own signer instead; any
+    // other chain refuses up front.
+    const transactionGroups = signableGroups.filter(isTransactionsGroup)
+    const planned = transactionGroups.filter(group =>
+        isPlannerSigned(
+            group,
+            groupSigners.get(groupSignerKeyOf(group)),
+            input.scope.chainId,
+        ),
+    )
+    if (planned.length > 0 && planned.length < transactionGroups.length) {
+        if (transactionGroups.some(group => isKeyedByPlanner(group.data))) {
+            throw new SigningError(
+                'This request needs signers that sign in different ways, so it cannot be delivered as one group',
+                undefined,
+                { retryable: false },
+            )
+        }
+        signableGroups = signableGroups.map(group =>
+            isTransactionsGroup(group)
+                ? { ...group, shouldUseChainSigner: true }
+                : group,
+        )
+    }
+
+    const hasHardwareSigners = [...groupSigners.values()].some(
+        signer => signer.custody === 'hardware',
     )
     if (hasHardwareSigners && !input.hardwareWalletRegistry) {
         throw new HardwareWalletError('registry_required')
@@ -377,8 +611,8 @@ export const resolveInitialContext = (
         request,
         allAccounts,
         signerAddress,
-        groupSignerTypes,
-        completedSignerTypes: [],
+        groupSigners,
+        completedCustodies: [],
         signableGroups,
         analyses: null,
         signingResults: null,
@@ -401,8 +635,8 @@ export const makeFailedContext = (
     request: input.request,
     allAccounts: input.allAccounts,
     signerAddress: null,
-    groupSignerTypes: null,
-    completedSignerTypes: [],
+    groupSigners: null,
+    completedCustodies: [],
     signableGroups: null,
     analyses: null,
     signingResults: null,

@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import type { Network } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { useWalletConnectHandoffsStore } from '../store/walletConnectHandoffsStore'
 import type { SourceCallbacks, SourceType } from './types'
 
@@ -30,6 +31,8 @@ export type WalletConnectHandoffRecovery = {
     payloadId: number
     indicesToSign: number[]
     totalLength: number
+    /** Index → the dApp's own `stxn`, returned as is in that slot. */
+    passthrough?: Record<number, string>
 }
 
 /**
@@ -70,11 +73,11 @@ export type PendingWalletConnectHandoff = {
     /** Device id for the `with-signatures` + `mark-confirmed` calls. */
     deviceId: string
     /**
-     * Network the sign-request was created on. Captured here so the
+     * Scope the sign-request was created on. Captured here so the
      * resolver keeps polling the right backend even if the user switches
      * networks mid-flight.
      */
-    network: Network
+    scope: ChainScope
     /** Originating source type, for logging / telemetry. */
     sourceType: SourceType
     /**
@@ -112,7 +115,7 @@ export const walletConnectHandoffs = {
     unregister: (signRequestId: string): void => {
         useWalletConnectHandoffsStore.getState().unregister(signRequestId)
     },
-    get: (signRequestId: string): PendingWalletConnectHandoff | undefined =>
+    get: (signRequestId: string): Optional<PendingWalletConnectHandoff> =>
         useWalletConnectHandoffsStore.getState().handoffs[signRequestId],
     list: (): PendingWalletConnectHandoff[] =>
         Object.values(useWalletConnectHandoffsStore.getState().handoffs),

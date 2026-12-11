@@ -14,23 +14,29 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useRemoveAssetsScreen } from '../useRemoveAssetsScreen'
+import type { PWFlatListRef } from '@components/core'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 
-const mockAccount = { address: 'test-address', name: 'Test' }
+const mockAccount = {
+    id: 'test',
+    name: 'Test',
+    custody: { kind: 'watch' },
+    chains: { algorand: { address: 'test-address' } },
+}
 
 const mockAssetBalances = [
     {
         assetId: '0',
         amount: new Decimal('1000'),
-        algoValue: new Decimal('1000'),
+        nativeValue: new Decimal('1000'),
     },
-    { assetId: '123', amount: new Decimal(0), algoValue: new Decimal(0) },
-    { assetId: '456', amount: new Decimal(0), algoValue: new Decimal(0) },
+    { assetId: '123', amount: new Decimal(0), nativeValue: new Decimal(0) },
+    { assetId: '456', amount: new Decimal(0), nativeValue: new Decimal(0) },
     {
         assetId: '789',
         amount: new Decimal('500'),
-        algoValue: new Decimal('500'),
+        nativeValue: new Decimal('500'),
     },
 ]
 
@@ -58,12 +64,26 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-assets', () => ({
+vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-assets')
+    >()),
+    useIsNativeAssetId: () => (id: unknown) => id != null && String(id) === '0',
+    isNativeAssetId: (_chainId: string, id: string) => id === '0',
     useAssetsQuery: vi.fn(() => ({ data: new Map() })),
+    useNativeAsset: () => ({ decimals: 6 }),
 }))
 
 const { mockOptOut } = vi.hoisted(() => ({
     mockOptOut: vi.fn().mockResolvedValue({ txIds: ['tx1'] }),
+}))
+
+vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-signing')
+    >()),
+    useFeeConfig: () => ({ minTxnFee: 1000n }),
+    useMinFeeForSender: () => ({ minFee: 3000n }),
 }))
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
@@ -75,9 +95,7 @@ vi.mock('@perawallet/wallet-core-transactions', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (k: string) => k }),
-}))
+vi.mock('@hooks/useLanguage')
 
 const { mockShowToast, mockShowError } = vi.hoisted(() => ({
     mockShowToast: vi.fn(),
@@ -196,6 +214,7 @@ describe('useRemoveAssetsScreen', () => {
                 sender: 'test-address',
                 assetId: BigInt('123'),
                 creator: undefined,
+                maxFee: 3000n,
             },
         ])
     })
@@ -259,6 +278,7 @@ describe('useRemoveAssetsScreen', () => {
                 sender: 'test-address',
                 assetId: BigInt('123'),
                 creator: 'CREATOR_ADDR',
+                maxFee: 3000n,
             },
         ])
     })
@@ -280,11 +300,12 @@ describe('useRemoveAssetsScreen', () => {
         expect(result.current.removableAssets[0].assetId).toBe('456')
     })
 
-    it('shows success toast and invokes onAfterRemove after successful opt-out', async () => {
-        const onAfterRemove = vi.fn()
-        const { result } = renderHook(() =>
-            useRemoveAssetsScreen({ onAfterRemove }),
-        )
+    it('shows success toast and scrolls the list back to the top after a successful opt-out', async () => {
+        const scrollToOffset = vi.fn()
+        const { result } = renderHook(() => useRemoveAssetsScreen())
+        result.current.listRef.current = {
+            scrollToOffset,
+        } as unknown as PWFlatListRef
 
         act(() => {
             result.current.handleToggleSelect('123')
@@ -300,17 +321,22 @@ describe('useRemoveAssetsScreen', () => {
                 type: 'success',
             }),
         )
-        expect(onAfterRemove).toHaveBeenCalledTimes(1)
+        await vi.waitFor(() =>
+            expect(scrollToOffset).toHaveBeenCalledWith({
+                offset: 0,
+                animated: true,
+            }),
+        )
     })
 
-    it('shows error toast and skips onAfterRemove when optOut rejects', async () => {
+    it('shows error toast and leaves the list where it is when optOut rejects', async () => {
         const optOutError = new Error('Rate limited')
         mockOptOut.mockRejectedValueOnce(optOutError)
-        const onAfterRemove = vi.fn()
-
-        const { result } = renderHook(() =>
-            useRemoveAssetsScreen({ onAfterRemove }),
-        )
+        const scrollToOffset = vi.fn()
+        const { result } = renderHook(() => useRemoveAssetsScreen())
+        result.current.listRef.current = {
+            scrollToOffset,
+        } as unknown as PWFlatListRef
 
         act(() => {
             result.current.handleToggleSelect('123')
@@ -324,16 +350,13 @@ describe('useRemoveAssetsScreen', () => {
             optOutError,
             'asset_opt_out.error',
         )
-        expect(onAfterRemove).not.toHaveBeenCalled()
+        expect(scrollToOffset).not.toHaveBeenCalled()
     })
 
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
-        const onAfterRemove = vi.fn()
 
-        const { result } = renderHook(() =>
-            useRemoveAssetsScreen({ onAfterRemove }),
-        )
+        const { result } = renderHook(() => useRemoveAssetsScreen())
 
         act(() => {
             result.current.handleToggleSelect('123')
@@ -344,6 +367,5 @@ describe('useRemoveAssetsScreen', () => {
         })
 
         expect(mockShowError).not.toHaveBeenCalled()
-        expect(onAfterRemove).not.toHaveBeenCalled()
     })
 })

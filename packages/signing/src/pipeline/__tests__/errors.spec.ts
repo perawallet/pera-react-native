@@ -12,11 +12,21 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+    AppError,
+    ErrorCategory,
+    ErrorSeverity,
+} from '@perawallet/wallet-core-shared'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
     CannotSignError,
+    FeeAdjustmentDeliveryError,
     HardwareWalletError,
     SIGNING_ERROR_KEYS,
+    SignerKeyMissingError,
     SigningError,
+    StaleSignRequestError,
     TransportError,
+    UserCancelledError,
 } from '../errors'
 
 describe('pipeline error retryable flags', () => {
@@ -56,10 +66,40 @@ describe('pipeline error retryable flags', () => {
     })
 })
 
+describe('FeeAdjustmentDeliveryError', () => {
+    // The wrap only frames the message for the user; whether RETRY can
+    // succeed is still the underlying delivery failure's call.
+    it('stays retryable when the delivery failure is', () => {
+        const cause = new AppError('socket dead', {
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.CONNECTIONS,
+            retryable: true,
+        })
+
+        expect(
+            new FeeAdjustmentDeliveryError('fee-adjusted', { cause }).metadata
+                .retryable,
+        ).toBe(true)
+    })
+
+    it('is not retryable when the delivery failure is not', () => {
+        const cause = new AppError('session gone', {
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.CONNECTIONS,
+            retryable: false,
+        })
+
+        expect(
+            new FeeAdjustmentDeliveryError('fee-adjusted', { cause }).metadata
+                .retryable,
+        ).toBe(false)
+    })
+})
+
 describe('signing errors carry user-facing keys', () => {
     it('SigningError forwards a declared messageKey with the signing title', () => {
         const error = new SigningError('x', undefined, {
-            messageKey: 'errors.kms.key_not_found',
+            messageKey: i18nKey('errors.kms.key_not_found'),
             params: { keyId: 'k' },
         })
 
@@ -84,5 +124,33 @@ describe('signing errors carry user-facing keys', () => {
             address: 'ADDR',
             reason: 'no keys',
         })
+    })
+
+    it('SignerKeyMissingError names the signer whose own key is missing', () => {
+        const error = new SignerKeyMissingError('ADDR')
+
+        expect(error).toBeInstanceOf(CannotSignError)
+        expect(error.metadata.messageKey).toBe(
+            'signing.cannot_sign.signer_key_missing_body',
+        )
+        expect(error.metadata.params).toMatchObject({ authAddress: 'ADDR' })
+    })
+})
+
+describe('dApp-relayable error names', () => {
+    it.each([
+        ['UserCancelledError', () => new UserCancelledError()],
+        ['StaleSignRequestError', () => new StaleSignRequestError()],
+    ])('%s keeps its name when the class name is mangled', (name, create) => {
+        const ctor = create().constructor
+        Object.defineProperty(ctor, 'name', { value: 'e', configurable: true })
+        try {
+            expect(create().name).toBe(name)
+        } finally {
+            Object.defineProperty(ctor, 'name', {
+                value: name,
+                configurable: true,
+            })
+        }
     })
 })

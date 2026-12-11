@@ -10,6 +10,4 @@
  limitations under the License
  */
 
-export * from './prices'
-export * from './assets'
 export * from './settings'

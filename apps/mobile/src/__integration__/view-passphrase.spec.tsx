@@ -1,0 +1,442 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+import React from 'react'
+import {
+    afterAll,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
+import {
+    act,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+} from '@testing-library/react'
+
+import { render } from '@test-utils/render'
+import { isElementDisabled } from '@test-utils/rnw'
+import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import {
+    resetTestDatabase,
+    setupTestDatabase,
+    teardownTestDatabase,
+} from '@test-utils/database-setup'
+import {
+    useAccountsStore,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    mnemonicWordsToIndices,
+    useKMS,
+    type Algo25KeyResult,
+    type HDWalletKeyResult,
+} from '@perawallet/wallet-core-kms'
+import { usePinCode } from '@perawallet/wallet-core-security'
+
+import {
+    ALGO25_TEST_ADDRESS,
+    ALGO25_TEST_MNEMONIC_INDICES,
+    ALGO25_TEST_MNEMONIC_WORDS,
+    HD_TEST_ADDRESS,
+    HD_TEST_MNEMONIC_12_DISTINCT,
+    HD_TEST_MNEMONIC_12_DISTINCT_WORDS,
+    HD_TEST_MNEMONIC_24,
+    HD_TEST_MNEMONIC_24_WORDS,
+    deriveTestHDAddress,
+} from './__fixtures__/onboarding'
+import { addressOf, keyPairIdOf } from './__fixtures__/accounts'
+import {
+    ViewPassphraseHost,
+    advanceToDisplayedWords,
+    readMnemonicWordsFromGrid,
+} from './__fixtures__/viewPassphrase'
+
+// Mint a real algo25 key from the pinned `ALGO25_TEST_MNEMONIC` so the
+// keystore can later resolve the entropy back to the original 25-word
+// phrase. Returns the WalletAccount registered in the store.
+const seedAlgo25Account = async (): Promise<WalletAccount> => {
+    const { result: kms } = renderHook(() => useKMS())
+    let key: Algo25KeyResult | null = null
+    await act(async () => {
+        key = await kms.current.createAlgo25Key({
+            mnemonicIndices: ALGO25_TEST_MNEMONIC_INDICES,
+        })
+        expect(key).not.toBeNull()
+    })
+    const account: WalletAccount = {
+        id: 'algo25-1',
+        custody: { kind: 'local', seed: null },
+        chains: {
+            algorand: {
+                address: ALGO25_TEST_ADDRESS,
+                keyPairId: key!.seedKey.id ?? '',
+            },
+        },
+        name: 'Algo25 Test',
+    }
+    useAccountsStore.getState().setAccounts([account])
+    useAccountsStore.getState().setSelectedAccountId(account.id)
+    return account
+}
+
+type SeededHDAccounts = {
+    rootAccount: WalletAccount
+    derivedAccount: WalletAccount
+    rootKeyId: string
+}
+
+// Mint an HD root key from `HD_TEST_MNEMONIC_24` and register two HD
+// wallet accounts that share the same root: one at the master path
+// (account=0, keyIndex=0 → HD_TEST_ADDRESS) and one at the next index
+// (account=0, keyIndex=1). Both store the same `keyPairId` so
+// `useMnemonicForAddress` resolves the same entropy entry — and
+// therefore the same 24-word phrase — for both. This is the property
+// the test asserts: derived addresses do not get their own mnemonic.
+const seedHDWalletAccounts = async (params?: {
+    mnemonic: string
+}): Promise<SeededHDAccounts> => {
+    const mnemonic = params?.mnemonic ?? HD_TEST_MNEMONIC_24
+    const mnemonicIndices = mnemonicWordsToIndices(mnemonic.split(' '))!
+    const { result: kms } = renderHook(() => useKMS())
+    let rootKey: HDWalletKeyResult | null = null
+    await act(async () => {
+        rootKey = await kms.current.createHDWalletKey({ mnemonicIndices })
+        expect(rootKey).not.toBeNull()
+    })
+
+    const rootKeyId = rootKey!.seedKey.id ?? ''
+    const rootAddress = params
+        ? await deriveTestHDAddress(0, 0, mnemonic)
+        : HD_TEST_ADDRESS
+    const derivedAddress = await deriveTestHDAddress(0, 1, mnemonic)
+
+    const rootAccount: WalletAccount = {
+        id: 'hd-root',
+        custody: {
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 0, keyIndex: 0 },
+        },
+        chains: {
+            algorand: { address: rootAddress, keyPairId: rootKeyId },
+        },
+        name: 'HD Root',
+    }
+    const derivedAccount: WalletAccount = {
+        id: 'hd-derived-1',
+        custody: {
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 0, keyIndex: 1 },
+        },
+        chains: { algorand: { address: derivedAddress, keyPairId: rootKeyId } },
+        name: 'HD Derived #1',
+    }
+
+    useAccountsStore.getState().setAccounts([rootAccount, derivedAccount])
+    useAccountsStore.getState().setSelectedAccountId(rootAccount.id)
+    return { rootAccount, derivedAccount, rootKeyId }
+}
+
+describe('Flow: View account passphrase', () => {
+    beforeAll(async () => {
+        await setupTestDatabase()
+    })
+    afterAll(async () => {
+        await teardownTestDatabase()
+    })
+
+    beforeEach(async () => {
+        await resetTestDatabase()
+        // resetTestKeystore wipes both account keys AND the typed-
+        // secret entries (PIN, biometric blob), so the security gate
+        // resets between tests too.
+        resetTestKeystore()
+        useAccountsStore.getState().setAccounts([])
+        vi.clearAllMocks()
+    })
+
+    it('Given an algo25 account, when the user opens the flow, acknowledges all warnings, and reveals the passphrase, then the original mnemonic is displayed', async () => {
+        const account = await seedAlgo25Account()
+        const onClose = vi.fn()
+
+        render(
+            <ViewPassphraseHost
+                address={addressOf(account)}
+                onClose={onClose}
+            />,
+        )
+
+        // Flow is initially closed: neither sheet is mounted.
+        // The PWBottomSheet host mock uses a fixed
+        // `data-testid="PWBottomSheet"`, so probe by the inner
+        // testIDs that the acknowledge / display sheets attach to
+        // their own contents.
+        expect(
+            screen.queryByTestId('passphrase_acknowledge_bottom_sheet_reveal'),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId('view_passphrase_bottom_sheet_grid'),
+        ).toBeNull()
+
+        // Open the flow. With no PIN configured in the test
+        // keystore, `checkPinEnabled()` resolves to false, so the
+        // first step is the acknowledge sheet (the PIN gate is
+        // skipped). The acknowledge sheet always mounts at this
+        // point; the reveal CTA stays disabled until every checkbox
+        // has been ticked.
+        fireEvent.click(screen.getByTestId('open_view_passphrase'))
+        await waitFor(() => {
+            expect(
+                screen.getByTestId(
+                    'passphrase_acknowledge_bottom_sheet_reveal',
+                ),
+            ).toBeTruthy()
+        })
+
+        const revealButton = () =>
+            screen.getByTestId('passphrase_acknowledge_bottom_sheet_reveal')
+        expect(isElementDisabled(revealButton())).toBe(true)
+
+        // Tap each row in turn. Each tap toggles one checkbox; once
+        // all four are checked, the reveal CTA enables.
+        for (let i = 0; i < 4; i++) {
+            fireEvent.click(
+                screen.getByTestId(
+                    `passphrase_acknowledge_bottom_sheet_row_${i}`,
+                ),
+            )
+        }
+        await waitFor(() => {
+            expect(isElementDisabled(revealButton())).toBe(false)
+        })
+
+        // Reveal advances the flow to the display step. The
+        // acknowledge sheet unmounts (PWBottomSheet only renders
+        // when `isVisible`), and the display sheet mounts and
+        // resolves the mnemonic via the KMS session.
+        fireEvent.click(revealButton())
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('view_passphrase_bottom_sheet_grid'),
+                ).toBeTruthy()
+            },
+            { timeout: 5000 },
+        )
+        // Acknowledge sheet has unmounted: its reveal button is
+        // gone from the DOM.
+        expect(
+            screen.queryByTestId('passphrase_acknowledge_bottom_sheet_reveal'),
+        ).toBeNull()
+
+        // Every word from the original mnemonic is rendered inside
+        // the grid. Order matters — the display lays the 25 words
+        // out in two columns top-to-bottom, so we walk the rendered
+        // grid in the same order and compare against the source
+        // phrase.
+        expect(readMnemonicWordsFromGrid()).toEqual(ALGO25_TEST_MNEMONIC_WORDS)
+
+        // onClose was not called — the user is still inside the
+        // display sheet. Closing the host would fire it, but that's
+        // the parent's concern, not the flow's.
+        expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('Given the user opens the flow but cancels at the acknowledge step, when they tap cancel, then onClose fires and no mnemonic is read', async () => {
+        const account = await seedAlgo25Account()
+        const onClose = vi.fn()
+
+        render(
+            <ViewPassphraseHost
+                address={addressOf(account)}
+                onClose={onClose}
+            />,
+        )
+
+        fireEvent.click(screen.getByTestId('open_view_passphrase'))
+        await waitFor(() => {
+            expect(
+                screen.getByTestId(
+                    'passphrase_acknowledge_bottom_sheet_cancel',
+                ),
+            ).toBeTruthy()
+        })
+
+        // Cancel from the acknowledge sheet without ticking any
+        // boxes. The flow surfaces this as `onClose`, the host
+        // hides the sheet, and the display sheet never mounts.
+        fireEvent.click(
+            screen.getByTestId('passphrase_acknowledge_bottom_sheet_cancel'),
+        )
+
+        await waitFor(() => {
+            expect(onClose).toHaveBeenCalled()
+        })
+        expect(
+            screen.queryByTestId('view_passphrase_bottom_sheet_grid'),
+        ).toBeNull()
+    })
+
+    it('Given an HD wallet root account, when the user reveals the passphrase, then the 24-word HD mnemonic is displayed', async () => {
+        const { rootAccount } = await seedHDWalletAccounts()
+
+        render(<ViewPassphraseHost address={addressOf(rootAccount)} />)
+        await advanceToDisplayedWords()
+
+        expect(readMnemonicWordsFromGrid()).toEqual(HD_TEST_MNEMONIC_24_WORDS)
+    })
+
+    it('Given an HD wallet derived account at keyIndex=1, when the user reveals the passphrase, then the SAME 24-word root mnemonic is displayed (derived addresses share the root phrase)', async () => {
+        const { rootAccount, derivedAccount } = await seedHDWalletAccounts()
+        // Sanity: addresses differ — the derived account is a
+        // distinct Algorand address — but they share the keyPairId
+        // pointing at the same root key in the keystore.
+        expect(addressOf(derivedAccount)).not.toBe(addressOf(rootAccount))
+        expect(keyPairIdOf(derivedAccount)).toBe(keyPairIdOf(rootAccount))
+
+        render(<ViewPassphraseHost address={addressOf(derivedAccount)} />)
+        await advanceToDisplayedWords()
+
+        // Same expected vector as the root test: an HD wallet has
+        // exactly one mnemonic regardless of which derived address
+        // the user opens the flow against.
+        expect(readMnemonicWordsFromGrid()).toEqual(HD_TEST_MNEMONIC_24_WORDS)
+    })
+
+    it('Given a 12-word Universal Wallet account at keyIndex=1, when the user reveals the passphrase, then the 12 imported words are displayed in order', async () => {
+        const { derivedAccount } = await seedHDWalletAccounts({
+            mnemonic: HD_TEST_MNEMONIC_12_DISTINCT,
+        })
+
+        render(<ViewPassphraseHost address={addressOf(derivedAccount)} />)
+        await advanceToDisplayedWords()
+
+        expect(readMnemonicWordsFromGrid()).toEqual(
+            HD_TEST_MNEMONIC_12_DISTINCT_WORDS,
+        )
+    })
+
+    it('Given a PIN is configured, when the user opens the flow, then the PIN gate mounts in front of the acknowledge step', async () => {
+        const account = await seedAlgo25Account()
+
+        // Set the PIN before opening the flow. `savePin` writes to
+        // the typed-secret store; `checkPinEnabled` then reports
+        // true and the flow's gate routes to step='pin' rather than
+        // 'acknowledge'.
+        const TEST_PIN = '123456'
+        const { result: pinHook } = renderHook(() => usePinCode())
+        await act(async () => {
+            await pinHook.current.savePin(TEST_PIN)
+            expect(await pinHook.current.checkPinEnabled()).toBe(true)
+        })
+
+        render(<ViewPassphraseHost address={addressOf(account)} />)
+
+        // Open. The PinEditView mounts its numpad — that's the
+        // user-facing handle to the gate. The acknowledge sheet
+        // and the display sheet are both absent: the gate stands
+        // in front of them.
+        fireEvent.click(screen.getByTestId('open_view_passphrase'))
+        await waitFor(() => {
+            expect(screen.getByTestId('numpad_key_0')).toBeTruthy()
+        })
+        expect(
+            screen.queryByTestId('passphrase_acknowledge_bottom_sheet_reveal'),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId('view_passphrase_bottom_sheet_grid'),
+        ).toBeNull()
+    })
+
+    it('Given a PIN is configured, when the user enters five digits and then the sixth, then the gate holds until the sixth', async () => {
+        const account = await seedAlgo25Account()
+
+        const TEST_PIN = '123456'
+        const { result: pinHook } = renderHook(() => usePinCode())
+        await act(async () => {
+            await pinHook.current.savePin(TEST_PIN)
+            expect(await pinHook.current.checkPinEnabled()).toBe(true)
+        })
+
+        render(<ViewPassphraseHost address={addressOf(account)} />)
+
+        fireEvent.click(screen.getByTestId('open_view_passphrase'))
+        await waitFor(() => {
+            expect(screen.getByTestId('numpad_key_0')).toBeTruthy()
+        })
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        try {
+            for (const digit of TEST_PIN.slice(0, -1)) {
+                fireEvent.click(screen.getByTestId(`numpad_key_${digit}`))
+            }
+            await act(async () => {
+                await vi.runOnlyPendingTimersAsync()
+            })
+
+            expect(screen.getByTestId('numpad_key_0')).toBeTruthy()
+            expect(pinHook.current.failedAttempts).toBe(0)
+            expect(
+                screen.queryByTestId(
+                    'passphrase_acknowledge_bottom_sheet_reveal',
+                ),
+            ).toBeNull()
+            expect(
+                screen.queryByTestId('view_passphrase_bottom_sheet_grid'),
+            ).toBeNull()
+
+            fireEvent.click(screen.getByTestId(`numpad_key_${TEST_PIN.at(-1)}`))
+            await act(async () => {
+                await vi.runOnlyPendingTimersAsync()
+            })
+        } finally {
+            vi.useRealTimers()
+        }
+
+        await screen.findByTestId('passphrase_acknowledge_bottom_sheet_reveal')
+        expect(screen.queryByTestId('numpad_key_0')).toBeNull()
+    })
+
+    it('Given no PIN is configured, when the user opens the flow, then the PIN gate is bypassed and the acknowledge step renders directly', async () => {
+        // Mirror image of the PIN-configured test above. With no
+        // PIN saved in the typed-secret store, `checkPinEnabled`
+        // resolves to false and `useViewPassphraseFlow` skips
+        // step='pin' altogether — the acknowledge sheet should be
+        // the very first thing the user sees, and the PinEditView
+        // bottom sheet (the numpad host) should never mount.
+        const account = await seedAlgo25Account()
+        const { result: pinHook } = renderHook(() => usePinCode())
+        await waitFor(async () => {
+            expect(await pinHook.current.checkPinEnabled()).toBe(false)
+        })
+
+        render(<ViewPassphraseHost address={addressOf(account)} />)
+
+        fireEvent.click(screen.getByTestId('open_view_passphrase'))
+        await waitFor(() => {
+            expect(
+                screen.getByTestId(
+                    'passphrase_acknowledge_bottom_sheet_reveal',
+                ),
+            ).toBeTruthy()
+        })
+        expect(screen.queryByTestId('numpad_key_0')).toBeNull()
+    })
+})

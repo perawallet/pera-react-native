@@ -10,9 +10,9 @@
  limitations under the License
  */
 
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { NETWORK_LABEL_KEYS } from '@constants/network-labels'
-import { useLanguage } from '@hooks/useLanguage'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
+import { useNetworkLabel } from '@hooks/useNetworkLabel'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UseTestnetIndicatorResult = {
     isVisible: boolean
@@ -23,13 +23,14 @@ type UseTestnetIndicatorResult = {
 // renders it, but the shell shows the same signal: a slim in-flow bar (plus
 // frame accents) rendered by TestnetIndicator.tsx when off MainNet.
 export const useTestnetIndicator = (): UseTestnetIndicatorResult => {
-    const { network, isMainnet } = useNetwork()
-    const { t } = useLanguage()
+    const scope = useHomeChainScope()
+    const isLive = useWalletDeployment() === 'live'
+    const networkLabel = useNetworkLabel()
 
     return {
-        // Any network that is not MainNet gets the badge — the point is "this
+        // Any deployment that is not live gets the badge — the point is "this
         // is not the real network", not "this is TestNet".
-        isVisible: !isMainnet,
-        label: t(NETWORK_LABEL_KEYS[network]),
+        isVisible: !isLive,
+        label: networkLabel(scope.networkId),
     }
 }

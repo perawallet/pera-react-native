@@ -10,22 +10,30 @@
  limitations under the License
  */
 
+import type {
+    ChainId,
+    TransactionNative,
+} from '@perawallet/wallet-core-chain-contract'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import type { AnyActorRef } from 'xstate'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
-import { mapToDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
+
 import {
     canSignWith,
+    chainAccountOf,
+    isSameAddress,
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { PipelineStage, TransactionSignRequest } from '../models'
+import { reviewGroupOf } from '../models/reviewGroup'
 import {
-    createTransactionListItems,
+    aggregateTransactionWarnings,
     classifyRequestStructure,
-} from '../utils/classification'
-import { calculateTotalFee, detectHighGroupFee } from '../utils/fees'
-import { aggregateTransactionWarnings } from '../utils/warnings'
+    createTransactionListItems,
+    plannerChainAdapters,
+    reviewerChainAdapters,
+} from '../chain-adapter'
 import type {
     SigningConfiguration,
     SigningPipeline,
@@ -35,6 +43,7 @@ import type {
     HardwareChildSnapshot,
 } from './types'
 import { buildResolvedSignRequest } from './buildResolvedSignRequest'
+import { chainIdOfSignRequest } from '../models/chain'
 import {
     EMPTY_TRANSACTIONS,
     EMPTY_LIST_ITEMS,
@@ -48,9 +57,19 @@ import {
     deriveEvent,
 } from './utils'
 import { useSigningRequest } from './useSigningRequest'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type UseSigningPipelineResult = SigningPipeline
+
+const addressesOn = (
+    accounts: WalletAccount[],
+    chainId: ChainId,
+): Set<string> =>
+    new Set(
+        accounts.flatMap(account => {
+            const address = chainAccountOf(account, chainId)?.address
+            return address === undefined ? [] : [address]
+        }),
+    )
 
 /**
  * Pure transform: a transaction request + the wallet's accounts → everything
@@ -65,30 +84,38 @@ const computeDisplayData = (
     // signable subset — gives the user context for partial-group
     // requests (e.g. cross-account atomic flows). `signableIndices`
     // tells the UI which slots are actually being signed.
-    const source = txRequest.groupContext ?? txRequest.txs ?? []
-    const allTransactions = source
-        .map(tx => mapToDisplayableTransaction(tx))
-        .filter((tx): tx is PeraDisplayableTransaction => !!tx)
+    const chainId = chainIdOfSignRequest(txRequest)
+    const group = reviewGroupOf(txRequest)
+    const reviewer = reviewerChainAdapters.get(chainId)
+    const allTransactions = group.transactions
+        .map(tx => reviewer.toTransactionNative(tx))
+        .filter((tx): tx is TransactionNative => !!tx)
 
     // Default to "every index is signable" when groupContext is absent
     // (internal flows) — keeps the UI's "is this slot signable" check
     // working without per-caller bookkeeping.
     const signableIndices = new Set<number>(
-        txRequest.signableIndices ?? allTransactions.map((_, i) => i),
+        group.signableIndices ?? allTransactions.map((_, i) => i),
     )
 
     const listItems = createTransactionListItems(
+        chainId,
         allTransactions,
         signableIndices,
     )
 
-    const signableAddresses = new Set(
-        accounts.filter(a => canSignWith(a, accounts)).map(a => a.address),
+    const signableAddresses = addressesOn(
+        accounts.filter(a => canSignWith(a, accounts, chainId)),
+        chainId,
     )
 
-    const userAccountAddresses = new Set(accounts.map(a => a.address))
+    const userAccountAddresses = addressesOn(accounts, chainId)
 
-    const totalFee = calculateTotalFee(allTransactions, signableAddresses)
+    const { totalFee, highFeeWarning } = plannerChainAdapters.has(chainId)
+        ? plannerChainAdapters
+              .get(chainId)
+              .reviewGroupFees(allTransactions, signableAddresses)
+        : { totalFee: ZERO_FEE, highFeeWarning: null }
 
     // Gate warnings on the authorizing entity, not the raw sender: a dApp
     // can set a foreign `sender` it never imported while signing with an
@@ -97,30 +124,27 @@ const computeDisplayData = (
     // index space — `signableIndices` maps that position to its slot in
     // `groupContext` when the full group is shown.
     const authorizerByIndex = new Map<number, string>()
-    if (txRequest.signerOverrides) {
-        const usingGroupContext = !!txRequest.groupContext
-        for (const [subsetIndex, authorizer] of txRequest.signerOverrides) {
+    if (group.signerOverrides) {
+        const usingGroupContext = !!group.groupContext
+        for (const [subsetIndex, authorizer] of group.signerOverrides) {
             const displayIndex = usingGroupContext
-                ? (txRequest.signableIndices?.[subsetIndex] ?? subsetIndex)
+                ? (group.signableIndices?.[subsetIndex] ?? subsetIndex)
                 : subsetIndex
             authorizerByIndex.set(displayIndex, authorizer)
         }
     }
 
     const addressWarnings = aggregateTransactionWarnings(
+        chainId,
         allTransactions,
         userAccountAddresses,
         signableAddresses,
         authorizerByIndex,
     )
 
-    // High fee is a group-level concern ("what's being signed"), so it
-    // lives here rather than in the per-transaction aggregator that the
+    // High fee is a group-level concern ("what's being signed"), so it is
+    // added here rather than in the per-transaction aggregator that the
     // transaction-history view also consumes.
-    const highFeeWarning = detectHighGroupFee(
-        allTransactions,
-        signableAddresses,
-    )
     const warnings = highFeeWarning
         ? [...addressWarnings, highFeeWarning]
         : addressWarnings
@@ -130,7 +154,7 @@ const computeDisplayData = (
             warnings.findIndex(w => w.type === warning.type) === index,
     )
 
-    const requestStructure = classifyRequestStructure(listItems)
+    const requestStructure = classifyRequestStructure(chainId, listItems)
 
     return {
         allTransactions,
@@ -141,6 +165,7 @@ const computeDisplayData = (
         warnings,
         distinctWarnings,
         requestStructure,
+        hasUnsignableTransaction: false,
     }
 }
 
@@ -155,6 +180,62 @@ const EMPTY_DISPLAY_DATA: DisplayData = {
     warnings: EMPTY_WARNINGS,
     distinctWarnings: EMPTY_WARNINGS,
     requestStructure: 'single',
+    hasUnsignableTransaction: false,
+}
+
+/**
+ * A chain without a planner (Ethereum) reviews each transaction in its own
+ * body, so the sheet needs only the review models, the list its reviewer
+ * builds, and which transactions the wallet can sign: no planner-built fee
+ * total or warning set.
+ */
+const computeReviewOnlyDisplayData = (
+    txRequest: TransactionSignRequest,
+    accounts: WalletAccount[],
+): DisplayData => {
+    const chainId = chainIdOfSignRequest(txRequest)
+    if (!reviewerChainAdapters.has(chainId)) return EMPTY_DISPLAY_DATA
+    const reviewer = reviewerChainAdapters.get(chainId)
+    const signableAddresses = addressesOn(
+        accounts.filter(a => canSignWith(a, accounts, chainId)),
+        chainId,
+    )
+    // The reviewer resolves signers per request, so ask it one transaction at a time.
+    const isHeld = (tx: TransactionSignRequest['txs'][number]): boolean =>
+        reviewer
+            .resolveAllSignerAddresses({ ...txRequest, txs: [tx] })
+            .some(signer =>
+                [...signableAddresses].some(held =>
+                    isSameAddress(chainId, held, signer),
+                ),
+            )
+    const reviewed = txRequest.txs.flatMap(tx => {
+        const native = reviewer.toTransactionNative(tx)
+        return native ? [{ native, isSignable: isHeld(tx) }] : []
+    })
+    const allTransactions = reviewed.map(({ native }) => native)
+    const signableIndices = new Set(
+        reviewed.flatMap(({ isSignable }, index) =>
+            isSignable ? [index] : [],
+        ),
+    )
+    const listItems = createTransactionListItems(
+        chainId,
+        allTransactions,
+        signableIndices,
+    )
+    return {
+        ...EMPTY_DISPLAY_DATA,
+        allTransactions,
+        listItems,
+        signableAddresses,
+        signableIndices,
+        requestStructure: classifyRequestStructure(chainId, listItems),
+        // Signing refuses the whole request at its first unheld or unreadable transaction.
+        hasUnsignableTransaction:
+            reviewed.length < txRequest.txs.length ||
+            signableIndices.size < reviewed.length,
+    }
 }
 
 // Module-level single-entry cache. Only one sign request is active at a time
@@ -165,7 +246,7 @@ const EMPTY_DISPLAY_DATA: DisplayData = {
 // and starved the bottom-sheet present animation. Keyed by
 // request identity + its input arrays (referentially stable from the store)
 // + the accounts reference, so it recomputes exactly when an input changes.
-let displayDataCache: {
+let displayDataCache: Nullable<{
     requestId: string
     txs: unknown
     groupContext: unknown
@@ -173,19 +254,20 @@ let displayDataCache: {
     signerOverrides: unknown
     accounts: unknown
     result: DisplayData
-} | null = null
+}> = null
 
 const getSharedDisplayData = (
     txRequest: TransactionSignRequest,
     accounts: WalletAccount[],
 ): DisplayData => {
+    const group = reviewGroupOf(txRequest)
     if (
         displayDataCache &&
         displayDataCache.requestId === txRequest.id &&
         displayDataCache.txs === txRequest.txs &&
-        displayDataCache.groupContext === txRequest.groupContext &&
-        displayDataCache.signableIndices === txRequest.signableIndices &&
-        displayDataCache.signerOverrides === txRequest.signerOverrides &&
+        displayDataCache.groupContext === group.groupContext &&
+        displayDataCache.signableIndices === group.signableIndices &&
+        displayDataCache.signerOverrides === group.signerOverrides &&
         displayDataCache.accounts === accounts
     ) {
         return displayDataCache.result
@@ -194,9 +276,9 @@ const getSharedDisplayData = (
     displayDataCache = {
         requestId: txRequest.id,
         txs: txRequest.txs,
-        groupContext: txRequest.groupContext,
-        signableIndices: txRequest.signableIndices,
-        signerOverrides: txRequest.signerOverrides,
+        groupContext: group.groupContext,
+        signableIndices: group.signableIndices,
+        signerOverrides: group.signerOverrides,
         accounts,
         result,
     }
@@ -239,13 +321,16 @@ export const useSigningPipeline = (
             ? (currentRequest as TransactionSignRequest)
             : undefined
 
-    const displayData = useMemo(
-        () =>
-            txRequest
-                ? getSharedDisplayData(txRequest, accounts)
-                : EMPTY_DISPLAY_DATA,
-        [txRequest, accounts],
-    )
+    // Fees and the list come from the chain's planner, so a chain without one
+    // (Ethereum) is reviewed by its own body alone, unless the review also
+    // shows transactions to be signed later, which only the full list carries.
+    const displayData = useMemo(() => {
+        if (!txRequest) return EMPTY_DISPLAY_DATA
+        return plannerChainAdapters.has(chainIdOfSignRequest(txRequest)) ||
+            reviewGroupOf(txRequest).transactions.length > txRequest.txs.length
+            ? getSharedDisplayData(txRequest, accounts)
+            : computeReviewOnlyDisplayData(txRequest, accounts)
+    }, [txRequest, accounts])
 
     // Release the shared cache once no transaction request is active — i.e.
     // when the queue drains as the signing sheet closes. While a request is
@@ -291,21 +376,21 @@ export const useSigningPipeline = (
         ): ActiveSigningChild => {
             const children = (
                 snapshot as {
-                    children?: Record<string, AnyActorRef | undefined>
+                    children?: Record<string, Optional<AnyActorRef>>
                 }
             ).children
             const hardwareChild = children?.hardwareChild
             if (!hardwareChild) return null
             const childSnapshot = (
                 hardwareChild as { getSnapshot?: () => unknown }
-            ).getSnapshot?.() as HardwareChildSnapshot | undefined
+            ).getSnapshot?.() as Optional<HardwareChildSnapshot>
             if (!childSnapshot) return null
             return { kind: 'hardware', snapshot: childSnapshot }
         }
 
         const project = (
             snapshot: MachineSnapshot,
-        ): ResolvedSignRequest | null => {
+        ): Nullable<ResolvedSignRequest> => {
             const base = buildResolvedSignRequest(snapshot.context)
             if (!base) return null
             return { ...base, activeChild: readActiveChild(snapshot) }
@@ -329,13 +414,13 @@ export const useSigningPipeline = (
         // sub-state changes; subscribing to the child directly guarantees the
         // UI re-renders on phase transitions (searching → awaiting_approval →
         // signing) and on PROGRESS events.
-        let childUnsubscribe: (() => void) | null = null
-        let lastHardwareChild: AnyActorRef | null = null
+        let childUnsubscribe: Nullable<() => void> = null
+        let lastHardwareChild: Nullable<AnyActorRef> = null
 
         const syncChildSubscription = (parentSnapshot: MachineSnapshot) => {
             const children = (
                 parentSnapshot as {
-                    children?: Record<string, AnyActorRef | undefined>
+                    children?: Record<string, Optional<AnyActorRef>>
                 }
             ).children
             const hardwareChild = children?.hardwareChild ?? null
@@ -350,14 +435,14 @@ export const useSigningPipeline = (
             // snapshot is observed without waiting for the next child event.
             const currentParent = (
                 actor as { getSnapshot?: () => unknown }
-            ).getSnapshot?.() as MachineSnapshot | undefined
+            ).getSnapshot?.() as Optional<MachineSnapshot>
             if (currentParent?.context) {
                 setResolved(project(currentParent))
             }
             const childSub = hardwareChild.subscribe(() => {
                 const nextParent = (
                     actor as { getSnapshot?: () => unknown }
-                ).getSnapshot?.() as MachineSnapshot | undefined
+                ).getSnapshot?.() as Optional<MachineSnapshot>
                 if (nextParent?.context) {
                     setResolved(project(nextParent))
                 }
@@ -409,7 +494,7 @@ export const useSigningPipeline = (
         // A retryable failure leaves the actor parked in `failed`, where
         // resolving the approval gate (signAndSendRequest) is a no-op — the
         // actor is no longer waiting on it. Re-attempting via the same
-        // control (e.g. the ARC-60 slide-to-confirm after "device locked" /
+        // control (e.g. the auth-data slide-to-confirm after "device locked" /
         // "app not open") must RETRY the actor so the device re-prompts,
         // rather than silently doing nothing.
         if (stage === 'failed' && isRetryableError(error)) {
@@ -430,13 +515,13 @@ export const useSigningPipeline = (
     }, [currentRequest, retryRequest])
 
     const retryHardware = useCallback(() => {
-        ;(currentActorRef as AnyActorRef | null)?.send({
+        ;(currentActorRef as Nullable<AnyActorRef>)?.send({
             type: 'RETRY_HARDWARE',
         })
     }, [currentActorRef])
 
     const acknowledgeHardwareError = useCallback(() => {
-        ;(currentActorRef as AnyActorRef | null)?.send({
+        ;(currentActorRef as Nullable<AnyActorRef>)?.send({
             type: 'ACKNOWLEDGE_HARDWARE_ERROR',
         })
     }, [currentActorRef])
@@ -466,7 +551,11 @@ export const useSigningPipeline = (
             ? displayData.distinctWarnings
             : EMPTY_WARNINGS,
         requestStructure: txRequest ? displayData.requestStructure : 'single',
-        feeAdjustments: txRequest?.feeAdjustments ?? EMPTY_FEE_ADJUSTMENTS,
+        hasUnsignableTransaction:
+            !!txRequest && displayData.hasUnsignableTransaction,
+        feeAdjustments:
+            (txRequest && reviewGroupOf(txRequest).feeAdjustments) ??
+            EMPTY_FEE_ADJUSTMENTS,
         next,
         fail,
         retry,

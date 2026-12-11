@@ -11,33 +11,37 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 import { cancelRampOrder, type CancelRampOrderParams } from '../api'
 import { onrampQueryKeys } from './querykeys'
+import type { WithRampScope } from './withRampScope'
 
 export type UseCancelRampOrderMutationResult = {
-    mutateAsync: (params: CancelRampOrderParams) => Promise<void>
+    mutateAsync: (params: WithRampScope<CancelRampOrderParams>) => Promise<void>
     isPending: boolean
     isSuccess: boolean
-    error: Error | null
+    error: Nullable<Error>
     reset: () => void
 }
 
 export const useCancelRampOrderMutation =
     (): UseCancelRampOrderMutationResult => {
-        const { network } = useNetwork()
         const queryClient = useQueryClient()
 
         const mutation = useMutation({
-            mutationFn: (params: CancelRampOrderParams) =>
-                cancelRampOrder(params, network),
+            mutationFn: ({
+                scope,
+                ...params
+            }: WithRampScope<CancelRampOrderParams>) =>
+                cancelRampOrder(params, scope),
             // Handled inline by the caller (toast). Mirrors `mutationDefaults`
             // (@perawallet/wallet-core-shared), which already sets
             // throwOnError: false.
             throwOnError: false,
-            // Refresh the history list so the cancelled order updates ASAP.
-            onSuccess: () =>
+            // Refresh the history on failure too: a 409 means the order's
+            // status moved on, and the list should show where it is now.
+            onSettled: () =>
                 queryClient.invalidateQueries({
                     queryKey: onrampQueryKeys.historyRoot(),
                 }),

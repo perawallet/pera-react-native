@@ -12,17 +12,60 @@
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 // `vi.mock` factories are hoisted to the top of the module — top-level
-// imports aren't bound when they run. The SVG mocks below have to use
-// `require('react')` for the same reason vitest.setup.ts does.
+// imports aren't bound when they run, so the factories below `require('react')`.
 
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 
-// Inherit every RN runtime, native module, navigation, and PW component mock
-// from the unit setup. Integration tests need those — running real
-// react-native, native firebase, etc. under jsdom would explode.
+// Start from the unit setup's native-module, navigation and package mocks,
+// then opt back into the real code below. Running native firebase, keychain,
+// etc. under jsdom would explode.
 import './vitest.setup'
 
-import { useBottomSheetStore } from './src/modules/bottom-sheet'
+// The store module, not the bottom-sheet barrel: the barrel pulls in the real
+// PW components, whose imports would load the platform driver before a test
+// file's own vi.unmock of it could take effect.
+import { useBottomSheetStore } from './src/modules/bottom-sheet/store/bottomSheetStore'
+import { setTestTheme } from './src/test-utils/test-theme'
+import { getTheme } from './src/theme/theme'
+import { onUnhandledRequest, server } from './src/test-utils/msw-server'
+
+setTestTheme(getTheme('light'))
+
+// Registered before any file-level hook, so a file's beforeAll/beforeEach
+// `server.use(...)` lands on a listening server and the reset runs after the
+// file's own afterEach. Handlers added in beforeAll are gone after the first
+// test; per-test handlers belong in beforeEach.
+beforeAll(() => server.listen({ onUnhandledRequest }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+// The app registers chain adapters before React mounts; flows render without
+// that bootstrap. Imported here rather than at the top so the chain packages
+// load after a test file's own vi.unmock calls have taken effect. The first
+// file on a worker transforms every chain package here, which outruns the
+// default hook timeout on a loaded runner.
+beforeAll(async () => {
+    const { registerChainAdapters } =
+        await import('./src/bootstrap/chain-adapters')
+    registerChainAdapters()
+}, 60_000)
+
+// An account read a list didn't wait for (a chain that failed before) can
+// outlive its test. Registered after the MSW reset, so it runs first: the read
+// settles against this test's handlers and database, not the next one's.
+afterEach(async () => {
+    const { settleAccountFetches } =
+        await import('@perawallet/wallet-core-accounts')
+    await settleAccountFetches()
+})
+
+// The connections runtime is memoised per JS runtime; each test mounts its own.
+// Imported from the reset slot alone so no spec loads every handler package.
+afterEach(async () => {
+    const { resetConnectionsRuntimeForTesting } =
+        await import('./src/modules/connections/providers/connectionsRuntimeReset')
+    resetConnectionsRuntimeForTesting()
+})
 
 // The bottom-sheet store is a module-scoped singleton, so requests opened in one
 // test survive into the next unless reset.
@@ -30,13 +73,39 @@ afterEach(() => {
     useBottomSheetStore.getState().resetState()
 })
 
-// jsdom installs its own `Uint8Array`, but node's `Buffer` extends node's — a
-// different constructor — so `buffer instanceof globalThis.Uint8Array` is false
-// and any `isBytes()` check (e.g. in xhd-wallet-api's derivation) throws.
-// Aliasing the global realigns them. Production never hits this: on
-// react-native the two already share a realm.
-;(globalThis as { Uint8Array: typeof Uint8Array }).Uint8Array =
-    Object.getPrototypeOf(Buffer.prototype).constructor as typeof Uint8Array
+// Every swap fixture reuses `quote-1`; a quote ordered by one test would read
+// as spent in the next.
+afterEach(async () => {
+    const { useOrderedSwapQuotesStore } =
+        await import('@packages/swaps/src/store/orderedSwapQuotesStore')
+    useOrderedSwapQuotesStore.getState().resetState()
+})
+
+// No flow may hand the pipeline a sign request in the Algorand-transaction
+// shape: every source builds chain-neutral transactions. Loaded lazily, like
+// the chain adapters above, so the signing package loads after any vi.unmock.
+// Loading it pulls in the signing package, which a file that never signs
+// hasn't loaded yet, so it gets its own timeout rather than a test hook's.
+let watchSignRequests:
+    | (typeof import('./src/test-utils/legacyTransactionRequestGuard'))['watchLegacyTransactionRequests']
+    | undefined
+let stopWatchingSignRequests: (() => string[]) | undefined
+beforeAll(async () => {
+    ;({ watchLegacyTransactionRequests: watchSignRequests } =
+        await import('./src/test-utils/legacyTransactionRequestGuard'))
+}, 60_000)
+beforeEach(() => {
+    stopWatchingSignRequests = watchSignRequests?.().stop
+})
+afterEach(() => {
+    const offenders = stopWatchingSignRequests?.() ?? []
+    stopWatchingSignRequests = undefined
+    if (offenders.length > 0) {
+        throw new Error(
+            `Sign requests built from Algorand transactions instead of chain-neutral ones: ${offenders.join(', ')}`,
+        )
+    }
+})
 
 // ...but opt OUT of the wallet-core-* mocks: integration tests run the real
 // domain code, and MSW is the only thing standing in.
@@ -47,13 +116,28 @@ vi.unmock('@perawallet/wallet-core-shared')
 vi.unmock('@perawallet/wallet-core-currencies')
 vi.unmock('@perawallet/wallet-core-assets')
 vi.unmock('@perawallet/wallet-core-projects')
+vi.unmock('@perawallet/wallet-core-discover')
 vi.unmock('@perawallet/wallet-core-walletconnect')
 vi.unmock('@perawallet/wallet-core-swaps')
-vi.unmock('@perawallet/wallet-core-polling')
 vi.unmock('@perawallet/wallet-core-background')
 vi.unmock('@perawallet/wallet-core-settings')
 vi.unmock('@perawallet/wallet-core-contacts')
 vi.unmock('@perawallet/wallet-core-staking')
+
+// Flows render the real design system on react-native-web: the unit setup's
+// PWIcon and @rneui stubs come off, and only the native-only react-native
+// APIs stay stubbed, so Platform still reads as iOS and Alert/Linking/AppState
+// remain spies.
+vi.unmock('@components/core/PWIcon/PWIcon')
+vi.unmock('@rneui/themed')
+vi.unmock('@rneui/base')
+vi.mock('react-native', async () => {
+    const reactNativeWeb =
+        await vi.importActual<typeof import('react-native')>('react-native')
+    const { createReactNativeApiMocks } =
+        await import('./src/test-utils/mocks/react-native-apis')
+    return { ...reactNativeWeb, ...createReactNativeApiMocks() }
+})
 
 // Pre-accept the default terms version so its blocking sheet doesn't pop over
 // unrelated onboarding tests. The literals mirror the app's constants without
@@ -64,15 +148,15 @@ beforeEach(async () => {
     useSettingsStore.getState().setPreference('acceptedTermsVersion', '1')
 })
 
-// The provider singleton + the KMS keystore now have working in-memory test
-// implementations (apps/mobile/src/test-utils/{platform-driver-test,
-// algorand-keystore-test}.ts), aliased in vitest.config.ts. Real provider /
-// kms / accounts code can now run end-to-end against in-memory storage.
+// Real provider / kms / accounts code runs end-to-end against in-memory storage:
+// the keystore is aliased to src/test-utils/algorand-keystore-test.ts, and platform
+// services come from the driver mock in src/test-utils/mocks/platform.ts unless a
+// spec unmocks it to reach src/test-utils/platform-driver-test.ts.
 vi.unmock('@perawallet/wallet-extension-provider')
 vi.unmock('@perawallet/wallet-core-kms')
 vi.unmock('@perawallet/wallet-core-accounts')
-vi.unmock('@perawallet/wallet-core-blockchain')
-vi.unmock('@perawallet/wallet-core-age-gate')
+vi.unmock('@perawallet/wallet-core-chain-algorand/blockchain')
+vi.unmock('@perawallet/wallet-core-chain-shared')
 
 // The send/swap pipelines fire a background task that awaits chain confirmation
 // after submission returns. Against MSW that poll never resolves, so it logs
@@ -111,79 +195,6 @@ vi.mock('@react-navigation/stack', async () => {
     }
 })
 
-// svgr emits real React SVG components, but jsdom throws `InvalidCharacterError`
-// on attributes holding a long data URL — it treats the value as an XML Name.
-// The factory is duplicated per call because `vi.mock` is hoisted, so any
-// top-level binding is undefined at that point.
-vi.mock('@assets/images/key.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-vi.mock('@assets/images/key-inverted.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-vi.mock('@assets/images/eye.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-vi.mock('@assets/images/eye-inverted.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-// Check glyph rendered on the rekey success screens.
-vi.mock('@assets/icons/check.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-// Shield glyph rendered on the ASB import info screen.
-vi.mock('@assets/icons/shield-check.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-vi.mock('@assets/icons/accounts/light/ledger-account.svg', () => {
-    const React = require('react')
-    return {
-        default: (props: Record<string, unknown>) =>
-            React.createElement('div', { ...props, 'data-testid': 'SvgIcon' }),
-    }
-})
-
-// `expo-modules-core` reads `__DEV__` at module-load time, which is undefined
-// under jsdom, so any expo-* package importing it crashes. This fixes the
-// parse-time failure only — deeper surfaces like `globalThis.expo.EventEmitter`
-// still need their consumer packages mocked individually.
-;(globalThis as { __DEV__?: boolean }).__DEV__ = false
-
-// expo-screen-capture's surface is intentionally stubbed (rather than
-// run for real) because the only mobile consumer is
-// `usePreventScreenCapture`, which has no behavior worth exercising in
-// a jsdom test.
-vi.mock('expo-screen-capture', () => ({
-    preventScreenCaptureAsync: vi.fn().mockResolvedValue(undefined),
-    allowScreenCaptureAsync: vi.fn().mockResolvedValue(undefined),
-    addScreenshotListener: vi.fn(() => ({ remove: vi.fn() })),
-    removeScreenshotListener: vi.fn(),
-}))
-
 // `lottie-react-native` ships Flow-typed source that vite's parser can't
 // read. Replace with a no-op view so screens that show animations (e.g.
 // TransactionProcessingScreen) mount cleanly under jsdom.
@@ -192,8 +203,7 @@ vi.mock('lottie-react-native', () => {
     return {
         default: (props: Record<string, unknown>) =>
             React.createElement('div', {
-                ...props,
-                'data-testid': 'LottieView',
+                'data-testid': props.testID ?? 'LottieView',
             }),
     }
 })
@@ -229,22 +239,37 @@ vi.mock('expo-audio', () => ({
 
 vi.mock('expo-file-system', () => {
     // The ASB import screen uses the static `File.pickFileAsync` to surface
-    // the native picker and then reads `.text()` on the returned instance.
+    // the native picker and then reads `.text()` on the picked file.
     // Tests override the `pickFileAsync` vi.fn() per-case to supply backup
-    // contents — see `__integration__/onboarding-import-asb.test.tsx`.
+    // contents — see `__integration__/onboarding-import-asb.spec.tsx`.
+    // `shareFile` instead constructs `new File(Paths.cache, fileName)` and
+    // calls `create`/`write`/`uri`/`exists`/`delete`.
     class File {
         name = 'mock-file.txt'
-        constructor(uri?: string) {
-            if (typeof uri === 'string') this.name = uri
+        uri = 'file:///test/mock-file.txt'
+        exists = true
+        constructor(...parts: unknown[]) {
+            const path = parts
+                .filter((part): part is string => typeof part === 'string')
+                .join('/')
+            if (path) {
+                this.name = path
+                this.uri = `file://${path}`
+            }
         }
+        create(_options?: unknown): void {}
+        delete(): void {}
         async text(): Promise<string> {
             return ''
         }
         async read(): Promise<string> {
             return ''
         }
-        async write(_data: unknown): Promise<void> {}
-        static pickFileAsync = vi.fn(async () => new File())
+        write(_data: unknown): void {}
+        static pickFileAsync = vi.fn(async () => ({
+            result: new File(),
+            canceled: false,
+        }))
     }
     return {
         File,
@@ -253,6 +278,22 @@ vi.mock('expo-file-system', () => {
         cacheDirectory: '/test/cache/',
     }
 })
+
+// expo-image-picker's native entry crashes under jsdom resolving
+// `./ImportMetaRegistry`; the contact form only needs the picker to decline.
+vi.mock('expo-image-picker', () => ({
+    getMediaLibraryPermissionsAsync: vi.fn(async () => ({
+        granted: true,
+        canAskAgain: true,
+    })),
+    requestMediaLibraryPermissionsAsync: vi.fn(async () => ({
+        granted: true,
+    })),
+    launchImageLibraryAsync: vi.fn(async () => ({
+        canceled: true,
+        assets: [],
+    })),
+}))
 
 vi.mock('expo-media-library', () => ({
     requestPermissionsAsync: vi.fn().mockResolvedValue({ granted: true }),

@@ -21,6 +21,7 @@ import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { Arc60DataSigningSummaryView } from '@modules/signing/components/Arc60DataSigningView'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
+import { ReviewScrollHint } from '@modules/signing/components/ReviewScrollHint'
 import { useStyles } from './styles'
 import { useArc60SigningScreen } from './useArc60SigningScreen'
 
@@ -35,7 +36,8 @@ export const Arc60SigningScreen = () => {
         canConfirm,
         errorMessage,
         hasOriginMismatch,
-        isQuantumBlocked,
+        isSigningBlocked,
+        scrollHint,
         handleApprove,
         handleReject,
         handleDetailsPress,
@@ -43,7 +45,7 @@ export const Arc60SigningScreen = () => {
 
     if (!request || !parsed) return null
 
-    if (isQuantumBlocked) {
+    if (isSigningBlocked) {
         return (
             <PWScreen
                 scroll='never'
@@ -93,9 +95,18 @@ export const Arc60SigningScreen = () => {
 
     return (
         <PWScreen
-            scroll='never'
+            scrollRef={scrollHint.scrollRef}
+            onScroll={scrollHint.handleScroll}
+            onBodyLayout={scrollHint.handleBodyLayout}
+            onContentSizeChange={scrollHint.handleContentSizeChange}
+            testID='arc60-review'
             footer={
                 <PWView style={[styles.buttonContainer, CONFIRM_ACTION_LAYOUT]}>
+                    <ReviewScrollHint
+                        isVisible={scrollHint.isMoreBelow}
+                        isReserved={scrollHint.isScrollable}
+                        onPress={scrollHint.handleScrollToEnd}
+                    />
                     <ConfirmAction
                         title={t('common.slide_to_confirm.label')}
                         onConfirm={handleApprove}
@@ -128,7 +139,7 @@ export const Arc60SigningScreen = () => {
                             style={styles.originWarningText}
                         >
                             {t('signing.arc60_view.origin_mismatch', {
-                                domain: request.stdSigData.domain,
+                                domain: request.authData.domain,
                             })}
                         </PWText>
                     </PWView>

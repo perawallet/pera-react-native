@@ -14,10 +14,11 @@ import { useCallback } from 'react'
 import { Trans } from 'react-i18next'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { PWButton, PWText, PWView } from '@components/core'
-import { trackEvent, OnrampEvent } from '@analytics'
+import { OnrampEvent } from '@analytics'
+import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
-import { useWebView } from '@modules/webview'
+import { useWebView, withLanguageParam } from '@modules/webview'
 import { config } from '@perawallet/wallet-core-config'
 import { useStyles } from './styles'
 
@@ -26,22 +27,25 @@ const EXODUS_TERMS_URL = 'https://exodus.com/terms'
 const EXODUS_PRIVACY_URL = 'https://exodus.com/privacy'
 
 export const OnrampTermsContent = () => {
-    const { t } = useLanguage()
+    const { t, currentLanguage } = useLanguage()
     const styles = useStyles()
     const { resolve } = useBottomSheetResult<boolean>()
     const { pushWebView } = useWebView()
 
     const handleOpenLink = useCallback(
         (url: string) => {
+            // oxlint-disable-next-line pera/no-unvalidated-open-url -- callers pass the EXODUS_* constants or config.termsOfServiceUrl
             pushWebView({ url })
         },
         [pushWebView],
     )
 
+    const trackOnrampEvent = useTrackOnrampEvent()
+
     const handleAccept = useCallback(() => {
-        trackEvent(OnrampEvent.TosAccept)
+        trackOnrampEvent(OnrampEvent.TosAccept)
         resolve(true)
-    }, [resolve])
+    }, [resolve, trackOnrampEvent])
 
     return (
         <SafeAreaView edges={['bottom']}>
@@ -84,7 +88,12 @@ export const OnrampTermsContent = () => {
                                 key='pera-terms'
                                 variant='link'
                                 onPress={() =>
-                                    handleOpenLink(config.termsOfServiceUrl)
+                                    handleOpenLink(
+                                        withLanguageParam(
+                                            config.termsOfServiceUrl,
+                                            currentLanguage,
+                                        ),
+                                    )
                                 }
                             />,
                         ]}

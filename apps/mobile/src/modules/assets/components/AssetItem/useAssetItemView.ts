@@ -13,73 +13,117 @@
 import { useCallback } from 'react'
 import {
     PeraAssetType,
+    PeraAssetVerificationTier,
     type DisplayableAsset,
 } from '@perawallet/wallet-core-assets'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
-    isAlgoAssetId,
-    type Nullable,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
+    addressCodecs,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import type { IconName } from '@components/core'
 import { useClipboard } from '@hooks/useClipboard'
-import { getVerificationIcon } from '@modules/assets/utils/verification'
+import { nativeAssetInfoOf } from '@modules/chain-ui/icon'
+import {
+    getVerificationIcon,
+    unvettedTierOf,
+} from '@modules/assets/utils/verification'
+import { useSuspiciousTokenInfo } from '../../hooks/useSuspiciousTokenInfo'
 
 type UseAssetItemViewOptions = {
     copyableAssetId?: boolean
+    /** The asset's chain; decides native-ness, and an id that is an address on it shows truncated by its codec. */
+    chainId: ChainId
 }
 
 type UseAssetItemViewResult = {
     isCollectible: boolean
-    isAlgo: boolean
+    isNativeAsset: boolean
     isSuspicious: boolean
+    /** A token Pera hasn't vetted, on a chain where anyone can send one unasked. */
+    isUnverified: boolean
     isDeleted: boolean
     displayName: string
     secondaryText: string
     verificationIcon: Nullable<IconName>
     iconShape: 'circle' | 'square'
     /** Row-level long-press copy. Undefined when copying is off or the asset
-     *  is ALGO — its id (0) is never what the user wants on the clipboard. */
+     *  is its chain's native coin — that id is never what the user wants on the clipboard. */
     onCopyAssetId: Optional<() => void>
+    /** Explains the suspicious badge in a sheet, as a history row's does. */
+    handleSuspiciousPress: () => void
 }
 
 export const useAssetItemView = (
     asset: DisplayableAsset,
-    options?: UseAssetItemViewOptions,
+    options: UseAssetItemViewOptions,
 ): UseAssetItemViewResult => {
+    const { chainId } = options
     const { copyToClipboard } = useClipboard()
+    const handleSuspiciousPress = useSuspiciousTokenInfo()
     const meta = asset.peraMetadata
-    const isAlgo = isAlgoAssetId(asset.assetId)
+    const nativeInfo = nativeAssetInfoOf({ chainId, assetId: asset.assetId })
+    const isNativeAsset = nativeInfo !== undefined
     const isCollectible = meta?.type === PeraAssetType.collectible
     const tier = meta?.verificationTier
     const isSuspicious = tier === 'suspicious'
     const isDeleted = meta?.isDeleted === true
+    const isUnverified =
+        unvettedTierOf(asset, chainId) === PeraAssetVerificationTier.unverified
 
-    const verificationIcon: Nullable<IconName> = isAlgo
-        ? 'assets/trusted'
-        : tier
-          ? getVerificationIcon(tier)
-          : null
+    const verificationIconOf = (): Nullable<IconName> => {
+        if (isNativeAsset) return 'assets/trusted'
+        return tier ? getVerificationIcon(tier) : null
+    }
+    const verificationIcon = verificationIconOf()
+
+    const isAddressId =
+        addressCodecs.has(chainId) &&
+        addressCodecs.get(chainId).isValid(asset.assetId)
+    const shownAssetId = isAddressId
+        ? addressCodecs.get(chainId).truncate(asset.assetId)
+        : asset.assetId
 
     const collectibleTitle = meta?.collectible?.title
     const collectionName = meta?.collectible?.collection?.name
 
     // `||` (not `??`) so empty-string names fall back to `Asset #<id>`,
     // matching the prior AccountAssetItemView behavior.
-    const displayName = isAlgo
-        ? 'Algo'
-        : isCollectible
-          ? collectibleTitle || asset.name || `Asset #${asset.assetId}`
-          : asset.name || `Asset #${asset.assetId}`
+    const displayNameOf = () => {
+        if (nativeInfo) return nativeInfo.name
+        if (isCollectible) {
+            return collectibleTitle || asset.name || `Asset #${shownAssetId}`
+        }
+        return asset.name || `Asset #${shownAssetId}`
+    }
+    const displayName = displayNameOf()
 
     const subtitleLeading = isCollectible
         ? (collectionName ?? asset.unitName)
         : asset.unitName
 
-    const secondaryText = isAlgo
-        ? (asset.unitName ?? '')
-        : subtitleLeading
-          ? `${subtitleLeading} - ${asset.assetId}`
-          : asset.assetId
+    // A contract address says nothing to the user about a token Pera vouches
+    // for; its network does. An unvetted token keeps its address visible.
+    const networkName =
+        isAddressId &&
+        !isCollectible &&
+        tier === PeraAssetVerificationTier.verified
+            ? chainDisplayNameOf(chainId)
+            : undefined
+
+    const secondaryTextOf = () => {
+        if (isNativeAsset) return asset.unitName ?? ''
+        if (networkName) {
+            return subtitleLeading
+                ? `${subtitleLeading} · ${networkName}`
+                : networkName
+        }
+        return subtitleLeading
+            ? `${subtitleLeading} · ${shownAssetId}`
+            : shownAssetId
+    }
+    const secondaryText = secondaryTextOf()
 
     const copyAssetId = useCallback(
         () => void copyToClipboard(String(asset.assetId)),
@@ -88,14 +132,16 @@ export const useAssetItemView = (
 
     return {
         isCollectible,
-        isAlgo,
+        isNativeAsset,
         isSuspicious,
+        isUnverified,
         isDeleted,
         displayName,
         secondaryText,
         verificationIcon,
         iconShape: isCollectible ? 'square' : 'circle',
         onCopyAssetId:
-            options?.copyableAssetId && !isAlgo ? copyAssetId : undefined,
+            options.copyableAssetId && !isNativeAsset ? copyAssetId : undefined,
+        handleSuspiciousPress,
     }
 }

@@ -87,14 +87,17 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useCardOnboardingPasswordScreen } from '../useCardOnboardingPasswordScreen'
+import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 
 const renderPasswordHook = () =>
     renderHook(() => useCardOnboardingPasswordScreen())
+
+beforeEach(() => {
+    registerAlgorandCardAdapter()
+})
 
 describe('useCardOnboardingPasswordScreen', () => {
     beforeEach(() => {
@@ -113,6 +116,12 @@ describe('useCardOnboardingPasswordScreen', () => {
 
         expect(result.current.isValid).toBe(false)
         expect(result.current.isSubmitting).toBe(false)
+    })
+
+    it("exposes the account's email for password managers", () => {
+        const { result } = renderPasswordHook()
+
+        expect(result.current.email).toBe('john@example.com')
     })
 
     it('does not call email/verify while the form is invalid', async () => {

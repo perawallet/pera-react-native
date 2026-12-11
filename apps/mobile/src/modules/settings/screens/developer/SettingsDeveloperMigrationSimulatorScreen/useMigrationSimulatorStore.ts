@@ -10,8 +10,17 @@
  limitations under the License
  */
 
-import type { MigrationPlanSummary } from '@perawallet/wallet-extension-platform'
+import type {
+    LegacyKeyFault,
+    MigrationDevTools,
+    MigrationPlanSummary,
+} from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    registerStore,
+    toError,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { create } from 'zustand'
 
 export type SimulationOutcome =
@@ -29,10 +38,13 @@ type MigrationSimulatorState = {
     plans: MigrationPlanSummary[]
     isLoadingPlans: boolean
     hasLoadedPlans: boolean
-    loadError: Error | null
+    loadError: Nullable<Error>
     selectedVersions: Record<string, number>
     includeUnroutable: boolean
     includeAuthState: boolean
+    storeInAppSandbox: boolean
+    keyFault: LegacyKeyFault
+    includeEmptyStoreBeside: boolean
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -43,8 +55,12 @@ type MigrationSimulatorActions = {
     setSelectedVersion: (dbName: string, version: number) => void
     setIncludeUnroutable: (value: boolean) => void
     setIncludeAuthState: (value: boolean) => void
+    setStoreInAppSandbox: (value: boolean) => void
+    setKeyFault: (value: LegacyKeyFault) => void
+    setIncludeEmptyStoreBeside: (value: boolean) => void
     generate: () => Promise<void>
     generatePreSixxAccounts: () => Promise<void>
+    generateOrphanedSecrets: () => Promise<void>
     reset: () => Promise<void>
     resetState: () => void
 }
@@ -60,12 +76,48 @@ const initialState: MigrationSimulatorState = {
     selectedVersions: {},
     includeUnroutable: false,
     includeAuthState: false,
+    storeInAppSandbox: false,
+    keyFault: 'none',
+    includeEmptyStoreBeside: false,
     lastGenerated: {},
     results: [],
     isWorking: false,
 }
 
 let loadInFlight = false
+
+const runFixture = async (
+    set: (partial: Partial<MigrationSimulatorState>) => void,
+    label: string,
+    detail: string,
+    write: (devTools: MigrationDevTools) => Promise<void>,
+) => {
+    const devTools = getProvider().migration.devTools
+    if (!devTools) return
+    set({ isWorking: true })
+    try {
+        await write(devTools)
+        set({
+            results: [
+                {
+                    dbName: label,
+                    outcome: { kind: 'done', detail, at: Date.now() },
+                },
+            ],
+        })
+    } catch (err) {
+        set({
+            results: [
+                {
+                    dbName: label,
+                    outcome: { kind: 'error', message: toError(err).message },
+                },
+            ],
+        })
+    } finally {
+        set({ isWorking: false })
+    }
+}
 
 export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
     (set, get) => ({
@@ -87,8 +139,7 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                 })
             } catch (err) {
                 set({
-                    loadError:
-                        err instanceof Error ? err : new Error(String(err)),
+                    loadError: toError(err),
                     isLoadingPlans: false,
                     hasLoadedPlans: true,
                 })
@@ -106,14 +157,22 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
         },
         setIncludeUnroutable: value => set({ includeUnroutable: value }),
         setIncludeAuthState: value => set({ includeAuthState: value }),
+        setStoreInAppSandbox: value => set({ storeInAppSandbox: value }),
+        setKeyFault: value => set({ keyFault: value }),
+        setIncludeEmptyStoreBeside: value =>
+            set({ includeEmptyStoreBeside: value }),
         generate: async () => {
             const {
                 plans,
                 selectedVersions,
                 includeUnroutable,
                 includeAuthState,
+                storeInAppSandbox,
+                keyFault,
+                includeEmptyStoreBeside,
             } = get()
-            if (plans.length === 0) return
+            const devTools = getProvider().migration.devTools
+            if (!devTools || plans.length === 0) return
             set({
                 isWorking: true,
                 results: plans.map(plan => ({
@@ -121,7 +180,6 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                     outcome: { kind: 'pending' } as const,
                 })),
             })
-            const migration = getProvider().migration
             const next: ResultRow[] = []
             const successful: Record<string, { version: number; at: number }> =
                 {}
@@ -129,11 +187,14 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                 const version =
                     selectedVersions[plan.dbName] ?? plan.oldestSupported
                 try {
-                    await migration.simulateLegacyDatabase({
+                    await devTools.simulateLegacyDatabase({
                         dbName: plan.dbName,
                         version,
                         includeUnroutableAccounts: includeUnroutable,
                         includeAuthState,
+                        storeInAppSandbox,
+                        keyFault,
+                        includeEmptyStoreBeside,
                     })
                     const at = Date.now()
                     next.push({
@@ -146,10 +207,7 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                         dbName: plan.dbName,
                         outcome: {
                             kind: 'error',
-                            message:
-                                err instanceof Error
-                                    ? err.message
-                                    : String(err),
+                            message: toError(err).message,
                         },
                     })
                 }
@@ -161,39 +219,20 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
             }))
         },
         generatePreSixxAccounts: async () => {
-            set({ isWorking: true })
-            try {
-                await getProvider().migration.simulatePreSixxAccounts()
-                set({
-                    results: [
-                        {
-                            dbName: 'pre-6.x accounts',
-                            outcome: {
-                                kind: 'done',
-                                detail: 'blob written',
-                                at: Date.now(),
-                            },
-                        },
-                    ],
-                })
-            } catch (err) {
-                set({
-                    results: [
-                        {
-                            dbName: 'pre-6.x accounts',
-                            outcome: {
-                                kind: 'error',
-                                message:
-                                    err instanceof Error
-                                        ? err.message
-                                        : String(err),
-                            },
-                        },
-                    ],
-                })
-            } finally {
-                set({ isWorking: false })
-            }
+            await runFixture(
+                set,
+                'pre-6.x accounts',
+                'blob written',
+                devTools => devTools.simulatePreSixxAccounts(),
+            )
+        },
+        generateOrphanedSecrets: async () => {
+            await runFixture(
+                set,
+                'orphaned Keychain',
+                'secrets written, store deleted',
+                devTools => devTools.simulateOrphanedLegacySecrets(),
+            )
         },
         reset: async () => {
             set({ isWorking: true })
@@ -218,10 +257,7 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                             dbName: 'reset',
                             outcome: {
                                 kind: 'error',
-                                message:
-                                    err instanceof Error
-                                        ? err.message
-                                        : String(err),
+                                message: toError(err).message,
                             },
                         },
                     ],
@@ -236,3 +272,9 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
         },
     }),
 )
+
+registerStore({
+    name: 'migration-simulator-store',
+    clearStorage: () => {},
+    resetState: () => useMigrationSimulatorStore.getState().resetState(),
+})

@@ -11,15 +11,36 @@
  */
 
 import { isHTTPError, isNetworkError, isTimeoutError } from 'ky'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     AppError,
     ErrorCategory,
     ErrorSeverity,
-    messageKeysFor as keysFor,
     type ErrorMessageKeys,
 } from './base'
 import { isRawPlatformNetworkError } from './expected'
-import { NoConnectionError } from './network-validation'
+import { isIntegrityRequiredError } from './integrity'
+import { isPeraServiceUnavailableError } from './pera-service'
+import type { Nullable, Optional } from '../utils/types'
+
+/**
+ * Thrown by `assertOnline` before a mutation reaches the transport, so offline
+ * mutations fail fast instead of pausing.
+ *
+ * Deliberately a sibling of {@link PeraNetworkError}, not a `kind: 'offline'`
+ * instance of it: this one is reportable (not `expected`) and is not a
+ * transient failure to `isTransientNetworkError`, so the mutation cache still
+ * logs it. Use {@link isConnectivityError} to test for "offline" of either kind.
+ */
+export class NoConnectionError extends AppError {
+    constructor() {
+        super('No network connection found', {
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.NETWORK,
+            retryable: true,
+        })
+    }
+}
 
 /**
  * Coarse network-failure taxonomy shared across the app so UIs can say *why*
@@ -50,7 +71,7 @@ const RETRYABLE_BY_KIND: Record<PeraNetworkErrorKind, boolean> = {
 
 // Mirrors RETRYABLE_BY_KIND deliberately: a failure a retry might fix is one
 // the environment caused, not our code. `client` stays reportable because a 4xx
-// we sent is usually our bug.
+// we sent is usually our bug; `isExpectedError` still exempts a 429 by status.
 const EXPECTED_BY_KIND: Record<PeraNetworkErrorKind, boolean> = {
     offline: true,
     timeout: true,
@@ -71,6 +92,20 @@ type PeraNetworkErrorOptions = {
     status?: number
     originalError?: Error
     backendType?: string
+    backendCode?: string
+    retryAfterMs?: number
+    /** Overrides the kind's default. */
+    expected?: boolean
+}
+
+// Delta-seconds or an HTTP date, per RFC 9110.
+const parseRetryAfterMs = (header: Nullable<string>): Optional<number> => {
+    if (header === null) return undefined
+    const seconds = Number(header)
+    const ms = Number.isNaN(seconds)
+        ? Date.parse(header) - Date.now()
+        : seconds * 1000
+    return Number.isFinite(ms) ? Math.max(ms, 0) : undefined
 }
 
 /**
@@ -86,10 +121,24 @@ export class PeraNetworkError extends AppError {
      * Undefined unless the body was JSON with a string `type` field.
      */
     public readonly backendType?: string
+    /**
+     * The machine-readable `code` of a `{ error, code }` error body (e.g.
+     * `unknown_chain`), parsed by {@link fromKyErrorWithBody}.
+     */
+    public readonly backendCode?: string
+    /** The response's `Retry-After`, when it sent one. */
+    public readonly retryAfterMs?: number
 
     constructor(
         kind: PeraNetworkErrorKind,
-        { status, originalError, backendType }: PeraNetworkErrorOptions = {},
+        {
+            status,
+            originalError,
+            backendType,
+            backendCode,
+            retryAfterMs,
+            expected,
+        }: PeraNetworkErrorOptions = {},
     ) {
         super(
             `[network:${kind}]${status !== undefined ? ` ${status}` : ''} ${originalError?.message ?? kind}`,
@@ -97,13 +146,15 @@ export class PeraNetworkError extends AppError {
                 severity: SEVERITY_BY_KIND[kind],
                 category: ErrorCategory.NETWORK,
                 retryable: RETRYABLE_BY_KIND[kind],
-                expected: EXPECTED_BY_KIND[kind],
+                expected: expected ?? EXPECTED_BY_KIND[kind],
             },
             originalError,
         )
         this.kind = kind
         this.status = status
         this.backendType = backendType
+        this.backendCode = backendCode
+        this.retryAfterMs = retryAfterMs
     }
 
     /**
@@ -125,7 +176,13 @@ export class PeraNetworkError extends AppError {
             const status = error.response?.status
             const kind: PeraNetworkErrorKind =
                 (status ?? 0) >= 500 ? 'server' : 'client'
-            return new PeraNetworkError(kind, { status, originalError })
+            return new PeraNetworkError(kind, {
+                status,
+                originalError,
+                retryAfterMs: parseRetryAfterMs(
+                    error.response?.headers?.get('Retry-After') ?? null,
+                ),
+            })
         }
         return new PeraNetworkError('unknown', { originalError })
     }
@@ -134,9 +191,9 @@ export class PeraNetworkError extends AppError {
      * Same normalization as {@link fromKyError}, but additionally attempts to
      * read the backend's error `type` off the HTTP response body (e.g. Pera 6
      * apps used `device_already_exists` to fall back from PUT to POST on
-     * device registration). Body-parse failures of any kind — non-JSON body,
-     * null body, missing/non-string `type` — are swallowed and the base error
-     * is returned unchanged.
+     * device registration) and its `code`. Body-parse failures of any kind —
+     * non-JSON body, null body, neither field a string — are swallowed and
+     * the base error is returned unchanged.
      *
      * NOTE: the `type` field name is an assumption pending backend
      * confirmation (see Coordination Prerequisite #1) — adjust here if the
@@ -144,23 +201,35 @@ export class PeraNetworkError extends AppError {
      */
     static async fromKyErrorWithBody(
         error: unknown,
+        expectedCodes: readonly string[] = [],
     ): Promise<PeraNetworkError> {
         const base = PeraNetworkError.fromKyError(error)
-        if (base.backendType !== undefined) return base
+        if (base.backendType !== undefined || base.backendCode !== undefined)
+            return base
         if (!isHTTPError(error)) return base
         try {
-            const body: unknown = await error.response.clone().json()
-            const backendType =
-                typeof body === 'object' &&
-                body !== null &&
-                typeof (body as { type?: unknown }).type === 'string'
-                    ? (body as { type: string }).type
-                    : undefined
-            if (backendType === undefined) return base
+            // ky consumes the body into `data` before the error reaches us, so
+            // the response itself is only readable for an error built by hand.
+            const body: unknown =
+                error.data !== undefined
+                    ? error.data
+                    : await error.response.clone().json()
+            if (typeof body !== 'object' || body === null) return base
+            const { type, code } = body as { type?: unknown; code?: unknown }
+            const backendType = typeof type === 'string' ? type : undefined
+            const backendCode = typeof code === 'string' ? code : undefined
+            if (backendType === undefined && backendCode === undefined)
+                return base
             return new PeraNetworkError(base.kind, {
                 status: base.status,
                 originalError: error instanceof Error ? error : undefined,
                 backendType,
+                backendCode,
+                retryAfterMs: base.retryAfterMs,
+                ...(backendCode !== undefined &&
+                expectedCodes.includes(backendCode)
+                    ? { expected: true }
+                    : {}),
             })
         } catch {
             return base
@@ -171,6 +240,24 @@ export class PeraNetworkError extends AppError {
 /** Type guard for {@link PeraNetworkError}. */
 export const isPeraNetworkError = (error: unknown): error is PeraNetworkError =>
     error instanceof PeraNetworkError
+
+export const CHAIN_REFUSAL_CODES: readonly string[] = [
+    'unknown_chain',
+    'chain_not_enabled',
+]
+
+/**
+ * The backend refuses the chain a request names: it doesn't know it, or
+ * hasn't switched it on yet. It switches chains on one at a time, without an
+ * app release. Either the 422 itself, or the refusal the query client raises
+ * before sending once the chain is known to be refused.
+ */
+export const isChainRefusedError = (error: unknown): boolean =>
+    (isPeraServiceUnavailableError(error) && error.isChainRefused) ||
+    (isPeraNetworkError(error) &&
+        error.status === 422 &&
+        error.backendCode !== undefined &&
+        CHAIN_REFUSAL_CODES.includes(error.backendCode))
 
 /**
  * True when the failure means the device has no usable connection —
@@ -186,6 +273,39 @@ export const isConnectivityError = (error: unknown): boolean => {
 
 export type NetworkErrorMessageKeys = ErrorMessageKeys
 
+const GENERAL_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.general.title'),
+    bodyKey: i18nKey('errors.general.body'),
+}
+const NO_CONNECTION_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.network.no_connection.title'),
+    bodyKey: i18nKey('errors.network.no_connection.body'),
+}
+const TIMEOUT_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.network.timeout.title'),
+    bodyKey: i18nKey('errors.network.timeout.body'),
+}
+const SERVER_ERROR_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.api.server_error.title'),
+    bodyKey: i18nKey('errors.api.server_error.body'),
+}
+const NOT_FOUND_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.api.not_found.title'),
+    bodyKey: i18nKey('errors.api.not_found.body'),
+}
+const UNAUTHORIZED_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.api.unauthorized.title'),
+    bodyKey: i18nKey('errors.api.unauthorized.body'),
+}
+const INTEGRITY_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.integrity.unavailable.title'),
+    bodyKey: i18nKey('errors.integrity.unavailable.body'),
+}
+const API_GENERIC_KEYS: ErrorMessageKeys = {
+    titleKey: i18nKey('errors.api.generic.title'),
+    bodyKey: i18nKey('errors.api.generic.body'),
+}
+
 /**
  * Single source of truth mapping a typed network error to the i18n *keys* for
  * its title/body. Returns keys (not localized strings) so this stays i18n-free;
@@ -195,31 +315,32 @@ export const getNetworkErrorMessageKeys = (
     error: unknown,
 ): NetworkErrorMessageKeys => {
     if (error instanceof NoConnectionError) {
-        return keysFor('errors.network.no_connection')
+        return NO_CONNECTION_KEYS
     }
+    if (isIntegrityRequiredError(error)) return INTEGRITY_KEYS
 
-    if (!isPeraNetworkError(error)) return keysFor('errors.general')
+    if (!isPeraNetworkError(error)) return GENERAL_KEYS
 
     switch (error.kind) {
         case 'offline': {
-            return keysFor('errors.network.no_connection')
+            return NO_CONNECTION_KEYS
         }
         case 'timeout': {
-            return keysFor('errors.network.timeout')
+            return TIMEOUT_KEYS
         }
         case 'server': {
-            return keysFor('errors.api.server_error')
+            return SERVER_ERROR_KEYS
         }
         case 'client': {
-            if (error.status === 404) return keysFor('errors.api.not_found')
+            if (error.status === 404) return NOT_FOUND_KEYS
             if (error.status === 401 || error.status === 403) {
-                return keysFor('errors.api.unauthorized')
+                return UNAUTHORIZED_KEYS
             }
-            return keysFor('errors.api.generic')
+            return API_GENERIC_KEYS
         }
         case 'unknown':
         default: {
-            return keysFor('errors.general')
+            return GENERAL_KEYS
         }
     }
 }

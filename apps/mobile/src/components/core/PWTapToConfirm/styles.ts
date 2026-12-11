@@ -13,7 +13,9 @@
 import { makeStyles } from '@rneui/themed'
 
 // Matches PWSlideToConfirm's track so the two confirm surfaces are interchangeable.
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: tap-to-confirm track height
 const TRACK_HEIGHT = 56
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: tap-to-confirm center icon size
 const CENTER_ICON_SIZE = 64
 
 type StyleProps = {
@@ -34,6 +36,14 @@ export const useStyles = makeStyles((theme, { isDisabled }: StyleProps) => ({
         right: 0,
         bottom: 0,
         borderRadius: theme.borderRadius.full,
+        // Clips the wait fill to the pill; the root can't, as the lottie overflows it.
+        overflow: 'hidden',
+    },
+    waitFill: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        bottom: 0,
     },
     fillLayer: {
         position: 'absolute',

@@ -10,26 +10,29 @@
  limitations under the License
  */
 
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     toEnumValueOrNull,
-    type Network,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
-import { getNetworkConfig } from '@perawallet/wallet-core-config'
+import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
 import { getCardApiError, isConflictError, isDuplicateError } from '../errors'
 import { getCardTransport } from '../transport'
-import { VerificationState } from '../../models'
+import { OnboardingPhase, VerificationState } from '../../models'
 import type {
+    AdditionalDetailsInput,
     AddressInput,
+    MailingAddressInput,
     PersonalDetailsInput,
     RegistrationSettings,
-    VeriffSession,
+    KycSession,
 } from '../../models'
 import {
     addressResponseSchema,
-    connectFundingSourceResponseSchema,
     consentResponseSchema,
     onboardingDetailsResponseSchema,
+    registerStepResponseSchema,
     registerVerificationResponseSchema,
     registrationSettingsResponseSchema,
     sendEmailVerificationResponseSchema,
@@ -37,25 +40,25 @@ import {
 } from './schema'
 import { transformRegistrationSettings } from './transformers'
 
-type NetworkParams = {
-    network: Network
+type ScopeParams = {
+    scope: ChainScope
     signal?: AbortSignal
 }
 
 const postRegisterStep = <TData>(
     path: string,
     data: TData,
-    { network, signal }: NetworkParams,
+    { scope, signal }: ScopeParams,
 ): Promise<unknown> =>
-    getCardTransport().request({ network, method: 'POST', path, data, signal })
+    getCardTransport().request({ scope, method: 'POST', path, data, signal })
 
-export type SendEmailVerificationParams = NetworkParams & { email: string }
+export type SendEmailVerificationParams = ScopeParams & { email: string }
 export type SendEmailVerificationResult = { contactVerificationId: string }
 export const sendEmailVerification = async (
     params: SendEmailVerificationParams,
 ): Promise<SendEmailVerificationResult> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'POST',
         path: '/v1/auth/register/email/send',
         data: { email: params.email },
@@ -68,7 +71,7 @@ export const sendEmailVerification = async (
 // call, per the spec; returns the onboarding id later steps require. Baanx
 // requires both `allowMarketing` and `allowSms` here (they're collected on the
 // Set-Password screen), so they're modelled as required, not optional.
-export type VerifyEmailParams = NetworkParams & {
+export type VerifyEmailParams = ScopeParams & {
     email: string
     password: string
     verificationCode: string
@@ -86,9 +89,9 @@ export type VerifyEmailResult = {
 export const verifyEmail = async (
     params: VerifyEmailParams,
 ): Promise<VerifyEmailResult> => {
-    const { network, signal, ...body } = params
+    const { scope, signal, ...body } = params
     const response = await getCardTransport().request({
-        network,
+        scope,
         method: 'POST',
         path: '/v1/auth/register/email/verify',
         data: body,
@@ -101,7 +104,7 @@ export const verifyEmail = async (
     }
 }
 
-export type SendPhoneVerificationParams = NetworkParams & {
+export type SendPhoneVerificationParams = ScopeParams & {
     phoneCountryCode: string
     phoneNumber: string
     contactVerificationId: string
@@ -109,14 +112,14 @@ export type SendPhoneVerificationParams = NetworkParams & {
 export const sendPhoneVerification = async (
     params: SendPhoneVerificationParams,
 ): Promise<void> => {
-    const { network, signal, ...body } = params
+    const { scope, signal, ...body } = params
     await postRegisterStep('/v1/auth/register/phone/send', body, {
-        network,
+        scope,
         signal,
     })
 }
 
-export type VerifyPhoneParams = NetworkParams & {
+export type VerifyPhoneParams = ScopeParams & {
     onboardingId: string
     phoneCountryCode: string
     phoneNumber: string
@@ -124,40 +127,72 @@ export type VerifyPhoneParams = NetworkParams & {
     verificationCode: string
 }
 export const verifyPhone = async (params: VerifyPhoneParams): Promise<void> => {
-    const { network, signal, ...body } = params
+    const { scope, signal, ...body } = params
     await postRegisterStep('/v1/auth/register/phone/verify', body, {
-        network,
+        scope,
         signal,
     })
 }
 
-export type SubmitPersonalDetailsParams = NetworkParams & {
+export type RegisterStepResult = {
+    /** The step Baanx wants next; null when it sent none we model. */
+    phase: Nullable<OnboardingPhase>
+}
+
+const toRegisterStepResult = (response: unknown): RegisterStepResult => {
+    const parsed = registerStepResponseSchema.safeParse(
+        (response as Optional<{ data?: unknown }>)?.data,
+    )
+    return {
+        phase: parsed.success
+            ? toEnumValueOrNull(OnboardingPhase, parsed.data.user?.phase)
+            : null,
+    }
+}
+
+export type SubmitPersonalDetailsParams = ScopeParams & {
     details: PersonalDetailsInput
 }
 export const submitPersonalDetails = async (
     params: SubmitPersonalDetailsParams,
-): Promise<void> => {
-    await postRegisterStep(
+): Promise<RegisterStepResult> => {
+    const response = await postRegisterStep(
         '/v1/auth/register/personal-details',
         params.details,
         params,
     )
+    return toRegisterStepResult(response)
 }
 
-export type StartRegisterVerificationParams = NetworkParams & {
+export type SubmitAdditionalDetailsParams = ScopeParams & {
+    details: AdditionalDetailsInput
+}
+/** Baanx answers 400 for anyone it didn't ask (non-BoP), and 503 while its lists load. */
+export const submitAdditionalDetails = async (
+    params: SubmitAdditionalDetailsParams,
+): Promise<RegisterStepResult> => {
+    const response = await postRegisterStep(
+        '/v1/auth/register/additional-details',
+        params.details,
+        params,
+    )
+    return toRegisterStepResult(response)
+}
+
+export type StartRegisterVerificationParams = ScopeParams & {
     onboardingId: string
 }
 /**
- * Starts the onboarding KYC session (step 3 of registration, after phone
- * verification). Pre-auth — only the client key is required. The caller opens
- * the returned Veriff `sessionUrl`, then polls `fetchOnboardingDetails` for the
- * `verificationState` to transition.
+ * Starts the onboarding KYC session once every form is in (after the address,
+ * or the mailing address for a US resident shipping elsewhere). Pre-auth: only
+ * the client key is required. The caller opens the returned `sessionUrl`, then
+ * polls `fetchOnboardingDetails` for the `verificationState` to transition.
  */
 export const startRegisterVerification = async (
     params: StartRegisterVerificationParams,
-): Promise<VeriffSession> => {
+): Promise<KycSession> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'POST',
         path: '/v1/auth/register/verification',
         data: { onboardingId: params.onboardingId },
@@ -166,7 +201,7 @@ export const startRegisterVerification = async (
     return registerVerificationResponseSchema.parse(response.data)
 }
 
-export type FetchOnboardingDetailsParams = NetworkParams & {
+export type FetchOnboardingDetailsParams = ScopeParams & {
     onboardingId: string
 }
 export type OnboardingDetails = {
@@ -175,20 +210,38 @@ export type OnboardingDetails = {
      * consumers can tell "not yet verified" from "unknown server state".
      */
     verificationState: Nullable<VerificationState>
-    /** Profile fields prefilled into the personal-details form when present. */
+    /** The step Baanx expects next; null when absent or unmodelled. */
+    phase: Nullable<OnboardingPhase>
+    email: Nullable<string>
+    /** ISO 3166-1 alpha-2 residence fixed at the email step. */
+    countryOfResidence: Nullable<string>
+    /** Profile fields prefilled into the forms when present. */
     firstName: Nullable<string>
     lastName: Nullable<string>
     /** ISO datetime as returned by Baanx; the date part is the birth date. */
     dateOfBirth: Nullable<string>
     /** ISO 3166-1 alpha-2; null until the user provides it. */
     countryOfNationality: Nullable<string>
+    countryOfBirth: Nullable<string>
+    /** ISO 3166-1 alpha-2, besides `countryOfNationality`. */
+    additionalNationalities: string[]
+    portugalInvestmentScheme: Nullable<boolean>
+    /** Keys from the matching GET /v1/auth/settings lists. */
+    occupation: Nullable<string>
+    occupationOther: Nullable<string>
+    sourceOfWealth: Nullable<string>
+    sourceOfWealthOther: Nullable<string>
+    businessSector: Nullable<string>
+    estimatedAnnualIncome: Nullable<string>
+    /** ISO 3166-1 alpha-2. */
+    incomeCountries: string[]
 }
 /** Pre-auth onboarding status — polled for KYC and read to prefill the form. */
 export const fetchOnboardingDetails = async (
     params: FetchOnboardingDetailsParams,
 ): Promise<OnboardingDetails> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'GET',
         path: '/v1/auth/register',
         params: { onboardingId: params.onboardingId },
@@ -197,34 +250,44 @@ export const fetchOnboardingDetails = async (
     const parsed = onboardingDetailsResponseSchema.parse(response.data)
     return {
         // An unrecognised state maps to null, not UNVERIFIED — coercing would
-        // eventually route a progressing user into re-minting a Veriff session.
+        // eventually route a progressing user into re-minting a KYC session.
         verificationState: toEnumValueOrNull(
             VerificationState,
             parsed.verificationState,
         ),
+        phase: toEnumValueOrNull(OnboardingPhase, parsed.phase),
+        email: parsed.email ?? null,
+        countryOfResidence: parsed.countryOfResidence ?? null,
         firstName: parsed.firstName ?? null,
         lastName: parsed.lastName ?? null,
         dateOfBirth: parsed.dateOfBirth ?? null,
         countryOfNationality: parsed.countryOfNationality ?? null,
+        countryOfBirth: parsed.countryOfBirth ?? null,
+        additionalNationalities: parsed.additionalNationalities ?? [],
+        portugalInvestmentScheme: parsed.portugalInvestmentScheme ?? null,
+        occupation: parsed.occupation ?? null,
+        occupationOther: parsed.occupationOther ?? null,
+        sourceOfWealth: parsed.sourceOfWealth ?? null,
+        sourceOfWealthOther: parsed.sourceOfWealthOther ?? null,
+        businessSector: parsed.businessSector ?? null,
+        estimatedAnnualIncome: parsed.estimatedAnnualIncome ?? null,
+        incomeCountries: parsed.incomeCountries ?? [],
     }
 }
 
-export type SubmitAddressParams = NetworkParams & { address: AddressInput }
-// The final registration step. Unlike the other register steps its response
-// matters: it carries the `accessToken` that authenticates the post-onboarding
-// user endpoints plus the permanent `userId` the consent-link step binds to, so
-// we parse and return them rather than discarding the body via `postRegisterStep`.
+export type SubmitAddressParams = ScopeParams & { address: AddressInput }
 export type SubmitAddressResult = {
-    accessToken: string | null
+    /** Usually null: the session comes from the login once KYC verifies. */
+    accessToken: Nullable<string>
     onboardingId: string
     /** Permanent user id (`user.id`); null until Baanx returns the user block. */
-    userId: string | null
+    userId: Nullable<string>
 }
 export const submitAddress = async (
     params: SubmitAddressParams,
 ): Promise<SubmitAddressResult> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'POST',
         path: '/v1/auth/register/address',
         data: params.address,
@@ -232,7 +295,29 @@ export const submitAddress = async (
     })
     const parsed = addressResponseSchema.parse(response.data)
     return {
-        accessToken: parsed.accessToken,
+        accessToken: parsed.accessToken ?? null,
+        onboardingId: parsed.onboardingId,
+        userId: parsed.user?.id ?? null,
+    }
+}
+
+export type SubmitMailingAddressParams = ScopeParams & {
+    address: MailingAddressInput
+}
+// US residents only, after an address posted with isSameMailingAddress false.
+export const submitMailingAddress = async (
+    params: SubmitMailingAddressParams,
+): Promise<SubmitAddressResult> => {
+    const response = await getCardTransport().request({
+        scope: params.scope,
+        method: 'POST',
+        path: '/v1/auth/register/mailing-address',
+        data: params.address,
+        signal: params.signal,
+    })
+    const parsed = addressResponseSchema.parse(response.data)
+    return {
+        accessToken: parsed.accessToken ?? null,
         onboardingId: parsed.onboardingId,
         userId: parsed.user?.id ?? null,
     }
@@ -313,26 +398,26 @@ export const buildOnboardingConsentBody = (input: OnboardingConsentInput) => {
 // Step 1 of Baanx's two-step consent flow: create the consent set during
 // registration (before the address step). The tenant id is build-time config
 // (per network), like the Baanx client key. Returns the `consentSetId` the link
-// step (below) binds to the user once the address step issues the userId.
-export type SubmitOnboardingConsentParams = NetworkParams &
+// step (below) binds to the user once the post-KYC login names the userId.
+export type SubmitOnboardingConsentParams = ScopeParams &
     Omit<OnboardingConsentInput, 'tenantId'>
 export type SubmitOnboardingConsentResult = {
     /** Null when Baanx omitted it (e.g. a duplicate-onboardingId retry). */
-    consentSetId: string | null
+    consentSetId: Nullable<string>
 }
 export const submitOnboardingConsent = async (
     params: SubmitOnboardingConsentParams,
 ): Promise<SubmitOnboardingConsentResult> => {
-    const { network, signal, ...rest } = params
+    const { scope, signal, ...rest } = params
     const body = buildOnboardingConsentBody({
         ...rest,
-        tenantId: getNetworkConfig(network).baanxTenantId,
+        tenantId: getPeraServicesConfig(scope).baanxTenantId,
     })
     try {
         const response = await postRegisterStep(
             '/v2/consent/onboarding',
             body,
-            { network, signal },
+            { scope, signal },
         )
         // Lenient: the consentSetId is best-effort (the link step skips when it's
         // absent), so an unexpected body shape must not fail the address finalize.
@@ -355,22 +440,22 @@ export const submitOnboardingConsent = async (
 }
 
 // Step 2 of Baanx's two-step consent flow: link the consent set created above to
-// the permanent user id the address step issues. Idempotent — Baanx returns 409
+// the permanent user id, known only once the account exists. Idempotent: Baanx returns 409
 // Conflict if the set is already linked (the desired end state), which we swallow.
 // Deliberately NOT `authenticated`: per the Baanx api-reference
 // (api-reference/consent/link-user-to-consent) this endpoint uses API-key
 // headers only — no user Bearer — even though it runs after the token exists.
-export type LinkOnboardingConsentParams = NetworkParams & {
+export type LinkOnboardingConsentParams = ScopeParams & {
     consentSetId: string
     userId: string
 }
 export const linkOnboardingConsent = async (
     params: LinkOnboardingConsentParams,
 ): Promise<void> => {
-    const { network, signal, consentSetId, userId } = params
+    const { scope, signal, consentSetId, userId } = params
     try {
         await getCardTransport().request({
-            network,
+            scope,
             method: 'PATCH',
             path: `/v2/consent/onboarding/${consentSetId}`,
             data: { userId },
@@ -383,31 +468,11 @@ export const linkOnboardingConsent = async (
     }
 }
 
-// Connects a Pera (Algorand) account as the card's funding source on the setup
-// checklist's Connect Funds step. Authenticated (the transport attaches the
-// bearer issued by the address step). ASSUMPTION: the exact contract is pending
-// the live Baanx API (sandbox down) — it's mocked in installCardDevMocks for now.
-export type ConnectFundingSourceParams = NetworkParams & { address: string }
-export type ConnectFundingSourceResult = { fundingSourceId: string }
-export const connectFundingSource = async (
-    params: ConnectFundingSourceParams,
-): Promise<ConnectFundingSourceResult> => {
-    const response = await getCardTransport().request({
-        network: params.network,
-        method: 'POST',
-        path: '/v1/card/funding-source',
-        authenticated: true,
-        data: { address: params.address },
-        signal: params.signal,
-    })
-    return connectFundingSourceResponseSchema.parse(response.data)
-}
-
 export const fetchRegistrationSettings = async (
-    params: NetworkParams,
+    params: ScopeParams,
 ): Promise<RegistrationSettings> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'GET',
         path: '/v1/auth/settings',
         signal: params.signal,

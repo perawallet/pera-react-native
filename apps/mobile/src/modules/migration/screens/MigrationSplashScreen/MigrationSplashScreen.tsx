@@ -11,15 +11,22 @@
  */
 
 import React from 'react'
-import { ActivityIndicator } from 'react-native'
-import { PWButton, PWImage, PWText, PWView } from '@components/core'
+import { useTheme } from '@rneui/themed'
+import {
+    PWButton,
+    PWImage,
+    PWLoadingIndicator,
+    PWText,
+    PWView,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import bootsplashLogo from '@assets/bootsplash/logo.png'
-import { SPINNER_COLOR, useStyles } from './styles'
+import { useStyles } from './styles'
 import { useMigrationSplashScreen } from './useMigrationSplashScreen'
 
 export const MigrationSplashScreen = () => {
     const styles = useStyles()
+    const { theme } = useTheme()
     const { t } = useLanguage()
     const {
         status,
@@ -43,11 +50,20 @@ export const MigrationSplashScreen = () => {
             </PWView>
             <PWView style={styles.footer}>
                 {status === 'running' && (
-                    <ActivityIndicator
-                        size='large'
-                        color={SPINNER_COLOR}
-                        testID='migration_splash_indicator'
-                    />
+                    <>
+                        <PWLoadingIndicator
+                            size='lg'
+                            color={theme.colors.bootsplashContent}
+                            testID='migration_splash_indicator'
+                        />
+                        <PWText
+                            variant='body'
+                            style={styles.footerMessage}
+                            testID='migration_splash_running'
+                        >
+                            {t('migration.splash.running_message')}
+                        </PWText>
+                    </>
                 )}
                 {status === 'failure' && (
                     <>

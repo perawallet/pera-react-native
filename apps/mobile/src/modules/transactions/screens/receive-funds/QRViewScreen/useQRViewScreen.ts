@@ -10,83 +10,180 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 
+import {
+    addressOn,
+    getAccountDisplayName,
+    unreachableChainsNoteOf,
+    useAccountCapabilityScope,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    addressCodecs,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import {
+    trackScreen,
+    AnalyticsScreenName,
+    AnalyticsMetadataKey,
+} from '@analytics'
 import { shareText } from '@utils/shareText'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useClipboard } from '@hooks/useClipboard'
-import { useDeepLink } from '@hooks/useDeepLink'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { bottomSheetNotifier } from '@components/core'
-import {
-    getAccountDisplayName,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import { useReceiveFunds } from '@modules/transactions/hooks'
 
 type UseQRViewScreenResult = {
     account: Optional<WalletAccount>
-    deeplink: string
+    /** The account's display name on its receive chain; '' when it has none. */
+    accountName: string
     /**
-     * True when the user reached this screen via AccountSelection — the
-     * header back button navigates back to the picker. False when QRView is
-     * the initial route and back must dismiss the whole flow.
+     * The receive address in its chain's canonical form, and what the QR encodes; '' when the
+     * account can't receive. Bare, not a payment URI: exchanges and other wallets (Binance,
+     * Rabby) reject `ethereum:…@chainId` and `algorand://…` in an address field.
      */
-    canSelectAccount: boolean
+    address: string
+    /** The chain the QR is for; undefined when the account can't receive. */
+    chainId: Optional<ChainId>
+    /** Names the chain under the address; '' when the account can't receive. */
+    receiveCaption: string
+    /** False when there is no account, its chain has `receive` off, or no codec is registered for it. */
+    canReceive: boolean
+    /** True when a picker (account or chain) led here, so back returns to it; false when back ends the flow. */
+    canGoBack: boolean
+    /** The copy shown in place of the QR when the account can't receive. */
+    emptyTitle: string
+    emptyBody: string
     handleBack: () => void
     handleCopyAddress: () => void
     handleShareAddress: () => Promise<void>
 }
 
+type ReceiveTarget = {
+    accountName: string
+    address: string
+    chainId: Optional<ChainId>
+}
+
+const NO_RECEIVE_TARGET: ReceiveTarget = {
+    accountName: '',
+    address: '',
+    chainId: undefined,
+}
+
 export const useQRViewScreen = (): UseQRViewScreenResult => {
-    const { selectedAccount, canSelectAccount, onFinished } = useReceiveFunds()
+    const { selectedAccount, chainId, onFinished } = useReceiveFunds()
     const navigation = useAppNavigation()
     const { t } = useLanguage()
     const { showError } = useErrorToast()
     const { copyToClipboard } = useClipboard()
-    const { buildAccountDeeplink } = useDeepLink()
+    const scope = useAccountCapabilityScope(
+        selectedAccount ?? null,
+        'receive',
+        chainId,
+    )
 
-    const deeplink = useMemo(() => {
-        if (!selectedAccount) {
-            return ''
+    const {
+        accountName,
+        address,
+        chainId: qrChainId,
+    } = useMemo((): ReceiveTarget => {
+        if (!selectedAccount || !scope || !addressCodecs.has(scope.chainId)) {
+            return NO_RECEIVE_TARGET
         }
-        return buildAccountDeeplink(selectedAccount)
-    }, [selectedAccount, buildAccountDeeplink])
+        const codec = addressCodecs.get(scope.chainId)
+        const rawAddress = addressOn(selectedAccount, scope)
+        // normalize is only defined for input that passes isValid.
+        if (!rawAddress || !codec.isValid(rawAddress, scope.networkId)) {
+            return NO_RECEIVE_TARGET
+        }
+        return {
+            accountName: getAccountDisplayName(selectedAccount, scope.chainId),
+            address: codec.normalize(rawAddress),
+            chainId: scope.chainId,
+        }
+    }, [selectedAccount, scope])
+    const canReceive = address !== ''
+
+    const receiveCaption = qrChainId
+        ? t('receive_funds.qrview.receive_on', {
+              chain: chainDisplayNameOf(qrChainId) ?? qrChainId,
+          })
+        : ''
+
+    const { emptyTitle, emptyBody } = useMemo(() => {
+        const note =
+            selectedAccount && chainId
+                ? unreachableChainsNoteOf(selectedAccount, [chainId])
+                : null
+        if (note && chainId) {
+            return {
+                emptyTitle: t('receive_funds.qrview.chain_unavailable_title', {
+                    chain: chainDisplayNameOf(chainId) ?? chainId,
+                }),
+                emptyBody: t(note),
+            }
+        }
+        return {
+            emptyTitle: t('receive_funds.qrview.error_title'),
+            emptyBody: t('receive_funds.qrview.error_body'),
+        }
+    }, [selectedAccount, chainId, t])
+
+    // Tracked here, not when the receive sheet opens: the sheet starts on
+    // Choose Network, and only this view knows the chain the QR is for.
+    const shownChainId = scope?.chainId
+    useEffect(() => {
+        if (shownChainId === undefined) return
+        trackScreen(AnalyticsScreenName.ShowQr, {
+            [AnalyticsMetadataKey.ChainId]: shownChainId,
+        })
+    }, [shownChainId])
 
     const handleCopyAddress = useCallback(() => {
-        void copyToClipboard(selectedAccount?.address ?? '')
-    }, [copyToClipboard, selectedAccount?.address])
+        if (!canReceive) {
+            return
+        }
+        void copyToClipboard(address)
+    }, [canReceive, copyToClipboard, address])
 
     const handleShareAddress = useCallback(async () => {
         try {
-            if (!selectedAccount) {
+            if (!canReceive) {
                 return
             }
-            await shareText({
-                title: getAccountDisplayName(selectedAccount),
-                message: selectedAccount.address,
-            })
+            await shareText({ title: accountName, message: address })
         } catch (error) {
             showError(error, t('errors.general.title'), {
                 notifier: bottomSheetNotifier.current ?? undefined,
             })
         }
-    }, [selectedAccount, showError, t])
+    }, [canReceive, accountName, address, showError, t])
 
+    // Back returns to whichever picker led here; with none, it ends the flow.
     const handleBack = useCallback(() => {
-        if (canSelectAccount) {
+        if (navigation.canGoBack()) {
             navigation.goBack()
         } else {
             onFinished?.()
         }
-    }, [canSelectAccount, navigation, onFinished])
+    }, [navigation, onFinished])
 
     return {
         account: selectedAccount,
-        deeplink,
-        canSelectAccount,
+        accountName,
+        address,
+        chainId: qrChainId,
+        receiveCaption,
+        canReceive,
+        canGoBack: navigation.canGoBack(),
+        emptyTitle,
+        emptyBody,
         handleBack,
         handleCopyAddress,
         handleShareAddress,

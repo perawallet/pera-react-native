@@ -12,15 +12,25 @@
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { DuplicateAddressError } from '@perawallet/wallet-core-contacts'
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 import { useCreateMultisigScreen } from '../useCreateMultisigScreen'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useMultisigCreationStore } from '../../../hooks/useMultisigCreation'
+import { ETHEREUM_CHAIN_ID } from '@test-utils/chain-fixtures'
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
 }))
+
+const mockRoute = vi.hoisted(() => ({ chainId: 'algorand' }))
+
+vi.mock('@react-navigation/native', async () => {
+    const actual = await vi.importActual<object>('@react-navigation/native')
+    return {
+        ...actual,
+        useRoute: () => ({ params: { chainId: mockRoute.chainId } }),
+    }
+})
 
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: vi.fn(),
@@ -35,7 +45,9 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
-const mockAccounts = vi.fn<() => { address: string }[]>(() => [])
+const mockAccounts = vi.fn<
+    () => { chains: Record<string, { address: string }> }[]
+>(() => [])
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<
@@ -48,7 +60,9 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
 })
 
 const mockAddContact = vi.fn()
-const mockContacts = vi.fn<() => { address: string; name: string }[]>(() => [])
+const mockContacts = vi.fn<
+    () => { addresses: { algorand?: string }; name: string }[]
+>(() => [])
 
 vi.mock('@perawallet/wallet-core-contacts', async () => {
     const actual = await vi.importActual<
@@ -73,6 +87,7 @@ describe('useCreateMultisigScreen', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        mockRoute.chainId = 'algorand'
         mockAccounts.mockReturnValue([])
         mockContacts.mockReturnValue([])
         mockAddContact.mockReset()
@@ -236,11 +251,47 @@ describe('useCreateMultisigScreen', () => {
             result.current.handleContinue()
         })
 
-        expect(mockPush).toHaveBeenCalledWith('SetThreshold')
+        expect(mockPush).toHaveBeenCalledWith('SetThreshold', {
+            chainId: 'algorand',
+        })
+    })
+
+    it('carries an Ethereum route chain to SetThreshold and the add sheet', async () => {
+        mockRoute.chainId = ETHEREUM_CHAIN_ID
+        mockRequestBottomSheet.mockResolvedValueOnce(undefined)
+        const { result } = renderHook(() => useCreateMultisigScreen())
+
+        await act(async () => {
+            await result.current.handleOpenAddParticipant()
+        })
+        act(() => {
+            result.current.handleContinue()
+        })
+
+        expect(
+            mockRequestBottomSheet.mock.calls[0]?.[0].contents.props.chainId,
+        ).toBe(ETHEREUM_CHAIN_ID)
+        expect(mockPush).toHaveBeenCalledWith('SetThreshold', {
+            chainId: ETHEREUM_CHAIN_ID,
+        })
+    })
+
+    it('matches wallet accounts on the Ethereum route chain only', () => {
+        mockRoute.chainId = ETHEREUM_CHAIN_ID
+        mockAccounts.mockReturnValue([
+            { chains: { algorand: { address: 'ADDR1' } } },
+            { chains: { [ETHEREUM_CHAIN_ID]: { address: 'ADDR2' } } },
+        ])
+        const { result } = renderHook(() => useCreateMultisigScreen())
+
+        expect(result.current.isParticipantInWallet('ADDR1')).toBe(false)
+        expect(result.current.isParticipantInWallet('ADDR2')).toBe(true)
     })
 
     it('isParticipantInWallet is true only for addresses that are wallet accounts', () => {
-        mockAccounts.mockReturnValue([{ address: 'ADDR1' }])
+        mockAccounts.mockReturnValue([
+            { chains: { algorand: { address: 'ADDR1' } } },
+        ])
         const { result } = renderHook(() => useCreateMultisigScreen())
 
         expect(result.current.isParticipantInWallet('ADDR1')).toBe(true)
@@ -293,13 +344,15 @@ describe('useCreateMultisigScreen', () => {
             expect(mockAddContact).toHaveBeenCalledTimes(1)
             expect(mockAddContact).toHaveBeenCalledWith({
                 name: truncateAlgorandAddress(ADDR),
-                address: ADDR,
+                addresses: { algorand: ADDR },
             })
             expect(result.current.participants).toHaveLength(1)
         })
 
         it('does not save a wallet account as a contact', async () => {
-            mockAccounts.mockReturnValue([{ address: ADDR }])
+            mockAccounts.mockReturnValue([
+                { chains: { algorand: { address: ADDR } } },
+            ])
             mockRequestBottomSheet.mockResolvedValueOnce({ address: ADDR })
             const { result } = renderHook(() => useCreateMultisigScreen())
 
@@ -312,7 +365,9 @@ describe('useCreateMultisigScreen', () => {
         })
 
         it('skips an address already saved as a contact', async () => {
-            mockContacts.mockReturnValue([{ address: ADDR, name: 'Alice' }])
+            mockContacts.mockReturnValue([
+                { addresses: { algorand: ADDR }, name: 'Alice' },
+            ])
             mockRequestBottomSheet.mockResolvedValueOnce({ address: ADDR })
             const { result } = renderHook(() => useCreateMultisigScreen())
 
@@ -325,7 +380,9 @@ describe('useCreateMultisigScreen', () => {
         })
 
         it('hydrates name from an existing contact on duplicate adds', async () => {
-            mockContacts.mockReturnValue([{ address: ADDR, name: 'Alice' }])
+            mockContacts.mockReturnValue([
+                { addresses: { algorand: ADDR }, name: 'Alice' },
+            ])
             mockRequestBottomSheet
                 .mockResolvedValueOnce({ address: ADDR })
                 .mockResolvedValueOnce({ address: ADDR })
@@ -350,7 +407,7 @@ describe('useCreateMultisigScreen', () => {
                 .mockResolvedValueOnce({ address: ADDR })
             mockAddContact.mockImplementation(c => {
                 mockContacts.mockReturnValue([
-                    { address: c.address, name: c.name },
+                    { addresses: c.addresses, name: c.name },
                 ])
             })
             const { result } = renderHook(() => useCreateMultisigScreen())
@@ -364,21 +421,6 @@ describe('useCreateMultisigScreen', () => {
 
             expect(result.current.participants).toHaveLength(2)
             expect(mockAddContact).toHaveBeenCalledTimes(1)
-        })
-
-        it('swallows a duplicate-contact error', async () => {
-            mockAddContact.mockImplementationOnce(() => {
-                throw new DuplicateAddressError(ADDR)
-            })
-            mockRequestBottomSheet.mockResolvedValueOnce({ address: ADDR })
-            const { result } = renderHook(() => useCreateMultisigScreen())
-
-            await act(async () => {
-                await result.current.handleOpenAddParticipant()
-            })
-
-            expect(mockAddContact).toHaveBeenCalledTimes(1)
-            expect(result.current.participants).toHaveLength(1)
         })
     })
 
@@ -398,7 +440,7 @@ describe('useCreateMultisigScreen', () => {
             })
 
             expect(mockAddContact).toHaveBeenCalledWith({
-                address: ADDR,
+                addresses: { algorand: ADDR },
                 name: NFD,
                 nfd: NFD,
             })
@@ -419,7 +461,9 @@ describe('useCreateMultisigScreen', () => {
         })
 
         it('keeps an existing contact name over the NFD name', async () => {
-            mockContacts.mockReturnValue([{ address: ADDR, name: 'Alice' }])
+            mockContacts.mockReturnValue([
+                { addresses: { algorand: ADDR }, name: 'Alice' },
+            ])
             mockRequestBottomSheet.mockResolvedValueOnce({
                 address: ADDR,
                 nfdName: NFD,

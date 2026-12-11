@@ -12,13 +12,13 @@
 
 import { useTheme } from '@rneui/themed'
 import QRCode from 'react-native-qrcode-svg'
-import { PWButton, PWText, PWTouchableIcon, PWView } from '@components/core'
-import { CopyableText } from '@components/CopyableText'
+import { PWButton, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useStyles } from './styles'
-import { useClipboard } from '@hooks/useClipboard'
+import { PayInAddressBlock } from './PayInAddressBlock'
 
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: pay-in QR code size
 const QR_SIZE = 180
 
 export type OnrampPayInCardProps = {
@@ -27,7 +27,7 @@ export type OnrampPayInCardProps = {
     /** Optional memo/destination tag some chains require alongside the address. */
     payInAddressTag?: Nullable<string>
     /** "{amount} {SRC}" subtext (e.g. "1 SOL"), or null to hide it. */
-    sendToAddressAmount: Nullable<string>
+    sendToAddressAmountLabel: Nullable<string>
     /** Source token logo rendered in the QR center, or null when unavailable. */
     sourceLogo: Nullable<string>
     /** Renders the "Cancel Order" action when provided. */
@@ -35,49 +35,10 @@ export type OnrampPayInCardProps = {
     isCancelling?: boolean
 }
 
-const PayInAddressBlock = ({
-    label,
-    value,
-}: {
-    label: string
-    value: string
-}) => {
-    const styles = useStyles()
-    const { copyToClipboard } = useClipboard()
-
-    return (
-        <PWView style={styles.addressBlock}>
-            <PWText
-                variant='footnoteMedium'
-                style={styles.addressLabel}
-            >
-                {label}
-            </PWText>
-            <CopyableText
-                copyValue={value}
-                style={styles.addressRow}
-            >
-                <PWText
-                    variant='body'
-                    style={styles.addressValue}
-                >
-                    {value}
-                </PWText>
-                <PWTouchableIcon
-                    name='copy'
-                    size='sm'
-                    variant='secondary'
-                    onPress={() => void copyToClipboard(value)}
-                />
-            </CopyableText>
-        </PWView>
-    )
-}
-
 export const OnrampPayInCard = ({
     payInAddress,
     payInAddressTag,
-    sendToAddressAmount,
+    sendToAddressAmountLabel,
     sourceLogo,
     onCancel,
     isCancelling = false,
@@ -94,13 +55,13 @@ export const OnrampPayInCard = ({
             >
                 {t('onramp.order_review.pay_in_address')}
             </PWText>
-            {sendToAddressAmount !== null && (
+            {sendToAddressAmountLabel !== null && (
                 <PWText
                     variant='footnoteMedium'
                     style={styles.cardSubtext}
                 >
                     {t('onramp.order_review.send_to_address', {
-                        amount: sendToAddressAmount,
+                        amount: sendToAddressAmountLabel,
                     })}
                 </PWText>
             )}
@@ -109,8 +70,8 @@ export const OnrampPayInCard = ({
                 <QRCode
                     value={payInAddress}
                     size={QR_SIZE}
-                    color='black'
-                    backgroundColor='white'
+                    color={theme.colors.qrCodeFg}
+                    backgroundColor={theme.colors.qrCodeBg}
                     quietZone={theme.spacing.sm}
                     {...(sourceLogo ? { logo: { uri: sourceLogo } } : {})}
                 />

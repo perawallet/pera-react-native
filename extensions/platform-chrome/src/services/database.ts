@@ -1,5 +1,5 @@
 /*
- Copyright 2022-2025 Pera Wallet, LDA
+ Copyright 2022-2026 Pera Wallet, LDA
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
  You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -11,11 +11,17 @@
  */
 
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
-import type {
-    Database,
-    DatabaseDriver,
-    DatabaseService,
+import {
+    createDrizzleProxyCallback,
+    type Database,
+    type DatabaseDriver,
+    type DatabaseService,
 } from '@perawallet/wallet-extension-platform'
+import {
+    AppError,
+    ErrorCategory,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     DB_CONTROL_SCOPE,
     DB_SCOPE,
@@ -49,7 +55,7 @@ const withTimeout = async <T>(
     timeoutMs: number,
     label: string,
 ): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let timer: Optional<ReturnType<typeof setTimeout>>
     try {
         return await Promise.race([
             promise,
@@ -68,20 +74,6 @@ const withTimeout = async <T>(
 const sleep = (ms: number): Promise<void> =>
     new Promise(resolve => setTimeout(resolve, ms))
 
-// The wire contract keeps `rows` uniform, but drizzle's sqlite-proxy session
-// does not: for method 'get' it expects `rows` to already BE the single row.
-// Passing the array through would make db.get() return `[[...]]`, and worse,
-// never return undefined for no match — its falsy check can't see through a
-// truthy `[]`. `rows[0]` is exactly `undefined` when the host found nothing.
-//
-// The cast bridges drizzle's own `rows: any[]`, which doesn't reflect this
-// get-vs-all split; it isn't widening our types.
-const toDrizzleRows = (
-    rows: unknown[][],
-    method: string,
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-): any[] => (method === 'get' ? rows[0] : rows) as any[]
-
 class ChromeDatabaseDriver implements DatabaseDriver {
     constructor(readonly driver: unknown) {}
 }
@@ -92,9 +84,9 @@ class ChromeDatabaseDriver implements DatabaseDriver {
  * in execOnce, which are all transport-level (no response / timeout /
  * not-ready) — see the retry-scoping comment on `exec()`.
  */
-class DbExecFailedError extends Error {
+class DbExecFailedError extends AppError {
     constructor(message: string) {
-        super(message)
+        super(message, { category: ErrorCategory.STORAGE })
         this.name = 'DbExecFailedError'
     }
 }
@@ -135,20 +127,18 @@ export class ChromeDatabaseService implements DatabaseService {
         if (host) {
             // We ARE the offscreen document: execute against the worker
             // directly (the host is also who runs migrations, before ready).
-            return drizzle(async (sql, params, method) => ({
-                rows: toDrizzleRows(
-                    await host.execLocal(name, sql, params, method),
-                    method,
+            return drizzle(
+                createDrizzleProxyCallback((sql, params, method) =>
+                    host.execLocal(name, sql, params, method),
                 ),
-            }))
+            )
         }
         await this.ensureHostAvailable()
-        return drizzle(async (sql, params, method) => ({
-            rows: toDrizzleRows(
-                await this.exec(name, sql, params, method as DbMethod),
-                method,
+        return drizzle(
+            createDrizzleProxyCallback((sql, params, method) =>
+                this.exec(name, sql, params, method),
             ),
-        }))
+        )
     }
 
     async close(_name: string): Promise<void> {
@@ -213,7 +203,7 @@ export class ChromeDatabaseService implements DatabaseService {
             chrome.runtime.sendMessage(message),
             this.execTimeoutMs,
             'db exec',
-        )) as DbExecResponse | undefined
+        )) as Optional<DbExecResponse>
         if (!response) throw new Error('db exec got no response')
         if (!response.ok) {
             const message = `db exec failed (${response.code}): ${response.error}`
@@ -249,7 +239,7 @@ export class ChromeDatabaseService implements DatabaseService {
                     }),
                     this.readyPollIntervalMs,
                     'db ping',
-                )) as DbPingResponse | undefined
+                )) as Optional<DbPingResponse>
                 if (pong?.ok && pong.ready) return
             } catch {
                 // No receiver yet, or the ping above timed out — keep

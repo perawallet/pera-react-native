@@ -24,7 +24,10 @@ import type {
     InternalRequest,
     PresentationHoldOwner,
 } from '../types'
-import { getRegisteredBottomSheet } from '../registry/registry'
+import {
+    getRegisteredBottomSheet,
+    getRegisteredBottomSheetId,
+} from '../registry/registry'
 
 type BottomSheetState = {
     requests: InternalRequest[]
@@ -71,14 +74,15 @@ const initialState: BottomSheetState = {
 // Captured value per id, populated by resolve, delivered on remove.
 const pendingValues = new Map<string, unknown>()
 
+// lanekeep-ignore-next-line pera/store-in-wipe-registry reason: tracks mounted sheet hosts and presentation holds; a reset zeroes hostCount, so the delete-success sheet and every later request reject
 export const useBottomSheetStore: UseBoundStore<StoreApi<BottomSheetStore>> =
     create<BottomSheetStore>()((set, get) => ({
         ...initialState,
         request: <T>(req: BottomSheetRequest) => {
             if (get().hostCount === 0) {
                 // Fail loud: a request with no BottomSheetManager mounted
-                // previously returned a promise that never settled — import
-                // flows silently dead-ended.
+                // would return a promise that never settles, and import
+                // flows would silently dead-end.
                 return Promise.reject(
                     new Error(
                         'Bottom sheet requested but no BottomSheetManager is ' +
@@ -133,10 +137,11 @@ export const useBottomSheetStore: UseBoundStore<StoreApi<BottomSheetStore>> =
                 throw new Error(
                     `Bottom sheet type "${String(type)}" is not registered. ` +
                         'Add a registerBottomSheet(...) call in ' +
-                        'apps/mobile/src/modules/bottom-sheet/registrations.ts',
+                        'apps/mobile/src/bootstrap/bottom-sheet-registrations.ts',
                 )
             }
             return useBottomSheetStore.getState().request({
+                id: getRegisteredBottomSheetId(type as string),
                 contents: createElement(component, props),
                 options,
             })
@@ -229,3 +234,18 @@ export const useBottomSheetStore: UseBoundStore<StoreApi<BottomSheetStore>> =
             pendingValues.clear()
         },
     }))
+
+/**
+ * Whether the sheet registered under `type` is open and not on its way out.
+ * Always false for a type registered without an id: its requests get fresh
+ * ids, so there is no single sheet to look for.
+ */
+export const isRegisteredBottomSheetOpen = (
+    type: keyof BottomSheetRegistry,
+): boolean => {
+    const id = getRegisteredBottomSheetId(type as string)
+    if (id === undefined) return false
+    return useBottomSheetStore
+        .getState()
+        .requests.some(request => request.id === id && request.isVisible)
+}

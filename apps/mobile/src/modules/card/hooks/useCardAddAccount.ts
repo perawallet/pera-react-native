@@ -15,13 +15,15 @@ import { StackActions } from '@react-navigation/native'
 import {
     useCreateAccount,
     useCreateNextHDAccount,
-    useHDWalletGroups,
+    useHdSeedGroups,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { logger } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { navigationRef } from '@routes/navigationRef'
 import { useLanguage } from '@hooks/useLanguage'
 import { useErrorToast } from '@hooks/useErrorToast'
-import type { PostCreateReturnTarget } from '@modules/onboarding/routes/types'
+import type { PostCreateReturnTarget } from '@modules/onboarding'
 
 // Push (not navigate) a fresh AddAccount stack, one frame out so the sheet
 // teardown commits first. navigate('AddAccount') would jump back to an
@@ -60,18 +62,22 @@ export type UseCardAddAccountResult = {
 export const useCardAddAccount = (): UseCardAddAccountResult => {
     const { t } = useLanguage()
     const { showError } = useErrorToast()
-    const { buildHdWalletAccount } = useCreateAccount()
-    const { buildNextHDAccount, hasHDWallet } = useCreateNextHDAccount()
-    const { hasMultipleHDWallets } = useHDWalletGroups()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const { buildHdWalletAccount } = useCreateAccount(scope)
+    const { buildNextHDAccount, hasHDWallet } = useCreateNextHDAccount(scope)
+    const { hasMultipleHdSeeds } = useHdSeedGroups()
 
     const handleCreateAccount = useCallback(() => {
         const create = async () => {
             try {
-                if (hasMultipleHDWallets) {
+                if (hasMultipleHdSeeds) {
                     // Multiple wallets: let the user pick which one first.
                     navigateToAddAccount({
                         screen: 'SelectHDWallet',
-                        params: { returnTo: CARD_SETUP_RETURN_TARGET },
+                        params: {
+                            chainId: ALGORAND_CHAIN_ID,
+                            returnTo: CARD_SETUP_RETURN_TARGET,
+                        },
                     })
                     return
                 }
@@ -84,7 +90,10 @@ export const useCardAddAccount = (): UseCardAddAccountResult => {
                     logger.warn('[card] build returned null → SelectHDWallet')
                     navigateToAddAccount({
                         screen: 'SelectHDWallet',
-                        params: { returnTo: CARD_SETUP_RETURN_TARGET },
+                        params: {
+                            chainId: ALGORAND_CHAIN_ID,
+                            returnTo: CARD_SETUP_RETURN_TARGET,
+                        },
                     })
                     return
                 }
@@ -101,7 +110,7 @@ export const useCardAddAccount = (): UseCardAddAccountResult => {
         }
         void create()
     }, [
-        hasMultipleHDWallets,
+        hasMultipleHdSeeds,
         hasHDWallet,
         buildNextHDAccount,
         buildHdWalletAccount,

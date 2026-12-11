@@ -10,18 +10,26 @@
  limitations under the License
  */
 
-import { ALGO_ASSET, toWholeUnits } from '@perawallet/wallet-core-assets'
-import { useMinimumFeeConfig } from '@perawallet/wallet-core-blockchain'
+import { useNativeAsset, toWholeUnits } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    useFeeConfig,
+    useMinFeeForSender,
+} from '@perawallet/wallet-core-signing'
 
 import type { Decimal } from 'decimal.js'
 
 type UseOptOutConfirmationContentResult = {
-    /** Minimum transaction fee shown to the user, in ALGO (whole units). */
+    /** Fee shown to the user, in the scope's native asset (whole units). */
     fee: Decimal
 }
 
-export const useOptOutConfirmationContent =
-    (): UseOptOutConfirmationContentResult => {
-        const { minTxnFee } = useMinimumFeeConfig()
-        return { fee: toWholeUnits(minTxnFee, ALGO_ASSET) }
-    }
+export const useOptOutConfirmationContent = (
+    accountAddress: string,
+    scope: ChainScope,
+): UseOptOutConfirmationContentResult => {
+    const nativeAsset = useNativeAsset(scope)
+    const { minTxnFee } = useFeeConfig(scope.chainId)
+    const { minFee } = useMinFeeForSender(accountAddress, scope.chainId)
+    return { fee: toWholeUnits(minFee ?? minTxnFee, nativeAsset) }
+}

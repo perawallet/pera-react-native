@@ -17,17 +17,17 @@ import {
     type RemoteConfig,
 } from 'firebase/remote-config'
 import {
-    RemoteConfigDefaults,
-    type RemoteConfigKey,
+    remoteConfigDefaultsRegistry,
     type RemoteConfigService,
 } from '@perawallet/wallet-extension-platform'
 import { config, isDebug } from '@perawallet/wallet-core-config'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { getFirebaseApp } from './firebase-app'
 
 /** Serves bundled defaults when unconfigured; fetches real Firebase Remote
  * Config values once a Firebase project (firebaseProjectId) is registered. */
 export class ChromeRemoteConfigService implements RemoteConfigService {
-    private remoteConfig: RemoteConfig | null = null
+    private remoteConfig: Nullable<RemoteConfig> = null
 
     async initializeRemoteConfig(): Promise<void> {
         const app = getFirebaseApp()
@@ -35,9 +35,9 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
             const message =
                 '[pera] Remote Config disabled: no Firebase project configured; serving bundled defaults'
             if (isDebug) {
-                console.warn(message, { appEnvironment: config.appEnvironment })
+                logger.warn(message, { appEnvironment: config.appEnvironment })
             } else {
-                console.error(message, {
+                logger.error(message, {
                     appEnvironment: config.appEnvironment,
                 })
             }
@@ -48,7 +48,9 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
             ...this.remoteConfig.settings,
             minimumFetchIntervalMillis: config.remoteConfigRefreshTime,
         }
-        this.remoteConfig.defaultConfig = RemoteConfigDefaults
+        this.remoteConfig.defaultConfig = {
+            ...remoteConfigDefaultsRegistry.all(),
+        }
 
         try {
             await fetchAndActivate(this.remoteConfig)
@@ -56,15 +58,15 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
             // Still non-fatal — cached/default values carry the app — but a
             // blocked host permission or a bad API key looks identical to
             // "flag is off" from the UI, so leave a trace.
-            console.warn(
+            logger.warn(
                 '[pera] Remote Config fetch failed; using cached/defaults',
-                error,
+                { error },
             )
         }
     }
 
     getStringValue(key: string, fallback?: string): string {
-        const defaultValue = RemoteConfigDefaults[key as RemoteConfigKey]
+        const defaultValue = remoteConfigDefaultsRegistry.all()[key]
         const effectiveFallback =
             typeof defaultValue === 'string' ? defaultValue : (fallback ?? '')
         if (!this.remoteConfig) {
@@ -78,7 +80,7 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
     }
 
     getBooleanValue(key: string, fallback?: boolean): boolean {
-        const defaultValue = RemoteConfigDefaults[key as RemoteConfigKey]
+        const defaultValue = remoteConfigDefaultsRegistry.all()[key]
         const effectiveFallback =
             typeof defaultValue === 'boolean'
                 ? defaultValue
@@ -103,7 +105,7 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
     }
 
     getNumberValue(key: string, fallback?: number): number {
-        const defaultValue = RemoteConfigDefaults[key as RemoteConfigKey]
+        const defaultValue = remoteConfigDefaultsRegistry.all()[key]
         const effectiveFallback =
             typeof defaultValue === 'number' ? defaultValue : (fallback ?? 0)
         if (!this.remoteConfig) {

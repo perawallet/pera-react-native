@@ -20,11 +20,16 @@ import {
 import { useLanguage } from '@hooks/useLanguage'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { SignedDataWarning } from '../SignedDataWarning'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { useStyles } from './ArbitraryDataSigningDetailsView.style'
+import {
+    findAccountByAddressOn,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { useStyles } from './styles'
 import { AssetAmount } from '@components/AssetAmount'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import { useNativeAsset } from '@perawallet/wallet-core-assets'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { Decimal } from 'decimal.js'
 
 export type ArbitraryDataSigningDetailsViewProps = {
@@ -36,10 +41,14 @@ export const ArbitraryDataSigningDetailsView = ({
     request,
     dataMessage,
 }: ArbitraryDataSigningDetailsViewProps) => {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const nativeAsset = useNativeAsset(scope)
     const { t } = useLanguage()
     const accounts = useAllAccounts()
-    const account = accounts.find(
-        account => account.address === dataMessage.signer,
+    const account = findAccountByAddressOn(
+        accounts,
+        ALGORAND_CHAIN_ID,
+        dataMessage.signer,
     )
     const styles = useStyles()
 
@@ -47,7 +56,8 @@ export const ArbitraryDataSigningDetailsView = ({
     // user reviews the actual signed bytes. Memoized: `data` is unbounded
     // dApp input.
     const signedContent = useMemo(
-        () => decodeArbitraryDataForDisplay(dataMessage.data),
+        () =>
+            decodeArbitraryDataForDisplay(ALGORAND_CHAIN_ID, dataMessage.data),
         [dataMessage.data],
     )
 
@@ -75,8 +85,9 @@ export const ArbitraryDataSigningDetailsView = ({
             <PWView style={styles.section}>
                 <KeyValueRow title={t('signing.arbitrary_data_details.amount')}>
                     <AssetAmount
-                        asset={ALGO_ASSET}
-                        value={Decimal(0)}
+                        chainId={scope.chainId}
+                        asset={nativeAsset}
+                        value={new Decimal(0)}
                         showSymbol
                         density='compact'
                         ignorePrivacyMode
@@ -84,8 +95,9 @@ export const ArbitraryDataSigningDetailsView = ({
                 </KeyValueRow>
                 <KeyValueRow title={t('signing.arbitrary_data_details.fee')}>
                     <AssetAmount
-                        asset={ALGO_ASSET}
-                        value={Decimal(0)}
+                        chainId={scope.chainId}
+                        asset={nativeAsset}
+                        value={new Decimal(0)}
                         showSymbol
                         density='compact'
                         ignorePrivacyMode

@@ -18,6 +18,7 @@ import {
     type KeychainStorage,
 } from '@algorandfoundation/react-native-keystore'
 import { REPAIRS_MODULE_ID, repairsMigrations } from './migrations/repairs'
+import { getKeystorePasskeyAnchorResolver } from './migrations/passkeyAnchorSeedResolver'
 import { createDeclinedRegister } from './migrations/declined'
 import { peraMigrationNoteStore } from './migrationsLedger'
 
@@ -39,7 +40,10 @@ type RepairsOptions = {
  * a service.
  */
 export const WithPeraKeystoreRepairs: Extension<object> = (
-    provider: { migrations?: MigrationsApi },
+    provider: {
+        migrations?: MigrationsApi
+        deviceInfo?: { getDevicePlatform: () => 'ios' | 'android' | 'web' }
+    },
     options: RepairsOptions = {},
 ) => {
     // Same resolution as `WithKeyStore`, so the two can never end up pointed at
@@ -58,10 +62,12 @@ export const WithPeraKeystoreRepairs: Extension<object> = (
                 storage,
                 subtle: subtle as unknown as SubtleCrypto,
                 masterKeyForRead: () => readMasterKey(),
+                getPasskeyAnchorSeedIds: getKeystorePasskeyAnchorResolver(),
                 // The ledger's instance, deliberately: a note in the keystore's
                 // would leave it non-empty and block a fresh install from
                 // minting its master key.
                 declined: createDeclinedRegister(peraMigrationNoteStore()),
+                platform: provider.deviceInfo?.getDevicePlatform(),
             }
         },
         migrations: repairsMigrations,

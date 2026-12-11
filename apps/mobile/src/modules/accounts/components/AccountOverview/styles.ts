@@ -13,6 +13,7 @@
 import { makeStyles } from '@rneui/themed'
 import { CHART_HEIGHT } from '@constants/ui'
 
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: account overview header artwork height
 const HEADER_HEIGHT = 412
 const SKELETON_BORDER_RADIUS = 8
 
@@ -36,27 +37,19 @@ export const useStyles = makeStyles(theme => {
         },
         secondaryValueBar: {
             flexDirection: 'row',
-            alignItems: 'center',
+            alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: theme.spacing.md,
             minWidth: 0,
             flexShrink: 1,
         },
-        valueTitle: {
-            color: theme.colors.textGray,
-        },
-        dateDisplay: {
-            color: theme.colors.textGray,
-            textAlign: 'right',
-            flexGrow: 1,
-        },
-        primaryCurrency: {
-            color: theme.colors.textMain,
-        },
         chartContainer: {
             gap: theme.spacing.md,
             marginBottom: theme.spacing.md,
             maxWidth: '100%',
+        },
+        chainNotice: {
+            marginVertical: theme.spacing.xl,
         },
         noBalanceContainer: {
             paddingVertical: theme.spacing.xl,

@@ -15,25 +15,33 @@ import type { Decimal } from 'decimal.js'
 import {
     computeBalanceImpact,
     useImpactTransactions,
+    useSigningRequest,
 } from '@perawallet/wallet-core-signing'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-blockchain'
 import {
-    ALGO_ASSET,
-    PeraAssetType,
+    useNativeAsset,
     useAssetPricesQuery,
     useAssetsQuery,
     type DisplayableAsset,
-    type PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import { ALGO_ASSET_ID } from '@perawallet/wallet-core-shared'
+import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useSignRequestScope } from '../../hooks/useSignRequestScope'
+import { balanceImpactItemOf } from './balanceImpactItemOf'
 
 export type BalanceImpactDirection = 'receive' | 'spend'
 
 export type BalanceImpactItem = {
     assetId: string
+    /** The chain `assetId` is on. */
+    chainId: ChainId
     /** Drives the asset/collectible avatar and the AssetAmount unit + decimals. */
     asset: DisplayableAsset
     isCollectible: boolean
+    /**
+     * One-of-one, indivisible collectible. Its quantity is implicitly 1, so the
+     * row omits the amount; editions and fractional NFTs still show theirs.
+     */
+    isPureCollectible: boolean
     direction: BalanceImpactDirection
     /** Absolute amount in display units. The direction carries the sign. */
     amount: Decimal
@@ -58,6 +66,7 @@ export type BalanceImpactItem = {
 export type UseBalanceImpactSummaryResult = {
     receive: BalanceImpactItem[]
     spend: BalanceImpactItem[]
+    /** Known asset movements; an unknown receive can still need a summary. */
     hasImpact: boolean
     /** True while the transaction simulation is still resolving inner txns. */
     isSimulating: boolean
@@ -67,17 +76,27 @@ export type UseBalanceImpactSummaryResult = {
      * partial impact.
      */
     simulationFailed: boolean
+    /** Nothing visibly comes back, but an app call may still credit the user, so "Nothing" would be a guess. */
+    isReceiveUnknown: boolean
+    /** The one rule for whether a view renders the summary (and its dividers). */
+    hasSummary: boolean
 }
 
-type SortableItem = BalanceImpactItem & { sortValue: Decimal }
-
 export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
+    const { currentRequest } = useSigningRequest()
+    const scope = useSignRequestScope(currentRequest)
+    const nativeAsset = useNativeAsset(scope)
     const { transactions, signableAddresses, isSimulating, simulationFailed } =
-        useImpactTransactions()
+        useImpactTransactions(scope)
 
     const impact = useMemo(
-        () => computeBalanceImpact(transactions, signableAddresses),
-        [transactions, signableAddresses],
+        () =>
+            computeBalanceImpact(
+                scope.chainId,
+                transactions,
+                signableAddresses,
+            ),
+        [transactions, signableAddresses, scope.chainId],
     )
 
     const assetIds = useMemo(
@@ -89,15 +108,20 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
                     // still needs metadata to render its "entire balance" row.
                     ...impact.closedAssetIds,
                 ]),
-            ].filter(id => id !== ALGO_ASSET_ID),
-        [impact.deltas, impact.closedAssetIds],
+            ].filter(id => id !== nativeAsset.assetId),
+        [impact.deltas, impact.closedAssetIds, nativeAsset.assetId],
     )
 
     // The signed group can touch assets the user doesn't hold (e.g. a swap
     // into a new asset), so they won't be in the local DB. Fetch them so rows
     // show real names/units instead of falling back to the raw asset id.
-    const { data: assets } = useAssetsQuery(assetIds, { fetchMissing: true })
-    const { data: prices } = useAssetPricesQuery([ALGO_ASSET_ID, ...assetIds])
+    const { data: assets } = useAssetsQuery(scope, assetIds, {
+        fetchMissing: true,
+    })
+    const { data: prices } = useAssetPricesQuery(scope, [
+        nativeAsset.assetId,
+        ...assetIds,
+    ])
 
     return useMemo(() => {
         const closedAssetIds = new Set(impact.closedAssetIds)
@@ -112,86 +136,56 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
                 .filter(id => !deltaAssetIds.has(id))
                 .map(assetId => ({ assetId, amount: 0n })),
         ]
-        const items = movements.map<SortableItem>(({ assetId, amount }) => {
-            const isAlgo = assetId === ALGO_ASSET_ID
-            const asset: PeraAsset | undefined = isAlgo
-                ? ALGO_ASSET
-                : assets.get(assetId)
-            const decimals = asset?.decimals ?? 0
-            const isCollectible =
-                asset?.peraMetadata?.type === PeraAssetType.collectible
-
-            const displayAbs = baseUnitsToDisplayUnits(
-                amount < 0n ? -amount : amount,
-                decimals,
-            )
-            const usdPrice = prices.get(assetId)?.usdPrice
-            const sortValue = usdPrice ? displayAbs.times(usdPrice) : displayAbs
-
-            // Without metadata, still render with the id as the unit so the row
-            // isn't blank while the asset syncs.
-            const displayAsset: DisplayableAsset = asset ?? {
+        const items = movements.map(({ assetId, amount }) =>
+            balanceImpactItemOf({
                 assetId,
-                unitName: assetId,
-            }
-
-            const collectible = asset?.peraMetadata?.collectible
-            const collectibleSubtitle = isCollectible
-                ? [collectible?.collection?.name, assetId]
-                      .filter(Boolean)
-                      .join(' · ')
-                : undefined
-
-            return {
-                assetId,
-                asset: displayAsset,
-                isCollectible,
-                direction: amount > 0n ? 'receive' : 'spend',
-                amount: displayAbs,
+                chainId: scope.chainId,
+                asset:
+                    assetId === nativeAsset.assetId
+                        ? nativeAsset
+                        : assets.get(assetId),
+                baseUnits: amount,
+                usdPrice: prices.get(assetId)?.usdPrice,
                 isFullBalance: closedAssetIds.has(assetId),
-                isNewAsset: false,
-                usdPrice,
-                collectibleTitle: isCollectible
-                    ? (collectible?.title ?? asset?.name ?? `#${assetId}`)
-                    : undefined,
-                collectibleSubtitle,
-                sortValue,
-            }
-        })
+            }),
+        )
 
         // A mint has no asset id yet, so it never reaches `movements` — build its
         // row straight from the acfg params.
-        const mintedItems = impact.createdAssets.map<SortableItem>(created => {
-            const amount = baseUnitsToDisplayUnits(
-                created.total,
-                created.decimals,
-            )
-            return {
-                assetId: created.key,
-                asset: {
+        const mintedItems = impact.createdAssets.map<BalanceImpactItem>(
+            created => {
+                const amount = baseUnitsToDisplayUnits(
+                    created.total,
+                    created.decimals,
+                )
+                return {
                     assetId: created.key,
-                    name: created.name,
-                    unitName: created.unitName,
-                    decimals: created.decimals,
-                },
-                isCollectible: false,
-                direction: 'receive',
-                amount,
-                isFullBalance: false,
-                isNewAsset: true,
-                sortValue: amount,
-            }
-        })
+                    chainId: scope.chainId,
+                    asset: {
+                        assetId: created.key,
+                        name: created.name,
+                        unitName: created.unitName,
+                        decimals: created.decimals,
+                    },
+                    isCollectible: false,
+                    isPureCollectible: false,
+                    direction: 'receive',
+                    amount,
+                    isFullBalance: false,
+                    isNewAsset: true,
+                }
+            },
+        )
 
-        // ALGO first, then highest-value first within each section.
-        const order = (list: SortableItem[]): BalanceImpactItem[] =>
-            [...list]
-                .sort((a, b) => {
-                    if (a.assetId === ALGO_ASSET_ID) return -1
-                    if (b.assetId === ALGO_ASSET_ID) return 1
-                    return b.sortValue.comparedTo(a.sortValue)
-                })
-                .map(({ sortValue: _sortValue, ...item }) => item)
+        // Native asset first, then highest-value first within each section.
+        const valueOf = (item: BalanceImpactItem) =>
+            item.usdPrice ? item.amount.times(item.usdPrice) : item.amount
+        const order = (list: BalanceImpactItem[]): BalanceImpactItem[] =>
+            [...list].sort((a, b) => {
+                if (a.assetId === nativeAsset.assetId) return -1
+                if (b.assetId === nativeAsset.assetId) return 1
+                return valueOf(b).comparedTo(valueOf(a))
+            })
 
         const receive = order([
             ...items.filter(item => item.direction === 'receive'),
@@ -199,12 +193,30 @@ export const useBalanceImpactSummary = (): UseBalanceImpactSummaryResult => {
         ])
         const spend = order(items.filter(item => item.direction === 'spend'))
 
+        const hasImpact = receive.length > 0 || spend.length > 0
+        const isReceiveUnknown =
+            receive.length === 0 && impact.hasUntrackedReturn
+
         return {
             receive,
             spend,
-            hasImpact: receive.length > 0 || spend.length > 0,
+            hasImpact,
             isSimulating,
             simulationFailed,
+            isReceiveUnknown,
+            hasSummary:
+                hasImpact ||
+                isSimulating ||
+                simulationFailed ||
+                isReceiveUnknown,
         }
-    }, [impact, assets, prices, isSimulating, simulationFailed])
+    }, [
+        impact,
+        assets,
+        prices,
+        isSimulating,
+        simulationFailed,
+        nativeAsset,
+        scope.chainId,
+    ])
 }

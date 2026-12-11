@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type Decimal from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import type { BaseStoreState } from '@perawallet/wallet-core-shared'
 
 export type Currency = {
@@ -24,11 +24,23 @@ export type CurrencyPrice = {
     usdPrice: Decimal
 }
 
+export type CurrencyHistoryPoint = {
+    /** UTC calendar day, `YYYY-MM-DD`; a string so the persisted query cache round-trips it. */
+    day: string
+    /** Units of the currency per one USD. */
+    usdPrice: Decimal
+}
+
 export type CurrenciesList = Currency[]
 
-export type CurrenciesStore = BaseStoreState & {
+export type CurrencyPreference = {
     preferredCurrency: string
-    setPreferredCurrency: (currency: string) => void
     fallbackCurrency: string
-    setFallbackCurrency: (currency: string) => void
 }
+
+export type CurrenciesStore = BaseStoreState &
+    CurrencyPreference & {
+        setPreferredCurrency: (currency: string) => void
+        setFallbackCurrency: (currency: string) => void
+        setCurrencyPreference: (preference: CurrencyPreference) => void
+    }

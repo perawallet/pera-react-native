@@ -10,11 +10,31 @@
  limitations under the License
  */
 
-import type { Network } from './base-types'
+import type {
+    ChainScope,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import type { PeraService } from '@perawallet/wallet-core-config'
 
-export type RequestConfiguration<TData = unknown> = {
-    backend: 'algod' | 'indexer' | 'pera' | 'backup'
-    network: Network
+/**
+ * A chain's data names its scope, which resolves to the deployment holding
+ * that chain's data; a chain-agnostic Pera request (integrity, banners,
+ * notifications, fiat rates) names the deployment. The backup host is global,
+ * so a backup request names neither.
+ */
+type RequestTarget =
+    | { backend: 'pera'; scope: ChainScope; deployment?: undefined }
+    | { backend: 'pera'; deployment: WalletMode; scope?: undefined }
+    | { backend: 'backup'; scope?: undefined; deployment?: undefined }
+
+export type RequestConfiguration<TData = unknown> = RequestTarget & {
+    /**
+     * The Pera service this request needs. Read only for `backend: 'pera'`
+     * with a scope target: a service the scope's configuration does
+     * not list is refused before a socket opens. Without it, the request only
+     * needs the scope to have a Pera deployment.
+     */
+    service?: PeraService
     url?: string
     method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE'
     params?: object
@@ -42,6 +62,18 @@ export type RequestConfiguration<TData = unknown> = {
      * idempotent POST in with `{ methods: ['post'] }`.
      */
     retry?: RequestRetryOverrides
+    /**
+     * Picks out the refusals the caller handles itself, which are logged at
+     * info instead of reported. Called with the raw HTTP error, before it is
+     * normalized; a check that throws counts as no.
+     */
+    isExpectedFailure?: (error: unknown) => boolean
+    /**
+     * Backend `code`s on a 4xx that the caller turns into a user outcome.
+     * Such a refusal is logged at info and thrown as an `expected`
+     * `PeraNetworkError`, so it leaves a breadcrumb instead of a non-fatal.
+     */
+    expectedErrorCodes?: readonly string[]
 }
 
 /**
@@ -69,6 +101,7 @@ export type ResponseConfiguration<TData = unknown> = {
     data: TData
     status: number
     statusText: string
+    headers?: Headers
 }
 
 export type ResponseErrorConfiguration<TError = unknown> = TError

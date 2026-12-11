@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from 'react'
 import {
+    chainAccountOf,
     useAccountsStore,
     type AccountSortMode,
     type WalletAccount,
@@ -28,8 +29,9 @@ import {
     type Contact,
 } from '@perawallet/wallet-core-contacts'
 import { useCurrenciesStore } from '@perawallet/wallet-core-currencies'
-import { Networks } from '@perawallet/wallet-core-config'
 import {
+    deviceIdForDeployment,
+    deviceIdOriginFor,
     useDeviceStore,
     type DeviceIdOrigin,
 } from '@perawallet/wallet-core-device'
@@ -45,13 +47,15 @@ import {
     type ThemeMode,
 } from '@perawallet/wallet-core-settings'
 import { useSwapsStore } from '@perawallet/wallet-core-swaps'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 export type RNAuthSnapshot = {
     hasPin: boolean
-    pinRecordVersion: number | null
-    pinRecordBytes: number | null
+    pinRecordVersion: Nullable<number>
+    pinRecordBytes: Nullable<number>
     hasBiometric: boolean
-    biometricBytes: number | null
+    biometricBytes: Nullable<number>
 }
 
 export type RNMigrationSnapshot = {
@@ -68,7 +72,7 @@ export type RNMigrationSnapshot = {
         accountSortPreference: AccountSortMode
         assetSortPreference: AssetSortMode
         collectibleSortPreference: CollectibleSortMode
-        swapSlippageTolerance: number | null
+        swapSlippageTolerance: Nullable<number>
         swapTermsAccepted: boolean
     }
     auth: RNAuthSnapshot
@@ -76,10 +80,10 @@ export type RNMigrationSnapshot = {
     manualAccountOrder: string[]
     contactsByAddress: Map<string, Contact>
     notificationDisabledAccounts: Set<string>
-    deviceIDs: { mainnet: string | null; testnet: string | null }
+    deviceIDs: { mainnet: Nullable<string>; testnet: Nullable<string> }
     deviceIdOrigins: {
-        mainnet: DeviceIdOrigin | null
-        testnet: DeviceIdOrigin | null
+        mainnet: Nullable<DeviceIdOrigin>
+        testnet: Nullable<DeviceIdOrigin>
     }
     legacyStash: Record<string, string | number | boolean>
 }
@@ -175,19 +179,29 @@ export const useRNMigrationSnapshot = (): RNMigrationSnapshot => {
             swapTermsAccepted: !!preferences['swap-introduction-seen'],
         },
         auth,
-        accountsByAddress: new Map(accounts.map(a => [a.address, a] as const)),
+        accountsByAddress: new Map(
+            accounts.flatMap(a => {
+                const address = chainAccountOf(a, ALGORAND_CHAIN_ID)?.address
+                return address === undefined ? [] : [[address, a] as const]
+            }),
+        ),
         manualAccountOrder,
         contactsByAddress: new Map(
-            contacts.map(c => [c.address.toLowerCase(), c] as const),
+            contacts.flatMap(c =>
+                c.addresses.algorand
+                    ? [[c.addresses.algorand.toLowerCase(), c] as const]
+                    : [],
+            ),
         ),
         notificationDisabledAccounts: new Set(notificationDisabled),
         deviceIDs: {
-            mainnet: deviceIDs.get(Networks.mainnet) ?? null,
-            testnet: deviceIDs.get(Networks.testnet) ?? null,
+            mainnet: deviceIdForDeployment({ deviceIDs }, 'live'),
+            testnet: deviceIdForDeployment({ deviceIDs }, 'developer'),
         },
         deviceIdOrigins: {
-            mainnet: deviceIdOrigins[Networks.mainnet] ?? null,
-            testnet: deviceIdOrigins[Networks.testnet] ?? null,
+            mainnet: deviceIdOriginFor({ deviceIdOrigins }, 'live') ?? null,
+            testnet:
+                deviceIdOriginFor({ deviceIdOrigins }, 'developer') ?? null,
         },
         legacyStash,
     }

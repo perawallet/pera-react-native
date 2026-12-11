@@ -19,6 +19,7 @@ import {
     PWIcon,
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import { CollectibleThumbnail } from '../CollectibleThumbnail'
 import { useStyles } from './styles'
 import type { CollectibleItemProps } from '@modules/assets/types/collectible'
@@ -32,6 +33,8 @@ const CollectibleListItemBase = ({
     onPress,
     style,
     showFrozenBadge = false,
+    networkChainId,
+    isHidden = false,
 }: CollectibleItemProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -65,7 +68,7 @@ const CollectibleListItemBase = ({
                         imageStyle={styles.image}
                         placeholderStyle={styles.placeholderContainer}
                         iconSize='md'
-                        notOptedIn={!hasBalance}
+                        isDimmed={!hasBalance || isHidden}
                         imageWidth={LIST_IMAGE_WIDTH}
                     />
                 </PWView>
@@ -86,6 +89,12 @@ const CollectibleListItemBase = ({
                             size='xs'
                         />
                     ) : null}
+                    {isHidden ? (
+                        <PWBadge
+                            variant='secondary'
+                            value={t('nft_visibility.hidden_badge')}
+                        />
+                    ) : null}
                     {showFrozenBadge ? (
                         <PWBadge
                             variant='secondary'
@@ -101,6 +110,12 @@ const CollectibleListItemBase = ({
                     >
                         {subtitle}
                     </PWText>
+                )}
+                {networkChainId && (
+                    <ChainLabel
+                        chainId={networkChainId}
+                        style={styles.network}
+                    />
                 )}
             </PWView>
         </PWListItemLayout>

@@ -13,16 +13,26 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, onlineManager, hashKey } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
-import type { Maybe, Network, Nullable } from '@perawallet/wallet-core-shared'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     getOpenSubmissionAttempts,
     type SubmissionAttempt,
 } from '@perawallet/wallet-core-signing'
-import { fetchTransactionHistory, fetchMoreTransactions } from '../api/history'
+import {
+    fetchTransactionHistory,
+    fetchMoreTransactions,
+} from '../history-adapter'
+import { MAX_PENDING_HISTORY_ROWS } from '../pending-history'
+import {
+    historyReadRetryDelay,
+    shouldRetryHistoryRead,
+} from './historyReadRetry'
 import { transactionQueryKeys } from './querykeys'
-import type {
-    TransactionHistoryItem,
-    TransactionHistoryResult,
+import {
+    TransactionHistoryStatuses,
+    type TransactionHistoryItem,
+    type TransactionHistoryResult,
 } from '../models/types'
 import { getTransactionHistory } from '../db'
 import { persistTransactionsToDb } from './useTransactionHistoryDb'
@@ -35,13 +45,6 @@ import { persistTransactionsToDb } from './useTransactionHistoryDb'
  * than the request is what signals SQLite is exhausted.
  */
 const HISTORY_PAGE_SIZE = 100
-
-/**
- * Ceiling on synthesized pending rows per first-page fetch. Concurrent
- * in-flight groups for one account are a handful at most, so this only caps
- * the pathological case rather than shaping normal output.
- */
-const MAX_PENDING_HISTORY_ROWS = 50
 
 /** Sentinel `nextUrl`s: the next page comes from SQLite / from the API. */
 const DB_CURSOR = '__load_more_from_db__'
@@ -101,8 +104,7 @@ const findOldestLoaded = (
 export type UseTransactionHistoryQueryParams = {
     /** The Algorand account address to fetch transactions for */
     accountAddress: string
-    /** The network to fetch transactions from */
-    network: Network
+    scope: ChainScope
     /** Optional: Filter transactions to only show those involving a specific asset */
     assetId?: string
     /** Optional: Only return transactions confirmed after this time (ISO 8601) */
@@ -132,6 +134,8 @@ export type UseTransactionHistoryQueryResult = {
      * the first read. Gate empty states on this instead.
      */
     isFetched: boolean
+    /** Any page in flight, a refetch included. */
+    isFetching: boolean
     /** Whether more data is being fetched */
     isFetchingNextPage: boolean
     /** Whether there was an error */
@@ -155,31 +159,27 @@ export type UseTransactionHistoryQueryResult = {
 
 /**
  * Synthesizes a list row for a broadcast attempt that has not yet been
- * definitively resolved — the "pending — verifying" entry. The
- * real row replaces it (same txid) once the reconciler confirms it, so the
- * transaction appears in history exactly once.
+ * definitively resolved. The real row replaces it (same txid) once the
+ * reconciler confirms it, so the transaction appears in history exactly once.
  */
 const toPendingHistoryItem = (
     attempt: SubmissionAttempt,
     accountAddress: string,
 ): TransactionHistoryItem => ({
     id: attempt.txIds[0] ?? attempt.id,
-    txType: 'pay',
+    txType: '',
     sender: attempt.sender ?? accountAddress,
+    assetSender: null,
     receiver: null,
     confirmedRound: 0,
     roundTime: Math.floor(attempt.createdAt / 1000),
     fee: new Decimal(0),
-    groupId: null,
     amount: null,
-    closeTo: null,
-    closeAmount: null,
-    applicationId: null,
-    innerTransactionCount: null,
     asset: null,
-    swapGroupDetail: null,
     interpretedMeaning: null,
     balanceImpacts: [],
+    status: TransactionHistoryStatuses.PENDING,
+    chainData: null,
 })
 
 /**
@@ -189,15 +189,15 @@ const toPendingHistoryItem = (
  */
 const buildPendingHistoryItems = async ({
     accountAddress,
-    network,
+    scope,
 }: {
     accountAddress: string
-    network: Network
+    scope: ChainScope
 }): Promise<TransactionHistoryItem[]> => {
     // Scoped in SQL: history renders per account, and a row without a
     // recorded sender can't be attributed to one.
     const attempts = await getOpenSubmissionAttempts({
-        network,
+        scope,
         sender: accountAddress,
         limit: MAX_PENDING_HISTORY_ROWS,
     })
@@ -218,7 +218,7 @@ export const useTransactionHistoryQuery = (
 ): UseTransactionHistoryQueryResult => {
     const {
         accountAddress,
-        network,
+        scope,
         assetId,
         afterTime,
         beforeTime,
@@ -228,7 +228,7 @@ export const useTransactionHistoryQuery = (
 
     const queryKey = transactionQueryKeys.historyWithFilters(
         accountAddress,
-        network,
+        scope,
         {
             assetId,
             afterTime,
@@ -246,12 +246,12 @@ export const useTransactionHistoryQuery = (
         }): Promise<TransactionHistoryResult> => {
             // DB pages: the first read and every cursor page after it. Only
             // once SQLite runs dry does pagination cross to the network —
-            // previously page 2 onwards always did, so scrolling back through
-            // already-synced history refetched it over the wire.
+            // crossing earlier would refetch already-synced history over the
+            // wire whenever the user scrolls back through it.
             if (pageParam == null || pageParam.type === 'db') {
                 const rows = await getTransactionHistory({
                     accountAddress,
-                    network,
+                    scope,
                     assetId,
                     afterTime,
                     beforeTime,
@@ -278,7 +278,7 @@ export const useTransactionHistoryQuery = (
                 ) {
                     const pending = await buildPendingHistoryItems({
                         accountAddress,
-                        network,
+                        scope,
                     })
                     // The real row always wins: a synthetic entry carries no
                     // amount or interpreted meaning, so shadowing a row SQLite
@@ -339,9 +339,9 @@ export const useTransactionHistoryQuery = (
             if (pageParam.url !== API_CURSOR) {
                 const result = await fetchMoreTransactions({
                     url: pageParam.url,
-                    network,
+                    scope,
                     // Only meaningful on indexer-backed networks (see
-                    // `isPeraBackedNetwork`), which have no replayable
+                    // `hasPeraBackend`), which have no replayable
                     // pagination URL and need the address alongside the
                     // cursor. Harmless to pass on Pera-backed networks.
                     accountAddress,
@@ -362,7 +362,7 @@ export const useTransactionHistoryQuery = (
                     void persistTransactionsToDb(
                         result.transactions,
                         accountAddress,
-                        network,
+                        scope,
                     )
                 }
 
@@ -383,7 +383,7 @@ export const useTransactionHistoryQuery = (
 
             const result = await fetchTransactionHistory({
                 accountAddress,
-                network,
+                scope,
                 assetId,
                 afterTime,
                 beforeTime: beforeTimeForApi,
@@ -395,6 +395,8 @@ export const useTransactionHistoryQuery = (
                 beforeRound !== undefined
                     ? result.transactions.filter(
                           tx =>
+                              // A row with no round can't overlap the cursor.
+                              tx.confirmedRound === undefined ||
                               tx.confirmedRound < beforeRound ||
                               (tx.confirmedRound === beforeRound &&
                                   !beforeRoundTxIds.has(tx.id)),
@@ -406,7 +408,7 @@ export const useTransactionHistoryQuery = (
                 void persistTransactionsToDb(
                     dedupedTransactions,
                     accountAddress,
-                    network,
+                    scope,
                 )
             }
 
@@ -479,6 +481,8 @@ export const useTransactionHistoryQuery = (
         // branches) so an offline load-more resolves with a terminal page
         // rather than rejecting.
         networkMode: 'always',
+        retry: shouldRetryHistoryRead,
+        retryDelay: historyReadRetryDelay,
         enabled: isEnabled && !!accountAddress,
     })
 
@@ -528,6 +532,7 @@ export const useTransactionHistoryQuery = (
         transactions,
         isLoading: query.isLoading,
         isFetched: query.isFetched,
+        isFetching: query.isFetching,
         isFetchingNextPage: query.isFetchingNextPage,
         isError: query.isError,
         isPaused: query.isPaused,

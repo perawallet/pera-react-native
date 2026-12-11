@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { requestCountryAvailability } from '../api/waitlist'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
@@ -26,21 +26,20 @@ export type UseRequestCountryAvailabilityMutationResult =
 /**
  * Adds the device to the waitlist for an unsupported jurisdiction. The caller
  * supplies the device id (the card package doesn't depend on the device
- * package); the network is resolved here.
+ * package).
  */
-export const useRequestCountryAvailabilityMutation =
-    (): UseRequestCountryAvailabilityMutationResult => {
-        const { network } = useNetwork()
+export const useRequestCountryAvailabilityMutation = (
+    scope: ChainScope,
+): UseRequestCountryAvailabilityMutationResult => {
+    const mutation = useMutation<
+        void,
+        Error,
+        RequestCountryAvailabilityVariables
+    >({
+        mutationFn: ({ countryCode, deviceId }) =>
+            requestCountryAvailability({ countryCode, deviceId, scope }),
+        throwOnError: false,
+    })
 
-        const mutation = useMutation<
-            void,
-            Error,
-            RequestCountryAvailabilityVariables
-        >({
-            mutationFn: ({ countryCode, deviceId }) =>
-                requestCountryAvailability({ countryCode, deviceId, network }),
-            throwOnError: false,
-        })
-
-        return toCardMutationResult(mutation)
-    }
+    return toCardMutationResult(mutation)
+}

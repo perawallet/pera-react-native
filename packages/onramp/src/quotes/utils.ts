@@ -12,6 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { isSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
 import type { RampQuote } from '../models'
 
@@ -28,44 +29,58 @@ export const parseRampAmount = (value: string): Nullable<Decimal> =>
     PLAIN_DECIMAL_PATTERN.test(value) ? new Decimal(value) : null
 
 /**
- * Destination (receive) amount for a quote, in display units. Meld carries it
- * directly on the quote; XO returns a fixed rate, so it is computed as
- * `sourceAmount * rate - minerFee` (ported from the web `useSwapForm.ts`).
- * An empty/unparseable source amount computes as 0.
+ * Quotes offering a given payment method. Meld returns one quote per
+ * (provider × payment method) pair, so a provider list that is not narrowed to
+ * a single method repeats every provider once per method it supports.
  */
-export const quoteDestinationAmount = (
+export const filterQuotesByPaymentMethod = (
+    quotes: RampQuote[],
+    paymentMethodId: Nullable<string>,
+): RampQuote[] =>
+    paymentMethodId === null
+        ? quotes
+        : quotes.filter(quote => quote.paymentMethod.id === paymentMethodId)
+
+/** Whether the router would refuse an order for the quote as expired. */
+export const isRampQuoteExpired = (
     quote: RampQuote,
-    sourceAmount: string,
-): Decimal => {
-    if (quote.kind === 'meld') {
-        return quote.destinationAmount
-    }
-    const parsed = parseRampAmount(sourceAmount) ?? new Decimal(0)
-    return parsed.mul(quote.amount.value).minus(quote.minerFee.value)
-}
+    nowMs: number = Date.now(),
+): boolean => quote.expiresAt !== null && nowMs >= quote.expiresAt
+
+/** An order was already sent for the quote; the router refuses a second one with 409. */
+export const isRampQuoteOrdered = (quote: RampQuote): boolean =>
+    isSwapQuoteOrdered(quote.quoteId)
 
 /** Quotes sorted by destination amount, highest (best offer) first. */
-export const sortQuotesByDestinationDesc = (
-    quotes: RampQuote[],
-    sourceAmount: string,
-): RampQuote[] =>
+export const sortQuotesByDestinationDesc = (quotes: RampQuote[]): RampQuote[] =>
     [...quotes].sort((a, b) =>
-        quoteDestinationAmount(b, sourceAmount).comparedTo(
-            quoteDestinationAmount(a, sourceAmount),
-        ),
+        b.destinationAmount.comparedTo(a.destinationAmount),
     )
 
 /** The quote with the highest destination amount (the "best offer"). */
-export const pickBestQuote = (
-    quotes: RampQuote[],
-    sourceAmount: string,
-): Nullable<RampQuote> => {
+export const pickBestQuote = (quotes: RampQuote[]): Nullable<RampQuote> => {
     if (quotes.length === 0) return null
     return quotes.reduce((best, candidate) =>
-        quoteDestinationAmount(candidate, sourceAmount).greaterThan(
-            quoteDestinationAmount(best, sourceAmount),
-        )
+        candidate.destinationAmount.greaterThan(best.destinationAmount)
             ? candidate
             : best,
     )
 }
+
+const pricePerUnit = (
+    value: Nullable<Decimal>,
+    amount: Decimal,
+): Nullable<Decimal> =>
+    value?.isFinite() && value.gt(0) && amount.gt(0) ? value.div(amount) : null
+
+/** USD per display unit of each side, from its own positive quote valuation. */
+export const quoteUsdPrices = (
+    quote: Nullable<RampQuote>,
+): { source: Nullable<Decimal>; destination: Nullable<Decimal> } => ({
+    source: quote
+        ? pricePerUnit(quote.sourceValueInUsd, quote.sourceAmount)
+        : null,
+    destination: quote
+        ? pricePerUnit(quote.destinationValueInUsd, quote.destinationAmount)
+        : null,
+})

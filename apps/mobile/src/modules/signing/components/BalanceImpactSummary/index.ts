@@ -11,6 +11,7 @@
  */
 
 export { BalanceImpactSummary } from './BalanceImpactSummary'
+export { balanceImpactItemOf } from './balanceImpactItemOf'
 export {
     useBalanceImpactSummary,
     type BalanceImpactItem,

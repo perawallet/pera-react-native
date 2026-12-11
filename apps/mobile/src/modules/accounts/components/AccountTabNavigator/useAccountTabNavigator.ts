@@ -10,63 +10,156 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+    useNavigation,
+    useRoute,
+    type NavigationProp,
+    type NavigationState,
+    type ParamListBase,
+    type RouteProp,
+} from '@react-navigation/native'
 import {
     runOnJS,
     useAnimatedReaction,
     useSharedValue,
     type SharedValue,
 } from 'react-native-reanimated'
+import {
+    type WalletAccount,
+    useAccountCapabilityScope,
+    useAccountChainId,
+} from '@perawallet/wallet-core-accounts'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { PWPagerTab } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { trackEvent, AccountDetailsEvent } from '@analytics'
+import { useNftHoldingSources } from '../../hooks/useNftHoldingSources'
+import type { AccountStackParamsList, AccountTabKey } from '../../routes/types'
+import {
+    trackEvent,
+    AccountDetailsEvent,
+    AnalyticsMetadataKey,
+} from '@analytics'
 
-const TAB_EVENTS = [
-    AccountDetailsEvent.Assets,
-    AccountDetailsEvent.Collectibles,
-    AccountDetailsEvent.History,
-]
+const TAB_EVENTS: Record<AccountTabKey, AccountDetailsEvent> = {
+    Overview: AccountDetailsEvent.Assets,
+    Nfts: AccountDetailsEvent.Collectibles,
+    History: AccountDetailsEvent.History,
+}
+
+type HomeTabPressEventMap = {
+    tabPress: { data: undefined; canPreventDefault: true }
+}
+
+export type AccountTab = PWPagerTab & { key: AccountTabKey }
 
 export type UseAccountTabNavigatorResult = {
     index: number
     offset: SharedValue<number>
-    tabs: PWPagerTab[]
+    tabs: AccountTab[]
     isPageVisited: (pageIndex: number) => boolean
     handleIndexChange: (nextIndex: number) => void
 }
 
-export const useAccountTabNavigator = (): UseAccountTabNavigatorResult => {
+export const useAccountTabNavigator = (
+    account: WalletAccount,
+): UseAccountTabNavigatorResult => {
     const { t } = useLanguage()
-    const [index, setIndex] = useState(0)
+    const chainId = useAccountChainId(account, useHomeChainScope().chainId)
+    // A tab, and its queries, drops only once no chain the account holds serves it.
+    const hasNfts = useNftHoldingSources(account).length > 0
+    const hasHistory = useAccountCapabilityScope(account, 'history') !== null
     const offset = useSharedValue(0)
 
-    // Mounting the asset list, the NFT pipeline and the transaction list in one
-    // frame is what `lazy` avoided on the navigator it replaced. A page stays
-    // unmounted until first visited, and mounted after, so returning is instant.
-    const [visitedPages, setVisitedPages] = useState(() => new Set([0]))
-
-    const tabs = useMemo<PWPagerTab[]>(
+    const tabs = useMemo<AccountTab[]>(
         () => [
             {
                 key: 'Overview',
                 title: t('account_details.main_screen.overview_tab'),
             },
-            { key: 'Nfts', title: t('account_details.main_screen.nfts_tab') },
-            {
-                key: 'History',
-                title: t('account_details.main_screen.history_tab'),
-            },
+            ...(hasNfts
+                ? [
+                      {
+                          key: 'Nfts' as const,
+                          title: t('account_details.main_screen.nfts_tab'),
+                      },
+                  ]
+                : []),
+            ...(hasHistory
+                ? [
+                      {
+                          key: 'History' as const,
+                          title: t('account_details.main_screen.history_tab'),
+                      },
+                  ]
+                : []),
         ],
-        [t],
+        [t, hasNfts, hasHistory],
     )
 
-    const markVisited = useCallback((pageIndex: number) => {
-        setVisitedPages(previous =>
-            previous.has(pageIndex)
-                ? previous
-                : new Set(previous).add(pageIndex),
-        )
-    }, [])
+    // Keyed rather than indexed: switching to an account whose chain has fewer
+    // tabs shifts the indices, and a missing active tab falls back to Overview.
+    const [activeKey, setActiveKey] = useState<AccountTabKey>('Overview')
+    const index = Math.max(
+        0,
+        tabs.findIndex(tab => tab.key === activeKey),
+    )
+
+    // Mounting the asset list, the NFT pipeline and the transaction list in one
+    // frame is what `lazy` avoided on the navigator it replaced. A page stays
+    // unmounted until first visited, and mounted after, so returning is instant.
+    const [visitedPages, setVisitedPages] = useState(
+        () => new Set<AccountTabKey>(['Overview']),
+    )
+
+    const markVisited = useCallback(
+        (pageIndex: number) => {
+            const key = tabs[pageIndex]?.key
+            if (!key) return
+            setVisitedPages(previous =>
+                previous.has(key) ? previous : new Set(previous).add(key),
+            )
+        },
+        [tabs],
+    )
+
+    // A caller outside the screen asks for a tab through the route; the
+    // param is cleared once read so asking again later applies again.
+    const navigation =
+        useNavigation<
+            NavigationProp<AccountStackParamsList, 'AccountDetails'>
+        >()
+    const requestedTab =
+        useRoute<RouteProp<AccountStackParamsList, 'AccountDetails'>>().params
+            ?.tab
+    useEffect(() => {
+        if (!requestedTab) return
+        const requestedIndex = tabs.findIndex(tab => tab.key === requestedTab)
+        if (requestedIndex >= 0) {
+            setActiveKey(requestedTab)
+            markVisited(requestedIndex)
+        }
+        navigation.setParams({ tab: undefined })
+    }, [requestedTab, tabs, markVisited, navigation])
+
+    // The bottom tab emits tabPress on every press, including the one that
+    // switches to it; only a press while this screen is already focused resets.
+    useEffect(() => {
+        const tabNavigation =
+            navigation.getParent<
+                NavigationProp<
+                    ParamListBase,
+                    string,
+                    undefined,
+                    NavigationState,
+                    object,
+                    HomeTabPressEventMap
+                >
+            >()
+        return tabNavigation?.addListener('tabPress', () => {
+            if (navigation.isFocused()) setActiveKey('Overview')
+        })
+    }, [navigation])
 
     // Mount the incoming page as the drag passes halfway rather than when it
     // settles, so the mount lands while the finger is still moving instead of
@@ -82,16 +175,23 @@ export const useAccountTabNavigator = (): UseAccountTabNavigatorResult => {
 
     const handleIndexChange = useCallback(
         (nextIndex: number) => {
-            setIndex(nextIndex)
+            const key = tabs[nextIndex]?.key
+            if (!key) return
+            setActiveKey(key)
             markVisited(nextIndex)
-            trackEvent(TAB_EVENTS[nextIndex])
+            trackEvent(TAB_EVENTS[key], {
+                [AnalyticsMetadataKey.ChainId]: chainId,
+            })
         },
-        [markVisited],
+        [chainId, markVisited, tabs],
     )
 
     const isPageVisited = useCallback(
-        (pageIndex: number) => visitedPages.has(pageIndex),
-        [visitedPages],
+        (pageIndex: number) => {
+            const key = tabs[pageIndex]?.key
+            return key !== undefined && visitedPages.has(key)
+        },
+        [tabs, visitedPages],
     )
 
     return { index, offset, tabs, isPageVisited, handleIndexChange }

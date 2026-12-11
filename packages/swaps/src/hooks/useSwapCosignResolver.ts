@@ -12,11 +12,22 @@
 
 import { useCallback, useEffect, useMemo } from 'react'
 import {
-    useAlgorandClient,
-    useNetwork,
-} from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { decodeFromBase64, logger } from '@perawallet/wallet-core-shared'
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    selectChainNetworkId,
+    useNetworkStore,
+} from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeviceIdLookup } from '@perawallet/wallet-core-device'
+import {
+    decodeFromBase64,
+    logger,
+    toError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     addSignature,
     getSignRequestsWithSignatures,
@@ -30,23 +41,19 @@ import {
     recordSubmissionAttempt,
     resolveSubmissionAttempt,
     setSubmissionSettledHandler,
-    submitRawSignedTransactionGroup,
     useHandoffResolver,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
-import type { SwapStatusUpdateRequest } from '../api'
-import type { SwapHandoffRecord } from '../models'
+import { reportSwapOrder } from '../api'
+import { submitCosignedSwapGroup, swapChainAdapters } from '../chain-adapter'
+import type { SwapHandoffRecord, SwapOrderReport } from '../models'
 import { useSwapHandoffStore } from '../store'
-import { resolveSwapHandoffOutcome } from '../utils'
-import { useUpdateSwapStatusMutation } from './useUpdateSwapStatusMutation'
+import { resolveSwapHandoffOutcome, sentSwapReportOf } from '../utils'
 
 /** Stable accessors (module-level so the core's filter memo isn't busted). */
 const handoffKey = (handoff: SwapHandoffRecord): string => handoff.signRequestId
-const handoffNetwork = (
-    handoff: SwapHandoffRecord,
-): SwapHandoffRecord['network'] => handoff.network
 
-const handoffExpiresAt = (detail: SignRequestResponse): number | null => {
+const handoffExpiresAt = (detail: SignRequestResponse): Nullable<number> => {
     const expiresAt = new Date(detail.expected_expire_datetime).getTime()
     return Number.isNaN(expiresAt) ? null : expiresAt
 }
@@ -56,13 +63,14 @@ const handoffRegisteredAt = (handoff: SwapHandoffRecord): number =>
 
 export type SettleCosignAttemptDeps = {
     markConfirmed: (input: {
-        network: SwapHandoffRecord['network']
+        scope: ChainScope
         deviceId: string
         signRequestIds: string[]
     }) => Promise<void>
-    updateSwapStatus: (input: {
-        swapId: string
-        data: SwapStatusUpdateRequest
+    reportOrder: (input: {
+        scope: ChainScope
+        orderId: string
+        report: SwapOrderReport
     }) => Promise<unknown>
     removeHandoff: (signRequestId: string) => void
 }
@@ -75,16 +83,18 @@ export type SettleCosignAttemptDeps = {
  */
 export const settleCosignAttempt = async (
     handoffs: Record<string, SwapHandoffRecord>,
+    settled: ChainScope,
     txIds: string[],
-    network: string,
     status: 'confirmed' | 'failed',
     deps: SettleCosignAttemptDeps,
 ): Promise<void> => {
-    const settled = new Set(txIds)
+    const settledTxIds = new Set(txIds)
+    const settledScopeKey = toScopeKey(settled)
     const matching = Object.values(handoffs).filter(
         handoff =>
-            handoff.network === network &&
-            (handoff.submission?.txIds.some(id => settled.has(id)) ?? false),
+            toScopeKey(handoff.scope) === settledScopeKey &&
+            (handoff.submission?.txIds.some(id => settledTxIds.has(id)) ??
+                false),
     )
 
     for (const record of matching) {
@@ -92,24 +102,27 @@ export const settleCosignAttempt = async (
             await runBestEffort(
                 () =>
                     deps.markConfirmed({
-                        network: record.network,
+                        scope: record.scope,
                         deviceId: record.deviceId,
                         signRequestIds: [record.signRequestId],
                     }),
                 'mark-confirmed',
             )
-            await runBestEffort(
-                () =>
-                    deps.updateSwapStatus({
-                        swapId: record.swapIdStr,
-                        data: {
-                            status: 'in_progress',
-                            submitted_transaction_ids: txIds,
-                            swap_version: 'v2',
-                        },
-                    }),
-                'status update',
+            const report = sentSwapReportOf(
+                record,
+                record.submission?.txIds ?? txIds,
             )
+            if (report) {
+                await runBestEffort(
+                    () =>
+                        deps.reportOrder({
+                            scope: record.scope,
+                            orderId: record.swapIdStr,
+                            report,
+                        }),
+                    'order report',
+                )
+            }
         } else {
             // The poll detail isn't available at settle time, so the proposer
             // address needed to decline can't be derived — skip the decline
@@ -118,18 +131,7 @@ export const settleCosignAttempt = async (
                 'swap cosign settle: skipping decline (no proposer address at settle time)',
                 { signRequestId: record.signRequestId },
             )
-            await runBestEffort(
-                () =>
-                    deps.updateSwapStatus({
-                        swapId: record.swapIdStr,
-                        data: {
-                            status: 'failed',
-                            reason: 'blockchain_error',
-                            swap_version: 'v2',
-                        },
-                    }),
-                'status update',
-            )
+            // Broadcast but never landed: the router settles that from the chain.
         }
         deps.removeHandoff(record.signRequestId)
     }
@@ -142,8 +144,9 @@ const runBestEffort = async (
     try {
         await run()
     } catch (error) {
-        logger.warn(`swap cosign settle: ${label} failed (non-fatal)`, {
-            error: error instanceof Error ? error.message : String(error),
+        logger.warn('Swap cosign settle step failed (non-fatal)', {
+            step: label,
+            error: toError(error).message,
         })
     }
 }
@@ -165,9 +168,9 @@ export type UseSwapCosignResolverArgs = {
  * the shared {@link useHandoffResolver}. It sources handoffs from the
  * **persisted** store (so a swap co-signed while the proposer's app was closed
  * is finished on next launch — iOS can't keep a background service alive the
- * way Android does), opts into the active-network filter (submission must never
- * target the wrong algod after a network switch — others wait until the user
- * switches back), and on a terminal outcome hands off to
+ * way Android does), drives only the handoffs on their chain's selected network
+ * (submission must never target the wrong node after a network switch — others
+ * wait until the user switches back), and on a terminal outcome hands off to
  * {@link resolveSwapHandoffOutcome}, which assembles the composite multisig,
  * interleaves the pre-signed slots, submits to algod, and reports swap status.
  *
@@ -178,11 +181,19 @@ export const useSwapCosignResolver = ({
     isAppActive,
     reportError,
 }: UseSwapCosignResolverArgs): void => {
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network)
-    const algorandClient = useAlgorandClient()
-    const { mutateAsync: updateSwapStatus } = useUpdateSwapStatusMutation()
+    const deviceIdOf = useDeviceIdLookup()
     const { markConfirmed } = useMarkSignRequestsConfirmedMutation()
+    // A primitive, so the filter below re-runs only when some swap chain's
+    // selected network changes. Its entries are `chainId:networkId`.
+    const selectedNetworks = useNetworkStore(state =>
+        swapChainAdapters
+            .list()
+            .map(
+                ({ chainId }) =>
+                    `${chainId}:${selectChainNetworkId(state, chainId)}`,
+            )
+            .join(),
+    )
 
     const handoffsMap = useSwapHandoffStore(s => s.handoffs)
     const markHandoffSubmitted = useSwapHandoffStore(
@@ -190,24 +201,29 @@ export const useSwapCosignResolver = ({
     )
     const removeHandoff = useSwapHandoffStore(s => s.removeHandoff)
 
-    const handoffs = useMemo(() => Object.values(handoffsMap), [handoffsMap])
+    const handoffs = useMemo(() => {
+        const selected = new Set(selectedNetworks.split(','))
+        return Object.values(handoffsMap).filter(handoff =>
+            selected.has(`${handoff.scope.chainId}:${handoff.scope.networkId}`),
+        )
+    }, [handoffsMap, selectedNetworks])
 
     const poll = useCallback(
         (handoff: SwapHandoffRecord) => ({
             queryKey: getSignRequestsWithSignaturesQueryKey(
-                handoff.network,
+                handoff.scope,
                 handoff.signRequestId,
             ),
-            queryFn: () =>
-                getSignRequestsWithSignatures(handoff.network, {
-                    device_id: deviceId ?? '',
+            queryFn: (): Promise<SignRequestResponse[]> =>
+                getSignRequestsWithSignatures(handoff.scope, {
+                    device_id: deviceIdOf(deploymentOf(handoff.scope)) ?? '',
                     proposed_sign_request_ids: [handoff.signRequestId],
                 }),
             select: (data: SignRequestResponse[]) =>
                 data.find(item => item.id === handoff.signRequestId),
-            enabled: isAppActive && !!deviceId,
+            enabled: isAppActive && !!deviceIdOf(deploymentOf(handoff.scope)),
         }),
-        [deviceId, isAppActive],
+        [deviceIdOf, isAppActive],
     )
 
     const classify = useCallback(
@@ -225,6 +241,7 @@ export const useSwapCosignResolver = ({
                 })
             }
             return classifyHandoffPoll(detail, {
+                scope: handoff.scope,
                 multisigAddress: handoff.multisigAddress,
                 msigMetadata: handoff.msigMetadata,
                 expectedRawTransactionsBase64:
@@ -238,7 +255,7 @@ export const useSwapCosignResolver = ({
         (
             outcome: TerminalHandoffOutcome,
             handoff: SwapHandoffRecord,
-            detail: SignRequestResponse | undefined,
+            detail: Optional<SignRequestResponse>,
         ) => {
             // Proposer address from the poll — the only local participant
             // allowed to cancel the request on a terminal failure. Absent when
@@ -251,11 +268,12 @@ export const useSwapCosignResolver = ({
                 record: handoff,
                 deps: {
                     submitGroup: bytes =>
-                        submitRawSignedTransactionGroup(algorandClient, bytes),
+                        submitCosignedSwapGroup(handoff.scope, bytes),
                     markSubmitted: txIds =>
                         markHandoffSubmitted(handoff.signRequestId, txIds),
                     decodeBase64: decodeFromBase64,
-                    updateSwapStatus,
+                    reportOrder: ({ orderId, report }) =>
+                        reportSwapOrder(orderId, report, handoff.scope),
                     markConfirmed,
                     removeHandoff,
                     reportError,
@@ -264,8 +282,9 @@ export const useSwapCosignResolver = ({
                     // skipped if the backend didn't echo a proposer address or
                     // the device id isn't ready.
                     declineSignRequest: async (signRequestId: string) => {
+                        const deviceId = deviceIdOf(deploymentOf(handoff.scope))
                         if (!proposerAddress || !deviceId) return
-                        await addSignature(handoff.network, signRequestId, [
+                        await addSignature(handoff.scope, signRequestId, [
                             {
                                 address: proposerAddress,
                                 response: 'declined',
@@ -282,9 +301,7 @@ export const useSwapCosignResolver = ({
             })
         },
         [
-            algorandClient,
-            deviceId,
-            updateSwapStatus,
+            deviceIdOf,
             markConfirmed,
             markHandoffSubmitted,
             removeHandoff,
@@ -293,17 +310,35 @@ export const useSwapCosignResolver = ({
     )
 
     useEffect(() => {
-        setSubmissionSettledHandler('cosign', (txIds, network, status) =>
-            settleCosignAttempt(
-                useSwapHandoffStore.getState().handoffs,
-                txIds,
-                network,
-                status,
-                { markConfirmed, updateSwapStatus, removeHandoff },
-            ),
-        )
-        return () => setSubmissionSettledHandler('cosign', null)
-    }, [markConfirmed, updateSwapStatus, removeHandoff])
+        const cosigningChains = swapChainAdapters
+            .list()
+            .filter(adapter => adapter.supportsCosignedSwaps)
+            .map(({ chainId }) => chainId)
+        for (const chainId of cosigningChains) {
+            setSubmissionSettledHandler(
+                chainId,
+                'cosign',
+                (txIds, networkId, status) =>
+                    settleCosignAttempt(
+                        useSwapHandoffStore.getState().handoffs,
+                        { chainId, networkId },
+                        txIds,
+                        status,
+                        {
+                            markConfirmed,
+                            reportOrder: ({ scope, orderId, report }) =>
+                                reportSwapOrder(orderId, report, scope),
+                            removeHandoff,
+                        },
+                    ),
+            )
+        }
+        return () => {
+            for (const chainId of cosigningChains) {
+                setSubmissionSettledHandler(chainId, 'cosign', null)
+            }
+        }
+    }, [markConfirmed, removeHandoff])
 
     useHandoffResolver<
         SwapHandoffRecord,
@@ -315,8 +350,6 @@ export const useSwapCosignResolver = ({
         poll,
         classify,
         resolve,
-        activeNetwork: network,
-        networkOf: handoffNetwork,
         expiresAtOf: handoffExpiresAt,
         registeredAtOf: handoffRegisteredAt,
     })

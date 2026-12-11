@@ -10,13 +10,14 @@
  limitations under the License
  */
 
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { useQuery } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { checkIsMultisigAddress } from '../api/endpoints'
-import { getMultisigAccountDetailQueryKey } from './querykeys'
+import { getIsMultisigAddressQueryKey } from './querykeys'
 
 type UseIsMultisigAddressQueryParams = {
-    network: Network
+    scope: ChainScope
     address: string
     enabled?: boolean
 }
@@ -25,21 +26,28 @@ export type MultisigAddressCheckResult = {
     isMultisig: boolean
 }
 
+export type UseIsMultisigAddressQueryResult = {
+    data: Optional<MultisigAddressCheckResult>
+    isFetching: boolean
+}
+
 export const useIsMultisigAddressQuery = ({
-    network,
+    scope,
     address,
     enabled = true,
-}: UseIsMultisigAddressQueryParams): UseQueryResult<
-    MultisigAddressCheckResult,
-    Error
-> => {
-    return useQuery({
-        queryKey: getMultisigAccountDetailQueryKey(network, address),
-        queryFn: async () => {
-            const isMultisig = await checkIsMultisigAddress(network, address)
+}: UseIsMultisigAddressQueryParams): UseIsMultisigAddressQueryResult => {
+    const query = useQuery({
+        queryKey: getIsMultisigAddressQueryKey(scope, address),
+        queryFn: async (): Promise<MultisigAddressCheckResult> => {
+            const isMultisig = await checkIsMultisigAddress(scope, address)
             return { isMultisig }
         },
         enabled: enabled && !!address,
         retry: false,
     })
+
+    return {
+        data: query.data,
+        isFetching: query.isFetching,
+    }
 }

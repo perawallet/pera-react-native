@@ -11,57 +11,29 @@
  */
 
 import { useCallback } from 'react'
-import { useKMS } from '@perawallet/wallet-core-kms'
-import {
-    discoverAccounts as baseDiscoverAccounts,
-    discoverRekeyedAccounts as baseDiscoverRekeyedAccounts,
-    type GetPublicKey,
-} from '../account-discovery'
-import type { BIP32DerivationType } from '@algorandfoundation/xhd-wallet-api'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { WalletAccount } from '../models'
+import { discoverDelegatedAccounts as baseDiscoverDelegatedAccounts } from '../account-discovery'
+import { useIsDelegationAvailable } from './useIsDelegationAvailable'
 
-export const useAccountDiscovery = () => {
-    const { getDerivedPublicKey } = useKMS()
+export const useAccountDiscovery = (
+    scope: ChainScope,
+): {
+    discoverDelegatedAccounts: (params: {
+        accountAddresses: string[]
+    }) => Promise<WalletAccount[]>
+} => {
+    const isDelegationAvailable = useIsDelegationAvailable(scope.chainId)
 
-    const sessionGetPublicKey = useCallback(
-        async (
-            walletKeyId: string,
-            params: Parameters<GetPublicKey>[0],
-        ): Promise<Uint8Array> => {
-            return getDerivedPublicKey(
-                walletKeyId,
-                params.account,
-                params.keyIndex,
-                params.derivationType,
-            )
-        },
-        [getDerivedPublicKey],
-    )
-
-    const discoverAccounts = useCallback(
-        async (params: {
-            walletKeyId: string
-            derivationType: BIP32DerivationType
-            accountGapLimit?: number
-            keyIndexGapLimit?: number
-        }) => {
-            const getPublicKey: GetPublicKey = inner =>
-                sessionGetPublicKey(params.walletKeyId, inner)
-            return baseDiscoverAccounts({
-                ...params,
-                getPublicKey,
-            })
-        },
-        [sessionGetPublicKey],
-    )
-
-    const discoverRekeyedAccounts = useCallback(
+    // Resolves empty rather than rejecting, so a caller's delegation step is skipped
+    // without a failure notice while the capability is off.
+    const discoverDelegatedAccounts = useCallback(
         async (params: { accountAddresses: string[] }) =>
-            baseDiscoverRekeyedAccounts(params),
-        [],
+            isDelegationAvailable
+                ? baseDiscoverDelegatedAccounts({ ...params, scope })
+                : [],
+        [isDelegationAvailable, scope],
     )
 
-    return {
-        discoverAccounts,
-        discoverRekeyedAccounts,
-    }
+    return { discoverDelegatedAccounts }
 }

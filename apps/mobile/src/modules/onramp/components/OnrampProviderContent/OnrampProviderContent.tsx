@@ -10,70 +10,69 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
 import { PWSheetLayout, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
+import { SheetHeader } from '@modules/bottom-sheet'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import {
-    pickBestQuote,
-    sortQuotesByDestinationDesc,
-    type RampQuote,
-} from '@perawallet/wallet-core-onramp'
+import { type RampQuote } from '@perawallet/wallet-core-onramp'
 import { ProviderSelectionItem } from './ProviderSelectionItem'
 import { getOnrampProviderName } from '../onrampQuoteDisplay'
 import { useStyles } from './styles'
+import { useOnrampProviderContent } from './useOnrampProviderContent'
 
 export type OnrampProviderContentProps = {
     quotes: RampQuote[]
-    /** Raw source amount string — XO destination amounts are computed from it. */
-    sourceAmount: string
     selectedQuoteId: Nullable<string>
+    /** Narrows the list to one row per provider; null lists every quote. */
+    selectedPaymentMethodId: Nullable<string>
+    /** The receive asset's symbol, which each row shows its amount in. */
+    destinationSymbol: string
 }
 
 export const OnrampProviderContent = ({
     quotes,
-    sourceAmount,
     selectedQuoteId,
+    selectedPaymentMethodId,
+    destinationSymbol,
 }: OnrampProviderContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { resolve } = useBottomSheetResult<string>()
 
-    const sortedQuotes = useMemo(
-        () => sortQuotesByDestinationDesc(quotes, sourceAmount),
-        [quotes, sourceAmount],
-    )
-    const bestQuoteId = useMemo(
-        () => pickBestQuote(quotes, sourceAmount)?.quoteId,
-        [quotes, sourceAmount],
-    )
-
-    const handleSelect = useCallback(
-        (quoteId: string) => {
-            resolve(quoteId)
-        },
-        [resolve],
-    )
+    const { sortedQuotes, isEmpty, bestQuoteId, handleSelect } =
+        useOnrampProviderContent({
+            quotes,
+            selectedPaymentMethodId,
+        })
 
     return (
         <PWSheetLayout
             header={<SheetHeader title={t('onramp.provider.title')} />}
         >
-            <PWView style={styles.list}>
-                {sortedQuotes.map(quote => (
-                    <ProviderSelectionItem
-                        key={quote.quoteId}
-                        label={getOnrampProviderName(quote)}
-                        quote={quote}
-                        sourceAmount={sourceAmount}
-                        isBest={quote.quoteId === bestQuoteId}
-                        isSelected={quote.quoteId === selectedQuoteId}
-                        onPress={() => handleSelect(quote.quoteId)}
-                        testID={`onramp-provider-option-${quote.quoteId}`}
-                    />
-                ))}
-            </PWView>
+            {isEmpty ? (
+                <EmptyState
+                    visual='purchases'
+                    placement='sheet'
+                    title={t('onramp.no_offers.title')}
+                    body={t('onramp.no_offers.body')}
+                    testID='onramp-provider-empty'
+                />
+            ) : (
+                <PWView style={styles.list}>
+                    {sortedQuotes.map(quote => (
+                        <ProviderSelectionItem
+                            key={quote.quoteId}
+                            label={getOnrampProviderName(quote)}
+                            quote={quote}
+                            destinationSymbol={destinationSymbol}
+                            isBest={quote.quoteId === bestQuoteId}
+                            isSelected={quote.quoteId === selectedQuoteId}
+                            onPress={() => handleSelect(quote.quoteId)}
+                            testID={`onramp-provider-option-${quote.quoteId}`}
+                        />
+                    ))}
+                </PWView>
+            )}
         </PWSheetLayout>
     )
 }

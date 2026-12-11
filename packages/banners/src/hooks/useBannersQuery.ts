@@ -12,8 +12,8 @@
 
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { fetchBanners, type BannerListResponse } from '../api/banners'
 import { getBannersQueryKey } from './querykeys'
 import { hasRenderableContent, mapBannerResponse } from './mappers'
@@ -28,12 +28,13 @@ export type UseBannersQueryResult = {
 }
 
 export const useBannersQuery = (): UseBannersQueryResult => {
-    const { network } = useNetwork()
-    const deviceID = useDeviceID(network)
+    const deployment = useWalletDeployment()
+    const deviceID = useDeploymentDeviceID(deployment)
 
     const query = useQuery({
-        queryKey: getBannersQueryKey(network, deviceID ?? ''),
-        queryFn: () => fetchBanners(network, deviceID ?? ''),
+        queryKey: getBannersQueryKey(deployment, deviceID ?? ''),
+        queryFn: (): Promise<BannerListResponse> =>
+            fetchBanners(deployment, deviceID ?? ''),
         enabled: !!deviceID?.length,
         staleTime: config.reactQueryShortLivedStaleTime,
         select: useCallback(

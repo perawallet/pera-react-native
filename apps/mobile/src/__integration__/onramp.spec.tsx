@@ -14,10 +14,10 @@
 // OnrampForm and wallet-core-onramp hooks. Only the network (MSW) and base app
 // state (selected account, network, device, opt-in holdings) are seeded.
 //
-// XO quotes are fetched once per pair with a null source amount — the provider
-// returns a fixed rate and limits, and the receive amount is computed locally.
-// The fetch is debounced 500ms, so the test waits on the receive amount with
-// real timers rather than mocking the clock.
+// Every provider's quote is fetched per amount through the v4 swap router; the
+// receive amount is the offer's expected amount. The fetch is debounced 500ms,
+// so the test waits on the receive amount with real timers rather than mocking
+// the clock.
 
 import {
     afterAll,
@@ -27,9 +27,19 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi,
 } from 'vitest'
-import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+    act,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+    within,
+} from '@testing-library/react'
+import { Linking } from 'react-native'
+import { Notifier } from 'react-native-notifier'
 import { QueryClient } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import {
@@ -41,9 +51,10 @@ import {
 import {
     encodeTransaction,
     encodeSignedTransaction,
-} from '@perawallet/wallet-core-blockchain'
+} from '@perawallet/wallet-core-chain-algorand/blockchain'
+import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 
-import { server } from '@test-utils/msw-server'
+import { server, setSuiteUnhandledRequestMode } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
@@ -53,7 +64,6 @@ import {
     teardownTestDatabase,
 } from '@test-utils/database-setup'
 import {
-    AccountTypes,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -62,13 +72,16 @@ import { useAppIntegrityStore } from '@perawallet/wallet-core-app-integrity'
 import { useOnrampStore } from '@perawallet/wallet-core-onramp'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { useDeviceStore } from '@perawallet/wallet-core-device'
-import { Networks } from '@perawallet/wallet-core-config'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import {
+    decodeFromBase64,
+    encodeToBase64,
+} from '@perawallet/wallet-core-shared'
 import { useWebViewStore } from '@modules/webview'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
-import { OnrampScreen } from '@modules/onramp/screens/OnrampScreen'
+import { OnrampScreen } from '@modules/onramp/routes'
 import {
-    mockRampPairs,
+    mockRampDestinations,
+    mockRampSources,
     mockRampRegion,
     mockCreateRampQuote,
     mockCreateRampQuoteError,
@@ -76,29 +89,32 @@ import {
     mockRampHistory,
     type MockRampPairsParams,
     type MockCreateRampQuoteParams,
+    type MockCreateRampQuoteErrorParams,
     type MockCreateRampOrderParams,
     type MockRampHistoryParams,
 } from '@perawallet/wallet-core-onramp/test-handlers'
 import {
     mockAlgodAccountInformation,
+    mockAssetItems,
     mockAlgodStatus,
     mockAlgodTransactionParams,
-} from '@perawallet/wallet-core-blockchain/test-handlers'
+} from '@perawallet/wallet-core-chain-algorand/test-handlers'
 
+import { findEnabledByTestId, isElementDisabled } from '@test-utils/rnw'
 import {
     ALGO25_TEST_ADDRESS,
     ALGO25_TEST_MNEMONIC_INDICES,
 } from './__fixtures__/onboarding'
+import { addressOf } from './__fixtures__/accounts'
 
 // The API-response shapes aren't exported from the package (schemas are
 // internal); the mock-factory param types carry them, so derive the fixture
 // types from there.
-type RampPairApiResponse = MockRampPairsParams['response'][number]
-type RampQuoteApiResponse = MockCreateRampQuoteParams['response'][number]
+type RampPairRow = MockRampPairsParams['response']['results'][number]
+type RampAsset = RampPairRow['asset']
+type RampOffer = MockCreateRampQuoteParams['response']['results'][number]
 type RampOrderApiResponse = MockCreateRampOrderParams['response']
 type RampHistoryPageApiResponse = MockRampHistoryParams['response']
-
-const SLOW_TEST_TIMEOUT_MS = 30_000
 
 // The intro-seen flag lives in the settings preferences store (read via
 // `useOnrampIntroduction`), not the onramp store. Set it so the screen renders
@@ -122,158 +138,166 @@ const markXoTermsAccepted = () => {
 // mainnet (the integration default network). The opt-in check reads the
 // account's algod holdings for this id.
 const USDC_MAINNET_ASSET_ID = 31_566_704
+const USDC_ASSET_NUMBER = '31566704'
 
 const PAY_IN_ADDRESS =
     'XOPAYINADDRESS33333333333333333333333333333333333333333333Q'
 const TO_ADDRESS = ALGO25_TEST_ADDRESS
 
-const ALGORAND_NETWORK = {
-    id: 'ALGORAND',
-    name: 'Algorand',
-    logo: null,
+// The router's asset ids (CAIP-19).
+const MAINNET_CAIP2 = 'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k'
+const ALGO_ID = `${MAINNET_CAIP2}/asa:0`
+const USDC_ID = `${MAINNET_CAIP2}/asa:${USDC_ASSET_NUMBER}`
+const BTC_ID = 'bip122:000000000019d6689c085ae165831e93/slip44:0'
+const USD_ID = 'swift:0/iso4217:USD'
+
+const ALGO_ASSET: RampAsset = {
+    asset_id: ALGO_ID,
+    name: 'ALGO',
+    unit_name: 'ALGO',
+    fraction_decimals: 6,
+}
+const USDC_ASSET: RampAsset = {
+    asset_id: USDC_ID,
+    name: 'USDC',
+    unit_name: 'USDC',
+    fraction_decimals: 6,
+}
+const BTC_ASSET: RampAsset = {
+    asset_id: BTC_ID,
+    name: 'Bitcoin',
+    unit_name: 'BTC',
+    fraction_decimals: 8,
+    chain: 'Bitcoin',
+}
+const USD_ASSET: RampAsset = {
+    asset_id: USD_ID,
+    name: 'US Dollar',
+    unit_name: 'USD',
+    fraction_decimals: 2,
 }
 
-// XO pair: crypto (BTC) → ALGO. `provider.id` is anything other than 'meld'
-// so the form treats it as an XO pair (XO quotes are fetched once with a null
-// source amount).
-const buildPair = (
-    overrides: {
-        id: string
-        destinationId: string
-        destinationSymbol: string
-    } = {
-        id: 'pair-btc-algo',
-        destinationId: 'ALGO',
-        destinationSymbol: 'ALGO',
-    },
-): RampPairApiResponse => ({
-    id: overrides.id,
-    source_token: {
-        id: 'BTC',
-        symbol: 'BTC',
-        name: 'Bitcoin',
-        fraction_decimals: 8,
-        logo: null,
-        network: { id: 'BITCOIN', name: 'Bitcoin', logo: null },
-        price_in_usd: '60000',
-        extra: {},
-    },
-    destination_token: {
-        id: overrides.destinationId,
-        symbol: overrides.destinationSymbol,
-        name: overrides.destinationSymbol,
-        fraction_decimals: 6,
-        logo: null,
-        network: ALGORAND_NETWORK,
-        price_in_usd: '1',
-        extra: {},
-    },
-    provider: {
-        id: 'xo',
-        payment_types: ['CRYPTO'],
-        limits: { min_source_amount: '0.001', max_source_amount: '10' },
-    },
+const SOLANA_CAIP2 = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'
+const SOL_ID = `${SOLANA_CAIP2}/slip44:501`
+const USDC_SOL_ID = `${SOLANA_CAIP2}/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`
+const SOL_ASSET: RampAsset = {
+    asset_id: SOL_ID,
+    name: 'Solana',
+    unit_name: 'SOL',
+    fraction_decimals: 9,
+    chain: 'Solana',
+    logo: 'https://example.test/sol.png',
+}
+// The router sends no logo for a token's chain; it borrows SOL's.
+const USDC_SOL_ASSET: RampAsset = {
+    asset_id: USDC_SOL_ID,
+    name: 'USD Coin',
+    unit_name: 'USDC',
+    fraction_decimals: 6,
+    chain: 'Solana',
+}
+const SOLANA_SENDER = '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV'
+
+// A deposit coin the router names no chain for.
+const LTC_ID = 'bip122:12a765e31ffd4059bada1e25190f6e98/slip44:2'
+const LTC_ASSET: RampAsset = {
+    asset_id: LTC_ID,
+    name: 'Litecoin',
+    unit_name: 'LTC',
+    fraction_decimals: 8,
+}
+
+const row = (asset: RampAsset, kind: string): RampPairRow => ({
+    kind,
+    asset,
+    aggregator: 'meld',
+    funding_method: 'provider_checkout',
 })
 
-// XO quote: rate = 1000 destination per 1 source, minus a 0.5 miner fee.
-// For a 1.0 source amount the receive amount is 1000 * 1 - 0.5 = 999.5.
+// The destinations Fund lists, and the deposit sources of one of them. The
+// destination is the one the form opens on (native) unless told otherwise.
+const buildXoPairHandlers = (destination: RampAsset = ALGO_ASSET) => [
+    mockRampDestinations({
+        response: { next: null, results: [row(destination, 'token')] },
+    }),
+    mockRampSources({
+        response: { next: null, results: [row(BTC_ASSET, 'deposit')] },
+    }),
+]
+
+const buildMeldPairHandlers = () => [
+    mockRampDestinations({
+        response: { next: null, results: [row(ALGO_ASSET, 'token')] },
+    }),
+    mockRampSources({
+        response: { next: null, results: [row(USD_ASSET, 'fiat')] },
+    }),
+]
+
+// XO offer: 1 BTC (the amount the tests enter) buys 999.5 of the destination.
 const buildXoQuote = (
-    destinationAssetId: string,
+    destination: RampAsset = ALGO_ASSET,
     quoteId = 'quote-xo-1',
-): RampQuoteApiResponse => ({
+): RampOffer => ({
     quote_id: quoteId,
-    provider_response: {
-        amount: { assetId: destinationAssetId, value: 1000 },
-        min: { assetId: 'BTC', value: 0.001 },
-        max: { assetId: 'BTC', value: 10 },
-        minerFee: { assetId: destinationAssetId, value: 0.5 },
-        expiry: 4_102_444_800,
-        id: 'provider-quote-1',
-        pairId: 'provider-pair-1',
-    },
-    payment_method: { id: 'CREDIT_CARD', logo: null, name: 'Credit card' },
+    aggregator: 'xo',
+    provider: 'XO',
+    source_asset: BTC_ASSET,
+    destination_asset: destination,
+    source_amount: '100000000',
+    destination_amount_expected: '999500000',
+    funding_method: 'external_deposit',
 })
 
-// Meld pair: fiat (USD) → ALGO. `provider.id === 'meld'` switches the form to
-// the fiat flow (amount seeded to 100, auto re-quote on every edit).
-const buildMeldPair = (): RampPairApiResponse => ({
-    id: 'pair-usd-algo',
-    source_token: {
-        id: 'USD',
-        symbol: 'USD',
-        name: 'US Dollar',
-        fraction_decimals: 2,
-        logo: null,
-        network: { id: 'FIAT', name: 'Fiat', logo: null },
-        price_in_usd: '1',
-        extra: {},
-    },
-    destination_token: {
-        id: 'ALGO',
-        symbol: 'ALGO',
-        name: 'Algorand',
-        fraction_decimals: 6,
-        logo: null,
-        network: ALGORAND_NETWORK,
-        price_in_usd: '1',
-        extra: {},
-    },
-    provider: {
-        id: 'meld',
-        payment_types: ['CARD'],
-        limits: { min_source_amount: '600', max_source_amount: '5000' },
+// Meld offer at the provider minimum: 600 USD -> 950.5 ALGO.
+const buildMeldQuoteResponse = (
+    overrides: {
+        quoteId?: string
+        destinationAmount?: number
+        destinationUsdValue?: string
+        serviceProvider?: string
+        paymentMethodId?: string
+    } = {},
+): RampOffer => ({
+    quote_id: overrides.quoteId ?? 'quote-meld-600',
+    aggregator: 'meld',
+    provider: overrides.serviceProvider ?? 'MERCURYO',
+    source_asset: USD_ASSET,
+    destination_asset: ALGO_ASSET,
+    source_amount: '60000',
+    destination_amount_expected: String(
+        Math.round((overrides.destinationAmount ?? 950.5) * 1_000_000),
+    ),
+    source_amount_usd_value: '600',
+    destination_amount_usd_value: overrides.destinationUsdValue ?? null,
+    funding_method: 'provider_checkout',
+    extras: {
+        payment_method: overrides.paymentMethodId ?? 'CREDIT_DEBIT_CARD',
     },
 })
 
-// Meld quote at the provider minimum: 600 USD → 950.5 ALGO.
-const buildMeldQuoteResponse = (): RampQuoteApiResponse => ({
-    quote_id: 'quote-meld-600',
-    provider_response: {
-        sourceAmount: 600,
-        destinationAmount: 950.5,
-        sourceCurrencyCode: 'USD',
-        destinationCurrencyCode: 'ALGO',
-        totalFee: 6,
-        networkFee: null,
-        transactionFee: 6,
-        exchangeRate: 0.63,
-        paymentMethodType: 'CREDIT_DEBIT_CARD',
-        serviceProvider: 'MERCURYO',
-        institutionName: null,
-        lowKyc: false,
-    },
-    payment_method: {
-        id: 'CREDIT_DEBIT_CARD',
-        logo: null,
-        name: 'Credit card',
-    },
-})
-
-// Real /v1/ramp/quotes/ 400 body: the single-quoted JSON leaf in
-// non_field_errors[0] carries the provider limits.
-const buildBelowMinQuoteErrorBody = (leaf?: string) => ({
-    type: 'SourceAmountIsTooLow',
-    fallback_message: 'Amount is too low.',
-    detail: {
-        non_field_errors: [
-            leaf ??
-                "{'message': 'Source amount is below the minimum allowed, which is 600.00.', 'min_amount': '600.00', 'max_amount': '5000.00'}",
-        ],
-    },
+// The router's refusal of an amount below the minimum. A real one carries no
+// maximum; the default adds one to keep the MIN and MAX pill segments.
+const buildBelowMinQuoteErrorBody = (
+    withMaximum = true,
+): MockCreateRampQuoteErrorParams['response'] => ({
+    error: 'Source amount is below the minimum allowed.',
+    code: 'amount_too_low',
+    source_amount_minimum: '60000',
+    ...(withMaximum ? { source_amount_maximum: '500000' } : {}),
 })
 
 const buildXoOrder = (): RampOrderApiResponse => ({
-    swap_order_id: 'order-1',
-    xo: {
-        pay_in_address: PAY_IN_ADDRESS,
-        source_amount: '1',
-        provider_response: {
-            payInAddress: PAY_IN_ADDRESS,
-            toAddress: TO_ADDRESS,
-            status: 'pending',
+    order_id: 'order-1',
+    status: 'pending',
+    expires_at: null,
+    steps: [
+        {
+            kind: 'deposit_instructions',
+            address: PAY_IN_ADDRESS,
+            memo: null,
         },
-    },
-    meld: null,
+    ],
 })
 
 const REGION_RESPONSE = {
@@ -285,89 +309,51 @@ const REGION_RESPONSE = {
 // default mainnet network) and a selected account address are present.
 const TEST_DEVICE_ID = 'device-onramp-1'
 const seedDeviceId = () => {
-    useDeviceStore.getState().setDeviceID(Networks.mainnet, TEST_DEVICE_ID)
+    useDeviceStore.getState().setDeviceID('live', TEST_DEVICE_ID)
 }
 
 const HISTORY_ORDER_ID = 'history-order-1'
 
-// One completed Meld (fiat) history item: 100 USD → 50 ALGO. Meld carries the
-// fiat/destination currency codes, so the list row renders
-// "100 USD for 50 ALGO" and the details sheet shows the order id.
+// One completed provider-checkout (fiat) history item: 100 USD -> 50 ALGO. The
+// list row renders "100 USD for 50 ALGO" and the details sheet shows the order
+// id.
+const buildMeldHistoryItem = (
+    orderId: string,
+    status: 'completed' | 'pending' = 'completed',
+): RampHistoryPageApiResponse['results'][number] => ({
+    order_id: orderId,
+    aggregator: 'meld',
+    provider: 'MELD',
+    status,
+    funding_method: 'provider_checkout',
+    destination_account: `${MAINNET_CAIP2}:${TO_ADDRESS}`,
+    source_asset: USD_ASSET,
+    destination_asset: ALGO_ASSET,
+    source_amount: '10000',
+    destination_amount_expected: '50000000',
+    created_at: '2025-12-23T23:16:00Z',
+})
+
 const buildMeldHistoryPage = (): RampHistoryPageApiResponse => ({
-    count: 1,
     next: null,
     previous: null,
-    results: [
-        {
-            id: HISTORY_ORDER_ID,
-            creation_datetime: '2025-12-23T23:16:00Z',
-            status: 'completed',
-            ramp_quote: {
-                id: 'ramp-quote-1',
-                provider: 'meld',
-                payment_method: {
-                    id: 'CREDIT_CARD',
-                    logo: null,
-                    name: 'Credit card',
-                },
-                pair: {
-                    id: 'pair-usd-algo',
-                    source_token: {
-                        id: 'USD',
-                        symbol: 'USD',
-                        name: 'US Dollar',
-                        fraction_decimals: 2,
-                        logo: null,
-                        network: ALGORAND_NETWORK,
-                        price_in_usd: '1',
-                        extra: {},
-                    },
-                    destination_token: {
-                        id: 'ALGO',
-                        symbol: 'ALGO',
-                        name: 'Algorand',
-                        fraction_decimals: 6,
-                        logo: null,
-                        network: ALGORAND_NETWORK,
-                        price_in_usd: '1',
-                        extra: {},
-                    },
-                    provider: {
-                        id: 'meld',
-                        payment_types: ['CARD'],
-                        limits: {
-                            min_source_amount: '1',
-                            max_source_amount: '1000',
-                        },
-                    },
-                },
-                provider_responses: {
-                    quotes_response: {
-                        sourceAmount: 100,
-                        destinationAmount: 50,
-                        sourceCurrencyCode: 'USD',
-                        destinationCurrencyCode: 'ALGO',
-                        serviceProvider: 'meld',
-                    },
-                    order_response: {
-                        id: HISTORY_ORDER_ID,
-                    },
-                },
-            },
-        },
-    ],
+    results: [buildMeldHistoryItem(HISTORY_ORDER_ID)],
 })
 
 const seedSelectedAccount = (): WalletAccount => {
     const account: WalletAccount = {
         id: 'buyer-1',
-        type: AccountTypes.algo25,
-        address: ALGO25_TEST_ADDRESS,
-        keyPairId: 'buyer-key-1',
+        custody: { kind: 'local', seed: null },
+        chains: {
+            algorand: {
+                address: ALGO25_TEST_ADDRESS,
+                keyPairId: 'buyer-key-1',
+            },
+        },
         name: 'Buyer',
     }
     useAccountsStore.getState().setAccounts([account])
-    useAccountsStore.getState().setSelectedAccountAddress(account.address)
+    useAccountsStore.getState().setSelectedAccountId(account.id)
     return account
 }
 
@@ -377,7 +363,7 @@ const seedSignableAccount = async (): Promise<WalletAccount> => {
     resetTestKeystore()
     const { result: kms } = renderHook(() => useKMS())
     let key: Algo25KeyResult | null = null
-    await waitFor(async () => {
+    await act(async () => {
         key = await kms.current.createAlgo25Key({
             mnemonicIndices: ALGO25_TEST_MNEMONIC_INDICES,
         })
@@ -385,13 +371,17 @@ const seedSignableAccount = async (): Promise<WalletAccount> => {
     })
     const account: WalletAccount = {
         id: 'buyer-1',
-        type: AccountTypes.algo25,
-        address: ALGO25_TEST_ADDRESS,
-        keyPairId: key!.seedKey.id ?? '',
+        custody: { kind: 'local', seed: null },
+        chains: {
+            algorand: {
+                address: ALGO25_TEST_ADDRESS,
+                keyPairId: key!.seedKey.id ?? '',
+            },
+        },
         name: 'Buyer',
     }
     useAccountsStore.getState().setAccounts([account])
-    useAccountsStore.getState().setSelectedAccountAddress(account.address)
+    useAccountsStore.getState().setSelectedAccountId(account.id)
     return account
 }
 
@@ -421,7 +411,13 @@ const buildSponsorTxn = (mbrFunding: bigint): Transaction =>
             firstValid: 1000n,
             lastValid: 2000n,
             genesisID: 'mainnet-v1.0',
-            genesisHash: new Uint8Array(32).fill(0xab),
+            // Mainnet's: the pipeline checks every group member's network.
+            // Re-wrapped so algosdk's same-realm Uint8Array check passes.
+            genesisHash: new Uint8Array(
+                decodeFromBase64(
+                    'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
+                ),
+            ),
         },
         paymentParams: {
             receiver:
@@ -495,20 +491,12 @@ const installDelegatedOptInHandlers = ({
         mockAlgodStatus({ response: { 'last-round': 100 } }),
         http.post('*/v2/transactions', sendSpy),
         // Asset metadata lookups (opt-in sheet + post-submit refresh).
-        http.get('*/v1/assets/', () =>
-            HttpResponse.json({ results: [], next: null }, { status: 200 }),
-        ),
-        mockRampPairs({
-            response: [
-                buildPair({
-                    id: 'pair-btc-usdc',
-                    destinationId: 'USDC_ALGORAND',
-                    destinationSymbol: 'USDC',
-                }),
-            ],
-        }),
+        mockAssetItems(),
+        ...buildXoPairHandlers(USDC_ASSET),
         mockRampRegion({ response: REGION_RESPONSE }),
-        mockCreateRampQuote({ response: [buildXoQuote('USDC_ALGORAND')] }),
+        mockCreateRampQuote({
+            response: { results: [buildXoQuote(USDC_ASSET)] },
+        }),
         mockCreateRampOrder({ response: buildXoOrder() }),
     )
 }
@@ -519,16 +507,17 @@ const enterPayAmount = (value: string) => {
 }
 
 describe('Flow: Onramp buy (native XO)', () => {
+    // Cases that don't exercise balances or history leave the background
+    // account-information and ramp-history fetches unmocked.
+    setSuiteUnhandledRequestMode('bypass')
+
     beforeAll(async () => {
-        server.listen({ onUnhandledRequest: 'bypass' })
         // The delegated opt-in flows render the asset opt-in confirmation
         // sheet, whose asset lookup goes through the sqlite-backed assets
         // query.
         await setupTestDatabase()
     })
-    afterEach(() => server.resetHandlers())
     afterAll(async () => {
-        server.close()
         await teardownTestDatabase()
     })
 
@@ -543,401 +532,863 @@ describe('Flow: Onramp buy (native XO)', () => {
         await seedAlgoAsset('mainnet')
     })
 
-    it(
-        'Given an ALGO-destination XO pair, when the user enters an amount and taps Buy, then no opt-in occurs and the XO order-review sheet shows the pay-in address',
-        async () => {
-            seedSelectedAccount()
-            // Mark the intro as seen so the screen renders the form directly.
-            markIntroSeen()
-            markXoTermsAccepted()
-            // The source is unset on entry now; seed the selection so a pair
-            // resolves (source_token.id is 'BTC' in buildPair, destination ALGO).
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'BTC',
-                selectedDestinationTokenId: 'ALGO',
-            })
+    describe('mode gate', () => {
+        afterEach(() => {
+            useNetworkStore.getState().setMode('live')
+        })
 
+        it('Given developer mode, when the wallet switches to live, then the placeholder gives way to the buy flow without a remount', async () => {
+            seedSelectedAccount()
+            markIntroSeen()
+            useNetworkStore.getState().setMode('developer')
             server.use(
-                mockRampPairs({ response: [buildPair()] }),
+                ...buildXoPairHandlers(),
                 mockRampRegion({ response: REGION_RESPONSE }),
-                mockCreateRampQuote({ response: [buildXoQuote('ALGO')] }),
-                mockCreateRampOrder({ response: buildXoOrder() }),
             )
 
             renderWithNavigation(OnrampScreen, 'Fund')
 
-            // Pairs load → isReady flips → the pay input mounts.
-            const input = await screen.findByTestId(
-                'onramp-pay-input',
-                {},
-                { timeout: 5000 },
-            )
-            expect(input).toBeTruthy()
+            expect(await screen.findByText('onramp.testnet.title')).toBeTruthy()
+            expect(screen.queryByTestId('onramp-screen')).toBeNull()
 
-            enterPayAmount('1')
-
-            // Debounced quote resolves → receive amount populates
-            // (1000 * 1 - 0.5 = 999.5, formatted to ALGO's 6 decimals).
-            await waitFor(
-                () => {
-                    expect(
-                        screen.getByTestId('onramp-receive-amount').textContent,
-                    ).toContain('999.5')
-                },
-                { timeout: 5000 },
-            )
-
-            const buyButton = screen.getByTestId(
-                'onramp-buy-button',
-            ) as HTMLButtonElement
-            await waitFor(() => expect(buyButton.disabled).toBe(false))
-
-            fireEvent.click(buyButton)
-
-            // ALGO destination → ensureOptIn is a no-op → the order is created
-            // and the XO order-review sheet renders the pay-in address.
-            expect(
-                await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
-            ).toBeTruthy()
-            expect(screen.getByTestId('onramp-cancel-order')).toBeTruthy()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
-
-    it(
-        'Given a USDC-destination XO pair and an account already opted into USDC, when the user buys, then opt-in is skipped and the order-review sheet is reached',
-        async () => {
-            const account = seedSelectedAccount()
-            markIntroSeen()
-            markXoTermsAccepted()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'BTC',
-                selectedDestinationTokenId: 'USDC_ALGORAND',
+            await act(async () => {
+                useNetworkStore.getState().setMode('live')
             })
 
-            // Account already holds USDC on-chain → ensureOptIn takes the
-            // "already opted in" branch (no attestation, no extra signing).
-            server.use(
-                mockAlgodAccountInformation({
-                    address: account.address,
-                    response: {
-                        amount: 5_000_000,
-                        'min-balance': 100_000,
-                        assets: [
-                            {
-                                'asset-id': USDC_MAINNET_ASSET_ID,
-                                amount: 1_000_000,
-                                'is-frozen': false,
-                            },
-                        ],
-                    },
+            expect(await screen.findByTestId('onramp-screen')).toBeTruthy()
+            expect(screen.queryByText('onramp.testnet.title')).toBeNull()
+        })
+    })
+
+    it('Given an ALGO-destination XO pair, when the user enters an amount and taps Buy, then no opt-in occurs and the XO order-review sheet shows the pay-in address', async () => {
+        seedSelectedAccount()
+        // Mark the intro as seen so the screen renders the form directly.
+        markIntroSeen()
+        markXoTermsAccepted()
+        // The source is unset on entry; seed the selection so a pair resolves.
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuote({ response: { results: [buildXoQuote()] } }),
+            mockCreateRampOrder({ response: buildXoOrder() }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        // Pairs load → isReady flips → the pay input mounts.
+        const input = await screen.findByTestId(
+            'onramp-pay-input',
+            {},
+            { timeout: 5000 },
+        )
+        expect(input).toBeTruthy()
+
+        enterPayAmount('1')
+
+        // Debounced quote resolves → receive amount populates
+        // (1000 * 1 - 0.5 = 999.5, formatted to ALGO's 6 decimals).
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('999.5')
+                expect(screen.queryByTestId('onramp-pay-fiat-value')).toBeNull()
+            },
+            { timeout: 5000 },
+        )
+
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
+
+        fireEvent.click(buyButton())
+
+        // ALGO destination → ensureOptIn is a no-op → the order is created
+        // and the XO order-review sheet renders the pay-in address.
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+        expect(screen.getByTestId('onramp-cancel-order')).toBeTruthy()
+    })
+
+    it('Given a USDC-destination XO pair and an account already opted into USDC, when the user buys, then opt-in is skipped and the order-review sheet is reached', async () => {
+        const account = seedSelectedAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
+
+        // Account already holds USDC on-chain → ensureOptIn takes the
+        // "already opted in" branch (no attestation, no extra signing).
+        server.use(
+            mockAlgodAccountInformation({
+                address: addressOf(account),
+                response: {
+                    amount: 5_000_000,
+                    'min-balance': 100_000,
+                    assets: [
+                        {
+                            'asset-id': USDC_MAINNET_ASSET_ID,
+                            amount: 1_000_000,
+                            'is-frozen': false,
+                        },
+                    ],
+                },
+            }),
+            ...buildXoPairHandlers(USDC_ASSET),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuote({
+                response: { results: [buildXoQuote(USDC_ASSET)] },
+            }),
+            mockCreateRampOrder({ response: buildXoOrder() }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
+        enterPayAmount('1')
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('999.5')
+            },
+            { timeout: 5000 },
+        )
+
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
+
+        fireEvent.click(buyButton())
+
+        // Reaching the order-review sheet proves opt-in did NOT block:
+        // the already-opted-in branch returned without raising an
+        // attestation error.
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+        // No webview was pushed — XO orders render in-sheet, not a Meld
+        // widget.
+        expect(useWebViewStore.getState().openWebViews).toHaveLength(0)
+    })
+
+    it('Given an Algorand-only account, when the user picks USD and taps Proceed, then the form quotes ALGO to the account and opens the Meld checkout', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({ selectedDestinationTokenId: ALGO_ID })
+        const openUrl = vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
+        onTestFinished(() => openUrl.mockRestore())
+        const checkoutUrl = 'https://checkout.meld.test/session-1'
+
+        const quoteBodies: Record<string, unknown>[] = []
+        server.use(
+            mockRampDestinations({
+                response: { next: null, results: [row(ALGO_ASSET, 'token')] },
+            }),
+            mockRampSources({
+                response: {
+                    next: null,
+                    results: [
+                        row(USD_ASSET, 'fiat'),
+                        row(BTC_ASSET, 'deposit'),
+                    ],
+                },
+            }),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            http.post('*/api/v4/swap/quotes/', async ({ request }) => {
+                quoteBodies.push(
+                    (await request.json()) as Record<string, unknown>,
+                )
+                return HttpResponse.json({
+                    results: [buildMeldQuoteResponse()],
+                })
+            }),
+            mockCreateRampOrder({
+                response: {
+                    order_id: 'order-meld-1',
+                    status: 'pending',
+                    steps: [{ kind: 'open_checkout', url: checkoutUrl }],
+                },
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+        await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
+
+        fireEvent.click(screen.getAllByTestId('onramp-pair-selector')[0])
+        fireEvent.click(
+            await screen.findByTestId(
+                `onramp-source-row-${USD_ID}`,
+                {},
+                { timeout: 5000 },
+            ),
+        )
+
+        const input = screen.getByTestId('onramp-pay-input') as HTMLInputElement
+        await waitFor(() => expect(input.value).toBe('100'))
+        expect(
+            screen.getAllByTestId('onramp-pair-selector')[1].textContent,
+        ).toContain('ALGO')
+        // A fiat source has no chain to name and no sender to ask for.
+        expect(screen.queryByTestId('onramp-pay-network')).toBeNull()
+        expect(screen.queryByTestId('onramp-sender-address-row')).toBeNull()
+
+        await waitFor(
+            () =>
+                expect(quoteBodies.at(-1)).toMatchObject({
+                    source_asset_id: USD_ID,
+                    destination_asset_id: ALGO_ID,
+                    destination_account: `${MAINNET_CAIP2}:${TO_ADDRESS}`,
                 }),
-                mockRampPairs({
-                    response: [
-                        buildPair({
-                            id: 'pair-btc-usdc',
-                            destinationId: 'USDC_ALGORAND',
-                            destinationSymbol: 'USDC',
+            { timeout: 5000 },
+        )
+
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        await waitFor(
+            () => expect(isElementDisabled(buyButton())).toBe(false),
+            {
+                timeout: 5000,
+            },
+        )
+        fireEvent.click(buyButton())
+
+        await waitFor(() =>
+            expect(Linking.openURL).toHaveBeenCalledWith(checkoutUrl),
+        )
+    })
+
+    it('Given deposit coins on two chains, when the user picks USDC under the Solana chip and enters a sender address, then the form names the network, refuses an address from another chain and quotes from the Solana account', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        useOnrampStore.setState({ selectedDestinationTokenId: ALGO_ID })
+
+        const quoteBodies: Record<string, unknown>[] = []
+        server.use(
+            mockRampDestinations({
+                response: { next: null, results: [row(ALGO_ASSET, 'token')] },
+            }),
+            mockRampSources({
+                response: {
+                    next: null,
+                    results: [
+                        row(USD_ASSET, 'fiat'),
+                        row(BTC_ASSET, 'deposit'),
+                        row(SOL_ASSET, 'deposit'),
+                        row(USDC_SOL_ASSET, 'deposit'),
+                    ],
+                },
+            }),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            http.post('*/api/v4/swap/quotes/', async ({ request }) => {
+                quoteBodies.push(
+                    (await request.json()) as Record<string, unknown>,
+                )
+                return HttpResponse.json({
+                    results: [
+                        {
+                            ...buildXoQuote(),
+                            source_asset: USDC_SOL_ASSET,
+                            source_amount: '100000000',
+                        },
+                    ],
+                })
+            }),
+            mockCreateRampOrder({ response: buildXoOrder() }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+        await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
+
+        // The pay and receive selectors share a testID; pay comes first.
+        fireEvent.click(screen.getAllByTestId('onramp-pair-selector')[0])
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-source-filter-crypto',
+                {},
+                { timeout: 5000 },
+            ),
+        )
+        fireEvent.click(await screen.findByTestId('onramp_source_chain_solana'))
+        await waitFor(() =>
+            expect(
+                screen.queryByTestId(`onramp-source-row-${BTC_ID}`),
+            ).toBeNull(),
+        )
+        expect(
+            screen.getByTestId(`onramp-source-network-badge-${USDC_SOL_ID}`),
+        ).toBeTruthy()
+        fireEvent.click(screen.getByTestId(`onramp-source-row-${USDC_SOL_ID}`))
+
+        expect(
+            await screen.findByTestId(
+                'onramp-pay-network',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-sender-address-row',
+                {},
+                { timeout: 5000 },
+            ),
+        )
+        const addressInput = (await screen.findByTestId(
+            'onramp-sender-address-input',
+            {},
+            { timeout: 5000 },
+        )) as HTMLInputElement
+        const confirm = () =>
+            screen.getByTestId('onramp-sender-address-confirm')
+
+        fireEvent.change(addressInput, {
+            target: { value: '0x52908400098527886E0F7030069857D2E4169EE7' },
+        })
+        expect(
+            await screen.findByTestId('onramp-sender-address-error'),
+        ).toBeTruthy()
+        expect(isElementDisabled(confirm())).toBe(true)
+
+        fireEvent.change(addressInput, { target: { value: SOLANA_SENDER } })
+        await waitFor(() =>
+            expect(
+                screen.queryByTestId('onramp-sender-address-error'),
+            ).toBeNull(),
+        )
+        expect(isElementDisabled(confirm())).toBe(false)
+        fireEvent.click(confirm())
+
+        enterPayAmount('100')
+        await waitFor(
+            () =>
+                expect(quoteBodies.at(-1)).toMatchObject({
+                    source_asset_id: USDC_SOL_ID,
+                    source_account: `${SOLANA_CAIP2}:${SOLANA_SENDER}`,
+                }),
+            { timeout: 5000 },
+        )
+
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
+        fireEvent.click(buyButton())
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+    })
+
+    it('Given a deposit coin the router names no chain for, when the user opens the From list, then its row shows the symbol with no network after it', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({ selectedDestinationTokenId: ALGO_ID })
+        server.use(
+            mockRampDestinations({
+                response: { next: null, results: [row(ALGO_ASSET, 'token')] },
+            }),
+            mockRampSources({
+                response: { next: null, results: [row(LTC_ASSET, 'deposit')] },
+            }),
+            mockRampRegion({ response: REGION_RESPONSE }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+        await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
+        fireEvent.click(screen.getAllByTestId('onramp-pair-selector')[0])
+
+        const coinRow = await screen.findByTestId(
+            `onramp-source-row-${LTC_ID}`,
+            {},
+            { timeout: 5000 },
+        )
+        expect(within(coinRow).getByText('LTC')).toBeTruthy()
+    })
+
+    it('Given a Meld pair whose seeded amount is below the provider minimum, when the user taps MIN, then the form re-quotes at the minimum and Proceed enables', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuoteError({
+                response: buildBelowMinQuoteErrorBody(),
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        // Meld pairs seed the amount to 100, so the failing quote fires on
+        // entry without typing. i18n is uninitialized in the harness, so
+        // copy renders as raw keys.
+        expect(
+            await screen.findByText(
+                'onramp.form.amount_below_min',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+        expect(screen.getByTestId('onramp-min-button')).toBeTruthy()
+        expect(screen.getByTestId('onramp-max-button')).toBeTruthy()
+
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        expect(isElementDisabled(buyButton())).toBe(true)
+
+        // Swap in a successful quote for the re-fetch, then tap MIN.
+        server.use(
+            mockCreateRampQuote({
+                response: { results: [buildMeldQuoteResponse()] },
+            }),
+        )
+        fireEvent.click(screen.getByTestId('onramp-min-button'))
+
+        const input = screen.getByTestId('onramp-pay-input') as HTMLInputElement
+        await waitFor(() => expect(input.value).toBe('600'))
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('950.5')
+            },
+            { timeout: 5000 },
+        )
+        expect(screen.queryByText('onramp.form.amount_below_min')).toBeNull()
+        await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
+    })
+
+    it('Given a Meld amount the router refuses, when the user taps Payment method or Provider, then both rows fold away without a chevron or a sheet, and once MIN brings an offer they open again', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuoteError({
+                response: buildBelowMinQuoteErrorBody(),
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        await screen.findByText(
+            'onramp.form.amount_below_min',
+            {},
+            { timeout: 5000 },
+        )
+
+        const paymentMethodRow = screen.getByTestId('onramp-payment-method-row')
+        const providerRow = screen.getByTestId('onramp-provider-row')
+        expect(isElementDisabled(paymentMethodRow)).toBe(true)
+        expect(isElementDisabled(providerRow)).toBe(true)
+        expect(
+            screen.queryByTestId('onramp-payment-method-row-chevron'),
+        ).toBeNull()
+        expect(screen.queryByTestId('onramp-provider-row-chevron')).toBeNull()
+
+        const requestsBefore = useBottomSheetStore.getState().requests.length
+        fireEvent.click(paymentMethodRow)
+        fireEvent.click(providerRow)
+        expect(useBottomSheetStore.getState().requests).toHaveLength(
+            requestsBefore,
+        )
+
+        server.use(
+            mockCreateRampQuote({
+                response: { results: [buildMeldQuoteResponse()] },
+            }),
+        )
+        fireEvent.click(screen.getByTestId('onramp-min-button'))
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('950.5')
+            },
+            { timeout: 5000 },
+        )
+
+        await findEnabledByTestId('onramp-provider-row')
+        expect(screen.getByTestId('onramp-provider-row-chevron')).toBeTruthy()
+        const openRow = await findEnabledByTestId('onramp-payment-method-row')
+        expect(
+            screen.getByTestId('onramp-payment-method-row-chevron'),
+        ).toBeTruthy()
+
+        fireEvent.click(openRow)
+        await screen.findByTestId(
+            'onramp-payment-method-option-CREDIT_DEBIT_CARD',
+            {},
+            { timeout: 5000 },
+        )
+    })
+
+    it('Given one provider quoting two payment methods, when the user opens the provider sheet, then that provider is listed once with the fiat value of what it pays out', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        // The offer values 960 ALGO at $480, so the fiat value line cannot be
+        // confused with the ALGO amount (or with a fee).
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuote({
+                response: {
+                    results: [
+                        buildMeldQuoteResponse({
+                            quoteId: 'quote-mercuryo-card',
+                            destinationAmount: 950.5,
+                        }),
+                        buildMeldQuoteResponse({
+                            quoteId: 'quote-mercuryo-apple',
+                            destinationAmount: 940,
+                            paymentMethodId: 'APPLE_PAY',
+                        }),
+                        buildMeldQuoteResponse({
+                            quoteId: 'quote-banxa-card',
+                            destinationAmount: 960,
+                            destinationUsdValue: '480',
+                            serviceProvider: 'BANXA',
                         }),
                     ],
-                }),
-                mockRampRegion({ response: REGION_RESPONSE }),
-                mockCreateRampQuote({
-                    response: [buildXoQuote('USDC_ALGORAND')],
-                }),
-                mockCreateRampOrder({ response: buildXoOrder() }),
-            )
-
-            renderWithNavigation(OnrampScreen, 'Fund')
-
-            await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
-            enterPayAmount('1')
-
-            await waitFor(
-                () => {
-                    expect(
-                        screen.getByTestId('onramp-receive-amount').textContent,
-                    ).toContain('999.5')
                 },
-                { timeout: 5000 },
-            )
+            }),
+        )
 
-            const buyButton = screen.getByTestId(
-                'onramp-buy-button',
-            ) as HTMLButtonElement
-            await waitFor(() => expect(buyButton.disabled).toBe(false))
+        renderWithNavigation(OnrampScreen, 'Fund')
 
-            fireEvent.click(buyButton)
+        // Wait for the quote to land: the row renders a skeleton first and
+        // stays disabled until a quote arrives.
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('960')
+            },
+            { timeout: 5000 },
+        )
+        fireEvent.click(screen.getByTestId('onramp-provider-row'))
 
-            // Reaching the order-review sheet proves opt-in did NOT block:
-            // the already-opted-in branch returned without raising an
-            // attestation error.
-            expect(
-                await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
-            ).toBeTruthy()
-            // No webview was pushed — XO orders render in-sheet, not a Meld
-            // widget.
-            expect(useWebViewStore.getState().openWebViews).toHaveLength(0)
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
+        // The best card quote is auto-selected, so the sheet lists the two
+        // card providers — Mercuryo once, not once per payment method.
+        await screen.findByTestId(
+            'onramp-provider-option-quote-banxa-card',
+            {},
+            { timeout: 5000 },
+        )
+        expect(
+            screen.getByTestId('onramp-provider-option-quote-mercuryo-card'),
+        ).toBeTruthy()
+        expect(
+            screen.queryByTestId('onramp-provider-option-quote-mercuryo-apple'),
+        ).toBeNull()
 
-    it(
-        'Given a Meld pair whose seeded amount is below the provider minimum, when the user taps MIN, then the form re-quotes at the minimum and Proceed enables',
-        async () => {
-            seedSelectedAccount()
-            markIntroSeen()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'USD',
-                selectedDestinationTokenId: 'ALGO',
-            })
+        // 960 ALGO at $0.50 → $480, not the $6 fee.
+        expect(
+            screen.getByTestId('onramp-provider-option-quote-banxa-card')
+                .textContent,
+        ).toContain('480')
+    })
 
-            server.use(
-                mockRampPairs({ response: [buildMeldPair()] }),
-                mockRampRegion({ response: REGION_RESPONSE }),
-                mockCreateRampQuoteError({
-                    response: buildBelowMinQuoteErrorBody(),
-                }),
-            )
+    it('Given a min-only below-minimum error, when the user taps MAX, then a probe quote reveals the maximum and fills it', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
 
-            renderWithNavigation(OnrampScreen, 'Fund')
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuoteError({
+                response: buildBelowMinQuoteErrorBody(false),
+            }),
+        )
 
-            // Meld pairs seed the amount to 100, so the failing quote fires on
-            // entry without typing. i18n is uninitialized in the harness, so
-            // copy renders as raw keys.
-            expect(
-                await screen.findByText(
-                    'onramp.form.amount_below_min',
-                    {},
-                    { timeout: 5000 },
-                ),
-            ).toBeTruthy()
-            expect(screen.getByTestId('onramp-min-button')).toBeTruthy()
-            expect(screen.getByTestId('onramp-max-button')).toBeTruthy()
+        renderWithNavigation(OnrampScreen, 'Fund')
 
-            const buyButton = screen.getByTestId(
-                'onramp-buy-button',
-            ) as HTMLButtonElement
-            expect(buyButton.disabled).toBe(true)
+        await screen.findByText(
+            'onramp.form.amount_below_min',
+            {},
+            { timeout: 5000 },
+        )
+        expect(screen.getByTestId('onramp-min-button')).toBeTruthy()
 
-            // Swap in a successful quote for the re-fetch, then tap MIN.
-            server.use(
-                mockCreateRampQuote({ response: [buildMeldQuoteResponse()] }),
-            )
-            fireEvent.click(screen.getByTestId('onramp-min-button'))
-
-            const input = screen.getByTestId(
-                'onramp-pay-input',
-            ) as HTMLInputElement
-            expect(input.value).toBe('600')
-
-            await waitFor(
-                () => {
-                    expect(
-                        screen.getByTestId('onramp-receive-amount').textContent,
-                    ).toContain('950.5')
-                },
-                { timeout: 5000 },
-            )
-            expect(
-                screen.queryByText('onramp.form.amount_below_min'),
-            ).toBeNull()
-            await waitFor(() => expect(buyButton.disabled).toBe(false))
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
-
-    it(
-        'Given a min-only below-minimum error, when the pill renders, then only the MIN segment shows',
-        async () => {
-            seedSelectedAccount()
-            markIntroSeen()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'USD',
-                selectedDestinationTokenId: 'ALGO',
-            })
-
-            server.use(
-                mockRampPairs({ response: [buildMeldPair()] }),
-                mockRampRegion({ response: REGION_RESPONSE }),
-                mockCreateRampQuoteError({
-                    response: buildBelowMinQuoteErrorBody(
-                        "{'message': 'Too low.', 'min_amount': '600.00'}",
-                    ),
-                }),
-            )
-
-            renderWithNavigation(OnrampScreen, 'Fund')
-
-            await screen.findByTestId(
-                'onramp-min-button',
-                {},
-                { timeout: 5000 },
-            )
-            expect(screen.queryByTestId('onramp-max-button')).toBeNull()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
-
-    it(
-        'Given a seeded history item, when the user opens the History tab and taps the row, then the Order Details sheet opens',
-        async () => {
-            seedSelectedAccount()
-            seedDeviceId()
-            markIntroSeen()
-
-            // The Fund tab still loads pairs/region on mount; stub them so the
-            // screen settles, then serve the history page for the History tab.
-            server.use(
-                mockRampPairs({ response: [buildPair()] }),
-                mockRampRegion({ response: REGION_RESPONSE }),
-                mockRampHistory({ response: buildMeldHistoryPage() }),
-            )
-
-            renderWithNavigation(OnrampScreen, 'Fund')
-
-            // Switch to the History tab (the inline header toggle).
-            const historyTab = await screen.findByTestId(
-                'onramp-tab-history',
-                {},
-                { timeout: 5000 },
-            )
-            fireEvent.click(historyTab)
-
-            // The seeded item renders as a row (testID keyed on the order id).
-            const row = await screen.findByTestId(
-                `onramp-history-item-${HISTORY_ORDER_ID}`,
-                {},
-                { timeout: 5000 },
-            )
-            expect(row).toBeTruthy()
-
-            fireEvent.click(row)
-
-            // Tapping the row opens the Order Details sheet; the order id is
-            // surfaced both in the header and as the "Order ID" detail value.
-            expect(
-                await screen.findByTestId(
-                    'onramp-order-details',
-                    {},
-                    { timeout: 5000 },
-                ),
-            ).toBeTruthy()
-            expect(
-                screen.getAllByText(HISTORY_ORDER_ID).length,
-            ).toBeGreaterThan(0)
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
-
-    it(
-        'Given mixed-status history, when the user filters by status and switches back to All, then the full list is restored',
-        async () => {
-            seedSelectedAccount()
-            seedDeviceId()
-            markIntroSeen()
-
-            // Two items with distinct statuses; the handler honours the
-            // `status` query param so filtering happens server-side as in
-            // production.
-            const basePage = buildMeldHistoryPage()
-            const completedItem = {
-                ...basePage.results[0]!,
-                id: 'h-completed',
-                status: 'completed',
-            }
-            const pendingItem = {
-                ...basePage.results[0]!,
-                id: 'h-pending',
-                status: 'pending',
-            }
-            const allResults = [completedItem, pendingItem]
-
-            server.use(
-                mockRampPairs({ response: [buildPair()] }),
-                mockRampRegion({ response: REGION_RESPONSE }),
-                http.get('*/v1/ramp/history/*', ({ request }) => {
-                    const status = new URL(request.url).searchParams.get(
-                        'status',
-                    )
-                    const results = status
-                        ? allResults.filter(item => item.status === status)
-                        : allResults
-                    return HttpResponse.json({
-                        count: results.length,
-                        next: null,
-                        previous: null,
-                        results,
-                    })
-                }),
-            )
-
-            // Production QueryClient defaults (QueryProvider.tsx) — the
-            // staleTime/gcTime combination changes refetch-on-key-switch
-            // behaviour vs the zeroed test defaults.
-            const prodLikeQueryClient = new QueryClient({
-                defaultOptions: {
-                    queries: {
-                        gcTime: 60 * 60 * 1000,
-                        staleTime: 60 * 1000,
-                        retry: 0,
+        const probedAmounts: string[] = []
+        server.use(
+            http.post('*/api/v4/swap/quotes/', async ({ request }) => {
+                const body = (await request.json()) as { source_amount: string }
+                probedAmounts.push(body.source_amount)
+                return HttpResponse.json(
+                    {
+                        error: 'Source amount is above the maximum allowed.',
+                        code: 'amount_too_high',
+                        source_amount_maximum: '500000',
                     },
-                },
-            })
-            renderWithNavigation(OnrampScreen, 'Fund', {
-                queryClient: prodLikeQueryClient,
-            })
+                    { status: 400 },
+                )
+            }),
+        )
+        fireEvent.click(screen.getByTestId('onramp-max-button'))
 
-            const historyTab = await screen.findByTestId(
+        const input = screen.getByTestId('onramp-pay-input') as HTMLInputElement
+        await waitFor(() => expect(input.value).toBe('5000'), {
+            timeout: 5000,
+        })
+        // One billion USD in cents: the probe asks above any provider's cap.
+        expect(probedAmounts[0]).toBe('100000000000')
+    })
+
+    it('Given a seeded history item, when the user opens the History tab and taps the row, then the Order Details sheet opens', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+
+        // The Fund tab still loads destinations/region on mount; stub them so the
+        // screen settles, then serve the history page for the History tab.
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockRampHistory({ response: buildMeldHistoryPage() }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        // Switch to the History tab (the inline header toggle).
+        const historyTab = await screen.findByTestId(
+            'onramp-tab-history',
+            {},
+            { timeout: 5000 },
+        )
+        fireEvent.click(historyTab)
+
+        // The seeded item renders as a row (testID keyed on the order id).
+        const row = await screen.findByTestId(
+            `onramp-history-item-${HISTORY_ORDER_ID}`,
+            {},
+            { timeout: 5000 },
+        )
+        expect(row).toBeTruthy()
+
+        fireEvent.click(row)
+
+        // Tapping the row opens the Order Details sheet; the order id is
+        // surfaced both in the header and as the "Order ID" detail value.
+        expect(
+            await screen.findByTestId(
+                'onramp-order-details',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+        expect(screen.getAllByText(HISTORY_ORDER_ID).length).toBeGreaterThan(0)
+    })
+
+    it('Given a pending deposit order this device never placed, when the user opens it from History, then the pay-in address, memo, deadline and Cancel come from the router', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+        const orderId = 'history-deposit-1'
+        const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, 'Z')
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockRampHistory({
+                response: {
+                    next: null,
+                    previous: null,
+                    results: [
+                        {
+                            ...buildMeldHistoryItem(orderId, 'pending'),
+                            aggregator: 'xo',
+                            provider: 'XO',
+                            funding_method: 'external_deposit',
+                            source_asset: BTC_ASSET,
+                            source_amount: '50000000',
+                            expires_at: expiresAt,
+                            steps: [
+                                {
+                                    kind: 'deposit_instructions',
+                                    address: PAY_IN_ADDRESS,
+                                    memo: '4242',
+                                    amount: '50000000',
+                                    expires_at: expiresAt,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        fireEvent.click(
+            await screen.findByTestId(
                 'onramp-tab-history',
                 {},
                 { timeout: 5000 },
-            )
-            fireEvent.click(historyTab)
-
-            // Unfiltered: both rows visible.
+            ),
+        )
+        fireEvent.click(
             await screen.findByTestId(
-                'onramp-history-item-h-completed',
+                `onramp-history-item-${orderId}`,
                 {},
                 { timeout: 5000 },
-            )
-            await screen.findByTestId('onramp-history-item-h-pending')
+            ),
+        )
 
-            // Filter to Pending: only the pending row remains.
-            fireEvent.click(screen.getByTestId('onramp-history-filter-pending'))
-            await waitFor(
-                () =>
-                    expect(
-                        screen.queryByTestId('onramp-history-item-h-completed'),
-                    ).toBeNull(),
-                { timeout: 5000 },
-            )
-            // Async: the pending-filtered key loads fresh — the badge no
-            // longer pre-warms it with a duplicate pending-status query.
-            expect(
-                await screen.findByTestId(
-                    'onramp-history-item-h-pending',
-                    {},
-                    { timeout: 5000 },
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+        expect(screen.getByText('4242')).toBeTruthy()
+        expect(screen.getByText('onramp.order_details.pay_by')).toBeTruthy()
+        expect(screen.getByTestId('onramp-cancel-order')).toBeTruthy()
+    })
+
+    it('Given an account the device has not registered, when the user opens the History tab, then it explains the account is not set up instead of failing', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            http.get('*/history/', () =>
+                HttpResponse.json(
+                    {
+                        error: 'Not an account of this device',
+                        code: 'account_not_on_device',
+                    },
+                    { status: 422 },
                 ),
-            ).toBeTruthy()
+            ),
+        )
 
-            // Back to All: both rows must return (regression: the list used
-            // to keep showing the last filtered set).
-            fireEvent.click(screen.getByTestId('onramp-history-filter-all'))
-            await waitFor(
-                () =>
-                    expect(
-                        screen.queryByTestId('onramp-history-item-h-completed'),
-                    ).toBeTruthy(),
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-tab-history',
+                {},
                 { timeout: 5000 },
-            )
-            expect(
-                screen.getByTestId('onramp-history-item-h-pending'),
-            ).toBeTruthy()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
+            ),
+        )
+
+        expect(
+            await screen.findByText(
+                'onramp.history.not_on_device_title',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+        expect(screen.queryByText('onramp.history.error_title')).toBeNull()
+    })
+
+    it('Given mixed-status history, when the user filters by status and switches back to All, then the full list is restored', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+
+        // Two items with distinct statuses. The router has no status filter,
+        // so the list narrows the loaded items itself.
+        const completedItem = buildMeldHistoryItem('h-completed', 'completed')
+        const pendingItem = buildMeldHistoryItem('h-pending', 'pending')
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockRampHistory({
+                response: { next: null, results: [completedItem, pendingItem] },
+            }),
+        )
+
+        // Production QueryClient defaults (QueryProvider.tsx) — the
+        // staleTime/gcTime combination changes refetch-on-key-switch
+        // behaviour vs the zeroed test defaults.
+        const prodLikeQueryClient = new QueryClient({
+            defaultOptions: {
+                queries: {
+                    gcTime: 60 * 60 * 1000,
+                    staleTime: 60 * 1000,
+                    retry: 0,
+                },
+            },
+        })
+        renderWithNavigation(OnrampScreen, 'Fund', {
+            queryClient: prodLikeQueryClient,
+        })
+
+        const historyTab = await screen.findByTestId(
+            'onramp-tab-history',
+            {},
+            { timeout: 5000 },
+        )
+        fireEvent.click(historyTab)
+
+        // Unfiltered: both rows visible.
+        await screen.findByTestId(
+            'onramp-history-item-h-completed',
+            {},
+            { timeout: 5000 },
+        )
+        await screen.findByTestId('onramp-history-item-h-pending')
+
+        // Filter to Pending: only the pending row remains.
+        fireEvent.click(screen.getByTestId('onramp-history-filter-pending'))
+        await waitFor(
+            () =>
+                expect(
+                    screen.queryByTestId('onramp-history-item-h-completed'),
+                ).toBeNull(),
+            { timeout: 5000 },
+        )
+        // Async: the pending-filtered key loads fresh — the badge no
+        // longer pre-warms it with a duplicate pending-status query.
+        expect(
+            await screen.findByTestId(
+                'onramp-history-item-h-pending',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+
+        // Back to All: both rows must return (regression: the list used
+        // to keep showing the last filtered set).
+        fireEvent.click(screen.getByTestId('onramp-history-filter-all'))
+        await waitFor(
+            () =>
+                expect(
+                    screen.queryByTestId('onramp-history-item-h-completed'),
+                ).toBeTruthy(),
+            { timeout: 5000 },
+        )
+        expect(screen.getByTestId('onramp-history-item-h-pending')).toBeTruthy()
+    })
 
     // Drives the shared front half of the delegated flows: render, quote,
     // tap Buy, and wait for the opt-in confirmation sheet.
@@ -952,189 +1403,221 @@ describe('Flow: Onramp buy (native XO)', () => {
                 ).toContain('999.5'),
             { timeout: 5000 },
         )
-        const buyButton = screen.getByTestId(
-            'onramp-buy-button',
-        ) as HTMLButtonElement
-        await waitFor(() => expect(buyButton.disabled).toBe(false))
-        fireEvent.click(buyButton)
+        const buyButton = () => screen.getByTestId('onramp-buy-button')
+        await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
+        fireEvent.click(buyButton())
         await screen.findByTestId('opt_in_confirm', {}, { timeout: 5000 })
     }
 
-    it(
-        'Given an underfunded un-opted-in account, when the user confirms the sponsored opt-in, then the MBR-funded delegated group is signed, submitted, and the order is placed',
-        async () => {
-            const account = await seedSignableAccount()
-            markIntroSeen()
-            markXoTermsAccepted()
-            seedDeviceId()
-            seedAttestation()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'BTC',
-                selectedDestinationTokenId: 'USDC_ALGORAND',
-            })
+    it('Given an underfunded un-opted-in account, when the user confirms the sponsored opt-in, then the MBR-funded delegated group is signed, submitted, and the order is placed', async () => {
+        const account = await seedSignableAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        seedDeviceId()
+        seedAttestation()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
 
-            let feeDelegationBody: CapturedFeeDelegationBody | null = null
-            const sendSpy = vi.fn(() =>
+        let feeDelegationBody: CapturedFeeDelegationBody | null = null
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json(
+                {
+                    txId: 'DELEGATEDTXID000000000000000000000000000000000000000',
+                },
+                { status: 200 },
+            ),
+        )
+        // Spendable balance below min-balance + MBR + fee → sponsored,
+        // and below the MBR requirement → the sponsor funds the MBR too.
+        installDelegatedOptInHandlers({
+            accountAddress: addressOf(account),
+            accountAmount: 150_000,
+            sendSpy,
+        })
+        server.use(
+            mockFeeDelegationEcho(200_000n, body => {
+                feeDelegationBody = body
+            }),
+        )
+
+        await driveToOptInConfirmation()
+
+        // Sponsored opt-in → the confirmation sheet shows a ZERO fee
+        // (vs '0.001' for a self-funded opt-in).
+        expect(screen.getByTestId('opt_in_fee').textContent).toBe('0.00')
+        // The Account row shows the receiving account (a second 'Buyer'
+        // beyond the header account selector).
+        expect(screen.getAllByText('Buyer').length).toBeGreaterThan(1)
+
+        fireEvent.click(screen.getByTestId('opt_in_confirm'))
+
+        // The unsigned zero-fee opt-in goes up with MBR funding requested.
+        await waitFor(() => expect(feeDelegationBody).not.toBeNull(), {
+            timeout: 10_000,
+        })
+        expect(feeDelegationBody).toMatchObject({
+            account: addressOf(account),
+            includeAssetOptInMbr: true,
+            optInAssetIds: [String(USDC_MAINNET_ASSET_ID)],
+        })
+        expect(feeDelegationBody!.txnGroup).toHaveLength(1)
+
+        // Sponsor + wallet-signed opt-in are submitted to algod, then the
+        // order is created and the review sheet shows the pay-in address.
+        await waitFor(() => expect(sendSpy).toHaveBeenCalled(), {
+            timeout: 10_000,
+        })
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+    })
+
+    it('Given an account that can cover MBR but not fees, when the user confirms the sponsored opt-in, then the fee-only delegated group is submitted and the order is placed', async () => {
+        const account = await seedSignableAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        seedDeviceId()
+        seedAttestation()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
+
+        let feeDelegationBody: CapturedFeeDelegationBody | null = null
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json(
+                {
+                    txId: 'DELEGATEDTXID000000000000000000000000000000000000000',
+                },
+                { status: 200 },
+            ),
+        )
+        // 200_500 covers min-balance (100k) + MBR (100k) but not the fee
+        // on top → still sponsored, but the sponsor only pools the fee
+        // (0-amount self-payment; no MBR transfer to the account).
+        installDelegatedOptInHandlers({
+            accountAddress: addressOf(account),
+            accountAmount: 200_500,
+            sendSpy,
+        })
+        server.use(
+            mockFeeDelegationEcho(0n, body => {
+                feeDelegationBody = body
+            }),
+        )
+
+        await driveToOptInConfirmation()
+        expect(screen.getByTestId('opt_in_fee').textContent).toBe('0.00')
+        fireEvent.click(screen.getByTestId('opt_in_confirm'))
+
+        await waitFor(() => expect(feeDelegationBody).not.toBeNull(), {
+            timeout: 10_000,
+        })
+        // MBR funding is always requested; the backend decides the amount
+        // (zero here) from the account's live balance.
+        expect(feeDelegationBody).toMatchObject({
+            account: addressOf(account),
+            includeAssetOptInMbr: true,
+            optInAssetIds: [String(USDC_MAINNET_ASSET_ID)],
+        })
+
+        await waitFor(() => expect(sendSpy).toHaveBeenCalled(), {
+            timeout: 10_000,
+        })
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+    })
+
+    it('Given an underfunded un-opted-in account, when the fee sponsor is out of funds, then the fee-coverage toast shows and no order is placed', async () => {
+        const account = await seedSignableAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        seedDeviceId()
+        seedAttestation()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
+        vi.mocked(Notifier.showNotification).mockClear()
+
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json({ txId: 'irrelevant' }, { status: 200 }),
+        )
+        installDelegatedOptInHandlers({
+            accountAddress: addressOf(account),
+            accountAmount: 150_000,
+            sendSpy,
+        })
+        server.use(
+            http.post('*/api/v3/fee-delegation', () =>
                 HttpResponse.json(
                     {
-                        txId: 'DELEGATEDTXID000000000000000000000000000000000000000',
+                        error: 'Fee delegator has insufficient funds',
+                        code: 'FEE_DELEGATOR_INSUFFICIENT_FUNDS',
                     },
-                    { status: 200 },
+                    { status: 503 },
                 ),
-            )
-            // Spendable balance below min-balance + MBR + fee → sponsored,
-            // and below the MBR requirement → the sponsor funds the MBR too.
-            installDelegatedOptInHandlers({
-                accountAddress: account.address,
-                accountAmount: 150_000,
-                sendSpy,
-            })
-            server.use(
-                mockFeeDelegationEcho(200_000n, body => {
-                    feeDelegationBody = body
-                }),
-            )
+            ),
+        )
 
-            await driveToOptInConfirmation()
+        await driveToOptInConfirmation()
+        fireEvent.click(screen.getByTestId('opt_in_confirm'))
 
-            // Sponsored opt-in → the confirmation sheet shows a ZERO fee
-            // (vs '0.001' for a self-funded opt-in).
-            expect(screen.getByTestId('opt_in_fee').textContent).toBe('0.00')
-            // The Account row shows the receiving account (a second 'Buyer'
-            // beyond the header account selector).
-            expect(screen.getAllByText('Buyer').length).toBeGreaterThan(1)
-
-            fireEvent.click(screen.getByTestId('opt_in_confirm'))
-
-            // The unsigned zero-fee opt-in goes up with MBR funding requested.
-            await waitFor(() => expect(feeDelegationBody).not.toBeNull(), {
-                timeout: 10_000,
-            })
-            expect(feeDelegationBody).toMatchObject({
-                account: account.address,
-                includeAssetOptInMbr: true,
-                optInAssetIds: [String(USDC_MAINNET_ASSET_ID)],
-            })
-            expect(feeDelegationBody!.txnGroup).toHaveLength(1)
-
-            // Sponsor + wallet-signed opt-in are submitted to algod, then the
-            // order is created and the review sheet shows the pay-in address.
-            await waitFor(() => expect(sendSpy).toHaveBeenCalled(), {
-                timeout: 10_000,
-            })
-            expect(
-                await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
-            ).toBeTruthy()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
-
-    it(
-        'Given an account that can cover MBR but not fees, when the user confirms the sponsored opt-in, then the fee-only delegated group is submitted and the order is placed',
-        async () => {
-            const account = await seedSignableAccount()
-            markIntroSeen()
-            markXoTermsAccepted()
-            seedDeviceId()
-            seedAttestation()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'BTC',
-                selectedDestinationTokenId: 'USDC_ALGORAND',
-            })
-
-            let feeDelegationBody: CapturedFeeDelegationBody | null = null
-            const sendSpy = vi.fn(() =>
-                HttpResponse.json(
-                    {
-                        txId: 'DELEGATEDTXID000000000000000000000000000000000000000',
-                    },
-                    { status: 200 },
+        await waitFor(
+            () =>
+                expect(
+                    vi.mocked(Notifier.showNotification),
+                ).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        title: 'errors.fee_delegation.unavailable.title',
+                    }),
                 ),
-            )
-            // 200_500 covers min-balance (100k) + MBR (100k) but not the fee
-            // on top → still sponsored, but the sponsor only pools the fee
-            // (0-amount self-payment; no MBR transfer to the account).
-            installDelegatedOptInHandlers({
-                accountAddress: account.address,
-                accountAmount: 200_500,
-                sendSpy,
-            })
-            server.use(
-                mockFeeDelegationEcho(0n, body => {
-                    feeDelegationBody = body
-                }),
-            )
+            { timeout: 10_000 },
+        )
+        expect(sendSpy).not.toHaveBeenCalled()
+        expect(screen.queryByText(PAY_IN_ADDRESS)).toBeNull()
+    })
 
-            await driveToOptInConfirmation()
-            expect(screen.getByTestId('opt_in_fee').textContent).toBe('0.00')
-            fireEvent.click(screen.getByTestId('opt_in_confirm'))
+    it('Given the sponsored opt-in confirmation is dismissed, when the sheet closes, then no delegation or order request is sent', async () => {
+        const account = await seedSignableAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        seedDeviceId()
+        seedAttestation()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
 
-            await waitFor(() => expect(feeDelegationBody).not.toBeNull(), {
-                timeout: 10_000,
-            })
-            // MBR funding is always requested; the backend decides the amount
-            // (zero here) from the account's live balance.
-            expect(feeDelegationBody).toMatchObject({
-                account: account.address,
-                includeAssetOptInMbr: true,
-                optInAssetIds: [String(USDC_MAINNET_ASSET_ID)],
-            })
+        const feeDelegationSpy = vi.fn()
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json({ txId: 'irrelevant' }, { status: 200 }),
+        )
+        installDelegatedOptInHandlers({
+            accountAddress: addressOf(account),
+            accountAmount: 150_000,
+            sendSpy,
+        })
+        server.use(mockFeeDelegationEcho(200_000n, feeDelegationSpy))
 
-            await waitFor(() => expect(sendSpy).toHaveBeenCalled(), {
-                timeout: 10_000,
-            })
-            expect(
-                await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
-            ).toBeTruthy()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
+        await driveToOptInConfirmation()
 
-    it(
-        'Given the sponsored opt-in confirmation is dismissed, when the sheet closes, then no delegation or order request is sent',
-        async () => {
-            const account = await seedSignableAccount()
-            markIntroSeen()
-            markXoTermsAccepted()
-            seedDeviceId()
-            seedAttestation()
-            useOnrampStore.setState({
-                selectedSourceTokenId: 'BTC',
-                selectedDestinationTokenId: 'USDC_ALGORAND',
-            })
+        // Dismiss the opt-in sheet instead of confirming — the order
+        // must not be sent and the form returns to an idle state.
+        useBottomSheetStore.getState().dismiss()
 
-            const feeDelegationSpy = vi.fn()
-            const sendSpy = vi.fn(() =>
-                HttpResponse.json({ txId: 'irrelevant' }, { status: 200 }),
-            )
-            installDelegatedOptInHandlers({
-                accountAddress: account.address,
-                accountAmount: 150_000,
-                sendSpy,
-            })
-            server.use(mockFeeDelegationEcho(200_000n, feeDelegationSpy))
-
-            await driveToOptInConfirmation()
-
-            // Dismiss the opt-in sheet instead of confirming — the order
-            // must not be sent and the form returns to an idle state.
-            useBottomSheetStore.getState().dismiss()
-
-            await waitFor(
-                () =>
-                    expect(
-                        (
-                            screen.getByTestId(
-                                'onramp-buy-button',
-                            ) as HTMLButtonElement
-                        ).disabled,
-                    ).toBe(false),
-                { timeout: 5000 },
-            )
-            expect(feeDelegationSpy).not.toHaveBeenCalled()
-            expect(sendSpy).not.toHaveBeenCalled()
-            expect(screen.queryByText(PAY_IN_ADDRESS)).toBeNull()
-        },
-        SLOW_TEST_TIMEOUT_MS,
-    )
+        await waitFor(
+            () =>
+                expect(
+                    isElementDisabled(screen.getByTestId('onramp-buy-button')),
+                ).toBe(false),
+            { timeout: 5000 },
+        )
+        expect(feeDelegationSpy).not.toHaveBeenCalled()
+        expect(sendSpy).not.toHaveBeenCalled()
+        expect(screen.queryByText(PAY_IN_ADDRESS)).toBeNull()
+    })
 })

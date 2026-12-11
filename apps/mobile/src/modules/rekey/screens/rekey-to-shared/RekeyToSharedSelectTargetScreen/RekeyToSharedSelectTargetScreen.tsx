@@ -13,12 +13,13 @@
 import { PWScreen } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
+import { AccountPicker } from '@components/AccountPicker'
 import { useRekeyToSharedSelectTargetScreen } from './useRekeyToSharedSelectTargetScreen'
 
 export const RekeyToSharedSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, handleSelect } = useRekeyToSharedSelectTargetScreen()
+    const { targets, chainId, handleSelect, handleCreateSharedAccount } =
+        useRekeyToSharedSelectTargetScreen()
 
     return (
         <PWScreen
@@ -33,8 +34,18 @@ export const RekeyToSharedSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_shared.select.empty')}
+                emptyState={{
+                    visual: 'sharedAccounts',
+                    title: t('rekey.to_shared.select.empty_title'),
+                    body: t('rekey.to_shared.select.empty'),
+                    action: {
+                        label: t('rekey.to_shared.select.empty_action'),
+                        onPress: handleCreateSharedAccount,
+                        testID: 'rekey_shared_create_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
+                chainId={chainId}
             />
         </PWScreen>
     )

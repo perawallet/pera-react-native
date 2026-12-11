@@ -19,23 +19,34 @@ import { ContactForm } from '@components/ContactForm'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { DeleteFromBackupSheet } from '@modules/cloud-backup'
+import { ContactAddressFields } from '@modules/contacts/components/ContactAddressFields'
 import { useEditContactForm } from '@modules/contacts/hooks'
 
 export const EditContactScreen = () => {
     const { t } = useLanguage()
     const {
-        contact,
         control,
         handleSubmit,
         errors,
         isValid,
+        needsBackupChoice,
+        addressRows,
+        isAddressInputVisible,
         rawAddressInput,
+        isAddressInputInvalid,
+        pendingReplacement,
         imageUri,
-        nfd,
+        nameResolution,
+        showAddressInput,
         onAddressInputChange,
+        confirmReplacement,
+        cancelReplacement,
+        removeAddress,
         onPickImage,
         save,
         removeContact,
+        isRemoving,
     } = useEditContactForm()
     const { request: requestBottomSheet } = useBottomSheet()
 
@@ -71,8 +82,27 @@ export const EditContactScreen = () => {
             ),
             options: { size: 'auto', enablePanDownToClose: true },
         })
-        if (confirmed) removeContact()
-    }, [requestBottomSheet, t, removeContact])
+        if (!confirmed) return
+        if (!needsBackupChoice) {
+            await removeContact()
+            return
+        }
+
+        const shouldDelete = await requestBottomSheet<boolean>({
+            contents: (
+                <DeleteFromBackupSheet
+                    title={t('cloud_backup.contacts.delete_sheet_title')}
+                    message={t('cloud_backup.contacts.delete_sheet_body')}
+                    declineLabel={t('cloud_backup.accounts.keep_action')}
+                />
+            ),
+            options: { size: 'auto', enablePanDownToClose: true },
+        })
+        // Dismissed without choosing: the contact stays, so the user is never
+        // left with a removal whose cloud half they did not decide.
+        if (shouldDelete == null) return
+        await removeContact(shouldDelete ? 'delete' : 'keep')
+    }, [requestBottomSheet, t, removeContact, needsBackupChoice])
 
     return (
         <PWScreen
@@ -81,25 +111,30 @@ export const EditContactScreen = () => {
                     onPress={() => void openDeleteConfirm()}
                     title={t('contacts.edit_contact.delete_this')}
                     variant='destructive'
+                    isLoading={isRemoving}
                     testID='edit_contact_delete_button'
                 />
             }
         >
             <ContactForm
                 control={control}
-                address={
-                    nfd.isNfdResolved
-                        ? nfd.resolvedAddress
-                        : (contact?.address ?? '')
-                }
                 nameLabel={t('contacts.edit_contact.name_label')}
-                addressLabel={t('contacts.edit_contact.address_label')}
                 nameError={errors.name?.message}
-                addressError={errors.address?.message}
-                nfdName={nfd.isNfdResolved ? nfd.nfdName : undefined}
-                isResolvingNfd={nfd.isNfdResolving}
-                onAddressInputChange={onAddressInputChange}
-                rawAddressInput={rawAddressInput}
+                addressSection={
+                    <ContactAddressFields
+                        rows={addressRows}
+                        isInputVisible={isAddressInputVisible}
+                        rawInput={rawAddressInput}
+                        isInputInvalid={isAddressInputInvalid}
+                        isResolvingName={nameResolution.isNameResolving}
+                        pendingReplacement={pendingReplacement}
+                        onShowInput={showAddressInput}
+                        onInputChange={onAddressInputChange}
+                        onConfirmReplacement={confirmReplacement}
+                        onCancelReplacement={cancelReplacement}
+                        onRemove={removeAddress}
+                    />
+                }
                 imageUri={imageUri}
                 onPickImage={() => void onPickImage()}
             />

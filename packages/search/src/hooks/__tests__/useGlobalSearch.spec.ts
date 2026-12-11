@@ -9,17 +9,33 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-
-import { beforeEach, describe, test, expect, vi } from 'vitest'
+import { describe, test, expect, vi, beforeEach } from 'vitest'
 import React from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { AccountTypes } from '@perawallet/wallet-core-accounts'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type {
+    AccountHoldingSource,
+    WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { Contact } from '@perawallet/wallet-core-contacts'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { useGlobalSearch } from '../useGlobalSearch'
+
+const ALGO_SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
+const ETH_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
+const BASE_SCOPE: ChainScope = { chainId: 'base', networkId: 'mainnet' }
+
+const REGISTERED: ChainId[] = ['algorand', 'ethereum', 'base']
+const FAMILIES: Record<string, string> = {
+    algorand: 'algorand',
+    ethereum: 'evm',
+    base: 'evm',
+}
 
 const makeWrapper = () => {
     const client = new QueryClient({
@@ -29,15 +45,22 @@ const makeWrapper = () => {
         React.createElement(QueryClientProvider, { client }, children)
 }
 
+type HoldingRow = { assetId: string; scope: ChainScope; asset: PeraAsset }
+
 const mockAllAccounts = vi.fn<() => WalletAccount[]>()
-const mockFindContacts = vi.fn<(args: { keyword: string }) => Contact[]>()
-const mockUseOwnedAssets = vi.fn<
-    (options?: { enabled?: boolean }) => {
-        assets: PeraAsset[]
-        isLoading: boolean
+const mockFindContacts =
+    vi.fn<(args: { keyword: string; family?: string }) => Contact[]>()
+const mockWalletSources = vi.fn<() => AccountHoldingSource[]>()
+const mockAssetsQuery = vi.fn<
+    (
+        sources: readonly AccountHoldingSource[],
+        options: { search?: string; enabled?: boolean },
+    ) => {
+        holdings: HoldingRow[]
+        isPending: boolean
+        isPlaceholderData: boolean
     }
 >()
-const mockUseAssetSearchQuery = vi.fn()
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<
@@ -46,30 +69,32 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockAllAccounts(),
-        useOwnedAssets: (options?: { enabled?: boolean }) =>
-            mockUseOwnedAssets(options),
+        useRegisteredChainIds: () => REGISTERED,
+        useWalletHoldingSources: () => mockWalletSources(),
+        useAccountAssetsQuery: (
+            sources: readonly AccountHoldingSource[],
+            options: { search?: string; enabled?: boolean },
+        ) => mockAssetsQuery(sources, options),
+        assetFromHoldingLiteRow: (row: HoldingRow) => row.asset,
     }
 })
 
-vi.mock('@perawallet/wallet-core-assets', async () => {
-    const actual = await vi.importActual<
-        typeof import('@perawallet/wallet-core-assets')
-    >('@perawallet/wallet-core-assets')
-    return {
-        ...actual,
-        useAssetSearchQuery: (...args: unknown[]) =>
-            mockUseAssetSearchQuery(...args),
-    }
-})
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    getChainDescriptor: (chainId: string) => ({ family: FAMILIES[chainId] }),
+}))
 
 vi.mock('@perawallet/wallet-core-contacts', () => ({
     useContacts: () => ({ findContacts: mockFindContacts }),
 }))
 
-const makeAccount = (address: string, name?: string): WalletAccount => ({
-    type: AccountTypes.algo25,
-    address,
-    keyPairId: '',
+const makeAccount = (
+    address: string,
+    name?: string,
+    extraChains: WalletAccount['chains'] = {},
+): WalletAccount => ({
+    id: address,
+    custody: { kind: 'local', seed: null },
+    chains: { algorand: { address, keyPairId: '' }, ...extraChains },
     name,
 })
 
@@ -86,111 +111,53 @@ const makeAsset = (
     ...overrides,
 })
 
-const setOwnedAssets = (assets: PeraAsset[]) => {
-    mockUseOwnedAssets.mockReturnValue({ assets, isLoading: false })
+const holding = (
+    asset: PeraAsset,
+    scope: ChainScope = ALGO_SCOPE,
+): HoldingRow => ({ assetId: asset.assetId, scope, asset })
+
+const setHoldings = (holdings: HoldingRow[]) => {
+    mockAssetsQuery.mockReturnValue({
+        holdings,
+        isPending: false,
+        isPlaceholderData: false,
+    })
 }
 
-const mockAssetSearchQuery = (overrides: {
-    results: unknown[]
-    isLoading: boolean
-    isError: boolean
-    isPaused: boolean
-    hasNextPage: boolean
-    isFetchingNextPage: boolean
-    fetchNextPage: () => void
-}) => mockUseAssetSearchQuery.mockReturnValue(overrides)
+// The real query is only pending while it is enabled.
+const setPendingHoldings = () => {
+    mockAssetsQuery.mockImplementation((_sources, { enabled }) => ({
+        holdings: [],
+        isPending: enabled === true,
+        isPlaceholderData: false,
+    }))
+}
 
-beforeEach(() => {
-    mockUseAssetSearchQuery.mockReturnValue({
-        results: [],
-        isLoading: false,
-        isError: false,
-        isPaused: false,
-        isFetchingNextPage: false,
-        hasNextPage: false,
-        fetchNextPage: vi.fn(),
+const search = async (
+    options: Parameters<typeof useGlobalSearch>[0],
+    query: string,
+) => {
+    const hook = renderHook(
+        () => useGlobalSearch({ debounceMs: 0, ...options }),
+        { wrapper: makeWrapper() },
+    )
+    await act(async () => {
+        hook.result.current.setValue(query)
     })
-})
+    return hook
+}
 
 describe('useGlobalSearch', () => {
-    test('passes through the remote asset query error/paused flags', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
         mockAllAccounts.mockReturnValue([])
         mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        mockAssetSearchQuery({
-            results: [],
-            isLoading: false,
-            isError: true,
-            isPaused: false,
-            hasNextPage: false,
-            isFetchingNextPage: false,
-            fetchNextPage: vi.fn(),
-        })
-
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0, scopes: ['assets'] }),
-            { wrapper: makeWrapper() },
-        )
-
-        expect(result.current.isRemoteError).toBe(true)
-        expect(result.current.isRemotePaused).toBe(false)
-    })
-
-    test('reports remote asset search unavailable when the network has no Pera backend', () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        mockAssetSearchQuery({
-            results: [],
-            isLoading: false,
-            isError: false,
-            isPaused: false,
-            hasNextPage: false,
-            isFetchingNextPage: false,
-            fetchNextPage: vi.fn(),
-            isUnavailableOnNetwork: true,
-        })
-
-        const { result } = renderHook(
-            () =>
-                useGlobalSearch({
-                    debounceMs: 0,
-                    scopes: ['assets'],
-                    remoteAssets: {},
-                }),
-            { wrapper: makeWrapper() },
-        )
-
-        expect(result.current.isRemoteUnavailableOnNetwork).toBe(true)
-    })
-
-    test('reports remote asset search available for callers that never search remotely', () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        mockAssetSearchQuery({
-            results: [],
-            isLoading: false,
-            isError: false,
-            isPaused: false,
-            hasNextPage: false,
-            isFetchingNextPage: false,
-            fetchNextPage: vi.fn(),
-            isUnavailableOnNetwork: true,
-        })
-
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0, scopes: ['assets'] }),
-            { wrapper: makeWrapper() },
-        )
-
-        expect(result.current.isRemoteUnavailableOnNetwork).toBe(false)
+        mockWalletSources.mockReturnValue([])
+        setHoldings([])
     })
 
     test('returns empty results with empty query', () => {
         mockAllAccounts.mockReturnValue([makeAccount('ALICE', 'Alice')])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
 
         const { result } = renderHook(
             () => useGlobalSearch({ debounceMs: 0 }),
@@ -202,27 +169,16 @@ describe('useGlobalSearch', () => {
         expect(result.current.results.accounts).toEqual([])
         expect(result.current.results.contacts).toEqual([])
         expect(result.current.results.assets).toEqual([])
-        expect(result.current.results.remoteAssets).toEqual([])
     })
 
     test('scopes option restricts which sections are populated', async () => {
-        const alice = makeAccount('ALICE_ADDR', 'Alice')
-        mockAllAccounts.mockReturnValue([alice])
+        mockAllAccounts.mockReturnValue([makeAccount('ALICE_ADDR', 'Alice')])
         mockFindContacts.mockReturnValue([
-            { name: 'Alice Contact', address: 'CONTACT_ADDR' },
-        ])
-        setOwnedAssets([
-            makeAsset('1', { name: 'Alice Asset', unitName: 'ALI' }),
-        ])
+            { name: 'Alice Contact', addresses: { algorand: 'CONTACT_ADDR' } },
+        ] as Contact[])
+        setHoldings([holding(makeAsset('1', { name: 'Alice Asset' }))])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0, scopes: ['assets'] }),
-            { wrapper: makeWrapper() },
-        )
-
-        await act(async () => {
-            result.current.setValue('alice')
-        })
+        const { result } = await search({ scopes: ['assets'] }, 'alice')
 
         await waitFor(() => {
             expect(result.current.results.assets).toHaveLength(1)
@@ -231,351 +187,251 @@ describe('useGlobalSearch', () => {
         expect(result.current.results.contacts).toEqual([])
     })
 
-    test('assetFilter narrows the local asset set before matching', async () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        const nft = makeAsset('1', { name: 'PeraFriend NFT', unitName: 'PF' })
-        const fungible = makeAsset('2', { name: 'PeraCoin', unitName: 'PC' })
-        setOwnedAssets([nft, fungible])
-
-        const { result } = renderHook(
-            () =>
-                useGlobalSearch({
-                    debounceMs: 0,
-                    scopes: ['assets'],
-                    assetFilter: a => a.assetId === '1',
-                }),
-            { wrapper: makeWrapper() },
-        )
-
-        await act(async () => {
-            result.current.setValue('pera')
-        })
-
-        await waitFor(() =>
-            expect(result.current.results.assets.map(a => a.name)).toEqual([
-                'PeraFriend NFT',
-            ]),
-        )
-    })
-
-    test('remote asset search is disabled by default (enabled=false)', () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-
-        renderHook(() => useGlobalSearch({ debounceMs: 0 }), {
-            wrapper: makeWrapper(),
-        })
-
-        expect(mockUseAssetSearchQuery).toHaveBeenCalled()
-        const lastCall =
-            mockUseAssetSearchQuery.mock.calls[
-                mockUseAssetSearchQuery.mock.calls.length - 1
-            ]
-        expect(lastCall?.[1]?.enabled).toBe(false)
-    })
-
-    test('showOnEmptyQuery runs the remote search with no query and surfaces suggestions', () => {
-        mockAllAccounts.mockReturnValue([makeAccount('ALICE', 'Alice')])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        const suggestions = [
-            {
-                assetId: '31566704',
-                name: 'USD Coin',
-                unitName: 'USDC',
-                peraMetadata: {
-                    logo: null,
-                    verificationTier: 'verified',
-                    type: 'standard_asset',
-                },
-            },
-        ]
-        mockUseAssetSearchQuery.mockReturnValue({
-            results: suggestions,
-            isLoading: false,
-            isError: false,
-            isFetchingNextPage: false,
-            hasNextPage: false,
-            fetchNextPage: vi.fn(),
-        })
-
-        const { result } = renderHook(
-            () =>
-                useGlobalSearch({
-                    debounceMs: 0,
-                    scopes: ['assets'],
-                    remoteAssets: { showOnEmptyQuery: true },
-                }),
-            { wrapper: makeWrapper() },
-        )
-
-        const lastCall =
-            mockUseAssetSearchQuery.mock.calls[
-                mockUseAssetSearchQuery.mock.calls.length - 1
-            ]
-        expect(lastCall?.[0]).toBe('')
-        expect(lastCall?.[1]?.enabled).toBe(true)
-        expect(result.current.value).toBe('')
-        expect(result.current.results.remoteAssets).toEqual(suggestions)
-        expect(result.current.results.accounts).toEqual([])
-        expect(result.current.hasResults).toBe(true)
-    })
-
-    test('showOnEmptyQuery surfaces the remote loading state for the suggestion fetch', () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        mockUseAssetSearchQuery.mockReturnValue({
-            results: [],
-            isLoading: true,
-            isError: false,
-            isFetchingNextPage: false,
-            hasNextPage: false,
-            fetchNextPage: vi.fn(),
-        })
-
-        const { result } = renderHook(
-            () =>
-                useGlobalSearch({
-                    debounceMs: 0,
-                    scopes: ['assets'],
-                    remoteAssets: { showOnEmptyQuery: true },
-                }),
-            { wrapper: makeWrapper() },
-        )
-
-        expect(result.current.isLoading).toBe(true)
-    })
-
-    test('does not report loading while debouncing a client-side (no remote) query', () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([makeAsset('1', { name: 'USDC', unitName: 'USDC' })])
+    test('does not report loading while debouncing a query', () => {
+        setPendingHoldings()
 
         const { result } = renderHook(
             () => useGlobalSearch({ debounceMs: 100, scopes: ['assets'] }),
             { wrapper: makeWrapper() },
         )
 
-        // Set a query without advancing the debounce timer: value is updated
-        // but debouncedValue has not caught up, so isDebouncing is true.
         act(() => {
             result.current.setValue('usd')
         })
 
-        // No remote fetch will run for a purely in-memory filter, so the
-        // debounce window must not be reported as loading (otherwise the
-        // consumer flashes its skeleton on every keystroke).
         expect(result.current.value).toBe('usd')
         expect(result.current.isLoading).toBe(false)
     })
 
-    test('remoteAssets option surfaces backend search results', async () => {
-        mockAllAccounts.mockReturnValue([])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
-        const remote = [
-            {
-                assetId: '999',
-                name: 'Remote NFT',
-                unitName: undefined,
-                peraMetadata: {
-                    verificationTier: 'verified',
-                    type: 'collectible',
-                    collectible: {
-                        title: 'Remote NFT',
-                        collection: { name: 'Remote Collection' },
-                    },
-                },
-            },
-        ]
-        const fetchNextPage = vi.fn()
-        mockUseAssetSearchQuery.mockReturnValue({
-            results: remote,
-            isLoading: false,
-            isError: false,
-            isFetchingNextPage: false,
-            hasNextPage: true,
-            fetchNextPage,
-        })
+    test('reports loading while the holdings read is pending', async () => {
+        setPendingHoldings()
 
-        const { result } = renderHook(
-            () =>
-                useGlobalSearch({
-                    debounceMs: 0,
-                    scopes: ['assets'],
-                    remoteAssets: { hasCollectible: true },
-                }),
-            { wrapper: makeWrapper() },
-        )
+        const { result } = await search({ scopes: ['assets'] }, 'usd')
 
-        await act(async () => {
-            result.current.setValue('remote')
-        })
-
-        await waitFor(() =>
-            expect(result.current.results.remoteAssets).toEqual(remote),
-        )
-        expect(result.current.hasResults).toBe(true)
-        expect(result.current.hasNextRemotePage).toBe(true)
-
-        result.current.fetchNextRemotePage()
-        expect(fetchNextPage).toHaveBeenCalled()
+        await waitFor(() => expect(result.current.isLoading).toBe(true))
     })
 
-    test('matches accounts by name or address (case-insensitive)', async () => {
+    test('matches accounts by name (case-insensitive)', async () => {
         const alice = makeAccount('ALICE_ADDR', 'Alice')
         const bob = makeAccount('BOB_ADDR', 'Bob')
         mockAllAccounts.mockReturnValue([alice, bob])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0 }),
-            { wrapper: makeWrapper() },
-        )
-
-        await act(async () => {
-            result.current.setValue('alice')
-        })
+        const { result } = await search({}, 'ALICE')
 
         await waitFor(() =>
-            expect(result.current.results.accounts).toEqual([alice]),
+            expect(result.current.results.accounts).toEqual([
+                { account: alice, chainId: 'algorand' },
+            ]),
         )
         expect(result.current.hasResults).toBe(true)
     })
 
-    test('matches contacts via findContacts', async () => {
-        mockAllAccounts.mockReturnValue([])
-        const charlie: Contact = { name: 'Charlie', address: 'CHAR_ADDR' }
-        mockFindContacts.mockImplementation(({ keyword }) =>
-            keyword.toLowerCase() === 'char' ? [charlie] : [],
+    test('an address match carries the chain it matched on', async () => {
+        const evm = makeAccount('ALICE_ADDR', 'ETH', {
+            ethereum: { address: '0xC3D7BEEF' },
+        })
+        mockAllAccounts.mockReturnValue([evm])
+
+        const { result } = await search({}, '0xc3')
+
+        await waitFor(() =>
+            expect(result.current.results.accounts).toEqual([
+                { account: evm, chainId: 'ethereum' },
+            ]),
         )
-        setOwnedAssets([])
+        expect(result.current.query).toBe('0xc3')
+    })
+
+    test('a network name lists no account', async () => {
+        const universal = makeAccount('UNI_ADDR', 'Universal', {
+            ethereum: { address: '0xAAAA' },
+        })
+        mockAllAccounts.mockReturnValue([universal])
+
+        const { result } = await search({}, 'ethereum')
+
+        await waitFor(() => expect(result.current.query).toBe('ethereum'))
+        expect(result.current.results.accounts).toEqual([])
+    })
+
+    test('lists the chains any account is on, in registry order', () => {
+        mockAllAccounts.mockReturnValue([
+            makeAccount('A', 'A', { base: { address: '0xB' } }),
+            makeAccount('C', 'C', { ethereum: { address: '0xE' } }),
+        ])
 
         const { result } = renderHook(
             () => useGlobalSearch({ debounceMs: 0 }),
             { wrapper: makeWrapper() },
         )
 
-        await act(async () => {
-            result.current.setValue('char')
-        })
+        expect(result.current.chainIds).toEqual([
+            'algorand',
+            'ethereum',
+            'base',
+        ])
+    })
+
+    test('matches contacts via findContacts', async () => {
+        const charlie = {
+            name: 'Charlie',
+            addresses: { algorand: 'CHAR_ADDR' },
+        } as Contact
+        mockFindContacts.mockImplementation(({ keyword }) =>
+            keyword.toLowerCase() === 'char' ? [charlie] : [],
+        )
+
+        const { result } = await search({}, 'char')
 
         await waitFor(() =>
             expect(result.current.results.contacts).toEqual([charlie]),
         )
+        expect(mockFindContacts).toHaveBeenCalledWith({
+            keyword: 'char',
+            family: undefined,
+        })
     })
 
-    test('matches assets on owned holdings across accounts', async () => {
-        mockAllAccounts.mockReturnValue([makeAccount('A1')])
-        mockFindContacts.mockReturnValue([])
-        const usdc = makeAsset('31566704', {
-            name: 'USD Coin',
-            unitName: 'USDC',
+    test('a network filter narrows contacts to that chain family and accounts to that chain', async () => {
+        const onEth = makeAccount('UNI', 'Savings', {
+            ethereum: { address: '0xAAAA' },
         })
-        const goBtc = makeAsset('386195940', {
-            name: 'goBTC',
-            unitName: 'goBTC',
-        })
-        setOwnedAssets([usdc, goBtc])
+        const algorandOnly = makeAccount('SOLO', 'Savings two')
+        mockAllAccounts.mockReturnValue([onEth, algorandOnly])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0 }),
-            { wrapper: makeWrapper() },
-        )
-
-        await act(async () => {
-            result.current.setValue('usd')
-        })
+        const { result } = await search({ chainId: 'ethereum' }, 'sav')
 
         await waitFor(() =>
-            expect(result.current.results.assets).toEqual([usdc]),
+            expect(result.current.results.accounts).toEqual([
+                { account: onEth, chainId: 'ethereum' },
+            ]),
+        )
+        expect(mockFindContacts).toHaveBeenLastCalledWith({
+            keyword: 'sav',
+            family: 'evm',
+        })
+    })
+
+    test('asks the holdings read for the typed term over every wallet source', async () => {
+        const sources = [
+            { address: 'A', scope: ALGO_SCOPE },
+            { address: '0xA', scope: ETH_SCOPE },
+        ]
+        mockWalletSources.mockReturnValue(sources)
+
+        await search({}, 'eth')
+
+        await waitFor(() =>
+            expect(mockAssetsQuery).toHaveBeenLastCalledWith(sources, {
+                search: 'eth',
+                enabled: true,
+            }),
         )
     })
 
-    test('returns multiple sections simultaneously when all match', async () => {
-        const alice = makeAccount('ALICEADDR', 'Alice')
-        mockAllAccounts.mockReturnValue([alice])
-        const aliceContact: Contact = {
-            name: 'Alice Contact',
-            address: 'ALICECONTACTADDR',
-        }
-        mockFindContacts.mockReturnValue([aliceContact])
-        const aliceAsset = makeAsset('1', {
-            name: 'Alice Token',
-            unitName: 'ALICE',
-        })
-        setOwnedAssets([aliceAsset])
+    test('a network filter narrows the asset sources to that chain', async () => {
+        mockWalletSources.mockReturnValue([
+            { address: 'A', scope: ALGO_SCOPE },
+            { address: '0xA', scope: ETH_SCOPE },
+            { address: '0xA', scope: BASE_SCOPE },
+        ])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0 }),
+        await search({ chainId: 'base' }, 'eth')
+
+        await waitFor(() =>
+            expect(mockAssetsQuery).toHaveBeenLastCalledWith(
+                [{ address: '0xA', scope: BASE_SCOPE }],
+                { search: 'eth', enabled: true },
+            ),
+        )
+    })
+
+    test('does not read holdings without the assets scope or a query', () => {
+        renderHook(
+            () => useGlobalSearch({ debounceMs: 0, scopes: ['accounts'] }),
             { wrapper: makeWrapper() },
         )
 
-        await act(async () => {
-            result.current.setValue('alice')
+        expect(mockAssetsQuery).toHaveBeenLastCalledWith([], {
+            search: '',
+            enabled: false,
+        })
+    })
+
+    test('lists an asset held by two accounts once, and the same coin on two networks twice', async () => {
+        const ether = makeAsset('native', { name: 'Ether', unitName: 'ETH' })
+        setHoldings([
+            holding(ether, ETH_SCOPE),
+            holding(ether, ETH_SCOPE),
+            holding(ether, BASE_SCOPE),
+        ])
+
+        const { result } = await search({}, 'eth')
+
+        await waitFor(() =>
+            expect(result.current.results.assets).toEqual([
+                { asset: ether, scope: ETH_SCOPE },
+                { asset: ether, scope: BASE_SCOPE },
+            ]),
+        )
+    })
+
+    test("holds back the previous term's holdings until the new read lands", async () => {
+        mockAssetsQuery.mockReturnValue({
+            holdings: [holding(makeAsset('1', { name: 'USDC' }))],
+            isPending: false,
+            isPlaceholderData: true,
         })
 
-        await waitFor(() => {
-            expect(result.current.results.accounts).toHaveLength(1)
-            expect(result.current.results.contacts).toHaveLength(1)
-            expect(result.current.results.assets).toHaveLength(1)
-        })
-        expect(result.current.hasResults).toBe(true)
+        const { result } = await search({}, 'zzz')
+
+        await waitFor(() => expect(result.current.isLoading).toBe(true))
+        expect(result.current.results.assets).toEqual([])
+    })
+
+    test('leaves out a holding whose metadata has not synced', async () => {
+        setHoldings([
+            { assetId: '9', scope: ALGO_SCOPE, asset: null as never },
+            holding(makeAsset('1', { name: 'USDC' })),
+        ])
+
+        const { result } = await search({}, 'u')
+
+        await waitFor(() =>
+            expect(
+                result.current.results.assets.map(a => a.asset.assetId),
+            ).toEqual(['1']),
+        )
     })
 
     test('sorts each section alphabetically (case-insensitive)', async () => {
-        const zara = makeAccount('ADDR_Z', 'Zara')
-        const alpha = makeAccount('ADDR_A', 'alpha')
-        const mia = makeAccount('ADDR_M', 'Mia')
-        mockAllAccounts.mockReturnValue([zara, alpha, mia])
-        mockFindContacts.mockReturnValue([])
-        const apple = makeAsset('1', { name: 'Apple', unitName: 'APL' })
-        const banana = makeAsset('2', { name: 'banana', unitName: 'BAN' })
-        const carrot = makeAsset('3', { name: 'Carrot', unitName: 'CAR' })
-        setOwnedAssets([carrot, apple, banana])
+        mockAllAccounts.mockReturnValue([
+            makeAccount('ADDR_Z', 'Zara'),
+            makeAccount('ADDR_A', 'alpha'),
+            makeAccount('ADDR_M', 'Mia'),
+        ])
+        setHoldings([
+            holding(makeAsset('3', { name: 'Carrot' })),
+            holding(makeAsset('1', { name: 'Apple' })),
+            holding(makeAsset('2', { name: 'banana' })),
+        ])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0 }),
-            {
-                wrapper: makeWrapper(),
-            },
-        )
-
-        await act(async () => {
-            result.current.setValue('a')
-        })
+        const { result } = await search({}, 'a')
 
         await waitFor(() => {
-            expect(result.current.results.accounts.map(a => a.name)).toEqual([
-                'alpha',
-                'Mia',
-                'Zara',
-            ])
-            expect(result.current.results.assets.map(a => a.name)).toEqual([
-                'Apple',
-                'banana',
-                'Carrot',
-            ])
+            expect(
+                result.current.results.accounts.map(r => r.account.name),
+            ).toEqual(['alpha', 'Mia', 'Zara'])
+            expect(
+                result.current.results.assets.map(r => r.asset.name),
+            ).toEqual(['Apple', 'banana', 'Carrot'])
         })
     })
 
     test('returns hasResults=false when nothing matches', async () => {
         mockAllAccounts.mockReturnValue([makeAccount('A', 'Alice')])
-        mockFindContacts.mockReturnValue([])
-        setOwnedAssets([makeAsset('1', { name: 'USDC', unitName: 'USDC' })])
 
-        const { result } = renderHook(
-            () => useGlobalSearch({ debounceMs: 0 }),
-            { wrapper: makeWrapper() },
-        )
-
-        await act(async () => {
-            result.current.setValue('zzz')
-        })
+        const { result } = await search({}, 'zzz')
 
         await waitFor(() => {
             expect(result.current.value).toBe('zzz')

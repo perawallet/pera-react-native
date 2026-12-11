@@ -11,16 +11,12 @@
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import React from 'react'
-import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import {
-    AccountTypes,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import { renderHook } from '@testing-library/react'
+import { type WalletAccount } from '@perawallet/wallet-core-accounts'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const mockUseAllAccounts = vi.fn<() => WalletAccount[]>()
-const mockFetchRekeyedAddresses = vi.fn()
+const mockUseAnyDelegatedAddressesQuery = vi.fn()
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -30,82 +26,79 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
-        fetchRekeyedAddresses: (...args: unknown[]) =>
-            mockFetchRekeyedAddresses(...args),
+        useAnyDelegatedAddressesQuery: (...args: unknown[]) =>
+            mockUseAnyDelegatedAddressesQuery(...args),
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', async importOriginal => {
-    const actual =
-        await importOriginal<
-            typeof import('@perawallet/wallet-core-blockchain')
-        >()
-    return {
-        ...actual,
-        useNetwork: () => ({ network: 'mainnet' }),
-    }
-})
+vi.mock(
+    '@perawallet/wallet-core-chain-algorand/blockchain',
+    async importOriginal => ({
+        ...(await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-algorand/blockchain')
+        >()),
+    }),
+)
 
 const mockGetKey = vi.fn()
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
     useKMS: () => ({ getKey: mockGetKey }),
+    FALCON_CHILD_KEY_TYPE: 'falcon-1024',
     PQ_DERIVATION_CANONICAL: 'pqk1',
+    SeedScheme: { Bip39: 'bip39', Algo25: 'algo25', Quantum: 'quantum' },
 }))
 
 import { useLegacyQuantumPrompt } from '../useLegacyQuantumPrompt'
 
 const legacyAccount = (id: string, address: string): WalletAccount => ({
     id,
-    type: AccountTypes.quantum,
-    address,
-    keyPairId: `${id}-quantum`,
+    name: '',
+    custody: { kind: 'local', seed: 'quantum' },
+    chains: { algorand: { address, keyPairId: `${id}-quantum` } },
 })
 
 const canonicalAccount = (id: string, address: string): WalletAccount => ({
     id,
-    type: AccountTypes.quantum,
-    address,
-    keyPairId: `${id}-quantum-pqk1`,
+    name: '',
+    custody: { kind: 'local', seed: 'quantum' },
+    chains: { algorand: { address, keyPairId: `${id}-quantum-pqk1` } },
 })
 
-const buildWrapper = () => {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-    })
-    return ({ children }: { children: React.ReactNode }) =>
-        React.createElement(
-            QueryClientProvider,
-            { client: queryClient },
-            children,
-        )
-}
+const lookups = (result: {
+    hasDelegatedAddresses: boolean
+    isEveryLookupSuccessful: boolean
+}) => mockUseAnyDelegatedAddressesQuery.mockReturnValue(result)
 
 describe('useLegacyQuantumPrompt', () => {
     beforeEach(() => {
         mockUseAllAccounts.mockReset()
-        mockFetchRekeyedAddresses.mockReset()
+        mockUseAnyDelegatedAddressesQuery.mockReset()
         mockGetKey.mockReset()
+        lookups({ hasDelegatedAddresses: false, isEveryLookupSuccessful: true })
     })
 
     test('is not due when the wallet holds no quantum accounts', () => {
         mockUseAllAccounts.mockReturnValue([])
 
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
-        })
+        const { result } = renderHook(() => useLegacyQuantumPrompt())
 
         expect(result.current.isDue).toBe(false)
+        expect(mockUseAnyDelegatedAddressesQuery).toHaveBeenCalledWith(
+            [],
+            expect.anything(),
+        )
     })
 
     test('is not due when every quantum account is canonical', () => {
         const account = canonicalAccount('a1', 'ADDR1')
         mockUseAllAccounts.mockReturnValue([account])
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'pqk1' } })
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
+        mockGetKey.mockReturnValue({
+            type: 'falcon-1024',
+            metadata: { pqDerivation: 'pqk1' },
         })
+
+        const { result } = renderHook(() => useLegacyQuantumPrompt())
 
         expect(result.current.isDue).toBe(false)
     })
@@ -113,14 +106,18 @@ describe('useLegacyQuantumPrompt', () => {
     test('is due when the wallet holds at least one legacy quantum account', () => {
         const account = legacyAccount('a1', 'ADDR1')
         mockUseAllAccounts.mockReturnValue([account])
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'legacy' } })
-        mockFetchRekeyedAddresses.mockResolvedValue([])
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
+        mockGetKey.mockReturnValue({
+            type: 'falcon-1024',
+            metadata: { pqDerivation: 'legacy' },
         })
 
+        const { result } = renderHook(() => useLegacyQuantumPrompt())
+
         expect(result.current.isDue).toBe(true)
+        expect(mockUseAnyDelegatedAddressesQuery).toHaveBeenCalledWith(
+            ['ADDR1'],
+            expect.objectContaining({ chainId: ALGORAND_CHAIN_ID }),
+        )
     })
 
     // Fail closed: a child a migration failed to stamp reads as legacy at the
@@ -128,86 +125,39 @@ describe('useLegacyQuantumPrompt', () => {
     test('is due when a legacy account has no derivation marker at all', () => {
         const account = legacyAccount('a1', 'ADDR1')
         mockUseAllAccounts.mockReturnValue([account])
-        mockGetKey.mockReturnValue({ metadata: {} })
-        mockFetchRekeyedAddresses.mockResolvedValue([])
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
+        mockGetKey.mockReturnValue({
+            type: 'falcon-1024',
+            metadata: {},
         })
+
+        const { result } = renderHook(() => useLegacyQuantumPrompt())
 
         expect(result.current.isDue).toBe(true)
     })
 
-    test('uses the plain copy once every legacy account proves no dependents', async () => {
-        const accounts = [
-            legacyAccount('a1', 'ADDR1'),
-            legacyAccount('a2', 'ADDR2'),
-        ]
-        mockUseAllAccounts.mockReturnValue(accounts)
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'legacy' } })
-        mockFetchRekeyedAddresses.mockResolvedValue([])
+    describe.each([
+        ['every legacy account proves no dependents', false, true, false],
+        ['a legacy account has a dependent', true, true, true],
+        ['a lookup is unproven', false, false, true],
+    ])(
+        'when %s',
+        (_name, hasDelegatedAddresses, isEveryLookupSuccessful, expected) => {
+            test(`uses the ${expected ? 'dependent-aware' : 'plain'} copy`, () => {
+                mockUseAllAccounts.mockReturnValue([
+                    legacyAccount('a1', 'ADDR1'),
+                ])
+                mockGetKey.mockReturnValue({
+                    type: 'falcon-1024',
+                    metadata: { pqDerivation: 'legacy' },
+                })
+                lookups({ hasDelegatedAddresses, isEveryLookupSuccessful })
 
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
-        })
+                const { result } = renderHook(() => useLegacyQuantumPrompt())
 
-        await waitFor(() =>
-            expect(result.current.shouldUseDependentAwareCopy).toBe(false),
-        )
-    })
-
-    test('aggregates with OR: one dependent among several accounts is enough', async () => {
-        const accounts = [
-            legacyAccount('a1', 'ADDR1'),
-            legacyAccount('a2', 'ADDR2'),
-        ]
-        mockUseAllAccounts.mockReturnValue(accounts)
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'legacy' } })
-        mockFetchRekeyedAddresses.mockImplementation(async (address: string) =>
-            address === 'ADDR2' ? ['SOME_DEPENDENT'] : [],
-        )
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
-        })
-
-        await waitFor(() =>
-            expect(result.current.shouldUseDependentAwareCopy).toBe(true),
-        )
-    })
-
-    test('aggregates with OR: one failed lookup among several accounts is enough', async () => {
-        const accounts = [
-            legacyAccount('a1', 'ADDR1'),
-            legacyAccount('a2', 'ADDR2'),
-        ]
-        mockUseAllAccounts.mockReturnValue(accounts)
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'legacy' } })
-        mockFetchRekeyedAddresses.mockImplementation(async (address: string) =>
-            address === 'ADDR2'
-                ? Promise.reject(new Error('indexer down'))
-                : [],
-        )
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
-        })
-
-        await waitFor(() =>
-            expect(result.current.shouldUseDependentAwareCopy).toBe(true),
-        )
-    })
-
-    test('uses the dependent-aware copy while a lookup is still in flight', () => {
-        const account = legacyAccount('a1', 'ADDR1')
-        mockUseAllAccounts.mockReturnValue([account])
-        mockGetKey.mockReturnValue({ metadata: { pqDerivation: 'legacy' } })
-        mockFetchRekeyedAddresses.mockReturnValue(new Promise(() => {}))
-
-        const { result } = renderHook(() => useLegacyQuantumPrompt(), {
-            wrapper: buildWrapper(),
-        })
-
-        expect(result.current.shouldUseDependentAwareCopy).toBe(true)
-    })
+                expect(result.current.shouldUseDependentAwareCopy).toBe(
+                    expected,
+                )
+            })
+        },
+    )
 })

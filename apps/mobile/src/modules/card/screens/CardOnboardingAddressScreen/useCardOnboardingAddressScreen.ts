@@ -18,10 +18,13 @@ import {
     addressSchema,
     getCardApiError,
     isDuplicateError,
-    OnboardingNotVerifiedError,
+    isOnboardingNotFoundError,
+    getCardOnboardingProgress,
+    isUserAlreadyCreatedError,
+    OnboardingStep,
+    US_ISO,
     useCardStore,
-    useLinkConsentMutation,
-    useOnboardingKycGate,
+    useOnboardingDetailsQuery,
     useRegistrationSettingsQuery,
     useSubmitAddressMutation,
     useSubmitConsentMutation,
@@ -30,22 +33,26 @@ import {
     type SupportedCountry,
     type SupportedUsState,
 } from '@perawallet/wallet-core-card'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import { trackEvent, CardEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { CardCountryPickerContent } from '@modules/card/components/CardCountryPicker'
 import { CardUsStatePickerContent } from '@modules/card/components/CardUsStatePicker'
-import { useCardErrorToast } from '@modules/card/hooks'
-import { useWebView } from '@modules/webview'
+import { useCardErrorToast, useCardOnboardingRouter } from '@modules/card/hooks'
+import {
+    toValidatedBrowserUrl,
+    useWebView,
+    withLanguageParam,
+} from '@modules/webview'
 import { routeCapabilities } from '@routes/capabilities'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { stripRichTextTags } from '@i18n/stripRichTextTags'
 
-import type { Optional } from '@perawallet/wallet-core-shared'
-
-/** ISO 3166-1 alpha-2 of the United States; the only jurisdiction needing a state. */
-const US_ISO = 'US'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingAddressScreenResult = {
     control: Control<AddressFormValues>
@@ -54,8 +61,13 @@ export type UseCardOnboardingAddressScreenResult = {
     isValid: boolean
     isSubmitting: boolean
     selectedCountry: Optional<SupportedCountry>
+    /** Display-only once the residence from the email step is known. */
+    isCountryLocked: boolean
     isUsResident: boolean
     selectedUsState: Optional<SupportedUsState>
+    /** US residents only: unticked means a separate mailing address follows. */
+    isSameMailingAddress: boolean
+    handleToggleSameMailingAddress: () => void
     cardTermsAccepted: boolean
     platformTermsAccepted: boolean
     /**
@@ -74,45 +86,26 @@ export type UseCardOnboardingAddressScreenResult = {
     handleTogglePlatformTerms: () => void
     handleOpenCardTerms: () => void
     handleOpenPlatformTerms: () => void
-    /**
-     * The record's identity check isn't far enough along for Baanx to accept
-     * this step, so the form is replaced by the "finish verifying" view.
-     */
-    isKycRequired: boolean
-    /** Sends the user back to the identity-verification step. */
-    handleVerifyIdentity: () => void
+    /** The terms sentences without their link markup, to name each checkbox. */
+    cardTermsAccessibilityLabel: string
+    platformTermsAccessibilityLabel: string
     handleConfirm: () => void
 }
 
 export const useCardOnboardingAddressScreen =
     (): UseCardOnboardingAddressScreenResult => {
-        const { t } = useLanguage()
+        const scope = useCardScope()
+        const { t, currentLanguage } = useLanguage()
         const navigation = useAppNavigation()
         const { errorToast, infoToast } = useToast()
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.address.error_title',
-            bodyKey: 'peraCard.address.error_body',
+            titleKey: i18nKey('peraCard.address.error_title'),
+            bodyKey: i18nKey('peraCard.address.error_body'),
         })
-        // Baanx's own wording for this is "User is not verified", which reads
-        // as an account problem rather than an unfinished step, so this toast
-        // always uses our copy.
-        const showKycError = useCardErrorToast({
-            titleKey: 'peraCard.kyc_required.title',
-            bodyKey: 'peraCard.kyc_required.body',
-            shouldUseBackendMessage: false,
-        })
+        const { goToNextStep } = useCardOnboardingRouter()
         const { request } = useBottomSheet()
         const { pushWebView } = useWebView()
         const onboardingId = useCardStore(state => state.onboardingId)
-        // Baanx refuses this step on an unverified record just like the
-        // personal-details step, so it shares the same gate.
-        const { isKycRequired, markServerRefused } = useOnboardingKycGate({
-            onboardingId,
-        })
-
-        const handleVerifyIdentity = useCallback(() => {
-            navigation.navigate('CardOnboardingVerification')
-        }, [navigation])
 
         const residenceCountryIso = useCardStore(state => state.countryIso)
         const setCountryIso = useCardStore(state => state.setCountryIso)
@@ -126,21 +119,24 @@ export const useCardOnboardingAddressScreen =
         // session (resumed sign-in), so the consents must be re-collected here
         // instead of silently recorded as "denied". Snapshotted so the boxes
         // don't vanish mid-interaction once the first tick makes them non-null.
-        const [showsConsentOptIns] = useState(() => {
-            const { allowMarketing: marketing, allowSms: sms } =
-                useCardStore.getState()
-            return marketing === null || sms === null
+        const [showsConsentOptIns] = useState(
+            () => allowMarketing === null || allowSms === null,
+        )
+        const submitAddress = useSubmitAddressMutation(scope)
+        const submitConsent = useSubmitConsentMutation(scope)
+        // Read only on a duplicate, to see where an earlier save left the record.
+        const { refetch: refetchRecord } = useOnboardingDetailsQuery(scope, {
+            onboardingId,
+            enabled: false,
         })
-        const submitAddress = useSubmitAddressMutation()
-        const submitConsent = useSubmitConsentMutation()
-        const linkConsent = useLinkConsentMutation()
-        const { data: settings } = useRegistrationSettingsQuery()
+        const { data: settings } = useRegistrationSettingsQuery(scope)
 
         const [selectedCountry, setSelectedCountry] =
             useState<Optional<SupportedCountry>>(undefined)
         const [selectedUsState, setSelectedUsState] =
             useState<Optional<SupportedUsState>>(undefined)
         const [cardTermsAccepted, setCardTermsAccepted] = useState(false)
+        const [isSameMailingAddress, setIsSameMailingAddress] = useState(true)
         const [platformTermsAccepted, setPlatformTermsAccepted] =
             useState(false)
         const hasPreselected = useRef(false)
@@ -171,9 +167,17 @@ export const useCardOnboardingAddressScreen =
         // GET /v1/auth/settings); Pera's terms page is the fallback. Fully
         // optional-chained so a settings shape without the links block can't
         // crash the render.
-        const cardTermsUrl =
-            settings?.termsAndConditionsUrls?.[isUsResident ? 'us' : 'intl'] ??
-            config.termsOfServiceUrl
+        const platformTermsUrl = withLanguageParam(
+            config.termsOfServiceUrl,
+            currentLanguage,
+        )
+        const cardTermsJurisdiction = isUsResident ? 'us' : 'intl'
+        // Only a missing link falls back. A refused one opens nothing, so the
+        // user never accepts the card terms having read Pera's instead.
+        const cardTermsUrl = toValidatedBrowserUrl(
+            settings?.termsAndConditionsUrls?.[cardTermsJurisdiction] ??
+                platformTermsUrl,
+        )
 
         // Prefill the residence country chosen earlier in the flow, once settings
         // load. One-shot; matches it against the supported list for the flag/name.
@@ -198,9 +202,10 @@ export const useCardOnboardingAddressScreen =
             if (isUsResident) void trigger('usState')
         }, [isUsResident, trigger])
 
-        // TODO(card): confirm whether residence is editable here — Baanx already
-        // received the country at email/verify, and this pick (even a
-        // canSignUp:false country) only updates local state.
+        // Baanx fixed the residence at the email step and the address call
+        // carries no country, so the picker is only offered when nothing was
+        // stored (a resumed session that skipped that step).
+        const isCountryLocked = !!residenceCountryIso
         const handleSelectCountry = useCallback(() => {
             const openPicker = async () => {
                 const country = await request<SupportedCountry>({
@@ -248,6 +253,10 @@ export const useCardOnboardingAddressScreen =
             () => setPlatformTermsAccepted(previous => !previous),
             [],
         )
+        const handleToggleSameMailingAddress = useCallback(
+            () => setIsSameMailingAddress(previous => !previous),
+            [],
+        )
 
         const handleToggleMarketing = useCallback(
             () => setAllowMarketing(!(allowMarketing ?? false)),
@@ -259,20 +268,30 @@ export const useCardOnboardingAddressScreen =
         )
 
         const handleOpenCardTerms = useCallback(() => {
+            if (!cardTermsUrl) {
+                logger.warn('[card] refused the Baanx card terms URL', {
+                    jurisdiction: cardTermsJurisdiction,
+                })
+                errorToast(
+                    t('peraCard.account.error_title'),
+                    t('peraCard.account.error_body'),
+                )
+                return
+            }
             if (!routeCapabilities.inAppWebView) {
                 void Linking.openURL(cardTermsUrl)
                 return
             }
             pushWebView({ url: cardTermsUrl, id: 'card-terms' })
-        }, [pushWebView, cardTermsUrl])
+        }, [pushWebView, cardTermsUrl, cardTermsJurisdiction, errorToast, t])
         const handleOpenPlatformTerms = useCallback(() => {
             // Checkbox 2 is Pera's own Terms & Conditions.
             if (!routeCapabilities.inAppWebView) {
-                void Linking.openURL(config.termsOfServiceUrl)
+                void Linking.openURL(platformTermsUrl)
                 return
             }
-            pushWebView({ url: config.termsOfServiceUrl, id: 'platform-terms' })
-        }, [pushWebView])
+            pushWebView({ url: platformTermsUrl, id: 'platform-terms' })
+        }, [pushWebView, platformTermsUrl])
 
         const submitAddressForm = handleSubmit(async values => {
             // Re-collected SMS consent gates Continue; guard here too so no
@@ -294,8 +313,11 @@ export const useCardOnboardingAddressScreen =
                 addressLine1: values.addressLine1,
                 city: values.city,
                 zip: values.zip,
-                // No separate mailing address is collected; residence is used.
-                isSameMailingAddress: true,
+                // Only US residents may ship the card elsewhere, so the toggle
+                // is offered to them alone.
+                isSameMailingAddress: isUsResident
+                    ? isSameMailingAddress
+                    : true,
                 ...(values.addressLine2
                     ? { addressLine2: values.addressLine2 }
                     : {}),
@@ -303,12 +325,14 @@ export const useCardOnboardingAddressScreen =
                     ? { usState: values.usState }
                     : {}),
             }
+            const nextLocalStep = address.isSameMailingAddress
+                ? OnboardingStep.Verification
+                : OnboardingStep.MailingAddress
             try {
-                // Baanx's two-step consent: (1) create the consent set (T&Cs +
-                // marketing) before the address, (2) link it to the user once
-                // the address step issues the userId. Both T&Cs are guaranteed
-                // accepted here — the Continue button gates on them.
-                const { consentSetId } = await submitConsent.mutateAsync({
+                // Baanx's two-step consent: create the set (T&Cs + marketing)
+                // before the address; it is linked to the user once the account
+                // exists after KYC. Continue gates on both T&C boxes.
+                await submitConsent.mutateAsync({
                     onboardingId,
                     policyType: isUsResident ? 'US' : 'global',
                     // Both T&C boxes gate Continue, so they're accepted here.
@@ -319,48 +343,48 @@ export const useCardOnboardingAddressScreen =
                     allowMarketing: allowMarketing ?? false,
                     allowSms: allowSms ?? false,
                 })
-                const { userId } = await submitAddress.mutateAsync(address)
-                // Link best-effort: registration is already finalized (the
-                // address mutation committed the session + marked the step
-                // Completed), so a link hiccup must not strand a registered user
-                // here. Falls back to the id stashed on the first create when a
-                // duplicate retry returned none; failures are logged, not thrown.
-                const consentSetIdToLink =
-                    consentSetId ?? useCardStore.getState().consentSetId
-                if (consentSetIdToLink !== null && userId !== null) {
-                    await linkConsent
-                        .mutateAsync({
-                            consentSetId: consentSetIdToLink,
-                            userId,
-                        })
-                        .catch(() => undefined)
-                }
-                // Registration is done — hand back to the setup checklist, where
-                // Connect Funds is now the live step.
-                navigation.navigate('CardOnboardingStatus')
+                await submitAddress.mutateAsync(address)
+                // The address response names no phase, so the residence and the
+                // mailing toggle decide; a token Baanx sent has already
+                // finished registration, which the router sees as a session.
+                goToNextStep({ localStep: nextLocalStep })
             } catch (error) {
-                // Checked before getCardApiError: the typed error carries no
-                // body, so it would otherwise fall through to the generic
-                // toast and the signal would be lost.
-                if (error instanceof OnboardingNotVerifiedError) {
-                    markServerRefused()
-                    await showKycError(error)
-                    return
-                }
-                // A duplicate means Baanx already completed this registration
-                // on an earlier attempt whose response was lost — so the
-                // session token that only the address response carries was
-                // never stored on this device. Signing in is the only way to
-                // obtain one; continuing to the checklist would strand the
-                // user with locked steps and 401s. Otherwise prefer Baanx's
-                // own message so the real reason shows.
+                // The address step no longer creates the account, so a
+                // duplicate is usually an earlier save whose response was lost,
+                // and the record's phase says what's next. Only a record that's
+                // gone means the registration finished and needs a sign-in.
+                // Otherwise prefer Baanx's own message.
                 const apiError = await getCardApiError(error)
-                if (isDuplicateError(apiError)) {
+                if (
+                    isDuplicateError(apiError) ||
+                    isUserAlreadyCreatedError(apiError)
+                ) {
+                    const { data: record, error: recordError } =
+                        await refetchRecord()
+                    if (record) {
+                        goToNextStep({
+                            phase: record.phase,
+                            localStep: nextLocalStep,
+                        })
+                        return
+                    }
+                    const isRecordGone =
+                        recordError !== null &&
+                        isOnboardingNotFoundError(
+                            await getCardApiError(recordError),
+                        )
+                    if (!isRecordGone) {
+                        await showError(error, apiError)
+                        return
+                    }
                     infoToast(
                         t('peraCard.address.already_registered_title'),
                         t('peraCard.address.already_registered_body'),
                     )
-                    navigation.navigate('CardSignIn')
+                    navigation.navigate('CardSignIn', {
+                        email: getCardOnboardingProgress().email ?? undefined,
+                        finishesRegistration: true,
+                    })
                     return
                 }
                 await showError(error, apiError)
@@ -382,13 +406,13 @@ export const useCardOnboardingAddressScreen =
                 // Re-collected SMS consent is required by Baanx, so it gates
                 // Continue exactly like on the Set-Password screen.
                 (!showsConsentOptIns || allowSms === true),
-            isSubmitting:
-                submitAddress.isPending ||
-                submitConsent.isPending ||
-                linkConsent.isPending,
+            isSubmitting: submitAddress.isPending || submitConsent.isPending,
             selectedCountry,
+            isCountryLocked,
             isUsResident,
             selectedUsState,
+            isSameMailingAddress,
+            handleToggleSameMailingAddress,
             cardTermsAccepted,
             platformTermsAccepted,
             showsConsentOptIns,
@@ -402,8 +426,12 @@ export const useCardOnboardingAddressScreen =
             handleTogglePlatformTerms,
             handleOpenCardTerms,
             handleOpenPlatformTerms,
-            isKycRequired,
-            handleVerifyIdentity,
+            cardTermsAccessibilityLabel: stripRichTextTags(
+                t('peraCard.address.card_terms'),
+            ),
+            platformTermsAccessibilityLabel: stripRichTextTags(
+                t('peraCard.address.platform_terms'),
+            ),
             handleConfirm,
         }
     }

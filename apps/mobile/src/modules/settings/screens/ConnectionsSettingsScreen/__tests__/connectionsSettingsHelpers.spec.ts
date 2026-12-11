@@ -10,34 +10,101 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
-import { toComparableTime } from '../connectionsSettingsHelpers'
+// @vitest-environment node
 
-describe('toComparableTime', () => {
-    it('returns the same epoch ms for a Date and its ISO string equivalent', () => {
-        const date = new Date('2026-01-01T00:00:00.000Z')
+import { describe, it, expect, vi } from 'vitest'
+import type { ConnectionSettingsRow } from '@perawallet/wallet-core-connections'
+import { toUnifiedConnection } from '../connectionsSettingsHelpers'
 
-        expect(toComparableTime(date.toISOString())).toBe(
-            toComparableTime(date),
+const row: ConnectionSettingsRow = {
+    id: 'conn-1',
+    kind: 'walletconnect-v1',
+    title: 'Dapp',
+    subtitle: 'https://d.app',
+    accounts: [],
+    isConnected: true,
+    createdAt: 1000,
+    lastActiveAt: 2000,
+    peer: { name: 'Dapp' },
+    permissions: [],
+    networks: [{ chainId: 'algorand', networkId: 'mainnet' }],
+}
+
+const noChainName = () => undefined
+
+describe('toUnifiedConnection', () => {
+    // The unified list is kind-agnostic; the badge and copy branch on the
+    // record's own kind, not on a label the mapper invents.
+    it('carries the row kind through instead of relabelling it', () => {
+        expect(
+            toUnifiedConnection(row, vi.fn(), noChainName, vi.fn()).kind,
+        ).toBe('walletconnect-v1')
+    })
+
+    it('badges an EVM site with its chain’s name, so it reads apart from the same site’s Algorand row', () => {
+        const chainNameOf = vi.fn((chainId: string) =>
+            chainId === 'base' ? 'Base' : undefined,
         )
+        const evmRow: ConnectionSettingsRow = {
+            ...row,
+            kind: 'dapp-eip1193',
+            networks: [{ chainId: 'base', networkId: 'mainnet' }],
+        }
+
+        expect(
+            toUnifiedConnection(evmRow, vi.fn(), chainNameOf, vi.fn())
+                .badgeLabel,
+        ).toBe('Base')
+        expect(
+            toUnifiedConnection(
+                { ...row, kind: 'dapp' },
+                vi.fn(),
+                chainNameOf,
+                vi.fn(),
+            ).badgeLabel,
+        ).toBeUndefined()
     })
 
-    // `WalletConnectConnection.createdAt` is typed `Date` but persisted via
-    // `createJSONStorage` with no reviver, so every rehydrated record
-    // carries an ISO string at runtime. `?.getTime()` does not guard a
-    // string — this is the exact value shape that used to throw.
-    it('does not throw on a rehydrated string, unlike a bare .getTime() call', () => {
-        expect(() => toComparableTime('2026-01-01T00:00:00.000Z')).not.toThrow()
-        expect(toComparableTime('2026-01-01T00:00:00.000Z')).toBe(
-            new Date('2026-01-01T00:00:00.000Z').getTime(),
-        )
+    it('falls back to the kind’s own badge when the EVM site’s chain is unknown here', () => {
+        const evmRow: ConnectionSettingsRow = {
+            ...row,
+            kind: 'dapp-eip1193',
+            networks: [],
+        }
+
+        expect(
+            toUnifiedConnection(evmRow, vi.fn(), () => 'Base', vi.fn())
+                .badgeLabel,
+        ).toBeUndefined()
+        expect(
+            toUnifiedConnection(
+                {
+                    ...evmRow,
+                    networks: [{ chainId: 'base', networkId: 'mainnet' }],
+                },
+                vi.fn(),
+                noChainName,
+                vi.fn(),
+            ).badgeLabel,
+        ).toBeUndefined()
     })
 
-    it('returns 0 for undefined', () => {
-        expect(toComparableTime(undefined)).toBe(0)
-    })
+    it('revokes by the connection id', () => {
+        const revoke = vi.fn()
 
-    it('returns 0 for an unparseable string instead of NaN', () => {
-        expect(toComparableTime('not-a-date')).toBe(0)
+        toUnifiedConnection(row, revoke, noChainName, vi.fn()).onRevoke()
+
+        expect(revoke).toHaveBeenCalledWith('conn-1')
+    })
+})
+
+describe('toUnifiedConnection onOpen', () => {
+    it('opens the row it was made from', () => {
+        const open = vi.fn()
+
+        toUnifiedConnection(row, vi.fn(), noChainName, open).onOpen()
+
+        expect(open).toHaveBeenCalledTimes(1)
+        expect(open).toHaveBeenCalledWith(row)
     })
 })

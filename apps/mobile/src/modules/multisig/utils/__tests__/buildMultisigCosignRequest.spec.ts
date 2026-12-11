@@ -12,37 +12,48 @@
 
 // @vitest-environment node
 
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+// @vitest-environment node
+
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 
 let mockIdCounter = 0
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock(import('@perawallet/wallet-core-shared'), async importOriginal => ({
+    ...(await importOriginal()),
     decodeFromBase64: (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     generateOrderedUniqueId: () => `mock-id-${++mockIdCounter}`,
 }))
 
-// Derivation is stubbed so the builder's checks can be exercised without real
-// base32 participant addresses. The real generateMultisigAddress has its own
-// spec in packages/blockchain. Defaults to the fixture's joint address.
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    generateMultisigAddress: vi.fn(() => 'MULTISIG'),
+const mocks = vi.hoisted(() => ({
+    multisigAdapterFor: vi.fn(),
+    validateSignRequest: vi.fn(),
+    decodeTransaction: vi.fn(),
 }))
 
+// The chain adapter owns the derive and sender checks (real-transaction
+// coverage lives in chain-algorand); this spec covers what the builder feeds
+// it and how it maps each verdict.
 vi.mock(import('@perawallet/wallet-core-multisig'), async importOriginal => {
     const actual = await importOriginal()
-    return { ...actual }
+    return { ...actual, multisigAdapterFor: mocks.multisigAdapterFor }
 })
 
+import type { UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
 import {
-    generateMultisigAddress,
-    type PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
+    authorityOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
+import {
+    plannerChainAdapters,
+    type SignRequestGroupFacts,
+} from '@perawallet/wallet-core-signing'
+import { registerFakePlannerAdapter } from '@packages/signing/src/__tests__/fakePlannerAdapter'
 import { buildMultisigCosignRequest } from '../buildMultisigCosignRequest'
 
-// A decoded transaction only needs a `sender` whose toString() the builder
-// compares against the joint account address.
-const txFrom = (sender = 'MULTISIG'): PeraTransaction =>
-    ({ sender: { toString: () => sender } }) as unknown as PeraTransaction
+const txFrom = (sender = 'MULTISIG'): UnsignedTransaction =>
+    ({
+        payload: { transaction: { sender: { toString: () => sender } } },
+    }) as unknown as UnsignedTransaction
 
 const buildSignRequest = (
     overrides: Partial<MultisigSignRequest> = {},
@@ -75,68 +86,91 @@ const buildSignRequest = (
     ...overrides,
 })
 
+// The chain keeps the facts its own way; this fake keeps them as given.
+const factsOf = (result: { chainData?: unknown }) =>
+    result.chainData as SignRequestGroupFacts
+
 describe('buildMultisigCosignRequest', () => {
+    afterEach(() => plannerChainAdapters.reset())
+
     beforeEach(() => {
-        ;(generateMultisigAddress as Mock).mockReturnValue('MULTISIG')
+        registerFakePlannerAdapter({
+            chainId: 'algorand',
+            signRequestChainData: facts => facts,
+        })
+        vi.mocked(authorityOf).mockReset()
+        mocks.validateSignRequest.mockReset()
+        mocks.validateSignRequest.mockReturnValue({ kind: 'valid' })
+        mocks.decodeTransaction.mockReset()
+        mocks.decodeTransaction.mockImplementation(() => txFrom())
+        mocks.multisigAdapterFor.mockReturnValue({
+            validateSignRequest: mocks.validateSignRequest,
+            decodeTransaction: mocks.decodeTransaction,
+        })
     })
 
     it('produces a multisig-cosign TransactionSignRequest with the threaded signRequestId', () => {
-        const decodeTransaction = vi.fn((_: Uint8Array) => txFrom())
-
         const result = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'A',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
 
         expect(result.type).toBe('transactions')
+        expect(result).not.toHaveProperty('chainId')
         expect(result.transport).toBe('callback')
         expect(result.sourceType).toBe('multisig-cosign')
         expect(result.signRequestId).toBe('sr-42')
     })
 
-    it('decodes each base64 raw transaction in the first transaction list', () => {
-        const decodeTransaction = vi.fn((_: Uint8Array) => txFrom())
-
+    it("decodes each base64 raw transaction in the first list through the chain adapter's decoder", () => {
         const result = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'A',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
 
-        expect(decodeTransaction).toHaveBeenCalledTimes(2)
+        expect(mocks.decodeTransaction).toHaveBeenCalledTimes(2)
+        // Decoded as signed for the joint account, so a participant cosigns.
+        expect(mocks.decodeTransaction).toHaveBeenCalledWith(
+            expect.any(Uint8Array),
+            { chainId: 'algorand', networkId: 'testnet' },
+            { version: 1, threshold: 2, addresses: ['A', 'B', 'C'] },
+        )
         expect(result.txs).toHaveLength(2)
-        expect(result.rawTransactionsBase64).toEqual(['dHgx', 'dHgy'])
+        expect(factsOf(result).rawTransactionsBase64).toEqual(['dHgx', 'dHgy'])
     })
 
     it('routes every tx to the same signer via signerOverrides', () => {
-        const decodeTransaction = vi.fn(() => txFrom())
-
         const result = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'B',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
 
-        expect(result.signerOverrides).toBeDefined()
-        expect(result.signerOverrides!.get(0)).toBe('B')
-        expect(result.signerOverrides!.get(1)).toBe('B')
+        const { signerOverrides } = factsOf(result)
+        expect(signerOverrides?.get(0)).toBe('B')
+        expect(signerOverrides?.get(1)).toBe('B')
     })
 
     it('assigns a deterministic id per (signRequestId, signer) so distinct signers stay distinct', () => {
         // A non-empty, distinct id per signer is what keeps the actor map and
         // the inline-error guards from letting two cosigns trample each other.
-        const decodeTransaction = vi.fn(() => txFrom())
 
         const a = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'A',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
         const b = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'B',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
 
         expect(a.id).toBe('sr-42:A')
@@ -147,84 +181,153 @@ describe('buildMultisigCosignRequest', () => {
     it('is stable across rebuilds of the same (signRequestId, signer) so the queue dedups a re-dispatch', () => {
         // Same work-item → same id → the signing store's id-dedup drops a
         // repeat dispatch instead of stacking a duplicate review sheet.
-        const decodeTransaction = vi.fn(() => txFrom())
 
         const first = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'A',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
         const second = buildMultisigCosignRequest({
             signRequest: buildSignRequest(),
             signerAddress: 'A',
-            decodeTransaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
         })
 
         expect(first.id).toBe(second.id)
     })
 
     it('throws when the sign request has no transaction lists', () => {
-        const decodeTransaction = vi.fn(() => txFrom())
         const signRequest = buildSignRequest({ transactionLists: [] })
 
         expect(() =>
             buildMultisigCosignRequest({
                 signRequest,
                 signerAddress: 'A',
-                decodeTransaction,
+                scope: { chainId: 'algorand', networkId: 'testnet' },
+                localAccounts: [],
             }),
         ).toThrow(/no transaction lists/)
     })
 
-    // a cosignature must never be a standalone-valid single sig.
-    it('throws when a transaction is sent by the co-signer themselves (standalone-single-sig drain)', () => {
-        // The joint account derives correctly, but one tx is sent by the
-        // co-signer's OWN address. useLocalKeyTransactionSigner omits `sgnr`
-        // when signer === sender, so that signature verifies standalone and
-        // drains the co-signer. 'dHgx'/'dHgy' decode to "tx1"/"tx2"; they
-        // differ only in the 3rd byte ('1' vs '2'), so key the offender off it.
-        const decodeTransaction = vi.fn((bytes: Uint8Array) =>
-            bytes[2] === 0x31 ? txFrom('MULTISIG') : txFrom('A'),
+    const authorizedSendersFor = (
+        localAccounts: WalletAccount[],
+        network: 'mainnet' | 'testnet' = 'testnet',
+    ) => {
+        buildMultisigCosignRequest({
+            signRequest: buildSignRequest(),
+            signerAddress: 'A',
+            scope: { chainId: 'algorand', networkId: network },
+            localAccounts,
+        })
+        return mocks.validateSignRequest.mock.calls[0][1] as Set<string>
+    }
+
+    it('validates through the adapter of the given scope', () => {
+        const signRequest = buildSignRequest()
+
+        buildMultisigCosignRequest({
+            signRequest,
+            signerAddress: 'A',
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            localAccounts: [],
+        })
+
+        expect(mocks.multisigAdapterFor).toHaveBeenCalledExactlyOnceWith({
+            chainId: 'algorand',
+            networkId: 'testnet',
+        })
+        expect(mocks.validateSignRequest).toHaveBeenCalledWith(
+            signRequest,
+            new Set(['MULTISIG']),
         )
+    })
+
+    it('authorizes a local sender rekeyed to the joint account — the subsig still binds to sgnr', () => {
+        // Requiring sender === joint account would reject the supported flow
+        // where a watch account is rekeyed to a shared multisig (see the
+        // sign-multisig-rekeyed integration test).
+        vi.mocked(authorityOf).mockImplementation(account =>
+            account.chains.algorand?.address === 'REKEYED_SENDER'
+                ? 'MULTISIG'
+                : null,
+        )
+        const senders = authorizedSendersFor([
+            { chains: { algorand: { address: 'REKEYED_SENDER' } } },
+        ] as WalletAccount[])
+
+        expect(senders).toEqual(new Set(['MULTISIG', 'REKEYED_SENDER']))
+    })
+
+    // `sgnr` is not covered by the signature, so a subsig from participant key S
+    // stands alone for any sender whose auth-addr is S — not only sender === S.
+    it("does not authorize an account the co-signer's own key authorizes", () => {
+        vi.mocked(authorityOf).mockImplementation(account =>
+            account.chains.algorand?.address === 'REKEYED_TO_SIGNER'
+                ? 'A'
+                : null,
+        )
+        const senders = authorizedSendersFor([
+            { chains: { algorand: { address: 'REKEYED_TO_SIGNER' } } },
+        ] as WalletAccount[])
+
+        expect(senders).toEqual(new Set(['MULTISIG']))
+    })
+
+    it("reads the sender's rekey on the request's own network", () => {
+        vi.mocked(authorityOf).mockImplementation((account, scope) =>
+            account.chains.algorand?.address === 'REKEYED_ELSEWHERE' &&
+            scope?.networkId === 'testnet'
+                ? 'MULTISIG'
+                : null,
+        )
+        const accounts = [
+            { chains: { algorand: { address: 'REKEYED_ELSEWHERE' } } },
+        ] as WalletAccount[]
+
+        expect(authorizedSendersFor(accounts, 'testnet')).toEqual(
+            new Set(['MULTISIG', 'REKEYED_ELSEWHERE']),
+        )
+        mocks.validateSignRequest.mockClear()
+        expect(authorizedSendersFor(accounts, 'mainnet')).toEqual(
+            new Set(['MULTISIG']),
+        )
+    })
+
+    it('does not authorize a local sender the joint account does not authorize', () => {
+        const senders = authorizedSendersFor([
+            { chains: { algorand: { address: 'OTHER_LOCAL' } } },
+        ] as WalletAccount[])
+
+        expect(senders).toEqual(new Set(['MULTISIG']))
+    })
+
+    it('throws when the adapter reports an unauthorized sender (standalone-single-sig drain)', () => {
+        mocks.validateSignRequest.mockReturnValue({
+            kind: 'unauthorized-sender',
+            txIndex: 1,
+        })
 
         expect(() =>
             buildMultisigCosignRequest({
                 signRequest: buildSignRequest(),
                 signerAddress: 'A',
-                decodeTransaction,
+                scope: { chainId: 'algorand', networkId: 'testnet' },
+                localAccounts: [],
             }),
-        ).toThrow(/sent by the co-signer/)
-    })
-
-    it('allows a sender rekeyed to the joint account — the subsig still binds to sgnr', () => {
-        // Regression: requiring sender === joint account rejected the supported
-        // flow where a watch account is rekeyed to a shared multisig (see the
-        // sign-multisig-rekeyed integration test). Signer !== sender there, so
-        // `sgnr` is set and the signature is not standalone-valid.
-        const decodeTransaction = vi.fn(() => txFrom('REKEYED_SENDER'))
-
-        const result = buildMultisigCosignRequest({
-            signRequest: buildSignRequest(),
-            signerAddress: 'A',
-            decodeTransaction,
-        })
-
-        expect(result.txs).toHaveLength(2)
-        expect(result.signerOverrides!.get(0)).toBe('A')
+        ).toThrow(/transaction 1 is not authorized by the joint account/)
     })
 
     it('throws when the joint account does not derive from its participant set (fabricated request)', () => {
-        // A fabricated request whose claimed joint address is not the real
-        // multisig hash of its participants — e.g. a participant's personal
-        // address dressed up as the "joint account".
-        ;(generateMultisigAddress as Mock).mockReturnValue('DERIVED_ELSEWHERE')
-        const decodeTransaction = vi.fn(() => txFrom())
+        mocks.validateSignRequest.mockReturnValue({ kind: 'address-mismatch' })
 
         expect(() =>
             buildMultisigCosignRequest({
                 signRequest: buildSignRequest(),
                 signerAddress: 'A',
-                decodeTransaction,
+                scope: { chainId: 'algorand', networkId: 'testnet' },
+                localAccounts: [],
             }),
         ).toThrow(/does not derive from its participant set/)
     })

@@ -57,10 +57,6 @@ vi.mock('@modules/card/hooks', () => ({
     useCardErrorToast: () => mockShowError,
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
-
 import { useCardForgotPasswordScreen } from '../useCardForgotPasswordScreen'
 
 describe('useCardForgotPasswordScreen', () => {

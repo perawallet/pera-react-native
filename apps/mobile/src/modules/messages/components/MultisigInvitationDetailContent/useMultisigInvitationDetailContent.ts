@@ -11,13 +11,19 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useDeleteMultisigInvitationMutation } from '@perawallet/wallet-core-messages'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { trackEvent, MultisigEvent } from '@analytics'
+import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import type { MultisigInvitationParam } from '../../routes/types'
 
 type UseMultisigInvitationDetailContentParams = {
@@ -27,7 +33,7 @@ type UseMultisigInvitationDetailContentParams = {
 }
 
 export type UseMultisigInvitationDetailContentResult = {
-    renderedInvitation: MultisigInvitationParam | null
+    renderedInvitation: Nullable<MultisigInvitationParam>
     totalParticipants: number
     isIgnoring: boolean
     isUserIncluded: boolean
@@ -42,11 +48,11 @@ export const useMultisigInvitationDetailContent = ({
 }: UseMultisigInvitationDetailContentParams): UseMultisigInvitationDetailContentResult => {
     const { t } = useLanguage()
     const { errorToast } = useToast()
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network) ?? ''
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
     const accounts = useAllAccounts()
     const deleteImportInboxMutation = useDeleteMultisigInvitationMutation({
-        network,
+        scope,
         deviceId,
     })
 
@@ -58,17 +64,24 @@ export const useMultisigInvitationDetailContent = ({
 
     const isUserIncluded = useMemo(() => {
         const participantSet = new Set(renderedInvitation.participantAddresses)
-        return accounts.some(a => participantSet.has(a.address))
+        return accounts.some(a => {
+            const address = chainAccountOf(a, ALGORAND_CHAIN_ID)?.address
+            return address !== undefined && participantSet.has(address)
+        })
     }, [accounts, renderedInvitation])
 
     const handleAccept = useCallback(() => {
-        trackEvent(MultisigEvent.InviteAddPressed)
+        trackEvent(MultisigEvent.InviteAddPressed, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         onAccepted()
-    }, [onAccepted])
+    }, [onAccepted, scope.chainId])
 
     const handleIgnore = useCallback(async () => {
         if (isIgnoring) return
-        trackEvent(MultisigEvent.InviteIgnorePressed)
+        trackEvent(MultisigEvent.InviteIgnorePressed, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
         if (!deviceId) {
             errorToast(
                 t('multisig.invitation.title'),
@@ -99,6 +112,7 @@ export const useMultisigInvitationDetailContent = ({
         onIgnored,
         errorToast,
         t,
+        scope.chainId,
     ])
 
     return {

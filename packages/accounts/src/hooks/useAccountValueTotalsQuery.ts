@@ -13,39 +13,88 @@
 import { useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
+import { useStableIdList, type Nullable } from '@perawallet/wallet-core-shared'
 import {
-    ALGO_ASSET_ID,
-    useStableIdList,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
-import { useAssetPricesQuery } from '@perawallet/wallet-core-assets'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import type { WalletAccount } from '../models'
+    selectChainNetworkId,
+    useChainCapabilityCheck,
+    useNetworkStore,
+} from '@perawallet/wallet-core-chain-shared'
+import {
+    countsTowardFiatTotals,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import type { AccountHoldingSource } from '../db'
+import {
+    accountValueKey,
+    type AccountValueKey,
+    type WalletAccount,
+} from '../models'
+import {
+    accountChainEntries,
+    useOtherRegisteredChainIds,
+} from './accountChainEntries'
 import { getAccountSummaryQueryKey } from './querykeys'
 import { readAccountSummary } from './useAccountSummaryQuery'
+import { valueAccountTotals } from './valueAccountTotals'
 
 export type AccountValueTotals = {
-    /** Account value expressed in ALGO (display units). */
-    algoValue: Decimal
     /**
-     * Account value in USD (display units); `null` when ALGO is held but its
-     * price has never synced, so the value is genuinely unknown — not 0.
+     * Value of the account's holdings on this chain, in its native asset
+     * (display units); `null` when unknown — see `valueAccountTotals`.
+     */
+    nativeValue: Nullable<Decimal>
+    /**
+     * Account value in USD (display units); `null` when the native asset is
+     * held but its price has never synced, so the value is genuinely unknown —
+     * not 0.
      */
     usdValue: Nullable<Decimal>
+    /**
+     * Same contract as `AccountBalance.fiatValue`. Unlike `usdValue`, an
+     * unpriced native balance is `null` on every network.
+     */
+    fiatValue: Nullable<Decimal>
     isPending: boolean
     isFetched: boolean
     isRefetching: boolean
     isError: boolean
 }
 
-export type AccountValueTotalsMap = Map<string, AccountValueTotals>
+export type AccountValueTotalsMap = Map<AccountValueKey, AccountValueTotals>
 
 export type UseAccountValueTotalsQueryResult = {
+    /**
+     * One entry per chain an account is on, keyed by `accountValueKey`: EVM
+     * chains share an address, so the chain has to be part of the key.
+     */
     accountValueTotals: AccountValueTotalsMap
-    portfolioAlgoValue: Decimal
-    /** `null` when any account's USD value is unknown — see `usdValue`. */
+    /**
+     * Over holdings on `scope`'s chain only, since other chains' native assets
+     * don't add; `null` when any of them is unknown.
+     */
+    portfolioNativeValue: Nullable<Decimal>
+    /**
+     * Over the accounts on `scope`'s chain only; `null` when any of their USD
+     * values is unknown — see `usdValue`. `0` when `hasFiatTotal` is false.
+     */
     portfolioUsdValue: Nullable<Decimal>
+    /**
+     * Over every account on every registered chain, leaving out holdings on a
+     * test-tier network. Sums each counted account's priced holdings, an
+     * unpriced native balance counting 0; `null` only when something counted
+     * is unknown and nothing counted is priced.
+     */
+    portfolioFiatValue: Nullable<Decimal>
+    /** `portfolioFiatValue` is a number that leaves out the unpriced native balance of a counted account. */
+    isPortfolioFiatValuePartial: boolean
+    /** False on a test-tier scope, whose value never counts toward the fiat total. */
+    hasFiatTotal: boolean
+    /** Every address and scope `portfolioNativeValue` sums over. */
+    nativeTotalSources: AccountHoldingSource[]
+    /** Every address and scope `portfolioFiatValue` sums over. */
+    fiatTotalSources: AccountHoldingSource[]
     isPending: boolean
     isFetched: boolean
     isRefetching: boolean
@@ -54,13 +103,17 @@ export type UseAccountValueTotalsQueryResult = {
 }
 
 const EMPTY_RESULT_BASE = {
-    portfolioAlgoValue: new Decimal(0),
+    portfolioNativeValue: new Decimal(0),
     portfolioUsdValue: new Decimal(0),
+    portfolioFiatValue: new Decimal(0),
+    isPortfolioFiatValuePartial: false,
     isPending: false,
     isFetched: false,
     isRefetching: false,
     isError: false,
     isPaused: false,
+    nativeTotalSources: [] as AccountHoldingSource[],
+    fiatTotalSources: [] as AccountHoldingSource[],
 }
 
 /**
@@ -73,23 +126,94 @@ const EMPTY_RESULT_BASE = {
  */
 export const useAccountValueTotalsQuery = (
     accounts: WalletAccount[],
+    scope: ChainScope,
     enabled?: boolean,
 ): UseAccountValueTotalsQueryResult => {
-    const { network } = useNetwork()
-    // See the usdValue derivation: only a Pera-backed network can be missing a
-    // price it ought to have.
-    const isPricedNetwork = isPeraBackedNetwork(network)
     const hasAccounts = !!accounts?.length
+    const hasFiatTotal = useMemo(
+        () => countsTowardFiatTotals(getProvider().chains, scope),
+        [scope],
+    )
+    const check = useChainCapabilityCheck()
+    const otherChainIds = useOtherRegisteredChainIds(scope.chainId)
+    // See `valueAccountTotals`: only a chain with a price source can be
+    // missing a price it ought to have. Joined so the memo below keys on a
+    // primitive rather than the per-render checker.
+    const pricedChainsKey = [scope.chainId, ...otherChainIds]
+        .filter(chainId => check({ chain: { chainId, capability: 'pricing' } }))
+        .join()
+    // Holdings on another chain are valued at that chain's selected network;
+    // a primitive so only a network switch re-keys their queries.
+    const otherNetworksKey = useNetworkStore(state =>
+        otherChainIds
+            .map(
+                chainId => `${chainId}:${selectChainNetworkId(state, chainId)}`,
+            )
+            .join(),
+    )
 
-    // Call sites routinely pass fresh array literals per render; only
-    // addresses are read below, so the memos key on this stable list instead
-    // of array identity (see useAccountBalancesQuery for the long version).
-    const addresses = useStableIdList(accounts?.map(a => a.address) ?? [])
+    // Call sites routinely pass fresh array literals per render; only each
+    // account's chain entries are read below, so the memos key on this stable
+    // `home|chainId|address` list instead of array identity (see
+    // useAccountBalancesQuery for the long version).
+    const valuedOn = useStableIdList(
+        accounts?.flatMap(account =>
+            accountChainEntries(account, scope.chainId, otherChainIds).map(
+                ({ chainId, address, isHome }) =>
+                    `${isHome ? 1 : 0}|${chainId}|${address}`,
+            ),
+        ) ?? [],
+    )
+
+    const entries = useMemo(() => {
+        const networks = useNetworkStore.getState()
+        const { chains } = getProvider()
+        return valuedOn.map(id => {
+            const [home, chainId, address] = id.split('|') as [
+                string,
+                ChainId,
+                string,
+            ]
+            const isHome = home === '1'
+            const entryScope = isHome
+                ? scope
+                : {
+                      chainId,
+                      networkId: selectChainNetworkId(networks, chainId),
+                  }
+            return {
+                address,
+                isHome,
+                scope: entryScope,
+                // Each chain sits on its own network, so a test-tier one is
+                // left out of the fiat totals entry by entry.
+                hasFiatTotal: countsTowardFiatTotals(chains, entryScope),
+            }
+        })
+        // `otherNetworksKey` stands in for the network store read above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [valuedOn, scope, otherNetworksKey])
+
+    // Their own memos, so a refetch of the values doesn't hand charts new lists.
+    const nativeTotalSources = useMemo(
+        () =>
+            entries
+                .filter(({ isHome }) => isHome)
+                .map(({ address, scope }) => ({ address, scope })),
+        [entries],
+    )
+    const fiatTotalSources = useMemo(
+        () =>
+            entries
+                .filter(entry => entry.hasFiatTotal)
+                .map(({ address, scope }) => ({ address, scope })),
+        [entries],
+    )
 
     const queries = useMemo(() => {
-        return addresses.map(address => {
+        return entries.map(({ address, scope: accountScope }) => {
             return {
-                queryKey: getAccountSummaryQueryKey(address, network),
+                queryKey: getAccountSummaryQueryKey(address, accountScope),
                 enabled: !!address && enabled !== false,
                 staleTime: Infinity,
                 // SQLite is the source of truth; run the queryFn even while
@@ -100,22 +224,18 @@ export const useAccountValueTotalsQuery = (
                 // See useAccountBalancesQuery: works around a QueriesObserver
                 // race under Proxy-based property tracking.
                 notifyOnChangeProps: 'all' as const,
-                queryFn: () => readAccountSummary(address, network),
+                queryFn: () => readAccountSummary(address, accountScope),
             }
         })
-    }, [addresses, enabled, network])
+    }, [entries, enabled])
 
     const results = useQueries({ queries })
-    const { data: algoPrices } = useAssetPricesQuery([ALGO_ASSET_ID])
-    const usdAlgoPrice =
-        algoPrices?.get(ALGO_ASSET_ID)?.usdPrice ?? new Decimal(0)
-    const usdAlgoPriceKey = usdAlgoPrice.toString()
 
     // Stable stand-in for `results`, whose array identity churns per render.
     const resultsSig = results
         .map(
             (r, i) =>
-                `${addresses[i] ?? ''}|${r.dataUpdatedAt}|${
+                `${valuedOn[i] ?? ''}|${r.dataUpdatedAt}|${
                     r.isPending ? 1 : 0
                 }${r.isFetched ? 1 : 0}${r.isRefetching ? 1 : 0}${
                     r.isError ? 1 : 0
@@ -128,53 +248,56 @@ export const useAccountValueTotalsQuery = (
             return {
                 accountValueTotals: new Map() as AccountValueTotalsMap,
                 ...EMPTY_RESULT_BASE,
+                hasFiatTotal,
             }
         }
 
-        let portfolioAlgoValue = new Decimal(0)
+        const pricedChains = new Set(pricedChainsKey.split(','))
+        // Single-chain wallets keep today's native figures; see
+        // `valueAccountTotals`.
+        const isUnconvertibleUnknown = otherChainIds.length > 0
+        let portfolioNativeValue: Nullable<Decimal> = new Decimal(0)
         let portfolioUsdValue: Nullable<Decimal> = new Decimal(0)
+        let pricedFiatSum = new Decimal(0)
+        let hasUnpricedFiat = false
         const accountValueTotals: AccountValueTotalsMap = new Map(
-            addresses.map((address, i) => {
+            entries.map((entry, i) => {
+                const { address, isHome, scope: accountScope } = entry
                 const r = results[i]
-                const algoAmount = r?.data?.algoAmount ?? new Decimal(0)
-                const nonAlgoUsdValue =
-                    r?.data?.nonAlgoUsdValue ?? new Decimal(0)
+                const { nativeValue, usdValue, fiatValue, pricedFiatValue } =
+                    valueAccountTotals(
+                        r?.data,
+                        pricedChains.has(accountScope.chainId),
+                        isUnconvertibleUnknown,
+                    )
 
-                // Same derivation as useAccountSummaryQuery: ALGO contributes
-                // its raw amount to the ALGO-denominated total (1:1,
-                // price-independent); non-ALGO holdings convert via the
-                // ALGO/USD rate, or drop out of the ALGO total while the rate
-                // is unknown.
-                //
-                // The USD total needs that rate for any ALGO held, so a
-                // never-synced install (no price rows) can't express it at
-                // all — `null`, not 0. Pricing 10 ALGO at $0.00 is the fake
-                // number the offline epic forbids. Networks with no Pera
-                // backend are excluded: a zero rate is the deliberate answer
-                // there, not a missing one.
-                const usdValue =
-                    usdAlgoPrice.isZero() &&
-                    !algoAmount.isZero() &&
-                    isPricedNetwork
-                        ? null
-                        : nonAlgoUsdValue.plus(algoAmount.times(usdAlgoPrice))
-                const algoValue = usdAlgoPrice.isZero()
-                    ? algoAmount
-                    : algoAmount.plus(nonAlgoUsdValue.div(usdAlgoPrice))
-
-                portfolioAlgoValue = portfolioAlgoValue.plus(algoValue)
-                // One unknown account makes the portfolio total unknown —
+                // One unknown account makes a portfolio total unknown —
                 // silently summing the rest would understate it.
-                portfolioUsdValue =
-                    portfolioUsdValue === null || usdValue === null
-                        ? null
-                        : portfolioUsdValue.plus(usdValue)
+                if (isHome) {
+                    portfolioNativeValue =
+                        portfolioNativeValue === null || nativeValue === null
+                            ? null
+                            : portfolioNativeValue.plus(nativeValue)
+                }
+                if (isHome && entry.hasFiatTotal) {
+                    portfolioUsdValue =
+                        portfolioUsdValue === null || usdValue === null
+                            ? null
+                            : portfolioUsdValue.plus(usdValue)
+                }
+                // The cross-chain fiat total sums the priced part instead and
+                // flags what it leaves out, so one unpriced chain can't blank it.
+                if (entry.hasFiatTotal) {
+                    pricedFiatSum = pricedFiatSum.plus(pricedFiatValue)
+                    hasUnpricedFiat ||= fiatValue === null
+                }
 
                 return [
-                    address,
+                    accountValueKey(accountScope.chainId, address),
                     {
-                        algoValue,
+                        nativeValue,
                         usdValue,
+                        fiatValue,
                         isPending: r?.isPending ?? false,
                         isFetched: r?.isFetched ?? false,
                         isRefetching: r?.isRefetching ?? false,
@@ -184,18 +307,36 @@ export const useAccountValueTotalsQuery = (
             }),
         )
 
+        const portfolioFiatValue =
+            hasUnpricedFiat && pricedFiatSum.isZero() ? null : pricedFiatSum
+
         return {
             accountValueTotals,
-            portfolioAlgoValue,
+            portfolioNativeValue,
             portfolioUsdValue,
+            portfolioFiatValue,
+            isPortfolioFiatValuePartial:
+                hasUnpricedFiat && portfolioFiatValue !== null,
+            hasFiatTotal,
             isPending: results.some(r => r.isPending),
             isFetched: results.every(r => r.isFetched),
             isRefetching: results.some(r => r.isRefetching),
             isError: results.some(r => r.isError),
             isPaused: results.some(r => r.isPaused),
+            nativeTotalSources,
+            fiatTotalSources,
         }
-        // `results` / `usdAlgoPrice` are read inside but deliberately not
-        // deps — `resultsSig` / `usdAlgoPriceKey` are their stable stand-ins.
+        // `results` is read inside but deliberately not a dep — `resultsSig`
+        // is its stable stand-in.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [resultsSig, addresses, hasAccounts, usdAlgoPriceKey])
+    }, [
+        resultsSig,
+        entries,
+        hasAccounts,
+        pricedChainsKey,
+        otherChainIds,
+        hasFiatTotal,
+        nativeTotalSources,
+        fiatTotalSources,
+    ])
 }

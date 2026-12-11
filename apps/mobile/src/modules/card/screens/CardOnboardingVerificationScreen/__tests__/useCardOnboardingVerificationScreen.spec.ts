@@ -36,6 +36,7 @@ let mockIsStateUnknown = false
 let mockHasPollTimedOut = false
 let mockPollOptions: { enabled?: boolean } | undefined
 let mockIsFocused = true
+let mockHasSession = false
 
 vi.mock('@react-navigation/native', async importOriginal => ({
     ...(await importOriginal<typeof import('@react-navigation/native')>()),
@@ -49,9 +50,12 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     return {
         ...actual,
         // The poll mechanics (give-up limits) are unit-tested in the card
-        // package's useOnboardingKycPoll.test — here we drive its output to
+        // package's useOnboardingKycPoll.spec — here we drive its output to
         // exercise the screen's handoff/give-up wiring.
-        useOnboardingKycPoll: (options: { enabled?: boolean }) => {
+        useOnboardingKycPoll: (
+            _scope: unknown,
+            options: { enabled?: boolean },
+        ) => {
             mockPollOptions = options
             return {
                 verificationState: mockVerificationState,
@@ -75,6 +79,7 @@ vi.mock('@perawallet/wallet-core-card', async () => {
         useCardStore: (
             selector: (state: { onboardingId: string | null }) => unknown,
         ) => selector({ onboardingId: mockOnboardingId }),
+        hasCardSession: () => mockHasSession,
     }
 })
 
@@ -117,13 +122,12 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useCardOnboardingVerificationScreen } from '../useCardOnboardingVerificationScreen'
+import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 
-const SESSION_URL = 'https://veriff.example/session'
+const SESSION_URL = 'https://kyc.example/session'
 
 let appStateListener: ((state: string) => void) | undefined
 
@@ -136,6 +140,7 @@ beforeEach(() => {
     mockHasPollTimedOut = false
     mockPollOptions = undefined
     mockIsFocused = true
+    mockHasSession = false
     mockStartMutateAsync.mockResolvedValue({ sessionUrl: SESSION_URL })
     vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
     vi.spyOn(Linking, 'canOpenURL').mockResolvedValue(true)
@@ -159,6 +164,10 @@ const startVerification = async (result: {
         expect(Linking.openURL).toHaveBeenCalledWith(SESSION_URL),
     )
 }
+
+beforeEach(() => {
+    registerAlgorandCardAdapter()
+})
 
 describe('useCardOnboardingVerificationScreen', () => {
     it('starts pre-auth KYC with the onboarding id and opens the session URL', async () => {
@@ -188,7 +197,24 @@ describe('useCardOnboardingVerificationScreen', () => {
         expect(mockStartMutateAsync).not.toHaveBeenCalled()
     })
 
-    it('moves to the setup status once Veriff reports back', async () => {
+    it('starts KYC without an onboarding id when a card session already exists', async () => {
+        mockOnboardingId = null
+        mockHasSession = true
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        await startVerification(result)
+
+        expect(mockStartMutateAsync).toHaveBeenCalledWith({
+            onboardingId: null,
+        })
+        expect(mockNavigate).not.toHaveBeenCalledWith(
+            'CardOnboardingEmailVerify',
+        )
+    })
+
+    it('moves to the setup status once KYC reports back', async () => {
         const { result, rerender } = renderHook(() =>
             useCardOnboardingVerificationScreen(),
         )
@@ -207,7 +233,7 @@ describe('useCardOnboardingVerificationScreen', () => {
             useCardOnboardingVerificationScreen(),
         )
         await startVerification(result)
-        // Polling is live while we wait for Veriff to report back.
+        // Polling is live while we wait for KYC to report back.
         expect(mockPollOptions?.enabled).toBe(true)
 
         mockVerificationState = 'PENDING'
@@ -245,7 +271,7 @@ describe('useCardOnboardingVerificationScreen', () => {
         )
         await startVerification(result)
 
-        // An unknown (null) state means Veriff reported back with something we
+        // An unknown (null) state means KYC reported back with something we
         // don't model — still a handoff, not "user abandoned".
         mockVerificationState = null
         mockIsStateUnknown = true
@@ -256,7 +282,7 @@ describe('useCardOnboardingVerificationScreen', () => {
         )
     })
 
-    it('stays put while the state is still UNVERIFIED (user abandoned Veriff)', async () => {
+    it('stays put while the state is still UNVERIFIED (user abandoned KYC)', async () => {
         const { result, rerender } = renderHook(() =>
             useCardOnboardingVerificationScreen(),
         )
@@ -275,7 +301,7 @@ describe('useCardOnboardingVerificationScreen', () => {
 
         await startVerification(result)
 
-        // Opening a fresh Veriff session must restart the give-up counters so a
+        // Opening a fresh KYC session must restart the give-up counters so a
         // prior stuck run doesn't immediately trip the new one.
         expect(mockRestartPolling).toHaveBeenCalled()
     })

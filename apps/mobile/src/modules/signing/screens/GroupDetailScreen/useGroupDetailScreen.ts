@@ -23,6 +23,7 @@ import {
     type SingleTransactionItem,
 } from '@perawallet/wallet-core-signing'
 import type { SigningStackParamList } from '@modules/signing/routes'
+import { useSignRequestScope } from '@modules/signing/hooks/useSignRequestScope'
 
 type NavigationProp = StackNavigationProp<SigningStackParamList, 'GroupDetail'>
 type GroupDetailRouteProp = RouteProp<SigningStackParamList, 'GroupDetail'>
@@ -30,7 +31,12 @@ type GroupDetailRouteProp = RouteProp<SigningStackParamList, 'GroupDetail'>
 export const useGroupDetailScreen = () => {
     const navigation = useNavigation<NavigationProp>()
     const route = useRoute<GroupDetailRouteProp>()
-    const { listItems } = useSigningPipeline()
+    const { listItems, currentRequest } = useSigningPipeline()
+    const reviewScope = useSignRequestScope(currentRequest)
+    const scope =
+        currentRequest && 'txs' in currentRequest
+            ? currentRequest.txs[0]?.scope
+            : undefined
 
     const { groupIndex } = route.params
     const groupItem = listItems.find(
@@ -41,22 +47,25 @@ export const useGroupDetailScreen = () => {
 
     const handleTransactionPress = useCallback(
         (item: SingleTransactionItem) => {
+            if (!scope) return
             navigation.navigate('TransactionDetails', {
+                scope,
                 transaction: item.transaction,
                 isExternal: item.isExternal,
             })
         },
-        [navigation],
+        [navigation, scope],
     )
 
     const keyExtractor = useCallback(
         (item: SingleTransactionItem, index: number) =>
-            item.transaction.id ?? `tx-${index}`,
+            item.id ?? `tx-${index}`,
         [],
     )
 
     return {
         transactions,
+        reviewScope,
         handleTransactionPress,
         keyExtractor,
     }

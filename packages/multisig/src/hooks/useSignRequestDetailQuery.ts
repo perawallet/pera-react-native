@@ -14,9 +14,10 @@ import { useCallback } from 'react'
 import {
     useQuery,
     useQueryClient,
-    type UseQueryResult,
+    type RefetchOptions,
 } from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { MultisigSignRequest } from '../models'
 import { getSignRequestDetail, type SignRequestDetailResponse } from '../api'
 import { IN_FLIGHT_SIGN_REQUEST_STATUSES } from '../constants'
@@ -24,7 +25,7 @@ import { mapSignRequest } from '../mappers'
 import { getSignRequestDetailQueryKey } from './querykeys'
 
 type UseSignRequestDetailQueryParams = {
-    network: Network
+    scope: ChainScope
     deviceId: string
     signRequestId: string
     enabled?: boolean
@@ -43,21 +44,25 @@ type UseSignRequestDetailQueryParams = {
 
 const PENDING_POLL_INTERVAL = 5000
 
+export type UseSignRequestDetailQueryResult = {
+    data: Optional<MultisigSignRequest>
+    isLoading: boolean
+    isError: boolean
+    refetch: (options?: RefetchOptions) => unknown
+}
+
 export const useSignRequestDetailQuery = ({
-    network,
+    scope,
     deviceId,
     signRequestId,
     enabled = true,
     pollWhilePending = false,
     pollWhileFailed = false,
-}: UseSignRequestDetailQueryParams): UseQueryResult<
-    MultisigSignRequest,
-    Error
-> => {
+}: UseSignRequestDetailQueryParams): UseSignRequestDetailQueryResult => {
     const queryClient = useQueryClient()
-    const queryKey = getSignRequestDetailQueryKey(network, signRequestId)
+    const queryKey = getSignRequestDetailQueryKey(scope, signRequestId)
 
-    return useQuery({
+    const query = useQuery({
         queryKey,
         // Backfill `proposer_address` from the previous cached value when
         // the search endpoint that backs `getSignRequestDetail` omits it
@@ -68,9 +73,9 @@ export const useSignRequestDetailQuery = ({
         // signatures sheet — see `useMultisigSignRequestDecline`. This is
         // the read-path counterpart to the write-path preservation in
         // `useMultisigTransportAdapters`.
-        queryFn: async () => {
+        queryFn: async (): Promise<SignRequestDetailResponse> => {
             const fresh = await getSignRequestDetail(
-                network,
+                scope,
                 deviceId,
                 signRequestId,
             )
@@ -98,4 +103,11 @@ export const useSignRequestDetailQuery = ({
               }
             : undefined,
     })
+
+    return {
+        data: query.data,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        refetch: query.refetch,
+    }
 }

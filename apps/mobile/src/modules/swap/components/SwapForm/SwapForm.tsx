@@ -10,35 +10,53 @@
  limitations under the License
  */
 
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWButton, PWScrollView, PWText, PWView } from '@components/core'
+import { AccountHeaderDisplay } from '@components/AccountHeaderDisplay'
 import { useLanguage } from '@hooks/useLanguage'
 import { SwapAmountSection } from '../SwapAmountSection'
 import { SwapPairHistoryWidget } from '../SwapPairHistoryWidget'
 import { SwapProviderRow } from '../SwapProviderRow'
-import { SwapTopPairs } from '../SwapTopPairs'
 import { SwapFormControls } from './SwapFormControls'
-import { useSwapForm } from './useSwapForm'
+import { SwapQuoteError } from './SwapQuoteError'
+import { useSwapForm, type SwapFormInitialPayAmount } from './useSwapForm'
 import { useSwapLocalCurrency } from '../../hooks'
 import { useStyles } from './styles'
 
-export const SwapForm = () => {
+export type SwapFormProps = {
+    scope: ChainScope
+    initialPayAmount?: SwapFormInitialPayAmount
+}
+
+export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
+        swapAccount,
         payAssetId,
         receiveAssetId,
+        receiveScope,
+        flipUnavailableReason,
+        isChainShown,
+        enableNetworkNote,
         payAmount,
         receiveAmount,
         payBalance,
         receiveBalance,
         isQuoteFetching,
-        isQuoteError,
+        quoteFailure,
         selectedQuote,
         providerSelectionMode,
+        canChooseProvider,
         canSwap,
         hasInsufficientBalance,
         isLocalCurrencyInput,
+        handleRetryQuote,
+        canUseMinimum,
+        isMinimumAboveSpendable,
+        handleUseMinimum,
         handlePayAmountChange,
+        handlePayAmountFocus,
         handleSwapDirection,
         handleMaxPress,
         handleOpenPayAssetSelection,
@@ -46,20 +64,33 @@ export const SwapForm = () => {
         handleOpenConfig,
         handleOpenProvider,
         handleOpenConfirm,
-    } = useSwapForm()
+    } = useSwapForm(scope, initialPayAmount)
 
     const { localCurrencySymbol, fiatToAsset, assetToFiat } =
-        useSwapLocalCurrency(payAssetId)
+        useSwapLocalCurrency(scope, payAssetId)
 
     return (
         <PWScrollView contentContainerStyle={styles.formContainer}>
+            {swapAccount && (
+                <AccountHeaderDisplay
+                    account={swapAccount}
+                    // Display-only: the account changes through the pay asset picker or a recent pair chip, never here.
+                    showChevron={false}
+                    style={styles.account}
+                    testID='swap_account_pill'
+                />
+            )}
+
             <PWView style={styles.amountSections}>
                 <SwapAmountSection
+                    scope={scope}
+                    isChainShown={isChainShown}
                     variant='pay'
                     assetId={payAssetId}
                     balance={payBalance}
                     amount={payAmount}
                     onAmountChange={handlePayAmountChange}
+                    onAmountFocus={handlePayAmountFocus}
                     onAssetPress={handleOpenPayAssetSelection}
                     isLocalCurrencyInput={isLocalCurrencyInput}
                     localCurrencySymbol={localCurrencySymbol}
@@ -71,23 +102,36 @@ export const SwapForm = () => {
                     onSwapPress={handleSwapDirection}
                     onMaxPress={handleMaxPress}
                     onConfigurePress={handleOpenConfig}
+                    flipUnavailableReason={flipUnavailableReason}
                 />
 
                 <SwapAmountSection
+                    scope={receiveScope}
+                    isChainShown={isChainShown}
                     variant='receive'
                     assetId={receiveAssetId}
                     balance={receiveBalance}
                     amount={receiveAmount}
                     isLoading={isQuoteFetching && !receiveAmount}
                     onAssetPress={handleOpenReceiveAssetSelection}
+                    quote={selectedQuote}
                 />
             </PWView>
+
+            {enableNetworkNote && (
+                <PWView
+                    style={styles.enableNetworkNote}
+                    testID='swap_enable_network_note'
+                >
+                    <PWText variant='caption'>{enableNetworkNote}</PWText>
+                </PWView>
+            )}
 
             {selectedQuote && (
                 <SwapProviderRow
                     quote={selectedQuote}
                     selectionMode={providerSelectionMode}
-                    onPress={handleOpenProvider}
+                    onPress={canChooseProvider ? handleOpenProvider : undefined}
                 />
             )}
 
@@ -105,18 +149,17 @@ export const SwapForm = () => {
                 </PWView>
             )}
 
-            {isQuoteError && (
-                <PWView
-                    style={styles.errorContainer}
-                    testID='swap_quote_error'
-                >
-                    <PWText
-                        variant='body'
-                        style={styles.errorText}
-                    >
-                        {t('swap.quote.quote_error')}
-                    </PWText>
-                </PWView>
+            {quoteFailure && (
+                <SwapQuoteError
+                    failure={quoteFailure}
+                    scope={scope}
+                    payAssetId={payAssetId}
+                    receiveScope={receiveScope}
+                    receiveAssetId={receiveAssetId}
+                    isMinimumAboveSpendable={isMinimumAboveSpendable}
+                    onRetry={handleRetryQuote}
+                    onUseMinimum={canUseMinimum ? handleUseMinimum : undefined}
+                />
             )}
 
             {selectedQuote && (
@@ -130,8 +173,7 @@ export const SwapForm = () => {
                 />
             )}
 
-            <SwapPairHistoryWidget />
-            <SwapTopPairs />
+            <SwapPairHistoryWidget scope={scope} />
         </PWScrollView>
     )
 }

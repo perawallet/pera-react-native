@@ -11,17 +11,38 @@
  */
 
 import { z } from 'zod'
+import { CHAIN_FAMILIES } from '@perawallet/wallet-core-chain-contract'
+import type { ContactAddresses, NewContact } from '../models'
+import { isValidFamilyAddress } from '../utils/addressFamily'
+
+const heldAddresses = (addresses: ContactAddresses): ContactAddresses =>
+    Object.fromEntries(
+        Object.entries(addresses).filter(([, address]) => !!address),
+    ) as ContactAddresses
 
 export const contactSchema = z.object({
     id: z.string().optional(),
     name: z
         .string('Please enter a valid name')
         .min(1, { message: 'Please enter a valid name' }),
-    address: z
-        .string('Please enter a valid Algorand address')
-        .regex(new RegExp('^[a-zA-Z0-9]{58}$'), {
-            message: 'Please enter a valid Algorand address',
-        }),
+    // Checksum validation (not just shape) is what catches address typos;
+    // a name attached to a mistyped address defeats the contact feature.
+    addresses: z
+        .partialRecord(z.enum(CHAIN_FAMILIES), z.string())
+        .refine(addresses => Object.keys(heldAddresses(addresses)).length > 0, {
+            message: 'Please add an address',
+        })
+        .refine(
+            addresses =>
+                Object.entries(heldAddresses(addresses)).every(
+                    ([family, address]) =>
+                        isValidFamilyAddress(
+                            family as (typeof CHAIN_FAMILIES)[number],
+                            address,
+                        ),
+                ),
+            { message: 'Please enter a valid address' },
+        ),
     //TODO we can probably do better with the NFD regex
     nfd: z
         .string()
@@ -30,4 +51,24 @@ export const contactSchema = z.object({
         })
         .optional(),
     image: z.string().optional(),
+})
+
+export type ContactFormValues = z.infer<typeof contactSchema>
+
+export const contactToFormValues = ({
+    addresses,
+    removedFamilies: _,
+    ...rest
+}: NewContact): ContactFormValues => ({
+    ...rest,
+    addresses: heldAddresses(addresses),
+})
+
+/** The form edits every family, so a family it lacks is one the user removed. */
+export const contactFromFormValues = ({
+    addresses,
+    ...rest
+}: ContactFormValues): NewContact => ({
+    ...rest,
+    addresses: heldAddresses(addresses),
 })

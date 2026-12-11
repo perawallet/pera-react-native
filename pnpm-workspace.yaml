@@ -3,60 +3,103 @@ packages:
   - packages/*
   - extensions/*
   - conformance
+  - conformance-evm
 
 catalog:
-  "@algorandfoundation/algokit-utils": 9.2.0
+  # A `# pin:` line directly above an entry is checked against pnpm-lock.yaml by
+  # pera/catalog-versions. `lockstep <group>`: every entry in the group resolves
+  # to one version. `follows <entry>`: resolves to the version that entry's
+  # resolved release depends on. `hold <version>`: resolves at or below it.
+  # The note above a marker is its reason; raise a hold only after redoing the
+  # check that note names. A dependabot PR bumping a held package past its hold
+  # fails Lint until that package is dropped from the PR; a matching `ignore`
+  # entry in .github/dependabot.yml stops the bot proposing it.
+
+  "@algorandfoundation/algokit-utils": 9.2.3
   "@algorandfoundation/dp256": 1.1.0
-  "@algorandfoundation/keystore-core": 1.0.0-canary.3
-  "@algorandfoundation/keystore-web": 1.0.0-canary.3
+  "@algorandfoundation/keystore-core": 1.0.0-canary.5
+  "@algorandfoundation/keystore-web": 1.0.0-canary.6
   "@algorandfoundation/ledger-algorand-js": ^1.4.3
   "@algorandfoundation/provider-migrations": 1.0.0-canary.1
-  "@algorandfoundation/react-native-keystore": 1.0.0-canary.19
-  "@algorandfoundation/react-native-passkey-autofill": 1.0.0-canary.26
+  "@algorandfoundation/react-native-keystore": 1.0.0-canary.21
+  "@algorandfoundation/react-native-passkey-autofill": 1.0.0-canary.29
   "@algorandfoundation/wallet-provider": 1.0.0-canary.6
   "@algorandfoundation/xhd-wallet-api": ^2.0.0-canary.1
-  "@lottiefiles/dotlottie-react": 0.19.15
+  "@lottiefiles/dotlottie-react": 0.22.3
   "@babel/runtime": ^7.29.2
-  "@expo/app-integrity": ~57.0.0
+  "@expensify/react-native-wallet": 0.1.41
+  "@expo/app-integrity": 58.0.2
   "@joe-p/react-native-falcon": 0.1.0
   "@ledgerhq/errors": ^6.35.0
+  # Exact: each release pins its own axios and @ledgerhq/* dependencies exactly,
+  # so a range would drift the Ledger transport copies out from under it.
+  "@ledgerhq/hw-app-eth": 7.12.1
   "@ledgerhq/hw-transport-web-ble": ^6.35.0
   "@ledgerhq/hw-transport-webhid": ^6.36.0
-  "@ledgerhq/react-native-hid": ^6.39.1
+  "@ledgerhq/react-native-hid": 6.39.5
   "@noble/ciphers": ^2.2.0
-  "@noble/hashes": ^2.3.0
-  "@notifee/react-native": ^9.1.8
-  # 1.0.2 fixes duplicate topic subscription (pera-walletconnect-ts#8); bump
-  # to the final release once it ships
-  "@perawallet/walletconnect": 1.0.2
+  # Each "@scure/bip32" and "@scure/bip39" release pins this exactly; see the
+  # notes there.
+  # pin: follows @scure/bip32
+  # pin: follows @scure/bip39
+  "@noble/hashes": ^2.4.0
+  "@noble/secp256k1": ^3.2.0
+  "@perawallet/walletconnect": 1.0.4
   "@playwright/test": ^1.53.0
-  "@react-native-firebase/analytics": ^26.0.0
-  "@react-native-firebase/app": ^26.0.0
-  "@react-native-firebase/crashlytics": ^26.0.0
-  "@react-native-firebase/messaging": ^26.0.0
-  "@react-native-firebase/remote-config": ^26.0.0
-  "@scure/base": 2.3.0
-  "@scure/bip39": ^2.2.0
+  # Exact: every module peers on the identical app version; move all five
+  # together.
+  # pin: lockstep firebase
+  "@react-native-firebase/analytics": 27.0.0
+  # pin: lockstep firebase
+  "@react-native-firebase/app": 27.0.0
+  # pin: lockstep firebase
+  "@react-native-firebase/crashlytics": 27.0.0
+  # pin: lockstep firebase
+  "@react-native-firebase/messaging": 27.0.0
+  # pin: lockstep firebase
+  "@react-native-firebase/remote-config": 27.0.0
+  # Pinned exactly, not ranged: WalletKit and @walletconnect/core share an
+  # internal protocol contract, so a floating minor on one side can pair with
+  # a core it was never built against. Bump the two together.
+  "@reown/walletkit": 1.7.0
+  "@scure/base": 2.4.0
+  # Pinned exactly: each release pins @noble/hashes exactly, so move it with
+  # the @noble/hashes floor above or the tree carries two hashes copies.
+  "@scure/bip32": 2.4.0
+  # Pinned exactly for the same reason as "@scure/bip32".
+  "@scure/bip39": 2.4.0
   "@sqlite.org/sqlite-wasm": 3.53.0-build1
   "@tanstack/query-async-storage-persister": ^5.99.0
   "@tanstack/react-query": ^5.99.0
   "@tanstack/react-query-persist-client": ^5.99.0
-  "@tanstack/store": 0.11.1
-  "@testing-library/react": 16.3.2
-  "@types/chrome": ^0.2.2
+  "@tanstack/store": 0.11.3
+  "@testing-library/react": 16.3.3
+  "@types/chrome": ^0.3.0
   "@types/node": ^20.19.39
-  "@types/react": ~19.2.14
+  "@types/react": ~19.3.0
   "@types/w3c-web-hid": ^1.0.7
-  "@types/web-bluetooth": ^0.0.21
-  "@vitejs/plugin-react": 6.1.0
-  "@vitest/coverage-v8": ^4.1.9
-  "@xstate/react": ^6.1.0
+  "@types/web-bluetooth": ^0.0.22
+  "@vitejs/plugin-react": 6.3.0
+  "@vitest/coverage-v8": ^5.0.3
+  # Kept in step with "@reown/walletkit" above; see the note there.
+  # pin: follows @reown/walletkit
+  # pin: lockstep walletconnect
+  "@walletconnect/core": 2.26.1
+  # Same release train as core: it installs the `global.NetInfo` and
+  # `global.Platform` shims core's utils read, so bump the two together.
+  # pin: lockstep walletconnect
+  "@walletconnect/react-native-compat": 2.26.1
+  # The exact version "@walletconnect/core" depends on: `buildApprovedNamespaces`
+  # encodes the namespace rules the relay and the dApp both enforce, so a copy
+  # out of step with core's would build sessions core then rejects.
+  # pin: follows @walletconnect/core
+  "@walletconnect/utils": 2.26.1
   # 3.7.0 is a floor, not a preference: the `pqsig` field and the
   # scheme-agnostic PQ signer surface Pera's quantum accounts sign with landed
   # in that release (algorand/js-algorand-sdk PR #1102). 3.6.x still resolves
   # and type-checks, it just silently cannot sign a quantum account — so
   # tools/check-single-algosdk.mjs enforces this range against the *resolved*
-  # version, and packages/blockchain/src/pq/__tests__/algosdkPqSupport.spec.ts
+  # version, and packages/chain-algorand/src/blockchain/pq/__tests__/algosdkPqSupport.spec.ts
   # asserts the surface itself.
   algosdk: ^3.7.0
   before-after-hook: ^4.0.0
@@ -66,73 +109,111 @@ catalog:
   esbuild: ^0.28.1
   eslint: 9.39.5
   eslint-plugin-unused-imports: 4.4.1
-  expo: ^57.0.7
-  expo-application: ~57.0.2
-  expo-device: ~57.0.1
-  expo-local-authentication: ~57.0.2
-  expo-localization: ~57.0.1
-  expo-sqlite: ~57.0.1
-  fake-indexeddb: 6.2.5
-  falcon-1024: ^0.2.0
+  expo: 58.0.17
+  expo-application: 58.1.2
+  expo-device: 58.0.5
+  expo-local-authentication: 58.0.3
+  expo-localization: 58.0.5
+  expo-notifications: 58.1.11
+  # Android builds this from source (apps/mobile autolinking `buildFromSource`):
+  # its prebuilt AAR calls the 4-arg SharedObjectRegistry.register from Expo
+  # Modules v2 0.2.7, but expo-modules-core bundles 0.2.5, so NativeDatabase never
+  # registers and the app aborts on launch. Drop the override once
+  # expo-modules-core bundles v2 0.2.7 or later.
+  expo-sqlite: 58.0.18
+  fake-indexeddb: 6.2.8
+  falcon-1024: 0.2.0
+  # 3.33.1 and 3.34.0 fail the required Dead Code job on an unchanged
+  # .fallowrc.jsonc (unused exports and files that 3.30.0 doesn't report); raise
+  # this only with `pnpm fallow` green on the new release.
+  # pin: hold 3.30.0
+  fallow: 3.30.0
   fast-glob: ^3.3.2
+  htmlparser2: 12.0.0
   jsdom: ^30.0.1
   ky: ^2.0.2
-  lanekeep: 0.8.1
+  lanekeep: 0.15.0
   msw: ^2.14.6
-  oxfmt: ^0.65.0
-  react: 19.2.3
-  react-dom: 19.2.3
-  react-native: 0.86.2
-  react-native-mmkv: ^4.2.0
-  react-native-quick-base64: ^3.0.0
-  react-native-quick-crypto: ^1.0.17
-  react-native-ssl-public-key-pinning: ^1.2.6
+  oxfmt: ^0.81.0
+  punycode: ^2.3.1
+  react: 19.3.0
+  react-dom: 19.3.0
+  react-native: 0.88.0
+  react-native-mmkv: 4.3.2
+  react-native-quick-base64: 3.0.3
+  react-native-quick-crypto: 1.1.10
+  react-native-ssl-public-key-pinning: 1.2.6
   tsx: ^4.22.3
   tweetnacl: ^1.0.3
   typescript: ^7.0.2
   util: ^0.12.5
-  uuid: 14.0.2
-  vite: ^8.2.1
-  vitest: ^4.1.9
+  uuid: 14.0.3
+  # Metro, Hermes and the extension bundles were verified against this exact
+  # version; re-run those checks before a bump.
+  # pin: hold 2.57.7
+  viem: 2.57.7
+  vite: ~8.4.0
+  vitest: ^5.0.3
   xstate: ^5.28.0
-  zod: ^4.4.3
+  zod: ^4.6.7
   zustand: ^5.0.12
+
+packageExtensions:
+  # The compat lists async-storage as a required peer for core's default
+  # storage adapter. Pera injects its own (`packages/walletconnect/src/v2/storage.ts`),
+  # and `ignoreMissing` only silences the warning: auto-install still adds the
+  # package, and its presence re-keys every Firebase auth lockfile entry.
+  # Optional peers are not auto-installed.
+  '@walletconnect/react-native-compat':
+    peerDependenciesMeta:
+      '@react-native-async-storage/async-storage':
+        optional: true
 
 minimumReleaseAge: 10080
 
-# image-size has no patched release: GitHub reports first_patched_version: null
-# on both advisories and npm's latest is 2.0.2 (Apr 2025), so there is nothing to
-# override to. It reaches the --prod graph only because react-native declares
-# @react-native/community-cli-plugin as a runtime dep; the sole consumer is
-# metro's build-time asset sizer (metro/src/Assets.js), never shipped to a
-# device. Exploiting it means committing a malformed ICNS/JXL/HEIF to our own
-# assets to stall a bundle. Drop these two once image-size publishes a fix.
 auditConfig:
   ignoreGhsas:
-    - GHSA-5p2g-fcmc-qvqq # image-size: JXL/HEIF parsers infinite loop
-    - GHSA-w3rx-r6r6-pgpr # image-size: ICNS parser infinite loop
-    # decode-uri-component DoS via malformed percent-encoding. Reaches us only
-    # through @react-navigation/core → query-string@7 → getStateFromPath, and
-    # no NavigationContainer here has a `linking` config, so the vulnerable
-    # decode never executes (the app parses deeplinks with its own parser).
-    # Unfixable by override: the advisory's ">=0.4.3" names versions that were
-    # never published, and the only real patched release (0.5.0) is ESM-only —
-    # query-string@7's CJS require gets the module namespace instead of the
-    # function and throws at parse time (verified under Node 24; Metro's babel
-    # interop breaks the same way). Drop this entry when the react-navigation
-    # chain resolves a patched version itself — and revisit immediately if a
-    # `linking` config is ever added.
-    - GHSA-vcc3-ghjq-m6fr # decode-uri-component: exponential-time decoding
+    # braces has no patched release (first_patched_version: null; npm's latest
+    # is 3.0.3). Its only consumer is micromatch under metro-file-map and
+    # @expo/metro-file-map, which match our own build globs, never user input,
+    # and never ship to a device. Drop this entry once braces publishes a fix.
+    - GHSA-vfj7-8cjw-p6xm # braces: stack exhaustion via deeply nested patterns
+    # picomatch has no patched release (first_patched_version: null; npm's
+    # latest is 4.0.7). Its consumers are metro, vite, vitest, @expo/cli and the
+    # glob helpers under them, which match our own build globs, never user
+    # input, and never ship to a device. Drop this entry once picomatch
+    # publishes a fix.
+    - GHSA-fc5q-39xc-vjpf # picomatch: ReDoS through single-branch repeated extglobs
+    # zod 3.x has no patched release (fixed only in 4.6.6). The only 3.x copy is
+    # @expo/cli's, which never ships to a device; the zod override floors every
+    # 4.x copy. Drop this entry once @expo/cli moves to zod 4.
+    - GHSA-mrhx-c7xc-m3w5 # zod: memory exhaustion validating oversized arrays
+    # glob and minimatch are fixed only in new majors (glob 14, minimatch 11),
+    # which change matching semantics, so neither can be forced under consumers
+    # pinned to older majors. The production-path copies are @expo/config-plugins'
+    # glob 13 / minimatch 10 (its latest still asks for glob ^13), prebuild
+    # tooling that globs our own paths without an AbortSignal and never ships
+    # to a device. Drop both once @expo/config-plugins moves to glob 14.
+    - GHSA-3g3m-2fjr-6pw4 # glob: AbortSignal cancellation bypass
+    - GHSA-qxr8-q827-836c # glob: `ignore` patterns skip the brace-expansion limit (fixed in 14.0.6)
+    - GHSA-c6wh-w8c3-cv3g # glob: absolute `ignore` patterns bypassed when the root path has braces (fixed in 14.0.6)
+    - GHSA-g3hv-75wg-m249 # minimatch: denial of service via globparts amplification
+    - GHSA-c859-jr93-m5j4 # minimatch: escape() output can match more or less than the literal (fixed in 11.0.8)
+    # The advisory covers every picomatch up to 4.0.7 and names 4.0.8 as the fix,
+    # which is not on npm yet (latest is 4.0.7), so no override can reach it. Its consumers are build and test tooling only
+    # (@expo/cli, @expo/metro-config, micromatch, anymatch, tinyglobby, fdir,
+    # vite, vitest, jest-util), which match our own globs, never user input, and
+    # never ship to a device. Drop this entry once patched releases are out.
+    - GHSA-fc5q-39xc-vjpf # picomatch: ReDoS through single-branch repeated extglobs
 
 minimumReleaseAgeExclude:
   # @algorandfoundation/keystore is deliberately NOT listed: nothing in the
-  # workspace depends on it (extensions/keystore-chrome vendors the flat
-  # canary.17 API locally), so it needs no freshness exemption of its own.
+  # workspace depends on it, so it needs no freshness exemption of its own.
   # keystore-core and keystore-web ARE direct dependencies that share the
   # keystore canary publish date, so they keep their exemption independent of
   # the removed keystore pin: keystore-core is consumed by
-  # extensions/provider, extensions/passkey-autofill, packages/kms and
-  # packages/passkeys; keystore-web only by extensions/provider.
+  # extensions/provider, extensions/passkey-autofill, extensions/vault-chrome,
+  # packages/kms and packages/passkeys; keystore-web only by extensions/provider.
   # keystore-node is not listed: it arrives transitively, and its own
   # canary.3 publish (2026-08-13) already clears the 7-day minimumReleaseAge
   # window unaided, so no exclude entry is needed for it either.
@@ -144,25 +225,49 @@ minimumReleaseAgeExclude:
   - '@joe-p/react-native-falcon'
   - '@perawallet/walletconnect'
   - falcon-1024
-  - fast-uri
-  # 3.3.18 is the GHSA-2v37-7h3g-55p8 fix and is younger than the 7-day gate.
-  # Same sole maintainer (ai <andrey@sitnik.es>) as 3.3.17, no install scripts,
-  # SLSA provenance on both.
-  - nanoid
+  # First-party: sole maintainer fredamsouza, SLSA provenance on the launcher and
+  # all four platform packages, no install scripts (checked for 0.12.0). Repeat
+  # those checks before adopting a release younger than the gate.
+  - lanekeep
+  - '@lanekeep/*'
   - expo
   - expo-*
   - '@expo/*'
   - babel-preset-expo
-  # TEMPORARY — delete these five entries and this comment after 2026-09-05
-  # 14:16 UTC, when 0.8.1 clears the 7-day window unaided. Verified before
-  # adding: no install scripts of any kind; the platform binaries arrive as
-  # optionalDependencies rather than a postinstall download; npm signature and
-  # SLSA provenance attestation both present.
-  - 'lanekeep'
-  - '@lanekeep/darwin-arm64'
-  - '@lanekeep/linux-arm64'
-  - '@lanekeep/linux-x64'
-  - '@lanekeep/win32-x64'
+  # Expo's Rust transformer, a hard dependency of @expo/metro-config. Published
+  # from expo/noxcturnal by GitHub Actions trusted publishing, sole maintainer
+  # philpl (also an `expo` maintainer), no install scripts in it or its
+  # platform binaries. Inert here: it only runs under
+  # `experiments.noxcturnalTransformWorker`, which a project with custom Babel
+  # plugins can't use anyway.
+  - noxcturnal
+  - '@noxcturnal/*'
+  # Apache Cordova's pbxproj editor, which @expo/config-plugins moved to ^4 in
+  # the SDK 58 line; prebuild-only. 4.0.0 is byte-identical to the rel/4.0.0
+  # tag, published by the same releaser as 3.0.1, no install scripts. Pinned
+  # to the version so the next release clears the gate on its own.
+  - xcode@4.0.0
+  # Firebase Apple 13 is SPM-only and CocoaPods trunk goes read-only, so 27.0.0
+  # is needed ahead of the gate. Same four maintainers as 26.x, SLSA provenance
+  # on all five, and only `prepare` scripts, which a registry install never
+  # runs. Pinned to the version so the next release clears the gate on its own.
+  - '@react-native-firebase/analytics@27.0.0'
+  - '@react-native-firebase/app@27.0.0'
+  - '@react-native-firebase/crashlytics@27.0.0'
+  - '@react-native-firebase/messaging@27.0.0'
+  - '@react-native-firebase/remote-config@27.0.0'
+  # The fast-uri audit floor (see the override). Same six fastify maintainers as
+  # 4.1.5, SLSA provenance, no install scripts. Pinned to the version so it
+  # stops applying once 4.2.3 clears the gate on its own.
+  - fast-uri@4.2.3
+  # The websocket-driver audit floor (see the override). Same sole maintainer
+  # (jcoglan) as 0.8.2, no install scripts, and 0.8.3 only changes handshake and
+  # frame buffering. Pinned so it stops applying once 0.8.3 clears the gate on its own.
+  - websocket-driver@0.8.3
+  # The node-forge audit floor (see the override). Same three Digital Bazaar
+  # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
+  # version so it stops applying once 1.4.1 clears the gate on its own.
+  - node-forge@1.4.1
 
 onlyBuiltDependencies:
   - '@firebase/util'
@@ -179,33 +284,113 @@ onlyBuiltDependencies:
   - simple-git-hooks
 
 patchedDependencies:
-  # `getMasterKey` read-then-generates the vault master key with no locking, so
-  # every context that builds a driver (service worker, offscreen document,
-  # each extension page — all of which construct one within milliseconds at
-  # first run) can miss the read, generate its own AES-GCM key, and race the
-  # `put`. Last write wins the record while each context keeps the key IT made
-  # cached in the driver closure, so material sealed by one can never be opened
-  # by another. It surfaces as a bare `OperationError` with no message —
-  # "Pera couldn't read this request" on a legitimate dApp signing request, and
-  # the intermittent half of apps/browser/e2e/dapp-sign.spec.ts. Creation now
-  # happens under a Web Lock with a re-read once held, so the first caller
-  # creates and the rest read what it wrote. Drop once upstream takes it.
-  "@algorandfoundation/keystore-web@1.0.0-canary.3": patches/@algorandfoundation__keystore-web@1.0.0-canary.3.patch
-  # Three unrelated reasons. The Android credential provider keeps the legacy
-  # native app's service class name so Credential Manager carries the user's
-  # enablement across the upgrade, relying-party scoping so the credential
-  # provider doesn't hand every stored passkey to any caller (PERA-4714), and
-  # every user-facing string the package ships names "Rocca Wallet" — its own
-  # product, shown verbatim in the iOS Face ID / passcode prompts. None of the
-  # three is configurable through plugin options.
-  # canary.26 shipped the derivedParentSecret fix upstream (parent.bytes), so
-  # that hunk is dropped rather than carried forward.
-  "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.26": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.26.patch
-  # jsi 57.0.2+ added JavaScriptCodable+Date.swift, whose `abs(milliseconds)` on line 53 is
-  # ambiguous under the Bitrise Xcode 26.2 Swift/C++-interop toolchain (fails the ExpoModulesJSI
-  # xcframework build). No published jsi version fixes it (57.0.2/3/4 are identical here);
-  # qualify to Swift.abs to disambiguate. Drop once Expo ships a toolchain-compatible release.
-  "expo-modules-jsi@57.0.4": patches/expo-modules-jsi@57.0.4.patch
+  # The engine has no secp256k1 path: `deriveFromSeed` only derives
+  # BIP32-Ed25519 from an `hd-root-key`, and `sign`/`import` know no secp256k1
+  # type. The patch routes `curve: 'secp256k1'` to the provider's shim: the
+  # child is derived from an HD wallet's BIP39 entropy and sealed at birth,
+  # signing opens only that child, and imported raw keys are sealed too, and
+  # released by `export` only when imported extractable; derived children never
+  # are. Drop once upstream takes these branches.
+  "@algorandfoundation/keystore-core@1.0.0-canary.5": patches/@algorandfoundation__keystore-core@1.0.0-canary.5.patch
+  # `shims` is typed as an array, though it is handed unchanged to keystore-core's
+  # `createKeyStore`, which also takes a lazy function. The provider needs the
+  # lazy form to fold the asynchronously loaded native Falcon binding in next to
+  # the secp256k1 shim. Type-only; drop once upstream widens it.
+  # Some StrongBox chips take about a second per AES operation, and every
+  # master-key read costs two, so a slow read gets a TEE-held copy of the same
+  # master key that later reads prefer; the StrongBox copy is never removed.
+  # Needs the react-native-keychain patch's TEE storage. `destroyMasterKey`
+  # deletes both copies for a wipe; deleting only `app-secret` would leave reads
+  # serving the old key from the TEE. A generation counter makes any read or
+  # mint that straddles a wipe throw instead of handing back or re-saving the
+  # destroyed key. The wipe depends on `destroyMasterKey` and the counter, so a
+  # version bump must keep both even after upstream can keep a key out of
+  # StrongBox, which is when the TEE copy can go.
+  "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
+  # Eight unrelated reasons, none configurable through plugin options:
+  # - The Android credential provider keeps the legacy native app's service
+  #   class name, so Credential Manager carries the user's enablement across
+  #   the upgrade.
+  # - Android WebAuthn registration through a browser: an allowlisted browser's
+  #   clientDataHash is honoured (upstream honours it only on assertion), and the
+  #   response carries the authenticatorData / publicKeyAlgorithm / publicKey
+  #   fields without which Chrome rejects it. Drop the fields once upstream
+  #   ships them.
+  # - The package's iOS strings name its own product ("Rocca"), including the
+  #   Face ID usage text and the biometric / passcode prompt reasons.
+  # - Android credentials live in the keystore's `k/`+`m/` split layout: the
+  #   credential chooser lists plaintext `k/` metadata without decrypting
+  #   anything, and one credential's sealed `m/` material is opened only after
+  #   the user selects it. Upstream lists flat records by opening each one.
+  # - Android assertion keys open only under a Keystore-enforced proof that the
+  #   user authenticated: a biometric-wrapped key is never re-derived, and
+  #   re-deriving a key or reading the PRF parent secret needs a biometric
+  #   cipher the user unlocked. Upstream re-derives any key it cannot open.
+  # - expo-modules-core 58 removed `AppContext.hostingRuntimeContext`, the
+  #   module's fallback after `reactContext`; the Android build fails on it.
+  # - Android `clearCredentials` also deletes the provider's own copy of the
+  #   master key (its Keystore wrapping key and encrypted mirror) and rejects
+  #   when it could not, so a wipe reports a key it left behind. Upstream keeps
+  #   the copy and swallows errors.
+  # - The password manager proof of concept: password credentials and an
+  #   Android autofill service read logins from the same keystore records, and
+  #   iOS publishes password identities alongside passkey ones. Upstream is
+  #   passkey-only.
+  "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
+  # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
+  # bundle never defines, so evaluating it throws a ReferenceError. The value
+  # only seeds a script-directory lookup the inlined WASM never uses; guard it
+  # with `typeof`. Drop once upstream's build stops emitting the bare read.
+  "falcon-1024@0.2.0": patches/falcon-1024@0.2.0.patch
+  # Two fixes, each in the two builds Metro reads (`src` on native,
+  # `lib/module` on web); tests mock the package:
+  # - RN 0.87 removed InteractionManager (undefined in release, a throw in
+  #   dev), and the list calls it whenever its data's keys change, i.e. on
+  #   every reorder. requestIdleCallback is RN's documented replacement.
+  # - CellRendererComponent holds a cell's last drag offset until its next
+  #   onLayout, but a mapper that still saw the drag can write it back after
+  #   that onLayout, leaving rows shifted after a drop above the list
+  #   (Android). The held offset is used only until the list resets.
+  # Drop once upstream ships a release with both.
+  "react-native-draggable-flatlist@4.0.3": patches/react-native-draggable-flatlist@4.0.3.patch
+  # Type-only: 14.0.1 defaults the class's extra-props generic to `undefined`,
+  # so `WebViewProps & undefined` is `never` and every JSX prop fails to
+  # type-check. 13.x defaulted it to `{}`. Drop once upstream restores it.
+  "react-native-webview@14.0.1": patches/react-native-webview@14.0.1.patch
+  # The popup lays out under `html { zoom: 0.85 }`, which `Dimensions` doesn't see:
+  # it divides window size by the root's computed zoom (a no-op at 1), in both
+  # builds (`dist` for Metro web, `dist/cjs` for vitest). Drop if the zoom goes.
+  # `ScrollView` also hands its own style, `overflow: auto` included, to the
+  # `refreshControl` it wraps itself in, making the wrapper a second scroller
+  # without the inner one's hidden scrollbar. On Windows a subpixel overflow
+  # there shows a classic scrollbar that narrows the list, and the wrapper
+  # takes the tail of an animated wheel scroll. The patch pins it to `hidden`.
+  "react-native-web@0.21.4": patches/react-native-web@0.21.4.patch
+  # RN 0.88 removed the legacy `RCTBaseTextInputView.h`; the Swift bridging
+  # header still imports it though no source uses the class. Drop once
+  # upstream ships a release without the import.
+  "react-native-advanced-input-mask@1.4.6": patches/react-native-advanced-input-mask@1.4.6.patch
+  # Android: adds the `KeystoreAESGCM_NoAuth_TEE` storage, whose key is never
+  # generated in StrongBox; upstream always prefers StrongBox when the device
+  # has it (oblador/react-native-keychain#817). Only chosen by name, never by
+  # default.
+  "react-native-keychain@10.0.0": patches/react-native-keychain@10.0.0.patch
+  # Android 12L/13: registering the splash exit-animation listener makes the
+  # system hand its splash window to the app, and 12L/13 can hand over one it
+  # already removed; ActivityThread.syncTransferSplashscreenViewTransaction then
+  # crashes hiding a null leash (Android 14 aborts the handover instead). There
+  # the patch registers no listener, so the system plays its own exit animation.
+  # Gradle uses the prebuilt AAR unless apps/mobile's autolinking lists the
+  # package in `buildFromSource`; drop both once 13 is below minSdk or upstream
+  # skips the listener there.
+  "expo-splash-screen@58.0.13": patches/expo-splash-screen@58.0.13.patch
+  # Android: Fabric can mount a GestureHandlerRootView while MainActivity is
+  # being destroyed (an rn-screens header detach makes Reanimated flush mount
+  # operations), when its parent chain no longer reaches a RootView. Upstream
+  # throws "has not been mounted under ReactRootView" from onAttachedToWindow,
+  # crashing the destroy; the patch leaves the root disabled until the next
+  # attach. Still unguarded in 3.5.0. Drop once upstream handles it.
+  "react-native-gesture-handler@3.3.0": patches/react-native-gesture-handler@3.3.0.patch
   # Android: ScreenFragment.onDestroy never clears Screen.fragmentWrapper, and
   # Fabric's tagToViewState keeps the Screen view alive for the surface's
   # lifetime, so every dismissed screen's fragment (plus its view subtree) is
@@ -215,7 +400,18 @@ patchedDependencies:
   # on pop without addScreen re-running, so an unconditional clear would strand
   # reused screens (software-mansion/react-native-screens#3755). Drop once
   # upstream ships the fix.
-  "react-native-screens@4.27.0": patches/react-native-screens@4.27.0.patch
+  "react-native-screens@4.30.0": patches/react-native-screens@4.30.0.patch
+  # iOS: upload-symbols hangs local Debug builds for minutes; skip the dSYM upload
+  # for Debug. The script is copied into the Xcode project at pod install, so
+  # the patch takes effect only after a fresh pod install.
+  "@react-native-firebase/crashlytics@27.0.0": patches/@react-native-firebase__crashlytics@27.0.0.patch
+  # A relay close with code 3000 emits `error`, and an EventEmitter with no
+  # `error` listener throws, fatally on RN. Core's relayer drops a provider's
+  # listeners when a connect attempt times out but leaves its socket alive, so
+  # a 3000 arriving later crashed the app. Emits only when someone listens; the
+  # live provider's handling is unchanged. Drop once upstream guards the emit or
+  # closes the abandoned socket (still unfixed in core 2.26.0).
+  "@walletconnect/jsonrpc-provider@1.0.14": patches/@walletconnect__jsonrpc-provider@1.0.14.patch
 
 overrides:
   # No `algosdk` override: official 3.7.0 satisfies @algorandfoundation/
@@ -227,14 +423,14 @@ overrides:
   # it on every pre-push.
 
   # No @algorandfoundation/keystore override, and no catalog entry either:
-  # keystore-chrome vendors the flat canary.17 API locally (src/keystore/), so
-  # nothing in the workspace depends on this package. The catalog pin was
+  # nothing in the workspace depends on this package (its key types and errors
+  # come from keystore-core). The catalog pin was
   # dropped because it resolved to nothing in the lockfile — no importer, no
   # resolution — leaving Dependabot to bump a spec no consumer used and no test
   # could validate.
-  '@algorandfoundation/keystore-core': 1.0.0-canary.3
-  '@algorandfoundation/keystore-web': 1.0.0-canary.3
-  '@algorandfoundation/react-native-keystore': 1.0.0-canary.19
+  '@algorandfoundation/keystore-core': 1.0.0-canary.5
+  '@algorandfoundation/keystore-web': 1.0.0-canary.6
+  '@algorandfoundation/react-native-keystore': 1.0.0-canary.21
   # Four upstream packages (keystore-core, keystore@canary.17,
   # provider-migrations, react-native-keystore) pin `wallet-provider` at exact
   # `1.0.0-canary.5`, so bumping the catalog alone can't drag them forward and
@@ -248,18 +444,17 @@ overrides:
   # 'catalog:' through the override, so bumping line 16 alone changes nothing.
   # Move both together, or not at all.
   '@algorandfoundation/wallet-provider': 1.0.0-canary.6
-  '@babel/plugin-transform-modules-systemjs@>=7.12.0 <7.29.4': '>=7.29.4'
-  '@expo/dom-webview': ~57.0.1
+  '@expo/dom-webview': 58.0.2
   # Force the SDK-bundled versions across the tree. Both reach us only
-  # transitively with floating ranges that drift past the installed SDK
-  # (expo@57.0.11 bundles ~57.0.9): expo-asset pulls `expo-constants: ~57.0.9`
-  # and react-native-quick-crypto declares an optional `expo-build-properties: *`
-  # peer — each resolves to the newest published patch (57.0.11), spawning a
+  # transitively with floating ranges that drift past the installed SDK:
+  # expo-asset pulls `expo-constants` through a tilde range and
+  # react-native-quick-crypto declares an optional `expo-build-properties: *`
+  # peer — each resolves to the newest published patch, spawning a
   # second copy that diverges from the prebuilt native pods. The duplicate
   # expo-constants specifically breaks the iOS "Generate app.config for
   # prebuilt Constants.manifest" archive phase. A direct spec can't hold these
   # down (the float is inside the dependents' ranges), so pin them here.
-  expo-constants: 57.0.9
+  expo-constants: 58.0.13
   # One copy only, for the same reason as algosdk and wallet-provider: two
   # @types/react mean two ref/JSX type universes, and
   # `React.ComponentRef<typeof PWFlatList>` collapses to `never` the moment a
@@ -273,84 +468,95 @@ overrides:
   # collapsing the two ranges into one resolution. Mirroring the catalog range
   # here gives every consumer the same spec, so it resolves once. Move this
   # with the catalog entry, not on its own.
-  '@types/react': ~19.2.14
-  expo-build-properties: 57.0.9
-  '@grpc/grpc-js@<1.9.16': 1.9.16
+  '@types/react': ~19.3.0
+  expo-build-properties: 58.0.11
+  # GHSA-m9gg-hp2v-232j floor. @firebase/firestore still declares ~1.9.0 and
+  # 1.9.x has no patched release, so this forces it past its range; safe
+  # because grpc-js is only loaded by firestore's Node entry, which no bundle
+  # here reaches (the browser and RN builds use webchannel).
+  '@grpc/grpc-js@<1.13.6': 1.13.6
   # Single copy across the expo config-plugin toolchain; 0.8.15 is the
   # GHSA-6gmq-8vp8-gcm6 floor (XML fragment injection, patched >=0.8.15).
   # Stay on the 0.8 line — 0.9 changed the package's API surface.
   '@xmldom/xmldom': 0.8.15
-  bn.js@4: 4.12.3
-  # GHSA-rgw5-rvv9-x895 is patched per major line, not by one version: the 1.x
-  # and 2.x consumers (minimatch@3/@9 via eslint, glob, @expo/cli) default-import
-  # brace-expansion, and 5.x only ships a named `expand` export — so they have to
-  # stay on their own patched lines rather than all pointing at 5.0.9.
-  brace-expansion@1: 1.1.18
-  brace-expansion@2: 2.1.4
-  brace-expansion@3: 5.0.9
-  brace-expansion@4: 5.0.9
-  brace-expansion@5: 5.0.9
+  # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f (command injection on Windows
+  # through batch files and unquoted command names), the last patched in 7.1.1.
+  # Only @expo/cli and eslint spawn through it, on macOS and Linux, where the
+  # patched code path never runs; pinned to the lowest patched version rather
+  # than latest.
+  cross-spawn@>=7.0.0 <7.1.1: 7.1.1
   esbuild@<0.25.0: ">=0.25.0"
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read via the dev server on Windows).
   esbuild@>=0.27.3 <0.28.1: ">=0.28.1"
   # GHSA-7p8r-x3mc-p8w7 (host confusion via backslash authority introducer),
   # then GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf and
   # GHSA-jqff-g426-hqxp (host confusion / SSRF via IDN, IPv6 and
-  # percent-decoding normalization), all patched in 4.1.3. Pinned to the
-  # lowest patched version rather than latest so the resolution stays behind
-  # the minimumReleaseAge window without an exclude entry.
-  fast-uri@<4.1.3: ">=4.1.3"
-  flatted@3: 3.4.2
-  glob@>=10.2.0 <10.5.0: '>=10.5.0'
-  happy-dom@<20.0.0: '>=20.0.0'
+  # percent-decoding normalization), patched in 4.1.3; then GHSA-qw65-cvwx-89v3
+  # (authority injection via an unvalidated port) and GHSA-58mr-gqgx-xq4g (host
+  # confusion via an unclosed bracket), patched in 4.1.4; then
+  # GHSA-hrr3-gc8f-f4qj and GHSA-jvvf-x445-j334 (mailto header injection),
+  # patched in 4.1.5; then GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr,
+  # GHSA-xhq7-xmqj-769h and GHSA-333x-w4r6-6crp (scheme spoofing, host
+  # confusion, path equivalence, scheme injection), patched in 4.2.3. Pinned to
+  # the lowest patched version rather than latest.
+  fast-uri@<4.2.3: 4.2.3
+  # GHSA-mrwp-f3q8-3g9p (custom credentials follow cross-realm redirects).
+  follow-redirects@>=1.16.0 <1.16.2: 1.16.2
   happy-dom@>=19.0.0 <20.0.2: '>=20.0.2'
-  js-yaml@<3.14.2: '>=3.14.2'
-  js-yaml@>=4.0.0 <4.3.1: '>=4.3.1'
-  js-yaml@>=5.0.0 <5.2.2: '>=5.2.2'
-  lodash@4: 4.18.1
-  # GHSA-2v37-7h3g-55p8 (custom generators loop forever when size is 0). Exact
-  # target, not '>=3.3.18': an open range resolves to nanoid 6.
-  #
-  # 3.3.17 was an incomplete backport — it guarded the sync entrypoints but left
-  # async/index.native.js unguarded, so GitHub re-ranged the advisory to <3.3.18
-  # and our old pin became the vulnerable version. Check the advisory range, not
-  # our last target, before assuming this line is still patched.
-  #
-  # pnpm matches this selector against the *declared* spec, not the resolved
-  # version, so `^3.3.1` is captured too — which is how the old '>=3.3.8' entry
-  # silently pulled @gorhom/portal up to nanoid 6. That resolution shipped in
-  # v7.0.0 and is not vulnerable (the advisory covers <3.3.18 and >=4.0.0 <5.1.6,
-  # and 6.x is outside both), so it is pinned below rather than dragged back to
-  # 3.x by this line.
-  nanoid@<3.3.18: 3.3.18
+  # The 4.x consumers already resolve to 5.x through this open range; the floor
+  # names the patched 5.x so a stale lock entry cannot hold them below it.
+  js-yaml@>=4.0.0 <4.3.1: '>=5.4.1'
   # Keep the production-proven resolution: in the tree since #996 and shipped in
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0
-  node-fetch@<2.6.7: '>=2.6.7'
-  node-forge@1: 1.4.0
-  picomatch@2: 2.3.2
+  # @expo/cli's range still admits releases with open TLS, PKCS#12, X.509,
+  # AES-GCM, PEM and http-header advisories; 1.4.3 is the first clean one.
+  node-forge@<1.4.3: 1.4.3
+  # One copy of each crypto library per major, enforced by
+  # pera/single-copy-packages. The 1.x lines are closed (1.9.7 and 1.8.0 are
+  # their last releases), and every 1.x consumer imports only subpaths and
+  # functions those releases export. The hashes selector is bounded below 1.8.0
+  # because @exodus/bytes accepts '^1.8.0 || ^2.0.0' and must keep that range.
+  '@noble/curves@1': 1.9.7
+  '@noble/hashes@<1.8.0': 1.8.0
+  # The scoped 2.x pins take the copy @scure/bip32 brings and move with it.
+  # keystore-core imports only sha512_256 from @noble/hashes/sha2.js, and
+  # xhd-wallet-api imports only ed25519, x25519, mod and the LE number
+  # helpers; 2.4.0 exports all of them.
+  '@algorandfoundation/keystore-core>@noble/hashes': 2.4.0
+  '@algorandfoundation/xhd-wallet-api>@noble/curves': 2.4.0
+  # Takes viem's copy and moves with viem. @walletconnect/utils calls only
+  # Signature.fromHex and Secp256k1.recoverAddress, signature-identical in 0.9
+  # and 0.14, on its session_authenticate path.
+  '@walletconnect/utils>ox': 0.14.56
   picomatch@3: 3.0.1
   picomatch@4: 4.0.4
-  # GHSA-fxqj-rqcc-2cmp (arbitrary .map file read via sourceMappingURL when `from` is unset).
-  postcss@<8.5.23: '>=8.5.23'
-  protobufjs@7: 7.6.5
-  react: 19.2.3
-  react-dom: 19.2.3
-  react-native: 0.86.2
-  react-native-nitro-modules: 0.36.5
-  react-native-quick-base64: ^3.0.0
-  react-native-quick-crypto: ^1.0.17
-  shell-quote@<1.9.0: 1.9.0
-  # Stay on the v3 line: @svgr/plugin-svgo declares svgo ^3.0.2 and configures
-  # `removeViewBox`, which svgo v4 dropped from preset-default. An open
-  # `>=3.3.4` here resolved to 4.x and made every SVG import log a
-  # "trying to configure removeViewBox" warning during bundling.
-  svgo@>=3.0.0 <3.3.4: ^3.3.4
+  react: 19.3.0
+  react-dom: 19.3.0
+  react-native: 0.88.0
+  # @ledgerhq/react-native-hw-transport-ble brings its own exact 3.4.0, a second
+  # copy whose JS would drive the 3.5.1 native code apps/mobile autolinks.
+  react-native-ble-plx: 3.5.1
+  react-native-nitro-modules: 0.37.1
+  react-native-quick-base64: 3.0.3
+  react-native-quick-crypto: 1.1.10
+  # Eight advisories patched in 8.12.2 (TLS validation, cache poisoning, DoS).
+  # GHSA-6jpm-p5cq-9q44 (input sourcemap sourcesContent leaks), patched in 5.51.3.
+  terser@>=5.0.0 <5.51.3: 5.51.3
+  undici@>=8.0.0 <8.12.2: 8.12.2
   uuid@<14: 14.0.0
-  ws@>=7.0.0 <7.5.11: 7.5.11
-  ws@>=8.0.0 <8.20.1: '>=8.20.1'
-  yaml@1: 1.10.3
+  # The 0.8.x advisories (message corruption, header crash, unbounded
+  # buffering, data sent with the handshake, memory exhaustion after Close),
+  # the last of them patched in 0.8.3. Reached only through firebase's
+  # faye-websocket client, which never uses the draft-75/76 paths 0.8.0 turns
+  # off by default; pinned to the lowest version that clears all.
+  websocket-driver@<0.8.3: 0.8.3
+  ws@>=7.0.0 <7.5.14: 7.5.14
+  ws@>=8.0.0 <8.23.0: '>=8.23.0'
   yaml@2: 2.8.3
+  # GHSA-mrhx-c7xc-m3w5 floor for every 4.x copy, so that advisory's audit
+  # ignore can only ever cover the unpatchable 3.x line.
+  zod@>=4.0.0 <4.6.6: ^4.6.7
 
 supportedArchitectures:
   cpu: [x64, arm64]

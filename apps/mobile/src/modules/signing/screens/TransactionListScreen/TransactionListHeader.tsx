@@ -11,7 +11,7 @@
  */
 
 import { PWDivider, PWText, PWView } from '@components/core'
-import { TransactionIcon } from '@modules/transactions/components/TransactionIcon'
+import { TransactionIcon } from '@components/TransactionIcon'
 import { SourceMetadataBadge } from '@modules/signing/components/SourceMetadataBadge'
 import {
     BalanceImpactSummary,
@@ -21,6 +21,7 @@ import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import { useTheme } from '@rneui/themed'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
+import { useTransactionListChainSlots } from './useTransactionListChainSlots'
 
 type TransactionListHeaderProps = {
     itemCount: number
@@ -37,14 +38,12 @@ export const TransactionListHeader = ({
     const styles = useStyles()
     const { theme } = useTheme()
     const { t } = useLanguage()
-    const { hasImpact, isSimulating, simulationFailed } =
-        useBalanceImpactSummary()
-
-    // Hide the whole section (and its flanking divider) when no assets change
-    // hands, so the layout doesn't show two dividers around an empty gap. A
-    // failed simulation has no impact to show but does have a warning to render,
-    // which would otherwise be suppressed — leaving the group with no values.
-    const showBalanceImpact = hasImpact || isSimulating || simulationFailed
+    // Hide the whole section (and its flanking divider) when the summary
+    // renders nothing, so the layout doesn't show two dividers around an empty
+    // gap. `hasSummary` is the same rule BalanceImpactSummary renders by.
+    const { hasSummary } = useBalanceImpactSummary()
+    const { BalanceChange } = useTransactionListChainSlots()
+    const Summary = BalanceChange ?? (hasSummary ? BalanceImpactSummary : null)
 
     return (
         <>
@@ -57,7 +56,7 @@ export const TransactionListHeader = ({
                 )}
 
                 <TransactionIcon
-                    type='group'
+                    name='transactions/group'
                     size='lg'
                 />
                 <PWText variant='h3'>
@@ -67,10 +66,10 @@ export const TransactionListHeader = ({
 
             <PWDivider color={theme.colors.layerGray} />
 
-            {showBalanceImpact && (
+            {!!Summary && (
                 <>
                     <PWView style={styles.balanceImpactContainer}>
-                        <BalanceImpactSummary />
+                        <Summary />
                     </PWView>
 
                     <PWDivider color={theme.colors.layerGray} />

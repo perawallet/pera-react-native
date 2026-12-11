@@ -14,26 +14,50 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { MutableRefObject } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { LayoutChangeEvent } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { PWFlatListRef } from '@components/core'
 
 // Mutable global-selection state + fixtures must be hoisted so the vi.mock
 // factory (hoisted above imports) can reference them safely.
 const mockState = vi.hoisted(() => ({
-    globalSelected: 'ADDR_A' as string | null,
+    globalSelected: 'ID_A' as string | null,
 }))
 const { mockSetSelected, ACCT_A, ACCT_B } = vi.hoisted(() => ({
     mockSetSelected: vi.fn(),
-    ACCT_A: { address: 'ADDR_A', type: 'hdWallet' },
-    ACCT_B: { address: 'ADDR_B', type: 'hdWallet' },
+    ACCT_A: {
+        id: 'ID_A',
+        chains: { algorand: { address: 'ADDR_A' } },
+        custody: {
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 0, keyIndex: 0 },
+        },
+    },
+    ACCT_B: {
+        id: 'ID_B',
+        chains: { algorand: { address: 'ADDR_B' } },
+        custody: {
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 0, keyIndex: 0 },
+        },
+    },
 }))
 const mockCardState = vi.hoisted(() => ({
     isAuthenticated: false as boolean,
     connectedFundingSourceAddress: null as string | null,
 }))
 const mockPeraCardFlag = vi.hoisted(() => ({ enabled: true }))
+const mockPlatform = vi.hoisted(() => ({ isAndroid: false }))
 const mockSortState = vi.hoisted(() => ({
     sortMode: 'manual' as string,
     manualAccountOrder: [] as string[],
+}))
+
+vi.mock('@utils/platform', async importOriginal => ({
+    ...(await importOriginal<typeof import('@utils/platform')>()),
+    isAndroid: () => mockPlatform.isAndroid,
 }))
 
 vi.mock('@hooks/useIsPeraCardEnabled', () => ({
@@ -48,10 +72,15 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         sortMode: mockSortState.sortMode,
         manualAccountOrder: mockSortState.manualAccountOrder,
     }),
-    useSelectedAccountAddress: () => ({
-        selectedAccountAddress: mockState.globalSelected,
-        setSelectedAccountAddress: mockSetSelected,
+    useSelectedAccountId: () => ({
+        selectedAccountId: mockState.globalSelected,
+        setSelectedAccountId: mockSetSelected,
     }),
+    findAccountByAddressOn: (
+        accounts: Array<{ chains: { algorand: { address: string } } }>,
+        _chainId: string,
+        address: string,
+    ) => accounts.find(a => a.chains.algorand.address === address),
 }))
 
 vi.mock('@perawallet/wallet-core-card', () => ({
@@ -68,6 +97,9 @@ vi.mock('@perawallet/wallet-core-card', () => ({
 }))
 
 import { useAccountMenu } from '../useAccountMenu'
+
+// The card row reads its status on the menu's Algorand scope.
+const CARD_SCOPE = expect.objectContaining({ chainId: 'algorand' })
 
 const baseProps = () => ({
     onSelected: vi.fn(),
@@ -95,13 +127,13 @@ const flushFrame = async () => {
 describe('useAccountMenu selection', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mockState.globalSelected = 'ADDR_A'
+        mockState.globalSelected = 'ID_A'
     })
 
     it('uncontrolled: highlights the global selected account', () => {
         const { result } = renderHook(() => useAccountMenu(baseProps()))
 
-        expect(result.current.selectedAccountAddress).toBe('ADDR_A')
+        expect(result.current.selectedAccountId).toBe('ID_A')
     })
 
     it('uncontrolled: tapping mutates the global selection and notifies', () => {
@@ -110,28 +142,28 @@ describe('useAccountMenu selection', () => {
 
         act(() => result.current.handleTap(ACCT_B as WalletAccount))
 
-        expect(mockSetSelected).toHaveBeenCalledWith('ADDR_B')
+        expect(mockSetSelected).toHaveBeenCalledWith('ID_B')
         expect(props.onSelected).toHaveBeenCalledWith(ACCT_B)
     })
 
-    it('controlled: highlights the passed address, not the global one', () => {
+    it('controlled: highlights the passed account, not the global one', () => {
         const { result } = renderHook(() =>
-            useAccountMenu({ ...baseProps(), selectedAddress: 'ADDR_B' }),
+            useAccountMenu({ ...baseProps(), selectedAccountId: 'ID_B' }),
         )
 
-        expect(result.current.selectedAccountAddress).toBe('ADDR_B')
+        expect(result.current.selectedAccountId).toBe('ID_B')
     })
 
     it('controlled with null: highlights nothing (fresh pick)', () => {
         const { result } = renderHook(() =>
-            useAccountMenu({ ...baseProps(), selectedAddress: null }),
+            useAccountMenu({ ...baseProps(), selectedAccountId: null }),
         )
 
-        expect(result.current.selectedAccountAddress).toBeNull()
+        expect(result.current.selectedAccountId).toBeNull()
     })
 
     it('controlled: tapping notifies but does NOT mutate the global selection', () => {
-        const props = { ...baseProps(), selectedAddress: null }
+        const props = { ...baseProps(), selectedAccountId: null }
         const { result } = renderHook(() => useAccountMenu(props))
 
         act(() => result.current.handleTap(ACCT_B as WalletAccount))
@@ -144,7 +176,7 @@ describe('useAccountMenu selection', () => {
 describe('useAccountMenu pera card row', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mockState.globalSelected = 'ADDR_A'
+        mockState.globalSelected = 'ID_A'
         mockCardState.isAuthenticated = false
         mockCardState.connectedFundingSourceAddress = null
         mockPeraCardFlag.enabled = true
@@ -171,6 +203,7 @@ describe('useAccountMenu pera card row', () => {
             kind: 'pera-card',
             activated: false,
             nested: false,
+            scope: CARD_SCOPE,
         })
         expect(items[2]).toEqual({ kind: 'account', account: ACCT_B })
     })
@@ -190,6 +223,7 @@ describe('useAccountMenu pera card row', () => {
             kind: 'pera-card',
             activated: true,
             nested: true,
+            scope: CARD_SCOPE,
         })
     })
 
@@ -209,6 +243,7 @@ describe('useAccountMenu pera card row', () => {
             kind: 'pera-card',
             activated: true,
             nested: false,
+            scope: CARD_SCOPE,
         })
     })
 
@@ -225,6 +260,7 @@ describe('useAccountMenu pera card row', () => {
             kind: 'pera-card',
             activated: true,
             nested: false,
+            scope: CARD_SCOPE,
         })
     })
 
@@ -247,7 +283,7 @@ describe('useAccountMenu pera card row', () => {
 describe('useAccountMenu scroll reset on sort commit', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mockState.globalSelected = 'ADDR_A'
+        mockState.globalSelected = 'ID_A'
         mockSortState.sortMode = 'alphabeticalAsc'
         mockSortState.manualAccountOrder = []
     })
@@ -305,5 +341,45 @@ describe('useAccountMenu scroll reset on sort commit', () => {
         await flushFrame()
 
         expect(scrollToOffset).not.toHaveBeenCalled()
+    })
+})
+
+describe('useAccountMenu add-account pill', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mockPlatform.isAndroid = false
+        vi.mocked(useSafeAreaInsets).mockReturnValue({
+            top: 0,
+            right: 0,
+            bottom: 34,
+            left: 0,
+        })
+    })
+
+    it('measures the pill so the list can leave room under it', () => {
+        const { result } = renderHook(() => useAccountMenu(baseProps()))
+        expect(result.current.addAccountPillHeight).toBe(0)
+
+        act(() =>
+            result.current.handleAddAccountPillLayout({
+                nativeEvent: { layout: { height: 48 } },
+            } as LayoutChangeEvent),
+        )
+
+        expect(result.current.addAccountPillHeight).toBe(48)
+    })
+
+    it('lifts the pill clear of the home indicator on iOS', () => {
+        const { result } = renderHook(() => useAccountMenu(baseProps()))
+
+        expect(result.current.addAccountPillBottomInset).toBe(34)
+    })
+
+    it('leaves the inset to the drawer on Android, which already pads its nav bar', () => {
+        mockPlatform.isAndroid = true
+
+        const { result } = renderHook(() => useAccountMenu(baseProps()))
+
+        expect(result.current.addAccountPillBottomInset).toBe(0)
     })
 })

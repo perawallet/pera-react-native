@@ -13,11 +13,15 @@
 // @vitest-environment node
 
 import { describe, it, expect, vi } from 'vitest'
-import { resolveSwapRouteAssets } from '../resolveSwapRouteAssets'
+import {
+    resolveSwapRouteAssets,
+    routeAssetInIdOn,
+} from '../resolveSwapRouteAssets'
 
 const USDC_MAINNET = '31566704'
 const USDC_TESTNET = '10458941'
 const TOKEN = '887406851'
+const algo = (assetId: string) => ({ chainId: 'algorand' as const, assetId })
 
 // Mirrors the real getKnownAssetId: an id only on the Pera-backed networks,
 // `null` everywhere else. A catch-all that handed back MainNet's id for any
@@ -25,27 +29,45 @@ const TOKEN = '887406851'
 // test. Ids are inlined rather than read from the constants below because a
 // vi.mock factory is hoisted above them.
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    getKnownAssetId: (_key: string, network: string) =>
-        ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
+    nativeAssetFor: () => ({ assetId: '0' }),
+    getKnownAssetId: (
+        _key: string,
+        { networkId: network }: { networkId: string },
+    ) => ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
 }))
 
 describe('resolveSwapRouteAssets', () => {
     it('returns null when no asset params are present', () => {
-        expect(resolveSwapRouteAssets(undefined, 'mainnet')).toBeNull()
-        expect(resolveSwapRouteAssets({}, 'mainnet')).toBeNull()
+        expect(
+            resolveSwapRouteAssets(undefined, {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            }),
+        ).toBeNull()
+        expect(
+            resolveSwapRouteAssets(
+                {},
+                { chainId: 'algorand', networkId: 'mainnet' },
+            ),
+        ).toBeNull()
     })
 
     it('keeps a distinct output asset (ALGO -> token)', () => {
         expect(
             resolveSwapRouteAssets(
-                { assetInId: '0', assetOutId: TOKEN },
-                'mainnet',
+                { assetIn: algo('0'), assetOut: algo(TOKEN) },
+                { chainId: 'algorand', networkId: 'mainnet' },
             ),
         ).toEqual({ assetInId: '0', assetOutId: TOKEN })
     })
 
     it('falls back to USDC when the output is missing (ALGO page → ALGO/USDC)', () => {
-        expect(resolveSwapRouteAssets({ assetInId: '0' }, 'mainnet')).toEqual({
+        expect(
+            resolveSwapRouteAssets(
+                { assetIn: algo('0') },
+                { chainId: 'algorand', networkId: 'mainnet' },
+            ),
+        ).toEqual({
             assetInId: '0',
             assetOutId: USDC_MAINNET,
         })
@@ -54,25 +76,35 @@ describe('resolveSwapRouteAssets', () => {
     it('falls back to USDC when the output equals the input', () => {
         expect(
             resolveSwapRouteAssets(
-                { assetInId: '0', assetOutId: '0' },
-                'mainnet',
+                { assetIn: algo('0'), assetOut: algo('0') },
+                { chainId: 'algorand', networkId: 'mainnet' },
             ),
         ).toEqual({ assetInId: '0', assetOutId: USDC_MAINNET })
     })
 
     it('uses the network-specific USDC id on testnet', () => {
-        expect(resolveSwapRouteAssets({ assetInId: '0' }, 'testnet')).toEqual({
+        expect(
+            resolveSwapRouteAssets(
+                { assetIn: algo('0') },
+                { chainId: 'algorand', networkId: 'testnet' },
+            ),
+        ).toEqual({
             assetInId: '0',
             assetOutId: USDC_TESTNET,
         })
     })
 
     it('returns null on a network with no known USDC to default the output to', () => {
-        expect(resolveSwapRouteAssets({ assetInId: '0' }, 'betanet')).toBeNull()
         expect(
             resolveSwapRouteAssets(
-                { assetInId: '0', assetOutId: '0' },
-                'custom',
+                { assetIn: algo('0') },
+                { chainId: 'algorand', networkId: 'betanet' },
+            ),
+        ).toBeNull()
+        expect(
+            resolveSwapRouteAssets(
+                { assetIn: algo('0'), assetOut: algo('0') },
+                { chainId: 'algorand', networkId: 'custom' },
             ),
         ).toBeNull()
     })
@@ -82,24 +114,59 @@ describe('resolveSwapRouteAssets', () => {
         // route needs no known id at all.
         expect(
             resolveSwapRouteAssets(
-                { assetInId: '0', assetOutId: TOKEN },
-                'betanet',
+                { assetIn: algo('0'), assetOut: algo(TOKEN) },
+                { chainId: 'algorand', networkId: 'betanet' },
             ),
         ).toEqual({ assetInId: '0', assetOutId: TOKEN })
     })
 
     it('defaults the input to ALGO when only an output is provided', () => {
         expect(
-            resolveSwapRouteAssets({ assetOutId: TOKEN }, 'mainnet'),
+            resolveSwapRouteAssets(
+                { assetOut: algo(TOKEN) },
+                { chainId: 'algorand', networkId: 'mainnet' },
+            ),
         ).toEqual({ assetInId: '0', assetOutId: TOKEN })
+    })
+
+    it('treats a ref on another chain as absent', () => {
+        expect(
+            resolveSwapRouteAssets(
+                {
+                    assetIn: { chainId: 'ethereum' as const, assetId: '0xabc' },
+                    assetOut: {
+                        chainId: 'ethereum' as const,
+                        assetId: '0xdef',
+                    },
+                },
+                { chainId: 'algorand', networkId: 'mainnet' },
+            ),
+        ).toEqual({ assetInId: '0', assetOutId: USDC_MAINNET })
     })
 
     it('normalises an empty-string input to ALGO', () => {
         expect(
             resolveSwapRouteAssets(
-                { assetInId: '', assetOutId: TOKEN },
-                'mainnet',
+                { assetIn: algo(''), assetOut: algo(TOKEN) },
+                { chainId: 'algorand', networkId: 'mainnet' },
             ),
         ).toEqual({ assetInId: '0', assetOutId: TOKEN })
+    })
+
+    it('reads the route input only on its own chain', () => {
+        const params = { assetIn: algo(TOKEN) }
+
+        expect(
+            routeAssetInIdOn(params, {
+                chainId: 'algorand',
+                networkId: 'betanet',
+            }),
+        ).toBe(TOKEN)
+        expect(
+            routeAssetInIdOn(params, {
+                chainId: 'ethereum',
+                networkId: 'mainnet',
+            }),
+        ).toBeUndefined()
     })
 })

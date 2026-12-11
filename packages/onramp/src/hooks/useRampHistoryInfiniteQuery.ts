@@ -11,18 +11,23 @@
  */
 
 import { useMemo } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isNotFoundError, type Optional } from '@perawallet/wallet-core-shared'
+import { skipToken, useInfiniteQuery } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    isNotFoundError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import { isAccountNotOnDeviceError } from '@perawallet/wallet-core-swaps'
 
-import { getRampHistory, getRampHistoryByUrl } from '../api'
-import type { RampHistoryPage } from '../api/history/transformers'
+import { getRampHistory, type RampHistoryPage } from '../api'
 import type { OnrampStatus, RampHistoryItem } from '../models'
 import { onrampQueryKeys } from './querykeys'
 
 // While orders settle the list polls every 10s; on a 404 (the backend has not
-// yet materialised a history record for this device/account) it backs off to
-// 60s to avoid hammering an endpoint that is expected to be empty.
+// yet materialised a history record for this device/account) or an account
+// the device's registration doesn't hold yet, it backs off to 60s to avoid
+// hammering an endpoint that is expected to refuse.
 const POLL_INTERVAL_MS = 10_000
 const NOT_FOUND_POLL_INTERVAL_MS = 60_000
 
@@ -33,14 +38,16 @@ export const getRampHistoryRefetchIntervalMs = (
     isActive: boolean,
 ): number | false => {
     if (!isActive) return false
-    return isNotFoundError(error)
+    return isNotFoundError(error) || isAccountNotOnDeviceError(error)
         ? NOT_FOUND_POLL_INTERVAL_MS
         : POLL_INTERVAL_MS
 }
 
 export type UseRampHistoryInfiniteQueryParams = {
+    scope: Nullable<ChainScope>
     deviceId: string
     accountAddress: string
+    /** Filters the loaded items: the router's history has no status filter. */
     status?: OnrampStatus
     /**
      * When false, the query stops polling (it stays enabled, so cached data
@@ -55,53 +62,59 @@ export type UseRampHistoryInfiniteQueryResult = {
     isLoading: boolean
     isFetchingNextPage: boolean
     isError: boolean
-    error: Error | null
+    /** The router doesn't hold this account on this device, so it has no history to give. */
+    isAccountNotOnDevice: boolean
+    error: Nullable<Error>
     hasNextPage: boolean
     fetchNextPage: () => void
     refetch: () => void
 }
 
 export const useRampHistoryInfiniteQuery = ({
+    scope,
     deviceId,
     accountAddress,
     status,
     isActive = true,
 }: UseRampHistoryInfiniteQueryParams): UseRampHistoryInfiniteQueryResult => {
-    const { network } = useNetwork()
-
     const query = useInfiniteQuery({
-        queryKey: onrampQueryKeys.history(
-            deviceId,
-            accountAddress,
-            status,
-            network,
-        ),
-        queryFn: ({ pageParam }: { pageParam: Optional<string> }) =>
-            pageParam
-                ? getRampHistoryByUrl(pageParam, network)
-                : getRampHistory({ deviceId, accountAddress, status }, network),
+        queryKey: onrampQueryKeys.history(deviceId, accountAddress, scope),
+        queryFn:
+            scope === null
+                ? skipToken
+                : ({ pageParam }: { pageParam: Optional<string> }) =>
+                      getRampHistory(
+                          { deviceId, accountAddress, cursor: pageParam },
+                          scope,
+                      ),
         initialPageParam: undefined as Optional<string>,
         getNextPageParam: (lastPage: RampHistoryPage) =>
-            lastPage.next ?? undefined,
+            lastPage.cursor ?? undefined,
         enabled: Boolean(deviceId && accountAddress),
         refetchInterval: currentQuery =>
             getRampHistoryRefetchIntervalMs(currentQuery.state.error, isActive),
     })
 
     // Stable identity while pages are unchanged — consumers feed this to lists.
-    const items = useMemo(
-        () => query.data?.pages.flatMap(page => page.results) ?? [],
-        [query.data],
-    )
+    const items = useMemo(() => {
+        const all = query.data?.pages.flatMap(page => page.results) ?? []
+        return status === undefined
+            ? all
+            : all.filter(item => item.status === status)
+    }, [query.data, status])
 
     return {
         items,
         isLoading: query.isLoading,
         isFetchingNextPage: query.isFetchingNextPage,
         isError: query.isError,
+        isAccountNotOnDevice: isAccountNotOnDeviceError(query.error),
         error: query.error,
         hasNextPage: query.hasNextPage ?? false,
         fetchNextPage: () => void query.fetchNextPage(),
-        refetch: () => void query.refetch(),
+        // A skipToken query rejects a manual refetch.
+        refetch: () => {
+            if (scope !== null) void query.refetch()
+        },
     }
 }

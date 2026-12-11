@@ -19,18 +19,14 @@ const mockConfig = vi.hoisted(() => ({ debugEnabled: false }))
 
 vi.mock('@perawallet/wallet-core-config', () => ({
     config: mockConfig,
+    registerCustomNetworkSource: vi.fn(() => () => undefined),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
-vi.mock('@hooks/useAlgodErrorMessage', () => ({
-    useAlgodErrorMessage: () => ({
-        getMessage: () => ({
-            title: 'errors.algod.unknown_node_error.title',
-            body: 'errors.algod.unknown_node_error.body',
-        }),
+vi.mock('@hooks/useNodeErrorMessage', () => ({
+    useNodeErrorMessage: () => ({
+        getMessage: () => undefined,
     }),
 }))
 

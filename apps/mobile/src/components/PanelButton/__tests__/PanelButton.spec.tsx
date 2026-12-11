@@ -30,18 +30,6 @@ describe('PanelButton', () => {
         expect(onPress).toHaveBeenCalledTimes(1)
     })
 
-    it('renders the title correctly', () => {
-        render(
-            <PanelButton
-                title='Button Title'
-                titleWeight='h4'
-                onPress={() => {}}
-            />,
-        )
-
-        expect(screen.getByText('Button Title')).toBeTruthy()
-    })
-
     it('renders the description when provided', () => {
         render(
             <PanelButton
@@ -83,6 +71,52 @@ describe('PanelButton', () => {
         expect(screen.getByTestId('panel_btn_view')).toBeTruthy()
     })
 
+    it('renders the row, view, title and learn-more IDs from its testID', () => {
+        render(
+            <PanelButton
+                testID='panel_btn'
+                title='Title'
+                titleWeight='h4'
+                learnMore={{ label: 'Learn more', onPress: () => {} }}
+                onPress={() => {}}
+            />,
+        )
+
+        expect(screen.getByTestId('panel_btn')).toBeTruthy()
+        expect(screen.getByTestId('panel_btn_view')).toBeTruthy()
+        expect(screen.getByTestId('panel_btn_text')).toBeTruthy()
+        expect(screen.getByTestId('panel_btn_learn_more')).toBeTruthy()
+    })
+
+    it('renders no derived IDs without a testID', () => {
+        render(
+            <PanelButton
+                title='Title'
+                titleWeight='h4'
+                learnMore={{ label: 'Learn more', onPress: () => {} }}
+                onPress={() => {}}
+            />,
+        )
+
+        expect(
+            screen.queryAllByTestId(/_(view|text|learn_more)$/),
+        ).toHaveLength(0)
+    })
+
+    it('renders a leading image when one is given', () => {
+        render(
+            <PanelButton
+                testID='panel_btn'
+                title='With Image'
+                titleWeight='h3'
+                leftImage={1}
+                onPress={() => {}}
+            />,
+        )
+
+        expect(screen.getByTestId('panel_btn_image')).toBeTruthy()
+    })
+
     it('renders the badge label when a badge is provided', () => {
         render(
             <PanelButton
@@ -108,24 +142,7 @@ describe('PanelButton', () => {
         expect(screen.queryByText('NEW')).toBeNull()
     })
 
-    it('renders the learn-more link and fires its own onPress without triggering the row onPress', () => {
-        const onPress = vi.fn()
-        const onLearnMore = vi.fn()
-        render(
-            <PanelButton
-                title='Quantum'
-                titleWeight='h3'
-                learnMore={{ label: 'Learn more', onPress: onLearnMore }}
-                onPress={onPress}
-            />,
-        )
-
-        fireEvent.click(screen.getByText('Learn more'))
-        expect(onLearnMore).toHaveBeenCalledTimes(1)
-        expect(onPress).not.toHaveBeenCalled()
-    })
-
-    it('renders the badge alongside the learn-more link', () => {
+    it('renders the learn-more link with a badge and fires its own onPress without triggering the row onPress', () => {
         const onPress = vi.fn()
         const onLearnMore = vi.fn()
         render(

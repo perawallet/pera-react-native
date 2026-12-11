@@ -14,7 +14,7 @@ import { useCallback, useRef } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useIsMounted } from '@hooks/useIsMounted'
-import { useWebView } from '@modules/webview'
+import { useWebView, withLanguageParam } from '@modules/webview'
 import { config } from '@perawallet/wallet-core-config'
 import { useModalState } from '@hooks/useModalState'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -26,8 +26,11 @@ import { trackEvent, OnboardingEvent } from '@analytics'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { useDeleteAllData } from '@hooks/useDeleteAllData'
 
 type UseOnboardingScreenResult = {
+    handleTermsPress: () => void
     handlePrivacyPress: () => void
     handleCreateAccount: () => void
     handleImportAccount: () => void
@@ -44,11 +47,13 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
         close: closeCreatingAccount,
     } = useModalState()
     const { setIsOnboarding } = useIsOnboarding()
-    const { buildHdWalletAccount } = useCreateAccount()
+    const scope = useHomeChainScope()
+    const { buildHdWalletAccount } = useCreateAccount(scope)
     const { showError } = useErrorToast()
-    const { t } = useLanguage()
+    const { t, currentLanguage } = useLanguage()
     const { request: requestBottomSheet } = useBottomSheet()
     const { needsAcceptance } = useTermsAcceptance()
+    const { finishPendingWipe } = useDeleteAllData()
 
     // Synchronous re-entrancy latch shared by create + import. The button's
     // `disabled` prop is driven by React state (`isCreatingAccount`), which only
@@ -90,18 +95,40 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
         return accepted === true
     }, [needsAcceptance, requestBottomSheet])
 
+    // A failed duress wipe drops here with its marker set, and the next launch
+    // would finish that wipe over whatever wallet is created now.
+    const ensureNoPendingWipe = useCallback(async (): Promise<boolean> => {
+        try {
+            await finishPendingWipe()
+            return true
+        } catch (error) {
+            showError(error, t('onboarding.create_account.error_title'))
+            return false
+        }
+    }, [finishPendingWipe, showError, t])
+
+    const handleTermsPress = useCallback(() => {
+        pushWebView({
+            url: withLanguageParam(config.termsOfServiceUrl, currentLanguage),
+            id: 'terms-of-service',
+        })
+    }, [pushWebView, currentLanguage])
+
     const handlePrivacyPress = useCallback(() => {
         pushWebView({
-            url: config.privacyPolicyUrl,
+            url: withLanguageParam(config.privacyPolicyUrl, currentLanguage),
             id: 'privacy-policy',
         })
-    }, [pushWebView])
+    }, [pushWebView, currentLanguage])
 
     const handleCreateAccount = useCallback(() => {
         if (isStartingRef.current) return
         isStartingRef.current = true
         void (async () => {
-            if (!(await ensureTermsAccepted())) {
+            if (
+                !(await ensureNoPendingWipe()) ||
+                !(await ensureTermsAccepted())
+            ) {
                 isStartingRef.current = false
                 return
             }
@@ -128,6 +155,7 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
             })
         })()
     }, [
+        ensureNoPendingWipe,
         ensureTermsAccepted,
         isMounted,
         setIsOnboarding,
@@ -143,7 +171,10 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
         if (isStartingRef.current) return
         isStartingRef.current = true
         void (async () => {
-            if (!(await ensureTermsAccepted())) {
+            if (
+                !(await ensureNoPendingWipe()) ||
+                !(await ensureTermsAccepted())
+            ) {
                 isStartingRef.current = false
                 return
             }
@@ -151,9 +182,10 @@ export const useOnboardingScreen = (): UseOnboardingScreenResult => {
             setIsOnboarding(true)
             navigation.push('ImportAccountOptions')
         })()
-    }, [ensureTermsAccepted, navigation, setIsOnboarding])
+    }, [ensureNoPendingWipe, ensureTermsAccepted, navigation, setIsOnboarding])
 
     return {
+        handleTermsPress,
         handlePrivacyPress,
         handleCreateAccount,
         handleImportAccount,

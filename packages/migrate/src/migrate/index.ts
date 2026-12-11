@@ -15,10 +15,23 @@ export {
     type MigrationRunResult,
     type MigrationRunIncompleteReason,
 } from './runMigration'
-export type { MigrationDeps, MigrationResult } from './types'
+export type {
+    ImportedHdRoot,
+    MigratedAccount,
+    MigrateAccountArgs,
+    MigrationDeps,
+    MigrationResult,
+    MigrationRunOptions,
+} from './types'
+export { addKeylessAccountToStore } from './accountStoreOps'
+export { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
+export {
+    wipeMigratedLegacyData,
+    type LegacyWipeOutcome,
+} from './wipeMigratedLegacyData'
 export {
     ALL_MIGRATION_STEPS,
-    MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
+    getStepTargetVersions,
     resolveCompletedStepVersions,
 } from './stepVersions'

@@ -12,48 +12,76 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { type RouteProp, useRoute } from '@react-navigation/native'
-import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
-    useAccountsStore,
-    useSetAccounts,
-    useSelectedAccountAddress,
-    AccountTypes,
+    buildAccount,
+    chainAccountOf,
+    findAccountByAddressOn,
+    hardwareDetailsOf,
+    hardwareJoinCandidates,
     type HardwareWalletDetails,
+    isHardwareWalletAccount,
+    isWatchAccount,
     type LedgerSelectableAccount,
+    recordAuthority,
+    addHardwareChainAccount,
+    getAllAccounts,
+    updateHardwareDetails,
+    upgradeWatchAccountToHardware,
+    useSelectedAccountId,
+    useSetAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type {
-    HardwareWalletDerivedAccount,
-    HardwareWalletTransport,
+import {
+    ledgerAppNameFor,
+    type HardwareWalletDerivedAccount,
+    type HardwareWalletTransport,
 } from '@perawallet/wallet-core-hardware-wallet'
 import {
+    isLedgerClaimMetBy,
+    ledgerClaimsByChain,
+    ledgerHolderClaim,
+    proveLedgerHolders,
     verifyLedgerAddress,
     withLedgerConfirmationTimeout,
     withLedgerConnectionTimeout,
     LedgerAddressMismatchError,
-    LedgerProviderNotFoundError,
     classifyLedgerError,
+    type LedgerHolderClaim,
 } from '@perawallet/wallet-core-ledger'
-import { isValidAlgorandAddress } from '@perawallet/wallet-core-blockchain'
 import {
-    generateOrderedUniqueId,
+    logger,
     type AppError,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
+import {
+    addressCodecs,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
 import {
+    type AddAccountStackParamList,
     useExitAccountFlow,
     useShouldPlayConfetti,
-} from '@modules/onboarding/hooks'
+} from '@modules/onboarding'
 import {
     deserializeSelectableAccount,
     getLedgerErrorPreset,
     type LedgerErrorPreset,
+    requireLedgerProvider,
 } from '@modules/ledger/utils'
 import { WatchAccountUpgradeSheet } from '@modules/ledger/components/WatchAccountUpgradeSheet'
+import {
+    LedgerSameWalletSheet,
+    type LedgerSameWalletChoice,
+} from '@modules/ledger/components/LedgerSameWalletSheet'
+import {
+    useLedgerExpandedTabHandoff,
+    useLedgerFlowChainId,
+} from '@modules/ledger/hooks'
 
 type LedgerVerifyRouteProp = RouteProp<AddAccountStackParamList, 'LedgerVerify'>
 
@@ -66,6 +94,13 @@ type UseLedgerVerifyScreenResult = {
     handleAdd: () => void
     handleRetry: () => void
     handleTroubleshoot: () => void
+    /** True while the device reads an existing account's address before adding. */
+    isReadingDevice: boolean
+    /** Set once accounts are added in a Ledger pairing tab, which then shows a result screen. */
+    isAddedInHandoffTab: boolean
+    handleDone: () => void
+    /** Closes a Ledger pairing tab; undefined anywhere else. */
+    handleCancel: Optional<() => void>
     t: (key: string, options?: Record<string, unknown>) => string
 }
 
@@ -75,6 +110,77 @@ const authAccountOf = (
     s: LedgerSelectableAccount,
 ): HardwareWalletDerivedAccount =>
     s.kind === 'derived' ? s.account : s.authAccount
+
+/**
+ * An entry bound for a device position, the address the device verified for
+ * it, and the account it must not join.
+ */
+type JoinTarget = {
+    details: HardwareWalletDetails
+    chainIds: ChainId[]
+    verifiedAddress: string
+    movingId?: string
+}
+
+/**
+ * The candidate the device already proved by verifying the target's address,
+ * or else the reads that could prove one.
+ */
+type JoinProof = {
+    metId?: string
+    claims: LedgerHolderClaim[]
+}
+
+const proofFor = (
+    accounts: readonly WalletAccount[],
+    { details, chainIds, verifiedAddress, movingId }: JoinTarget,
+): JoinProof => {
+    const holders = hardwareJoinCandidates(
+        accounts.filter(account => account.id !== movingId),
+        details,
+        chainIds,
+    ).map(holder => {
+        const addresses: Partial<Record<ChainId, string>> = {}
+        for (const id of Object.keys(holder.chains) as ChainId[]) {
+            const address = chainAccountOf(holder, id)?.address
+            if (address !== undefined) addresses[id] = address
+        }
+        return {
+            id: holder.id,
+            accountIndex: holder.custody.accountIndex,
+            addresses,
+        }
+    })
+    // Every held chain, not only the one a claim would read: a holder listing
+    // Algorand before Ethereum is proven by a Base verify all the same.
+    const metId = holders.find(holder =>
+        (Object.keys(holder.addresses) as ChainId[]).some(chainId => {
+            const address = holder.addresses[chainId]
+            return (
+                address !== undefined &&
+                addressCodecs.has(chainId) &&
+                isLedgerClaimMetBy(
+                    {
+                        holderId: holder.id,
+                        chainId,
+                        accountIndex: holder.accountIndex,
+                        address,
+                    },
+                    verifiedAddress,
+                )
+            )
+        }),
+    )?.id
+    // A proven target joins its holder, so the others at the position (every
+    // USB account at the index) need no read and no same-wallet prompt.
+    if (metId !== undefined) return { metId, claims: [] }
+    return {
+        claims: holders.flatMap(holder => {
+            const claim = ledgerHolderClaim(holder)
+            return claim ? [claim] : []
+        }),
+    }
+}
 
 export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     const {
@@ -91,11 +197,15 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     )
     const { t } = useLanguage()
     const { setAccounts } = useSetAccounts()
-    const { setSelectedAccountAddress } = useSelectedAccountAddress()
+    const { setSelectedAccountId } = useSelectedAccountId()
     const { exitAccountFlow } = useExitAccountFlow()
     const { setShouldPlayConfetti } = useShouldPlayConfetti()
     const { request: requestBottomSheet } = useBottomSheet()
     const navigation = useAppNavigation()
+    const chainId = useLedgerFlowChainId()
+    const { isHandoffTab, closeHandoffTab } = useLedgerExpandedTabHandoff()
+    const [isAddedInHandoffTab, setIsAddedInHandoffTab] = useState(false)
+    const [isReadingDevice, setIsReadingDevice] = useState(false)
 
     const verifyTargets = useMemo<HardwareWalletDerivedAccount[]>(() => {
         const byIndex = new Map<number, HardwareWalletDerivedAccount>()
@@ -123,17 +233,9 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             setError(null)
             setVerifiedIndices(new Set())
 
-            const provider = getProvider().hardwareWalletRegistry.getProvider(
-                'ledger',
-                transportType,
-            )
-            if (!provider) {
-                throw new LedgerProviderNotFoundError(
-                    `No Ledger provider registered for transport "${transportType}"`,
-                )
-            }
+            const provider = requireLedgerProvider(transportType)
 
-            const connectPromise = provider.connect(deviceId)
+            const connectPromise = provider.connect(deviceId, chainId)
             try {
                 transport = await withLedgerConnectionTimeout(
                     connectPromise,
@@ -187,7 +289,7 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
                 await transport.disconnect().catch(() => {})
             }
         }
-    }, [deviceId, transportType, verifyTargets])
+    }, [chainId, deviceId, transportType, verifyTargets])
 
     // Run verify once on mount. The ref guards against React StrictMode's
     // dev-only double-invoke (a second call would race the first against a
@@ -200,29 +302,86 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    // Resolves the proven holder ids, or null when the user abandons the add.
+    const proveClaims = useCallback(
+        async (
+            claims: readonly LedgerHolderClaim[],
+        ): Promise<Nullable<ReadonlySet<string>>> => {
+            const proven = new Set<string>()
+            for (const [claimChain, chainClaims] of ledgerClaimsByChain(
+                claims,
+            )) {
+                const appName = ledgerAppNameFor(claimChain)
+                let failure: Nullable<LedgerErrorPreset> = null
+                for (;;) {
+                    const choice =
+                        await requestBottomSheet<LedgerSameWalletChoice>({
+                            contents: (
+                                <LedgerSameWalletSheet
+                                    appName={appName}
+                                    failure={failure}
+                                />
+                            ),
+                            options: {
+                                size: 'auto',
+                                enablePanDownToClose: true,
+                            },
+                        })
+                    if (choice === undefined) return null
+                    if (choice === 'separate') break
+                    setIsReadingDevice(true)
+                    try {
+                        const read = await proveLedgerHolders({
+                            provider: requireLedgerProvider(transportType),
+                            deviceId,
+                            chainId: claimChain,
+                            claims: chainClaims,
+                        })
+                        for (const holderId of read) proven.add(holderId)
+                        break
+                    } catch (err) {
+                        const readError = classifyLedgerError(err)
+                        logger.warn('Ledger same-wallet read failed', {
+                            chainId: claimChain,
+                            error: readError,
+                        })
+                        failure = getLedgerErrorPreset(readError, t, appName)
+                    } finally {
+                        setIsReadingDevice(false)
+                    }
+                }
+            }
+            return proven
+        },
+        [deviceId, requestBottomSheet, t, transportType],
+    )
+
     const runAdd = useCallback(async () => {
-        const current = useAccountsStore.getState().accounts
-        const byAddress = new Map(current.map(a => [a.address, a]))
+        const current = getAllAccounts()
+        // Through the chain's codec: an EVM device reports a checksummed
+        // address the wallet may hold in another case.
+        const heldAt = (address: string) =>
+            findAccountByAddressOn(current, chainId, address)
         const added = new Set<string>()
+        const hardwareEntries: Array<{
+            address: string
+            details: HardwareWalletDetails
+        }> = []
         const batch: WalletAccount[] = []
+        const authorities: Array<{
+            address: string
+            authorityAddress: string
+        }> = []
         const upgrades: Array<{
+            id: string
             address: string
             details: HardwareWalletDetails
         }> = []
         const rebinds: Array<{
+            id: string
             address: string
             details: HardwareWalletDetails
         }> = []
-
-        // Default names number on from the ledger accounts already in the
-        // wallet ("Ledger 3" after two prior imports) — count-based, so
-        // renames/removals can repeat a number; names are not unique.
-        let nextDefaultNameNumber =
-            current.filter(
-                a =>
-                    a.type === AccountTypes.hardware &&
-                    a.hardwareDetails.manufacturer === 'ledger',
-            ).length + 1
 
         const detailsFor = (
             acc: HardwareWalletDerivedAccount,
@@ -235,27 +394,29 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         })
 
         const addHardware = (acc: HardwareWalletDerivedAccount) => {
-            if (!isValidAlgorandAddress(acc.address)) return
+            if (!addressCodecs.get(chainId).isValid(acc.address)) return
             if (added.has(acc.address)) return
-            const collision = byAddress.get(acc.address)
+            const collision = heldAt(acc.address)
             if (collision) {
-                if (collision.type === AccountTypes.watch) {
+                if (isWatchAccount(collision)) {
                     if (!upgrades.some(u => u.address === acc.address)) {
                         upgrades.push({
+                            id: collision.id,
                             address: acc.address,
                             details: detailsFor(acc),
                         })
                     }
                 } else if (
-                    collision.type === AccountTypes.hardware &&
-                    (collision.hardwareDetails.deviceId !== deviceId ||
-                        collision.hardwareDetails.transportType !==
+                    isHardwareWalletAccount(collision) &&
+                    (hardwareDetailsOf(collision)?.deviceId !== deviceId ||
+                        hardwareDetailsOf(collision)?.transportType !==
                             transportType)
                 ) {
                     // Same address under a different stored device id — the
                     // OS forgot/re-paired or the device was replaced from the
                     // same seed. The address match proves the same key.
                     rebinds.push({
+                        id: collision.id,
                         address: acc.address,
                         details: detailsFor(acc),
                     })
@@ -263,14 +424,9 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
                 return
             }
             added.add(acc.address)
-            batch.push({
-                id: generateOrderedUniqueId(),
-                name: t('ledger.default_account_name', {
-                    number: nextDefaultNameNumber++,
-                }),
-                type: AccountTypes.hardware,
+            hardwareEntries.push({
                 address: acc.address,
-                hardwareDetails: detailsFor(acc),
+                details: detailsFor(acc),
             })
         }
 
@@ -284,33 +440,39 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
                 // account. A watch auth always queues an upgrade above, so a
                 // present-but-watch auth can no longer slip through into an
                 // unsignable pair.
-                const authAddress = sel.authAccount.address
+                const authorityAddress = sel.authAccount.address
+                const presentAuth = heldAt(authorityAddress)
                 const authPresent =
-                    added.has(authAddress) ||
-                    upgrades.some(u => u.address === authAddress) ||
-                    (byAddress.has(authAddress) &&
-                        byAddress.get(authAddress)?.type !== AccountTypes.watch)
+                    added.has(authorityAddress) ||
+                    upgrades.some(u => u.address === authorityAddress) ||
+                    (presentAuth !== undefined && !isWatchAccount(presentAuth))
                 if (
                     authPresent &&
-                    isValidAlgorandAddress(sel.address) &&
-                    !byAddress.has(sel.address) &&
+                    addressCodecs.get(chainId).isValid(sel.address) &&
+                    !heldAt(sel.address) &&
                     !added.has(sel.address)
                 ) {
                     added.add(sel.address)
                     // Every account carries a unique `id`; dedup within this
                     // import still keys on `address` (see `addHardware` above)
                     // because all account kinds today are on-chain.
-                    batch.push({
-                        id: generateOrderedUniqueId(),
-                        type: AccountTypes.watch,
+                    batch.push(
+                        buildAccount({
+                            custody: { kind: 'watch' },
+                            chainId,
+                            chains: { [chainId]: { address: sel.address } },
+                        }),
+                    )
+                    authorities.push({
                         address: sel.address,
-                        rekeyAddress: sel.authAccount.address,
+                        authorityAddress,
                     })
                 }
             }
         }
 
         if (
+            hardwareEntries.length === 0 &&
             batch.length === 0 &&
             upgrades.length === 0 &&
             rebinds.length === 0
@@ -330,21 +492,87 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
             if (!confirmed) return
         }
 
-        const store = useAccountsStore.getState()
-        for (const upgrade of upgrades) {
-            store.upgradeWatchAccountToHardware(
-                upgrade.address,
+        const movingTarget = (
+            id: string,
+            details: HardwareWalletDetails,
+            verifiedAddress: string,
+        ): JoinTarget => ({
+            details,
+            chainIds: Object.keys(
+                current.find(account => account.id === id)?.chains ?? {},
+            ) as ChainId[],
+            verifiedAddress,
+            movingId: id,
+        })
+        const targets = [
+            ...upgrades.map(({ id, details, address }) =>
+                movingTarget(id, details, address),
+            ),
+            ...rebinds.map(({ id, details, address }) =>
+                movingTarget(id, details, address),
+            ),
+            ...hardwareEntries.map(({ details, address }) => ({
+                details,
+                chainIds: [chainId],
+                verifiedAddress: address,
+            })),
+        ]
+        const proofs = targets.map(target => proofFor(current, target))
+        const met = proofs.flatMap(({ metId }) =>
+            metId === undefined ? [] : [metId],
+        )
+        const pending = proofs
+            .flatMap(({ claims }) => claims)
+            .filter(claim => !met.includes(claim.holderId))
+        // Only an import with a claim left to read waits on the device.
+        const read =
+            pending.length > 0 ? await proveClaims(pending) : new Set<string>()
+        if (!read) return
+        const proven = new Set([...met, ...read])
+        const joinIdOf = ({ metId, claims }: JoinProof) =>
+            metId ?? claims.find(claim => proven.has(claim.holderId))?.holderId
+
+        upgrades.forEach((upgrade, i) => {
+            upgradeWatchAccountToHardware(
+                upgrade.id,
                 upgrade.details,
+                chainId,
+                joinIdOf(proofs[i]),
+            )
+        })
+        rebinds.forEach((rebind, i) => {
+            updateHardwareDetails(
+                rebind.id,
+                rebind.details,
+                chainId,
+                joinIdOf(proofs[upgrades.length + i]),
+            )
+        })
+        // A created account takes the store's next "Ledger Account #N"; one
+        // joining the device's account keeps that account's name.
+        for (const [i, { address, details }] of hardwareEntries.entries()) {
+            addHardwareChainAccount(
+                details,
+                chainId,
+                address,
+                undefined,
+                undefined,
+                joinIdOf(proofs[upgrades.length + rebinds.length + i]),
             )
         }
-        for (const rebind of rebinds) {
-            store.updateHardwareDetails(rebind.address, rebind.details)
-        }
         if (batch.length > 0) {
-            setAccounts([...useAccountsStore.getState().accounts, ...batch])
+            const scope = getSelectedScope(chainId)
+            for (const { address, authorityAddress } of authorities) {
+                recordAuthority(scope, address, authorityAddress)
+            }
+            setAccounts([...getAllAccounts(), ...batch])
         }
 
-        if (batch.length === 0 && upgrades.length === 0) {
+        if (
+            hardwareEntries.length === 0 &&
+            batch.length === 0 &&
+            upgrades.length === 0
+        ) {
             // Re-bind only: metadata refresh, not an import.
             exitAccountFlow()
             return
@@ -353,24 +581,33 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         const firstDerived = selectedAccounts.find(s => s.kind === 'derived')
         const selectedAddress =
             firstDerived?.account.address ??
-            batch[0]?.address ??
+            (batch[0] && chainAccountOf(batch[0], chainId)?.address) ??
             upgrades[0]?.address
-        if (selectedAddress) {
-            setSelectedAccountAddress(selectedAddress)
+        const selected = selectedAddress
+            ? findAccountByAddressOn(getAllAccounts(), chainId, selectedAddress)
+            : undefined
+        if (selected) {
+            setSelectedAccountId(selected.id)
+        }
+        if (isHandoffTab) {
+            setIsAddedInHandoffTab(true)
+            return
         }
         setShouldPlayConfetti(true)
         exitAccountFlow()
     }, [
+        chainId,
         deviceId,
         deviceName,
         transportType,
         selectedAccounts,
+        proveClaims,
         requestBottomSheet,
         setAccounts,
-        setSelectedAccountAddress,
+        setSelectedAccountId,
         setShouldPlayConfetti,
         exitAccountFlow,
-        t,
+        isHandoffTab,
     ])
 
     // Guards double-taps while the upgrade confirmation sheet is open.
@@ -388,15 +625,19 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
     }, [verify])
 
     const handleTroubleshoot = useCallback(() => {
-        navigation.navigate('LedgerTroubleshooting')
-    }, [navigation])
+        navigation.navigate('LedgerTroubleshooting', { chainId })
+    }, [navigation, chainId])
+
+    const handleDone = useCallback(() => {
+        void closeHandoffTab()
+    }, [closeHandoffTab])
 
     const errorPreset = useMemo(
         () =>
             verificationState === 'error' && error !== null
-                ? getLedgerErrorPreset(error, t)
+                ? getLedgerErrorPreset(error, t, ledgerAppNameFor(chainId))
                 : null,
-        [error, verificationState, t],
+        [error, verificationState, t, chainId],
     )
 
     const areAllVerified =
@@ -412,6 +653,10 @@ export const useLedgerVerifyScreen = (): UseLedgerVerifyScreenResult => {
         handleAdd,
         handleRetry,
         handleTroubleshoot,
+        isReadingDevice,
+        isAddedInHandoffTab,
+        handleDone,
+        handleCancel: isHandoffTab ? handleDone : undefined,
         t,
     }
 }

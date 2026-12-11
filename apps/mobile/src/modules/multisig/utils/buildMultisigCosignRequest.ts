@@ -10,32 +10,42 @@
  limitations under the License
  */
 
-import {
-    generateMultisigAddress,
-    type PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { decodeFromBase64 } from '@perawallet/wallet-core-shared'
-
-import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
-import type { TransactionSignRequest } from '@perawallet/wallet-core-signing'
+import {
+    chainAccountOf,
+    authorityOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    multisigAdapterFor,
+    type MultisigSignRequest,
+} from '@perawallet/wallet-core-multisig'
+import {
+    plannerChainAdapters,
+    type UnsignedTransactionSignRequest,
+} from '@perawallet/wallet-core-signing'
 
 type BuildMultisigCosignRequestParams = {
     signRequest: MultisigSignRequest
     signerAddress: string
-    decodeTransaction: (bytes: Uint8Array) => PeraTransaction
+    scope: ChainScope
+    /** Used to recognise senders the joint account authorizes via a rekey. */
+    localAccounts: WalletAccount[]
 }
 
 /**
- * Builds a `TransactionSignRequest` for cosigning an existing multisig sign
- * request. Decodes the first transaction list's raw base64 transactions into
- * `PeraTransaction[]` and stamps `sourceType: 'multisig-cosign'` plus
- * `signRequestId` so the queue routes through the cosign transport.
+ * Builds a sign request for cosigning an existing multisig sign request.
+ * Decodes the first transaction list's raw base64 transactions and stamps
+ * `sourceType: 'multisig-cosign'` plus `signRequestId` so the queue routes
+ * through the cosign transport.
  */
 export const buildMultisigCosignRequest = ({
     signRequest,
     signerAddress,
-    decodeTransaction,
-}: BuildMultisigCosignRequestParams): TransactionSignRequest => {
+    scope,
+    localAccounts,
+}: BuildMultisigCosignRequestParams): UnsignedTransactionSignRequest => {
     const transactionList = signRequest.transactionLists[0]
     if (!transactionList) {
         throw new Error(
@@ -43,45 +53,49 @@ export const buildMultisigCosignRequest = ({
         )
     }
 
+    const adapter = multisigAdapterFor(scope)
     const rawTransactionsBase64 = transactionList.rawTransactions
-    const txs = rawTransactionsBase64.map(base64 =>
-        decodeTransaction(decodeFromBase64(base64)),
-    )
-
-    // A cosignature is only ever a subsig of the joint (multisig) account, and
-    // the backend is a relay — not a trust anchor — for what we sign. Two hard
-    // checks close the standalone-single-sig drain:
-    const { address, version, threshold, participantAddresses } =
+    const { version, threshold, participantAddresses } =
         signRequest.multisigAccount
-
-    // 1. The joint account must actually derive from its own participant set.
-    //    This pins `address` to a genuine multisig hash, so a fabricated
-    //    request can't pass off a participant's *personal* address as the
-    //    "joint account" (which would make check 2 vacuous).
-    if (
-        generateMultisigAddress(version, threshold, participantAddresses) !==
-        address
-    ) {
-        throw new Error(
-            `Sign request ${signRequest.id}: joint account address does not derive from its participant set`,
-        )
-    }
-
-    // 2. No transaction may be sent by the co-signer themselves. That is the
-    //    exact condition under which the local signer omits `sgnr`
-    //    (`account.address === senderPublicKey` in useLocalKeyTransactionSigner),
-    //    producing a plain Ed25519 signature that verifies standalone and
-    //    drains the co-signer's own account — the multisig threshold provides
-    //    no protection. Any other sender (the joint account, or an account
-    //    rekeyed to it — see the sign-multisig-rekeyed integration test) still
-    //    yields a subsig bound to `sgnr`, which is useless on its own.
-    const offenderIndex = txs.findIndex(
-        tx => tx.sender.toString() === signerAddress,
+    const multisig = { version, threshold, addresses: participantAddresses }
+    const txs = rawTransactionsBase64.map(base64 =>
+        adapter.decodeTransaction(decodeFromBase64(base64), scope, multisig),
     )
-    if (offenderIndex !== -1) {
-        throw new Error(
-            `Sign request ${signRequest.id}: transaction ${offenderIndex} is sent by the co-signer, not the joint account ${address}`,
-        )
+
+    // The backend is a relay, not a trust anchor, for what we sign.
+    const { address } = signRequest.multisigAccount
+    const jointAuthorizedSenders = new Set([
+        address,
+        ...localAccounts
+            .filter(account => authorityOf(account, scope) === address)
+            .flatMap(
+                account =>
+                    chainAccountOf(account, scope.chainId)?.address ?? [],
+            ),
+    ])
+    const validation = adapter.validateSignRequest(
+        signRequest,
+        jointAuthorizedSenders,
+    )
+    switch (validation.kind) {
+        case 'valid': {
+            break
+        }
+        case 'address-mismatch': {
+            throw new Error(
+                `Sign request ${signRequest.id}: joint account address does not derive from its participant set`,
+            )
+        }
+        case 'no-transactions': {
+            throw new Error(
+                `Sign request ${signRequest.id} has no transaction lists`,
+            )
+        }
+        case 'unauthorized-sender': {
+            throw new Error(
+                `Sign request ${signRequest.id}: transaction ${validation.txIndex} is not authorized by the joint account ${address}`,
+            )
+        }
     }
 
     return {
@@ -102,9 +116,13 @@ export const buildMultisigCosignRequest = ({
         sourceType: 'multisig-cosign',
         signRequestId: signRequest.id,
         txs,
-        rawTransactionsBase64,
-        signerOverrides: new Map(
-            txs.map((_, index) => [index, signerAddress] as const),
-        ),
+        chainData: plannerChainAdapters
+            .get(scope.chainId)
+            .signRequestChainData({
+                rawTransactionsBase64,
+                signerOverrides: new Map(
+                    txs.map((_, index) => [index, signerAddress] as const),
+                ),
+            }),
     }
 }

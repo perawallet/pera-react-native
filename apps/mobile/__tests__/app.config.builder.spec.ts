@@ -69,6 +69,8 @@ describe('buildAppConfig — refactor invariants', () => {
         )
         expect(build({ APP_ENV: 'staging' }).extra.appVariant).toBe('staging')
         expect(build({}).extra.appVariant).toBe('dev')
+        expect(build({ APP_ENV: 'qa' }).extra.appVariant).toBe('dev')
+        expect(build({ APP_ENV: 'constructor' }).extra.appVariant).toBe('dev')
     })
 
     it('propagates IOS_TEAM_ID to the app and the passkey plugin from one source', () => {
@@ -466,8 +468,33 @@ describe('buildAppConfig — Android manifest parity', () => {
 
         expect(android.minSdkVersion).toBe(29)
         expect(android.targetSdkVersion).toBe(36)
-        expect(android.compileSdkVersion).toBe(36)
-        expect(android.buildToolsVersion).toBe('36.0.0')
+        expect(android.compileSdkVersion).toBe(37)
+        expect(android.buildToolsVersion).toBe('37.0.0')
+    })
+
+    // Losing these silently fails `:app:minifyReleaseWithR8` on the release
+    // build only, which CI surfaces as a truncated Gradle error.
+    it('suppresses the JNA desktop-AWT references R8 cannot resolve', () => {
+        const android = buildPropsAndroid(build({ APP_ENV: 'production' }))
+
+        expect(android.extraProguardRules).toContain('-dontwarn com.sun.jna.**')
+        expect(android.extraProguardRules).toContain('-dontwarn java.awt.**')
+    })
+
+    // Without these the release build succeeds and the app dies on launch in
+    // Native.initIDs, which only a device run catches.
+    it('keeps the JNA members native code resolves by name', () => {
+        const android = buildPropsAndroid(build({ APP_ENV: 'production' }))
+
+        expect(android.extraProguardRules).toContain(
+            '-keep class com.sun.jna.** { *; }',
+        )
+        expect(android.extraProguardRules).toContain(
+            '-keepclassmembers class * extends com.sun.jna.** { *; }',
+        )
+        expect(android.extraProguardRules).toContain(
+            '-keep class uniffi.** { *; }',
+        )
     })
 
     it('requests POST_NOTIFICATIONS and never FOREGROUND_SERVICE', () => {
@@ -511,9 +538,10 @@ describe('buildAppConfig — deep-link scheme parity', () => {
         'perawallet-wc',
         'algorand-wc',
         'liquid',
+        'ethereum',
     ]
 
-    it('registers all six iOS URL schemes across every variant', () => {
+    it('registers every iOS URL scheme across every variant', () => {
         for (const env of [
             { APP_ENV: 'production' },
             { APP_ENV: 'staging' },
@@ -523,7 +551,7 @@ describe('buildAppConfig — deep-link scheme parity', () => {
         }
     })
 
-    it('registers all six custom schemes in the Android intent filter', () => {
+    it('registers every custom scheme in the Android intent filter', () => {
         const filter = build({
             APP_ENV: 'production',
         }).android.intentFilters.find(f => !f.autoVerify)
@@ -548,5 +576,168 @@ describe('buildAppConfig — deep-link scheme parity', () => {
                 pathPrefix: '/qr/perawallet-wc/',
             },
         ])
+    })
+})
+
+describe('credential storage plugins', () => {
+    const CONTAINER = 'iCloud.com.algorandllc.algorand'
+    const findPluginOptions = (config: ResolvedConfig, name: string) => {
+        const entry = config.plugins.find(
+            (plugin: unknown) => Array.isArray(plugin) && plugin[0] === name,
+        )
+        return Array.isArray(entry)
+            ? (entry[1] as Record<string, unknown>)
+            : undefined
+    }
+
+    it('leaves the iCloud plugin out when no container is set', () => {
+        const config = build({ APP_ENV: 'staging' })
+
+        expect(
+            findPluginOptions(config, 'react-native-cloud-storage'),
+        ).toBeUndefined()
+    })
+
+    it.each([
+        ['dev', 'Development'],
+        ['staging', 'Production'],
+        ['production', 'Production'],
+    ])(
+        'adds the iCloud plugin for %s, in the %s container environment',
+        (APP_ENV, environment) => {
+            const config = build({
+                APP_ENV,
+                IOS_ICLOUD_CONTAINER_ID: CONTAINER,
+            })
+
+            expect(
+                findPluginOptions(config, 'react-native-cloud-storage'),
+            ).toEqual({
+                iCloudContainerIdentifier: CONTAINER,
+                iCloudContainerEnvironment: environment,
+            })
+        },
+    )
+
+    it('trims the iCloud container id', () => {
+        const config = build({
+            APP_ENV: 'production',
+            IOS_ICLOUD_CONTAINER_ID: `${CONTAINER} `,
+        })
+
+        expect(findPluginOptions(config, 'react-native-cloud-storage')).toEqual(
+            {
+                iCloudContainerIdentifier: CONTAINER,
+                iCloudContainerEnvironment: 'Production',
+            },
+        )
+    })
+})
+
+describe('buildAppConfig — iOS ccache', () => {
+    const ccacheEnabled = (env: Record<string, string | undefined>) =>
+        (
+            pluginOptions(build(env), 'expo-build-properties') as {
+                ios: { ccacheEnabled: boolean }
+            }
+        ).ios.ccacheEnabled
+
+    it('is on when CI found ccache on the host', () => {
+        expect(ccacheEnabled({ APP_ENV: 'production', USE_CCACHE: '1' })).toBe(
+            true,
+        )
+    })
+
+    it('stays off for a local prebuild', () => {
+        expect(ccacheEnabled({ APP_ENV: 'production' })).toBe(false)
+    })
+})
+
+describe('buildAppConfig — iOS linkage', () => {
+    // Firebase Apple 13 is SPM-only and RNFB refuses static pod linkage, while
+    // the passkey AutoFill extension links MMKVCore as a static library.
+    it('builds pods as dynamic frameworks but keeps MMKVCore static', () => {
+        const { ios } = pluginOptions(
+            build({ APP_ENV: 'production' }),
+            'expo-build-properties',
+        ) as { ios: { useFrameworks: string; forceStaticLinking: string[] } }
+
+        expect(ios.useFrameworks).toBe('dynamic')
+        expect(ios.forceStaticLinking).toContain('MMKVCore')
+    })
+})
+
+describe('buildAppConfig — bench variant', () => {
+    const bench = build({ BENCH: '1', APP_ENV: 'development' })
+    const pluginNames = bench.plugins.map(plugin =>
+        Array.isArray(plugin) ? plugin[0] : plugin,
+    )
+
+    it('installs beside, never over, a wallet build', () => {
+        expect(bench.extra.appVariant).toBe('bench')
+        expect(bench.name).toBe('Pera Bench')
+        expect(bench.ios.bundleIdentifier).toBe('com.algorandllc.perarn.bench')
+        expect(bench.android.package).toBe('com.algorand.perarn')
+    })
+
+    it('asks for no entitlement and ships no passkey extension', () => {
+        expect(bench.ios.entitlements).toEqual({})
+        expect(pluginNames).not.toContain(PASSKEY_PLUGIN)
+        expect(pluginNames).not.toContain(
+            './plugins/withAutofillExtensionBundleId',
+        )
+        expect(pluginNames).not.toContain('./plugins/withPasskeyAutofillFixes')
+    })
+
+    it('leaves out the iCloud and Google sign-in plugins even when their settings are present', () => {
+        const withSettings = build({
+            BENCH: '1',
+            APP_ENV: 'development',
+            IOS_ICLOUD_CONTAINER_ID: 'iCloud.example.bench',
+            GOOGLE_IOS_CLIENT_ID: 'example.apps.googleusercontent.com',
+        })
+        const names = withSettings.plugins.map(plugin =>
+            Array.isArray(plugin) ? plugin[0] : plugin,
+        )
+
+        expect(withSettings.ios.entitlements).toEqual({})
+        expect(names).not.toContain('react-native-cloud-storage')
+        expect(names).not.toContain('@react-native-google-signin/google-signin')
+        // A wallet build with the same settings still carries both.
+        const wallet = build({
+            APP_ENV: 'staging',
+            IOS_ICLOUD_CONTAINER_ID: 'iCloud.example.bench',
+            GOOGLE_IOS_CLIENT_ID: 'example.apps.googleusercontent.com',
+        })
+        const walletNames = wallet.plugins.map(plugin =>
+            Array.isArray(plugin) ? plugin[0] : plugin,
+        )
+        expect(walletNames).toContain('react-native-cloud-storage')
+    })
+
+    it('keeps the plugins the app itself needs', () => {
+        expect(pluginNames).toContain('@react-native-firebase/app')
+    })
+
+    it('refuses a production bundle', () => {
+        expect(() => build({ BENCH: '1', APP_ENV: 'production' })).toThrow(
+            /production/,
+        )
+    })
+
+    it('leaves the other variants alone', () => {
+        const staging = build({ APP_ENV: 'staging' })
+
+        expect(staging.extra.appVariant).toBe('staging')
+        expect(Object.keys(staging.ios.entitlements).length).toBeGreaterThan(0)
+        expect(
+            staging.plugins.map(plugin =>
+                Array.isArray(plugin) ? plugin[0] : plugin,
+            ),
+        ).toContain(PASSKEY_PLUGIN)
+    })
+
+    it.each(['0', 'true', undefined])('ignores BENCH=%s', value => {
+        expect(build({ BENCH: value }).extra.appVariant).toBe('dev')
     })
 })

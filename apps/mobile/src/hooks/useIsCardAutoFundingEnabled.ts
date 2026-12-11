@@ -10,23 +10,23 @@
  limitations under the License
  */
 
-import { config } from '@perawallet/wallet-core-config'
 import {
+    readBooleanFlagBuildDefault,
     RemoteConfigKeys,
     useRemoteConfig,
 } from '@perawallet/wallet-core-remote-config'
 
 /**
  * Kill-switch for card auto-funding (Baanx delegation). Off in production until
- * the real Algorand contract ships; on in dev & staging for testing. This flag
- * only gates the UI — the hard guarantee that prod never signs an unpinned
- * program is `verifyDelegationProgram` (packages/card), not this flag.
+ * the flow is signed off; on in dev & staging for testing. This flag only gates
+ * the UI — the hard guarantee that no unpinned program is ever signed is the
+ * template and program hash checks in `compileAutoDrawProgram`
+ * (packages/card), not this flag.
  */
 export const useIsCardAutoFundingEnabled = (): boolean => {
     const remoteConfig = useRemoteConfig()
-    const fallback = __DEV__ || config.appEnvironment === 'staging'
     return remoteConfig.getBooleanValue(
         RemoteConfigKeys.enable_card_auto_funding,
-        fallback,
+        readBooleanFlagBuildDefault(RemoteConfigKeys.enable_card_auto_funding),
     )
 }

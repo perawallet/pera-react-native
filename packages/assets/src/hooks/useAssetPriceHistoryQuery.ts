@@ -14,54 +14,55 @@ import type { HistoryPeriod, Optional } from '@perawallet/wallet-core-shared'
 import { useQuery, type RefetchOptions } from '@tanstack/react-query'
 import {
     fetchAssetPriceHistory,
-    transformAssetPriceHistoryResponse,
-} from '../api'
-import type {
-    AssetPriceHistoryResponse,
-    AssetPriceHistoryResponseItem,
-} from '../api'
-import { useCallback } from 'react'
+    type PriceHistoryPoint,
+} from '../chain-adapter'
 import { getAssetPriceHistoryQueryKey } from './querykeys'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
+import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { AssetPriceHistory } from '../models'
 
 export type UseAssetPriceHistoryQueryResult = {
     data: Optional<AssetPriceHistory>
     isPending: boolean
     isError: boolean
+    /** The failure behind `isError`, for callers that branch on its kind (an integrity refusal); null otherwise. */
+    error: unknown
     isPaused: boolean
     isSuccess: boolean
     refetch: (options?: RefetchOptions) => unknown
-    /** True when the active network has no Pera backend — this can never succeed here. */
+    /** True when the scope's chain lacks `priceHistory`, so this can never succeed. */
     isUnavailableOnNetwork: boolean
 }
 
 export const useAssetPriceHistoryQuery = (
+    scope: ChainScope,
     assetID: string,
     period: HistoryPeriod,
 ): UseAssetPriceHistoryQueryResult => {
-    const { network } = useNetwork()
-    const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
-    const queryKey = getAssetPriceHistoryQueryKey(assetID, period, network)
+    const isUnavailableOnNetwork = !useChainCapability(
+        scope.chainId,
+        'priceHistory',
+    )
+    const queryKey = getAssetPriceHistoryQueryKey(assetID, period, scope)
 
     const query = useQuery({
         queryKey,
-        queryFn: () => fetchAssetPriceHistory(assetID, period, network),
+        queryFn: (): Promise<PriceHistoryPoint[]> =>
+            fetchAssetPriceHistory(assetID, period, scope),
         enabled: !isUnavailableOnNetwork,
-        select: useCallback(
-            (data: AssetPriceHistoryResponse) =>
-                data?.map((item: AssetPriceHistoryResponseItem) =>
-                    transformAssetPriceHistoryResponse(item),
-                ) ?? [],
-            [],
-        ),
+        // The cache persists, and its serializer keeps Decimals but not Dates.
+        select: points =>
+            points.map(point => ({
+                datetime: new Date(point.timestamp),
+                usdPrice: point.usdPrice,
+            })),
     })
 
     return {
         data: query.data,
         isPending: isUnavailableOnNetwork ? false : query.isPending,
         isError: query.isError,
+        error: query.error ?? null,
         isPaused: query.isPaused,
         isSuccess: query.isSuccess,
         // The observer's refetch() ignores `enabled` and would still fire the

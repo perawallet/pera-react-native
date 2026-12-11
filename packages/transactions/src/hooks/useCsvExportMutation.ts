@@ -12,21 +12,21 @@
 
 import { useCallback } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import type { Network, Nullable } from '@perawallet/wallet-core-shared'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
-    fetchTransactionsCsv,
     CsvExportError,
     type DateRange,
     type CsvExportResult,
 } from '../api/csv-export'
+import { historyChainAdapters } from '../history-adapter'
 
 /**
  * Parameters for the useCsvExportMutation hook.
  */
 export type UseCsvExportMutationParams = {
-    /** The network to export from */
-    network: Network
+    scope: ChainScope
     /** Callback when export succeeds - receives the result for sharing */
     onSuccess?: (result: CsvExportResult) => void
     /** Callback when export fails */
@@ -37,8 +37,10 @@ export type UseCsvExportMutationParams = {
  * Parameters for the export mutation function.
  */
 export type ExportMutationParams = {
-    /** The Algorand account address to export */
+    /** The account address on the exported network */
     accountAddress: string
+    /** Another network than the hook's `scope`, as on a merged history. */
+    scope?: ChainScope
     /** Optional date range filter */
     dateRange?: DateRange
     /** Optional custom filename */
@@ -70,6 +72,11 @@ export type UseCsvExportMutationResult = {
     isUnavailableOnNetwork: boolean
 }
 
+const toCsvExportError = (error: Nullable<Error>): Nullable<CsvExportError> => {
+    if (error instanceof CsvExportError) return error
+    return error ? new CsvExportError(error.message) : null
+}
+
 /**
  * Hook for exporting transaction history to CSV.
  *
@@ -84,7 +91,7 @@ export type UseCsvExportMutationResult = {
  *
  * const MyComponent = () => {
  *     const { exportCsv, isLoading } = useCsvExportMutation({
- *         network: 'mainnet',
+ *         scope,
  *         onSuccess: async (result) => {
  *             await Share.share({
  *                 title: `Transactions - ${result.accountAddress}`,
@@ -106,8 +113,11 @@ export type UseCsvExportMutationResult = {
 export const useCsvExportMutation = (
     params: UseCsvExportMutationParams,
 ): UseCsvExportMutationResult => {
-    const { network, onSuccess, onError } = params
-    const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
+    const { scope, onSuccess, onError } = params
+    const checkCapability = useChainCapabilityCheck()
+    const canExport = (chainId: ChainScope['chainId']) =>
+        checkCapability({ chain: { chainId, capability: 'csvExport' } })
+    const isUnavailableOnNetwork = !canExport(scope.chainId)
 
     const mutation = useMutation({
         // `mutationDefaults` (@perawallet/wallet-core-shared) already sets
@@ -115,14 +125,22 @@ export const useCsvExportMutation = (
         // mutation's own onError handler (toast). Kept explicit so the
         // toast-only contract is obvious next to the mutationFn.
         throwOnError: false,
-        mutationFn: async (exportParams: ExportMutationParams) => {
-            return fetchTransactionsCsv({
-                accountAddress: exportParams.accountAddress,
-                dateRange: exportParams.dateRange,
-                filename: exportParams.filename,
-                assetId: exportParams.assetId,
-                network,
-            })
+        mutationFn: async ({
+            scope: exportScope = scope,
+            ...exportParams
+        }: ExportMutationParams) => {
+            if (!canExport(exportScope.chainId)) {
+                throw new CsvExportError(
+                    `${exportScope.chainId} has no CSV export`,
+                )
+            }
+            const { exportCsv } = historyChainAdapters.get(exportScope.chainId)
+            if (!exportCsv) {
+                throw new CsvExportError(
+                    `${exportScope.chainId} has no CSV export`,
+                )
+            }
+            return exportCsv({ ...exportParams, scope: exportScope })
         },
         onSuccess: result => {
             onSuccess?.(result)
@@ -145,7 +163,7 @@ export const useCsvExportMutation = (
     const { mutate } = mutation
     const exportCsv = useCallback(
         (exportParams: ExportMutationParams) => {
-            if (isUnavailableOnNetwork) return
+            if (!exportParams.scope && isUnavailableOnNetwork) return
             mutate(exportParams)
         },
         [isUnavailableOnNetwork, mutate],
@@ -155,12 +173,7 @@ export const useCsvExportMutation = (
         exportCsv,
         isLoading: mutation.isPending,
         isError: mutation.isError,
-        error:
-            mutation.error instanceof CsvExportError
-                ? mutation.error
-                : mutation.error
-                  ? new CsvExportError(mutation.error.message)
-                  : null,
+        error: toCsvExportError(mutation.error),
         isSuccess: mutation.isSuccess,
         result: mutation.data ?? null,
         reset: mutation.reset,

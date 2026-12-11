@@ -10,9 +10,8 @@
  limitations under the License
  */
 
-import { ActivityIndicator } from 'react-native'
-import { PWScreen, PWView } from '@components/core'
-import { PWWebView } from '@modules/webview/components/PWWebView'
+import { PWLoadingIndicator, PWScreen, PWView } from '@components/core'
+import { PWWebView } from '@modules/webview/browser'
 import { useDiscoverDetailScreen } from './useDiscoverDetailScreen'
 import { useStyles } from './styles'
 
@@ -29,10 +28,12 @@ export const DiscoverDetailScreen = () => {
         <PWScreen
             scroll='never'
             horizontalPadding='none'
+            bottomGap='none'
             style={styles.container}
         >
             {isReady ? (
                 <PWWebView
+                    // oxlint-disable-next-line pera/no-unvalidated-open-url -- config.discoverBaseUrl plus an isSafeRelativePath path
                     url={url}
                     enablePeraConnect={true}
                     containerStyle={styles.webview}
@@ -42,7 +43,7 @@ export const DiscoverDetailScreen = () => {
                 />
             ) : (
                 <PWView style={styles.loadingContainer}>
-                    <ActivityIndicator />
+                    <PWLoadingIndicator />
                 </PWView>
             )}
         </PWScreen>

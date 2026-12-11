@@ -13,4 +13,14 @@
 // `registerAppIntegrity` stays package-internal; business logic is exposed via
 // hooks (useAppIntegrityRegistration, useAppIntegrityBootstrap).
 export type { RegisterAppIntegrityResult } from './registerAppIntegrity'
-export { getValidIntegrityToken } from './getValidIntegrityToken'
+export {
+    getValidIntegrityToken,
+    getStoredIntegrityToken,
+} from './getValidIntegrityToken'
+export {
+    buildIntegrityHeadersWhenReady,
+    canCallIntegrityGuardedRoute,
+    hasIntegrityRegistrationFailed,
+    INTEGRITY_BYPASS_HEADER,
+    INTEGRITY_TOKEN_HEADER,
+} from './integrityHeaders'

@@ -10,16 +10,15 @@
  limitations under the License
  */
 
-import { formatDatetime } from '@perawallet/wallet-core-shared'
-import { PWText, PWView } from '@components/core'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { PWIcon, PWTouchableOpacity, PWView } from '@components/core'
 import { AssetWealthChart } from '../AssetWealthChart/AssetWealthChart'
 import { ChartPeriodSelection } from '@components/ChartPeriodSelection'
-import { useMemo } from 'react'
-import { useChartInteraction } from '@hooks/useChartInteraction'
 import { AssetActionButtons } from '../AssetActionButtons/AssetActionButtons'
 import { AssetTransactionList } from '../AssetTransactionList/AssetTransactionList'
 
 import { useStyles } from './styles'
+import { useAssetHoldings } from './useAssetHoldings'
 import {
     AssetFavoriteButton,
     AssetNotificationButton,
@@ -27,134 +26,189 @@ import {
 } from '@modules/assets/components'
 import { AssetAmount } from '@components/AssetAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
-import { Decimal } from 'decimal.js'
-import {
-    type AccountAssetBalanceHistoryItem,
-    useAccountAssetBalanceQuery,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import {
-    type PeraAsset,
-    useSingleAssetDetailsQuery,
-} from '@perawallet/wallet-core-assets'
-import { usePreferences } from '@perawallet/wallet-core-settings'
-import { UserPreferences } from '@constants/user-preferences'
+import { WealthTrend } from '@components/WealthTrend'
 import { ExpandablePanel } from '@components/ExpandablePanel'
+import { InfoCallout } from '@components/InfoCallout'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { PeraAsset } from '@perawallet/wallet-core-assets'
 
 export type AssetHoldingsProps = {
     account: WalletAccount
     asset: PeraAsset
+    scope: ChainScope
     isCollectible?: boolean
 }
 
 export const AssetHoldings = ({
     account,
     asset,
+    scope,
     isCollectible,
 }: AssetHoldingsProps) => {
     const styles = useStyles()
-    const { data: assetDetails } = useSingleAssetDetailsQuery(asset.assetId)
-    const { period, setPeriod, selectedPoint, setSelectedPoint } =
-        useChartInteraction<AccountAssetBalanceHistoryItem>()
+    const {
+        assetHolding,
+        holdingAmount,
+        tokenAmount,
+        isPriced,
+        hasChart,
+        isChartShown,
+        period,
+        trendPeriod,
+        setPeriod,
+        selectedPoint,
+        setSelectedPoint,
+        isValueShown,
+        toggleAmount,
+        amountHint,
+        canCopyAmount,
+        handleCopyAmount,
+        tokenWarning,
+    } = useAssetHoldings({ account, asset, scope })
 
-    const { getPreference } = usePreferences()
-    const chartVisible = !!getPreference(UserPreferences.chartVisible)
-
-    const { data: assetHolding } = useAccountAssetBalanceQuery(
-        account,
-        asset.assetId,
-    )
-
-    const cryptoAmount = useMemo(() => {
-        const currentCrypto = selectedPoint
-            ? selectedPoint.amount
-            : (assetHolding?.amount ?? new Decimal(0))
-        return currentCrypto
-    }, [assetHolding, selectedPoint])
-
-    // A scrubbed point with no preferred value has no rate behind it; passing
-    // null through renders the placeholder rather than claiming the holding
-    // was worth 0 on that date.
-    const selectedPreferredValue = useMemo(
-        () => selectedPoint?.preferredValue ?? null,
-        [selectedPoint],
+    // A scrubbed point with no preferred value has no rate behind it: null renders the placeholder, never 0.
+    const value = selectedPoint ? (
+        <PreferredAmount
+            testID='asset_holdings_fiat_value'
+            variant='h1'
+            value={selectedPoint.preferredValue}
+            density='compact'
+            shouldFitWidth
+        />
+    ) : (
+        <PreferredAmount
+            testID='asset_holdings_fiat_value'
+            variant='h1'
+            sourceAmount={holdingAmount}
+            sourceAssetId={asset.assetId}
+            scope={scope}
+            density='compact'
+            shouldFitWidth
+        />
     )
 
     return (
         <AssetTransactionList
             account={account}
             asset={asset}
+            scope={scope}
         >
             <PWView style={styles.contentContainer}>
-                <PWView style={styles.header}>
+                <PWView
+                    style={styles.header}
+                    testID='asset_holdings_header'
+                >
                     <PWView style={styles.assetRow}>
-                        <AssetTitle asset={asset} />
+                        <AssetTitle
+                            asset={asset}
+                            chainId={scope.chainId}
+                            nameVariant='h3'
+                            nameWeight={400}
+                        />
                         <PWView style={styles.headerIcons}>
                             <AssetNotificationButton
                                 assetId={asset.assetId}
+                                scope={scope}
                                 isNotificationsEnabled={
-                                    assetDetails?.peraMetadata
-                                        ?.isPriceAlertEnabled
+                                    asset.peraMetadata?.isPriceAlertEnabled
                                 }
                             />
                             <AssetFavoriteButton
                                 assetId={asset.assetId}
-                                isFavorite={
-                                    assetDetails?.peraMetadata?.isFavorited
-                                }
+                                scope={scope}
+                                isFavorite={asset.peraMetadata?.isFavorited}
                             />
                         </PWView>
                     </PWView>
 
-                    <PWView style={styles.primaryValueContainer}>
-                        <AssetAmount
-                            variant='h1'
-                            value={cryptoAmount}
-                            asset={asset}
-                        />
-                    </PWView>
-
-                    <PWView style={styles.secondaryValueContainer}>
-                        {selectedPoint ? (
-                            <PreferredAmount
-                                value={selectedPreferredValue}
-                                density='compact'
-                            />
+                    <PWTouchableOpacity
+                        testID='asset_holdings_amount'
+                        style={styles.amountRow}
+                        activeOpacity={isPriced ? undefined : 1}
+                        disabled={!isPriced && !canCopyAmount}
+                        onPress={isPriced ? toggleAmount : undefined}
+                        // A display toggle: every tap must flip it back.
+                        allowRapidPress
+                        onLongPress={
+                            canCopyAmount ? handleCopyAmount : undefined
+                        }
+                        accessibilityHint={amountHint}
+                    >
+                        {isValueShown ? (
+                            value
                         ) : (
-                            <PreferredAmount
-                                sourceAmount={
-                                    assetHolding?.amount ?? new Decimal(0)
-                                }
-                                sourceAssetId={asset.assetId}
-                                density='compact'
+                            <AssetAmount
+                                testID='asset_holdings_token_amount'
+                                chainId={scope.chainId}
+                                variant='h1'
+                                value={tokenAmount}
+                                asset={asset}
+                                shouldFitWidth
                             />
                         )}
-                        {!!selectedPoint && (
-                            <PWText style={styles.dateDisplay}>
-                                {formatDatetime(selectedPoint.datetime)}
-                            </PWText>
+                        {isPriced && (
+                            <PWIcon
+                                name='chevron-up-down'
+                                size='md'
+                                style={styles.amountToggleIcon}
+                            />
                         )}
+                    </PWTouchableOpacity>
+
+                    {/* Follows the amount above: the value's change, or the amount held's. */}
+                    <PWView style={styles.trendContainer}>
+                        <WealthTrend
+                            holding={{
+                                account,
+                                assetId: asset.assetId,
+                                scope,
+                            }}
+                            amountOf={isValueShown ? undefined : asset}
+                            period={trendPeriod}
+                            selectedValue={
+                                isValueShown
+                                    ? selectedPoint?.preferredValue
+                                    : selectedPoint?.amount
+                            }
+                            selectedAt={selectedPoint?.datetime}
+                        />
                     </PWView>
                 </PWView>
 
-                <ExpandablePanel isExpanded={chartVisible}>
-                    <PWView style={styles.chartContainer}>
-                        <AssetWealthChart
-                            account={account}
-                            asset={asset}
-                            period={period}
-                            onSelectionChanged={setSelectedPoint}
-                        />
-                        <ChartPeriodSelection
-                            value={period}
-                            onChange={setPeriod}
-                        />
-                    </PWView>
-                </ExpandablePanel>
+                {hasChart && (
+                    <ExpandablePanel isExpanded={isChartShown}>
+                        <PWView style={styles.chartContainer}>
+                            <AssetWealthChart
+                                account={account}
+                                asset={asset}
+                                scope={scope}
+                                period={period}
+                                onSelectionChanged={setSelectedPoint}
+                                enabled={isChartShown}
+                            />
+                            <ChartPeriodSelection
+                                value={period}
+                                onChange={setPeriod}
+                            />
+                        </PWView>
+                    </ExpandablePanel>
+                )}
+
+                {tokenWarning && (
+                    <InfoCallout
+                        icon='shield-warning'
+                        iconVariant='error'
+                        title={tokenWarning.title}
+                        body={tokenWarning.body}
+                        style={styles.tokenWarning}
+                        testID='asset_holdings_token_warning'
+                    />
+                )}
 
                 <AssetActionButtons
                     asset={asset}
                     assetHolding={assetHolding}
+                    chainId={scope.chainId}
                     isCollectible={isCollectible}
                 />
             </PWView>

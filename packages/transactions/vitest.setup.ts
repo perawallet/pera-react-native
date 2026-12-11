@@ -10,28 +10,41 @@
  limitations under the License
  */
 
-import '@algorandfoundation/algokit-utils'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 
 const store = new Map<string, string>()
+const keyValueStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => {
+        store.delete(key)
+    },
+}
+
+// Persisted state from one test would otherwise rehydrate into the next.
+beforeEach(() => {
+    store.clear()
+})
 
 vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
-    WithPlatformExtension: () => ({
-        keyValueStorage: {
-            getItem: (key: string) => store.get(key) ?? null,
-            setItem: (key: string, value: string) => store.set(key, value),
-            removeItem: (key: string) => {
-                store.delete(key)
-            },
+    WithPlatformExtension: () => ({ keyValueStorage }),
+    getPlatformServices: () => ({ keyValueStorage }),
+}))
+
+// The real provider loads native modules. Remote config answers every key with
+// the caller's fallback, as an unfetched service does.
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    getProvider: () => ({
+        keyValueStorage,
+        remoteConfig: {
+            getStringValue: (_key: string, fallback?: string) => fallback ?? '',
+            getBooleanValue: (_key: string, fallback?: boolean) =>
+                fallback ?? false,
+            getNumberValue: (_key: string, fallback?: number) => fallback ?? 0,
         },
-    }),
-    getPlatformServices: () => ({
-        keyValueStorage: {
-            getItem: (key: string) => store.get(key) ?? null,
-            setItem: (key: string, value: string) => store.set(key, value),
-            removeItem: (key: string) => {
-                store.delete(key)
-            },
+        deviceInfo: {
+            getDevicePlatform: () => 'ios',
+            isStoreBuild: () => false,
         },
     }),
 }))

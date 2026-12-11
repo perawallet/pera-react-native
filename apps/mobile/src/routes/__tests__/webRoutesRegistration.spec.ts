@@ -54,8 +54,8 @@ const routesByCapability = {
     sharedAccounts: ['Multisig'],
     peraCard: ['PeraCard'],
     staking: ['Staking'],
-    // The asset-detail Markets link pushes this over the current screen.
-    discoverTab: ['DiscoverDetail'],
+    // DiscoverDetail and DiscoverSearch are pushed over the current screen.
+    discoverTab: ['DiscoverDetail', 'DiscoverSearch'],
 } as const
 
 describe('WebMainRoutes registration', () => {
@@ -83,5 +83,12 @@ describe('WebMainRoutes registration', () => {
     // navigate to this route.
     it('registers BannersCarouselModal, which has no capability gate', () => {
         expect(registeredRoutes.has('BannersCarouselModal')).toBe(true)
+    })
+
+    // SwapOverlays, which mounts it on native, never renders on web.
+    it('mounts the rule that keeps Swap on the selected account', () => {
+        expect(webRoutesSource).toMatch(
+            /^\s+useSwapAccountFollowsSelection\(\)$/m,
+        )
     })
 })

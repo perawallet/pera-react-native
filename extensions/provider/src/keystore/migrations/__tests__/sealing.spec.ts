@@ -41,7 +41,7 @@ const context = (
     storage,
     subtle,
     masterKeyForRead: () => Promise.resolve(MASTER_KEY.slice()),
-    declined: { read: () => [], record: () => {} },
+    declined: { read: () => [], record: () => {}, forget: () => {} },
 })
 
 describe('sealAndVerify', () => {

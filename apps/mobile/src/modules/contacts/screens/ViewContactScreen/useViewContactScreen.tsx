@@ -10,42 +10,167 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+import {
+    CHAIN_FAMILIES,
+    type ChainDescriptor,
+    type ChainFamily,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { type Contact, useContacts } from '@perawallet/wallet-core-contacts'
-import { useNfdForAddressQuery } from '@perawallet/wallet-core-nfd'
+import { preferDefaultChain } from '@perawallet/wallet-core-accounts'
 import type { Maybe, Optional } from '@perawallet/wallet-core-shared'
+import {
+    selectChainNetworkId,
+    useNetworkStore,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { ContactNetworkContent } from '@modules/contacts/components/ContactNetworkContent'
 import { ContactQRContent } from '@modules/contacts/components/ContactQRContent'
+import { openExplorerUrl } from '@modules/webview'
 import { shareText } from '@utils/shareText'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useCapableChainIds } from '@hooks/useCapableChainIds'
+import { useClipboard } from '@hooks/useClipboard'
+
+export type ViewContactAddressRow = {
+    family: ChainFamily
+    address: string
+    /** False when no network of the family has an explorer, such as a custom one. */
+    hasExplorer: boolean
+    /** The chain whose name service names this address; unset when no chain of the family has name lookups on. */
+    nameChainId: Optional<ChainId>
+}
 
 export type UseViewContactScreenResult = {
     selectedContact: Maybe<Contact>
-    nfdName: Optional<string>
-    openQR: () => void
+    /** One per family the contact holds an address on, in family order. */
+    addressRows: ViewContactAddressRow[]
+    openQR: (family: ChainFamily) => void
+    copyAddress: (address: string) => void
+    openExplorer: (family: ChainFamily, address: string) => Promise<void>
     goToEdit: () => void
     handleShare: () => Promise<void>
+}
+
+// App code may not compare `.family` (pera/no-chain-identity-in-shared-packages), so group by it.
+const chainsOfFamily = (family: ChainFamily): ChainDescriptor[] => {
+    const byFamily = new Map<ChainFamily, ChainDescriptor[]>()
+    for (const descriptor of getProvider().chains.list()) {
+        byFamily.set(descriptor.family, [
+            ...(byFamily.get(descriptor.family) ?? []),
+            descriptor,
+        ])
+    }
+    return byFamily.get(family) ?? []
 }
 
 export const useViewContactScreen = (): UseViewContactScreenResult => {
     const { selectedContact } = useContacts()
     const navigation = useAppNavigation()
     const { request: requestBottomSheet } = useBottomSheet()
-
-    const { data: nfdNames } = useNfdForAddressQuery(
-        selectedContact?.address ?? '',
-        { enabled: !!selectedContact?.address },
+    const { copyToClipboard } = useClipboard()
+    const mode = useWalletDeployment()
+    const selectedNetworkByChain = useNetworkStore(
+        state => state.selectedNetworkByChain,
     )
-    const nfdName = nfdNames?.at(0)?.name
+    const customNetworksByChain = useNetworkStore(
+        state => state.customNetworksByChain,
+    )
+    const networkSelection = useMemo(
+        () => ({ mode, selectedNetworkByChain, customNetworksByChain }),
+        [mode, selectedNetworkByChain, customNetworksByChain],
+    )
 
-    const openQR = useCallback(() => {
-        if (!selectedContact) return
-        void requestBottomSheet<void>({
-            contents: <ContactQRContent contact={selectedContact} />,
-            options: { size: 'auto', enablePanDownToClose: true },
-        })
-    }, [requestBottomSheet, selectedContact])
+    const nameChainIds = useCapableChainIds('nameService')
+
+    // An address is shared by every chain of its family, but each chain has its
+    // own explorer on the network the user has selected for it.
+    const explorerLinks = useCallback(
+        (family: ChainFamily, address: string): Map<ChainId, string> =>
+            new Map(
+                chainsOfFamily(family).flatMap(({ id, explorer }) => {
+                    const url = explorer.accountUrl(
+                        selectChainNetworkId(networkSelection, id),
+                        address,
+                    )
+                    return url ? [[id, url] as const] : []
+                }),
+            ),
+        [networkSelection],
+    )
+
+    const addressRows = useMemo(
+        (): ViewContactAddressRow[] =>
+            CHAIN_FAMILIES.flatMap(family => {
+                const address = selectedContact?.addresses[family]
+                const nameChainId = preferDefaultChain(
+                    chainsOfFamily(family)
+                        .map(({ id }) => id)
+                        .filter(id => nameChainIds.includes(id)),
+                )
+                return address
+                    ? [
+                          {
+                              family,
+                              address,
+                              hasExplorer:
+                                  explorerLinks(family, address).size > 0,
+                              nameChainId,
+                          },
+                      ]
+                    : []
+            }),
+        [selectedContact, explorerLinks, nameChainIds],
+    )
+
+    const openQR = useCallback(
+        (family: ChainFamily) => {
+            if (!selectedContact) return
+            void requestBottomSheet<void>({
+                contents: (
+                    <ContactQRContent
+                        contact={selectedContact}
+                        initialFamily={family}
+                    />
+                ),
+                options: { size: 'auto', enablePanDownToClose: true },
+            })
+        },
+        [requestBottomSheet, selectedContact],
+    )
+
+    const copyAddress = useCallback(
+        (address: string) => void copyToClipboard(address),
+        [copyToClipboard],
+    )
+
+    const openExplorer = useCallback(
+        async (family: ChainFamily, address: string) => {
+            const links = explorerLinks(family, address)
+            const chainIds = [...links.keys()]
+            const chainId =
+                chainIds.length > 1
+                    ? await requestBottomSheet<ChainId>({
+                          contents: (
+                              <ContactNetworkContent chainIds={chainIds} />
+                          ),
+                          // The body scrolls once a family has more networks than fit.
+                          options: {
+                              size: 'auto',
+                              enablePanDownToClose: true,
+                              autoCreateContainer: false,
+                          },
+                      })
+                    : chainIds[0]
+            const url = chainId ? links.get(chainId) : undefined
+            if (url) openExplorerUrl(url)
+        },
+        [explorerLinks, requestBottomSheet],
+    )
 
     const goToEdit = useCallback(() => {
         navigation.navigate('EditContact')
@@ -56,17 +181,19 @@ export const useViewContactScreen = (): UseViewContactScreenResult => {
         try {
             await shareText({
                 title: selectedContact.name,
-                message: selectedContact.address,
+                message: addressRows.map(({ address }) => address).join('\n'),
             })
         } catch {
             // User cancelled — ignore.
         }
-    }, [selectedContact])
+    }, [selectedContact, addressRows])
 
     return {
         selectedContact,
-        nfdName,
+        addressRows,
         openQR,
+        copyAddress,
+        openExplorer,
         goToEdit,
         handleShare,
     }

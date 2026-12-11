@@ -10,16 +10,22 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+    ownAddressOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { PWFlatList, PWView } from '@components/core'
+import { PWButton, PWFlatList, PWView } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { CopyableText } from '@components/CopyableText'
-import { useStyles } from './styles'
-import { AccountWithBalance } from '../AccountWithBalance'
+import { useAddAccountPillStyles, useStyles } from './styles'
+import { AccountWithBalance } from '@components/AccountWithBalance'
 import { PeraCardAccountItem } from '../PeraCardAccountItem'
 import { AccountMenuHeader } from './AccountMenuHeader'
 import { useAccountMenu, type AccountMenuListItem } from './useAccountMenu'
 import { useCallback, type ReactNode } from 'react'
+import { ListSeparator } from './ListSeparator'
 
 export type AccountMenuProps = {
     onSelected: (account: WalletAccount) => void
@@ -35,21 +41,34 @@ export type AccountMenuProps = {
     /** Fired when an activated Pera Card row is tapped (host closes the menu and opens the card). */
     onPeraCardOpen?: () => void
     /**
-     * Controlled highlight: when provided (even `null`), highlights this address
+     * Controlled highlight: when provided (even `null`), highlights this account
      * instead of the global selection, and tapping won't change the global account.
      */
-    selectedAddress?: Nullable<string>
+    selectedAccountId?: Nullable<string>
+    /** False when the host already clears the home indicator below the list. */
+    hasBottomInset?: boolean
 }
 
 export const AccountMenu = (props: AccountMenuProps) => {
     const styles = useStyles()
+    const { t } = useLanguage()
     const {
         listItems,
-        selectedAccountAddress,
+        selectedAccountId,
         sortMode,
         flatListRef,
         handleTap,
+        addAccountPillHeight,
+        addAccountPillBottomInset,
+        handleAddAccountPillLayout,
     } = useAccountMenu(props)
+    const { hasBottomInset = true } = props
+    const insets = useSafeAreaInsets()
+    const pillStyles = useAddAccountPillStyles({
+        pillHeight: addAccountPillHeight,
+        bottomInset: addAccountPillBottomInset,
+        safeAreaBottomInset: hasBottomInset ? insets.bottom : 0,
+    })
     const {
         onAddAccount,
         onOpenSort,
@@ -58,6 +77,7 @@ export const AccountMenu = (props: AccountMenuProps) => {
         headerContent,
         hideDefaultHeader,
     } = props
+    const hasAddAccountPill = !hideDefaultHeader
 
     const renderItem = useCallback(
         ({ item }: { item: AccountMenuListItem }) => {
@@ -66,6 +86,7 @@ export const AccountMenu = (props: AccountMenuProps) => {
                     <PeraCardAccountItem
                         activated={item.activated}
                         nested={item.nested}
+                        scope={item.scope}
                         onActivate={onPeraCardActivate}
                         onOpen={onPeraCardOpen}
                     />
@@ -73,21 +94,22 @@ export const AccountMenu = (props: AccountMenuProps) => {
             }
 
             const acct = item.account
+            const address = ownAddressOf(acct) ?? ''
             return (
                 <CopyableText
-                    copyValue={acct.address}
+                    copyValue={address}
                     onPress={() => handleTap(acct)}
                     activeOpacity={0.8}
-                    testID={`account_switcher_row_${acct.address}`}
+                    testID={`account_switcher_row_${address}`}
                 >
                     <AccountWithBalance
                         account={acct}
-                        isHighlighted={acct.address === selectedAccountAddress}
+                        isHighlighted={acct.id === selectedAccountId}
                     />
                 </CopyableText>
             )
         },
-        [handleTap, selectedAccountAddress, onPeraCardActivate, onPeraCardOpen],
+        [handleTap, selectedAccountId, onPeraCardActivate, onPeraCardOpen],
     )
 
     return (
@@ -103,11 +125,10 @@ export const AccountMenu = (props: AccountMenuProps) => {
                     // prepends here, so anchoring has nothing to protect.
                     maintainVisibleContentPosition={{ disabled: true }}
                     data={listItems}
+                    hasBottomInset={hasBottomInset}
                     extraData={sortMode}
                     keyExtractor={item =>
-                        item.kind === 'account'
-                            ? item.account.address
-                            : 'pera-card'
+                        item.kind === 'account' ? item.account.id : 'pera-card'
                     }
                     renderItem={renderItem}
                     ListHeaderComponent={
@@ -115,19 +136,31 @@ export const AccountMenu = (props: AccountMenuProps) => {
                             headerContent={headerContent}
                             hideDefaultHeader={hideDefaultHeader}
                             onOpenSort={onOpenSort}
-                            onAddAccount={onAddAccount}
                         />
+                    }
+                    ListFooterComponent={
+                        hasAddAccountPill ? (
+                            <PWView style={pillStyles.footerSpacer} />
+                        ) : undefined
                     }
                     ItemSeparatorComponent={ListSeparator}
                     showsVerticalScrollIndicator={false}
                 />
             </PWView>
+            {hasAddAccountPill && (
+                <PWView
+                    style={pillStyles.container}
+                    onLayout={handleAddAccountPillLayout}
+                >
+                    <PWButton
+                        testID='account_menu_add_account_button'
+                        variant='primary'
+                        icon='plus'
+                        title={t('onboarding.add_account.title')}
+                        onPress={onAddAccount}
+                    />
+                </PWView>
+            )}
         </PWView>
     )
-}
-
-const ListSeparator = () => {
-    const styles = useStyles()
-
-    return <PWView style={styles.listSeparator} />
 }

@@ -11,6 +11,7 @@
  */
 
 import { PWChip, PWView } from '@components/core'
+import { ExpandablePanel } from '@components/ExpandablePanel'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type {
@@ -23,6 +24,7 @@ import {
     getOnrampPaymentMethodName,
     getOnrampProviderName,
 } from '../onrampQuoteDisplay'
+import { sourceNetworkLabelOf } from './onrampFormHelpers'
 import { useStyles } from './styles'
 
 const PLACEHOLDER_VALUE = '-'
@@ -31,6 +33,7 @@ export type OnrampFormDetailRowsProps = {
     selectedPair: Nullable<RampPair>
     selectedQuote: Nullable<RampQuote>
     isMeld: boolean
+    hasOffers: boolean
     isQuoteLoading: boolean
     isBestOffer: boolean
     senderAddress: Nullable<string>
@@ -44,6 +47,7 @@ export const OnrampFormDetailRows = ({
     selectedPair,
     selectedQuote,
     isMeld,
+    hasOffers,
     isQuoteLoading,
     isBestOffer,
     senderAddress,
@@ -59,40 +63,44 @@ export const OnrampFormDetailRows = ({
 
     if (isMeld) {
         return (
-            <PWView style={styles.rows}>
-                <OnrampSelectionRow
-                    label={t('onramp.form.payment_method')}
-                    value={
-                        selectedQuote
-                            ? getOnrampPaymentMethodName(selectedQuote)
-                            : PLACEHOLDER_VALUE
-                    }
-                    onPress={onOpenPaymentMethod}
-                    isLoading={isQuoteLoading}
-                    skeletonWidth={120}
-                    testID='onramp-payment-method-row'
-                />
-                <OnrampSelectionRow
-                    label={t('onramp.form.provider')}
-                    value={
-                        selectedQuote
-                            ? getOnrampProviderName(selectedQuote)
-                            : PLACEHOLDER_VALUE
-                    }
-                    onPress={onOpenProvider}
-                    isLoading={isQuoteLoading}
-                    skeletonWidth={90}
-                    badge={
-                        isBestOffer ? (
-                            <PWChip
-                                title={t('onramp.provider.best_offer')}
-                                variant='helper'
-                            />
-                        ) : null
-                    }
-                    testID='onramp-provider-row'
-                />
-            </PWView>
+            <ExpandablePanel isExpanded={hasOffers}>
+                <PWView style={styles.rows}>
+                    <OnrampSelectionRow
+                        label={t('onramp.form.payment_method')}
+                        value={
+                            selectedQuote
+                                ? getOnrampPaymentMethodName(selectedQuote)
+                                : PLACEHOLDER_VALUE
+                        }
+                        onPress={onOpenPaymentMethod}
+                        isLoading={isQuoteLoading}
+                        skeletonWidth={120}
+                        isDisabled={!hasOffers}
+                        testID='onramp-payment-method-row'
+                    />
+                    <OnrampSelectionRow
+                        label={t('onramp.form.provider')}
+                        value={
+                            selectedQuote
+                                ? getOnrampProviderName(selectedQuote)
+                                : PLACEHOLDER_VALUE
+                        }
+                        onPress={onOpenProvider}
+                        isLoading={isQuoteLoading}
+                        skeletonWidth={90}
+                        isDisabled={!hasOffers}
+                        badge={
+                            isBestOffer ? (
+                                <PWChip
+                                    title={t('onramp.provider.best_offer')}
+                                    variant='helper'
+                                />
+                            ) : null
+                        }
+                        testID='onramp-provider-row'
+                    />
+                </PWView>
+            </ExpandablePanel>
         )
     }
 
@@ -105,7 +113,9 @@ export const OnrampFormDetailRows = ({
                 value={
                     senderAddress ??
                     t('onramp.form.enter_sender_address', {
-                        name: sourceToken?.name ?? sourceToken?.symbol ?? '',
+                        name: sourceToken
+                            ? sourceNetworkLabelOf(sourceToken)
+                            : '',
                     })
                 }
                 isPlaceholder={!senderAddress}

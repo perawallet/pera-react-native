@@ -10,40 +10,57 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Linking } from 'react-native'
-import { getNetworkConfig, isMainnet } from '@perawallet/wallet-core-config'
-import type {
-    AccountBalances,
-    WalletAccount,
+import {
+    getIframeOrigins,
+    getPeraServicesConfig,
+} from '@perawallet/wallet-core-config'
+import {
+    chainAccountOf,
+    type AccountBalances,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
-    isValidAlgorandAddress,
-    useAlgorandClient,
-    useNetwork,
-    displayUnitsToBaseUnits,
-} from '@perawallet/wallet-core-blockchain'
-import { ALGO_ASSET, getKnownAssetId } from '@perawallet/wallet-core-assets'
+    getKnownAssetId,
+    isNativeAssetId,
+    useNativeAsset,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
 import {
-    useSigningRequest,
-    type TransactionSignRequest,
-} from '@perawallet/wallet-core-signing'
+    addressCodecs,
+    type ChainMode,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { useSelectedChainMode } from '@perawallet/wallet-core-chain-shared'
+import { useSigningRequest } from '@perawallet/wallet-core-signing'
+import { sendFlowChainAdapters } from '@perawallet/wallet-core-transactions'
 import {
-    isAlgoAssetId,
-    ALGO_ASSET_ID,
     generateOrderedUniqueId,
     logger,
     type Optional,
     type Nullable,
-    type Network,
+    displayUnitsToBaseUnits,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import type WebView from 'react-native-webview'
 import { Decimal } from 'decimal.js'
+import {
+    generateBridgeToken,
+    hasValidBridgeToken,
+    isTrustedWebviewOrigin,
+    webViewScript,
+    type WebViewScript,
+    type WebviewMessageSecurity,
+} from '@modules/webview'
 import { sendBidaliEvent } from './bidali-events'
+import { useGiftCardScope } from './useGiftCardScope'
 
-const SUPPORTED_CURRENCIES = ['algorand', 'usdcalgorand']
-const SUPPORTED_CURRENCIES_JSON = JSON.stringify(SUPPORTED_CURRENCIES)
+// The one copy: web stamps it onto the iframe URL for the browser's content script.
+export const BIDALI_PAYMENT_CURRENCIES: readonly string[] = [
+    'algorand',
+    'usdcalgorand',
+]
 
 type CurrencyInfo = {
     assetId: string
@@ -52,20 +69,24 @@ type CurrencyInfo = {
 
 const getCurrencyInfo = (
     protocol: string,
-    network: Network,
+    scope: ChainScope,
+    nativeAsset: PeraAsset,
 ): Nullable<CurrencyInfo> => {
     switch (protocol) {
         case 'algorand': {
-            return { assetId: ALGO_ASSET_ID, decimals: ALGO_ASSET.decimals }
+            return {
+                assetId: nativeAsset.assetId,
+                decimals: nativeAsset.decimals,
+            }
         }
         case 'testusdcalgorand':
         case 'usdcalgorand': {
-            const assetId = getKnownAssetId('USDC', network)
+            const assetId = getKnownAssetId('USDC', scope)
             if (assetId === null) return null
 
             return {
                 assetId,
-                decimals: ALGO_ASSET.decimals, //USDC has same number of decimals as algo
+                decimals: nativeAsset.decimals, //USDC has same number of decimals as algo
             }
         }
         default: {
@@ -81,47 +102,56 @@ const getCurrencyInfo = (
 export const computeBidaliBalances = (
     account: Optional<WalletAccount>,
     balances: AccountBalances,
-    network: Network,
+    scope: ChainScope,
+    chainMode: ChainMode,
 ): Record<string, string> => {
-    const balance = balances.get(account?.address ?? '')
+    const balance = balances.get(
+        (account && chainAccountOf(account, scope.chainId)?.address) ?? '',
+    )
 
     const algoBalance = balance?.assetBalances.find(a =>
-        isAlgoAssetId(a.assetId),
+        isNativeAssetId(scope.chainId, a.assetId),
     )?.amount
     // A null id (no known USDC on this network) simply never matches an
     // asset id here — the existing "user holds no USDC" path. No branch
     // needed.
     const usdcBalance = balance?.assetBalances.find(
-        a => a.assetId === getKnownAssetId('USDC', network),
+        a => a.assetId === getKnownAssetId('USDC', scope),
     )?.amount
 
-    // Bidali only has mainnet and testnet catalogues; everything that is not
-    // mainnet uses the testnet one.
-    const isMainnetCatalogue = isMainnet(network)
+    // Bidali only has live and test catalogues; every developer mode uses the test one.
+    const isLiveCatalogue = chainMode === 'live'
     return {
         algorand: algoBalance?.toString() ?? '0',
-        [isMainnetCatalogue ? 'usdcalgorand' : 'testusdcalgorand']:
+        [isLiveCatalogue ? 'usdcalgorand' : 'testusdcalgorand']:
             usdcBalance?.toString() ?? '0',
     }
 }
 
-const buildBidaliProviderJS = (apiKey: string, balances: string): string => {
-    return `
+const buildBidaliProviderJS = (
+    apiKey: string,
+    balances: Record<string, string>,
+    trustedOrigins: string[],
+    bridgeToken: string,
+): WebViewScript => {
+    return webViewScript`
         (function() {
+            if (window.top !== window || !${trustedOrigins}.includes(window.location.origin)) return;
             function sendRPC(method, params) {
                 if (!window.ReactNativeWebView) return;
                 window.ReactNativeWebView.postMessage(JSON.stringify({
                     jsonrpc: '2.0',
                     method: method,
                     params: params,
+                    token: ${bridgeToken},
                     id: 'bidali-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
                 }));
             }
 
             window.bidaliProvider = {
-                key: '${apiKey}',
+                key: ${apiKey},
                 name: 'perawallet',
-                paymentCurrencies: ${SUPPORTED_CURRENCIES_JSON},
+                paymentCurrencies: ${BIDALI_PAYMENT_CURRENCIES},
                 balances: ${balances},
 
                 onPaymentRequest: function(req) {
@@ -166,8 +196,8 @@ const isBidaliRPC = (data: unknown): data is BidaliRPCMessage => {
 }
 
 type UseBidaliTransportResult = {
-    providerJS: string
-    handleMessage: (data: unknown) => void
+    providerJS: WebViewScript
+    handleMessage: (data: unknown, security: WebviewMessageSecurity) => void
     webviewRef: React.RefObject<Nullable<WebView>>
 }
 
@@ -175,33 +205,43 @@ export const useBidaliTransport = (
     account: Optional<WalletAccount>,
     balances: AccountBalances,
 ): UseBidaliTransportResult => {
-    const { network } = useNetwork()
+    const scope = useGiftCardScope(account)
+    const chainMode = useSelectedChainMode(scope.chainId)
+    const nativeAsset = useNativeAsset(scope)
     const { t } = useLanguage()
-    const algokit = useAlgorandClient()
     const { addSignRequest } = useSigningRequest()
     const webviewRef = useRef<Nullable<WebView>>(null)
+    const [bridgeToken] = useState(generateBridgeToken)
+    const bidaliBaseUrl = getPeraServicesConfig(scope).bidaliBaseUrl
+    const trustedOrigins = useMemo(
+        () => getIframeOrigins(bidaliBaseUrl),
+        [bidaliBaseUrl],
+    )
 
     const providerJS = useMemo(() => {
-        const balanceMap = computeBidaliBalances(account, balances, network)
-
         return buildBidaliProviderJS(
-            getNetworkConfig(network).bidaliApiKey,
-            JSON.stringify(balanceMap),
+            getPeraServicesConfig(scope).bidaliApiKey,
+            computeBidaliBalances(account, balances, scope, chainMode),
+            trustedOrigins,
+            bridgeToken,
         )
-    }, [network, account, balances])
+    }, [chainMode, account, balances, scope, trustedOrigins, bridgeToken])
 
     const handlePaymentRequest = useCallback(
         async (params: Record<string, unknown>) => {
             const { address, amount, protocol, extraId } = params
 
-            if (!account) {
+            const sender = account
+                ? chainAccountOf(account, scope.chainId)?.address
+                : undefined
+            if (!sender) {
                 logger.warn('Bidali: no selected account')
                 return
             }
 
             if (
                 typeof address !== 'string' ||
-                !isValidAlgorandAddress(address) ||
+                !addressCodecs.get(scope.chainId).isValid(address) ||
                 typeof amount !== 'string' ||
                 typeof protocol !== 'string'
             ) {
@@ -228,7 +268,7 @@ export const useBidaliTransport = (
                 return
             }
 
-            const currencyInfo = getCurrencyInfo(protocol, network)
+            const currencyInfo = getCurrencyInfo(protocol, scope, nativeAsset)
             if (!currencyInfo) {
                 logger.warn('Bidali: unsupported protocol', { protocol })
                 return
@@ -239,7 +279,6 @@ export const useBidaliTransport = (
                     ? extraId
                     : undefined
 
-            const sender = account.address
             const baseAmount = BigInt(
                 displayUnitsToBaseUnits(amount, currencyInfo.decimals).toFixed(
                     0,
@@ -247,37 +286,28 @@ export const useBidaliTransport = (
             )
 
             try {
-                const composer = algokit.newGroup()
-
-                if (isAlgoAssetId(currencyInfo.assetId)) {
-                    composer.addPayment({
+                const txs = await sendFlowChainAdapters
+                    .get(scope.chainId)
+                    .buildTransferTxs({
+                        scope,
                         sender,
                         receiver: address,
-                        amount: baseAmount.microAlgo(),
-                        note,
-                    })
-                } else {
-                    composer.addAssetTransfer({
-                        sender,
-                        receiver: address,
-                        assetId: BigInt(currencyInfo.assetId),
+                        assetId: currencyInfo.assetId,
                         amount: baseAmount,
                         note,
+                        allowFeeReview: true,
                     })
-                }
-
-                const built = await composer.buildTransactions()
 
                 addSignRequest({
                     id: generateOrderedUniqueId(),
                     type: 'transactions',
-                    transport: 'algod',
+                    transport: 'network',
                     sourceType: 'gift-card',
-                    txs: built.transactions,
+                    txs,
                     sourceMetadata: {
                         name: t('giftCard.signing.source_name'),
                         description: t('giftCard.signing.source_description'),
-                        url: getNetworkConfig(network).bidaliBaseUrl,
+                        url: getPeraServicesConfig(scope).bidaliBaseUrl,
                     },
                     approve: async () => {
                         sendBidaliEvent(webviewRef, 'paymentSent')
@@ -288,7 +318,7 @@ export const useBidaliTransport = (
                     error: async () => {
                         sendBidaliEvent(webviewRef, 'paymentCancelled')
                     },
-                } as TransactionSignRequest)
+                })
             } catch (e) {
                 logger.error('Bidali: failed to build transaction', {
                     error: e,
@@ -296,7 +326,7 @@ export const useBidaliTransport = (
                 sendBidaliEvent(webviewRef, 'paymentCancelled')
             }
         },
-        [account, network, algokit, addSignRequest, t],
+        [account, nativeAsset, addSignRequest, t, scope],
     )
 
     const handleOpenUrl = useCallback((params: Record<string, unknown>) => {
@@ -311,12 +341,32 @@ export const useBidaliTransport = (
             return
         }
 
+        // oxlint-disable-next-line pera/no-unvalidated-open-url -- http(s) check above
         void Linking.openURL(url)
     }, [])
 
     const handleMessage = useCallback(
-        (data: unknown) => {
+        (data: unknown, security: WebviewMessageSecurity) => {
             if (!isBidaliRPC(data)) return
+            const isAuthenticated =
+                security.isAuthenticatedFrame === true ||
+                hasValidBridgeToken(data, bridgeToken)
+            // Some Android bridges report the top page URL for every frame.
+            if (
+                !isAuthenticated ||
+                !isTrustedWebviewOrigin(
+                    security.sourceUrl ?? '',
+                    trustedOrigins,
+                )
+            ) {
+                logger.warn(
+                    'Bidali: dropped message without trusted main-frame provenance',
+                    {
+                        method: data.method,
+                    },
+                )
+                return
+            }
 
             const { method, params } = data
 
@@ -339,7 +389,7 @@ export const useBidaliTransport = (
                 }
             }
         },
-        [handlePaymentRequest, handleOpenUrl],
+        [handlePaymentRequest, handleOpenUrl, trustedOrigins, bridgeToken],
     )
 
     return { providerJS, handleMessage, webviewRef }

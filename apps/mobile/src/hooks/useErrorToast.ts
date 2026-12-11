@@ -12,13 +12,14 @@
 
 import { useCallback } from 'react'
 import { config } from '@perawallet/wallet-core-config'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type {
     ShowNotificationParams,
     NotifierRoot,
 } from 'react-native-notifier'
 import { resolveErrorCopy } from '@i18n/resolveErrorCopy'
 import { useToast } from './useToast'
-import { useAlgodErrorMessage } from './useAlgodErrorMessage'
+import { useNodeErrorMessage } from './useNodeErrorMessage'
 import { useLanguage } from './useLanguage'
 
 type ToastOptions = ShowNotificationParams & { notifier?: NotifierRoot }
@@ -41,7 +42,7 @@ type UseErrorToastResult = {
  */
 export const useErrorToast = (): UseErrorToastResult => {
     const { showToast } = useToast()
-    const { getMessage } = useAlgodErrorMessage()
+    const { getMessage } = useNodeErrorMessage()
     const { t } = useLanguage()
 
     const showError = useCallback(
@@ -74,7 +75,7 @@ const appendDebug = (body: string, error: unknown): string => {
     return `${body}\n\nDebug: ${detail}`
 }
 
-const extractDebugDetail = (error: unknown): string | null => {
+const extractDebugDetail = (error: unknown): Nullable<string> => {
     if (error instanceof Error) return error.message || error.name
     if (error == null) return null
     try {

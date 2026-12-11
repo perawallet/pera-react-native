@@ -10,31 +10,44 @@
  limitations under the License
  */
 
+import { Linking } from 'react-native'
 import { type ParamListBase, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import {
+    useSelectedScope,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
 import { usePreferences } from '@perawallet/wallet-core-settings'
-import { getNetworkConfig } from '@perawallet/wallet-core-config'
+import { getAlgorandChainConfig } from '@perawallet/wallet-core-config'
 import { generateUniqueId } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 import { PWListItem, PWScreen } from '@components/core'
 import { UserPreferences } from '@constants/user-preferences'
 import { useLanguage } from '@hooks/useLanguage'
 import { useWebView } from '@modules/webview'
+import { routeCapabilities } from '@routes/capabilities'
 
 export const SettingsDeveloperScreen = () => {
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
     const { t } = useLanguage()
     const { getPreference } = usePreferences()
     const { pushWebView } = useWebView()
-    const { isMainnet, network } = useNetwork()
-    const { dispenserUrl } = getNetworkConfig(network)
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const isLive = useWalletDeployment() === 'live'
+    const { dispenserUrl } = getAlgorandChainConfig(scope)
 
     const handleTapEvent = (page: string) => {
         navigation.push(page)
     }
 
     const openDispenser = () => {
+        if (!routeCapabilities.inAppWebView) {
+            // oxlint-disable-next-line pera/no-unvalidated-open-url -- network config
+            void Linking.openURL(dispenserUrl)
+            return
+        }
+        // oxlint-disable-next-line pera/no-unvalidated-open-url -- network config
         pushWebView({
             url: dispenserUrl,
             id: generateUniqueId(),
@@ -51,7 +64,7 @@ export const SettingsDeveloperScreen = () => {
                 testID='developer_settings_node_item'
             />
 
-            {!isMainnet && dispenserUrl.length > 0 && (
+            {!isLive && dispenserUrl.length > 0 && (
                 <PWListItem
                     onPress={openDispenser}
                     icon='algo'
@@ -60,12 +73,12 @@ export const SettingsDeveloperScreen = () => {
                 />
             )}
 
-            {getPreference(UserPreferences.developerMenuEnabled) && (
+            {getPreference(UserPreferences.debugToolsEnabled) && (
                 <PWListItem
-                    onPress={() => handleTapEvent('DevMenu')}
+                    onPress={() => handleTapEvent('DebugTools')}
                     icon='sliders'
-                    title={t('screens.developer_menu')}
-                    testID='developer_settings_menu_item'
+                    title={t('screens.debug_tools')}
+                    testID='developer_settings_debug_tools_item'
                 />
             )}
         </PWScreen>

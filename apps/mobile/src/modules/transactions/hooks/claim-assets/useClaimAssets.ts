@@ -11,18 +11,18 @@
  */
 
 import { create } from 'zustand'
-import type { Arc59AssetRequest } from '@perawallet/wallet-core-asa-inbox'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { AssetInboxRequest } from '@perawallet/wallet-core-transactions'
+import { registerStore, type Nullable } from '@perawallet/wallet-core-shared'
 
 type ClaimAssetsState = {
     accountAddress: Nullable<string>
-    assetRequests: Arc59AssetRequest[]
+    assetRequests: AssetInboxRequest[]
     onFinished?: () => void
 }
 
 type ClaimAssetsActions = {
     setAccountAddress: (address: Nullable<string>) => void
-    setAssetRequests: (assets: Arc59AssetRequest[]) => void
+    setAssetRequests: (assets: AssetInboxRequest[]) => void
     setOnFinished: (fn: () => void) => void
     reset: () => void
 }
@@ -43,12 +43,18 @@ export const useClaimAssetsStore = create<ClaimAssetsStore>()(set => ({
     reset: () => set(initialState),
 }))
 
+registerStore({
+    name: 'claim-assets-store',
+    clearStorage: () => {},
+    resetState: () => useClaimAssetsStore.getState().reset(),
+})
+
 type UseClaimAssetsResult = {
     accountAddress: Nullable<string>
-    assetRequests: Arc59AssetRequest[]
+    assetRequests: AssetInboxRequest[]
     onFinished?: () => void
     setAccountAddress: (address: Nullable<string>) => void
-    setAssetRequests: (assets: Arc59AssetRequest[]) => void
+    setAssetRequests: (assets: AssetInboxRequest[]) => void
     setOnFinished: (fn: () => void) => void
     reset: () => void
 }

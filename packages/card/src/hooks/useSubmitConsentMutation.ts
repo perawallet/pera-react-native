@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     submitOnboardingConsent,
@@ -24,7 +24,7 @@ import { toCardMutationResult, type CardMutationResult } from './types'
 
 export type SubmitConsentVariables = Omit<
     SubmitOnboardingConsentParams,
-    'network' | 'signal'
+    'scope' | 'signal'
 >
 
 export type UseSubmitConsentMutationResult = CardMutationResult<
@@ -32,19 +32,18 @@ export type UseSubmitConsentMutationResult = CardMutationResult<
     SubmitOnboardingConsentResult
 >
 
-export const useSubmitConsentMutation = (): UseSubmitConsentMutationResult => {
-    const { network } = useNetwork()
-
+export const useSubmitConsentMutation = (
+    scope: ChainScope,
+): UseSubmitConsentMutationResult => {
     const mutation = useMutation<
         SubmitOnboardingConsentResult,
         Error,
         SubmitConsentVariables
     >({
         // Step 1 of consent: creates the consent set (T&Cs + marketing) on the
-        // final address step. No step advance — the address mutation owns
-        // completing onboarding.
+        // address step. No step advance; the router owns that.
         mutationFn: variables =>
-            submitOnboardingConsent({ ...variables, network }),
+            submitOnboardingConsent({ ...variables, scope }),
         // Stash the new consent set id so the link step can bind it even on a
         // later duplicate retry (which returns no id). Never overwrite a stored
         // id with null.

@@ -22,6 +22,7 @@ import {
     openData,
     serializeKey,
 } from '@algorandfoundation/react-native-keystore'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { PeraMigrationContext } from '../types'
 import { safeErrorMessage, safeWarn } from '../safeLog'
 import {
@@ -31,16 +32,8 @@ import {
     wipeSecrets,
     type Canary13Record,
 } from '../canary13'
-import { LAYOUT_VERSION_KEY } from './0003-remove-layout-version-stamp'
-
-/** See `0002-lift-nested-material.ts` — same literal, same reason. */
-const MIGRATIONS_LEDGER_KEY = '@algorandfoundation/provider-migrations'
-
-const isFlatCandidate = (key: string): boolean =>
-    !key.startsWith(MATERIAL_PREFIX) &&
-    !key.startsWith(METADATA_PREFIX) &&
-    key !== MIGRATIONS_LEDGER_KEY &&
-    key !== LAYOUT_VERSION_KEY
+import { isFlatCandidate } from '../flatCandidate'
+import { deferRevisionToNextLaunch } from '../deferredRevisions'
 
 /**
  * Adopts flat canary.13 records that carry **no material at all** — neither a
@@ -141,12 +134,17 @@ export const migration: Migration<PeraMigrationContext> = {
         try {
             masterKey = await context.masterKeyForRead()
         } catch (error) {
-            // Upstream reads a falsey Keychain result the same way
-            // (`legacy.js:87-88`): its revision returns, resolves and is
-            // ledgered too, so nothing adopts behind us. Parity is what makes
-            // resolving safe — not a guarantee that nothing was ever sealed
-            // (`crypto.js:27-29`: falsey can also mean a failed read).
-            if (error instanceof MasterKeyNotFoundError) return
+            // Flat records exist, so something was sealed: falsey here is a
+            // failed Keychain read, not a fresh install. Defer, never resolve:
+            // a ledgered revision would let a later adoption copy these records
+            // unlifted. `WithPeraKeystorePreflight` defers adoption with it.
+            if (error instanceof MasterKeyNotFoundError) {
+                deferRevisionToNextLaunch(
+                    utils.revision.module,
+                    utils.revision.id,
+                )
+                return
+            }
             // DO NOT turn this into a decline — see `0002`. Unlike the
             // per-record failure path below (one record, deterministic), this
             // is every candidate at once and usually transient. Throwing keeps
@@ -166,7 +164,7 @@ export const migration: Migration<PeraMigrationContext> = {
                 const sealed = storage.getString(storageKey)
                 if (sealed === undefined) continue
 
-                let record: Canary13Record | undefined
+                let record: Optional<Canary13Record>
                 try {
                     record = decode(
                         await openData(subtle, unlocked, sealed),
@@ -187,10 +185,12 @@ export const migration: Migration<PeraMigrationContext> = {
 
                     // A biometric-wrapped passkey credential carries its key
                     // under `privateKeyEnc` (`{iv, data}`), not a top-level
-                    // `Uint8Array`, so without this it looks material-less and
-                    // gets moved into `k/` — killing it, since the native
-                    // Android/iOS credential providers only ever read a passkey
-                    // at its bare id. Leave it there.
+                    // `Uint8Array`, so without this it looks material-less, and
+                    // moving it here would strand its only key where no
+                    // provider reads it. Credential records are left to their
+                    // own passes: iOS reads them only at their bare id, and on
+                    // Android `splitFlatPasskeyCredentials` moves them together
+                    // with their material. Leave it there.
                     if (
                         (record as { privateKeyEnc?: unknown })
                             .privateKeyEnc !== undefined

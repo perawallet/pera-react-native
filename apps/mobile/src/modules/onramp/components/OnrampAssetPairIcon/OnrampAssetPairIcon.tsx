@@ -11,33 +11,15 @@
  */
 
 import { PWView } from '@components/core'
-import { AssetIcon } from '@modules/assets/components/AssetIcon'
-import { CircleFlag } from '@components/CircleFlag'
 import type { RampToken } from '@perawallet/wallet-core-onramp'
-import { buildDisplayableAssetFromRampToken } from '../buildDisplayableAssetFromRampToken'
 import { useStyles } from './styles'
+import { TokenIcon } from './TokenIcon'
 
 export type OnrampAssetPairIconProps = {
     sourceToken: RampToken
     destinationToken: RampToken
     surfaceColor: string
 }
-
-// FIAT tokens (countryCode set) render the round country flag, matching the
-// rest of the onramp UI; crypto tokens render their backend logo.
-const TokenIcon = ({ token }: { token: RampToken }) =>
-    token.countryCode ? (
-        <CircleFlag
-            countryCode={token.countryCode}
-            size='md'
-        />
-    ) : (
-        <AssetIcon
-            asset={buildDisplayableAssetFromRampToken(token)}
-            logoUrl={token.logo ?? undefined}
-            size='md'
-        />
-    )
 
 // Source sits behind at the top-left; destination overlaps in front at the
 // bottom-right with a surface-colored ring (matching the History design).

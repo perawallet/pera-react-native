@@ -12,11 +12,12 @@
 
 import { makeStyles } from '@rneui/themed'
 import type { EdgeInsets } from 'react-native-safe-area-context'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 type StyleProps = {
     insets: EdgeInsets
     /** Left undefined while no list is shown, so the sheet hugs its content. */
-    sheetHeight: number | undefined
+    sheetHeight: Optional<number>
 }
 
 export const useStyles = makeStyles(

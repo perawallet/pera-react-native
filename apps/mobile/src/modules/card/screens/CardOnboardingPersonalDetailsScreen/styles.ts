@@ -11,7 +11,6 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { getTypography } from '@theme/typography'
 
 export const useStyles = makeStyles(theme => ({
     content: {
@@ -21,9 +20,16 @@ export const useStyles = makeStyles(theme => ({
     fields: {
         gap: theme.spacing.sm,
     },
-    label: {
-        ...getTypography(theme, 'footnoteMedium'),
-        color: theme.colors.textGrayLighter,
+    fieldSkeleton: {
+        height: theme.spacing['3xl'],
+        borderRadius: theme.spacing.sm,
+    },
+    inlineLink: {
+        alignSelf: 'flex-start',
+        paddingVertical: theme.spacing.xs,
+    },
+    fieldError: {
+        color: theme.colors.error,
     },
     // Always-rendered, constant-height error line under the date field so
     // showing/clearing the message never shifts the nationality field below.

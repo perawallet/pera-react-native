@@ -10,9 +10,12 @@
  limitations under the License
  */
 
+// The signal also aborts blob(), so this must outlast a large video on a slow link.
+const MEDIA_SAVE_TIMEOUT_MS = 120_000
+
 /**
  * Web/extension twin of `saveImageToDevice` (same technique as
- * shareCsvFile.web.ts). There's no filesystem or MediaLibrary on the web —
+ * shareFile.web.ts). There's no filesystem or MediaLibrary on the web —
  * expo-media-library ships no web build at all, and expo-file-system's
  * File/Paths API is a native-only no-op stub there — so instead this fetches
  * the media bytes into a `Blob` and triggers a standard browser download via
@@ -23,7 +26,10 @@ export const saveImageToDevice = async (
     url: string,
     filename: string,
 ): Promise<void> => {
-    const response = await fetch(url)
+    // oxlint-disable-next-line no-restricted-globals -- collectible media lives on any host, and queryClient only reaches Pera's backend
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(MEDIA_SAVE_TIMEOUT_MS),
+    })
     if (!response.ok) {
         throw new Error(`Failed to fetch media (${response.status})`)
     }

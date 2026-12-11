@@ -11,24 +11,25 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { fetchCurrency } from '../api/currencies'
+import type { CurrencyPrice } from '../models'
 import { getPreferredCurrencyPriceQueryKey } from './querykeys'
 
 export const usePreferredCurrencyPriceQuery = (
     preferredFiatCurrency: string,
     enabled: boolean = true,
 ) => {
-    const { network } = useNetwork()
+    const deployment = useWalletDeployment()
     return useQuery({
         queryKey: getPreferredCurrencyPriceQueryKey(
-            network,
+            deployment,
             preferredFiatCurrency,
         ),
-        queryFn: ({ signal }) =>
+        queryFn: ({ signal }): Promise<CurrencyPrice> =>
             fetchCurrency({
                 currencyId: preferredFiatCurrency,
-                network,
+                deployment,
                 signal,
             }),
         enabled: enabled,

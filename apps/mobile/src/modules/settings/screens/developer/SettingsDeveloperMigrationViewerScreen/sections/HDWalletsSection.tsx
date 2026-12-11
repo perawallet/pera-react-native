@@ -10,27 +10,30 @@
  limitations under the License
  */
 
-import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
+import {
+    describeLegacySecretRead,
+    type LegacyHDWallet,
+} from '@perawallet/wallet-extension-platform'
 import { MigrationDataSection } from '../components/MigrationDataSection'
 import { EmptyDataHint } from '../components/EmptyDataHint'
 import { MigrationDataRow } from '../components/MigrationDataRow'
 import { MigrationDataSubBlock } from '../components/MigrationDataSubBlock'
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 
-export const HDWalletsSection = ({
-    hdWallets,
-}: {
-    hdWallets: LegacyHDWallet[]
-}) => {
+type HDWalletsSectionProps = {
+    hdSeeds: LegacyHDWallet[]
+}
+
+export const HDWalletsSection = ({ hdSeeds }: HDWalletsSectionProps) => {
     return (
         <MigrationDataSection
             title='HD Wallets'
-            count={hdWallets.length}
+            count={hdSeeds.length}
         >
-            {hdWallets.length === 0 ? (
+            {hdSeeds.length === 0 ? (
                 <EmptyDataHint />
             ) : (
-                hdWallets.map((w, i) => (
+                hdSeeds.map((w, i) => (
                     <MigrationDataSubBlock
                         key={`${w.walletId}-${i}`}
                         title={`#${i} — ${w.walletId}`}
@@ -45,7 +48,7 @@ export const HDWalletsSection = ({
                         />
                         <MigrationDataRow
                             label='entropy'
-                            value={w.entropy}
+                            value={describeLegacySecretRead(w.entropy)}
                         />
                         <MigrationDataSubBlock
                             title={`keys (${w.keys.length})`}

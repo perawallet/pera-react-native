@@ -18,7 +18,7 @@ import {
     type RouteProp,
 } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
+import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
 import { useCallback } from 'react'
 
 export const InsufficientBalanceScreen = () => {
@@ -28,7 +28,7 @@ export const InsufficientBalanceScreen = () => {
     const route =
         useRoute<RouteProp<SendFundsStackParamList, 'InsufficientBalance'>>()
 
-    const { requiredBalance } = route.params
+    const { requiredBalanceLabel } = route.params
 
     const handleDone = useCallback(() => {
         navigation.goBack()
@@ -39,8 +39,8 @@ export const InsufficientBalanceScreen = () => {
             variant='error'
             testID='send_insufficient_balance'
             title={t('send_funds.insufficient_balance.title')}
-            body={t('send_funds.insufficient_balance.message', {
-                amount: requiredBalance,
+            body={t('send_funds.insufficient_balance.required_message', {
+                amount: requiredBalanceLabel,
             })}
             primaryAction={{
                 label: t('send_funds.insufficient_balance.done'),

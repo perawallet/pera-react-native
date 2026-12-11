@@ -10,10 +10,13 @@
  limitations under the License
  */
 
+import { LEGACY_CHAIN_FAMILY } from '@perawallet/wallet-core-chain-contract'
 import {
+    derivedContactId,
     useContactsStore,
     type Contact,
 } from '@perawallet/wallet-core-contacts'
+import { generateUniqueId } from '@perawallet/wallet-core-shared'
 import type { LegacyContact } from '@perawallet/wallet-extension-platform'
 
 export type ContactMigrationResult = {
@@ -26,7 +29,10 @@ export const migrateContacts = (
 ): ContactMigrationResult => {
     const store = useContactsStore.getState()
     const existingByAddress = new Map(
-        store.contacts.map(c => [c.address.toLowerCase(), c] as const),
+        store.contacts.flatMap(c => {
+            const address = c.addresses[LEGACY_CHAIN_FAMILY]
+            return address ? [[address.toLowerCase(), c] as const] : []
+        }),
     )
 
     const next: Contact[] = [...store.contacts]
@@ -47,8 +53,13 @@ export const migrateContacts = (
     return result
 }
 
-const toContact = (legacy: LegacyContact): Contact => ({
-    name: legacy.name,
-    address: legacy.address,
-    image: legacy.avatar ?? undefined,
-})
+// The derived id, so the same contact migrated on two devices backs up as one.
+const toContact = (legacy: LegacyContact): Contact => {
+    const addresses = { [LEGACY_CHAIN_FAMILY]: legacy.address }
+    return {
+        id: derivedContactId(addresses) ?? generateUniqueId(),
+        name: legacy.name,
+        addresses,
+        image: legacy.avatar ?? undefined,
+    }
+}

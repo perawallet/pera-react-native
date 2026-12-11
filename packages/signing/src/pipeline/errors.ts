@@ -10,38 +10,40 @@
  limitations under the License
  */
 
-import type { AlgodError } from '@perawallet/wallet-core-blockchain'
 import {
     AppError,
     ErrorCategory,
     type ErrorMetadata,
     ErrorSeverity,
+    isRetryableError,
 } from '@perawallet/wallet-core-shared'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 
 /**
  * Bodies live under `errors.signing` next to the existing title so the app
  * layer resolves both from one key family.
  */
-export const SIGNING_ERROR_KEYS = {
-    title: 'errors.signing.title',
-    localKeyFailed: 'errors.signing.local_key_failed',
-    cannotSign: 'errors.signing.cannot_sign',
-} as const
+export const SIGNING_ERROR_KEYS: {
+    title: I18nKey
+    localKeyFailed: I18nKey
+    cannotSign: I18nKey
+} = {
+    title: i18nKey('errors.signing.title'),
+    localKeyFailed: i18nKey('errors.signing.local_key_failed'),
+    cannotSign: i18nKey('errors.signing.cannot_sign'),
+}
 
 export type SigningErrorOptions = {
     retryable?: boolean
     /**
      * i18n body key. Set by the local-key strategy from the cause (a KMS
      * error) or its own fallback; left unset by the hardware/multisig
-     * paths, which keep the generic banner they have today.
+     * paths, which keep the generic banner.
      */
-    messageKey?: string
+    messageKey?: I18nKey
     params?: Record<string, unknown>
 }
 
-/**
- * Base pipeline error
- */
 export class PipelineError extends AppError {
     constructor(
         message: string,
@@ -61,40 +63,53 @@ export class PipelineError extends AppError {
     }
 }
 
-/**
- * User cancelled the operation
- */
 export class UserCancelledError extends PipelineError {
     constructor() {
         super('User cancelled the operation', undefined, {
             severity: ErrorSeverity.LOW,
             retryable: false,
         })
+        // Relayed to dApps by name; the minified dist mangles `constructor.name`.
+        this.name = 'UserCancelledError'
     }
 }
 
-/**
- * Cannot sign with the given account
- */
 export class CannotSignError extends PipelineError {
-    constructor(address: string, reason?: string) {
+    constructor(
+        address: string,
+        reason?: string,
+        copy?: { messageKey: I18nKey; params: Record<string, unknown> },
+    ) {
         super(
             reason
                 ? `Cannot sign with account ${address}: ${reason}`
                 : `Cannot sign with account ${address}`,
             undefined,
             {
-                messageKey: SIGNING_ERROR_KEYS.cannotSign,
+                messageKey: copy?.messageKey ?? SIGNING_ERROR_KEYS.cannotSign,
                 titleKey: SIGNING_ERROR_KEYS.title,
-                params: { address, reason },
+                params: { address, reason, ...copy?.params },
             },
         )
     }
 }
 
-/**
- * No local participants found for multisig account
- */
+/** The request names `address` to sign with its own key, which the wallet doesn't hold. */
+export class SignerKeyMissingError extends CannotSignError {
+    constructor(address: string) {
+        super(
+            address,
+            'the request names it to sign, and its own key is not held',
+            {
+                messageKey: i18nKey(
+                    'signing.cannot_sign.signer_key_missing_body',
+                ),
+                params: { authAddress: address },
+            },
+        )
+    }
+}
+
 export class NoLocalParticipantsError extends PipelineError {
     constructor(address: string) {
         super(
@@ -107,9 +122,6 @@ export class NoLocalParticipantsError extends PipelineError {
     }
 }
 
-/**
- * Source failed to provide signable data
- */
 export class SourceError extends PipelineError {
     constructor(message: string, originalError?: Error) {
         super(`Failed to get signable data: ${message}`, originalError, {
@@ -118,9 +130,6 @@ export class SourceError extends PipelineError {
     }
 }
 
-/**
- * Analysis failed
- */
 export class AnalysisError extends PipelineError {
     constructor(message: string, originalError?: Error) {
         super(`Analysis failed: ${message}`, originalError, {
@@ -129,9 +138,6 @@ export class AnalysisError extends PipelineError {
     }
 }
 
-/**
- * Signing failed
- */
 export class SigningError extends PipelineError {
     constructor(
         message: string,
@@ -184,39 +190,41 @@ export type SubmissionErrorClassification =
     | 'rejected-by-node'
     | 'unknown-outcome'
 
+export type NodeSubmitError = Error & { readonly code: string }
+
 /**
  * A broadcast failure that keeps the evidence needed to be honest about it:
- * the locally derived txIds (computable before the POST) and the structured
- * algod error. `retryable` is false only for `rejected-by-node` — resending
+ * the locally derived txIds (computable before the POST) and the node's
+ * structured error. `retryable` is false only for `rejected-by-node` — resending
  * identical bytes a node already refused cannot succeed.
  */
 export class SubmissionError extends PipelineError {
     readonly txIds: string[]
     readonly classification: SubmissionErrorClassification
-    readonly algodError: AlgodError
+    readonly nodeError: NodeSubmitError
+    /**
+     * No node answered at all, so the transaction may still land. Narrower than
+     * `unknown-outcome`, which also holds a reply the chain couldn't read as a verdict.
+     */
+    readonly isUnanswered: boolean
 
     constructor(
         txIds: string[],
         classification: SubmissionErrorClassification,
-        algodError: AlgodError,
+        nodeError: NodeSubmitError,
+        options?: { isUnanswered?: boolean },
     ) {
-        super(
-            `Submission ${classification}: ${algodError.message}`,
-            algodError,
-            {
-                retryable: classification !== 'rejected-by-node',
-                params: { txIds, classification, code: algodError.code },
-            },
-        )
+        super(`Submission ${classification}: ${nodeError.message}`, nodeError, {
+            retryable: classification !== 'rejected-by-node',
+            params: { txIds, classification, code: nodeError.code },
+        })
         this.txIds = txIds
         this.classification = classification
-        this.algodError = algodError
+        this.nodeError = nodeError
+        this.isUnanswered = options?.isUnanswered ?? false
     }
 }
 
-/**
- * Transport failed to deliver signed data
- */
 export class TransportError extends PipelineError {
     constructor(
         message: string,
@@ -229,9 +237,6 @@ export class TransportError extends PipelineError {
     }
 }
 
-/**
- * Hardware wallet connection error
- */
 export type HardwareWalletErrorReason =
     | 'unsupported_data_type'
     | 'transport_unavailable'
@@ -253,8 +258,22 @@ export class HardwareWalletError extends PipelineError {
 }
 
 /**
- * Invalid signable data
+ * A dApp asked for a group that can never land: algod already holds one of
+ * its transactions, or it is past its last valid round. Sent to the peer as
+ * the decline, so the message is written for the dApp.
  */
+export class StaleSignRequestError extends PipelineError {
+    constructor() {
+        super(
+            'This transaction group was already submitted or has expired',
+            undefined,
+            { severity: ErrorSeverity.LOW },
+        )
+        // Relayed to dApps by name; the minified dist mangles `constructor.name`.
+        this.name = 'StaleSignRequestError'
+    }
+}
+
 export class InvalidSignableDataError extends PipelineError {
     constructor(reason: string) {
         super(`Invalid signable data: ${reason}`, undefined, {
@@ -280,47 +299,27 @@ export class TransactionRoundTripError extends PipelineError {
     }
 }
 
-/**
- * A fee-adjusted ARC-0001 response (fees raised to a required minimum — see
- * `assignMinimumFeesToGroup`; today's only rule is the post-quantum minimum
- * for quantum signers) failed to deliver: the transport's
- * `respondWithResult` rejected. Distinguishes "this dApp may not support
- * the adjusted fees" from an ordinary transport failure so the UI can show
- * a targeted message instead of the raw delivery error. Extends
- * `TransportError` (rather than wrapping it) so its `retryable` semantics —
- * WC delivery retry — are unchanged.
- *
- * NOTE: for WalletConnect, the `respondWithError` callback rebuilds a fresh
- * `WalletConnectSignRequestError` from only the thrown error's `.message`
- * before it reaches `connectionError`
- * (packages/walletconnect/src/hooks/useWalletConnectHandlers.ts) — `.name`
- * does not survive that hop. `FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER` is a
- * substring of every message this error is constructed with, so consumers
- * reading `connectionError` after that rewrap can still recognize it by
- * matching the message; `.name` remains the correct check for callers that
- * see the error directly.
- */
+// WalletConnect's rejection path rewraps the error keeping only `.message`, so
+// every FeeAdjustmentDeliveryError message contains this marker.
 export const FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER = 'fee-adjusted'
 
+/**
+ * A dApp response whose fees the wallet raised failed to deliver: "this dApp may not support the adjusted fees" rather than an ordinary
+ * transport failure. Retryable only when the delivery failure is, or RETRY
+ * would loop on a session that can never answer.
+ */
 export class FeeAdjustmentDeliveryError extends TransportError {
     constructor(message: string, options?: { cause?: Error }) {
-        super(message, options?.cause)
+        super(message, options?.cause, {
+            retryable: options?.cause ? isRetryableError(options.cause) : true,
+        })
     }
 }
 
-/**
- * The active network changed between actor creation and submission.
- * Aborts rather than submitting signed bytes to the wrong chain.
- */
-export class NetworkChangedError extends PipelineError {
-    constructor(expected: string, actual: string) {
-        super(
-            `Network changed during signing: expected ${expected} but active network is ${actual}`,
-            undefined,
-            { params: { expected, actual } },
-        )
-    }
-}
+// `.name` for callers that see the error directly; the marker after the WalletConnect rewrap.
+export const isFeeAdjustmentDeliveryError = (error: Error): boolean =>
+    error.name === FeeAdjustmentDeliveryError.name ||
+    error.message.includes(FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER)
 
 /**
  * A transaction's genesisHash does not match the active network. Treated as
@@ -336,9 +335,24 @@ export class GenesisHashMismatchError extends PipelineError {
         actual: string,
     ) {
         super(
-            `One or more of the transactions target a different Algorand network than the active one (${network}).`,
+            `One or more of the transactions target a different network than the active one (${network}).`,
             undefined,
             { params: { network, index, expected, actual } },
+        )
+    }
+}
+
+/**
+ * A request with no review screen that its chain's policy won't sign
+ * unreviewed. Refused rather than signed, since nothing could show it to the
+ * user. Non-retryable: the same request gets the same verdict.
+ */
+export class ReviewRequiredError extends PipelineError {
+    constructor(warningTypes: string[]) {
+        super(
+            "This request can't be signed without a review, and its source has no review screen.",
+            undefined,
+            { params: { warningTypes } },
         )
     }
 }

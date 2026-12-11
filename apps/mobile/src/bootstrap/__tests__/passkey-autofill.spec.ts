@@ -10,173 +10,110 @@
  limitations under the License
  */
 
-import { act, renderHook } from '@testing-library/react'
-import { Platform } from 'react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// @vitest-environment node
 
-// vi.mock factories run before the rest of this module is evaluated, so
-// each mocked fn can only be shared via vi.hoisted.
-let appStateListener: (state: string) => void = () => undefined
-vi.mock('react-native', async importOriginal => {
-    const actual = await importOriginal<typeof import('react-native')>()
-    return {
-        ...actual,
-        AppState: {
-            ...actual.AppState,
-            addEventListener: (
-                _event: string,
-                listener: (state: string) => void,
-            ) => {
-                appStateListener = listener
-                return { remove: vi.fn() }
-            },
-        },
-    }
-})
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { generatePasskeyMainKey } from '@perawallet/wallet-core-kms'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import {
+    ETHEREUM_CHAIN_ID,
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 
-const { bootstrapPasskeyAutofill } = vi.hoisted(() => ({
-    bootstrapPasskeyAutofill: vi.fn(async () => undefined),
-}))
+const mocks = vi.hoisted(() => ({ bootstrapPasskeyAutofill: vi.fn() }))
+
 vi.mock('@perawallet/wallet-core-passkeys', () => ({
-    bootstrapPasskeyAutofill,
+    bootstrapPasskeyAutofill: mocks.bootstrapPasskeyAutofill,
 }))
 
-const service = {
-    onPasskeyAdded: vi.fn(() => ({ remove: vi.fn() })),
-    onPasskeyAuthenticated: vi.fn(() => ({ remove: vi.fn() })),
-    replacePasswordCredentialIdentities: vi.fn(async () => undefined),
-}
+import { runPasskeyAutofillBootstrap } from '../passkey-autofill'
 
-const { getKeystoreStore, getProvider, reconcileKeystore } = vi.hoisted(() => ({
-    getKeystoreStore: vi.fn(),
-    getProvider: vi.fn(),
-    reconcileKeystore: vi.fn(async () => ({ failedIds: [] })),
-}))
-vi.mock('@perawallet/wallet-extension-provider', () => ({
-    getKeystoreStore,
-    getProvider,
-    reconcileKeystore,
-}))
-
-const { publishLoginIdentities, clearLoginIdentities } = vi.hoisted(() => ({
-    publishLoginIdentities: vi.fn(),
-    clearLoginIdentities: vi.fn(),
-}))
-vi.mock('@perawallet/wallet-core-passwords', () => ({
-    publishLoginIdentities,
-    clearLoginIdentities,
-}))
-
-const { buildFlags, passwordManager } = vi.hoisted(() => ({
-    buildFlags: { isProd: false },
-    passwordManager: { isEnabled: true },
-}))
-vi.mock('@perawallet/wallet-core-config', () => buildFlags)
-vi.mock('@hooks/useIsPasswordManagerEnabled', () => ({
-    useIsPasswordManagerEnabled: () => passwordManager.isEnabled,
-}))
-
-import { usePasskeyAutofillLifecycle } from '../passkey-autofill'
-
-const mockKeystore = (keyCount: number) => {
-    let listener: () => void = () => undefined
-    const state = { keys: Array.from({ length: keyCount }, () => ({})) }
-    getKeystoreStore.mockReturnValue({
-        state,
-        subscribe: vi.fn((cb: () => void) => {
-            listener = cb
-            return { unsubscribe: vi.fn() }
-        }),
-    })
-    return (nextCount: number) => {
-        state.keys = Array.from({ length: nextCount }, () => ({}))
-        listener()
-    }
-}
-
-describe('usePasskeyAutofillLifecycle', () => {
+describe('runPasskeyAutofillBootstrap', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        Platform.OS = 'ios'
-        buildFlags.isProd = false
-        passwordManager.isEnabled = true
-        getProvider.mockReturnValue({ passkeyAutofill: service })
-        mockKeystore(0)
+        useRemoteConfigStore.getState().resetState()
+        Object.assign(getProvider(), { passkeyAutofill: {} })
     })
 
-    it('republishes password identities on foreground when enabled on iOS', async () => {
-        renderHook(() => usePasskeyAutofillLifecycle())
+    afterEach(() => {
+        restoreAlgorandOnlyChains()
+    })
 
-        await act(async () => {
-            appStateListener('active')
+    it('bootstraps the credential provider at the Algorand defaults', async () => {
+        await runPasskeyAutofillBootstrap()
+
+        expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(1)
+    })
+
+    it('mints the main key on the provider keystore', async () => {
+        await runPasskeyAutofillBootstrap()
+        const [{ mintPasskeyMainKey }] =
+            mocks.bootstrapPasskeyAutofill.mock.calls[0]
+
+        await mintPasskeyMainKey('wallet', 'wallet/entropy')
+
+        expect(generatePasskeyMainKey).toHaveBeenCalledWith(
+            getProvider().key.store,
+            'wallet',
+            'wallet/entropy',
+        )
+    })
+
+    it('tells the bootstrap whether the app is in the background', async () => {
+        const getCurrentState = vi.spyOn(
+            getProvider().appLifecycle,
+            'getCurrentState',
+        )
+        await runPasskeyAutofillBootstrap()
+        const [{ isAppInBackground }] =
+            mocks.bootstrapPasskeyAutofill.mock.calls[0]
+
+        const results = (
+            ['background', 'active', 'inactive', 'unknown'] as const
+        ).map(state => {
+            getCurrentState.mockReturnValue(state)
+            return isAppInBackground()
         })
 
-        expect(publishLoginIdentities).toHaveBeenCalledWith(service)
-        expect(clearLoginIdentities).not.toHaveBeenCalled()
+        expect(results).toEqual([true, false, false, false])
+        getCurrentState.mockRestore()
     })
 
-    it('publishes an empty set instead when the flag is off', async () => {
-        passwordManager.isEnabled = false
-        renderHook(() => usePasskeyAutofillLifecycle())
+    it('refreshes registration approval again if the wallet changes during bootstrap', async () => {
+        let finishBootstrap!: () => void
+        mocks.bootstrapPasskeyAutofill.mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                finishBootstrap = resolve
+            }),
+        )
 
-        await act(async () => {
-            appStateListener('active')
-        })
+        const first = runPasskeyAutofillBootstrap()
+        const refresh = runPasskeyAutofillBootstrap()
+        expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(1)
 
-        expect(clearLoginIdentities).toHaveBeenCalledWith(service)
-        expect(publishLoginIdentities).not.toHaveBeenCalled()
+        finishBootstrap()
+        await Promise.all([first, refresh])
+
+        expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(2)
     })
 
-    it('never touches the vault on Android', async () => {
-        Platform.OS = 'android'
-        renderHook(() => usePasskeyAutofillLifecycle())
+    it('does nothing while the liquidAuth capability is off', async () => {
+        setCapabilityOverrides({ liquidAuth: false })
 
-        await act(async () => {
-            appStateListener('active')
-        })
+        await runPasskeyAutofillBootstrap()
 
-        expect(publishLoginIdentities).not.toHaveBeenCalled()
-        expect(clearLoginIdentities).not.toHaveBeenCalled()
+        expect(mocks.bootstrapPasskeyAutofill).not.toHaveBeenCalled()
     })
 
-    it('leaves the OS index alone in production', async () => {
-        buildFlags.isProd = true
-        passwordManager.isEnabled = false
-        renderHook(() => usePasskeyAutofillLifecycle())
+    it('bootstraps when any registered chain has liquidAuth', async () => {
+        registerEthereumChain()
+        setCapabilityOverrides({ liquidAuth: false }, ETHEREUM_CHAIN_ID)
 
-        await act(async () => {
-            appStateListener('active')
-        })
+        await runPasskeyAutofillBootstrap()
 
-        expect(publishLoginIdentities).not.toHaveBeenCalled()
-        expect(clearLoginIdentities).not.toHaveBeenCalled()
-    })
-
-    it('publishes once when keys hydrate but not on later key-count changes', async () => {
-        const setKeyCount = mockKeystore(0)
-        renderHook(() => usePasskeyAutofillLifecycle())
-
-        await act(async () => setKeyCount(3))
-        expect(publishLoginIdentities).toHaveBeenCalledTimes(1)
-
-        await act(async () => setKeyCount(5))
-        expect(publishLoginIdentities).toHaveBeenCalledTimes(1)
-        expect(reconcileKeystore).toHaveBeenCalledTimes(2)
-    })
-
-    it('clears the index when the flag flips off mid-session', async () => {
-        const { rerender } = renderHook(() => usePasskeyAutofillLifecycle())
-        clearLoginIdentities.mockClear()
-
-        passwordManager.isEnabled = false
-        rerender()
-
-        expect(clearLoginIdentities).toHaveBeenCalledWith(service)
-    })
-
-    it('does not publish an empty set on launch before keys have hydrated', () => {
-        renderHook(() => usePasskeyAutofillLifecycle())
-
-        expect(publishLoginIdentities).not.toHaveBeenCalled()
+        expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(1)
     })
 })

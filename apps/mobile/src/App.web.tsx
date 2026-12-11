@@ -10,130 +10,99 @@
  limitations under the License
  */
 
-/* oxlint-disable react-native/no-inline-styles, react-native/no-color-literals -- minimal pre-hydration bootstrap shell */
-
 import React, { useEffect, useState } from 'react'
-// oxlint-disable-next-line no-restricted-imports -- pre-hydration boot screen;
-// must not import @components/core (store-bearing graph) before hydration.
-// lanekeep-ignore-next-line pera/no-primitive-rn-components reason: temporary bootstrap; real shell loaded dynamically after hydration
-import { Text, View } from 'react-native'
 import {
     getSurface,
     hydratePlatform,
+    installOffscreenManifestShim,
     installOffscreenStorageShim,
 } from '@perawallet/wallet-extension-platform-chrome/bootstrap'
-// Bootstrap-only subpath: exports hydrateKeystoreStorage without pulling the
-// extension's vendored ./keystore graph, which reaches xhd-wallet-api (and,
-// through libs.ts, dp256) — a large pure-JS crypto graph with no business
-// loading before hydration. The /bootstrap subpath is storage-only.
-import { hydrateKeystoreStorage } from '@perawallet/wallet-extension-keystore-chrome/bootstrap'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { OffscreenStatus } from './app-root/OffscreenStatus'
+import { RootBoundary } from './app-root/RootBoundary'
+import { StartupMark } from './components/StartupMark'
 
 type ShellComponent = React.ComponentType
 
-const OffscreenStatus = (): React.JSX.Element => (
-    <View style={{ flex: 1 }}>
-        <Text testID='offscreen-status'>offscreen host running</Text>
-    </View>
-)
-
-// Outermost mount guard, ABOVE ThemeProvider. AppShell.web has its own themed
-// WebShellErrorBoundary, but that boundary lives *inside* ThemeProvider — a
-// throw in AppShell's own render body (theme construction) or in ThemeProvider
-// itself is above it and would white-screen the whole tree. This boundary is
-// the last line of defence, so it stays store-free and unthemed (plain RN
-// primitives only, per this file's boot-order contract) and renders a
-// reload-to-recover fallback instead of a blank page.
-class RootBoundary extends React.Component<
-    { children: React.ReactNode },
-    { hasError: boolean }
-> {
-    state = { hasError: false }
-
-    static getDerivedStateFromError(): { hasError: boolean } {
-        return { hasError: true }
-    }
-
-    render(): React.ReactNode {
-        if (!this.state.hasError) return this.props.children
-        return (
-            <View
-                style={{
-                    flex: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 24,
-                }}
-            >
-                <Text
-                    testID='root-boundary-fallback'
-                    style={{ marginBottom: 16 }}
-                >
-                    Pera Wallet failed to start.
-                </Text>
-                <Text
-                    testID='root-boundary-reload'
-                    accessibilityRole='button'
-                    onPress={() => globalThis.location.reload()}
-                    style={{ fontWeight: '600' }}
-                >
-                    Reload
-                </Text>
-            </View>
-        )
-    }
+// Dynamic for the same boot-order reason as the surfaces themselves. Runs after
+// a surface's module graph (which builds the provider) and before it starts.
+const registerTransports = async (): Promise<void> => {
+    const [{ getProvider }, { registerHardwareWalletTransports }] =
+        await Promise.all([
+            import('@perawallet/wallet-extension-provider'),
+            import('./bootstrap/hardware-wallet-transports'),
+        ])
+    registerHardwareWalletTransports(getProvider().hardwareWalletRegistry)
 }
 
 export const App = (): React.JSX.Element => {
-    const [Shell, setShell] = useState<ShellComponent | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [Shell, setShell] = useState<Nullable<ShellComponent>>(null)
+    const [bootstrapFailed, setBootstrapFailed] = useState(false)
 
     useEffect(() => {
         const bootstrap = async (): Promise<void> => {
             const isOffscreen = getSurface() === 'offscreen'
             if (isOffscreen) {
-                // Offscreen documents expose only chrome.runtime — install
-                // the SW-proxied chrome.storage shim BEFORE any hydrator
-                // reads chrome.storage.local.
+                // Offscreen documents get only part of chrome.runtime: no
+                // chrome.storage and no getManifest. Both shims go in BEFORE
+                // any hydrator reads storage or the manifest.
                 installOffscreenStorageShim()
+                await installOffscreenManifestShim()
             }
-            await Promise.all([
-                hydratePlatform(),
-                // Nothing in the offscreen document reads keystore storage — no vault UI ever mounts there.
-                ...(isOffscreen ? [] : [hydrateKeystoreStorage()]),
-            ])
+            await hydratePlatform()
 
             if (isOffscreen) {
-                // Headless surface: no shell, no React tree beyond the status
-                // line. Store-bearing imports stay behind this dynamic import
-                // (same boot-order contract as AppShell).
-                const mod = await import('@browser/offscreen/runOffscreenApp')
-                await mod.runOffscreenApp()
+                // Headless surface; store-bearing imports stay behind these dynamic
+                // imports (same boot-order contract as AppShell).
+                const [
+                    mod,
+                    { registerChainAdapters },
+                    { markDatabaseResetNoticePending },
+                    { submitHandedOffSend },
+                ] = await Promise.all([
+                    import('@browser/offscreen/runOffscreenApp'),
+                    import('./bootstrap/chain-adapters'),
+                    import('./bootstrap/databaseResetNotice'),
+                    import('./bootstrap/submitHandedOffSend'),
+                ])
+                await registerTransports()
+                await mod.runOffscreenApp({
+                    registerChainAdapters,
+                    onDatabaseReset: markDatabaseResetNoticePending,
+                    submitSignedTransactions: submitHandedOffSend,
+                })
                 setShell(() => OffscreenStatus)
                 return
             }
 
-            // BOOT-ORDER CONTRACT: Zustand persist stores read
-            // getProvider().keyValueStorage at module evaluation, which throws
-            // before hydrate() resolves. Everything that (transitively)
-            // imports a store MUST live behind this dynamic import. Never add
-            // a static import of app code to this file.
-            const mod = await import('./AppShell.web')
+            // BOOT-ORDER CONTRACT: Zustand persist stores read getProvider().keyValueStorage
+            // at module evaluation, which throws before hydrate() resolves. Everything
+            // that transitively imports a store MUST stay behind this dynamic import.
+            const [mod, { initRuntime }, kvAuthKey] = await Promise.all([
+                import('./AppShell.web'),
+                import('./bootstrap/preReact.web'),
+                import('./bootstrap/kvAuthKey.web'),
+            ])
+            initRuntime()
+            // Before the shell mounts, so its first reads of the network
+            // records already verify. The watcher goes first so a lock or
+            // unlock between the two is not missed.
+            kvAuthKey.watchSessionKvAuthKey()
+            await kvAuthKey.applySessionKvAuthKey()
+            await registerTransports()
             setShell(() => mod.AppShell)
         }
         bootstrap().catch((err: unknown) => {
-            // The offscreen document has no user to read an error, and leaving
-            // it alive is actively harmful: `chrome.offscreen.hasDocument()`
-            // keeps returning true, so `ensureOffscreenDocument` stays a no-op
-            // and nothing can ever recreate it — the database stays unreachable
-            // until the user manually reloads the extension. Closing makes the
-            // next `ensure-offscreen` rebuild it, which is the same recovery
-            // runOffscreenApp uses when the db worker dies under it.
-            if (getSurface() === 'offscreen') {
-                console.error('[pera] offscreen bootstrap failed:', err)
+            const surface = getSurface()
+            console.error(`[pera] ${surface} bootstrap failed:`, err)
+            // A dead offscreen document is worse than none: `hasDocument()` keeps
+            // returning true so nothing ever recreates it and the database stays
+            // unreachable until a manual reload. Closing lets `ensure-offscreen` rebuild it.
+            if (surface === 'offscreen') {
                 window.close()
                 return
             }
-            setError(`bootstrap failed: ${String(err)}`)
+            setBootstrapFailed(true)
         })
     }, [])
 
@@ -143,13 +112,17 @@ export const App = (): React.JSX.Element => {
                 <Shell />
             </RootBoundary>
         )
-    return (
-        <View
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-        >
-            <Text testID='bootstrap-status'>
-                {error ?? 'hydrating platform…'}
-            </Text>
-        </View>
-    )
+    if (bootstrapFailed)
+        return (
+            <div
+                className='pera-bootstrap'
+                role='alert'
+            >
+                {/* oxlint-disable-next-line pera/no-hardcoded-ui-strings -- bootstrap errors render before i18n can load */}
+                Pera Wallet failed to start. Reopen the extension to try again.
+            </div>
+        )
+    if (getSurface() === 'offscreen') return <></>
+
+    return <StartupMark />
 }

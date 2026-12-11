@@ -11,6 +11,7 @@
  */
 
 import { useSigningPipeline } from '@perawallet/wallet-core-signing'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     createStackNavigator,
     type StackHeaderProps,
@@ -25,8 +26,9 @@ import {
     ArbitraryDataSigningDetailsScreen,
     Arc60SigningScreen,
     Arc60SigningDetailsScreen,
+    MessageSigningScreen,
 } from '@modules/signing/screens'
-import { SettingsSecurityScreen } from '@modules/settings/screens/SettingsSecurityScreen'
+import { SettingsSecurityScreen } from '@modules/security/routes'
 import { NavigationHeader } from '@components/NavigationHeader'
 import { useStyles } from './styles'
 import { bottomSheetLayout } from '@layouts/index'
@@ -37,15 +39,18 @@ type InitialRouteConfig = {
     initialRoute: keyof SigningStackParamList
 }
 
-const useInitialRouteConfig = (): InitialRouteConfig | null => {
+const useInitialRouteConfig = (): Nullable<InitialRouteConfig> => {
     const { resolved } = useSigningPipeline()
     if (!resolved) return null
     switch (resolved.kind.type) {
         case 'arbitrary-data': {
             return { initialRoute: 'ArbitraryDataSigning' }
         }
-        case 'arc60': {
+        case 'auth-data': {
             return { initialRoute: 'Arc60Signing' }
+        }
+        case 'message': {
+            return { initialRoute: 'MessageSigning' }
         }
         case 'transactions': {
             return resolved.kind.hasMultiple
@@ -82,7 +87,11 @@ export const SigningRoutes = () => {
             <Stack.Screen
                 name='SingleTransaction'
                 component={SingleTransactionScreen}
-                options={{ title: 'signing.transactions.title' }}
+                // The review opens on who asked and what for; a title above it only takes space.
+                options={{
+                    title: 'signing.transactions.title_one',
+                    headerShown: false,
+                }}
             />
             <Stack.Screen
                 name='TransactionList'
@@ -117,6 +126,11 @@ export const SigningRoutes = () => {
             <Stack.Screen
                 name='Arc60Signing'
                 component={Arc60SigningScreen}
+                options={{ headerShown: false }}
+            />
+            <Stack.Screen
+                name='MessageSigning'
+                component={MessageSigningScreen}
                 options={{ headerShown: false }}
             />
             <Stack.Screen

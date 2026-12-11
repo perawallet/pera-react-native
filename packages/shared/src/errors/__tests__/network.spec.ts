@@ -10,18 +10,21 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HTTPError, NetworkError, TimeoutError } from 'ky'
-import { AppError, ErrorCategory } from '../base'
+import { AppError, ErrorCategory, ErrorSeverity } from '../base'
 import { isExpectedError } from '../expected'
-import { NoConnectionError } from '../network-validation'
 import {
+    NoConnectionError,
     PeraNetworkError,
     getNetworkErrorMessageKeys,
+    isChainRefusedError,
     isConnectivityError,
     isNotFoundError,
     isPeraNetworkError,
 } from '../network'
+import { IntegrityRequiredError } from '../integrity'
+import { PeraServiceUnavailableError } from '../pera-service'
 
 // Minimal ky HTTPError builder — ky's isHTTPError checks `instanceof HTTPError`.
 const makeHttpError = (status: number): HTTPError => {
@@ -81,6 +84,35 @@ describe('PeraNetworkError.fromKyError', () => {
         const err = PeraNetworkError.fromKyError(makeHttpError(429))
         expect(err.kind).toBe('client')
         expect(err.status).toBe(429)
+    })
+
+    it('reads Retry-After as delta-seconds or an HTTP date', () => {
+        const withRetryAfter = (value: string) =>
+            new HTTPError(
+                new Response(null, {
+                    status: 429,
+                    headers: { 'Retry-After': value },
+                }) as never,
+                {} as Request,
+                {} as never,
+            )
+        vi.useFakeTimers({ now: Date.parse('2026-11-18T10:00:00Z') })
+
+        expect(
+            PeraNetworkError.fromKyError(withRetryAfter('7')).retryAfterMs,
+        ).toBe(7000)
+        expect(
+            PeraNetworkError.fromKyError(
+                withRetryAfter('Wed, 18 Nov 2026 10:00:30 GMT'),
+            ).retryAfterMs,
+        ).toBe(30_000)
+        expect(
+            PeraNetworkError.fromKyError(withRetryAfter('soon')).retryAfterMs,
+        ).toBeUndefined()
+        expect(
+            PeraNetworkError.fromKyError(makeHttpError(429)).retryAfterMs,
+        ).toBeUndefined()
+        vi.useRealTimers()
     })
 
     it('classifies HTTP 500 as server with status preserved (retryable)', () => {
@@ -164,12 +196,79 @@ describe('PeraNetworkError.fromKyErrorWithBody', () => {
         expect(error.kind).toBe('client')
         expect(error.backendType).toBeUndefined()
     })
+
+    it('extracts the backend error code from an { error, code } body', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, {
+                error: 'Unknown chain',
+                code: 'unknown_chain',
+            }),
+        )
+        expect(error.status).toBe(422)
+        expect(error.backendCode).toBe('unknown_chain')
+        expect(error.backendType).toBeUndefined()
+    })
+
+    it('reads the body ky already parsed into data', async () => {
+        const error = makeHttpErrorWithBody(422, {})
+        error.data = { code: 'chain_not_enabled' }
+        await error.response.text()
+
+        const result = await PeraNetworkError.fromKyErrorWithBody(error)
+
+        expect(result.backendCode).toBe('chain_not_enabled')
+    })
+
+    it('marks a listed backend code expected and keeps it readable', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, { code: 'some_refusal' }),
+            ['some_refusal'],
+        )
+
+        expect(error.metadata.expected).toBe(true)
+        expect(isExpectedError(error)).toBe(true)
+        expect(error.backendCode).toBe('some_refusal')
+    })
+
+    it('keeps an unlisted backend code reportable', async () => {
+        const body = { code: 'some_refusal' }
+
+        const unlisted = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+            ['amount_too_low'],
+        )
+        const noList = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+        )
+
+        expect(isExpectedError(unlisted)).toBe(false)
+        expect(isExpectedError(noList)).toBe(false)
+    })
+
+    it('leaves backendCode unset for a non-string code field', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, { code: 7 }),
+        )
+        expect(error.backendCode).toBeUndefined()
+    })
 })
 
 describe('getNetworkErrorMessageKeys', () => {
     const keysFor = (base: string) => ({
         titleKey: `${base}.title`,
         bodyKey: `${base}.body`,
+    })
+
+    it('maps an integrity refusal → errors.integrity.unavailable, ahead of the 403 branch', () => {
+        expect(
+            getNetworkErrorMessageKeys(
+                new IntegrityRequiredError({
+                    code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                    status: 403,
+                    hadToken: false,
+                }),
+            ),
+        ).toEqual(keysFor('errors.integrity.unavailable'))
     })
 
     it('maps offline → errors.network.no_connection', () => {
@@ -249,6 +348,64 @@ describe('getNetworkErrorMessageKeys', () => {
     })
 })
 
+describe('isChainRefusedError', () => {
+    it.each(['unknown_chain', 'chain_not_enabled'])(
+        'is true for a 422 with code %s',
+        backendCode => {
+            expect(
+                isChainRefusedError(
+                    new PeraNetworkError('client', {
+                        status: 422,
+                        backendCode,
+                    }),
+                ),
+            ).toBe(true)
+        },
+    )
+
+    it('is false for another 422 code, another status or a plain error', () => {
+        expect(
+            isChainRefusedError(
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'invalid_asset_id',
+                }),
+            ),
+        ).toBe(false)
+        expect(
+            isChainRefusedError(
+                new PeraNetworkError('client', {
+                    status: 400,
+                    backendCode: 'chain_not_enabled',
+                }),
+            ),
+        ).toBe(false)
+        expect(isChainRefusedError(new Error('chain_not_enabled'))).toBe(false)
+    })
+
+    it('is true for a service error raised for a refused chain, and false for any other', () => {
+        const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
+
+        expect(
+            isChainRefusedError(
+                new PeraServiceUnavailableError(scope, 'assets', {
+                    isChainRefused: true,
+                }),
+            ),
+        ).toBe(true)
+        expect(
+            isChainRefusedError(
+                new PeraServiceUnavailableError(scope, 'assets', {
+                    isSwitchedOff: true,
+                }),
+            ),
+        ).toBe(false)
+        expect(
+            isChainRefusedError(new PeraServiceUnavailableError(scope)),
+        ).toBe(false)
+    })
+})
+
 describe('isConnectivityError', () => {
     it('is true for PeraNetworkError with kind offline', () => {
         expect(isConnectivityError(new PeraNetworkError('offline'))).toBe(true)
@@ -313,5 +470,37 @@ describe('expected-error classification', () => {
 
     it.each(['client', 'unknown'] as const)('%s is not expected', kind => {
         expect(isExpectedError(new PeraNetworkError(kind))).toBe(false)
+    })
+
+    it('a throttled 429 client error is expected', () => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status: 429 })),
+        ).toBe(true)
+    })
+
+    it.each([404, 422])('a %i client error is not expected', status => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status })),
+        ).toBe(false)
+    })
+})
+
+describe('NoConnectionError', () => {
+    it('carries reportable, retryable network metadata', () => {
+        const error = new NoConnectionError()
+
+        expect(error).toBeInstanceOf(AppError)
+        expect(error.message).toBe('No network connection found')
+        expect(error.metadata).toMatchObject({
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.NETWORK,
+            recoverable: true,
+            retryable: true,
+        })
+        expect(isExpectedError(error)).toBe(false)
+    })
+
+    it('is not a PeraNetworkError, so typed-kind consumers skip it', () => {
+        expect(isPeraNetworkError(new NoConnectionError())).toBe(false)
     })
 })

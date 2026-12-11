@@ -11,12 +11,18 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FundingType, useCardStore } from '@perawallet/wallet-core-card'
+import {
+    FundingType,
+    getCardFundingType,
+    setCardFundingType,
+    useCardStore,
+} from '@perawallet/wallet-core-card'
 import {
     isLedgerAccount,
     useAllAccounts,
 } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
+import { describeError, logger } from '@perawallet/wallet-core-shared'
 import { trackEvent, CardEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
@@ -28,6 +34,8 @@ import {
     useAutoDrawSwitch,
     useCardErrorToast,
 } from '../../hooks'
+import { findCardAccount } from '../../utils/cardAccountAddress'
+import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseSelectFundingTypeSheetResult = {
     selectedType: FundingType
@@ -55,7 +63,7 @@ export const useSelectFundingTypeSheet =
         const { successToast } = useToast()
         const { resolve, dismiss } = useBottomSheetResult<'applied'>()
         const showError = useCardErrorToast()
-        const { network } = useNetwork()
+        const scope = useCardScope()
 
         const storedType = useCardStore(state => state.selectedFundingType)
         const connectedAddress = useCardStore(
@@ -63,19 +71,20 @@ export const useSelectFundingTypeSheet =
         )
         const escrowCardAddress = useCardStore(state => state.escrowCardAddress)
         const escrowCardOwner = useCardStore(state => state.escrowCardOwner)
-        const escrowCardNetwork = useCardStore(state => state.escrowCardNetwork)
+        const escrowCardScopeKey = useCardStore(
+            state => state.escrowCardScopeKey,
+        )
         const accounts = useAllAccounts()
         const connectedAccount = useMemo(
-            () =>
-                accounts.find(account => account.address === connectedAddress),
-            [accounts, connectedAddress],
+            () => findCardAccount(accounts, connectedAddress, scope.chainId),
+            [accounts, connectedAddress, scope.chainId],
         )
 
-        // The switch acts on the card created for THIS account on THIS network
-        // (owner + network scoped, like the create mutation's reuse guard).
+        // The switch acts on the card created for THIS account in THIS scope
+        // (owner + scope keyed, like the create mutation's reuse guard).
         const cardAddress =
             escrowCardOwner === connectedAddress &&
-            escrowCardNetwork === network
+            escrowCardScopeKey === toScopeKey(scope)
                 ? escrowCardAddress
                 : null
 
@@ -112,18 +121,27 @@ export const useSelectFundingTypeSheet =
         // alone can't block a double-tap during that window.
         const isApplyingRef = useRef(false)
         const apply = useCallback(async () => {
-            if (isPending || isApplyingRef.current) return
-            const currentType =
-                useCardStore.getState().selectedFundingType ??
-                FundingType.Manual
+            // Every exit below says why: a tap that silently does nothing reads
+            // as a dead button, and these were the hardest failures to diagnose.
+            if (isPending || isApplyingRef.current) {
+                logger.info('Funding type switch ignored: already applying')
+                return
+            }
+            const currentType = getCardFundingType() ?? FundingType.Manual
             // No change → nothing to do. The store is written only after a
             // successful switch, so a failed prior Auto leaves it Manual and
             // re-selecting Auto is a real change (recovery).
             if (selectedType === currentType) {
+                logger.info('Funding type switch skipped: already selected', {
+                    fundingType: currentType,
+                })
                 dismiss()
                 return
             }
             if (!connectedAccount) {
+                logger.info(
+                    'Funding type switch blocked: no connected funding account',
+                )
                 await showError(null)
                 return
             }
@@ -135,6 +153,9 @@ export const useSelectFundingTypeSheet =
                     // there is nothing to enable. (Manual's kill() acts on the
                     // sender's own box, so it needs no card address.)
                     if (!cardAddress) {
+                        logger.info(
+                            'Funding type switch blocked: no escrow card for this account and network',
+                        )
                         await showError(null)
                         return
                     }
@@ -143,19 +164,33 @@ export const useSelectFundingTypeSheet =
                         connectedAccount,
                         account => enableAutoDraw(account, cardAddress),
                     )
-                    if (!authorized) return
+                    if (!authorized) {
+                        logger.info(
+                            'Funding type switch cancelled at the authorization gate',
+                        )
+                        return
+                    }
                 } else {
                     // Manual revoke signs an on-chain kill() — gate on PIN.
-                    if (!(await requirePinVerification())) return
+                    if (!(await requirePinVerification())) {
+                        logger.info(
+                            'Funding type switch cancelled at the PIN gate',
+                        )
+                        return
+                    }
                     await disableAutoDraw(connectedAccount)
                 }
-                useCardStore.getState().setSelectedFundingType(selectedType)
+                setCardFundingType(selectedType)
                 successToast(
                     t('peraCard.account.funding_type_updated_title'),
                     t('peraCard.account.funding_type_updated_body'),
                 )
                 resolve('applied')
             } catch (error) {
+                logger.error('Funding type switch failed', {
+                    errorSummary: describeError(error),
+                    error,
+                })
                 await showError(error)
             } finally {
                 isApplyingRef.current = false

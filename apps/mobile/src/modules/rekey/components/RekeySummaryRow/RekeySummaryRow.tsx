@@ -10,15 +10,22 @@
  limitations under the License
  */
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import {
+    getAccountDisplayName,
+    chainAccountOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    truncateAlgorandAddress,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { PWListItemLayout, PWText, PWView } from '@components/core'
-import { AccountIcon } from '@modules/accounts/components/AccountIcon'
+import { AccountIcon } from '@components/AccountIcon'
 import { useStyles } from './styles'
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-
 export type RekeySummaryRowProps = {
-    account: WalletAccount | null
+    account: Nullable<WalletAccount>
     /**
      * Render the icon for the account's base type, ignoring its rekey state.
      * Used by the undo-rekey "after" row to preview what the source will look
@@ -35,7 +42,10 @@ export const RekeySummaryRow = ({
 
     if (!account) return null
 
-    const truncated = truncateAlgorandAddress(account.address)
+    const truncated = truncateAlgorandAddress(
+        chainAccountOf(account, ALGORAND_CHAIN_ID)?.address ?? '',
+    )
+    const name = getAccountDisplayName(account, ALGORAND_CHAIN_ID)
 
     return (
         <PWListItemLayout
@@ -53,9 +63,9 @@ export const RekeySummaryRow = ({
                     variant='bodyLarge'
                     numberOfLines={1}
                 >
-                    {account.name ?? truncated}
+                    {name}
                 </PWText>
-                {!!account.name && (
+                {name !== truncated && (
                     <PWText
                         variant='body'
                         style={styles.address}

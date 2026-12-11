@@ -10,45 +10,47 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
+import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import {
     useTransactionSendFlow,
     InvalidSendParamsError,
 } from '../useTransactionSendFlow'
 import { AssetFrozenError } from '../../errors'
-
-// BigInt.prototype.microAlgo() (added by algokit-utils) returns an
-// AlgoAmount wrapper, not a raw bigint. Patch it to return the bigint itself
-// so staticFee/amount assertions below can compare against plain bigints —
-// mirrors useSubmitRekeyMutation.spec.ts.
-;(BigInt.prototype as unknown as { microAlgo: () => bigint }).microAlgo =
-    function () {
-        return this as unknown as bigint
-    }
+import {
+    sendFlowChainAdapters,
+    toAssetInboxQuote,
+    type SendFlowChainAdapter,
+} from '../../chain-adapter'
+import { transferChainAdapters } from '../../transfer-adapter'
 
 const mockSubmit = vi.fn()
 const mockBuildSendViaInbox = vi.fn()
 const mockBuildClaimAsset = vi.fn()
 const mockBuildRejectAsset = vi.fn()
-const mockAccountInformation = vi.fn()
+const mockAccountState = vi.fn()
 const mockGetSuggestedParams = vi.fn()
-const mockNewGroup = vi.fn()
-const mockBuild = vi.fn()
-const mockAddPayment = vi.fn()
-const mockAddAssetTransfer = vi.fn()
-const mockAddAssetOptIn = vi.fn()
+const mockBuildTransfer = vi.fn()
+const mockBuildExpress = vi.fn()
 const mockAddToAssetHolding = vi.fn()
-const mockIsAssetFrozen = vi.fn()
+const mockGetHoldingRestriction = vi.fn()
 const mockFetchAndPersistAssets = vi.fn()
 const mockInvalidateBalances = vi.fn()
 const mockUseAllAccounts = vi.fn()
-const mockUseMinimumFeeConfig = vi.fn()
+const mockUseFeeConfig = vi.fn()
+const mockHoldingReserve = vi.fn()
 const mockResolveMinFeeForSender = vi.fn()
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSignAndSubmitGroup: () => ({ submit: mockSubmit }),
+    useFeeConfig: () => mockUseFeeConfig(),
+    useFetchSuggestedMinFee: () => async () =>
+        BigInt((await mockGetSuggestedParams()).minFee),
     resolveMinFeeForSender: (...args: unknown[]) =>
         mockResolveMinFeeForSender(...args),
 }))
@@ -57,104 +59,125 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
 // platform-specific storage (react-native-mmkv) that can't load under
 // vitest/jsdom. resolveMinFeeForSender's own rekey-chain/PQ-multiplier
 // correctness is already exhaustively covered elsewhere (see
-// packages/signing/src/pipeline/sources/__tests__/minFeeResolver.spec.ts) —
+// packages/chain-algorand/src/signing/__tests__/minFeeResolver.spec.ts) —
 // these tests verify only that this hook wires the resolver's inputs
 // correctly and applies the override guard on its output.
+// The real accounts module pulls in react-native-mmkv, which cannot load here.
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    addressOn: (
+        account: { chains: Record<string, { address: string } | undefined> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
+    fetchOnChainAccountState: (...args: unknown[]) => mockAccountState(...args),
     addToAssetHolding: (...args: unknown[]) => mockAddToAssetHolding(...args),
-    isAssetFrozen: (...args: unknown[]) => mockIsAssetFrozen(...args),
+    getHoldingRestriction: (...args: unknown[]) =>
+        mockGetHoldingRestriction(...args),
     useAccountBalancesInvalidator: () => ({
         invalidate: mockInvalidateBalances,
     }),
     useAllAccounts: () => mockUseAllAccounts(),
 }))
 
-vi.mock('@perawallet/wallet-core-asa-inbox', () => ({
-    useArc59SendTransaction: () => ({
-        buildSendViaInboxTxs: mockBuildSendViaInbox,
-    }),
-    useArc59ClaimTransaction: () => ({
-        buildClaimAssetTxs: mockBuildClaimAsset,
-        buildRejectAssetTxs: mockBuildRejectAsset,
-    }),
-}))
+const fakeSendFlowAdapter: SendFlowChainAdapter = {
+    chainId: 'algorand',
+    buildTransferTxs: mockBuildTransfer,
+    transactionFee: vi.fn(() => new Decimal(1000)),
+    express: { buildTxs: mockBuildExpress },
+    assetInbox: {
+        buildSendTxs: mockBuildSendViaInbox,
+        buildClaimTxs: mockBuildClaimAsset,
+        buildRejectTxs: mockBuildRejectAsset,
+    },
+}
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useAlgorandClient: () => ({
-        client: {
-            algod: {
-                accountInformation: () => ({ do: mockAccountInformation }),
-            },
-        },
-        getSuggestedParams: mockGetSuggestedParams,
-        newGroup: () => {
-            const group = {
-                addPayment: mockAddPayment.mockReturnThis(),
-                addAssetTransfer: mockAddAssetTransfer.mockReturnThis(),
-                addAssetOptIn: mockAddAssetOptIn.mockReturnThis(),
-                build: mockBuild,
-            }
-            mockNewGroup(group)
-            return group
-        },
-    }),
-    displayUnitsToBaseUnits: (val: Decimal, _decimals: number) => val,
-    useNetwork: () => ({ network: 'mainnet' }),
-    useMinimumFeeConfig: () => mockUseMinimumFeeConfig(),
-    useFetchSuggestedMinFee: () => async () =>
-        BigInt((await mockGetSuggestedParams()).minFee),
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({}))
+
+const NATIVE_ASSET = vi.hoisted(() => ({
+    assetId: '0',
+    decimals: 6,
+    name: 'Algo',
+    unitName: 'ALGO',
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    ALGO_ASSET: { assetId: '0', decimals: 6, name: 'Algo', unitName: 'ALGO' },
+    useNativeAsset: () => NATIVE_ASSET,
     fetchAndPersistAssets: (...args: unknown[]) =>
         mockFetchAndPersistAssets(...args),
 }))
 
 const TXN = { sender: 'SENDER' } as unknown
 
-// Answers per asset, like the real `isAssetFrozen`, so a test asserting a
+const SENDER_ACCOUNT: WalletAccount = {
+    id: 'A',
+    custody: { kind: 'local', seed: null },
+    chains: { algorand: { address: 'A', keyPairId: 'key-A' } },
+}
+
+/** Base-unit (microAlgo) inputs, shaped as the on-chain read returns them. */
+const accountState = (balance: bigint, minBalance: bigint) => ({
+    nativeBalanceBaseUnits: new Decimal(balance.toString()),
+    reserveBalance: new Decimal(minBalance.toString()),
+    holdings: [],
+})
+
+// Answers per asset, like the real `getHoldingRestriction`, so a test asserting a
 // frozen asset fails if the guard asked about a different one.
 const freezeHoldings = (...frozenIds: string[]) =>
-    mockIsAssetFrozen.mockImplementation(({ assetId }: { assetId: string }) =>
-        Promise.resolve(frozenIds.includes(assetId)),
+    mockGetHoldingRestriction.mockImplementation(
+        ({ assetId }: { assetId: string }) =>
+            Promise.resolve(
+                frozenIds.includes(assetId) ? 'transferBlocked' : null,
+            ),
     )
 
 describe('useTransactionSendFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        sendFlowChainAdapters.reset()
+        sendFlowChainAdapters.register(fakeSendFlowAdapter)
+        transferChainAdapters.reset()
+        transferChainAdapters.register({
+            chainId: 'algorand',
+            build: vi.fn(),
+            getFeeEstimate: vi.fn(),
+            spendableBalance: vi.fn(),
+            holdingReserve: () => mockHoldingReserve(),
+        })
+        mockHoldingReserve.mockReturnValue(new Decimal(100000))
         // Default: nothing frozen. The guard reads holdings on every send.
         freezeHoldings()
         mockGetSuggestedParams.mockResolvedValue({ minFee: 1000n })
-        mockBuild.mockResolvedValue({ transactions: [{ txn: TXN }] })
+        mockBuildTransfer.mockResolvedValue([TXN])
+        mockBuildExpress.mockResolvedValue([TXN])
         mockSubmit.mockResolvedValue({ txIds: ['tx1'] })
-        mockAccountInformation.mockResolvedValue({
-            amount: 0n,
-            minBalance: 100000n,
-        })
+        mockAccountState.mockResolvedValue(accountState(0n, 100000n))
         mockBuildSendViaInbox.mockResolvedValue([TXN])
         mockBuildClaimAsset.mockResolvedValue([TXN])
         mockBuildRejectAsset.mockResolvedValue([TXN])
         mockAddToAssetHolding.mockResolvedValue(undefined)
         mockFetchAndPersistAssets.mockResolvedValue(undefined)
         mockUseAllAccounts.mockReturnValue([])
-        mockUseMinimumFeeConfig.mockReturnValue({
+        mockUseFeeConfig.mockReturnValue({
             minTxnFee: 1000n,
             pqMultiplier: 3n,
-            assetMbr: 100000n,
         })
         // Default: no PQ signer — resolver returns the base fee, which must
-        // never force a staticFee override (regression-safe default).
+        // never be passed on as a fee override (regression-safe default).
         mockResolveMinFeeForSender.mockReturnValue(1000n)
     })
 
-    it('normal ALGO send: builds payment + submits via pipeline', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('normal ALGO send: builds through the chain adapter + submits via pipeline', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             const id = await result.current.execute({
                 params: {
                     sendMode: 'normal',
-                    sender: { address: 'A' } as any,
+                    sender: SENDER_ACCOUNT,
                     receiver: 'B',
                     asset: { assetId: '0', decimals: 6 } as any,
                     amount: new Decimal(1),
@@ -162,7 +185,17 @@ describe('useTransactionSendFlow', () => {
             })
             expect(id).toBe('tx1')
         })
-        expect(mockAddPayment).toHaveBeenCalled()
+        expect(mockBuildTransfer).toHaveBeenCalledWith({
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            sender: 'A',
+            receiver: 'B',
+            assetId: '0',
+            amount: 1_000_000n,
+            note: undefined,
+            isCloseAccount: undefined,
+            fee: undefined,
+            allowFeeReview: true,
+        })
         expect(mockSubmit).toHaveBeenCalledWith(
             expect.objectContaining({
                 unsignedTxs: [TXN],
@@ -174,20 +207,66 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
-    it('normal ASA send: builds asset transfer + submits via pipeline', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it.each([
+        [1000, false],
+        [1500, true],
+    ])(
+        'applies the approved cap to a built send fee of %s',
+        async (fee, reviewFee) => {
+            vi.mocked(fakeSendFlowAdapter.transactionFee).mockReturnValueOnce(
+                new Decimal(fee),
+            )
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                }),
+            )
+            await act(async () => {
+                await result.current.execute({
+                    params: {
+                        sendMode: 'normal',
+                        sender: SENDER_ACCOUNT,
+                        receiver: 'B',
+                        asset: { assetId: '0', decimals: 6 } as any,
+                        amount: new Decimal(1),
+                        maxFee: new Decimal(1000),
+                    },
+                })
+            })
+            expect(mockSubmit).toHaveBeenCalledWith({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                unsignedTxs: [TXN],
+                source: {
+                    name: 'send-transaction',
+                    description: 'Send transaction',
+                },
+                ...(reviewFee ? { reviewFee } : {}),
+            })
+        },
+    )
+
+    it('normal ASA send: passes the asset id on + submits via pipeline', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
                     sendMode: 'normal',
-                    sender: { address: 'A' } as any,
+                    sender: SENDER_ACCOUNT,
                     receiver: 'B',
-                    asset: { assetId: 99n, decimals: 0 } as any,
+                    asset: { assetId: '99', decimals: 0 } as any,
                     amount: new Decimal(1),
                 },
             })
         })
-        expect(mockAddAssetTransfer).toHaveBeenCalled()
+        expect(mockBuildTransfer).toHaveBeenCalledWith(
+            expect.objectContaining({ assetId: '99' }),
+        )
         expect(mockSubmit).toHaveBeenCalledWith(
             expect.objectContaining({
                 unsignedTxs: [TXN],
@@ -199,26 +278,40 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
-    it('express send: includes funding payment when receiver is underfunded', async () => {
-        mockAccountInformation.mockResolvedValueOnce({
-            amount: 0n,
-            minBalance: 100000n,
-        })
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('express send: sizes the receiver funding from its account state', async () => {
+        mockAccountState.mockResolvedValueOnce(accountState(0n, 100000n))
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
                     sendMode: 'express',
-                    sender: { address: 'A' } as any,
+                    sender: SENDER_ACCOUNT,
                     receiver: 'B',
-                    asset: { assetId: 99n, decimals: 0 } as any,
+                    asset: { assetId: '99', decimals: 0 } as any,
                     amount: new Decimal(1),
                 },
             })
         })
-        expect(mockAddPayment).toHaveBeenCalled()
-        expect(mockAddAssetOptIn).toHaveBeenCalled()
-        expect(mockAddAssetTransfer).toHaveBeenCalled()
+        expect(mockAccountState).toHaveBeenCalledWith('B', {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        } as const)
+        // mbrAfterOptIn (200000) + receiverFee (1000) - balance (0).
+        expect(mockBuildExpress).toHaveBeenCalledWith({
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            sender: 'A',
+            receiver: 'B',
+            assetId: 99n,
+            amount: 1n,
+            funding: 201000n,
+            senderFee: undefined,
+            receiverFee: undefined,
+        })
         expect(mockSubmit).toHaveBeenCalledWith(
             expect.objectContaining({
                 unsignedTxs: [TXN],
@@ -231,59 +324,75 @@ describe('useTransactionSendFlow', () => {
     })
 
     describe('PQ-aware min fee overrides', () => {
-        it('normal ALGO send: quantum sender gets a staticFee override', async () => {
+        it('normal ALGO send: quantum sender gets a fee override', async () => {
             mockResolveMinFeeForSender.mockReturnValue(3000n)
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'normal',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
                         asset: { assetId: '0', decimals: 6 } as any,
                         amount: new Decimal(1),
                     },
                 })
             })
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                staticFee: 3000n,
+            expect(mockBuildTransfer.mock.calls[0][0]).toMatchObject({
+                fee: 3000n,
             })
-            expect(mockResolveMinFeeForSender).toHaveBeenCalledWith({
-                senderAddress: 'A',
-                accounts: [],
-                suggestedMinFee: 1000n,
-                configMinTxnFee: 1000n,
-                pqMultiplier: 3n,
-            })
-        })
-
-        it('normal ALGO send: algo25 sender builds without a staticFee key (regression)', async () => {
-            // Default beforeEach resolves 1000n === suggestedMinFee.
-            const { result } = renderHook(() => useTransactionSendFlow())
-            await act(async () => {
-                await result.current.execute({
-                    params: {
-                        sendMode: 'normal',
-                        sender: { address: 'A' } as any,
-                        receiver: 'B',
-                        asset: { assetId: '0', decimals: 6 } as any,
-                        amount: new Decimal(1),
-                    },
-                })
-            })
-            expect(mockAddPayment.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
+            expect(mockResolveMinFeeForSender).toHaveBeenCalledWith(
+                'algorand',
+                {
+                    senderAddress: 'A',
+                    accounts: [],
+                    suggestedMinFee: 1000n,
+                    configMinTxnFee: 1000n,
+                    pqMultiplier: 3n,
+                },
             )
         })
 
-        it('close-account send: quantum sender gets staticFee and close semantics are preserved', async () => {
-            mockResolveMinFeeForSender.mockReturnValue(3000n)
-            const { result } = renderHook(() => useTransactionSendFlow())
+        it('normal ALGO send: algo25 sender passes no fee (regression)', async () => {
+            // Default beforeEach resolves 1000n === suggestedMinFee.
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'normal',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
+                        receiver: 'B',
+                        asset: { assetId: '0', decimals: 6 } as any,
+                        amount: new Decimal(1),
+                    },
+                })
+            })
+            expect(mockBuildTransfer.mock.calls[0][0].fee).toBeUndefined()
+        })
+
+        it('close-account send: quantum sender gets a fee override and the close flag is preserved', async () => {
+            mockResolveMinFeeForSender.mockReturnValue(3000n)
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
+            await act(async () => {
+                await result.current.execute({
+                    params: {
+                        sendMode: 'normal',
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
                         asset: { assetId: '0', decimals: 6 } as any,
                         amount: new Decimal(1),
@@ -291,171 +400,162 @@ describe('useTransactionSendFlow', () => {
                     },
                 })
             })
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                staticFee: 3000n,
-                closeRemainderTo: 'B',
-                amount: 0n,
+            expect(mockBuildTransfer.mock.calls[0][0]).toMatchObject({
+                fee: 3000n,
+                isCloseAccount: true,
             })
         })
 
-        it('express send: quantum sender + external receiver — funding & transfer get staticFee, opt-in untouched', async () => {
-            mockAccountInformation.mockResolvedValueOnce({
-                amount: 0n,
-                minBalance: 100000n,
-            })
+        it('express send: quantum sender + external receiver — only the sender fee is overridden', async () => {
+            mockAccountState.mockResolvedValueOnce(accountState(0n, 100000n))
             mockResolveMinFeeForSender.mockImplementation(
-                ({ senderAddress }: { senderAddress: string }) =>
-                    senderAddress === 'A' ? 3000n : 1000n,
+                (
+                    _chainId: string,
+                    { senderAddress }: { senderAddress: string },
+                ) => (senderAddress === 'A' ? 3000n : 1000n),
             )
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'express',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
-                        asset: { assetId: 99n, decimals: 0 } as any,
+                        asset: { assetId: '99', decimals: 0 } as any,
                         amount: new Decimal(1),
                     },
                 })
             })
             // Funding reserves the receiver's (base, non-quantum) fee:
             // mbrAfterOptIn (200000) + receiverFee (1000) = 201000.
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                amount: 201000n,
-                staticFee: 3000n,
+            expect(mockBuildExpress.mock.calls[0][0]).toMatchObject({
+                funding: 201000n,
+                senderFee: 3000n,
+                receiverFee: undefined,
             })
-            expect(mockAddAssetTransfer.mock.calls[0][0]).toMatchObject({
-                staticFee: 3000n,
-            })
-            expect(mockAddAssetOptIn.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
+            expect(mockResolveMinFeeForSender).toHaveBeenCalledWith(
+                'algorand',
+                {
+                    senderAddress: 'B',
+                    accounts: [],
+                    suggestedMinFee: 1000n,
+                    configMinTxnFee: 1000n,
+                    pqMultiplier: 3n,
+                },
             )
-            expect(mockResolveMinFeeForSender).toHaveBeenCalledWith({
-                senderAddress: 'B',
-                accounts: [],
-                suggestedMinFee: 1000n,
-                configMinTxnFee: 1000n,
-                pqMultiplier: 3n,
-            })
         })
 
-        it('express send: algo25 sender + quantum receiver — opt-in gets staticFee, funding & transfer stay at base rate', async () => {
-            mockAccountInformation.mockResolvedValueOnce({
-                amount: 0n,
-                minBalance: 100000n,
-            })
+        it('express send: algo25 sender + quantum receiver — only the receiver fee is overridden', async () => {
+            mockAccountState.mockResolvedValueOnce(accountState(0n, 100000n))
             mockResolveMinFeeForSender.mockImplementation(
-                ({ senderAddress }: { senderAddress: string }) =>
-                    senderAddress === 'B' ? 3000n : 1000n,
+                (
+                    _chainId: string,
+                    { senderAddress }: { senderAddress: string },
+                ) => (senderAddress === 'B' ? 3000n : 1000n),
             )
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'express',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
-                        asset: { assetId: 99n, decimals: 0 } as any,
+                        asset: { assetId: '99', decimals: 0 } as any,
                         amount: new Decimal(1),
                     },
                 })
             })
             // Funding reserves the receiver's (quantum) fee:
             // mbrAfterOptIn (200000) + receiverFee (3000) = 203000.
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                amount: 203000n,
-            })
-            expect(mockAddPayment.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
-            )
-            expect(mockAddAssetTransfer.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
-            )
-            expect(mockAddAssetOptIn.mock.calls[0][0]).toMatchObject({
-                staticFee: 3000n,
+            expect(mockBuildExpress.mock.calls[0][0]).toMatchObject({
+                funding: 203000n,
+                senderFee: undefined,
+                receiverFee: 3000n,
             })
         })
 
         it('express send: algo25 sender — everything unchanged (regression)', async () => {
-            mockAccountInformation.mockResolvedValueOnce({
-                amount: 0n,
-                minBalance: 100000n,
-            })
+            mockAccountState.mockResolvedValueOnce(accountState(0n, 100000n))
             // Default beforeEach resolves 1000n for every sender/receiver.
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'express',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
-                        asset: { assetId: 99n, decimals: 0 } as any,
+                        asset: { assetId: '99', decimals: 0 } as any,
                         amount: new Decimal(1),
                     },
                 })
             })
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                amount: 201000n,
+            expect(mockBuildExpress.mock.calls[0][0]).toMatchObject({
+                funding: 201000n,
+                senderFee: undefined,
+                receiverFee: undefined,
             })
-            expect(mockAddPayment.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
-            )
-            expect(mockAddAssetTransfer.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
-            )
-            expect(mockAddAssetOptIn.mock.calls[0][0]).not.toHaveProperty(
-                'staticFee',
-            )
         })
 
         it('express send: MBR reservation follows the remote-config asset MBR', async () => {
             // Non-default asset MBR (200000). Receiver underfunded (balance 0),
             // base receiver fee 1000. Funding must reserve
             // mbrAfterOptIn (100000 + 200000) + receiverFee (1000) = 301000.
-            mockAccountInformation.mockResolvedValueOnce({
-                amount: 0n,
-                minBalance: 100000n,
-            })
-            mockUseMinimumFeeConfig.mockReturnValue({
-                minTxnFee: 1000n,
-                pqMultiplier: 3n,
-                assetMbr: 200000n,
-            })
-            const { result } = renderHook(() => useTransactionSendFlow())
+            mockAccountState.mockResolvedValueOnce(accountState(0n, 100000n))
+            mockHoldingReserve.mockReturnValue(new Decimal(200000))
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({
                     params: {
                         sendMode: 'express',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
-                        asset: { assetId: 99n, decimals: 0 } as any,
+                        asset: { assetId: '99', decimals: 0 } as any,
                         amount: new Decimal(1),
                     },
                 })
             })
-            expect(mockAddPayment.mock.calls[0][0]).toMatchObject({
-                amount: 301000n,
+            expect(mockBuildExpress.mock.calls[0][0]).toMatchObject({
+                funding: 301000n,
             })
         })
     })
 
-    it('sendArc59: delegates building to ARC-59 hook + submits via pipeline', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('sendAssetInbox: delegates building to the inbox adapter + submits via pipeline', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
-                    sendMode: 'sendArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'sendAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     receiver: 'B',
-                    asset: { assetId: 99n, decimals: 0 } as any,
+                    asset: { assetId: '99', decimals: 0 } as any,
                     amount: new Decimal(1),
-                    arc59Summary: {
-                        algo_fund_amount: 0,
-                        minimum_balance_requirement: 0,
-                        is_arc59_opted_in: true,
-                        inner_tx_count: 1,
-                    } as any,
+                    assetInboxQuote: toAssetInboxQuote({ fee: 0 }),
                 },
             })
         })
@@ -474,27 +574,27 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
-    it('sendArc59: passes the PQ-aware sender fee to the builder', async () => {
+    it('sendAssetInbox: passes the PQ-aware sender fee to the builder', async () => {
         mockResolveMinFeeForSender.mockReturnValue(3000n)
-        const { result } = renderHook(() => useTransactionSendFlow())
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
-                    sendMode: 'sendArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'sendAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     receiver: 'B',
-                    asset: { assetId: 99n, decimals: 0 } as any,
+                    asset: { assetId: '99', decimals: 0 } as any,
                     amount: new Decimal(1),
-                    arc59Summary: {
-                        algo_fund_amount: 0,
-                        minimum_balance_requirement: 0,
-                        is_arc59_opted_in: true,
-                        inner_tx_count: 1,
-                    } as any,
+                    assetInboxQuote: toAssetInboxQuote({ fee: 0 }),
                 },
             })
         })
-        expect(mockResolveMinFeeForSender).toHaveBeenCalledWith({
+        expect(mockResolveMinFeeForSender).toHaveBeenCalledWith('algorand', {
             senderAddress: 'A',
             accounts: [],
             suggestedMinFee: 1000n,
@@ -506,14 +606,19 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
-    it('claimArc59: delegates building to ARC-59 hook + submits via pipeline', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('claimAssetInbox: delegates building to the inbox adapter + submits via pipeline', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
-                    sendMode: 'claimArc59',
-                    sender: { address: 'A' } as any,
-                    asset: { assetId: 99n, decimals: 0 } as any,
+                    sendMode: 'claimAssetInbox',
+                    sender: SENDER_ACCOUNT,
+                    asset: { assetId: '99', decimals: 0 } as any,
                     shouldClaimAlgo: false,
                     inboxAddress: 'INBOX',
                 },
@@ -537,13 +642,18 @@ describe('useTransactionSendFlow', () => {
         )
     })
 
-    it('claimArc59 with amount: optimistically credits the holding after submit', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('claimAssetInbox with amount: optimistically credits the holding after submit', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             const id = await result.current.execute({
                 params: {
-                    sendMode: 'claimArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'claimAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
                     shouldClaimAlgo: false,
                     amount: new Decimal(250),
@@ -554,23 +664,28 @@ describe('useTransactionSendFlow', () => {
         expect(mockAddToAssetHolding).toHaveBeenCalledWith({
             accountAddress: 'A',
             assetId: '99',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
             amount: new Decimal(250),
         })
-        expect(mockFetchAndPersistAssets).toHaveBeenCalledWith(
-            ['99'],
-            'mainnet',
-        )
+        expect(mockFetchAndPersistAssets).toHaveBeenCalledWith(['99'], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
         expect(mockInvalidateBalances).toHaveBeenCalled()
     })
 
-    it('claimArc59 without amount: skips the optimistic credit', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('claimAssetInbox without amount: skips the optimistic credit', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
-                    sendMode: 'claimArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'claimAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
                     shouldClaimAlgo: false,
                 },
@@ -581,14 +696,19 @@ describe('useTransactionSendFlow', () => {
         expect(mockInvalidateBalances).not.toHaveBeenCalled()
     })
 
-    it('claimArc59: a failed optimistic credit does not fail the claim', async () => {
+    it('claimAssetInbox: a failed optimistic credit does not fail the claim', async () => {
         mockAddToAssetHolding.mockRejectedValueOnce(new Error('db locked'))
-        const { result } = renderHook(() => useTransactionSendFlow())
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             const id = await result.current.execute({
                 params: {
-                    sendMode: 'claimArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'claimAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
                     shouldClaimAlgo: false,
                     amount: new Decimal(250),
@@ -599,13 +719,18 @@ describe('useTransactionSendFlow', () => {
         expect(mockInvalidateBalances).toHaveBeenCalled()
     })
 
-    it('rejectArc59: delegates building to ARC-59 hook + submits via pipeline', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+    it('rejectAssetInbox: delegates building to the inbox adapter + submits via pipeline', async () => {
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await result.current.execute({
                 params: {
-                    sendMode: 'rejectArc59',
-                    sender: { address: 'A' } as any,
+                    sendMode: 'rejectAssetInbox',
+                    sender: SENDER_ACCOUNT,
                     asset: {
                         assetId: 99n,
                         decimals: 0,
@@ -638,10 +763,196 @@ describe('useTransactionSendFlow', () => {
         expect(mockAddToAssetHolding).not.toHaveBeenCalled()
     })
 
+    describe('send-flow chain adapter', () => {
+        const inboxSendParams = {
+            sendMode: 'sendAssetInbox' as const,
+            sender: SENDER_ACCOUNT,
+            receiver: 'B',
+            asset: { assetId: '99', decimals: 0 } as any,
+            amount: new Decimal(1),
+            assetInboxQuote: toAssetInboxQuote({ fee: 0 }),
+        }
+        const claimParams = {
+            sendMode: 'claimAssetInbox' as const,
+            sender: SENDER_ACCOUNT,
+            asset: { assetId: '99', decimals: 0 } as any,
+            shouldClaimAlgo: false,
+        }
+
+        it("hands the inbox send to the network's adapter with the quote untouched", async () => {
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
+            await act(async () => {
+                await result.current.execute({ params: inboxSendParams })
+            })
+            expect(mockBuildSendViaInbox).toHaveBeenCalledWith({
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
+                sender: 'A',
+                receiver: 'B',
+                assetId: 99n,
+                amount: 1n,
+                quote: inboxSendParams.assetInboxQuote,
+                senderMinFee: 1000n,
+            })
+        })
+
+        it('builds a normal send through the transfer adapter when the chain has no send-flow adapter', async () => {
+            sendFlowChainAdapters.reset()
+            const build = vi.fn().mockResolvedValue([TXN])
+            transferChainAdapters.reset()
+            transferChainAdapters.register({
+                chainId: 'ethereum',
+                build,
+                getFeeEstimate: vi.fn(),
+                spendableBalance: vi.fn(),
+            })
+            const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
+            const { result } = renderHook(() => useTransactionSendFlow(scope))
+
+            await act(async () => {
+                const id = await result.current.execute({
+                    params: {
+                        sendMode: 'normal',
+                        sender: {
+                            ...SENDER_ACCOUNT,
+                            chains: {
+                                ethereum: { address: '0xA', keyPairId: 'k' },
+                            },
+                        },
+                        receiver: '0xB',
+                        asset: { assetId: 'native', decimals: 18 } as any,
+                        amount: new Decimal('0.5'),
+                        note: 'memo',
+                        feePreset: 'fast',
+                        maxFee: new Decimal('1000000'),
+                    },
+                })
+                expect(id).toBe('tx1')
+            })
+
+            expect(build).toHaveBeenCalledWith(
+                {
+                    kind: 'transfer',
+                    from: '0xA',
+                    to: '0xB',
+                    assetRef: { chainId: 'ethereum', assetId: 'native' },
+                    amount: new Decimal('500000000000000000'),
+                    note: 'memo',
+                },
+                { scope, feePreset: 'fast', maxFee: new Decimal('1000000') },
+            )
+            expect(mockSubmit).toHaveBeenCalledWith(
+                expect.objectContaining({ scope, unsignedTxs: [TXN] }),
+            )
+            expect(mockBuildTransfer).not.toHaveBeenCalled()
+        })
+
+        it('sends 1,000 of an 18-decimal asset, whose base units print in exponent form', async () => {
+            sendFlowChainAdapters.reset()
+            const build = vi.fn().mockResolvedValue([TXN])
+            transferChainAdapters.reset()
+            transferChainAdapters.register({
+                chainId: 'ethereum',
+                build,
+                getFeeEstimate: vi.fn(),
+                spendableBalance: vi.fn(),
+            })
+            const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
+            const { result } = renderHook(() => useTransactionSendFlow(scope))
+
+            await act(async () => {
+                await result.current.execute({
+                    params: {
+                        sendMode: 'normal',
+                        sender: {
+                            ...SENDER_ACCOUNT,
+                            chains: {
+                                ethereum: { address: '0xA', keyPairId: 'k' },
+                            },
+                        },
+                        receiver: '0xB',
+                        asset: { assetId: 'native', decimals: 18 } as any,
+                        amount: new Decimal('1000'),
+                    },
+                })
+            })
+
+            expect(build).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    amount: new Decimal('1000000000000000000000'),
+                }),
+                expect.anything(),
+            )
+        })
+
+        it('refuses a normal send when the chain has neither adapter', async () => {
+            sendFlowChainAdapters.reset()
+            transferChainAdapters.reset()
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
+            await act(async () => {
+                await expect(
+                    result.current.execute({
+                        params: { ...inboxSendParams, sendMode: 'normal' },
+                    }),
+                ).rejects.toBeInstanceOf(ChainAdapterNotRegisteredError)
+            })
+            expect(mockSubmit).not.toHaveBeenCalled()
+        })
+
+        it('refuses an inbox send when no adapter is registered for the chain', async () => {
+            sendFlowChainAdapters.reset()
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
+            await act(async () => {
+                await expect(
+                    result.current.execute({ params: inboxSendParams }),
+                ).rejects.toBeInstanceOf(ChainAdapterNotRegisteredError)
+            })
+            expect(mockSubmit).not.toHaveBeenCalled()
+        })
+
+        it('refuses a claim when the chain has no asset inbox', async () => {
+            sendFlowChainAdapters.reset()
+            sendFlowChainAdapters.register({
+                chainId: 'algorand',
+                buildTransferTxs: mockBuildTransfer,
+                transactionFee: vi.fn(),
+            })
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
+            await act(async () => {
+                await expect(
+                    result.current.execute({ params: claimParams }),
+                ).rejects.toBeInstanceOf(PeraServiceUnavailableError)
+            })
+            expect(mockSubmit).not.toHaveBeenCalled()
+        })
+    })
+
     describe('frozen holding guard', () => {
         const baseParams = {
             sendMode: 'normal' as const,
-            sender: { address: 'A' } as any,
+            sender: SENDER_ACCOUNT,
             receiver: 'B',
             asset: { assetId: '99', decimals: 0 } as any,
             amount: new Decimal(1),
@@ -650,7 +961,12 @@ describe('useTransactionSendFlow', () => {
         it('refuses to build a send for a frozen holding', async () => {
             freezeHoldings('99')
 
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await expect(
                     result.current.execute({ params: baseParams }),
@@ -662,7 +978,12 @@ describe('useTransactionSendFlow', () => {
         it('builds normally when the holding is not frozen', async () => {
             freezeHoldings()
 
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({ params: baseParams })
             })
@@ -672,24 +993,34 @@ describe('useTransactionSendFlow', () => {
         it('reads the sender and network itself rather than trusting the caller', async () => {
             freezeHoldings('99')
 
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await expect(
                     result.current.execute({ params: baseParams }),
                 ).rejects.toBeInstanceOf(AssetFrozenError)
             })
             // Only the asset being sent is queried — not the whole portfolio.
-            expect(mockIsAssetFrozen).toHaveBeenCalledWith({
+            expect(mockGetHoldingRestriction).toHaveBeenCalledWith({
                 accountAddress: 'A',
                 assetId: '99',
-                network: expect.any(String),
+                scope: { chainId: 'algorand', networkId: expect.any(String) },
             })
         })
 
         it('builds when the holding has not synced yet — algod is the backstop', async () => {
             freezeHoldings()
 
-            const { result } = renderHook(() => useTransactionSendFlow())
+            const { result } = renderHook(() =>
+                useTransactionSendFlow({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const),
+            )
             await act(async () => {
                 await result.current.execute({ params: baseParams })
             })
@@ -698,13 +1029,18 @@ describe('useTransactionSendFlow', () => {
     })
 
     it('throws InvalidSendParamsError for an empty assetId string', async () => {
-        const { result } = renderHook(() => useTransactionSendFlow())
+        const { result } = renderHook(() =>
+            useTransactionSendFlow({
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as const),
+        )
         await act(async () => {
             await expect(
                 result.current.execute({
                     params: {
                         sendMode: 'normal',
-                        sender: { address: 'A' } as any,
+                        sender: SENDER_ACCOUNT,
                         receiver: 'B',
                         asset: { assetId: '', decimals: 6 } as any,
                         amount: new Decimal(1),

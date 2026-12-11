@@ -10,11 +10,15 @@
  limitations under the License
  */
 
-import { PWScreen, PWTouchableIcon, PWView } from '@components/core'
-import { createPWTabNavigator } from '@components/core/PWTabView/PWTabView'
+import {
+    PWScreen,
+    PWTouchableIcon,
+    PWView,
+    createPWTabNavigator,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
-import { MessagesSpotBanners } from '@modules/banners/components/MessagesSpotBanners'
+import { MessagesSpotBanners } from '@modules/banners/carousel'
 import { NotificationsScreen } from '../NotificationsScreen'
 import { InboxScreen } from '../InboxScreen'
 import { useStyles } from './styles'
@@ -34,6 +38,7 @@ export const MessagesScreen = () => {
     const {
         initialRouteName,
         openSettingsModal,
+        openInboxInfo,
         activeTab,
         setActiveTab,
         showInboxBadge,
@@ -47,7 +52,13 @@ export const MessagesScreen = () => {
                     name='sliders'
                     onPress={openSettingsModal}
                 />
-            ) : null,
+            ) : (
+                <PWTouchableIcon
+                    name='info'
+                    onPress={openInboxInfo}
+                    testID='inbox_info_button'
+                />
+            ),
     })
 
     return (

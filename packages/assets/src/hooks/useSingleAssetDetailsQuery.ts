@@ -10,147 +10,84 @@
  limitations under the License
  */
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-    ALGO_ASSET,
-    DEFAULT_ASSET_METADATA,
-    DEFAULT_ASSET_VALUES,
-    type PeraAsset,
-} from '../models'
-import {
-    transformAssetResponse,
-    transformIndexerAssetResponse,
-    transformPublicAssetResponse,
-    fetchAssetDetails,
-    fetchIndexerAssetDetails,
-    fetchPublicAssetDetails,
-} from '../api'
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { logger } from '@perawallet/wallet-core-shared'
+import type { PeraAsset } from '../models'
 import {
     getAssetDetailsQueryKey,
     getRemoteAssetDetailsQueryKey,
 } from './querykeys'
-import {
-    isAlgoAssetId,
-    logger,
-    stripNulls,
-    type Network,
-} from '@perawallet/wallet-core-shared'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { getAssetById, upsertNodeAssets } from '../db'
+import { getAssetById } from '../db'
 import { assetBatchQueue } from '../services/assetBatchQueue'
-
-/**
- * Re-asserts the real chain's values for fields that are facts about the chain
- * rather than Pera's opinion about the asset.
- *
- * Pera requests on a network with no Pera deployment now fail outright, so
- * `peraData` should never describe the same asset id on a DIFFERENT chain.
- * This is defence-in-depth against exactly that: `fetchAssetFromApis` is
- * exported, and its chain-truth guarantee must not depend on a chokepoint
- * that lives in another package (the ky client in `packages/shared`). If that
- * remote invariant ever breaks, the failure mode without this guard is a
- * foreign `decimals` making `displayUnitsToBaseUnits` build a wrong-amount
- * transaction that then SUCCEEDS on chain — lost funds, not an error.
- *
- * MainNet/TestNet merge order is untouched.
- */
-const withChainIntrinsics = (
-    merged: PeraAsset,
-    indexerData: Partial<PeraAsset>,
-): PeraAsset => ({
-    ...merged,
-    name: indexerData.name ?? merged.name,
-    unitName: indexerData.unitName ?? merged.unitName,
-    decimals: indexerData.decimals ?? merged.decimals,
-    totalSupply: indexerData.totalSupply ?? merged.totalSupply,
-    creator: indexerData.creator ?? merged.creator,
-})
-
-export const fetchAssetFromApis = async (
-    assetId: string,
-    network: Network,
-): Promise<PeraAsset> => {
-    const [peraResult, indexerResult, publicResult] = await Promise.allSettled([
-        fetchAssetDetails(assetId, network).then(transformAssetResponse),
-        fetchIndexerAssetDetails(assetId, network).then(
-            transformIndexerAssetResponse,
-        ),
-        fetchPublicAssetDetails(assetId, network).then(
-            transformPublicAssetResponse,
-        ),
-    ])
-
-    const peraData =
-        peraResult.status === 'fulfilled' ? peraResult.value : undefined
-    const indexerData =
-        indexerResult.status === 'fulfilled' ? indexerResult.value : undefined
-    const publicData =
-        publicResult.status === 'fulfilled' ? publicResult.value : undefined
-
-    const merged: PeraAsset = {
-        ...DEFAULT_ASSET_VALUES,
-        assetId,
-        ...indexerData,
-        ...(peraData ? stripNulls(peraData) : {}),
-        ...(publicData ? stripNulls(publicData) : {}),
-        peraMetadata: {
-            ...DEFAULT_ASSET_METADATA,
-            ...(peraData?.peraMetadata ?? {}),
-        },
-    }
-
-    const asset =
-        indexerData && !isPeraBackedNetwork(network)
-            ? withChainIntrinsics(merged, indexerData)
-            : merged
-
-    // Warm assets_node so the next read of this asset is DB-local instead of
-    // re-fanning these three requests. Node half ONLY: the detail endpoint is
-    // not device-scoped, so its pera opinion (is_favorited et al) must never
-    // overwrite assets_pera — the device-scoped bulk sync owns that table.
-    // Guarded on an authoritative lane so an all-defaults merge (e.g. every
-    // endpoint failed offline) can't poison decimals in the DB.
-    if (peraData || indexerData) {
-        try {
-            await upsertNodeAssets({ items: [asset], network })
-        } catch (error) {
-            logger.warn('Asset detail persist failed', {
-                assetId,
-                network,
-                error,
-            })
-        }
-    }
-
-    return asset
-}
+import {
+    assetsAdapterFor,
+    fetchAssetMetadata,
+    findNativeAsset,
+} from '../chain-adapter'
 
 export const useSingleAssetDetailsQuery = (
     assetId: string,
+    scope: ChainScope,
     useDB: boolean = true,
 ) => {
-    const { network } = useNetwork()
+    const queryClient = useQueryClient()
+    // The remote variant keeps a distinct entry — see
+    // getRemoteAssetDetailsQueryKey for why it can't share the canonical one.
+    const queryKey = useDB
+        ? getAssetDetailsQueryKey(assetId, scope)
+        : getRemoteAssetDetailsQueryKey(assetId, scope)
 
     return useQuery<PeraAsset, Error>({
-        // The remote variant keeps a distinct entry — see
-        // getRemoteAssetDetailsQueryKey for why it can't share the canonical
-        // one.
-        queryKey: useDB
-            ? getAssetDetailsQueryKey(assetId, network)
-            : getRemoteAssetDetailsQueryKey(assetId, network),
+        queryKey,
         queryFn: async (): Promise<PeraAsset> => {
             // Try DB first (data synced by sync service)
             if (useDB) {
-                const dbAsset = await getAssetById({ assetId, network })
+                const dbAsset = await getAssetById({ assetId, scope })
                 if (dbAsset !== null) {
+                    // findNativeAsset, not assetsAdapterFor: a build without
+                    // this chain's adapter must still serve its stored rows.
+                    const isNative =
+                        findNativeAsset(scope.chainId)?.assetId === assetId
+                    if (!dbAsset.peraMetadata && !isNative) {
+                        // Stored from the chain alone: shown as is while the
+                        // backend is asked again (the syncer does so at most
+                        // daily), so a row never waits on the network.
+                        void assetBatchQueue
+                            .enqueue(assetId, toScopeKey(scope))
+                            .then(refreshed => {
+                                if (refreshed?.peraMetadata) {
+                                    queryClient.setQueryData(
+                                        queryKey,
+                                        refreshed,
+                                    )
+                                }
+                            })
+                            .catch(error => {
+                                // The stored row stays on screen; nothing to surface.
+                                logger.debug(
+                                    'Chain-only asset refresh failed',
+                                    {
+                                        scope,
+                                        assetId,
+                                        error,
+                                    },
+                                )
+                            })
+                    }
                     return dbAsset
                 }
             }
 
-            // ALGO is seeded at startup — if not in DB yet, return in-memory constant
-            if (isAlgoAssetId(assetId)) {
-                return ALGO_ASSET
+            // The native asset is seeded at startup — if not in DB yet, return
+            // the adapter's in-memory record.
+            const adapter = assetsAdapterFor(scope)
+            const nativeAsset = adapter.getNativeAsset()
+            if (assetId === nativeAsset.assetId) {
+                return nativeAsset
             }
 
             // DB miss (e.g. a non-held asset in the tx history): resolve
@@ -158,7 +95,10 @@ export const useSingleAssetDetailsQuery = (
             // lookups into one bulk fetch and persists, so the next read is
             // local.
             if (useDB) {
-                const fetched = await assetBatchQueue.enqueue(assetId, network)
+                const fetched = await assetBatchQueue.enqueue(
+                    assetId,
+                    toScopeKey(scope),
+                )
                 if (fetched) {
                     return fetched
                 }
@@ -166,7 +106,7 @@ export const useSingleAssetDetailsQuery = (
 
             // Last resort — and the whole path for useDB=false: merge the
             // per-asset detail endpoints.
-            return fetchAssetFromApis(assetId, network)
+            return fetchAssetMetadata(assetId, scope)
         },
         staleTime: Infinity,
         enabled: !!assetId.length,

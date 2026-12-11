@@ -20,6 +20,7 @@ import {
     PWView,
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { PasswordStrengthMeter } from '../../components/PasswordStrengthMeter'
 import { useCreatePasswordScreen } from './useCreatePasswordScreen.web'
 import { useStyles } from './styles'
 
@@ -39,17 +40,30 @@ export const CreatePasswordScreen = ({
         confirmation,
         isSubmitting,
         hasError,
+        passwordScore,
         validationError,
         canSubmit,
+        confirmationRef,
         setPassword,
         setConfirmation,
         handleSubmit,
+        handlePasswordSubmitEditing,
     } = useCreatePasswordScreen({ onDone })
 
-    const passwordError =
-        validationError === 'too_short'
-            ? t('vault.create_password.error_too_short')
-            : undefined
+    const passwordErrorOf = () => {
+        switch (validationError) {
+            case 'too_short': {
+                return t('vault.create_password.error_too_short')
+            }
+            case 'too_weak': {
+                return t('vault.password_strength.error_too_weak')
+            }
+            default: {
+                return undefined
+            }
+        }
+    }
+    const passwordError = passwordErrorOf()
 
     const confirmError =
         validationError === 'mismatch'
@@ -88,11 +102,17 @@ export const CreatePasswordScreen = ({
                         secureTextEntry
                         showVisibilityToggle
                         errorMessage={passwordError}
-                        renderErrorMessage={validationError === 'too_short'}
-                        autoCapitalize='none'
+                        renderErrorMessage={passwordError !== undefined}
+                        isSensitive
                         autoComplete='new-password'
+                        blurOnSubmit={false}
+                        onSubmitEditing={handlePasswordSubmitEditing}
                     />
+                    {password.length > 0 && (
+                        <PasswordStrengthMeter score={passwordScore} />
+                    )}
                     <PWInput
+                        ref={confirmationRef}
                         testID='create-password-confirm-input'
                         placeholder={t(
                             'vault.create_password.confirm_placeholder',
@@ -103,8 +123,10 @@ export const CreatePasswordScreen = ({
                         showVisibilityToggle
                         errorMessage={confirmError}
                         renderErrorMessage={validationError === 'mismatch'}
-                        autoCapitalize='none'
+                        isSensitive
                         autoComplete='new-password'
+                        blurOnSubmit={false}
+                        onSubmitEditing={() => void handleSubmit()}
                     />
                     {hasError && (
                         <PWText

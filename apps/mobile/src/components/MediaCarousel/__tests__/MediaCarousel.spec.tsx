@@ -35,7 +35,7 @@ describe('MediaCarousel', () => {
             />,
         )
 
-        expect(screen.getByTestId('PWImage')).toBeTruthy()
+        expect(screen.getByTestId('expo-image')).toBeTruthy()
         expect(screen.queryByTestId('icon-image-off')).toBeNull()
     })
 
@@ -51,9 +51,35 @@ describe('MediaCarousel', () => {
             />,
         )
 
-        fireEvent.error(screen.getByTestId('PWImage'))
+        fireEvent.error(screen.getByTestId('expo-image'))
 
         expect(screen.getByTestId('icon-image-off')).toBeTruthy()
-        expect(screen.queryByTestId('PWImage')).toBeNull()
+        expect(screen.queryByTestId('expo-image')).toBeNull()
+    })
+
+    it('labels each page with its position out of the total', () => {
+        render(
+            <MediaCarousel
+                media={[
+                    { type: 'image', previewUrl: 'https://example.test/a.png' },
+                    { type: 'image', previewUrl: 'https://example.test/b.png' },
+                ]}
+            />,
+        )
+
+        expect(screen.getByText('1 / 2')).toBeTruthy()
+        expect(screen.getByText('2 / 2')).toBeTruthy()
+    })
+
+    it('shows no counter for a single media item', () => {
+        render(
+            <MediaCarousel
+                media={[
+                    { type: 'image', previewUrl: 'https://example.test/a.png' },
+                ]}
+            />,
+        )
+
+        expect(screen.queryByTestId('media-carousel-counter')).toBeNull()
     })
 })

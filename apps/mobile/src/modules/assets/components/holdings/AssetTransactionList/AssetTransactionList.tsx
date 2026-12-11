@@ -11,37 +11,41 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { useStyles } from './styles'
 import {
     PWButton,
     PWFlatList,
+    PWLoadingIndicator,
     PWRefreshControl,
     PWText,
     PWView,
 } from '@components/core'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { EmptyView } from '@components/EmptyView'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAssetTransactionList } from './useAssetTransactionList'
-import { TransactionListItem } from '@modules/transactions/components/TransactionListItem'
-import { TransactionDateHeader } from '@modules/transactions/components/TransactionDateHeader'
 import {
+    HistoryFailedNotice,
+    TransactionHistoryRow,
+    TransactionHistoryLoadState,
+    TransactionHistorySearchOlder,
     getTransactionRowKey,
     getTransactionRowType,
     type TransactionListRow,
-} from '@modules/transactions/utils/transactionListRows'
+} from '@modules/transactions'
 
 export type AssetTransactionListProps = {
     account: WalletAccount
     asset: PeraAsset
+    scope: ChainScope
     children?: React.ReactNode
 }
 
 export const AssetTransactionList = ({
     account,
     asset,
+    scope,
     children,
 }: AssetTransactionListProps) => {
     const styles = useStyles()
@@ -50,6 +54,16 @@ export const AssetTransactionList = ({
     const {
         rows,
         isInitialLoad,
+        isLoadFailed,
+        isLoadUnavailable,
+        isLoadIntegrityBlocked,
+        isLoadOffline,
+        failedNetworkNames,
+        isFailedRetryable,
+        handleRetry,
+        isRetrying,
+        isSearchPaused,
+        handleSearchOlder,
         isOfflineEmpty,
         isFetchingNextPage,
         isRefreshing,
@@ -60,20 +74,45 @@ export const AssetTransactionList = ({
         isCsvExportVisible,
         handleTransactionPress,
         handleOpenFilter,
-    } = useAssetTransactionList({ account, asset })
+        suspectedPoisoningById,
+    } = useAssetTransactionList({ account, asset, scope })
 
     const renderItem = useCallback(
-        ({ item }: { item: TransactionListRow }) =>
-            item.kind === 'header' ? (
-                <TransactionDateHeader title={item.title} />
-            ) : (
-                <TransactionListItem
-                    transaction={item.transaction}
-                    onPress={handleTransactionPress}
-                />
-            ),
-        [handleTransactionPress],
+        ({ item }: { item: TransactionListRow }) => (
+            <TransactionHistoryRow
+                row={item}
+                onTransactionPress={handleTransactionPress}
+                suspectedPoisoning={suspectedPoisoningById.get(item.key)}
+            />
+        ),
+        [handleTransactionPress, suspectedPoisoningById],
     )
+
+    const renderFooter = useCallback(() => {
+        if (isFetchingNextPage) {
+            return (
+                <PWView style={styles.loadingFooter}>
+                    <PWLoadingIndicator size='sm' />
+                </PWView>
+            )
+        }
+        if (isSearchPaused && rows.length > 0) {
+            return (
+                <PWView style={styles.loadingFooter}>
+                    <TransactionHistorySearchOlder
+                        onPress={handleSearchOlder}
+                    />
+                </PWView>
+            )
+        }
+        return null
+    }, [
+        isFetchingNextPage,
+        isSearchPaused,
+        rows.length,
+        handleSearchOlder,
+        styles.loadingFooter,
+    ])
 
     return (
         <>
@@ -131,38 +170,31 @@ export const AssetTransactionList = ({
                                 )}
                             </PWView>
                         </PWView>
+                        <HistoryFailedNotice
+                            networkNames={failedNetworkNames}
+                            isRetryable={isFailedRetryable}
+                            onRetry={handleRetry}
+                            style={styles.failedNotice}
+                            testID='asset_history_network_failed'
+                        />
                     </PWView>
                 }
                 ListEmptyComponent={
-                    // Offline with nothing cached isn't the same claim as "this
-                    // asset has no transactions" — we were never able to read.
-                    isOfflineEmpty ? (
-                        <EmptyView
-                            style={styles.emptyView}
-                            title={t(
-                                'asset_details.transaction_list.offline_empty_title',
-                            )}
-                            body={t(
-                                'asset_details.transaction_list.offline_empty_body',
-                            )}
-                        />
-                    ) : (
-                        <EmptyView
-                            style={styles.emptyView}
-                            body={t(
-                                'asset_details.transaction_list.empty_body',
-                            )}
-                            isLoading={isInitialLoad}
-                        />
-                    )
+                    <TransactionHistoryLoadState
+                        isLoadFailed={isLoadFailed}
+                        isLoadUnavailable={isLoadUnavailable}
+                        isLoadIntegrityBlocked={isLoadIntegrityBlocked}
+                        isLoadOffline={isLoadOffline}
+                        isRetrying={isRetrying}
+                        onRetry={handleRetry}
+                        isSearchPaused={isSearchPaused}
+                        onSearchOlder={handleSearchOlder}
+                        isOfflineEmpty={isOfflineEmpty}
+                        isLoading={isInitialLoad}
+                        style={styles.emptyView}
+                    />
                 }
-                ListFooterComponent={
-                    !isFetchingNextPage ? null : (
-                        <PWView style={styles.loadingFooter}>
-                            <ActivityIndicator size='small' />
-                        </PWView>
-                    )
-                }
+                ListFooterComponent={renderFooter}
                 refreshControl={
                     <PWRefreshControl
                         isRefreshing={isRefreshing}

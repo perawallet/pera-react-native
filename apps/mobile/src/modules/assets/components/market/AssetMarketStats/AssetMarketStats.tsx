@@ -11,36 +11,48 @@
  */
 
 import { useStyles } from './styles'
-import { formatNumber, formatWithUnits } from '@perawallet/wallet-core-shared'
+import {
+    abbreviateLargeAmount,
+    formatNumber,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { Decimal } from 'decimal.js'
 import { PWText, PWView } from '@components/core'
 import { useMemo } from 'react'
-import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import { toWholeUnits, type PeraAsset } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { AssetSupplyDisplay } from '@modules/assets/types/asset-details-display'
 import { useLanguage } from '@hooks/useLanguage'
 import { InfoButton } from '@components/InfoButton'
+import { UNKNOWN_AMOUNT_PLACEHOLDER } from '@constants/ui'
 
 export type AssetMarketStatsProps = {
     assetDetails: PeraAsset
+    scope: ChainScope
+    supply: Nullable<AssetSupplyDisplay>
 }
 
-export const AssetMarketStats = ({ assetDetails }: AssetMarketStatsProps) => {
+export const AssetMarketStats = ({
+    assetDetails,
+    scope,
+    supply,
+}: AssetMarketStatsProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
 
-    const supply = useMemo(() => {
-        if (!assetDetails.totalSupply) {
-            return '-'
+    const supplyText = useMemo(() => {
+        if (supply === null || supply.amount === null) {
+            return UNKNOWN_AMOUNT_PLACEHOLDER
         }
 
-        const totalSupplyMicroUnits = new Decimal(assetDetails.totalSupply ?? 0)
-        const totalSupply = totalSupplyMicroUnits.div(
-            Decimal.pow(10, assetDetails.decimals ?? 0),
-        )
-        const { amount, unit } = formatWithUnits(totalSupply)
+        const wholeUnits = toWholeUnits(supply.amount, assetDetails)
+        const { amount, unit } = abbreviateLargeAmount(wholeUnits, 2, {
+            from: 'K',
+        })
         const { integer, fraction } = formatNumber(amount, 2)
         return `${integer}${fraction}${unit}`
-    }, [assetDetails.totalSupply, assetDetails.decimals])
+    }, [supply, assetDetails])
 
     return (
         <PWView style={styles.container}>
@@ -57,36 +69,35 @@ export const AssetMarketStats = ({ assetDetails }: AssetMarketStatsProps) => {
                     </PWText>
                     <PreferredAmount
                         variant='h2'
+                        density='unitPrice'
+                        shouldFitWidth
                         sourceAmount={new Decimal(1)}
                         sourceAssetId={assetDetails.assetId}
+                        scope={scope}
                     />
                 </PWView>
 
-                <PWView style={styles.itemContainer}>
-                    <PWView style={styles.labelContainer}>
-                        <PWText style={styles.label}>
-                            {t('asset_details.markets.total_supply')}
-                        </PWText>
-                        <InfoButton
-                            variant='secondary'
-                            title={t(
-                                'asset_details.markets.total_supply_info_title',
-                            )}
-                        >
-                            <PWText>
-                                {t(
-                                    'asset_details.markets.total_supply_info_body',
-                                )}
+                {supply && (
+                    <PWView style={styles.itemContainer}>
+                        <PWView style={styles.labelContainer}>
+                            <PWText style={styles.label}>
+                                {t(supply.labelKey)}
                             </PWText>
-                        </InfoButton>
+                            <InfoButton
+                                variant='secondary'
+                                title={t(supply.labelKey)}
+                            >
+                                <PWText>{t(supply.infoBodyKey)}</PWText>
+                            </InfoButton>
+                        </PWView>
+                        <PWText
+                            style={styles.value}
+                            variant='h2'
+                        >
+                            {supplyText}
+                        </PWText>
                     </PWView>
-                    <PWText
-                        style={styles.value}
-                        variant='h2'
-                    >
-                        {supply}
-                    </PWText>
-                </PWView>
+                )}
             </PWView>
         </PWView>
     )

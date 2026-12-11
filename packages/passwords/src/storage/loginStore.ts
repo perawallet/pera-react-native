@@ -16,6 +16,7 @@ import {
     withSecret,
 } from '@perawallet/wallet-core-kms'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     LOGIN_KIND,
     LOGIN_PASSWORD_KIND,
@@ -37,7 +38,7 @@ export type SaveLoginInput = {
     domain: string
     username: string
     password: string
-    note: string | null
+    note: Nullable<string>
 }
 
 const loginIds = (): string[] =>
@@ -45,11 +46,11 @@ const loginIds = (): string[] =>
         .state.keys.filter(isLoginKey)
         .map(key => key.id)
 
-const readSummary = async (id: string): Promise<Login | null> =>
+const readSummary = async (id: string): Promise<Nullable<Login>> =>
     (await withSecret(id, bytes => decodeLoginPayload(id, bytes))) ?? null
 
 /** The only reader of a password record; listing must never call it. */
-export const readLogin = async (id: string): Promise<LoginSecret | null> => {
+export const readLogin = async (id: string): Promise<Nullable<LoginSecret>> => {
     const summary = await readSummary(id)
     if (summary === null) return null
     const password = await withSecret(

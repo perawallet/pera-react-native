@@ -32,10 +32,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clickThroughPinPrompt, dismissPinPromptIfPresent } from './pin-prompt'
 import {
+    armApprovalAction,
     expectApprovalSurfaceUrl,
     openApprovalSurface,
     trackPageErrors,
+    standInForToolbarPopup,
 } from './approval-surface'
+import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
 declare global {
     interface Window {
@@ -109,12 +112,11 @@ const attachVirtualAuthenticator = async (
 // Passkey approvals share the pending-approval store and discovery message
 // with enable/sign, so this defers to the shared helper.
 //
-// This used to carry its own copy of the pre-#1400 discovery poll, which only
-// ever asked `get-current-approval`. That message deliberately skips entries
-// whose surface is 'window' (approval-bridge.ts), so once the service worker
-// fell back to the window — routine on a headless runner with no window
-// manager — the poll could never return non-null and the spec failed
-// permanently rather than slowly. #1400 fixed that everywhere except here.
+// A poll that only asks `get-current-approval` cannot work here: that message
+// deliberately skips entries whose surface is 'window' (approval-bridge.ts), so
+// once the service worker falls back to the window — routine on a headless
+// runner with no window manager — the poll can never return non-null and the
+// spec fails permanently rather than slowly.
 const openApprovalPopup = async (): Promise<{
     approvalPage: Page
     approvalErrors: Error[]
@@ -216,6 +218,7 @@ test.beforeAll(async () => {
         serviceWorker = await context.waitForEvent('serviceworker')
     }
     extensionId = new URL(serviceWorker.url()).host
+    await standInForToolbarPopup(context)
 
     // Seed the PIN-security nudge as already dismissed so it never mounts. It
     // fires on a wall-clock delay and lands mid-flow as a full-screen backdrop
@@ -238,6 +241,7 @@ test.beforeAll(async () => {
     await page.getByTestId('create-password-input').fill(PASSWORD)
     await page.getByTestId('create-password-confirm-input').fill(PASSWORD)
     await page.getByTestId('create-password-submit').click()
+    await skipPasskeyUnlockStep(page)
 
     await page
         .getByTestId('onboarding_create_wallet_button')
@@ -309,13 +313,14 @@ test('interception on: create() opens the Pera consent screen; approving returns
 
     const approveButton = approvalPage.getByTestId('dapp-passkey-approve')
     await expect(approveButton).toBeVisible()
+    await armApprovalAction(approvalPage, approveButton)
     await approveButton.click()
 
     // Deliberately generous: the FIRST passkey on a wallet also mints the
     // PBKDF2-HMAC-SHA512 `pbkdf2-p256` main key every later credential derives
-    // from, and that is 210k iterations of pure-JS HMAC by design. It measures
-    // ~9.5s on a dev laptop and several times that on a CI runner, against
-    // sub-second for every subsequent ceremony (see the get/decline/delete
+    // from, and that is 210k iterations of pure-JS HMAC by design. It takes
+    // several seconds on a dev laptop and several times that on a CI runner,
+    // against sub-second for every subsequent ceremony (see the get/decline/delete
     // tests below, which reuse the main key). A tighter budget here fails on
     // slow hardware only, which is the worst kind of flake.
     await expect
@@ -334,7 +339,11 @@ test('interception on: create() opens the Pera consent screen; approving returns
     // Only one passkey exists at this point, so locate the row structurally
     // rather than by testID (see createdPasskeyRowTestId).
     await reloadAndReturnToPasskeysSettings()
-    const row = page.locator('[data-testid^="settings_passkeys_item_"]')
+    // The row's trash button carries `<row testID>_remove`, which the prefix
+    // alone would also match.
+    const row = page.locator(
+        '[data-testid^="settings_passkeys_item_"]:not([data-testid$="_remove"])',
+    )
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toHaveCount(1)
     createdPasskeyRowTestId = (await row.getAttribute('data-testid')) ?? ''
@@ -367,6 +376,7 @@ test('interception on: get() asserts against the stored credential and the RP pa
 
     const approveButton = approvalPage.getByTestId('dapp-passkey-approve')
     await expect(approveButton).toBeVisible()
+    await armApprovalAction(approvalPage, approveButton)
     await approveButton.click()
 
     await expect
@@ -465,9 +475,8 @@ test('declining the consent screen falls through to the native virtual authentic
     expect(dappPageErrors, 'dapp page threw an uncaught error').toEqual([])
 })
 
-// Runs last, once test 3 no longer needs the credential. Neither the trash
-// icon nor the confirm sheet carries a testID in production code, so both are
-// selected structurally.
+// Runs last, once test 3 no longer needs the credential. The confirm sheet
+// carries no testID in production code, so it is selected by its label.
 test('the passkey created in test 2 is deletable from Settings', async () => {
     expect(
         createdPasskeyRowTestId.length,
@@ -476,8 +485,10 @@ test('the passkey created in test 2 is deletable from Settings', async () => {
     const row = page.getByTestId(createdPasskeyRowTestId)
     await expect(row).toBeVisible({ timeout: 20_000 })
 
-    // Two icons per row: the decorative header one, then the trash touchable.
-    await clickThroughPinPrompt(page, row.locator('svg').last())
+    await clickThroughPinPrompt(
+        page,
+        page.getByTestId(`${createdPasskeyRowTestId}_remove`),
+    )
 
     await clickThroughPinPrompt(page, page.getByText('Remove', { exact: true }))
 

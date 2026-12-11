@@ -17,39 +17,20 @@
 //
 // An unknown URL gets an empty set, which PWWebView.web treats as "create no
 // bridge host at all" rather than one nothing can authenticate against.
+import { WALLET_MODES } from '@perawallet/wallet-core-chain-contract'
 import {
     config,
-    getNetworkConfig,
-    Networks,
+    getIframeOrigins,
+    getPeraDeploymentConfig,
 } from '@perawallet/wallet-core-config'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
-const COMMERCE_HOST_PREFIX = 'commerce.'
-const GIFTCARDS_HOST_PREFIX = 'giftcards.'
-
-const safeOrigin = (url: string): string | null => {
+const safeOrigin = (url: string): Nullable<string> => {
     try {
         return new URL(url).origin
     } catch {
         return null
     }
-}
-
-// Swaps the `commerce.` host prefix for `giftcards.` per the verified 302.
-// Returns null when the configured base isn't commerce-hosted (e.g. an env
-// override already pointing at the giftcards host directly) so the caller
-// falls back to trusting only the configured origin itself.
-const redirectTwinOrigin = (base: string): string | null => {
-    let parsed: URL
-    try {
-        parsed = new URL(base)
-    } catch {
-        return null
-    }
-    if (!parsed.hostname.startsWith(COMMERCE_HOST_PREFIX)) return null
-    parsed.hostname =
-        GIFTCARDS_HOST_PREFIX +
-        parsed.hostname.slice(COMMERCE_HOST_PREFIX.length)
-    return parsed.origin
 }
 
 // Single source of truth for "what are the known mountable surfaces" —
@@ -58,11 +39,10 @@ const redirectTwinOrigin = (base: string): string | null => {
 // the two can't drift out of lockstep as future surfaces are added here.
 const knownSurfaceBases = (): string[] => [
     config.discoverBaseUrl,
-    // Every network's Bidali origin. Networks with no Pera deployment
-    // contribute `''`, which is inert downstream — safeOrigin('') returns
-    // null — so the effective set is still MainNet's and TestNet's origins.
-    ...Object.values(Networks).map(
-        network => getNetworkConfig(network).bidaliBaseUrl,
+    // Every deployment's Bidali origin. One the build has no host for
+    // contributes `''`, which is inert downstream — safeOrigin('') returns null.
+    ...WALLET_MODES.map(
+        deployment => getPeraDeploymentConfig(deployment).bidaliBaseUrl,
     ),
 ]
 
@@ -79,11 +59,7 @@ export const getTrustedIframeOrigins = (url: string): string[] => {
     if (!targetOrigin) return []
 
     for (const base of knownSurfaceBases()) {
-        const baseOrigin = safeOrigin(base)
-        if (baseOrigin && targetOrigin === baseOrigin) {
-            const twin = redirectTwinOrigin(base)
-            return twin ? [baseOrigin, twin] : [baseOrigin]
-        }
+        if (targetOrigin === safeOrigin(base)) return getIframeOrigins(base)
     }
 
     return []

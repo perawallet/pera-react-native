@@ -11,6 +11,7 @@
  */
 
 import React from 'react'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { PWButton, PWScreen, PWText, PWView } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 
@@ -18,29 +19,29 @@ import { useStyles } from './styles'
 import { useLedgerInstructionsScreen } from './useLedgerInstructionsScreen'
 
 const BLE_INSTRUCTIONS = [
-    { step: 1, key: 'ledger.instructions.step_1' },
-    { step: 2, key: 'ledger.instructions.step_2' },
-    { step: 3, key: 'ledger.instructions.step_3' },
+    { step: 1, key: i18nKey('ledger.instructions.step_1') },
+    { step: 2, key: i18nKey('ledger.instructions.step_2') },
+    { step: 3, key: i18nKey('ledger.instructions.step_3') },
 ] as const
 
 const USB_INSTRUCTIONS = [
-    { step: 1, key: 'ledger.instructions.usb.step_1' },
-    { step: 2, key: 'ledger.instructions.usb.step_2' },
-    { step: 3, key: 'ledger.instructions.usb.step_3' },
+    { step: 1, key: i18nKey('ledger.instructions.usb.step_1') },
+    { step: 2, key: i18nKey('ledger.instructions.usb.step_2') },
+    { step: 3, key: i18nKey('ledger.instructions.usb.step_3') },
 ] as const
 
 export const LedgerInstructionsScreen = () => {
     const styles = useStyles()
-    const { isChecking, transportType, handleContinue, t } =
+    const { isChecking, transportType, appName, handleContinue, t } =
         useLedgerInstructionsScreen()
 
     const isUsb = transportType === 'usb'
     const titleKey = isUsb
-        ? 'ledger.instructions.usb.title'
-        : 'ledger.instructions.title'
+        ? i18nKey('ledger.instructions.usb.title')
+        : i18nKey('ledger.instructions.title')
     const descriptionKey = isUsb
-        ? 'ledger.instructions.usb.description'
-        : 'ledger.instructions.description'
+        ? i18nKey('ledger.instructions.usb.description')
+        : i18nKey('ledger.instructions.description')
     const instructions = isUsb ? USB_INSTRUCTIONS : BLE_INSTRUCTIONS
 
     return (
@@ -78,7 +79,7 @@ export const LedgerInstructionsScreen = () => {
                             variant='body'
                             style={styles.instructionText}
                         >
-                            {t(key)}
+                            {t(key, { appName })}
                         </PWText>
                     </PWView>
                 ))}

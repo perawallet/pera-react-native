@@ -11,18 +11,51 @@
  */
 
 import Foundation
+import LocalAuthentication
 import Security
 
 enum KeychainFixture {
 
-    static func generate(includeAuthState: Bool) throws {
+    /// What to do to the algo25 account's key, to check each read outcome reaches the import.
+    enum KeyFault: String {
+        case none, missing, wrongLength, locked
+    }
+
+    static func generate(includeAuthState: Bool, keyFault: KeyFault = .none) throws {
         if includeAuthState {
             try writePin()
             try writeBiometricFlag()
         }
-        try writeAlgo25SecretKey()
+        try writeAlgo25SecretKey(fault: keyFault)
         try writeHdWalletSeed()
         try writeHdAddressKeys()
+    }
+
+    /// One item sealed behind Face ID, as Pera 6 kept some secrets, to check the wipe removes it without a prompt.
+    /// Reading its attributes needs no authentication, so the wiper lists it like any other item. Only when biometrics
+    /// are enrolled: adding the item fails otherwise.
+    static func generateBiometryGatedItem() throws {
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
+        let accessControl = try biometryAccessControl()
+        try write(
+            service: LegacyMigrationConstants.KeychainService.biometricStorage,
+            account: "fixture.biometry-gated",
+            data: Data("gated".utf8),
+            accessControl: accessControl
+        )
+    }
+
+    private static func biometryAccessControl() throws -> SecAccessControl {
+        var error: Unmanaged<CFError>?
+        guard let accessControl = SecAccessControlCreateWithFlags(
+            nil,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            .biometryAny,
+            &error
+        ) else {
+            throw LegacyMigrationError.keychain(errSecParam, "SecAccessControlCreateWithFlags")
+        }
+        return accessControl
     }
 
     private static func writePin() throws {
@@ -41,14 +74,27 @@ enum KeychainFixture {
         )
     }
 
-    private static func writeAlgo25SecretKey() throws {
+    private static func writeAlgo25SecretKey(fault: KeyFault) throws {
+        let service = LegacyMigrationConstants.KeychainService.tokenPrivate
+        let account = LegacyMigrationConstants.KeychainAccount.privateKeyPrefix
+            + FixtureIdentities.algo25ValidAddress
         let sk = FixtureIdentities.hexToData(FixtureIdentities.algo25ValidSk64Hex)
-        try write(
-            service: LegacyMigrationConstants.KeychainService.tokenPrivate,
-            account: LegacyMigrationConstants.KeychainAccount.privateKeyPrefix
-                + FixtureIdentities.algo25ValidAddress,
-            data: sk
-        )
+        switch fault {
+        case .none:
+            try write(service: service, account: account, data: sk)
+        case .missing:
+            try delete(service: service, account: account)
+        case .wrongLength:
+            try write(service: service, account: account, data: sk.prefix(32))
+        case .locked:
+            // The reader never prompts, so an item sealed behind Face ID reads as locked.
+            guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+                throw LegacyMigrationError.simulator(
+                    "keyFault 'locked' needs Face ID enrolled: Features > Face ID > Enrolled in the simulator"
+                )
+            }
+            try write(service: service, account: account, data: sk, accessControl: try biometryAccessControl())
+        }
     }
 
     private static func writeHdWalletSeed() throws {
@@ -89,21 +135,48 @@ enum KeychainFixture {
         }
     }
 
-    private static func write(service: String, account: String, data: Data) throws {
+    private static func delete(service: String, account: String) throws {
+        guard let accessGroup = LegacyKeychainAccessGroup.resolve() else {
+            throw LegacyMigrationError.keychain(errSecMissingEntitlement, "resolve Pera 6 access group")
+        }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    private static func write(
+        service: String,
+        account: String,
+        data: Data,
+        accessControl: SecAccessControl? = nil
+    ) throws {
+        guard let accessGroup = LegacyKeychainAccessGroup.resolve() else {
+            throw LegacyMigrationError.keychain(errSecMissingEntitlement, "resolve Pera 6 access group")
+        }
         let deleteQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
         ]
         SecItemDelete(deleteQuery as CFDictionary)
 
-        let addQuery: [String: Any] = [
+        var addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked,
         ]
+        if let accessControl {
+            addQuery[kSecAttrAccessControl as String] = accessControl
+        } else {
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        }
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw LegacyMigrationError.keychain(

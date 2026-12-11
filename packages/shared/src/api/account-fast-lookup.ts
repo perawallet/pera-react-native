@@ -10,8 +10,9 @@
  limitations under the License
  */
 
+import { settleBatch } from '../utils/async'
 import { queryClient } from './query-client'
-import type { Network } from '../models/base-types'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 export type AccountFastLookup = {
     address: string
@@ -42,47 +43,38 @@ export type RawFastLookupResponse = {
 /**
  * Single-address on-chain presence probe that DISTINGUISHES "not on chain"
  * (`false`) from "probe unavailable" (network/API failure, which THROWS).
- * {@link fetchAccountFastLookup} deliberately swallows failures as inactive
- * — right for HD onboarding's best-effort batches, wrong for callers that
- * must degrade to a capped scan when the probe is down (Ledger
- * funded-account discovery).
  */
 export const fetchAccountExists = async (
     address: string,
-    network: Network,
+    scope: ChainScope,
 ): Promise<boolean> => {
     const response = await queryClient<RawFastLookupResponse>({
         backend: 'pera',
-        network,
+        scope,
         method: 'GET',
         url: getAccountFastLookupEndpointPath(address),
     })
     return response.data?.account_exists ?? false
 }
 
+/**
+ * One entry per address that answered: a lookup that fails while others in
+ * the batch answer is left out, so the HD walk reads it as inactive (it still
+ * counts toward the gap, as in iOS's recoverAccounts) and reports the batch
+ * as partly answered. Rejects when every lookup fails, so an offline batch
+ * isn't read as empty.
+ */
 export const fetchAccountFastLookup = async (
     addresses: string[],
-    network: Network,
+    scope: ChainScope,
 ): Promise<AccountFastLookupResponse> => {
-    const tasks = addresses.map(async (address): Promise<AccountFastLookup> => {
-        try {
-            const response = await queryClient<RawFastLookupResponse>({
-                backend: 'pera',
-                network,
-                method: 'GET',
-                url: getAccountFastLookupEndpointPath(address),
-            })
-            return {
-                address,
-                accountExists: response.data?.account_exists ?? false,
-            }
-        } catch {
-            // Treat any failure (404, network, timeout) as "no activity" —
-            // mirrors iOS's recoverAccounts behavior where a failed lookup
-            // increments the gap counter.
-            return { address, accountExists: false }
-        }
+    const exists = await settleBatch<string, boolean | undefined>(
+        addresses,
+        address => fetchAccountExists(address, scope),
+        undefined,
+    )
+    return addresses.flatMap((address, i) => {
+        const accountExists = exists[i]
+        return accountExists === undefined ? [] : [{ address, accountExists }]
     })
-
-    return Promise.all(tasks)
 }

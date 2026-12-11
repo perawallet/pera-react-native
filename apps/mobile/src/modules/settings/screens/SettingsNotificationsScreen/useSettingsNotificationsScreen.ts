@@ -10,12 +10,16 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import {
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { useNotificationPreferences } from '@perawallet/wallet-core-messages'
+import {
+    useNotificationPreferences,
+    useNotificationsAddressResolver,
+    useNotificationsChainResolver,
+} from '@perawallet/wallet-core-messages'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useAccountNotificationToggle } from '@hooks/useAccountNotificationToggle'
 import { useSystemNotificationPermission } from '../../hooks/useSystemNotificationPermission'
@@ -24,8 +28,11 @@ import { trackEvent, SettingsEvent, AnalyticsMetadataKey } from '@analytics'
 type UseSettingsNotificationsScreenResult = {
     isSystemNotificationEnabled: boolean
     isSystemNotificationLoading: boolean
+    /** Permission is granted but the browser's push service refused a token. */
+    isPushServiceUnavailable: boolean
     /** Whether this platform can deliver push at all (static platform fact). */
     isPushSupported: boolean
+    /** Only accounts device registration tells the backend about. */
     accounts: WalletAccount[]
     /**
      * The raw list of addresses with notifications disabled. Exposed so the
@@ -39,20 +46,30 @@ type UseSettingsNotificationsScreenResult = {
         account: WalletAccount,
         enabled: boolean,
     ) => void
-    isAccountNotificationEnabled: (address: string) => boolean
+    /** Reads the address the toggle writes, which is not always the account's own address. */
+    isAccountNotificationEnabled: (account: WalletAccount) => boolean
     /**
      * Whether that account's toggle is still awaiting the backend. Rows use it
      * to disable the switch, so a second tap is visibly blocked rather than
      * silently dropped by the hook's per-address guard.
      */
-    isAccountNotificationPending: (address: string) => boolean
+    isAccountNotificationPending: (account: WalletAccount) => boolean
 }
 
 export const useSettingsNotificationsScreen =
     (): UseSettingsNotificationsScreenResult => {
-        const { isEnabled, isLoading, openSettings } =
+        const { isEnabled, isLoading, isPushServiceUnavailable, openSettings } =
             useSystemNotificationPermission()
-        const accounts = useAllAccounts()
+        const allAccounts = useAllAccounts()
+        const notificationsChainOf = useNotificationsChainResolver()
+        const notificationsAddressOf = useNotificationsAddressResolver()
+        const accounts = useMemo(
+            () =>
+                allAccounts.filter(
+                    account => notificationsChainOf(account) !== undefined,
+                ),
+            [allAccounts, notificationsChainOf],
+        )
         const { isAccountEnabled, disabledAccounts } =
             useNotificationPreferences()
         const { toggleAccountNotification, isTogglePending } =
@@ -64,24 +81,44 @@ export const useSettingsNotificationsScreen =
 
         const handleAccountNotificationToggle = useCallback(
             (account: WalletAccount, enabled: boolean) => {
+                const chainId = notificationsChainOf(account)
+                const address = notificationsAddressOf(account)
+                if (chainId === undefined || address === undefined) return
                 trackEvent(SettingsEvent.ChangeNotificationFilter, {
-                    [AnalyticsMetadataKey.AccountAddress]: account.address,
+                    [AnalyticsMetadataKey.AccountAddress]: address,
                     [AnalyticsMetadataKey.AllowNotifications]: enabled,
+                    [AnalyticsMetadataKey.ChainId]: chainId,
                 })
-                void toggleAccountNotification(account.address, enabled)
+                void toggleAccountNotification(address, enabled)
             },
-            [toggleAccountNotification],
+            [
+                toggleAccountNotification,
+                notificationsChainOf,
+                notificationsAddressOf,
+            ],
+        )
+
+        const isAccountNotificationEnabled = useCallback(
+            (account: WalletAccount) =>
+                isAccountEnabled(notificationsAddressOf(account) ?? ''),
+            [isAccountEnabled, notificationsAddressOf],
+        )
+        const isAccountNotificationPending = useCallback(
+            (account: WalletAccount) =>
+                isTogglePending(notificationsAddressOf(account) ?? ''),
+            [isTogglePending, notificationsAddressOf],
         )
 
         return {
             isSystemNotificationEnabled: isEnabled,
             isSystemNotificationLoading: isLoading,
+            isPushServiceUnavailable,
             isPushSupported: getProvider().pushNotification.isSupported(),
             accounts,
             disabledAccounts,
             handleSystemNotificationToggle,
             handleAccountNotificationToggle,
-            isAccountNotificationEnabled: isAccountEnabled,
-            isAccountNotificationPending: isTogglePending,
+            isAccountNotificationEnabled,
+            isAccountNotificationPending,
         }
     }

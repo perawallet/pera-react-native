@@ -10,18 +10,22 @@
  limitations under the License
  */
 
-import { logger } from '@perawallet/wallet-core-shared'
+import type {
+    ChainScope,
+    ChainSubmissionData,
+} from '@perawallet/wallet-core-chain-contract'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     completeMultisigHandoff,
     deriveSubmissionAttemptFromBytes,
     SubmissionError,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
-import type { SwapStatusUpdateRequest } from '../api'
-import type { SwapHandoffRecord } from '../models'
+import type { ReportSwapOrderFn } from '../execution/types'
+import type { SwapHandoffRecord, SwapOrderReport } from '../models'
 
 export type CosignSubmissionAttemptParams = {
-    network: string
+    scope: ChainScope
     txIds: string[]
     flow: 'cosign'
     intentKey: { kind: 'cosign'; signRequestId: string; swapId?: string }
@@ -31,7 +35,7 @@ export type CosignSubmissionAttemptParams = {
      * shared-account swap past the rebuild guard entirely.
      */
     sender?: string
-    lastValid?: number
+    chainData?: ChainSubmissionData
 }
 
 /**
@@ -60,14 +64,10 @@ export type SwapHandoffResolutionDeps = {
      * algod accepts, so a crash before cleanup can't re-submit on relaunch.
      */
     markSubmitted: (txIds: string[]) => void
-    /** PATCH the swap's backend status. */
-    updateSwapStatus: (input: {
-        swapId: string
-        data: SwapStatusUpdateRequest
-    }) => Promise<unknown>
+    reportOrder: ReportSwapOrderFn
     /** Best-effort: tell the backend the wallet submitted, so it won't broadcast. */
     markConfirmed: (input: {
-        network: SwapHandoffRecord['network']
+        scope: ChainScope
         deviceId: string
         signRequestIds: string[]
     }) => Promise<void>
@@ -119,7 +119,7 @@ const buildGroupBytes = (
  * regardless of status, so a marker write must not mask the submit error.
  */
 const markAttemptOutcome = async (
-    attemptId: string | null,
+    attemptId: Nullable<string>,
     error: unknown,
     deps: SwapHandoffResolutionDeps,
 ): Promise<void> => {
@@ -135,10 +135,7 @@ const markAttemptOutcome = async (
         }
     } catch (markError) {
         logger.warn('resolveSwapHandoffOutcome: attempt marker write failed', {
-            error:
-                markError instanceof Error
-                    ? markError.message
-                    : String(markError),
+            error: toError(markError).message,
         })
     }
 }
@@ -165,9 +162,11 @@ export const resolveSwapHandoffOutcome = async ({
     record: SwapHandoffRecord
     deps: SwapHandoffResolutionDeps
 }): Promise<void> => {
-    const { signRequestId, swapIdStr, network, deviceId, plan } = record
+    const { signRequestId, swapIdStr, deviceId, plan } = record
+    // After any group lands, the router settles the order from the chain.
+    let hasBroadcast = false
 
-    await completeMultisigHandoff({
+    await completeMultisigHandoff(record.scope.chainId, {
         outcome,
         // A crash-recovered record that already landed on chain: the shared
         // orchestrator replays the post-submit tail instead of re-submitting.
@@ -187,11 +186,14 @@ export const resolveSwapHandoffOutcome = async ({
                         deps.decodeBase64,
                     )
                     if (groupBytes.length === 0) continue
-                    const derived = deriveSubmissionAttemptFromBytes(groupBytes)
-                    let attemptId: string | null = null
+                    const derived = deriveSubmissionAttemptFromBytes(
+                        record.scope.chainId,
+                        groupBytes,
+                    )
+                    let attemptId: Nullable<string> = null
                     if (derived.txIds.length > 0) {
                         attemptId = await deps.recordSubmissionAttempt({
-                            network,
+                            scope: record.scope,
                             txIds: derived.txIds,
                             flow: 'cosign',
                             intentKey: {
@@ -200,11 +202,12 @@ export const resolveSwapHandoffOutcome = async ({
                                 swapId: swapIdStr,
                             },
                             sender: record.multisigAddress,
-                            lastValid: derived.lastValid,
+                            chainData: derived.chainData,
                         })
                     }
                     try {
                         const ids = await deps.submitGroup(groupBytes)
+                        hasBroadcast = true
                         txIds.push(...ids)
                     } catch (error) {
                         await markAttemptOutcome(attemptId, error, deps)
@@ -219,7 +222,7 @@ export const resolveSwapHandoffOutcome = async ({
                             throw new SubmissionError(
                                 [...new Set([...txIds, ...error.txIds])],
                                 error.classification,
-                                error.algodError,
+                                error.nodeError,
                             )
                         }
                         throw error
@@ -229,7 +232,7 @@ export const resolveSwapHandoffOutcome = async ({
             },
             markConfirmed: () =>
                 deps.markConfirmed({
-                    network,
+                    scope: record.scope,
                     deviceId,
                     signRequestIds: [signRequestId],
                 }),
@@ -237,37 +240,52 @@ export const resolveSwapHandoffOutcome = async ({
             removeHandoff: () => deps.removeHandoff(signRequestId),
             reportError: deps.reportError,
             onSubmitted: async txIds => {
-                await deps.updateSwapStatus({
-                    swapId: swapIdStr,
-                    data: {
-                        status: 'in_progress',
-                        submitted_transaction_ids: txIds,
-                        swap_version: 'v2',
-                    },
-                })
+                const report = sentSwapReportOf(record, txIds)
+                if (report) {
+                    await deps.reportOrder({ orderId: swapIdStr, report })
+                }
             },
-            // declined → user cancelled; expired → timed out.
-            onSoftRejected: async reason => {
-                await deps.updateSwapStatus({
-                    swapId: swapIdStr,
-                    data: {
-                        status: reason === 'declined' ? 'cancelled' : 'failed',
-                        reason:
-                            reason === 'declined' ? 'user_cancelled' : 'other',
-                        swap_version: 'v2',
-                    },
+            onSoftRejected: async () => {
+                await deps.reportOrder({
+                    orderId: swapIdStr,
+                    report: { status: 'cancelled' },
                 })
             },
             onFailed: async () => {
-                await deps.updateSwapStatus({
-                    swapId: swapIdStr,
-                    data: {
-                        status: 'failed',
-                        reason: 'blockchain_error',
-                        swap_version: 'v2',
-                    },
+                if (hasBroadcast) return
+                await deps.reportOrder({
+                    orderId: swapIdStr,
+                    report: { status: 'cancelled' },
                 })
             },
         },
     })
+}
+
+/**
+ * The `sent` report for the tx ids the handoff's groups produced, in plan
+ * order. Null for a record from before the router: it has no step labels, and
+ * its id was never a router order.
+ */
+export const sentSwapReportOf = (
+    record: SwapHandoffRecord,
+    txIds: string[],
+): Nullable<SwapOrderReport> => {
+    const transactions: Extract<
+        SwapOrderReport,
+        { status: 'sent' }
+    >['transactions'] = []
+    let offset = 0
+    for (const group of record.plan) {
+        if (group.purpose === undefined) return null
+        for (const txHash of txIds.slice(offset, offset + group.slots.length)) {
+            transactions.push({
+                scope: record.scope,
+                txHash,
+                purpose: group.purpose,
+            })
+        }
+        offset += group.slots.length
+    }
+    return { status: 'sent', transactions }
 }

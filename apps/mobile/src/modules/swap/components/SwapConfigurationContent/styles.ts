@@ -13,19 +13,16 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    sections: {
+        gap: theme.spacing.xl,
+    },
     section: {
         paddingHorizontal: theme.spacing.lg,
-        marginBottom: theme.spacing.xl,
-    },
-    sectionTitle: {
-        color: theme.colors.textGray,
-        marginBottom: theme.spacing.sm,
     },
     inputContainer: {
         paddingHorizontal: 0,
     },
     inputInnerContainer: {
-        borderRadius: theme.spacing.xs,
         paddingHorizontal: theme.spacing.sm,
     },
     input: {
@@ -40,10 +37,8 @@ export const useStyles = makeStyles(theme => ({
         color: theme.colors.negative,
         marginLeft: theme.spacing.sm,
     },
-    chipRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: theme.spacing.sm,
+    optionRow: {
+        paddingHorizontal: theme.spacing.lg,
         marginTop: theme.spacing.md,
     },
     currencyToggleRow: {
@@ -57,23 +52,3 @@ export const useStyles = makeStyles(theme => ({
         flex: 1,
     },
 }))
-
-type ChipStyleProps = {
-    isSelected: boolean
-}
-
-export const useChipStyles = makeStyles(
-    (theme, { isSelected }: ChipStyleProps) => ({
-        container: {
-            backgroundColor: isSelected
-                ? theme.colors.positiveLighter
-                : theme.colors.layerGrayLighter,
-            borderRadius: theme.borderRadius.full,
-            paddingHorizontal: theme.spacing.md,
-            paddingVertical: theme.spacing.sm,
-        },
-        label: {
-            color: isSelected ? theme.colors.positive : theme.colors.textGray,
-        },
-    }),
-)

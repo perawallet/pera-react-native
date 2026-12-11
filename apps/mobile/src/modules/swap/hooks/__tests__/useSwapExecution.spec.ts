@@ -10,112 +10,79 @@
  limitations under the License
  */
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
+import type {
+    ExecuteSwapResult,
+    ExecuteSwapVariables,
+    SwapExecutionFailure,
+    SwapQuote,
+} from '@perawallet/wallet-core-swaps'
+import {
+    NoConnectionError,
+    PeraNetworkError,
+    logger,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-algorand/fee-delegation'
+import { SwapDestinationChainError } from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
     type SwapExecutionOutcome,
 } from '../useSwapExecution'
-import { requestSwapProposal } from '../swapExecutionHelpers'
-import type {
-    PrepareTransactionsResult,
-    SwapQuote,
-} from '@perawallet/wallet-core-swaps'
-import type {
-    PeraSignedTransaction,
-    PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
-import type { TransactionSignRequest } from '@perawallet/wallet-core-signing'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import {
-    NoConnectionError,
-    PeraNetworkError,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
 
-const mockAddSignRequest = vi.fn()
-const mockSubmitAndAutoRefreshOptions = vi.fn()
-const mockAccountInformation = vi.fn()
 const mockT = vi.fn((key: string) => key)
-const mockDecodeTransaction = vi.fn()
-const mockDecodeSignedTransaction = vi.fn()
-const mockEncodeSignedTransactions = vi.fn()
-const mockSendRawTransaction = vi.fn()
-const mockPrepareTransactions = vi.fn()
-const mockUpdateSwapStatus = vi.fn()
-const mockRegisterHandoff = vi.fn()
-const mockUseSelectedAccount = vi.fn()
-const mockUseSignerFor = vi.fn()
-const mockUseIsQuantumSwapEnabled = vi.fn()
-const mockIsMultisigAccount = vi.fn()
-const mockIsAssetFrozen = vi.fn()
-// Hoisted so they're initialized before the (hoisted) wallet-core-swaps mock
-// factory runs during the package import.
-const { mockValidate, mockComputeShortfall } = vi.hoisted(() => ({
-    mockValidate: vi.fn(),
-    mockComputeShortfall: vi.fn(),
-}))
-// Same reason as mockValidate: the wallet-core-signing factory references
-// `getOpenSubmissionAttempts` as an eager property, not inside a function
-// body, so a plain const would still be in TDZ when it runs.
-const { mockGetOpenSubmissionAttempts } = vi.hoisted(() => ({
-    mockGetOpenSubmissionAttempts: vi.fn(),
+const mockExecuteSwap = vi.fn()
+const mockResetMutation = vi.fn()
+const mockCreateQuotes = vi.fn()
+const mockIsSwapQuoteOrdered = vi.fn((_quoteId: string) => false)
+
+// The pipeline itself (preflights, group plans, signing, submission) is the
+// swaps package's `executeSwap`, covered by its own spec. This hook only maps
+// its results onto status and localized copy.
+vi.mock('@perawallet/wallet-core-swaps', async () => ({
+    SwapAccountUnsupportedError: class SwapAccountUnsupportedError extends Error {},
+    SwapCosignUnsupportedError: class SwapCosignUnsupportedError extends Error {},
+    useExecuteSwapMutation: () => ({
+        mutateAsync: mockExecuteSwap,
+        reset: mockResetMutation,
+    }),
+    useCreateQuotesMutation: () => ({ mutateAsync: mockCreateQuotes }),
+    isSwapQuoteOrdered: (quoteId: string) => mockIsSwapQuoteOrdered(quoteId),
+    // Pure helpers, imported by path so the factory stays free of the package's
+    // hooks and stores.
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/quoteFreshness')
+    >('@packages/swaps/src/utils/quoteFreshness')),
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/routerErrors')
+    >('@packages/swaps/src/utils/routerErrors')),
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/execution/failureStep')
+    >('@packages/swaps/src/execution/failureStep')),
+    ...(await vi.importActual<typeof import('@packages/swaps/src/errors')>(
+        '@packages/swaps/src/errors',
+    )),
 }))
 
-// We deliberately do NOT delegate to the real `submitAndAutoRefresh`
-// via `vi.importActual` here. Importing the signing package transitively
-// pulls in its store (`registerStore`, `createPersistStorage`, etc.), and
-// the local `@perawallet/wallet-core-shared` mock below is intentionally
-// narrow. Re-implementing the few lines here keeps this test isolated from
-// the signing package's module graph.
 vi.mock('@perawallet/wallet-core-signing', () => ({
-    useSigningRequest: () => ({
-        addSignRequest: mockAddSignRequest,
-    }),
+    TransportError: class TransportError extends Error {},
+    UserRejectedSigningError: class UserRejectedSigningError extends Error {},
     SubmissionError: class SubmissionError extends Error {
         readonly metadata = { retryable: true }
         constructor(
             readonly txIds: string[],
             readonly classification: string,
-            readonly algodError: unknown,
+            readonly nodeError: unknown,
         ) {
             super(`Submission ${classification}`)
         }
     },
-    submitAndAutoRefresh: async (
-        _algokit: unknown,
-        encodeSignedTransactions: (
-            txns: PeraSignedTransaction[],
-        ) => Uint8Array[],
-        signedTxns: PeraSignedTransaction[],
-        options?: unknown,
-    ): Promise<string[]> => {
-        mockSubmitAndAutoRefreshOptions(options)
-        const encoded = encodeSignedTransactions(signedTxns)
-        const response = (await mockSendRawTransaction(encoded)) as {
-            txid?: string | string[]
-        }
-        const ids: string[] = []
-        if (typeof response?.txid === 'string') {
-            ids.push(response.txid)
-        } else if (Array.isArray(response?.txid)) {
-            ids.push(...response.txid)
-        }
-        if (ids.length === 0) {
-            for (const signedTxn of signedTxns) {
-                if (signedTxn.txn.txID) {
-                    ids.push(signedTxn.txn.txID())
-                }
-            }
-        }
-        return ids
-    },
-    getOpenSubmissionAttempts: mockGetOpenSubmissionAttempts,
-    STALE_OPEN_ATTEMPT_MS: 60 * 60 * 1000,
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => {
+vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', () => {
     class MockAlgodError extends Error {
         constructor(
             public readonly code: string,
@@ -127,29 +94,6 @@ vi.mock('@perawallet/wallet-core-blockchain', () => {
         }
     }
     return {
-        useTransactionEncoder: () => ({
-            decodeTransaction: mockDecodeTransaction,
-            decodeSignedTransaction: mockDecodeSignedTransaction,
-            encodeSignedTransactions: mockEncodeSignedTransactions,
-        }),
-        useAlgorandClient: () => ({
-            client: {
-                algod: {
-                    sendRawTransaction: mockSendRawTransaction,
-                    accountInformation: (address: string) => ({
-                        do: () => mockAccountInformation(address),
-                    }),
-                },
-            },
-        }),
-        useNetwork: () => ({ network: 'mainnet' }),
-        useMinimumFeeConfig: () => ({
-            minTxnFee: 1000n,
-            pqMultiplier: 40n,
-            assetMbr: 100_000n,
-        }),
-        microAlgosToAlgos: (microAlgos: { div: (n: number) => unknown }) =>
-            microAlgos.div(1_000_000),
         AlgodError: MockAlgodError,
         toAlgodError: (err: unknown) =>
             new MockAlgodError(
@@ -157,96 +101,31 @@ vi.mock('@perawallet/wallet-core-blockchain', () => {
                 { raw: err instanceof Error ? err.message : String(err) },
                 err instanceof Error ? err : undefined,
             ),
-        // Minimal mapping so the pre-sign quote validation has displayable txns;
-        // the validator itself is mocked (`mockValidate`), so the shape is inert.
-        mapToDisplayableTransaction: (tx: {
-            sender?: { toString?: () => string }
-        }) => ({ sender: tx?.sender?.toString?.() ?? 'SENDER' }),
-        compactSignedResults: (signed: unknown[]) =>
-            signed.filter(tx => tx !== null),
     }
 })
 
-// `validateSwapGroupAgainstQuote` is a controllable collaborator here — its real
-// behavior is covered by the swaps package's own unit tests. Default: passes
-// (no-op); a test opts into a rejection via `mockValidate.mockImplementationOnce`.
-vi.mock('@perawallet/wallet-core-swaps', () => ({
-    // Mirrors the real freshness contract (canonical spec:
-    // packages/swaps quoteFreshness.spec.ts) — unstamped means stale.
-    isQuoteFresh: (quote: { fetchedAt?: number }) =>
-        quote.fetchedAt !== undefined && Date.now() - quote.fetchedAt <= 60_000,
-    usePrepareTransactionsMutation: () => ({
-        mutateAsync: mockPrepareTransactions,
-    }),
-    useUpdateSwapStatusMutation: () => ({
-        mutateAsync: mockUpdateSwapStatus,
-    }),
-    validateSwapGroupAgainstQuote: mockValidate,
-    computeSwapAlgoShortfall: mockComputeShortfall,
-    useSwapHandoffStore: (
-        selector: (state: {
-            handoffs: Record<string, unknown>
-            registerHandoff: typeof mockRegisterHandoff
-            removeHandoff: () => void
-            resetState: () => void
-        }) => unknown,
-    ) =>
-        selector({
-            handoffs: {},
-            registerHandoff: mockRegisterHandoff,
-            removeHandoff: vi.fn(),
-            resetState: vi.fn(),
-        }),
-}))
-
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccount: () => mockUseSelectedAccount(),
-    // Default (set in beforeEach) mirrors the "not rekeyed" case: the
-    // resolved signer IS the selected account. Tests exercising a
-    // rekeyed-to-quantum sender override this independently of
-    // `mockUseSelectedAccount`, matching the real `useSignerFor` contract
-    // where the resolved signer can differ from the address's own account.
-    useSignerFor: () => mockUseSignerFor(),
-    isMultisigAccount: (account: unknown) => mockIsMultisigAccount(account),
-    // Real predicate is `account.type === 'quantum'` — mirrored narrowly here
-    // rather than mocked with a spy since every test that needs it exercises
-    // the guard against a fixed `quantumAccount` fixture below.
-    isQuantumAccount: (account: unknown) =>
-        (account as { type?: string } | undefined)?.type === 'quantum',
-    isAssetFrozen: (...args: unknown[]) => mockIsAssetFrozen(...args),
-}))
-
-vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => 'device-1',
-}))
-
+// The real formatter: the global setup stubs it, and the shortfall copy's
+// display-unit formatting is under test here.
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-shared')
     >()),
-    concatBytes: (...arrays: Uint8Array[]) => {
-        const totalLength = arrays.reduce((sum, a) => sum + a.length, 0)
-        const result = new Uint8Array(totalLength)
-        let offset = 0
-        for (const arr of arrays) {
-            result.set(arr, offset)
-            offset += arr.length
-        }
-        return result
-    },
-    decodeFromBase64: (b64: string) =>
-        new Uint8Array(Buffer.from(b64, 'base64')),
-    encodeToBase64: (bytes: Uint8Array) =>
-        Buffer.from(bytes).toString('base64'),
-    generateOrderedUniqueId: () => 'mock-id',
-    logger: {
-        warn: vi.fn(),
-        error: vi.fn(),
-    },
 }))
 
-vi.mock('@hooks/useIsQuantumSwapEnabled', () => ({
-    useIsQuantumSwapEnabled: () => mockUseIsQuantumSwapEnabled(),
+vi.mock('@perawallet/wallet-core-assets', () => ({
+    nativeAssetFor: (chainId: string) =>
+        chainId === 'algorand'
+            ? { assetId: '0', unitName: 'ALGO', decimals: 6 }
+            : { assetId: 'native', unitName: 'ETH', decimals: 18 },
+}))
+
+const { mockTxError, mockTxSuccess } = vi.hoisted(() => ({
+    mockTxError: vi.fn(),
+    mockTxSuccess: vi.fn(),
+}))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => ({ txError: mockTxError, txSuccess: mockTxSuccess }),
 }))
 
 vi.mock('@hooks/useLanguage', () => ({
@@ -255,148 +134,66 @@ vi.mock('@hooks/useLanguage', () => ({
     }),
 }))
 
-const makePrepareResult = (
-    overrides: Partial<PrepareTransactionsResult> = {},
-): PrepareTransactionsResult => ({
-    transactionGroups: [
-        {
-            purpose: 'swap',
-            transactions: ['dHhuMQ==', 'dHhuMg=='], // base64 for 'txn1', 'txn2'
-        },
-    ],
-    swapId: '12345',
-    swapIdStr: '12345',
-    swapVersion: 'v2',
-    ...overrides,
-})
-
-const makeQuote = (quoteIdStr: string): SwapQuote =>
+const makeQuote = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
     ({
-        quoteIdStr,
-        swapperAddress: 'SWAPPER',
-        assetIn: { assetId: '0' },
-        assetOut: { assetId: '999' },
-        // Freshly stamped: the confirm-time freshness guard refuses
-        // unstamped or expired quotes before prepare.
+        quoteId,
+        provider: 'xo',
+        request: { sourceAddress: 'SENDER' },
+        amountOut: new Decimal('1000'),
+        minimumAmountOut: new Decimal('990'),
         fetchedAt: Date.now(),
+        expiresAt: null,
+        ...overrides,
     }) as unknown as SwapQuote
 
-const quantumAccount: WalletAccount = {
-    id: 'quantum-account-1',
-    address: 'QUANTUM_ADDR',
-    type: 'quantum',
-    keyPairId: 'quantum-keypair-1',
-}
+const resolveWith = (result: ExecuteSwapResult) =>
+    mockExecuteSwap.mockResolvedValue(result)
 
-// A standard (non-quantum) account rekeyed to a quantum auth account:
-// `type` stays 'algo25' (its own nominal kind), but the wallet's resolved
-// signer for it is the quantum account above — the exact case
-// `isQuantumAccount(account)` alone would miss.
-const standardAccountRekeyedToQuantum: WalletAccount = {
-    id: 'standard-account-1',
-    address: 'STANDARD_ADDR',
-    type: 'algo25',
-    keyPairId: 'standard-keypair-1',
-    rekeyAddress: quantumAccount.address,
-}
+const failWith = (failure: SwapExecutionFailure) =>
+    resolveWith({ kind: 'failed', failure })
 
-const makeSignedTxn = (id: string): PeraSignedTransaction =>
-    ({
-        txn: { txID: () => id },
-        sig: new Uint8Array([1]),
-    }) as unknown as PeraSignedTransaction
-
-/**
- * Configure addSignRequest so it auto-approves: as soon as the swap hook
- * registers the request, fire its `approve` callback with `signed`.
- */
-const autoApproveWith = (signed: PeraSignedTransaction[]) => {
-    mockAddSignRequest.mockImplementation((request: TransactionSignRequest) => {
-        // Defer to the next microtask to mimic real pipeline behavior.
-        void Promise.resolve().then(() => request.approve?.(signed))
+const executeOnce = async (
+    execute: (quote: SwapQuote) => Promise<SwapExecutionOutcome>,
+): Promise<Optional<SwapExecutionOutcome>> => {
+    let outcome: Optional<SwapExecutionOutcome>
+    await act(async () => {
+        outcome = await execute(makeQuote('quote-1'))
     })
+    return outcome
 }
 
-const autoReject = () => {
-    mockAddSignRequest.mockImplementation((request: TransactionSignRequest) => {
-        void Promise.resolve().then(() => request.reject?.())
-    })
-}
-
-const autoError = (err: Error) => {
-    mockAddSignRequest.mockImplementation((request: TransactionSignRequest) => {
-        void Promise.resolve().then(() => request.error?.(err))
-    })
-}
-
-// Answers per asset, like the real `isAssetFrozen`. A test asserting a frozen
-// side therefore fails if the hook never asked about that side.
-const freezeHoldings = (...frozenIds: string[]) =>
-    mockIsAssetFrozen.mockImplementation(({ assetId }: { assetId: string }) =>
-        Promise.resolve(frozenIds.includes(assetId)),
+// Holds the mutation open so a test can inspect the in-flight state.
+const holdExecution = () => {
+    let release: (result: ExecuteSwapResult) => void = () => {}
+    let variables: Optional<ExecuteSwapVariables>
+    mockExecuteSwap.mockImplementationOnce(
+        (vars: ExecuteSwapVariables) =>
+            new Promise<ExecuteSwapResult>(resolve => {
+                variables = vars
+                release = resolve
+            }),
     )
+    return {
+        release: (result: ExecuteSwapResult) => release(result),
+        variables: () => variables,
+    }
+}
+
+const nodeError = Object.assign(new Error('node'), { code: 'node_error' })
 
 describe('useSwapExecution', () => {
+    // Only Date is frozen: two quotes with one id compare equal, and a slow
+    // worker can't age a fixture into the re-quote margin mid-file.
     beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] })
         vi.clearAllMocks()
+        mockIsSwapQuoteOrdered.mockReturnValue(false)
+        mockCreateQuotes.mockResolvedValue([])
+        resolveWith({ kind: 'success', orderId: '1', txIds: ['tx-1'] })
+    })
 
-        // Default: decodeTransaction returns a fake PeraTransaction
-        mockDecodeTransaction.mockImplementation(
-            () =>
-                ({
-                    sender: {
-                        toString: () => 'SENDER',
-                        publicKey: new Uint8Array(),
-                    },
-                    txID: () => 'mock-tx-id',
-                }) as unknown as PeraTransaction,
-        )
-
-        // Default: pipeline auto-approves with two signed txns
-        autoApproveWith([makeSignedTxn('tx-id-1'), makeSignedTxn('tx-id-2')])
-
-        // Default: encode returns byte arrays
-        mockEncodeSignedTransactions.mockReturnValue([
-            new Uint8Array([10, 20]),
-            new Uint8Array([30, 40]),
-        ])
-
-        // Default: algod returns tx IDs
-        mockSendRawTransaction.mockResolvedValue({ txid: 'submitted-tx-id' })
-
-        // Default: prepare returns valid result
-        mockPrepareTransactions.mockResolvedValue(makePrepareResult())
-
-        // Default: no open ledger row for this sender — the retry guard
-        // passes and execution proceeds.
-        mockGetOpenSubmissionAttempts.mockResolvedValue([])
-
-        // Default: status update succeeds
-        mockUpdateSwapStatus.mockResolvedValue({ status: 'in_progress' })
-
-        // Default: quantum swaps stay behind the flag, matching the
-        // production default. Flag-on tests opt in explicitly.
-        mockUseIsQuantumSwapEnabled.mockReturnValue(false)
-
-        // Default: single-signer account — the normal inline sign → submit
-        // flow. The shared-account branch only triggers for multisig senders.
-        mockUseSelectedAccount.mockReturnValue(undefined)
-        mockIsMultisigAccount.mockReturnValue(false)
-        // Default: resolved signer mirrors the selected account (the "not
-        // rekeyed" case). Rekey tests override this independently.
-        mockUseSignerFor.mockImplementation(() => mockUseSelectedAccount())
-
-        // Default: nothing held is frozen. The gate reads holdings on
-        // every execute.
-        freezeHoldings()
-
-        // Default: a healthy, funded account — the balance preflight passes.
-        mockAccountInformation.mockResolvedValue({
-            amount: 10_000_000n,
-            minBalance: 100_000n,
-            assets: [],
-        })
-        mockComputeShortfall.mockReturnValue(null)
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('starts with idle status', () => {
@@ -407,430 +204,511 @@ describe('useSwapExecution', () => {
         expect(result.current.txIds).toEqual([])
     })
 
-    it('executes full flow: prepare → pipeline sign → submit → update status', async () => {
+    describe('readying the destination first', () => {
+        const run = async (
+            prepareDestination: () => Promise<boolean>,
+            current: {
+                execute: ReturnType<typeof useSwapExecution>['execute']
+            },
+        ) => {
+            let outcome: Optional<SwapExecutionOutcome>
+            await act(async () => {
+                outcome = await current.execute(
+                    makeQuote('quote-1'),
+                    prepareDestination,
+                )
+            })
+            return outcome
+        }
+
+        it('runs the swap once the destination is ready', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => true, result.current)
+
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+        })
+
+        it('creates no order when the user declines', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => false, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('waits for destination preparation before closing a cancelled swap', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                expect(result.current.cancel()).toBe(false)
+                return true
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toEqual({ kind: 'cancelled' })
+        })
+
+        it('logs a preparation error that lands after cancel and ends cancelled', async () => {
+            const warn = vi.spyOn(logger, 'warn')
+            const thrown = new Error('opt-in unknown')
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                result.current.cancel()
+                throw thrown
+            }, result.current)
+
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(warn).toHaveBeenCalledWith(
+                'Swap destination preparation failed after cancel',
+                expect.objectContaining({ error: thrown }),
+            )
+        })
+
+        it('fails in the prepare phase when it throws, with no order', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                throw new Error('attestation missing')
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toMatchObject({ kind: 'error', phase: 'prepare' })
+            expect(result.current.status).toBe('error')
+        })
+
+        it('names the network in the prepare error when it cannot be enabled', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                throw new SwapDestinationChainError('ethereum')
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toMatchObject({
+                kind: 'error',
+                phase: 'prepare',
+                message: 'swap.execution.enable_network_failed_body',
+            })
+        })
+
+        it('names a fee sponsor outage in the prepare error', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                throw new FeeDelegationUnavailableError()
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toMatchObject({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'errors.fee_delegation.unavailable.title',
+                message: 'errors.fee_delegation.unavailable.body',
+            })
+        })
+
+        it.each([
+            [
+                'a sponsor refusal',
+                new PeraNetworkError('client', { status: 400 }),
+            ],
+            [
+                'a sponsor outage',
+                new PeraNetworkError('server', { status: 503 }),
+            ],
+        ])(
+            'never blames the swap provider for %s while readying it',
+            async (_label, error) => {
+                const { result } = renderHook(() => useSwapExecution())
+
+                const outcome = await run(async () => {
+                    throw error
+                }, result.current)
+
+                expect(mockExecuteSwap).not.toHaveBeenCalled()
+                expect(outcome).toMatchObject({
+                    kind: 'error',
+                    phase: 'prepare',
+                    title: 'swap.execution.failed_title.prepare',
+                })
+                expect(outcome).not.toMatchObject({
+                    message: expect.stringMatching(/provider/),
+                })
+            },
+        )
+    })
+
+    it('runs the quote with localized signing copy', async () => {
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-123'))
-        })
+        await executeOnce(result.current.execute)
 
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(result.current.status).toBe('success')
-        expect(mockPrepareTransactions).toHaveBeenCalledWith({
-            quote: 'quote-123',
-        })
-
-        // The signing pipeline must be invoked exactly once with a
-        // callback-transport request containing both unsigned txns.
-        expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
-        const request = mockAddSignRequest.mock
-            .calls[0][0] as TransactionSignRequest
-        expect(request.type).toBe('transactions')
-        expect(request.transport).toBe('callback')
-        // Swap is a headless-by-default flow: it renders its own review and
-        // success UI, so its `sourceType` must stay `'local'` (outside
-        // `INTERACTIVE_SOURCES`) to skip the standard review/completion
-        // sheets.
-        expect(request.sourceType).toBe('local')
-        expect(request.txs).toHaveLength(2)
-        // groupContext must cover every slot in the backend's prepare result
-        // (all-unsigned in this case → same as `txs`). The signing-machine
-        // analyzer recomputes the group hash over `groupContext`, so if we
-        // ever stop passing it, swap groups with backend-pre-signed slots
-        // will fail validation.
-        expect(request.groupContext).toHaveLength(2)
-
-        expect(mockSendRawTransaction).toHaveBeenCalled()
-        expect(mockUpdateSwapStatus).toHaveBeenCalledWith({
-            swapId: '12345',
-            data: expect.objectContaining({
-                status: 'in_progress',
-                swap_version: 'v2',
-            }),
+        expect(mockExecuteSwap).toHaveBeenCalledWith({
+            quote: makeQuote('quote-1'),
+            signingSource: {
+                name: 'swap.signing.source_name',
+                description: 'swap.signing.source_description',
+            },
+            onProgress: expect.any(Function),
+            isCancelled: expect.any(Function),
         })
     })
 
-    it('merges pre-signed and user-signed txns in original order within a group', async () => {
-        // Group has 3 slots: [pre-signed, unsigned, pre-signed]
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({
-                transactionGroups: [
-                    {
-                        purpose: 'swap',
-                        signedTransactions: ['cHJlMQ==', null, 'cHJlMg=='],
-                        transactions: [null, 'dHhuMg==', null],
-                    },
-                ],
-            }),
-        )
-
-        const preSigned1 = makeSignedTxn('pre-1')
-        const preSigned2 = makeSignedTxn('pre-2')
-        const userSigned = makeSignedTxn('user-1')
-
-        mockDecodeSignedTransaction
-            .mockReturnValueOnce(preSigned1)
-            .mockReturnValueOnce(preSigned2)
-
-        autoApproveWith([userSigned])
-
+    it('reports success with the submitted txIds', async () => {
+        resolveWith({
+            kind: 'success',
+            orderId: '1',
+            txIds: ['group-1-id', 'group-2-id'],
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-mixed'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(result.current.status).toBe('success')
-
-        // Pipeline should only see the one unsigned txn.
-        const request = mockAddSignRequest.mock
-            .calls[0][0] as TransactionSignRequest
-        expect(request.txs).toHaveLength(1)
-        // groupContext, on the other hand, must cover ALL 3 slots so the
-        // analyzer recomputes the right group hash. This was the regression
-        // that made every mixed-group swap fail with `blockchain_error`.
-        expect(request.groupContext).toHaveLength(3)
-
-        // Verify the encoder received the slots in the correct interleaved order.
-        expect(mockEncodeSignedTransactions).toHaveBeenCalledTimes(1)
-        const encoded = mockEncodeSignedTransactions.mock
-            .calls[0][0] as PeraSignedTransaction[]
-        expect(encoded).toEqual([preSigned1, userSigned, preSigned2])
-    })
-
-    it('submits multiple groups independently and aggregates txIds', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({
-                transactionGroups: [
-                    {
-                        purpose: 'opt-in',
-                        transactions: ['ZzE='], // 'g1'
-                    },
-                    {
-                        purpose: 'swap',
-                        transactions: ['ZzI='], // 'g2'
-                    },
-                ],
-            }),
-        )
-
-        autoApproveWith([makeSignedTxn('a'), makeSignedTxn('b')])
-
-        mockSendRawTransaction
-            .mockResolvedValueOnce({ txid: 'group-1-id' })
-            .mockResolvedValueOnce({ txid: 'group-2-id' })
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-multi'))
-        })
-
-        expect(result.current.status).toBe('success')
-        expect(mockSendRawTransaction).toHaveBeenCalledTimes(2)
         expect(result.current.txIds).toEqual(['group-1-id', 'group-2-id'])
     })
 
-    it('handles fully pre-signed groups without invoking the pipeline', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({
-                transactionGroups: [
-                    {
-                        purpose: 'fee',
-                        signedTransactions: ['c2lnbmVk'], // 'signed'
-                    },
-                ],
-            }),
-        )
+    describe('haptics', () => {
+        const failedSubmission = (error: unknown) =>
+            failWith({
+                phase: 'submission',
+                reason: 'submission-failed',
+                error,
+            })
 
-        mockDecodeSignedTransaction.mockReturnValue(makeSignedTxn('pre-signed'))
+        it('leaves the success haptic to the UI that shows the result', async () => {
+            resolveWith({
+                kind: 'success',
+                orderId: '1',
+                txIds: ['approve-id', 'swap-id'],
+            })
+            const { result } = renderHook(() => useSwapExecution())
 
-        const { result } = renderHook(() => useSwapExecution())
+            await executeOnce(result.current.execute)
 
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-presigned'))
+            expect(mockTxSuccess).not.toHaveBeenCalled()
+            expect(mockTxError).not.toHaveBeenCalled()
         })
 
-        expect(result.current.status).toBe('success')
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockDecodeSignedTransaction).toHaveBeenCalled()
-        expect(mockSendRawTransaction).toHaveBeenCalled()
+        it('plays txError when the node rejected the submission', async () => {
+            const { SubmissionError } =
+                await import('@perawallet/wallet-core-signing')
+            failedSubmission(
+                new SubmissionError(['t1'], 'rejected-by-node', nodeError),
+            )
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).toHaveBeenCalledTimes(1)
+        })
+
+        it('stays silent when no node answered, since the swap may still land', async () => {
+            const { SubmissionError } =
+                await import('@perawallet/wallet-core-signing')
+            failedSubmission(
+                new SubmissionError(['t1'], 'unknown-outcome', nodeError),
+            )
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).not.toHaveBeenCalled()
+            expect(mockTxSuccess).not.toHaveBeenCalled()
+        })
+
+        it('plays txError for a transaction that reverted', async () => {
+            failWith({
+                phase: 'submission',
+                reason: 'reverted',
+                error: new Error('reverted'),
+            })
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).toHaveBeenCalledTimes(1)
+        })
+
+        it('plays txError for a submission that never reached the network or timed out', async () => {
+            const { TransportError } =
+                await import('@perawallet/wallet-core-signing')
+            failedSubmission(new TransportError('ledger unreadable'))
+            const { result } = renderHook(() => useSwapExecution())
+            await executeOnce(result.current.execute)
+
+            failedSubmission(new Error('receipt wait timed out'))
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).toHaveBeenCalledTimes(2)
+        })
+
+        it.each<[string, ExecuteSwapResult]>([
+            [
+                'a signing failure',
+                {
+                    kind: 'failed',
+                    failure: { phase: 'signing', reason: 'signing-failed' },
+                },
+            ],
+            [
+                'a prepare failure',
+                {
+                    kind: 'failed',
+                    failure: { phase: 'prepare', reason: 'no-signable-steps' },
+                },
+            ],
+        ])('plays txError with the error shown for %s', async (_, outcome) => {
+            resolveWith(outcome)
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).toHaveBeenCalledTimes(1)
+        })
+
+        it.each<[string, ExecuteSwapResult]>([
+            ['a user rejection', { kind: 'user-rejected' }],
+            ['a cancel', { kind: 'cancelled' }],
+            ['a proposed shared-account swap', { kind: 'pending-cosign' }],
+            ['a stale quote', { kind: 'stale-quote' }],
+            ['an open earlier attempt', { kind: 'verifying-previous' }],
+        ])('plays no transaction haptic for %s', async (_, outcome) => {
+            resolveWith(outcome)
+            const { result } = renderHook(() => useSwapExecution())
+
+            await executeOnce(result.current.execute)
+
+            expect(mockTxError).not.toHaveBeenCalled()
+        })
     })
 
-    it('refuses a stale quote before prepare and reports stale-quote', async () => {
+    it('mirrors each in-flight phase into status', async () => {
+        const held = holdExecution()
         const { result } = renderHook(() => useSwapExecution())
 
-        const staleQuote = {
-            ...makeQuote('quote-stale'),
-            // Well past SWAP_QUOTE_TTL_MS — e.g. the confirm sheet sat
-            // behind an offline gap between quote and slide.
-            fetchedAt: Date.now() - 10 * 60 * 1000,
+        let outcomePromise: Optional<Promise<SwapExecutionOutcome>>
+        act(() => {
+            outcomePromise = result.current.execute(makeQuote('quote-1'))
+        })
+
+        for (const phase of [
+            'preparing',
+            'signing',
+            'submitting',
+            'updating-status',
+        ] as const) {
+            act(() => {
+                held.variables()?.onProgress(phase)
+            })
+            expect(result.current.status).toBe(phase)
         }
 
-        let outcome: Optional<SwapExecutionOutcome>
         await act(async () => {
-            outcome = await result.current.execute(staleQuote)
+            held.release({ kind: 'success', orderId: '1', txIds: [] })
+            await outcomePromise
         })
-
-        expect(outcome).toEqual({ kind: 'stale-quote' })
-        expect(mockPrepareTransactions).not.toHaveBeenCalled()
-        expect(result.current.status).toBe('idle')
-    })
-
-    // makeQuote trades assetIn '0' for assetOut '999'.
-    it('refuses a frozen input asset before prepare, with the shared AssetFrozenError copy', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        freezeHoldings('0')
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-frozen'))
-        })
-
-        // Same keys the send path resolves, so the toast is titled "Asset
-        // frozen" rather than the generic swap headline.
-        expect(outcome).toEqual({
-            kind: 'error',
-            phase: 'prepare',
-            message: 'errors.algod.asset_frozen.body',
-            title: 'errors.algod.asset_frozen.title',
-        })
-        expect(result.current.status).toBe('error')
-        expect(result.current.error).toEqual({
-            phase: 'prepare',
-            message: 'errors.algod.asset_frozen.body',
-        })
-        expect(mockPrepareTransactions).not.toHaveBeenCalled()
-    })
-
-    it('refuses a frozen OUTPUT asset — a frozen holding cannot receive either', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        freezeHoldings('999')
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-frozen-out'),
-            )
-        })
-
-        expect(outcome).toMatchObject({
-            kind: 'error',
-            phase: 'prepare',
-            title: 'errors.algod.asset_frozen.title',
-        })
-        expect(mockPrepareTransactions).not.toHaveBeenCalled()
-    })
-
-    it('reads holdings at execute time rather than from a balances subscription', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-
-        const { result } = renderHook(() => useSwapExecution())
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-reads-db'))
-        })
-
-        // Both sides of the quote get asked about.
-        const asked = mockIsAssetFrozen.mock.calls.map(
-            ([args]) => (args as { assetId: string }).assetId,
-        )
-        expect(asked).toEqual(['0', '999'])
-        expect(mockIsAssetFrozen).toHaveBeenCalledWith({
-            accountAddress: 'SENDER_ADDR',
-            assetId: '0',
-            network: expect.anything(),
-        })
-    })
-
-    it('refuses to broadcast while an open swap attempt exists', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ swapIdStr: 'SWAP1' }),
-        )
-        mockGetOpenSubmissionAttempts.mockResolvedValue([{}])
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-guard'))
-        })
-
-        expect(outcome).toEqual({ kind: 'verifying-previous' })
-        expect(result.current.status).toBe('verifying')
-        // Age-bounded: a row the reconciler can never settle must not block
-        // every future swap for this sender.
-        expect(mockGetOpenSubmissionAttempts).toHaveBeenCalledWith({
-            network: 'mainnet',
-            sender: 'SWAPPER',
-            flows: ['swap', 'cosign'],
-            unevaluatableBefore: expect.any(Number),
-        })
-        // The rebuilt attempt must not sign, broadcast, or report anything.
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockSendRawTransaction).not.toHaveBeenCalled()
-        expect(mockSubmitAndAutoRefreshOptions).not.toHaveBeenCalled()
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalled()
-    })
-
-    it('proceeds once the previous attempt resolved', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ swapIdStr: 'SWAP1' }),
-        )
-        mockGetOpenSubmissionAttempts.mockResolvedValue([])
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-clear'))
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
         expect(result.current.status).toBe('success')
-        // The submit call carries the ledger metadata for this intent.
-        expect(mockSubmitAndAutoRefreshOptions).toHaveBeenCalledWith({
-            flow: 'swap',
-            intentKey: { kind: 'swap', swapId: 'SWAP1' },
-            sender: 'SWAPPER',
-        })
-        expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
-        expect(mockSendRawTransaction).toHaveBeenCalled()
-        expect(mockUpdateSwapStatus).toHaveBeenCalled()
     })
 
-    it('refuses a re-quoted retry whose swapId no longer matches the open row', async () => {
-        // The refusal path itself creates this case: the quote goes stale
-        // within SWAP_QUOTE_TTL_MS, the form re-quotes, and prepare returns
-        // a NEW backend swap_id. This is why the guard is sender-wide rather
-        // than keyed on the swapId — a swapId lookup would miss this row.
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ swapIdStr: 'SWAP2' }),
-        )
-        mockGetOpenSubmissionAttempts.mockResolvedValue([
-            { intentKey: { kind: 'swap', swapId: 'SWAP1' } },
-        ])
-
+    it('abandons through cancel(): the execution sees the request and ends idle', async () => {
+        const held = holdExecution()
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-requoted'))
-        })
-
-        expect(outcome).toEqual({ kind: 'verifying-previous' })
-        // Nothing signed or broadcast — otherwise this is the double spend
-        // the ledger exists to prevent.
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockSendRawTransaction).not.toHaveBeenCalled()
-    })
-
-    it('fails closed when the guard lookup itself errors', async () => {
-        // If this ever flipped to fail-open, a transient SQLite error would
-        // let a rebuild broadcast unguarded — the double spend the ledger
-        // exists to prevent.
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ swapIdStr: 'SWAP1' }),
-        )
-        mockGetOpenSubmissionAttempts.mockRejectedValue(new Error('db closed'))
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-db-error'))
-        })
-
-        expect(outcome).toEqual({ kind: 'verifying-previous' })
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockSendRawTransaction).not.toHaveBeenCalled()
-    })
-
-    it('still runs the retry guard when prepareResult carries no swapId', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ swapIdStr: '' }),
-        )
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-no-swap-id'),
-            )
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
-        // The guard needs no swapId — it matches on the sender.
-        expect(mockGetOpenSubmissionAttempts).toHaveBeenCalledWith({
-            network: 'mainnet',
-            sender: 'SWAPPER',
-            flows: ['swap', 'cosign'],
-            unevaluatableBefore: expect.any(Number),
-        })
-        // A blank swapId is no identity at all — recording `{swap:''}` would
-        // put unrelated swaps under one intent key.
-        expect(mockSubmitAndAutoRefreshOptions).toHaveBeenCalledWith(
-            expect.objectContaining({ intentKey: undefined }),
-        )
-    })
-
-    it('abandons a cancelled execution after prepare settles, before signing', async () => {
-        let releasePrepare: (value: unknown) => void = () => {}
-        mockPrepareTransactions.mockImplementationOnce(
-            () =>
-                new Promise(resolve => {
-                    releasePrepare = resolve
-                }),
-        )
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcomePromise: Promise<SwapExecutionOutcome> | undefined
+        let outcomePromise: Optional<Promise<SwapExecutionOutcome>>
         act(() => {
             outcomePromise = result.current.execute(makeQuote('quote-cancel'))
         })
-
-        // The user closes the sheet while prepare is still in flight; when
-        // the response lands, nothing may proceed to the signing pipeline.
         act(() => {
-            result.current.cancel()
+            held.variables()?.onProgress('preparing')
         })
+        expect(held.variables()?.isCancelled()).toBe(false)
+
+        act(() => {
+            expect(result.current.cancel()).toBe(true)
+        })
+        expect(held.variables()?.isCancelled()).toBe(true)
 
         let outcome: Optional<SwapExecutionOutcome>
         await act(async () => {
-            releasePrepare({
-                transactionGroups: [
-                    { transactions: ['AA=='], purpose: 'swap' },
-                ],
-            })
+            held.release({ kind: 'cancelled' })
             outcome = await outcomePromise
         })
 
         expect(outcome).toEqual({ kind: 'cancelled' })
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
+        expect(result.current.status).toBe('idle')
+        expect(result.current.error).toBeNull()
+    })
+
+    it('refuses cancellation as soon as signing starts, before React updates', async () => {
+        const held = holdExecution()
+        const { result } = renderHook(() => useSwapExecution())
+
+        let pending: Optional<Promise<SwapExecutionOutcome>>
+        act(() => {
+            pending = result.current.execute(makeQuote('quote-1'))
+        })
+        expect(result.current.status).toBe('preparing')
+
+        act(() => {
+            held.variables()?.onProgress('signing')
+            expect(result.current.cancel()).toBe(false)
+        })
+        expect(held.variables()?.isCancelled()).toBe(false)
+
+        await act(async () => {
+            held.release({ kind: 'success', orderId: '1', txIds: [] })
+            await pending
+        })
+    })
+
+    it('clears a previous cancel request on the next execute', async () => {
+        const { result } = renderHook(() => useSwapExecution())
+        act(() => {
+            result.current.cancel()
+        })
+
+        await executeOnce(result.current.execute)
+
+        const vars = mockExecuteSwap.mock.calls[0][0] as ExecuteSwapVariables
+        expect(vars.isCancelled()).toBe(false)
+    })
+
+    it('reports a stale quote as stale-quote and returns to idle', async () => {
+        resolveWith({ kind: 'stale-quote' })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({ kind: 'stale-quote' })
         expect(result.current.status).toBe('idle')
     })
 
-    it('sets error on prepare failure', async () => {
-        mockPrepareTransactions.mockRejectedValue(new Error('Prepare failed'))
-
+    it('resolves a quote already ordered as stale-quote without touching the router', async () => {
+        mockIsSwapQuoteOrdered.mockImplementation(id => id === 'quote-1')
+        const prepareDestination = vi.fn(async () => true)
         const { result } = renderHook(() => useSwapExecution())
 
         let outcome: Optional<SwapExecutionOutcome>
         await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-789'))
+            outcome = await result.current.execute(
+                makeQuote('quote-1'),
+                prepareDestination,
+            )
         })
 
-        // Prepare maps the error through resolveErrorCopy like the submission
-        // phase. An unrecognized raw Error lands on the general copy — never
-        // the algod "network rejected" fallback, which would blame the node
-        // for a request that never reached it.
+        expect(outcome).toEqual({ kind: 'stale-quote' })
+        expect(result.current.status).toBe('idle')
+        expect(mockExecuteSwap).not.toHaveBeenCalled()
+        expect(mockCreateQuotes).not.toHaveBeenCalled()
+        expect(prepareDestination).not.toHaveBeenCalled()
+    })
+
+    it('reports an open earlier attempt as verifying', async () => {
+        resolveWith({ kind: 'verifying-previous' })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({ kind: 'verifying-previous' })
+        expect(result.current.status).toBe('verifying')
+        expect(result.current.error).toBeNull()
+    })
+
+    it('reports a proposed shared-account swap as pending-cosign', async () => {
+        resolveWith({ kind: 'pending-cosign' })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({ kind: 'pending-cosign' })
+        expect(result.current.status).toBe('pending-cosign')
+    })
+
+    it('refuses a frozen holding with the shared AssetFrozenError copy', async () => {
+        failWith({ phase: 'prepare', reason: 'asset-frozen', assetId: '0' })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'prepare',
+            message: 'errors.transaction.asset_frozen.body',
+            title: 'swap.execution.failed_title.prepare',
+        })
+        expect(result.current.status).toBe('error')
+        expect(result.current.error).toEqual({
+            phase: 'prepare',
+            message: 'errors.transaction.asset_frozen.body',
+        })
+    })
+
+    it("names the shortfall in the chain's native asset, in display units", async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'insufficient-native-balance',
+            chainId: 'algorand',
+            shortfall: new Decimal(5000),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'prepare',
+            message: 'swap.execution.insufficient_native_body',
+            title: 'swap.execution.failed_title.prepare',
+        })
+        // The 5_000 µALGO shortfall reaches the copy in display units.
+        expect(mockT).toHaveBeenCalledWith(
+            'swap.execution.insufficient_native_body',
+            { amount: '0.005', symbol: 'ALGO' },
+        )
+        expect(result.current.status).toBe('error')
+    })
+
+    it("uses the failing chain's own symbol and decimals", async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'insufficient-native-balance',
+            chainId: 'ethereum',
+            shortfall: new Decimal('2000000000000000'),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        await executeOnce(result.current.execute)
+
+        expect(mockT).toHaveBeenCalledWith(
+            'swap.execution.insufficient_native_body',
+            { amount: '0.002', symbol: 'ETH' },
+        )
+    })
+
+    it('maps an unrecognized prepare error to the general copy', async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new Error('Prepare failed'),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        // Never the algod "network rejected" fallback, which would blame the
+        // node for a request that never reached it.
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'prepare',
             message: 'errors.general.body',
-            title: 'errors.general.title',
+            title: 'swap.execution.failed_title.prepare',
         })
         expect(result.current.status).toBe('error')
         expect(result.current.error).toEqual({
@@ -839,574 +717,210 @@ describe('useSwapExecution', () => {
         })
     })
 
-    it('maps a backend prepare rejection to API copy, never the algod node fallback', async () => {
-        // The backend rejects prepare with a 400 (e.g. "Algo balance is
-        // insufficient."). That used to surface as the algod
-        // unknown_node_error copy — "the network rejected the transaction" —
-        // for a transaction that was never submitted.
-        mockPrepareTransactions.mockRejectedValue(
-            new PeraNetworkError('client', { status: 400 }),
-        )
+    it.each([
+        ['an uncoded 4xx', new PeraNetworkError('client', { status: 400 })],
+        [
+            'a declined order',
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'order_rejected',
+            }),
+        ],
+    ])(
+        'points %s at another provider when there is one',
+        async (_label, error) => {
+            failWith({ phase: 'prepare', reason: 'prepare-failed', error })
+            const { result } = renderHook(() =>
+                useSwapExecution({ canChooseProvider: true }),
+            )
 
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                message: 'swap.execution.provider_failed_body',
+                title: 'swap.execution.failed_title.prepare',
+            })
+            expect(result.current.error).toEqual({
+                phase: 'prepare',
+                message: 'swap.execution.provider_failed_body',
+            })
+        },
+    )
+
+    it.each([
+        [
+            'an uncoded 5xx',
+            new PeraNetworkError('server', { status: 502 }),
+            'swap.execution.provider_unavailable_body',
+        ],
+        [
+            'a rate-limited upstream',
+            new PeraNetworkError('client', {
+                status: 429,
+                backendCode: 'upstream_rate_limited',
+            }),
+            'swap.execution.provider_unavailable_body',
+        ],
+        [
+            'an order the balance cannot cover',
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'insufficient_balance',
+            }),
+            'swap.execution.order_insufficient_balance_body',
+        ],
+    ])('names what to do about %s', async (_label, error, message) => {
+        failWith({ phase: 'prepare', reason: 'prepare-failed', error })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-400'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'prepare',
-            message: 'errors.api.generic.body',
-            title: 'errors.api.generic.title',
+            message,
+            title: 'swap.execution.failed_title.prepare',
         })
     })
 
-    it('refuses a swap the account cannot fund before prepare, naming the shortfall', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        mockComputeShortfall.mockReturnValue(new Decimal(5000))
-
+    it('keeps the timeout copy for a prepare that never got an answer', async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new PeraNetworkError('timeout'),
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-short'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'prepare',
-            message: 'swap.execution.insufficient_algo_body',
-            title: 'swap.execution.insufficient_algo_title',
-        })
-        // The 5_000 µALGO shortfall reaches the copy in display units.
-        expect(mockT).toHaveBeenCalledWith(
-            'swap.execution.insufficient_algo_body',
-            { amount: '0.005' },
-        )
-        expect(result.current.status).toBe('error')
-        expect(mockPrepareTransactions).not.toHaveBeenCalled()
-        // No swap exists yet, so there is nothing to report to the backend.
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalled()
-    })
-
-    it('feeds fresh chain state to the shortfall check and reserves the opt-in MBR when the receive asset is not held', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        mockAccountInformation.mockResolvedValue({
-            amount: 700_000n,
-            minBalance: 200_000n,
-            assets: [{ assetId: 123n }],
-        })
-
-        const { result } = renderHook(() => useSwapExecution())
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-optin-mbr'))
-        })
-
-        expect(mockAccountInformation).toHaveBeenCalledWith('SENDER_ADDR')
-        const input = mockComputeShortfall.mock.calls[0][0] as {
-            algoBalance: Decimal
-            minBalance: Decimal
-            optInMbr?: Decimal
-        }
-        expect(input.algoBalance.toString()).toBe('700000')
-        expect(input.minBalance.toString()).toBe('200000')
-        // assetOut '999' is not among the holdings, so the prepared group
-        // will opt in and raise the MBR by the configured asset MBR.
-        expect(input.optInMbr?.toString()).toBe('100000')
-    })
-
-    it('skips the opt-in reserve when the account already holds the receive asset', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        mockAccountInformation.mockResolvedValue({
-            amount: 700_000n,
-            minBalance: 200_000n,
-            assets: [{ assetId: 999n }],
-        })
-
-        const { result } = renderHook(() => useSwapExecution())
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-opted-in'))
-        })
-
-        const input = mockComputeShortfall.mock.calls[0][0] as {
-            optInMbr?: Decimal
-        }
-        expect(input.optInMbr).toBeUndefined()
-    })
-
-    it('abandons a cancelled execution while the balance preflight is in flight', async () => {
-        // The preflight is the first network-length await after slide-confirm.
-        // Closing the sheet during it must abandon the attempt — otherwise
-        // execute() would resume into the signing sheet with nobody watching,
-        // the exact case the post-prepare cancel check exists for.
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        let releaseAccountInfo: (value: unknown) => void = () => {}
-        mockAccountInformation.mockImplementationOnce(
-            () =>
-                new Promise(resolve => {
-                    releaseAccountInfo = resolve
-                }),
-        )
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcomePromise: Promise<SwapExecutionOutcome> | undefined
-        act(() => {
-            outcomePromise = result.current.execute(
-                makeQuote('quote-cancel-preflight'),
-            )
-        })
-        // The frozen-holdings check awaits before the preflight; wait until
-        // the lookup is actually in flight before cancelling.
-        await act(async () => {
-            await vi.waitFor(() =>
-                expect(mockAccountInformation).toHaveBeenCalled(),
-            )
-        })
-
-        act(() => {
-            result.current.cancel()
-        })
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            releaseAccountInfo({
-                amount: 10_000_000n,
-                minBalance: 100_000n,
-                assets: [],
-            })
-            outcome = await outcomePromise
-        })
-
-        expect(outcome).toEqual({ kind: 'cancelled' })
-        expect(mockPrepareTransactions).not.toHaveBeenCalled()
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(result.current.status).toBe('idle')
-    })
-
-    it('is cancellable (status preparing) while the balance preflight runs', async () => {
-        // `isCancellable` in the confirmation sheet is `status === 'preparing'`.
-        // If the preflight ran under 'idle', closing the sheet would dismiss
-        // instead of cancelling, leaving the execution running headless.
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        let releaseAccountInfo: (value: unknown) => void = () => {}
-        mockAccountInformation.mockImplementationOnce(
-            () =>
-                new Promise(resolve => {
-                    releaseAccountInfo = resolve
-                }),
-        )
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcomePromise: Promise<SwapExecutionOutcome> | undefined
-        act(() => {
-            outcomePromise = result.current.execute(
-                makeQuote('quote-preflight-status'),
-            )
-        })
-        await act(async () => {
-            await vi.waitFor(() =>
-                expect(mockAccountInformation).toHaveBeenCalled(),
-            )
-        })
-
-        expect(result.current.status).toBe('preparing')
-
-        await act(async () => {
-            releaseAccountInfo({
-                amount: 10_000_000n,
-                minBalance: 100_000n,
-                assets: [],
-            })
-            await outcomePromise
+            message: 'errors.network.timeout.body',
+            title: 'swap.execution.failed_title.prepare',
         })
     })
 
-    it('proceeds to prepare when the balance lookup fails (the check is advisory)', async () => {
-        mockUseSelectedAccount.mockReturnValue({ address: 'SENDER_ADDR' })
-        mockAccountInformation.mockRejectedValue(new Error('node hiccup'))
-
+    it('maps an offline prepare failure to the no-connection copy', async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new NoConnectionError(),
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-preflight-down'),
-            )
-        })
-
-        // Prepare and the node still validate the balance, so a lookup
-        // hiccup must never block a fundable swap.
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(mockComputeShortfall).not.toHaveBeenCalled()
-        expect(mockPrepareTransactions).toHaveBeenCalled()
-    })
-
-    it('surfaces a structured prepare error when offline (fail-fast, no signing)', async () => {
-        // OFF-004: offline, the prepare mutation's `assertOnline()` guard
-        // rejects before the transport instead of pausing. The hook must map
-        // that into a structured `{ kind: 'error', phase: 'prepare' }` outcome
-        // — the flow surfaces an error rather than hanging — and must never
-        // advance to signing.
-        mockPrepareTransactions.mockRejectedValue(new NoConnectionError())
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-offline'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
         expect(outcome?.kind).toBe('error')
         if (outcome?.kind === 'error') {
             expect(outcome.phase).toBe('prepare')
-            // Offline gets the no-connection copy, not the algod fallback
-            // that blames the node for a request that never left the device.
             expect(outcome.message).toBe('errors.network.no_connection.body')
         }
-        expect(result.current.status).toBe('error')
         expect(result.current.error?.phase).toBe('prepare')
-
-        // Failed fast: never reached signing, and (a prepare-phase failure)
-        // never reported anything to the backend.
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalled()
     })
 
-    it('treats user rejection as a non-fatal cancellation (no failure report)', async () => {
-        autoReject()
-
+    it('treats user rejection as a cancellation that still records the signing error', async () => {
+        resolveWith({ kind: 'user-rejected' })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-reject'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
         expect(outcome).toEqual({ kind: 'cancelled' })
         expect(result.current.status).toBe('error')
-        expect(result.current.error?.phase).toBe('signing')
-        expect(result.current.error?.message).toBe(
-            'swap.execution.user_rejected',
-        )
-
-        // Backend should NOT be told about a user-initiated cancel.
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalled()
+        expect(result.current.error).toEqual({
+            phase: 'signing',
+            message: 'swap.execution.user_rejected',
+        })
     })
 
-    it('classifies an on-device Ledger reject arriving via the error callback as a cancellation', async () => {
-        // Defense-in-depth: even if a device reject leaks through the
-        // request's `error` callback instead of `reject`, it must never
-        // post a phantom blockchain_error to the swap backend.
-        const deviceReject = new Error(
-            'Operation was rejected on the Ledger device',
-        )
-        deviceReject.name = 'LedgerUserRejectedError'
-        autoError(deviceReject)
-
+    it('says a signing failure sent nothing, under the failing step', async () => {
+        failWith({
+            phase: 'signing',
+            reason: 'signing-failed',
+            step: 'approval',
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-device-reject'),
-            )
-        })
+        const outcome = await executeOnce(result.current.execute)
 
-        expect(outcome).toEqual({ kind: 'cancelled' })
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalled()
-    })
-
-    it('reports failure to backend when the pipeline errors', async () => {
-        autoError(new Error('Pipeline boom'))
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-pipeline-error'),
-            )
-        })
-
-        // Generic localized copy, not the pipeline's raw text — that goes to
-        // the log only.
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'signing',
-            message: 'swap.execution.error_body',
+            message: 'swap.execution.signing_failed_body',
+            title: 'swap.execution.failed_title.approval',
         })
         expect(result.current.status).toBe('error')
-        expect(result.current.error?.phase).toBe('signing')
-        expect(result.current.error?.message).toBe('swap.execution.error_body')
-        expect(result.current.error?.message).not.toContain('Pipeline boom')
-
-        expect(mockUpdateSwapStatus).toHaveBeenCalledWith({
-            swapId: '12345',
-            data: expect.objectContaining({
-                status: 'failed',
-                reason: 'blockchain_error',
-            }),
+        expect(result.current.error).toEqual({
+            phase: 'signing',
+            message: 'swap.execution.signing_failed_body',
         })
     })
 
-    it('rejects a quantum swap on the backend fee contract, not on the signing layer', async () => {
-        // Quantum swap is blocked for a server-side reason, not a signing-layer
-        // one: a swap group interleaves backend PRE-SIGNED transactions with
-        // the user's own, quantum accounts require a raised PQ minimum fee, and
-        // raising the fee forces a `grp` recompute that would invalidate
-        // signatures the backend already produced and the device can't
-        // recreate. The guard must therefore fire on the account BEFORE the
-        // signing pipeline is ever invoked; the real fix is backend-side.
-        mockUseSelectedAccount.mockReturnValue(quantumAccount)
-
+    it('renders a quantum guard through its own i18n key', async () => {
+        failWith({
+            phase: 'signing',
+            reason: 'quantum-blocked',
+            translationKey: i18nKey('swap.execution.quantum_fee_unsupported'),
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-quantum'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
-        // `t` is mocked to echo its key, so this pins the exact i18n key the
-        // user-facing message resolves through — the guard carries its own key
-        // and must not collapse into the generic `swap.execution.error_body`
-        // every other non-rejection failure resolves to.
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'signing',
             message: 'swap.execution.quantum_fee_unsupported',
+            title: 'swap.execution.failed_title.swap',
         })
-        expect(result.current.status).toBe('error')
         expect(result.current.error?.message).toBe(
             'swap.execution.quantum_fee_unsupported',
         )
-
-        // The signing pipeline must never be invoked — the block happens
-        // before the request is ever built, not inside its approve callback.
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-
-        // Not a user cancellation, so the backend must still be told.
-        expect(mockUpdateSwapStatus).toHaveBeenCalledWith({
-            swapId: '12345',
-            data: expect.objectContaining({
-                status: 'failed',
-                reason: 'blockchain_error',
-            }),
-        })
     })
 
-    it('rejects a swap for a standard account rekeyed to a quantum auth account', async () => {
-        // Regression: `isQuantumAccount` is a raw `type === 'quantum'` tag
-        // check. The selected account here is nominally 'algo25' — checking
-        // ITS type would let this sail past both guards. The guard must key
-        // off the resolved EFFECTIVE signer (`useSignerFor`, one rekey hop),
-        // which for this account resolves to the quantum auth account.
-        mockUseSelectedAccount.mockReturnValue(standardAccountRekeyedToQuantum)
-        mockUseSignerFor.mockReturnValue(quantumAccount)
-
+    it('carries the resolved title for a submission failure', async () => {
+        failWith({
+            phase: 'submission',
+            reason: 'submission-failed',
+            error: new Error('Submission failed'),
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-rekeyed-quantum'),
-            )
-        })
-
-        // Same fee message as the direct-quantum case: the backend fee is
-        // the actual blocker either way, regardless of how the quantum-ness
-        // arrives.
-        expect(outcome).toEqual({
-            kind: 'error',
-            phase: 'signing',
-            message: 'swap.execution.quantum_fee_unsupported',
-        })
-        expect(result.current.status).toBe('error')
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-    })
-
-    it('signs and submits for a quantum signer when the quantum-swap flag is on', async () => {
-        // With `enable_quantum_swap` on, the backend prices the PQ fee
-        // surcharge into the prepared groups, so the fee guard must step
-        // aside and the request must reach the signing pipeline.
-        mockUseIsQuantumSwapEnabled.mockReturnValue(true)
-        mockUseSelectedAccount.mockReturnValue(quantumAccount)
-        mockUseSignerFor.mockReturnValue(quantumAccount)
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-quantum-enabled'),
-            )
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(result.current.status).toBe('success')
-        expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
-        // Success path: the backend must never receive a failure report.
-        expect(mockUpdateSwapStatus).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ status: 'failed' }),
-            }),
-        )
-    })
-
-    it('signs and submits for a rekeyed-to-quantum sender when the quantum-swap flag is on', async () => {
-        mockUseIsQuantumSwapEnabled.mockReturnValue(true)
-        mockUseSelectedAccount.mockReturnValue(standardAccountRekeyedToQuantum)
-        mockUseSignerFor.mockReturnValue(quantumAccount)
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-rekeyed-quantum-enabled'),
-            )
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
-    })
-
-    it('swaps successfully for a standard account that is NOT rekeyed', async () => {
-        // Companion to the regression test above: resolving the effective
-        // signer must not start rejecting ordinary, non-rekeyed swaps. The
-        // resolved signer here is the account itself (no rekey hop).
-        const standardAccount: WalletAccount = {
-            id: 'standard-account-2',
-            address: 'STANDARD_ADDR_2',
-            type: 'algo25',
-            keyPairId: 'standard-keypair-2',
-        }
-        mockUseSelectedAccount.mockReturnValue(standardAccount)
-        mockUseSignerFor.mockReturnValue(standardAccount)
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-standard-not-rekeyed'),
-            )
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(result.current.status).toBe('success')
-        expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
-    })
-
-    it('guards the shared-account propose path for quantum proposers', async () => {
-        // `requestSwapProposal` feeds `createMultisigStrategy`'s
-        // `extractSignatures`, which returns `null` for a quantum result —
-        // without this guard a quantum proposer would silently POST an empty
-        // signature to the backend. Quantum accounts are excluded from
-        // multisig participation entirely elsewhere in the app, so this is
-        // defence in depth, not the primary gate.
-        await expect(
-            requestSwapProposal(
-                mockAddSignRequest,
-                quantumAccount,
-                { name: 'swap', description: 'swap' },
-                [],
-                [],
-                vi.fn(),
-            ),
-        ).rejects.toMatchObject({
-            name: 'QuantumSwapBlockedError',
-            // The i18n key, not English prose — the display site renders it
-            // through `t()`.
-            translationKey: 'swap.execution.quantum_multisig_unsupported',
-        })
-
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-    })
-
-    it('drops null slots before resolving', async () => {
-        // Defensive narrowing: a null slot mixed in with real signed txns
-        // must still be filtered out before resolving.
-        autoApproveWith([
-            makeSignedTxn('tx-id-1'),
-            null,
-            makeSignedTxn('tx-id-2'),
-        ] as unknown as PeraSignedTransaction[])
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-null-slot'))
-        })
-
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(result.current.status).toBe('success')
-    })
-
-    it('sets error on submission failure and reports failed status', async () => {
-        mockSendRawTransaction.mockRejectedValue(new Error('Submission failed'))
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-submit-fail'),
-            )
-        })
+        const outcome = await executeOnce(result.current.execute)
 
         expect(outcome?.kind).toBe('error')
         if (outcome?.kind === 'error') {
             expect(outcome.phase).toBe('submission')
-            // Submission-phase failures carry the resolved title through so
-            // the toast headline matches the body (F1) instead of the
-            // caller always rendering a hardcoded "Swap Failed".
-            expect(outcome.title).toBe('errors.general.title')
+            expect(outcome.title).toBe('swap.execution.failed_title.swap')
         }
         expect(result.current.status).toBe('error')
         expect(result.current.error?.phase).toBe('submission')
-
-        expect(mockUpdateSwapStatus).toHaveBeenCalledWith({
-            swapId: '12345',
-            data: expect.objectContaining({ status: 'failed' }),
-        })
     })
 
     it('reports an unverified submission as status-unknown rather than a node rejection', async () => {
-        // toAlgodError cannot read a SubmissionError, so the old getMessage path
-        // fell through to unknown_node_error and claimed the network rejected a
-        // transaction that may in fact be confirming.
         const { SubmissionError } =
             await import('@perawallet/wallet-core-signing')
-        mockSendRawTransaction.mockRejectedValue(
-            new (SubmissionError as unknown as new (
+        failWith({
+            phase: 'submission',
+            reason: 'submission-failed',
+            error: new (SubmissionError as unknown as new (
                 txIds: string[],
                 classification: string,
-                algodError: unknown,
+                nodeError: unknown,
             ) => Error)(
                 ['TXID'],
                 'unknown-outcome',
                 new Error('network_unavailable'),
             ),
-        )
-
+        })
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-unknown'))
-        })
+        const outcome = await executeOnce(result.current.execute)
 
-        expect(outcome?.kind).toBe('error')
         expect(result.current.error?.message).toBe(
             'errors.submission.unknown_outcome.body',
         )
-        // F1: the honest unknown-outcome title must reach the outcome, not
-        // just the body, or callers keep rendering "Swap Failed" over it.
         if (outcome?.kind === 'error') {
             expect(outcome.title).toBe(
                 'errors.submission.unknown_outcome.title',
@@ -1414,33 +928,287 @@ describe('useSwapExecution', () => {
         }
     })
 
-    it('still succeeds if status update fails (non-fatal)', async () => {
-        mockUpdateSwapStatus.mockRejectedValue(
-            new Error('Status update failed'),
-        )
-
+    it('names the swap step for a reverted swap and the approval step for a reverted approval', async () => {
         const { result } = renderHook(() => useSwapExecution())
 
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(
-                makeQuote('quote-status-fail'),
+        failWith({
+            phase: 'submission',
+            reason: 'reverted',
+            error: new Error('reverted'),
+            step: 'approval',
+        })
+        const approval = await executeOnce(result.current.execute)
+        failWith({
+            phase: 'submission',
+            reason: 'reverted',
+            error: new Error('reverted'),
+            step: 'swap',
+        })
+        const swap = await executeOnce(result.current.execute)
+
+        expect(approval).toMatchObject({
+            title: 'swap.execution.failed_title.approval',
+        })
+        expect(swap).toMatchObject({
+            title: 'swap.execution.failed_title.swap',
+        })
+    })
+
+    it('never points a declined order at another provider when the quote had only one', async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new PeraNetworkError('client', { status: 400 }),
+        })
+        const { result } = renderHook(() =>
+            useSwapExecution({ canChooseProvider: false }),
+        )
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toMatchObject({
+            message: 'swap.execution.provider_failed_single_body',
+        })
+    })
+
+    it.each([
+        [
+            { phase: 'prepare', reason: 'no-signable-steps' } as const,
+            true,
+            'swap.execution.unsupported_order_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'unsupported-steps' } as const,
+            true,
+            'swap.execution.unsupported_order_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'quote-mismatch' } as const,
+            true,
+            'swap.execution.quote_mismatch_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'unsupported-steps' } as const,
+            false,
+            'swap.execution.unsupported_order_single_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'quote-mismatch' } as const,
+            false,
+            'swap.execution.quote_mismatch_single_body',
+        ],
+    ])(
+        'maps %o (provider choice: %s) to its message',
+        async (failure, canChooseProvider, message) => {
+            failWith(failure)
+            const { result } = renderHook(() =>
+                useSwapExecution({ canChooseProvider }),
             )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                message,
+                title: 'swap.execution.failed_title.prepare',
+            })
+            expect(result.current.error).toEqual({ phase: 'prepare', message })
+        },
+    )
+
+    describe('re-pricing a quote that is about to lapse', () => {
+        const nearlyExpired = () =>
+            makeQuote('quote-old', { fetchedAt: Date.now() - 50_000 })
+        const offer = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
+            makeQuote(quoteId, { fetchedAt: Date.now(), ...overrides })
+
+        const run = async (
+            current: {
+                execute: ReturnType<typeof useSwapExecution>['execute']
+            },
+            quote: SwapQuote,
+        ) => {
+            let outcome: Optional<SwapExecutionOutcome>
+            await act(async () => {
+                outcome = await current.execute(quote)
+            })
+            return outcome
+        }
+
+        it("runs the same provider's fresh offer when its floor holds", async () => {
+            const fresh = offer('quote-new')
+            mockCreateQuotes.mockResolvedValue([fresh])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(mockCreateQuotes).toHaveBeenCalledWith(
+                nearlyExpired().request,
+            )
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({ quote: fresh }),
+            )
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         })
 
-        expect(outcome).toEqual({ kind: 'success' })
-        expect(result.current.status).toBe('success')
+        it('does not re-quote a quote with life left', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            await run(
+                result.current,
+                makeQuote('quote-1', { fetchedAt: Date.now() - 30_000 }),
+            )
+
+            expect(mockCreateQuotes).not.toHaveBeenCalled()
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+        })
+
+        it('asks for a fresh confirm when the new floor is below the confirmed one', async () => {
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-new', {
+                    amountOut: new Decimal('1100'),
+                    minimumAmountOut: new Decimal('980'),
+                }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('asks for a fresh confirm when the re-quote fails', async () => {
+            mockCreateQuotes.mockRejectedValue(new Error('offline'))
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+        })
+
+        it('abandons the swap when the sheet closes during the re-quote', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+            mockCreateQuotes.mockImplementation(async () => {
+                result.current.cancel()
+                return [offer('quote-new')]
+            })
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(result.current.status).toBe('idle')
+        })
+    })
+
+    it('clears the previous error when a new execution starts', async () => {
+        failWith({ phase: 'signing', reason: 'signing-failed' })
+        const { result } = renderHook(() => useSwapExecution())
+        await executeOnce(result.current.execute)
+        expect(result.current.error).not.toBeNull()
+
+        const held = holdExecution()
+        let outcomePromise: Optional<Promise<SwapExecutionOutcome>>
+        act(() => {
+            outcomePromise = result.current.execute(makeQuote('quote-2'))
+        })
+
+        expect(result.current.error).toBeNull()
+
+        await act(async () => {
+            held.release({ kind: 'success', orderId: '1', txIds: [] })
+            await outcomePromise
+        })
+    })
+
+    it('exits preparation with a visible error when execution throws', async () => {
+        const warn = vi.spyOn(logger, 'warn')
+        const thrown = new Error('decode failed')
+        mockExecuteSwap.mockImplementationOnce(
+            async (vars: ExecuteSwapVariables) => {
+                vars.onProgress('preparing')
+                throw thrown
+            },
+        )
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(warn).toHaveBeenCalledWith(
+            'Swap execution stopped with an error',
+            expect.objectContaining({ phase: 'prepare', error: thrown }),
+        )
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'prepare',
+            message: 'errors.general.body',
+            title: 'swap.execution.failed_title.prepare',
+        })
+        expect(result.current.status).toBe('error')
+        expect(result.current.error).toEqual({
+            phase: 'prepare',
+            message: 'errors.general.body',
+        })
+    })
+
+    it.each([
+        ['submitting', 'submission'],
+        ['updating-status', 'status-update'],
+    ] as const)(
+        'keeps the swap outcome uncertain when execution throws during %s',
+        async (progress, phase) => {
+            mockExecuteSwap.mockImplementationOnce(
+                async (vars: ExecuteSwapVariables) => {
+                    vars.onProgress(progress)
+                    throw new Error('execution interrupted')
+                },
+            )
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase,
+                message: 'errors.submission.unknown_outcome.body',
+                title: 'errors.submission.unknown_outcome.title',
+            })
+            expect(result.current.status).toBe('error')
+        },
+    )
+
+    it('reports a swap the account cannot run as an error, not a rejection', async () => {
+        const { SwapAccountUnsupportedError } =
+            await import('@perawallet/wallet-core-swaps')
+        mockExecuteSwap.mockRejectedValueOnce(new SwapAccountUnsupportedError())
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual(
+            expect.objectContaining({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'swap.execution.failed_title.prepare',
+            }),
+        )
+        expect(result.current.status).toBe('error')
+        expect(mockTxError).toHaveBeenCalledTimes(1)
     })
 
     it('resets state', async () => {
-        mockPrepareTransactions.mockRejectedValue(new Error('fail'))
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        await act(async () => {
-            await result.current.execute(makeQuote('quote-reset'))
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new Error('fail'),
         })
-
+        const { result } = renderHook(() => useSwapExecution())
+        await executeOnce(result.current.execute)
         expect(result.current.status).toBe('error')
 
         act(() => {
@@ -1450,199 +1218,6 @@ describe('useSwapExecution', () => {
         expect(result.current.status).toBe('idle')
         expect(result.current.error).toBeNull()
         expect(result.current.txIds).toEqual([])
-    })
-
-    it('returns error when no transaction groups returned', async () => {
-        mockPrepareTransactions.mockResolvedValue(
-            makePrepareResult({ transactionGroups: [] }),
-        )
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-empty'))
-        })
-
-        expect(outcome).toEqual({
-            kind: 'error',
-            phase: 'prepare',
-            message: 'No transaction groups returned',
-        })
-        expect(result.current.error?.phase).toBe('prepare')
-        expect(result.current.error?.message).toBe(
-            'No transaction groups returned',
-        )
-    })
-
-    it('fails closed (no signing) when the prepared group violates the quote', async () => {
-        // The validator rejects the prepared group (its real logic is covered by
-        // the swaps package tests); the flow must not sign and must report failed.
-        mockValidate.mockImplementationOnce(() => {
-            throw new Error('Swap spends more of asset 7 than the quote allows')
-        })
-
-        const { result } = renderHook(() => useSwapExecution())
-
-        let outcome: Optional<SwapExecutionOutcome>
-        await act(async () => {
-            outcome = await result.current.execute(makeQuote('quote-bad'))
-        })
-
-        expect(outcome?.kind).toBe('error')
-        expect(mockAddSignRequest).not.toHaveBeenCalled()
-        expect(mockUpdateSwapStatus).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ status: 'failed' }),
-            }),
-        )
-    })
-
-    describe('shared-account (multisig) swaps', () => {
-        const multisigAccount = {
-            address: 'JOINT_ADDR',
-            multisigDetails: { threshold: 2, addresses: ['A', 'B'] },
-        }
-
-        /** Fire the request's onProposed as the propose transport would. */
-        const autoPropose = (info: {
-            signRequestId: string
-            rawTransactionsBase64: string[]
-        }) => {
-            mockAddSignRequest.mockImplementation(
-                (request: TransactionSignRequest) => {
-                    void Promise.resolve().then(() =>
-                        request.onProposed?.({
-                            signRequestId: info.signRequestId,
-                            status: 'pending',
-                            rawTransactionsBase64: info.rawTransactionsBase64,
-                        }),
-                    )
-                },
-            )
-        }
-
-        beforeEach(() => {
-            mockUseSelectedAccount.mockReturnValue(multisigAccount)
-            mockIsMultisigAccount.mockReturnValue(true)
-            autoPropose({
-                signRequestId: 'sign-req-1',
-                rawTransactionsBase64: ['cmF3MQ==', 'cmF3Mg=='],
-            })
-        })
-
-        it('proposes a sync sign-request and returns pending-cosign without submitting', async () => {
-            const { result } = renderHook(() => useSwapExecution())
-
-            let outcome: Optional<SwapExecutionOutcome>
-            await act(async () => {
-                outcome = await result.current.execute(makeQuote('quote-msig'))
-            })
-
-            expect(outcome).toEqual({ kind: 'pending-cosign' })
-            expect(result.current.status).toBe('pending-cosign')
-
-            const request = mockAddSignRequest.mock
-                .calls[0][0] as TransactionSignRequest
-            expect(request.transportOptions?.multisig?.proposeMode).toBe('sync')
-            // Proposer does NOT submit — the cosign resolver does that later.
-            expect(mockSendRawTransaction).not.toHaveBeenCalled()
-        })
-
-        it('registers a handoff with the backend signRequestId and proposed raw txns', async () => {
-            const { result } = renderHook(() => useSwapExecution())
-
-            await act(async () => {
-                await result.current.execute(makeQuote('quote-msig'))
-            })
-
-            expect(mockRegisterHandoff).toHaveBeenCalledTimes(1)
-            const record = mockRegisterHandoff.mock.calls[0][0]
-            expect(record).toMatchObject({
-                swapIdStr: '12345',
-                signRequestId: 'sign-req-1',
-                network: 'mainnet',
-                multisigAddress: 'JOINT_ADDR',
-                deviceId: 'device-1',
-                msigMetadata: {
-                    version: 1,
-                    threshold: 2,
-                    addresses: ['A', 'B'],
-                },
-                expectedRawTransactionsBase64: ['cmF3MQ==', 'cmF3Mg=='],
-            })
-        })
-
-        it('a single-signer account still takes the normal inline submit flow', async () => {
-            mockUseSelectedAccount.mockReturnValue(undefined)
-            mockIsMultisigAccount.mockReturnValue(false)
-            autoApproveWith([makeSignedTxn('tx-1'), makeSignedTxn('tx-2')])
-
-            const { result } = renderHook(() => useSwapExecution())
-
-            let outcome: Optional<SwapExecutionOutcome>
-            await act(async () => {
-                outcome = await result.current.execute(
-                    makeQuote('quote-single-signer'),
-                )
-            })
-
-            expect(outcome).toEqual({ kind: 'success' })
-            expect(mockRegisterHandoff).not.toHaveBeenCalled()
-            expect(mockSendRawTransaction).toHaveBeenCalled()
-        })
-
-        it('guards the propose path when the multisig account is itself rekeyed to a quantum auth account', async () => {
-            // A multisig account can carry its own `rekeyAddress` like any
-            // other account. If it were rekeyed to a quantum auth account,
-            // the resolved signer for it would be quantum even though
-            // `multisigAccount.type` says nothing of the sort — the propose
-            // guard must key off that resolved signer, not the raw account.
-            mockUseSignerFor.mockReturnValue(quantumAccount)
-
-            const { result } = renderHook(() => useSwapExecution())
-
-            let outcome: Optional<SwapExecutionOutcome>
-            await act(async () => {
-                outcome = await result.current.execute(
-                    makeQuote('quote-msig-rekeyed-quantum'),
-                )
-            })
-
-            expect(outcome).toEqual({
-                kind: 'error',
-                phase: 'signing',
-                message: expect.stringMatching(/quantum/i),
-            })
-            expect(result.current.status).toBe('error')
-            expect(mockAddSignRequest).not.toHaveBeenCalled()
-            expect(mockRegisterHandoff).not.toHaveBeenCalled()
-        })
-
-        it('keeps the quantum propose guard even when the quantum-swap flag is on', async () => {
-            // `enable_quantum_swap` only lifts the FEE guard on the inline
-            // signing path. Quantum keys still can't take part in multisig
-            // signing at all, so the propose guard must stay unconditional —
-            // this pins that the flag is never threaded into it.
-            mockUseIsQuantumSwapEnabled.mockReturnValue(true)
-            mockUseSignerFor.mockReturnValue(quantumAccount)
-
-            const { result } = renderHook(() => useSwapExecution())
-
-            let outcome: Optional<SwapExecutionOutcome>
-            await act(async () => {
-                outcome = await result.current.execute(
-                    makeQuote('quote-msig-quantum-flag-on'),
-                )
-            })
-
-            expect(outcome).toEqual({
-                kind: 'error',
-                phase: 'signing',
-                message: 'swap.execution.quantum_multisig_unsupported',
-            })
-            expect(mockAddSignRequest).not.toHaveBeenCalled()
-            expect(mockRegisterHandoff).not.toHaveBeenCalled()
-        })
+        expect(mockResetMutation).toHaveBeenCalled()
     })
 })

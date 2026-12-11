@@ -47,10 +47,7 @@ vi.mock('@perawallet/wallet-core-passkeys', () => ({
 const { openCredentialProviderSettings } = vi.hoisted(() => ({
     openCredentialProviderSettings: vi.fn(),
 }))
-vi.mock(
-    '@modules/settings/screens/SettingsPasskeysScreen/openCredentialProviderSettings',
-    () => ({ openCredentialProviderSettings }),
-)
+vi.mock('@modules/settings', () => ({ openCredentialProviderSettings }))
 
 import { usePasswordListScreen } from '../usePasswordListScreen'
 

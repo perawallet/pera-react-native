@@ -18,28 +18,42 @@ import {
     type RouteProp,
 } from '@react-navigation/native'
 import {
+    contactFromFormValues,
     ContactNotFoundError,
-    DuplicateAddressError,
     useContacts,
-    type Contact,
+    type ContactFormValues,
+    type NewContact,
 } from '@perawallet/wallet-core-contacts'
 
+import { getBackupSyncManager } from '@perawallet/wallet-core-backup'
+import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
+import { useToast } from '@hooks/useToast'
+import { useSingleFlight } from '@hooks/useSingleFlight'
+import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
+import { useIsContactBackedUp } from '@modules/cloud-backup'
 import { trackEvent, ContactsEvent } from '@analytics'
+import { contactFamilyOf } from '../utils/contactFamily'
 import { useContactForm, type UseContactFormResult } from './useContactForm'
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { ContactsStackParamsList } from '@modules/contacts/routes'
+
+export type ContactBackupChoice = 'delete' | 'keep'
 
 export type UseEditContactFormResult = UseContactFormResult & {
     /**
      * The contact being edited: the deeplink target when the screen was reached
      * via QR/deeplink, otherwise the in-app store selection. Deliberately not
      * named `selectedContact` — it is no longer always the store's selection.
+     * Without an `id` when the link names an address no contact holds.
      */
-    contact: Contact | null
-    save: (data: Contact) => void
-    removeContact: () => void
+    contact: Nullable<NewContact>
+    /** True when removing this contact needs the cloud-backup choice first. */
+    needsBackupChoice: boolean
+    save: (data: ContactFormValues) => void
+    removeContact: (backupChoice?: ContactBackupChoice) => Promise<void>
+    isRemoving: boolean
 }
 
 export const useEditContactForm = (): UseEditContactFormResult => {
@@ -63,34 +77,39 @@ export const useEditContactForm = (): UseEditContactFormResult => {
     const route = useRoute<RouteProp<ContactsStackParamsList, 'EditContact'>>()
     const routeAddress = route.params?.address
     const routeLabel = route.params?.label
-    const targetContact = useMemo<Contact | null>(() => {
+    const family = contactFamilyOf(route.params?.chainId)
+    const targetContact = useMemo<Nullable<NewContact>>(() => {
         if (!routeAddress) return selectedContact
         return (
-            contacts.find(contact => contact.address === routeAddress) ?? {
-                address: routeAddress,
+            contacts.find(
+                contact => contact.addresses[family] === routeAddress,
+            ) ?? {
+                addresses: { [family]: routeAddress },
                 name: routeLabel ?? '',
             }
         )
-    }, [routeAddress, routeLabel, contacts, selectedContact])
+    }, [family, routeAddress, routeLabel, contacts, selectedContact])
 
     const form = useContactForm(targetContact)
+    const targetId = targetContact?.id ?? ''
+
+    const { errorToast } = useToast()
+    const isCloudBackupAvailable = useIsCloudBackupAvailable()
+    const isBackedUp = useIsContactBackedUp(targetId)
+    const needsBackupChoice = isCloudBackupAvailable && isBackedUp
 
     const save = useCallback(
-        (data: Contact) => {
+        (data: ContactFormValues) => {
             if (!form.isValid || !targetContact) return
 
+            const contact = {
+                ...contactFromFormValues(data),
+                id: targetId,
+            }
             try {
-                editContact(targetContact.address, data)
+                editContact(targetId, contact)
                 trackEvent(ContactsEvent.Edit)
             } catch (e) {
-                if (e instanceof DuplicateAddressError) {
-                    form.setError('address', {
-                        message: t(
-                            'contacts.add_contact.duplicate_address_error',
-                        ),
-                    })
-                    return
-                }
                 if (e instanceof ContactNotFoundError) {
                     // The contact was removed (e.g. on another device)
                     // between selection and save. Drop the stale
@@ -105,31 +124,107 @@ export const useEditContactForm = (): UseEditContactFormResult => {
 
             // Keep the saved contact as selected so ViewContact re-renders
             // with the updated values when we pop back.
-            setSelectedContact(data)
+            setSelectedContact(contact)
             navigation.goBack()
         },
-        [form, t, editContact, targetContact, setSelectedContact, navigation],
+        [
+            form,
+            editContact,
+            targetContact,
+            targetId,
+            setSelectedContact,
+            navigation,
+        ],
     )
 
-    const removeContact = useCallback(() => {
-        // `deleteContact` reports whether it matched. A deeplink can name an
-        // address that was never saved, in which case the target is synthesized
-        // from the link and there is nothing to remove — don't report a Delete
-        // that didn't happen or clear a selection we never owned.
-        if (targetContact && deleteContact(targetContact)) {
-            trackEvent(ContactsEvent.Delete)
-            setSelectedContact(null)
-        }
-        navigation.replace('Contacts')
-    }, [targetContact, deleteContact, setSelectedContact, navigation])
+    const { isPending: isRemoving, run: runRemoval } = useSingleFlight()
+
+    /** Records the backup choice before the contact leaves the device: a
+     *  refused choice would strand it in neither review bucket. */
+    const removeContactOnce = useCallback(
+        async (backupChoice?: ContactBackupChoice) => {
+            if (!targetContact) {
+                navigation.replace('Contacts')
+                return
+            }
+
+            if (backupChoice) {
+                let isRecorded = false
+                try {
+                    const manager = getBackupSyncManager()
+                    isRecorded =
+                        backupChoice === 'delete'
+                            ? (await manager.deleteContactFromBackup(
+                                  targetId,
+                              )) !== 'refused'
+                            : await manager.keepContactInBackup(
+                                  targetId,
+                                  targetContact.name,
+                              )
+                } catch (error) {
+                    logger.warn('useEditContactForm: backup choice failed', {
+                        id: targetId,
+                        error: toError(error).message,
+                    })
+                }
+                if (!isRecorded) {
+                    errorToast(
+                        t(
+                            backupChoice === 'delete'
+                                ? 'cloud_backup.contacts.delete_error'
+                                : 'cloud_backup.contacts.keep_error',
+                        ),
+                        '',
+                    )
+                    return
+                }
+            }
+
+            // `deleteContact` reports whether it matched. A deeplink can name an
+            // address that was never saved, in which case the target is
+            // synthesized from the link, has no id and there is nothing to
+            // remove — don't report a Delete that didn't happen or clear a
+            // selection we never owned.
+            if (deleteContact(targetId)) {
+                trackEvent(ContactsEvent.Delete)
+                setSelectedContact(null)
+            }
+            navigation.replace('Contacts')
+        },
+        [
+            targetContact,
+            targetId,
+            deleteContact,
+            setSelectedContact,
+            navigation,
+            errorToast,
+            t,
+        ],
+    )
+
+    const removeContact = useCallback(
+        async (backupChoice?: ContactBackupChoice) => {
+            await runRemoval(() => removeContactOnce(backupChoice))
+        },
+        [runRemoval, removeContactOnce],
+    )
 
     return useMemo(
         () => ({
             ...form,
             contact: targetContact,
+            needsBackupChoice,
             save,
             removeContact,
+            isRemoving,
         }),
-        [form, targetContact, save, removeContact],
+        [
+            form,
+            targetContact,
+            needsBackupChoice,
+            save,
+            removeContact,
+            isRemoving,
+        ],
     )
 }

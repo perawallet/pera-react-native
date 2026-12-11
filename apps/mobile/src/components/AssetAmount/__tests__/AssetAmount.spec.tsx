@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { render } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CurrencyAmount } from '@components/CurrencyAmount'
@@ -40,6 +41,7 @@ describe('AssetAmount', () => {
     it('derives the unit and decimals from the asset and renders at assetFull precision', () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={{ assetId: '123', unitName: 'USDC', decimals: 6 }}
                 value={new Decimal('1.5')}
             />,
@@ -52,9 +54,10 @@ describe('AssetAmount', () => {
         })
     })
 
-    it("density='compact' renders a fixed 2dp (compact) and omits assetDecimals", () => {
+    it("density='compact' renders at compact precision with the asset decimals", () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={{ assetId: '123', unitName: 'USDC', decimals: 6 }}
                 value={new Decimal('1.5')}
                 density='compact'
@@ -63,13 +66,31 @@ describe('AssetAmount', () => {
         expect(lastChildProps()).toMatchObject({
             currency: 'USDC',
             precision: 'compact',
+            assetDecimals: 6,
         })
-        expect(lastChildProps()?.assetDecimals).toBeUndefined()
+    })
+
+    it("density='significant' renders at significant precision with the asset decimals", () => {
+        render(
+            <AssetAmount
+                chainId='ethereum'
+                asset={{ assetId: 'native', unitName: 'ETH', decimals: 18 }}
+                value={new Decimal('0.000008523')}
+                density='significant'
+            />,
+        )
+        expect(lastChildProps()).toMatchObject({
+            currency: 'ETH',
+            precision: 'significant',
+            assetDecimals: 18,
+            chainId: 'ethereum',
+        })
     })
 
     it("passes Algo's asset id (the glyph decision) along with its unit and decimals", () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={{ assetId: '0', unitName: 'ALGO', decimals: 6 }}
                 value={new Decimal('1.5')}
             />,
@@ -84,6 +105,7 @@ describe('AssetAmount', () => {
     it("passes an ALGO-named ASA's real id, so it cannot borrow the glyph", () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={{ assetId: '987654321', unitName: 'ALGO', decimals: 6 }}
                 value={new Decimal('1.5')}
             />,
@@ -97,6 +119,7 @@ describe('AssetAmount', () => {
     it("falls back to an empty unit and '' id (asset mode, no glyph) when the asset is missing", () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={undefined}
                 value={new Decimal('1.5')}
             />,
@@ -112,6 +135,7 @@ describe('AssetAmount', () => {
     it('forwards display props through to CurrencyAmount', () => {
         render(
             <AssetAmount
+                chainId={ALGORAND_CHAIN_ID}
                 asset={{ assetId: '1', unitName: 'X', decimals: 2 }}
                 value={new Decimal('1')}
                 showSymbol

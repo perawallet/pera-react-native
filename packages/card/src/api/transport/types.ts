@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { Network } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 /**
  * `direct` (default) → the package-local Baanx client (always x-client-key; the
@@ -20,12 +20,8 @@ import type { Network } from '@perawallet/wallet-core-shared'
  * Baanx requires it. Use `proxy` only for the OAuth initiate and
  * authorization-code token exchange; everything else (including the
  * refresh-token grant) goes direct.
- * `escrow` → the AppliedBlockchain (AB) card service (card creation + delegated
- * LSig `/lsig`), on its own base URL with a static raw `Authorization` token
- * from config. No per-user Bearer, no 401 refresh. SWAP POINT — AB-hosted on
- * testnet until Baanx wraps these endpoints.
  */
-export type CardRoute = 'direct' | 'proxy' | 'escrow'
+export type CardRoute = 'direct' | 'proxy'
 
 export type CardHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -34,7 +30,7 @@ export type CardResponseType = 'json' | 'text' | 'blob' | 'arraybuffer'
 export type CardTransportRequest<TVars = unknown> = {
     /** Defaults to 'direct'. */
     route?: CardRoute
-    network: Network
+    scope: ChainScope
     method: CardHttpMethod
     /** Baanx-native path, e.g. '/v1/card/status'. */
     path: string
@@ -50,6 +46,8 @@ export type CardTransportRequest<TVars = unknown> = {
      * or a stale token from a prior session leaks in ("Missing User Data").
      */
     authenticated?: boolean
+    /** Per-call override in ms of the client default (ky's 10 s), for calls the server is slow to answer. */
+    timeoutMs?: number
 }
 
 export type CardTransportResponse<TData> = {

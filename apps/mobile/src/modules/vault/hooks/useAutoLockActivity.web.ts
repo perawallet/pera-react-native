@@ -11,7 +11,8 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { armAutoLock } from '@perawallet/wallet-extension-keystore-chrome'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { armAutoLock } from '@perawallet/wallet-extension-vault-chrome'
 
 const THROTTLE_MS = 60_000
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown'] as const
@@ -22,20 +23,27 @@ type EventTargetLike = {
 }
 
 /**
- * Extends the auto-lock sliding window on user activity (previously only
- * re-armed on surface open, so a long-lived expanded tab could lock
- * mid-use). Throttled: chrome.alarms.create is a cross-process call, once a
- * minute is plenty.
+ * The only post-unlock arming path. A web page can open approval surfaces but
+ * cannot synthesise input events inside an extension page, so arming on
+ * surface open would let it hold the vault unlocked. Throttled:
+ * chrome.alarms.create is a cross-process call, once a minute is plenty.
  */
 export const useAutoLockActivity = (isUnlocked: boolean): void => {
-    const lastArmAt = useRef(0)
+    const lastArmAt = useRef<Nullable<number>>(null)
 
     useEffect(() => {
         if (!isUnlocked) return
         const target = globalThis as unknown as EventTargetLike
         const handleActivity = (): void => {
-            const now = Date.now()
-            if (now - lastArmAt.current < THROTTLE_MS) return
+            // performance.now(), not Date.now(): moving the system clock must
+            // not change how often this re-arms.
+            const now = performance.now()
+            if (
+                lastArmAt.current !== null &&
+                now - lastArmAt.current < THROTTLE_MS
+            ) {
+                return
+            }
             lastArmAt.current = now
             void armAutoLock()
         }

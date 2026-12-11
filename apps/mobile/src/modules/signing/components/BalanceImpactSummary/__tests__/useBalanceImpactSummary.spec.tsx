@@ -13,13 +13,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
 import {
     useAssetsQuery,
     useAssetPricesQuery,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import { useImpactTransactions } from '@perawallet/wallet-core-signing'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    useImpactTransactions,
+    useSigningRequest,
+    type SignRequest,
+} from '@perawallet/wallet-core-signing'
+import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-chain-algorand/blockchain'
+import { registerAlgorandPlannerAdapter } from '@test-utils/plannerChainAdapter'
 import { useBalanceImpactSummary } from '../useBalanceImpactSummary'
 
 // Keep computeBalanceImpact real; only stub the data-source hook.
@@ -28,15 +34,43 @@ vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
         typeof import('@perawallet/wallet-core-signing')
     >()),
     useImpactTransactions: vi.fn(),
+    useSigningRequest: vi.fn(),
+}))
+
+const NATIVE_ASSET = vi.hoisted(() => ({
+    assetId: '0',
+    name: 'Algo',
+    unitName: 'ALGO',
+    decimals: 6,
+}))
+
+const ETH_NATIVE_ASSET = vi.hoisted(() => ({
+    assetId: 'native',
+    name: 'Ether',
+    unitName: 'ETH',
+    decimals: 18,
 }))
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-assets')
     >()),
+    useNativeAsset: (scope?: { chainId: string }) =>
+        scope?.chainId === 'ethereum' ? ETH_NATIVE_ASSET : NATIVE_ASSET,
     useAssetsQuery: vi.fn(),
     useAssetPricesQuery: vi.fn(),
 }))
+
+const ALGO_SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
+const ETH_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'sepolia' }
+
+const requestOn = (scope: ChainScope) =>
+    ({
+        id: 'req-1',
+        type: 'transactions',
+        transport: 'callback',
+        txs: [{ scope, payload: {} }],
+    }) as unknown as SignRequest
 
 const USER = 'USER_ADDRESS'
 const OTHER = 'OTHER_ADDRESS'
@@ -55,6 +89,19 @@ const NFT: PeraAsset = {
             title: 'Cool NFT #1',
             collection: { name: 'Cool Collection' },
         },
+        isUnique: true,
+    },
+}
+
+// An edition of 500: a collectible, but not a one-of-one.
+const EDITION: PeraAsset = {
+    ...NFT,
+    assetId: '200',
+    name: 'Edition',
+    totalSupply: new Decimal(500),
+    peraMetadata: {
+        ...NFT.peraMetadata!,
+        isUnique: false,
     },
 }
 
@@ -100,13 +147,26 @@ const mint = (
         },
     }) as unknown as PeraDisplayableTransaction
 
+const receiveEdition = {
+    sender: OTHER,
+    fee: 1000n,
+    assetTransferTransaction: {
+        assetId: 200n,
+        amount: 5n,
+        receiver: USER,
+    },
+} as unknown as PeraDisplayableTransaction
+
 const mockTransactions = (
     transactions: PeraDisplayableTransaction[],
     isSimulating = false,
     simulationFailed = false,
 ) => {
     vi.mocked(useImpactTransactions).mockReturnValue({
-        transactions,
+        transactions: transactions.map(transaction => ({
+            family: 'algorand',
+            transaction,
+        })),
         signableAddresses: new Set([USER]),
         isSimulating,
         simulationFailed,
@@ -114,8 +174,15 @@ const mockTransactions = (
 }
 
 beforeEach(() => {
+    registerAlgorandPlannerAdapter()
+    vi.mocked(useSigningRequest).mockReturnValue({
+        currentRequest: requestOn(ALGO_SCOPE),
+    } as unknown as ReturnType<typeof useSigningRequest>)
     vi.mocked(useAssetsQuery).mockReturnValue({
-        data: new Map([['100', NFT]]),
+        data: new Map([
+            ['100', NFT],
+            ['200', EDITION],
+        ]),
         isPending: false,
         isFetched: true,
         isRefetching: false,
@@ -132,6 +199,28 @@ beforeEach(() => {
 })
 
 describe('useBalanceImpactSummary', () => {
+    it("reads assets, prices and impact on the request's own chain", () => {
+        vi.mocked(useSigningRequest).mockReturnValue({
+            currentRequest: requestOn(ETH_SCOPE),
+        } as unknown as ReturnType<typeof useSigningRequest>)
+        vi.mocked(useImpactTransactions).mockReturnValue({
+            transactions: [],
+            signableAddresses: new Set(),
+            isSimulating: false,
+            simulationFailed: false,
+        })
+
+        const { result } = renderHook(() => useBalanceImpactSummary())
+
+        expect(useImpactTransactions).toHaveBeenCalledWith(ETH_SCOPE)
+        expect(useAssetPricesQuery).toHaveBeenCalledWith(ETH_SCOPE, ['native'])
+        expect(useAssetsQuery).toHaveBeenCalledWith(ETH_SCOPE, [], {
+            fetchMissing: true,
+        })
+        expect(result.current.hasImpact).toBe(false)
+        expect(result.current.hasSummary).toBe(false)
+    })
+
     it('splits movements into spend and receive sections', () => {
         mockTransactions([spendAlgo, receiveNft])
 
@@ -164,6 +253,18 @@ describe('useBalanceImpactSummary', () => {
         expect(nft.isCollectible).toBe(true)
         expect(nft.collectibleTitle).toBe('Cool NFT #1')
         expect(nft.collectibleSubtitle).toBe('Cool Collection · 100')
+        expect(nft.isPureCollectible).toBe(true)
+    })
+
+    it('keeps the amount on a collectible that is not a one-of-one', () => {
+        mockTransactions([receiveEdition])
+
+        const { result } = renderHook(() => useBalanceImpactSummary())
+
+        const edition = result.current.receive[0]
+        expect(edition.isCollectible).toBe(true)
+        expect(edition.isPureCollectible).toBe(false)
+        expect(edition.amount.toString()).toBe('5')
     })
 
     it('passes through the simulation-in-progress flag', () => {
@@ -172,6 +273,7 @@ describe('useBalanceImpactSummary', () => {
         const { result } = renderHook(() => useBalanceImpactSummary())
 
         expect(result.current.isSimulating).toBe(true)
+        expect(result.current.hasSummary).toBe(true)
     })
 
     it('passes through the simulation-failed flag', () => {
@@ -180,6 +282,60 @@ describe('useBalanceImpactSummary', () => {
         const { result } = renderHook(() => useBalanceImpactSummary())
 
         expect(result.current.simulationFailed).toBe(true)
+        expect(result.current.hasSummary).toBe(true)
+    })
+
+    describe('when an app call sits in the group', () => {
+        const appCall = {
+            sender: USER,
+            fee: 1000n,
+            applicationTransaction: { applicationId: 1_167_143_153n },
+        } as unknown as PeraDisplayableTransaction
+
+        it('calls an empty receive side unknown, not nothing', () => {
+            mockTransactions([appCall, spendAlgo])
+
+            const { result } = renderHook(() => useBalanceImpactSummary())
+
+            expect(result.current.isReceiveUnknown).toBe(true)
+        })
+
+        it('keeps an unknown receive separate from known asset movements', () => {
+            mockTransactions([appCall])
+
+            const { result } = renderHook(() => useBalanceImpactSummary())
+
+            expect(result.current.isReceiveUnknown).toBe(true)
+            expect(result.current.hasImpact).toBe(false)
+            expect(result.current.receive).toEqual([])
+            expect(result.current.spend).toEqual([])
+            expect(result.current.isSimulating).toBe(false)
+            expect(result.current.hasSummary).toBe(true)
+        })
+
+        it('keeps a receive side it can see as known', () => {
+            mockTransactions([appCall, spendAlgo, receiveNft])
+
+            const { result } = renderHook(() => useBalanceImpactSummary())
+
+            expect(result.current.isReceiveUnknown).toBe(false)
+        })
+
+        it("keeps nothing when only the dApp's account makes the app call", () => {
+            mockTransactions([{ ...appCall, sender: OTHER }, spendAlgo])
+
+            const { result } = renderHook(() => useBalanceImpactSummary())
+
+            expect(result.current.isReceiveUnknown).toBe(false)
+        })
+    })
+
+    it('keeps "nothing" for a plain payment with nothing back', () => {
+        mockTransactions([spendAlgo])
+
+        const { result } = renderHook(() => useBalanceImpactSummary())
+
+        expect(result.current.isReceiveUnknown).toBe(false)
     })
 
     it('surfaces a close-remainder sweep as a full-balance spend row', () => {

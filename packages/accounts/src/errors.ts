@@ -10,12 +10,14 @@
  limitations under the License
  */
 
+import { type ChainId, i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     AppError,
     ErrorCategory,
     type ErrorMetadata,
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
+import type { WalletAccount } from './models'
 
 /**
  * Base account error
@@ -32,7 +34,7 @@ export class AccountError extends AppError {
                 severity: ErrorSeverity.HIGH,
                 category: ErrorCategory.ACCOUNTS,
                 retryable: false,
-                messageKey: 'errors.account.generic',
+                messageKey: i18nKey('errors.account.generic'),
                 ...metadata,
             },
             originalError,
@@ -41,27 +43,104 @@ export class AccountError extends AppError {
 }
 
 /**
- * Account has no HD wallet details
+ * The wallet holds no HD seed under the id given.
  */
-export class NoHDWalletError extends AccountError {
+export class NoHdSeedError extends AccountError {
     constructor(walletKeyId: string) {
         super('No Universal Wallet could be found', undefined, {
-            messageKey: 'errors.account.no_hd_wallet',
+            messageKey: i18nKey('errors.account.no_hd_wallet'),
             params: { walletKeyId },
         })
     }
 }
 
 /**
- * Rekey target account not found in local accounts
+ * The wallet has no seed that can mint an account on the chain.
  */
-export class RekeyTargetNotFoundError extends AccountError {
-    constructor(rekeyAddress: string) {
+export class WalletCannotDeriveError extends AccountError {
+    readonly walletId: string
+    readonly chainId: ChainId
+
+    constructor(walletId: string, chainId: ChainId) {
         super(
-            `Rekey target account ${rekeyAddress} not found in local accounts`,
+            `Wallet ${walletId} cannot derive an account on ${chainId}`,
+            undefined,
+            { params: { walletId, chainId } },
+        )
+        this.walletId = walletId
+        this.chainId = chainId
+    }
+}
+
+export class InvalidChainAddressError extends AccountError {
+    constructor(chainId: ChainId) {
+        super(`Not an address on ${chainId}`, undefined, {
+            params: { chainId },
+        })
+    }
+}
+
+export class AccountNotFoundError extends AccountError {
+    constructor(accountId: string) {
+        super(`No account ${accountId} in the wallet`, undefined, {
+            params: { accountId },
+        })
+    }
+}
+
+/**
+ * The account's custody can't produce an address on the chain, so the chain
+ * can't be enabled on it.
+ */
+export class ChainNotEligibleError extends AccountError {
+    readonly accountId: string
+    readonly chainId: ChainId
+
+    constructor(accountId: string, chainId: ChainId) {
+        super(
+            `Account ${accountId} is not eligible for ${chainId}`,
+            undefined,
+            { params: { accountId, chainId } },
+        )
+        this.accountId = accountId
+        this.chainId = chainId
+    }
+}
+
+/** Disabling the chains would leave the account on none. */
+export class LastChainRemovalError extends AccountError {
+    readonly accountId: string
+
+    constructor(accountId: string) {
+        super(`Account ${accountId} must keep a chain`, undefined, {
+            params: { accountId },
+        })
+        this.accountId = accountId
+    }
+}
+
+/**
+ * A hardware account's address on a new chain comes from its device; the
+ * caller has to read it there first.
+ */
+export class DeviceAddressRequiredError extends AccountError {
+    constructor(chainId: ChainId) {
+        super(`Enabling ${chainId} needs the device's address`, undefined, {
+            params: { chainId },
+        })
+    }
+}
+
+/**
+ * Delegation target account not found in local accounts
+ */
+export class DelegationTargetNotFoundError extends AccountError {
+    constructor(authorityAddress: string) {
+        super(
+            `Delegation target account ${authorityAddress} not found in local accounts`,
             undefined,
             {
-                params: { rekeyAddress },
+                params: { authorityAddress },
             },
         )
     }
@@ -85,17 +164,157 @@ export class HDImportSessionNotFoundError extends AccountError {
 /**
  * The address derived from the import flow already exists in the wallet.
  *
- * Surfaced from the algo25 import path so the UI can show a specific
+ * Surfaced from the single-key import path so the UI can show a specific
  * "already imported" toast instead of the generic failure message. HD
  * imports get the same protection at the selection screen (already-
  * imported addresses render a chip rather than a checkbox).
  */
 export class DuplicateAccountError extends AccountError {
-    constructor(address: string) {
+    // Names the existing account by id, not its user-chosen name: the message
+    // reaches crash reports.
+    constructor(address: string, existingAccount?: Pick<WalletAccount, 'id'>) {
         super(
-            `Account with address ${address} is already in the wallet`,
+            existingAccount
+                ? `Account with address ${address} is already in the wallet as ${existingAccount.id}`
+                : `Account with address ${address} is already in the wallet`,
             undefined,
-            { params: { address } },
+            {
+                params: existingAccount
+                    ? { address, existingAccountId: existingAccount.id }
+                    : { address },
+                expected: true,
+            },
         )
+    }
+}
+
+/**
+ * The accounts store could not read what is saved, so it refuses to add an
+ * account: the write would be dropped and the account gone after a restart.
+ */
+export class AccountsStorageUnavailableError extends AccountError {
+    constructor() {
+        super(
+            'The accounts store cannot save while its stored state is unread',
+            undefined,
+            {
+                messageKey: i18nKey('errors.account.storage_unavailable'),
+                retryable: true,
+            },
+        )
+        this.name = 'AccountsStorageUnavailableError'
+    }
+}
+
+/**
+ * The address a key or derivation path produced isn't the one the caller
+ * holds for it, so the source (e.g. a backup) is corrupt or mismatched.
+ */
+export class AddressMismatchError extends AccountError {
+    constructor(expected: string, derived: string) {
+        super(
+            `Derived address ${derived} does not match expected ${expected}`,
+            undefined,
+            { params: { expected, derived } },
+        )
+    }
+}
+
+/**
+ * Why a BIP44 path failed validation.
+ *
+ * - `'malformed'`: the path string isn't a well-formed BIP44 path for the chain.
+ * - `'mismatch'`: the path parses cleanly but points to a different
+ *   account/change/keyIndex than the HD index being compared against.
+ */
+export type Bip44PathFailureReason = 'malformed' | 'mismatch'
+
+/**
+ * Thrown when a chain's `assertHdPathMatches` rejects a path. Carries a
+ * machine-readable `reason` so callers can map to domain-specific errors
+ * (e.g. ARC-60's `ERROR_FAILED_HD_PATH`) without re-parsing the message.
+ */
+export class InvalidBip44PathError extends AccountError {
+    readonly reason: Bip44PathFailureReason
+    readonly hdPath: string
+
+    constructor(
+        hdPath: string,
+        reason: Bip44PathFailureReason,
+        detail: string,
+    ) {
+        super(`Invalid BIP44 path "${hdPath}": ${detail}`, undefined, {
+            params: { hdPath, reason, detail },
+        })
+        this.reason = reason
+        this.hdPath = hdPath
+    }
+}
+
+class ChainFeatureUnsupportedError extends AccountError {
+    readonly chainId: ChainId
+
+    constructor(feature: string, chainId: ChainId) {
+        super(`${feature} is not supported on ${chainId}`, undefined, {
+            params: { chainId },
+        })
+        this.chainId = chainId
+    }
+}
+
+export class RawKeyImportUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('Private-key import', chainId)
+    }
+}
+
+export class SingleKeyAccountsUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('Single-key accounts', chainId)
+    }
+}
+
+export class HdAccountsUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('HD accounts', chainId)
+    }
+}
+
+export class MultisigUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('Multisig accounts', chainId)
+    }
+}
+
+export class RootKeyDiscoveryUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('Discovery from an in-memory root key', chainId)
+    }
+}
+
+export class PrivateKeyCodecUnsupportedError extends ChainFeatureUnsupportedError {
+    constructor(chainId: ChainId) {
+        super('Private-key encoding', chainId)
+    }
+}
+
+export class PrivateKeyRevealUnsupportedError extends AccountError {
+    readonly accountId: string
+
+    constructor(accountId: string) {
+        super('This account has no private key to reveal', undefined, {
+            params: { accountId },
+        })
+        this.accountId = accountId
+    }
+}
+
+/** Neither Pera nor the chain gave a token's details, so it can't be added. */
+export class TokenMetadataUnavailableError extends AccountError {
+    constructor(assetId: string) {
+        super('No metadata could be stored for the token', undefined, {
+            messageKey: i18nKey('errors.account.token_unreadable'),
+            params: { assetId },
+        })
     }
 }

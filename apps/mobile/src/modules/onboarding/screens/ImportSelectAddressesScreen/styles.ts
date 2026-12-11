@@ -36,8 +36,11 @@ export const useStyles = makeStyles(theme => ({
         color: theme.colors.positive,
         marginRight: theme.spacing.xs,
     },
-    emptyState: {
-        flex: 1,
-        justifyContent: 'center',
+    notice: {
+        marginBottom: theme.spacing.md,
+    },
+    noticeAction: {
+        alignSelf: 'flex-start',
+        marginTop: theme.spacing.sm,
     },
 }))

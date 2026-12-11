@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import type { Nullable, ReadResult } from '@perawallet/wallet-core-shared'
+
 export const LEGACY_MIGRATION_SCHEMA_VERSION = 1
 
 export const MIGRATION_SENTINEL_KEY = 'legacy-migration-v1-complete'
@@ -46,16 +48,39 @@ export interface MigrationService {
     ): Promise<void>
     clearMigrationComplete(): Promise<void>
     getMigrationPlans(): Promise<MigrationPlanSummary[]>
-    /** ⚠️ DEV-ONLY: materializes a populated legacy DB — never call from app code. */
-    simulateLegacyDatabase(args: SimulateLegacyDatabaseArgs): Promise<void>
-    /** ⚠️ DEV-ONLY: writes the pre-6.x encrypted account blob — never call from app code. */
-    simulatePreSixxAccounts(): Promise<void>
+    /**
+     * ⚠️ DEV-ONLY fixture writers for the developer migration simulator — never
+     * call from app code. Absent where there is no legacy store to write (web).
+     */
+    readonly devTools?: MigrationDevTools
     /** Removes all legacy (v6) migration data and clears the migration sentinel. */
     resetLegacyData(): Promise<void>
+    /**
+     * Removes the legacy (v6) secrets and store but keeps the sentinel and step
+     * versions, so a migrated install still reads as migrated afterwards. Unlike
+     * `resetLegacyData`, it leaves data the app shares with the legacy store (the
+     * iOS App Group defaults) and throws when anything could not be deleted.
+     */
+    wipeLegacyData(): Promise<void>
+    /**
+     * Deletes legacy (v6) secrets that outlived their store, as iOS leaves them after Pera 6 is
+     * uninstalled. Product treats them as deleted: bringing back accounts the user removed with the
+     * app is unsettling. Does nothing while a store exists in either location.
+     */
+    wipeOrphanedLegacySecrets(): Promise<boolean>
     /** Returns the per-step version record, or `null` when no record has ever been written. */
-    getCompletedStepVersions(): Promise<MigrationStepVersions | null>
+    getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>>
     /** Persists the per-step version record. */
     setCompletedStepVersions(versions: MigrationStepVersions): Promise<void>
+}
+
+export interface MigrationDevTools {
+    /** Materializes a populated legacy DB and clears the migration sentinel. */
+    simulateLegacyDatabase(args: SimulateLegacyDatabaseArgs): Promise<void>
+    /** Writes the pre-6.x encrypted account blob and clears the migration sentinel. */
+    simulatePreSixxAccounts(): Promise<void>
+    /** Writes the legacy Keychain secrets with no store, as an uninstalled Pera 6 leaves them on iOS. */
+    simulateOrphanedLegacySecrets(): Promise<void>
 }
 
 export interface SimulateLegacyDatabaseArgs {
@@ -64,7 +89,15 @@ export interface SimulateLegacyDatabaseArgs {
     profile?: string
     includeUnroutableAccounts?: boolean
     includeAuthState?: boolean
+    /** iOS: writes the store where Pera 6 kept it before 6.8.0 (the app sandbox), not the App Group. */
+    storeInAppSandbox?: boolean
+    /** iOS: what to do to the algo25 account's Keychain item, to check each read outcome reaches the import. */
+    keyFault?: LegacyKeyFault
+    /** iOS: also writes a store with no rows in the other location, as Pera 6's passkey extension can leave. */
+    includeEmptyStoreBeside?: boolean
 }
+
+export type LegacyKeyFault = 'none' | 'missing' | 'wrongLength' | 'locked'
 
 export interface MigrationPlanSummary {
     dbName: string
@@ -87,18 +120,55 @@ export interface LegacyMigrationData {
     preferences: LegacyPreferences
     auth: LegacyAuth
     accounts: LegacyAccount[]
-    hdWallets: LegacyHDWallet[]
+    hdSeeds: LegacyHDWallet[]
     contacts: LegacyContact[]
     notificationFilters: string[]
     walletConnectV1: LegacyWalletConnectV1Session[]
     walletConnectV2: LegacyWalletConnectV2Session[]
-    walletConnectHistoryBlob?: string | null
+    walletConnectHistoryBlob?: Nullable<string>
     passkeys: LegacyPasskey[]
     deviceIdentifiers: LegacyDeviceIdentifiers
     tooltipPreferences: LegacyTooltipPreferences
     dismissedBanners: LegacyDismissedBanners
     schemaReplayResults?: Record<string, LegacySchemaReplayResult>
     undecodableAccounts: LegacyUndecodableAccount[]
+    /** `null` when the platform's reader does not report read status. */
+    reads: Nullable<LegacyReadReport>
+}
+
+export type LegacyStoreLocation = 'sandbox' | 'appGroup'
+
+export interface LegacyStoreCandidate {
+    location: LegacyStoreLocation
+    /** Accounts in this store's user record: `absent` for no store, `failed` when it could not be read. */
+    accountCount: ReadResult<number>
+}
+
+/** Rows a reader did not use, by collection: counted, never silently dropped. */
+export interface LegacySkippedRows {
+    contacts: number
+    passkeys: number
+    walletConnectV1: number
+}
+
+/** Accounts whose stored type was missing or not one of `LegacyAccountType`, counted while decoding. */
+export interface LegacyAccountTypeCounts {
+    missing: number
+    unknown: number
+}
+
+/** What the reader could and could not read; the collections it lists still arrive empty when their read failed. */
+export interface LegacyReadReport {
+    storeCandidates: LegacyStoreCandidate[]
+    selectedStore: Nullable<LegacyStoreLocation>
+    accounts: ReadResult<number>
+    /** Each collection's value is the number of rows read (bytes, for the WalletConnect history). */
+    contacts: ReadResult<number>
+    passkeys: ReadResult<number>
+    walletConnectV1: ReadResult<number>
+    walletConnectHistory: ReadResult<number>
+    skippedRows: LegacySkippedRows
+    accountTypes: LegacyAccountTypeCounts
 }
 
 export interface LegacyUndecodableAccount {
@@ -120,19 +190,19 @@ export interface LegacyDismissedBanners {
 }
 
 export interface LegacyTooltipPreferences {
-    qrTooltipSeen: boolean | null
-    copyAddressTooltipSeen: boolean | null
-    copyAddressPromoSeen: boolean | null
-    transactionTutorialSeen: boolean | null
-    privacyModeTooltipSeen: boolean | null
-    jointAccountDisclaimerSeen: boolean | null
-    walletConnectWarningSeen: boolean | null
-    swapIntroSeen: boolean | null
-    giftCardsIntroSeen: boolean | null
-    ledgerPairingWarningSeen: boolean | null
-    transactionInfoDismissed: boolean | null
-    filterTutorialSeen: boolean | null
-    backupIntroSeen: boolean | null
+    qrTooltipSeen: Nullable<boolean>
+    copyAddressTooltipSeen: Nullable<boolean>
+    copyAddressPromoSeen: Nullable<boolean>
+    transactionTutorialSeen: Nullable<boolean>
+    privacyModeTooltipSeen: Nullable<boolean>
+    jointAccountDisclaimerSeen: Nullable<boolean>
+    walletConnectWarningSeen: Nullable<boolean>
+    swapIntroSeen: Nullable<boolean>
+    giftCardsIntroSeen: Nullable<boolean>
+    ledgerPairingWarningSeen: Nullable<boolean>
+    transactionInfoDismissed: Nullable<boolean>
+    filterTutorialSeen: Nullable<boolean>
+    backupIntroSeen: Nullable<boolean>
 }
 
 export type LegacyTheme = 'system' | 'light' | 'dark'
@@ -159,39 +229,39 @@ export type LegacyCollectibleSort =
 export type LegacyGalleryLayout = 'grid' | 'list'
 
 export interface LegacyPreferences {
-    theme: LegacyTheme | null
-    currency: string | null
-    termsAcceptedVersion?: number | null
+    theme: Nullable<LegacyTheme>
+    currency: Nullable<string>
+    termsAcceptedVersion?: Nullable<number>
 
-    biometricEnabled: boolean | null
-    rekeySupport: boolean | null
-    privacyMode: boolean | null
-    arc59ExpressSendWarningEnabled: boolean | null
+    biometricEnabled: Nullable<boolean>
+    rekeySupport: Nullable<boolean>
+    privacyMode: Nullable<boolean>
+    arc59ExpressSendWarningEnabled: Nullable<boolean>
 
-    applicationOpenCount: number | null
-    lockAttemptCount: number | null
-    lockPenaltyRemainingMs: number | null
-    appAtBackgroundMs: number | null
-    notificationRefreshTimestampMs: number | null
-    copyAddressCount?: number | null
+    applicationOpenCount: Nullable<number>
+    lockAttemptCount: Nullable<number>
+    lockPenaltyRemainingMs: Nullable<number>
+    appAtBackgroundMs: Nullable<number>
+    notificationRefreshTimestampMs: Nullable<number>
+    copyAddressCount?: Nullable<number>
 
-    assetFilterZeroBalance: boolean | null
-    assetFilterDisplayNFT: boolean | null
-    assetFilterDisplayOptedInNFT: boolean | null
-    collectibleFilterNotOwned: boolean | null
-    nftFilterDisplayWatchAccountNFTs: boolean | null
-    nftListingViewType: LegacyGalleryLayout | null
+    assetFilterZeroBalance: Nullable<boolean>
+    assetFilterDisplayNFT: Nullable<boolean>
+    assetFilterDisplayOptedInNFT: Nullable<boolean>
+    collectibleFilterNotOwned: Nullable<boolean>
+    nftFilterDisplayWatchAccountNFTs: Nullable<boolean>
+    nftListingViewType: Nullable<LegacyGalleryLayout>
 
-    accountSortPreference: LegacyAccountSort | null
-    assetSortPreference: LegacyAssetSort | null
-    collectibleSortPreference: LegacyCollectibleSort | null
+    accountSortPreference: Nullable<LegacyAccountSort>
+    assetSortPreference: Nullable<LegacyAssetSort>
+    collectibleSortPreference: Nullable<LegacyCollectibleSort>
 
-    swapLastUsedAddress: string | null
-    swapUseLocalCurrency: boolean | null
-    swapSlippageTolerance: number | null
-    swapTermsAccepted: boolean | null
+    swapLastUsedAddress: Nullable<string>
+    swapUseLocalCurrency: Nullable<boolean>
+    swapSlippageTolerance: Nullable<number>
+    swapTermsAccepted: Nullable<boolean>
 
-    pinSetupPromptDismissed?: boolean | null
+    pinSetupPromptDismissed?: Nullable<boolean>
 
     rawFlags: Record<string, LegacyRawFlagValue>
 }
@@ -199,10 +269,19 @@ export interface LegacyPreferences {
 export type LegacyRawFlagValue = string | number | boolean | null
 
 export interface LegacyAuth {
-    pin: Uint8Array | null
+    pin: ReadResult<Uint8Array>
 }
 
-export type LegacyAccountType = 'standard' | 'ledger' | 'watch' | 'joint'
+export const LEGACY_ACCOUNT_TYPES = [
+    'standard',
+    'ledger',
+    'watch',
+    'joint',
+    'rekeyed',
+    'unknown',
+] as const
+
+export type LegacyAccountType = (typeof LEGACY_ACCOUNT_TYPES)[number]
 
 export interface LegacyAccount {
     address: string
@@ -212,38 +291,40 @@ export interface LegacyAccount {
     preferredOrder: number
     isBackedUp: boolean
 
-    secretKey: Uint8Array | null
+    /** The 64-byte algo25 secret key (seed, then public key). */
+    secretKey: ReadResult<Uint8Array>
 
-    hdWalletId: string | null
+    hdSeedId: Nullable<string>
 
-    ledger: LegacyLedgerAccountDetails | null
+    ledger: Nullable<LegacyLedgerAccountDetails>
 
-    joint: LegacyJointAccountDetails | null
+    joint: Nullable<LegacyJointAccountDetails>
 
     /**
      * On-chain auth address Pera 6 had recorded for this account (rekey
      * target), when the legacy store carried one. Null when unknown — the
      * account syncer self-heals from chain state either way.
      */
-    authAddress: string | null
+    authAddress: Nullable<string>
 }
 
 export interface LegacyLedgerAccountDetails {
     bluetoothAddress: string
-    bluetoothName: string | null
+    bluetoothName: Nullable<string>
     positionInLedger: number
 }
 
 export interface LegacyJointAccountDetails {
-    threshold: number | null
+    threshold: Nullable<number>
     version: number
     participants: string[]
 }
 
 export interface LegacyHDWallet {
     walletId: string
-    name: string | null
-    entropy: Uint8Array | null
+    name: Nullable<string>
+    /** BIP39 entropy. */
+    entropy: ReadResult<Uint8Array>
     keys: LegacyHDKey[]
 }
 
@@ -253,13 +334,13 @@ export interface LegacyHDKey {
     change: number
     keyIndex: number
     derivationType: number
-    privateKey: Uint8Array | null
+    privateKey: ReadResult<Uint8Array>
 }
 
 export interface LegacyContact {
     name: string
     address: string
-    avatar: string | null
+    avatar: Nullable<string>
 }
 
 export interface LegacyWalletConnectPeerMeta {
@@ -275,15 +356,15 @@ export interface LegacyWalletConnectV1Session {
     isConnected: boolean
     isSubscribed: boolean
     dateTimestampMs: number
-    fallbackBrowserGroupResponse: string | null
+    fallbackBrowserGroupResponse: Nullable<string>
     connectedAccounts: string[]
     sessionMetaJson: string
-    clientId: string | null
-    peerId: string | null
-    handshakeId: number | null
-    currentKey: string | null
-    approvedAccounts: string[] | null
-    chainId: number | null
+    clientId: Nullable<string>
+    peerId: Nullable<string>
+    handshakeId: Nullable<number>
+    currentKey: Nullable<string>
+    approvedAccounts: Nullable<string[]>
+    chainId: Nullable<number>
 }
 
 /**
@@ -301,30 +382,30 @@ export interface LegacyWalletConnectV2Session {
     topic: string
     dateTimestampMs: number
     isSubscribed: boolean
-    fallbackBrowserGroupResponse: string | null
+    fallbackBrowserGroupResponse: Nullable<string>
 }
 
 export interface LegacyPasskey {
     credentialId: string
     address: string
     siteUrl: string
-    siteName: string | null
-    userName: string | null
-    userDisplayName: string | null
-    userHandle?: string | null
-    lastUsedAtMs: number | null
+    siteName: Nullable<string>
+    userName: Nullable<string>
+    userDisplayName: Nullable<string>
+    userHandle?: Nullable<string>
+    lastUsedAtMs: Nullable<number>
 }
 
 export interface LegacyDeviceIdentifiers {
-    notificationUserId: string | null
-    mainnetDeviceId: string | null
-    testnetDeviceId: string | null
-    lastSeenNotificationId: number | null
+    notificationUserId: Nullable<string>
+    mainnetDeviceId: Nullable<string>
+    testnetDeviceId: Nullable<string>
+    lastSeenNotificationId: Nullable<number>
     /**
      * Pre-per-network single device id (iOS: `User.deviceId`; Android:
      * `notification_user_id`, mirroring Pera 6's own promotion of it to
      * `mainnet_device_id`). Used by `migrateDeviceIdentifiers` as a mainnet
      * fallback only when `mainnetDeviceId` is null.
      */
-    legacyFallbackDeviceId: string | null
+    legacyFallbackDeviceId: Nullable<string>
 }

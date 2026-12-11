@@ -10,82 +10,195 @@
  limitations under the License
  */
 
-import { PWView } from '@components/core'
+import { PWSkeleton, PWText, PWView } from '@components/core'
 import { useStyles } from './styles'
-import type { HistoryPeriod } from '@perawallet/wallet-core-shared'
-import { percentChange } from '@perawallet/wallet-core-blockchain'
-import { useMemo } from 'react'
-import { Decimal } from 'decimal.js'
+import {
+    formatPercentage,
+    type HistoryPeriod,
+    type Maybe,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import type { Decimal } from 'decimal.js'
 import { useSettings } from '@perawallet/wallet-core-settings'
 import {
-    useAccountBalancesHistoryQuery,
-    useAllAccounts,
+    type AccountHoldingSource,
+    useAccountsAssetsBalanceHistoryQuery,
+    usePortfolioHistoryQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import type { MinimalAsset } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { AssetAmount } from '@components/AssetAmount'
+import { LIST_MAX_PRECISION } from '@components/CurrencyAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
-import { TrendIndicator } from '@components/TrendIndicator'
+import { useLanguage } from '@hooks/useLanguage'
+import {
+    useHistoryTrend,
+    type PortfolioTrendDirection,
+    type TrendMeasure,
+} from '@hooks/usePortfolioTrend'
 
-export type WealthTrendProps = {
-    account?: WalletAccount
-    period: HistoryPeriod
-    /** Gate the (slow) history fetch on chart visibility. */
-    enabled?: boolean
+/** One asset held by one account on one chain. */
+export type WealthTrendHolding = {
+    account: WalletAccount
+    assetId: string
+    scope: ChainScope
 }
 
-export const WealthTrend = ({
-    account,
-    period,
-    enabled = true,
-}: WealthTrendProps) => {
+export type WealthTrendProps = {
+    period: HistoryPeriod
+    /** A scrubbed chart point's value (its amount with `amountOf`): the trend then runs from the chart's start to it. */
+    selectedValue?: Maybe<Decimal>
+} & (
+    | {
+          /** Trended as one summed series. */
+          sources: AccountHoldingSource[]
+          currencyScope: ChainScope
+          /** The total shown beside the trend, in the preferred currency: the trend runs to it. */
+          currentValue?: Nullable<Decimal>
+          holding?: never
+          amountOf?: never
+          selectedAt?: never
+      }
+    | {
+          holding: WealthTrendHolding
+          /** Set: trends the amount held, in this asset's units, rather than its value. */
+          amountOf?: MinimalAsset
+          /** The scrubbed chart point's time: a holding's value trend runs to it. */
+          selectedAt?: Maybe<Date>
+          sources?: never
+          currencyScope?: never
+          currentValue?: never
+      }
+)
+
+const NO_SOURCES: AccountHoldingSource[] = []
+
+// A holding's value moves with what it receives and sends; its trend is the
+// price move alone, so a deposit never reads as a gain.
+const measureOf = (isHolding: boolean, isAmount: boolean): TrendMeasure => {
+    if (isAmount) return 'amount'
+    return isHolding ? 'holding-value' : 'value'
+}
+
+const SIGN_BY_DIRECTION: Record<PortfolioTrendDirection, string> = {
+    up: '+',
+    down: '-',
+    flat: '',
+}
+
+// A move that rounds to nothing reads 0.00%; a zero start has no percentage to give.
+const percentageTextOf = (
+    direction: PortfolioTrendDirection,
+    percentage: Decimal,
+): Nullable<string> => {
+    if (direction === 'flat') return formatPercentage(0)
+    return percentage.isZero() ? null : formatPercentage(percentage.abs())
+}
+
+export const WealthTrend = (props: WealthTrendProps) => {
+    const { period, holding, amountOf, selectedValue, selectedAt } = props
     const styles = useStyles()
+    const { t } = useLanguage()
     const { privacyMode } = useSettings()
 
-    const accounts = useAllAccounts()
-    const addresses = useMemo(
-        () =>
-            account
-                ? [account.address]
-                : accounts.map((a: WalletAccount) => a.address),
-        [account, accounts],
+    // Both queries are called every render; the mode that isn't in use is gated off.
+    const portfolioHistory = usePortfolioHistoryQuery(
+        holding ? NO_SOURCES : props.sources,
+        period,
+        holding ? holding.scope : props.currencyScope,
+        !holding,
+        props.currentValue ?? null,
+    )
+    const holdingHistory = useAccountsAssetsBalanceHistoryQuery(
+        holding?.account ?? null,
+        holding?.assetId ?? '',
+        period,
+        holding ? holding.scope : props.currencyScope,
+        !!holding,
+    )
+    const {
+        trendAbsolute,
+        trendPercentage,
+        trendDirection,
+        hasNoTrend,
+        isPending,
+    } = useHistoryTrend(
+        holding ? holdingHistory : portfolioHistory,
+        holding
+            ? holdingHistory.isUnavailableOnNetwork
+            : portfolioHistory.isPartial ||
+                  portfolioHistory.isUnavailableOnNetwork,
+        selectedValue,
+        measureOf(!!holding, !!amountOf),
+        selectedAt,
     )
 
-    const { data, isPending, isUnavailableOnNetwork } =
-        useAccountBalancesHistoryQuery(addresses, period, enabled)
+    if (privacyMode) return null
 
-    // Trend follows the fiat value, like the chart — the ALGO-denominated
-    // value is flat for an all-ALGO account no matter what the price does.
-    // Unpriced points are dropped first: defaulting one end to 0 would report
-    // a swing between a real value and a rate we simply don't have.
-    const [absolute, percentage, isPositive] = useMemo(() => {
-        const priced =
-            data?.flatMap(point =>
-                point.preferredValue ? [point.preferredValue] : [],
-            ) ?? []
-        const firstDp = priced.at(0) ?? new Decimal(0)
-        const lastDp = priced.at(-1) ?? new Decimal(0)
+    if (isPending) {
+        return (
+            <PWView
+                testID='wealth_trend_loading'
+                style={styles.loading}
+            >
+                <PWSkeleton style={styles.loadingBar} />
+            </PWView>
+        )
+    }
 
-        return [
-            lastDp.minus(firstDp),
-            percentChange(firstDp, lastDp),
-            lastDp.greaterThanOrEqualTo(firstDp),
-        ]
-    }, [data])
+    // The history reports no change when a chain is missing, failed or unpriced.
+    if (hasNoTrend) return null
 
-    return isPending || privacyMode || isUnavailableOnNetwork ? (
-        <></>
-    ) : (
-        <PWView style={styles.container}>
-            <PreferredAmount
-                value={absolute}
-                density='compact'
-                showSymbol
-                style={isPositive ? styles.itemUp : styles.itemDown}
-            />
-            <TrendIndicator
-                percentage={percentage}
-                hasIconBackground
-                shouldHideIconWhenZero
-            />
-        </PWView>
+    const sign = SIGN_BY_DIRECTION[trendDirection]
+    const percentageText = percentageTextOf(trendDirection, trendPercentage)
+    const directionStyle = {
+        up: styles.itemUp,
+        down: styles.itemDown,
+        flat: styles.itemFlat,
+    }[trendDirection]
+
+    return (
+        <PWText
+            testID='wealth_trend'
+            variant='bodyLarge'
+            weight={500}
+            style={directionStyle}
+            numberOfLines={1}
+        >
+            {/* Rounded like the direction, so a move under the last place can't hit the floor and print "< $0.01". */}
+            {amountOf && holding ? (
+                <AssetAmount
+                    isInline
+                    prefix={sign}
+                    asset={amountOf}
+                    chainId={holding.scope.chainId}
+                    value={trendAbsolute
+                        .abs()
+                        .toDecimalPlaces(LIST_MAX_PRECISION)}
+                    density='list'
+                    variant='bodyLarge'
+                    weight={500}
+                    style={directionStyle}
+                />
+            ) : (
+                <PreferredAmount
+                    isInline
+                    prefix={sign}
+                    value={trendAbsolute.abs().toDecimalPlaces(2)}
+                    density='compact'
+                    variant='bodyLarge'
+                    weight={500}
+                    style={directionStyle}
+                />
+            )}
+            {percentageText && ` (${sign}${percentageText})`}
+            {/* A summed series moves with every receive and send, which the label owns up to. */}
+            {!holding && (
+                <PWText style={styles.label}>
+                    {` · ${t('common.wealth_chart.balance_change_label')}`}
+                </PWText>
+            )}
+        </PWText>
     )
 }

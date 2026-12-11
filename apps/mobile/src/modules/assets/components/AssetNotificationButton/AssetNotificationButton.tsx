@@ -12,6 +12,7 @@
 
 import { useStyles } from './styles'
 import { useAssetNotificationButton } from './useAssetNotificationButton'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     PWRoundIcon,
     PWTouchableOpacity,
@@ -20,21 +21,30 @@ import {
 
 export type AssetNotificationButtonProps = {
     assetId: string
+    scope: ChainScope
     isNotificationsEnabled?: boolean
 } & Omit<PWTouchableOpacityProps, 'onPress'>
 
 export const AssetNotificationButton = ({
     assetId,
+    scope,
     isNotificationsEnabled,
     style,
     ...rest
 }: AssetNotificationButtonProps) => {
     const styles = useStyles()
-    const { handleToggleNotifications, isDisabled, isUnavailableOnNetwork } =
-        useAssetNotificationButton(assetId, isNotificationsEnabled)
+    const {
+        handleToggleNotifications,
+        isVisible,
+        isDisabled,
+        isUnavailableOnNetwork,
+    } = useAssetNotificationButton(assetId, isNotificationsEnabled, scope)
+
+    if (!isVisible) return null
 
     return (
         <PWTouchableOpacity
+            testID='asset_notification_button'
             onPress={handleToggleNotifications}
             // Unavailable stays tappable so the press can explain why —
             // only the visual disabled state applies.

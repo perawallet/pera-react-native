@@ -94,7 +94,8 @@ export const decodeLongString = (
     if (!Number.isSafeInteger(parsed)) {
         const label = fieldName || 'decodeLongString'
         logger.warn(
-            `${label}: value "${value}" exceeds Number.MAX_SAFE_INTEGER; precision will be lost`,
+            'Value exceeds Number.MAX_SAFE_INTEGER; precision will be lost',
+            { field: label, value },
         )
     }
     return parsed
@@ -154,48 +155,6 @@ export const formatNumber = (
     return { sign, integer: formattedInteger, fraction }
 }
 
-export const formatWithUnits = (
-    amount: Decimal,
-    units?: '' | 'K' | 'M' | 'B' | 'T',
-) => {
-    let resultAmount = amount
-    let resultUnit = units
-
-    if (!units) {
-        const absAmount = amount.abs()
-        if (absAmount.gte(1_000_000_000_000)) {
-            resultUnit = 'T'
-        } else if (absAmount.gte(1_000_000_000)) {
-            resultUnit = 'B'
-        } else if (absAmount.gte(1_000_000)) {
-            resultUnit = 'M'
-        } else if (absAmount.gte(1000)) {
-            resultUnit = 'K'
-        }
-    }
-
-    switch (resultUnit) {
-        case 'K': {
-            resultAmount = amount.div(1000)
-            break
-        }
-        case 'M': {
-            resultAmount = amount.div(1_000_000)
-            break
-        }
-        case 'B': {
-            resultAmount = amount.div(1_000_000_000)
-            break
-        }
-        case 'T': {
-            resultAmount = amount.div(1_000_000_000_000)
-            break
-        }
-    }
-
-    return { amount: resultAmount, unit: resultUnit ?? '' }
-}
-
 export const formatRawNumberInput = (
     rawValue: string,
     locale: string = getActiveLocale(),
@@ -214,15 +173,10 @@ export const formatCurrency = (
     currency: string,
     locale: string = getActiveLocale(),
     showSymbol: boolean = true,
-    truncateToUnits: boolean = false,
     minPrecision?: number,
 ) => {
-    const { amount, unit } = truncateToUnits
-        ? formatWithUnits(new Decimal(value))
-        : { amount: new Decimal(value), unit: '' }
-
     const { sign, integer, fraction } = formatNumber(
-        amount,
+        new Decimal(value),
         precision,
         locale,
         minPrecision,
@@ -233,7 +187,7 @@ export const formatCurrency = (
             : (currencySymbols[currency] ?? currency)
 
     //TODO this is pretty limited formatting - it's not very locale specific
-    return `${sign}${currencySymbol ? `${currencySymbol} ` : ''}${integer}${fraction.length > 1 ? fraction : ''}${unit}`
+    return `${sign}${currencySymbol ? `${currencySymbol} ` : ''}${integer}${fraction.length > 1 ? fraction : ''}`
 }
 
 // `value` is an already-computed percentage, not a fraction: `12.34` → `"12.34%"`.
@@ -247,7 +201,7 @@ export const formatPercentage = (
 export const formatDatetime = (
     datetime?: string | Date,
     locale: string = getActiveLocale(),
-    style: 'short' | 'medium' | 'long' = 'long',
+    style: 'short' | 'medium' | 'long' = 'medium',
     part: 'both' | 'date' | 'time' = 'both',
 ) => {
     if (!datetime) {
@@ -269,20 +223,18 @@ export const formatDatetime = (
     return Intl.DateTimeFormat(locale, options).format(date)
 }
 
-export const getInitials = (label: string, maxLetters: number = 2): string => {
-    const words = label.trim().split(/\s+/)
-    if (words.length >= maxLetters) {
-        return words
-            .slice(0, maxLetters)
-            .map(w => w[0])
-            .join('')
-            .toUpperCase()
-    }
-    if (words.length === 1 && words[0].length > 0) {
-        return words[0][0].toUpperCase()
-    }
-    return '?'
-}
+// Letters and digits only: a word's first UTF-16 unit can be half an emoji,
+// which renders as a broken glyph in an icon.
+const INITIAL = /[\p{L}\p{N}]/u
+
+export const getInitials = (label: string, maxLetters: number = 2): string =>
+    label
+        .trim()
+        .split(/\s+/)
+        .flatMap(word => word.match(INITIAL)?.[0] ?? [])
+        .slice(0, maxLetters)
+        .join('')
+        .toUpperCase() || '?'
 
 export const formatTime = (totalSeconds: number): string => {
     const hours = Math.floor(totalSeconds / 3600)

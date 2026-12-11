@@ -14,15 +14,21 @@ import { memo } from 'react'
 import { useStyles } from './styles'
 import { useLanguage } from '@hooks/useLanguage'
 import { BalanceLineChart } from '@components/BalanceLineChart'
-import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
+import {
+    isIntegrityRequiredError,
+    type HistoryPeriod,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     type AssetPriceHistoryItem,
     type PeraAsset,
     useAssetPriceHistoryQuery,
 } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 export type AssetPriceChartProps = {
     asset: PeraAsset
+    scope: ChainScope
     period: HistoryPeriod
     onSelectionChanged: (item: Nullable<AssetPriceHistoryItem>) => void
 }
@@ -30,12 +36,15 @@ export type AssetPriceChartProps = {
 const getUsdPriceValue = (item: AssetPriceHistoryItem): number =>
     item.usdPrice.toNumber()
 
+const getDatetime = (item: AssetPriceHistoryItem): Date => item.datetime
+
 // Memoised like WealthChart: the history query rebuilds its results in an
 // inline `select`, so an unmemoised re-render hands the chart a new data
 // array and victory resets an in-progress scrub.
 export const AssetPriceChart = memo(function AssetPriceChart({
     onSelectionChanged,
     asset,
+    scope,
     period,
 }: AssetPriceChartProps) {
     const themeStyle = useStyles()
@@ -45,18 +54,21 @@ export const AssetPriceChart = memo(function AssetPriceChart({
         data,
         isPending,
         isError,
+        error,
         isPaused,
         refetch,
         isUnavailableOnNetwork,
-    } = useAssetPriceHistoryQuery(asset.assetId, period)
+    } = useAssetPriceHistoryQuery(scope, asset.assetId, period)
 
     return (
         <BalanceLineChart
             series={data}
             getValue={getUsdPriceValue}
+            getDatetime={getDatetime}
             onSelectionChanged={onSelectionChanged}
             isPending={isPending}
             isError={isError}
+            isIntegrityBlocked={isError && isIntegrityRequiredError(error)}
             isPaused={isPaused}
             isUnavailableOnNetwork={isUnavailableOnNetwork}
             onRetry={() => void refetch()}

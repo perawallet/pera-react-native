@@ -2,12 +2,22 @@
 
 ## Build and load
 
-Requires a repo-root `.env` with `BACKEND_API_KEY=<staging key>` (the same
-variable Bitrise injects for mobile; see `tools/generate-config.sh`).
-Without it, Pera-backend calls (should-refresh, asset metadata, prices,
-history) 401 against staging; `bundle` still succeeds but prints a warning.
+The extension bakes no API key, even when `BACKEND_API_KEY` is set
+(`scripts/web-config.mjs` keeps it out): its credential is the web integrity
+token the service worker mints. Set `WEB_INTEGRITY_MINT_ENABLED`,
+`WEB_INTEGRITY_BEARER_ENABLED` and `WEB_INTEGRITY_ENROL_ENABLED` to `true` in
+the repo-root `.env`. With any of them off, guarded Pera-backend calls
+(should-refresh, asset metadata, prices, history) 401; `bundle` still succeeds
+but prints a warning. A production build (`APP_ENV=production`) fails instead.
 
-    pnpm --filter extension bundle
+The bundle stamps `manifest.json`: `version` is the numeric part of this
+package's `version` (Chrome accepts only integers and needs a higher one for
+every store upload), `version_name` keeps any pre-release tag, and non-production
+builds get "(development build)" or "(staging build)" appended to the
+description. A tagged CI build takes the version from the tag instead; see
+`docs/RELEASE.md` for releasing to the Chrome Web Store.
+
+    pnpm --filter browser bundle
 
 Then open `chrome://extensions`, enable Developer mode, "Load unpacked",
 select the `dist/` folder the bundle writes into. Click the toolbar icon to
@@ -26,6 +36,17 @@ open the popup.
 
 ## E2E
 
-    pnpm --filter extension bundle
-    pnpm --filter extension exec playwright install chromium
-    pnpm --filter extension test:e2e
+    pnpm --filter browser bundle:e2e
+    pnpm --filter browser exec playwright install chromium
+    pnpm --filter browser test:e2e
+
+`bundle:e2e` ships Algorand and Ethereum and bakes a localhost fake node
+(`e2e/fixtures/fake-evm-node.mjs`) as every EVM RPC URL, because Playwright
+cannot route the offscreen document's requests. Staging and production builds
+refuse the override. `window-ethereum.spec.ts` fails on a dist without an EVM
+chain: a plain `bundle`, or a `CHAINS` in the repo-root `.env`, which
+`generate-config.sh` lets override the one `bundle:e2e` sets.
+
+A build without EVM chains is checked by `scripts/build.mjs` instead: it
+carries no viem and no `window.ethereum` provider in `content-inject-main.js`.
+CI builds one as the `no-evm` entry of the extension e2e job.

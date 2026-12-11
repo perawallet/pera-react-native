@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type {
     MultisigSignRequest,
@@ -21,11 +21,13 @@ const useSignRequestDetailQueryMock =
     vi.fn<() => { data: MultisigSignRequest | undefined }>()
 
 vi.mock('@hooks/useIsDarkMode', () => ({ useIsDarkMode: () => false }))
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
 }))
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => 'device-id',
+    useDeploymentDeviceID: () => 'device-id',
 }))
 vi.mock('@perawallet/wallet-core-multisig', async importOriginal => {
     const actual =
@@ -38,7 +40,7 @@ vi.mock('@perawallet/wallet-core-multisig', async importOriginal => {
             useSignRequestDetailQueryMock(...(args as [])),
     }
 })
-vi.mock('@modules/multisig/utils', () => ({ getSignedResponseCount: () => 1 }))
+vi.mock('@modules/multisig', () => ({ getSignedResponseCount: () => 1 }))
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actual =
         await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
@@ -79,6 +81,10 @@ describe('useMultisigSignInboxItem', () => {
         vi.useFakeTimers()
         useSignRequestDetailQueryMock.mockReset()
         useSignRequestDetailQueryMock.mockReturnValue({ data: undefined })
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('renders a confirmed request as success without polling for recovery', () => {

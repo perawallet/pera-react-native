@@ -10,4 +10,6 @@
  limitations under the License
  */
 
+export * from './describeLegacyRead'
+export * from './errors'
 export * from './models'

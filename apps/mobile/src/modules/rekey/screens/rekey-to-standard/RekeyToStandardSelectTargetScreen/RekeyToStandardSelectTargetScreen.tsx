@@ -13,12 +13,13 @@
 import { PWScreen } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
+import { AccountPicker } from '@components/AccountPicker'
 import { useRekeyToStandardSelectTargetScreen } from './useRekeyToStandardSelectTargetScreen'
 
 export const RekeyToStandardSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, handleSelect } = useRekeyToStandardSelectTargetScreen()
+    const { targets, chainId, handleSelect, handleAddAccount } =
+        useRekeyToStandardSelectTargetScreen()
 
     return (
         <PWScreen
@@ -33,8 +34,18 @@ export const RekeyToStandardSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_standard.select.empty')}
+                emptyState={{
+                    visual: 'accounts',
+                    title: t('rekey.to_standard.select.empty_title'),
+                    body: t('rekey.to_standard.select.empty'),
+                    action: {
+                        label: t('common.add_account.label'),
+                        onPress: handleAddAccount,
+                        testID: 'rekey_standard_add_account_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
+                chainId={chainId}
             />
         </PWScreen>
     )

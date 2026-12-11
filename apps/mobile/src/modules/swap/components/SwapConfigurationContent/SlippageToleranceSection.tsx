@@ -10,94 +10,105 @@
  limitations under the License
  */
 
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWInput, PWText, PWView } from '@components/core'
+import { FilterSelection, type FilterOption } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
-import { ConfigurationChip } from './ConfigurationChip'
 import {
     CUSTOM_SLIPPAGE_KEY,
     MAX_SLIPPAGE,
+    MAX_SLIPPAGE_DECIMALS,
     MIN_SLIPPAGE,
     SLIPPAGE_PRESETS,
+    type SlippageInputError,
+    type SlippageOption,
+    type SlippagePreset,
 } from './constants'
 import { useStyles } from './styles'
 
 type SlippageToleranceSectionProps = {
     text: string
     onTextChange: (text: string) => void
-    isError: boolean
+    selectedPreset: Nullable<SlippagePreset>
+    onOptionSelect: (option: SlippageOption) => void
+    error: Nullable<SlippageInputError>
 }
 
 export const SlippageToleranceSection = ({
     text,
     onTextChange,
-    isError,
+    selectedPreset,
+    onOptionSelect,
+    error,
 }: SlippageToleranceSectionProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
 
-    const selectedValue = Number(text)
-    const isCustomSelected =
-        text.length > 0 &&
-        !SLIPPAGE_PRESETS.some(preset => preset === selectedValue)
+    const options: FilterOption<SlippageOption>[] = [
+        {
+            value: CUSTOM_SLIPPAGE_KEY,
+            label: t('swap.configuration.custom'),
+            testID: 'swap-config-slippage-chip-custom',
+        },
+        ...SLIPPAGE_PRESETS.map(preset => ({
+            value: preset,
+            label: `${preset}%`,
+            testID: `swap-config-slippage-chip-${preset}`,
+        })),
+    ]
+
+    const errorMessage =
+        error === 'too_many_decimals'
+            ? t('swap.configuration.slippage_decimals_error', {
+                  max: MAX_SLIPPAGE_DECIMALS,
+              })
+            : t('swap.configuration.slippage_error', {
+                  min: MIN_SLIPPAGE,
+                  max: MAX_SLIPPAGE,
+              })
+
+    const handleSelect = (option: Nullable<SlippageOption>) => {
+        if (option !== null) onOptionSelect(option)
+    }
 
     return (
-        <PWView style={styles.section}>
-            <PWText
-                variant='caption'
-                style={styles.sectionTitle}
-            >
-                {t('swap.configuration.slippage_tolerance')}
-            </PWText>
-            <PWInput
-                variant='body'
-                value={text}
-                onChangeText={onTextChange}
-                keyboardType='decimal-pad'
-                placeholder={t('swap.configuration.slippage_custom_hint')}
-                containerStyle={styles.inputContainer}
-                inputContainerStyle={styles.inputInnerContainer}
-                inputStyle={styles.input}
-                renderErrorMessage={false}
-                testID='swap-config-slippage-input'
-            />
-            {isError && (
-                <PWView style={styles.errorRow}>
-                    <PWIcon
-                        name='warning'
-                        variant='error'
-                        size='sm'
-                    />
-                    <PWText
-                        variant='caption'
-                        style={styles.errorText}
-                    >
-                        {t('swap.configuration.slippage_error', {
-                            min: MIN_SLIPPAGE,
-                            max: MAX_SLIPPAGE,
-                        })}
-                    </PWText>
-                </PWView>
-            )}
-            <PWView style={styles.chipRow}>
-                <ConfigurationChip
-                    key={CUSTOM_SLIPPAGE_KEY}
-                    label={t('swap.configuration.custom')}
-                    isSelected={isCustomSelected}
-                    onPress={() => onTextChange('')}
-                    testID='swap-config-slippage-chip-custom'
+        <PWView>
+            <PWView style={styles.section}>
+                <PWInput
+                    label={t('swap.configuration.slippage_tolerance')}
+                    variant='body'
+                    value={text}
+                    onChangeText={onTextChange}
+                    keyboardType='decimal-pad'
+                    placeholder={t('swap.configuration.slippage_custom_hint')}
+                    containerStyle={styles.inputContainer}
+                    inputContainerStyle={styles.inputInnerContainer}
+                    inputStyle={styles.input}
+                    renderErrorMessage={false}
+                    testID='swap-config-slippage-input'
                 />
-                {SLIPPAGE_PRESETS.map(preset => (
-                    <ConfigurationChip
-                        key={preset}
-                        label={`${preset}%`}
-                        isSelected={
-                            !isCustomSelected && selectedValue === preset
-                        }
-                        onPress={() => onTextChange(String(preset))}
-                        testID={`swap-config-slippage-chip-${preset}`}
-                    />
-                ))}
+                {error !== null && (
+                    <PWView style={styles.errorRow}>
+                        <PWIcon
+                            name='warning'
+                            variant='error'
+                            size='sm'
+                        />
+                        <PWText
+                            variant='caption'
+                            style={styles.errorText}
+                        >
+                            {errorMessage}
+                        </PWText>
+                    </PWView>
+                )}
             </PWView>
+            <FilterSelection<Nullable<SlippageOption>>
+                options={options}
+                selectedValue={selectedPreset}
+                onSelect={handleSelect}
+                contentContainerStyle={styles.optionRow}
+            />
         </PWView>
     )
 }

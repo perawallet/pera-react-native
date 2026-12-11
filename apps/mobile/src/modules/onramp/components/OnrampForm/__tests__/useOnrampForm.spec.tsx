@@ -14,12 +14,24 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { Linking, Platform } from 'react-native'
-import type {
-    RampPair,
-    MeldQuote,
-    XoQuote,
-    RampOrder,
+import {
+    RampAmountOutOfRangeError,
+    type RampPair,
+    type RampQuote,
+    type RampOrder,
 } from '@perawallet/wallet-core-onramp'
+import { OnrampEvent } from '@analytics'
+import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
+import {
+    ALGO_ROUTER_ID,
+    BTC_ROUTER_ID,
+    USD_ROUTER_ID,
+    makeAlgoToken,
+    makeDepositToken,
+    makeFiatToken,
+    makeRampPair,
+    makeRampToken,
+} from '@test-utils/rampFixtures'
 import { useOnrampForm } from '../useOnrampForm'
 import { OnrampTermsContent } from '../../OnrampTermsContent'
 
@@ -29,6 +41,7 @@ const mockCreateQuote = vi.fn()
 const mockCreateOrder = vi.fn()
 const mockEnsureOptIn = vi.fn()
 const mockSetSenderAddress = vi.fn()
+const mockRememberDepositInstructions = vi.fn()
 const mockSetSelectedSourceTokenId = vi.fn()
 const mockSetSelectedDestinationTokenId = vi.fn()
 const mockErrorToast = vi.fn()
@@ -38,8 +51,9 @@ const mockMarkTermsAccepted = vi.fn()
 
 let mockIsTermsAccepted = true
 
-const { mockRequestBottomSheet } = vi.hoisted(() => ({
+const { mockRequestBottomSheet, mockTrackOnrampEvent } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
+    mockTrackOnrampEvent: vi.fn(),
 }))
 
 let mockSelectedAccountAddress: string | null = 'ACCOUNT_ADDRESS'
@@ -53,10 +67,16 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     >('@perawallet/wallet-core-onramp')
     return {
         ...actual,
+        useEnsureRampDestination: () => ({
+            ensureCanReceive: mockEnsureOptIn,
+        }),
         useCreateRampQuoteMutation: () => ({ mutateAsync: mockCreateQuote }),
         useCreateRampOrderMutation: () => ({ mutateAsync: mockCreateOrder }),
-        useEnsureDestinationOptIn: () => ({ ensureOptIn: mockEnsureOptIn }),
+        useRampRegionQuery: () => ({
+            data: { countryCode: 'DE', countryName: 'Germany' },
+        }),
         useOnramp: () => ({
+            rememberDepositInstructions: mockRememberDepositInstructions,
             senderAddress: mockSenderAddress,
             setSenderAddress: mockSetSenderAddress,
             setSelectedSourceTokenId: mockSetSelectedSourceTokenId,
@@ -65,16 +85,27 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccountAddress: () => ({
-        selectedAccountAddress: mockSelectedAccountAddress,
-    }),
-    useAccountsStore: {
-        getState: () => ({
-            selectedAccountAddress: mockSelectedAccountAddress,
-        }),
-    },
+vi.mock('@perawallet/wallet-core-accounts', async () => ({
+    // Real enums (models/accounts has no runtime imports): components reached
+    // through module barrels read them at import time.
+    ...(await vi.importActual<object>(
+        '@packages/accounts/src/models/accounts',
+    )),
+    getSelectedAccount: () => selectedAccountMock(),
+    addressOn: (
+        account: { chains: Record<string, { address: string }> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
 }))
+
+const selectedAccountMock = () =>
+    mockSelectedAccountAddress === null
+        ? null
+        : {
+              id: 'selected',
+              custody: { kind: 'watch' },
+              chains: { algorand: { address: mockSelectedAccountAddress } },
+          }
 
 // The order-review sheet (imported transitively by the form hook) pulls in
 // AddressDisplay → AccountIcon → the full accounts module, which this hook
@@ -84,14 +115,22 @@ vi.mock('@components/AddressDisplay', () => ({
     AddressDisplay: () => null,
 }))
 
+const NATIVE_ASSET = vi.hoisted(() => ({
+    assetId: '0',
+    unitName: 'ALGO',
+    decimals: 6,
+}))
+
 vi.mock('@perawallet/wallet-core-assets', () => ({
     // Mirrors the real getKnownAssetId: `null` off the Pera-backed lane, so
     // this stub can never route a consumer past a `=== null` guard.
-    getKnownAssetId: (_key: string, network: string) =>
-        ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
+    getKnownAssetId: (
+        _key: string,
+        { networkId: network }: { networkId: string },
+    ) => ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
     // Imported at module scope by OptInConfirmationContent (rendered via the
     // confirm-opt-in sheet the form hook now requests).
-    ALGO_ASSET: { assetId: '0', unitName: 'ALGO', decimals: 6 },
+    useNativeAsset: () => NATIVE_ASSET,
     toWholeUnits: (value: number) => value,
     useAssetsQuery: () => ({ data: undefined }),
     // Imported at module scope by buildAccountBalanceFromRampToken, reached via
@@ -109,8 +148,20 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     },
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
+// Stable across renders like the real hook's memoised scope; a fresh object
+// would refire the quote effect on every render.
+const MAINNET_SCOPE = { chainId: 'algorand', networkId: 'mainnet' }
+
+vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
+    useOnrampAccount: () => ({
+        account: selectedAccountMock(),
+        scope: mockSelectedAccountAddress === null ? null : MAINNET_SCOPE,
+        address: mockSelectedAccountAddress,
+    }),
+}))
+
+vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
+    useTrackOnrampEvent: () => mockTrackOnrampEvent,
 }))
 
 vi.mock('@hooks/useToast', () => ({
@@ -124,8 +175,13 @@ vi.mock('@hooks/useToast', () => ({
 
 // Shadow the webview barrel so its transitive `AccountTypes` import (via
 // usePeraWebviewInterface) doesn't load against the partial accounts mock.
-vi.mock('@modules/webview', () => ({
+vi.mock('@modules/webview', async () => ({
     useWebView: () => ({ pushWebView: vi.fn(), removeWebView: vi.fn() }),
+    openValidatedBrowserUrl: (
+        await vi.importActual<typeof import('@modules/webview/hooks/handlers')>(
+            '@modules/webview/hooks/handlers',
+        )
+    ).openValidatedBrowserUrl,
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -146,117 +202,58 @@ vi.mock('../useOnrampTerms', () => ({
 
 // --- fixtures -------------------------------------------------------------
 
-const meldPair: RampPair = {
-    id: 'pair-meld',
-    sourceToken: {
-        id: 'USD',
-        symbol: 'USD',
-        name: 'US Dollar',
-        fractionDecimals: 2,
-        logo: null,
-        network: { id: 'fiat', name: 'Fiat', logo: null },
-        priceInUsd: null,
-    },
-    destinationToken: {
-        id: 'ALGO',
-        symbol: 'ALGO',
-        name: 'Algorand',
-        fractionDecimals: 6,
-        logo: null,
-        network: { id: 'algorand', name: 'Algorand', logo: null },
-        priceInUsd: null,
-    },
-    provider: { id: 'meld', paymentTypes: ['CARD'], limits: null },
-}
+const meldPair = makeRampPair(makeFiatToken('USD'), makeAlgoToken())
 
-const usdcMeldPair: RampPair = {
-    ...meldPair,
-    id: 'pair-meld-usdc',
-    destinationToken: {
-        id: 'USDC_ALGORAND',
-        symbol: 'USDC',
-        name: 'USD Coin',
-        fractionDecimals: 6,
-        logo: null,
-        network: { id: 'algorand', name: 'Algorand', logo: null },
-        priceInUsd: null,
-    },
-}
+const usdcMeldPair = makeRampPair(makeFiatToken('USD'), makeRampToken())
 
-const xoPair: RampPair = {
-    ...meldPair,
-    id: 'pair-xo',
-    provider: {
-        id: 'xo',
-        paymentTypes: ['CARD'],
-        limits: null,
-    },
-}
+const xoPair = makeRampPair(makeDepositToken(), makeAlgoToken())
 
 const makeMeldQuote = (
-    overrides: Partial<MeldQuote> & { quoteId: string },
-): MeldQuote => ({
+    overrides: Partial<RampQuote> & { quoteId: string },
+): RampQuote => ({
     kind: 'meld',
+    provider: 'STRIPE',
     paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
     sourceAmount: new Decimal(100),
     destinationAmount: new Decimal(500),
-    sourceCurrencyCode: 'USD',
-    destinationCurrencyCode: 'ALGO',
-    totalFee: new Decimal(1),
-    networkFee: null,
-    transactionFee: new Decimal(1),
-    exchangeRate: new Decimal(5),
-    paymentMethodType: 'CARD',
-    serviceProvider: 'STRIPE',
-    institutionName: null,
-    lowKyc: false,
+    sourceValueInUsd: new Decimal(100),
+    destinationValueInUsd: new Decimal(80),
+    expiresAt: null,
     ...overrides,
 })
 
 const makeXoQuote = (
-    overrides: Partial<XoQuote> & { quoteId: string },
-): XoQuote => ({
-    kind: 'xo',
-    paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
-    amount: { assetId: 'ALGO', value: new Decimal(5) },
-    min: { assetId: 'USD', value: new Decimal(10) },
-    max: { assetId: 'USD', value: new Decimal(5000) },
-    minerFee: { assetId: 'ALGO', value: new Decimal(1) },
-    expiry: Date.now() + 60_000,
-    pairId: 'pair-xo',
-    providerQuoteId: 'provider-quote-1',
-    ...overrides,
-})
+    overrides: Partial<RampQuote> & { quoteId: string },
+): RampQuote =>
+    makeMeldQuote({
+        kind: 'xo',
+        provider: 'XO',
+        paymentMethod: { id: 'CRYPTO', logo: null, name: '' },
+        ...overrides,
+    })
 
 const meldOrder: RampOrder = {
     kind: 'meld',
-    swapOrderId: 'order-1',
-    widgetUrl: 'https://meld.widget/checkout',
+    orderId: 'order-1',
+    checkoutUrl: 'https://meld.widget/checkout',
 }
 
 const xoOrder: RampOrder = {
     kind: 'xo',
-    swapOrderId: 'order-2',
-    payInAddress: 'PAY_IN',
-    sourceAmount: new Decimal(100),
-    toAddress: 'ACCOUNT_ADDRESS',
-    status: 'pending',
+    orderId: 'order-2',
+    deposit: { address: 'PAY_IN', memo: null },
+    expiresAt: null,
 }
 
-// Real /v1/ramp/quotes/ 400 body; the single-quoted JSON leaf in
-// non_field_errors[0] carries the provider limits.
-const buildBelowMinQuoteError = (leaf: string) => ({
-    type: 'SourceAmountIsTooLow',
-    fallback_message: 'Amount is too low.',
-    detail: { non_field_errors: [leaf] },
-})
-
-const belowMinQuoteError = buildBelowMinQuoteError(
-    "{'message': 'Source amount is below the minimum allowed, which is 600.00.', 'min_amount': '600.00', 'max_amount': '5000.00'}",
+const belowMinQuoteError = new RampAmountOutOfRangeError(
+    'min',
+    { min: new Decimal(600), max: new Decimal(5000) },
+    'Source amount is below the minimum allowed.',
 )
 
 describe('useOnrampForm', () => {
     beforeEach(() => {
+        registerAlgorandRampAdapter()
         vi.clearAllMocks()
         vi.useFakeTimers()
         vi.spyOn(Linking, 'openURL').mockImplementation(mockOpenURL)
@@ -279,7 +276,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
 
         // Before the debounce window the quote endpoint has not been called.
@@ -290,12 +287,59 @@ describe('useOnrampForm', () => {
         })
 
         expect(mockCreateQuote).toHaveBeenCalledTimes(1)
-        expect(mockCreateQuote).toHaveBeenCalledWith(
-            expect.objectContaining({
-                pair: 'pair-meld',
-                sourceAmount: 100,
-            }),
-        )
+        expect(mockCreateQuote).toHaveBeenCalledWith({
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            sourceToken: {
+                id: USD_ROUTER_ID,
+                kind: 'fiat',
+                fractionDecimals: 2,
+            },
+            destinationToken: { id: ALGO_ROUTER_ID, fractionDecimals: 6 },
+            sourceAmount: new Decimal(100),
+            destinationAddress: 'ACCOUNT_ADDRESS',
+            countryCode: 'DE',
+            refundAddress: 'SENDER_ADDRESS',
+        })
+    })
+
+    it('asks for no quote while the amount is empty or floors to nothing', async () => {
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        act(() => {
+            result.current.setSourceAmountText('')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        act(() => {
+            result.current.setSourceAmountText('0.001')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(mockCreateQuote).not.toHaveBeenCalled()
+        expect(result.current.errorMessage).toBeNull()
+        expect(result.current.isQuoting).toBe(false)
+    })
+
+    it('does not re-quote when an edit leaves the amount unchanged', async () => {
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        act(() => {
+            result.current.setSourceAmountText('100')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        act(() => {
+            result.current.setSourceAmountText('100.')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(mockCreateQuote).toHaveBeenCalledTimes(1)
     })
 
     it('applies only the latest quote result when amount changes rapidly (stale guard)', async () => {
@@ -310,11 +354,11 @@ describe('useOnrampForm', () => {
 
         // First call resolves slowly, second call resolves fast — the fresh
         // one wins regardless of resolution order.
-        let resolveStale: (v: MeldQuote[]) => void = () => {}
+        let resolveStale: (v: RampQuote[]) => void = () => {}
         mockCreateQuote
             .mockImplementationOnce(
                 () =>
-                    new Promise<MeldQuote[]>(resolve => {
+                    new Promise<RampQuote[]>(resolve => {
                         resolveStale = resolve
                     }),
             )
@@ -323,14 +367,14 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
 
         act(() => {
-            result.current.setSourceAmount('200')
+            result.current.setSourceAmountText('200')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -343,6 +387,43 @@ describe('useOnrampForm', () => {
         })
 
         expect(result.current.selectedQuote?.quoteId).toBe('fresh')
+    })
+
+    it('cannot confirm while a re-quote is in flight, so an order never uses a quote for another amount', async () => {
+        let resolveRequote: (v: RampQuote[]) => void = () => {}
+        mockCreateQuote
+            .mockResolvedValueOnce([makeMeldQuote({ quoteId: 'q100' })])
+            .mockImplementationOnce(
+                () =>
+                    new Promise<RampQuote[]>(resolve => {
+                        resolveRequote = resolve
+                    }),
+            )
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        act(() => {
+            result.current.setSourceAmountText('100')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(result.current.canConfirm).toBe(true)
+
+        act(() => {
+            result.current.setSourceAmountText('200')
+        })
+        expect(result.current.isQuoting).toBe(true)
+        expect(result.current.canConfirm).toBe(false)
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        await act(async () => {
+            resolveRequote([makeMeldQuote({ quoteId: 'q200' })])
+            await Promise.resolve()
+        })
+
+        expect(result.current.canConfirm).toBe(true)
     })
 
     it('filters out quotes with an excluded payment method on Android', async () => {
@@ -360,7 +441,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -369,6 +450,80 @@ describe('useOnrampForm', () => {
         const ids = result.current.quotes.map(q => q.quoteId)
         expect(ids).toContain('card')
         expect(ids).not.toContain('apple')
+    })
+
+    it('reports offers only once quotes land, and none after the amount is cleared', async () => {
+        mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'q1' })])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        expect(result.current.hasOffers).toBe(false)
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(result.current.hasOffers).toBe(true)
+
+        act(() => {
+            result.current.setSourceAmountText('')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(result.current.hasOffers).toBe(false)
+    })
+
+    it('reports no offers when the router refuses the amount', async () => {
+        mockCreateQuote.mockRejectedValue(belowMinQuoteError)
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.hasOffers).toBe(false)
+        expect(result.current.errorMessage).toBe('onramp.form.amount_below_min')
+    })
+
+    it('reports no offers when every quote uses a payment method this device excludes', async () => {
+        Platform.OS = 'android'
+        mockCreateQuote.mockResolvedValue([
+            makeMeldQuote({
+                quoteId: 'apple',
+                paymentMethod: {
+                    id: 'APPLE_PAY',
+                    logo: null,
+                    name: 'Apple Pay',
+                },
+            }),
+        ])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.hasOffers).toBe(false)
+        expect(result.current.errorMessage).toBe(
+            'onramp.form.no_payment_methods',
+        )
+    })
+
+    it('keeps offers while a re-quote for a new amount is in flight', async () => {
+        mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'q1' })])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        act(() => {
+            result.current.setSourceAmountText('200')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100)
+        })
+
+        expect(result.current.isQuoting).toBe(true)
+        expect(result.current.hasOffers).toBe(true)
     })
 
     it('auto-selects the quote with the highest destination amount', async () => {
@@ -385,7 +540,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -397,6 +552,7 @@ describe('useOnrampForm', () => {
     it('allows manual quote override via selectQuote', async () => {
         const low = makeMeldQuote({
             quoteId: 'low',
+            provider: 'TRANSAK',
             destinationAmount: new Decimal(100),
         })
         const high = makeMeldQuote({
@@ -408,7 +564,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -424,6 +580,7 @@ describe('useOnrampForm', () => {
     it('selectPaymentMethod selects the best quote for that payment method', async () => {
         const cardLow = makeMeldQuote({
             quoteId: 'card-low',
+            provider: 'TRANSAK',
             destinationAmount: new Decimal(400),
             paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
         })
@@ -442,7 +599,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -465,28 +622,97 @@ describe('useOnrampForm', () => {
         expect(typeof result.current.handleOpenPaymentMethod).toBe('function')
     })
 
-    it('sets an error message when the amount is below the XO minimum', async () => {
+    it('quotes a deposit pair per amount, sending the sender address as the refund address', async () => {
         mockCreateQuote.mockResolvedValue([makeXoQuote({ quoteId: 'xo-1' })])
 
         const { result } = renderHook(() => useOnrampForm(xoPair))
 
-        // XO fetches on pair mount with source_amount null.
+        // No amount yet, so nothing to ask.
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
+        expect(mockCreateQuote).not.toHaveBeenCalled()
 
         act(() => {
-            result.current.setSourceAmount('5') // below min of 10
+            result.current.setSourceAmountText('0.5')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        act(() => {
+            result.current.setSourceAmountText('0.7')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
 
-        expect(result.current.limits?.min?.toString()).toBe('10')
-        expect(result.current.errorMessage).toBeTruthy()
+        expect(mockCreateQuote).toHaveBeenCalledTimes(2)
+        expect(mockCreateQuote).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                sourceToken: {
+                    id: BTC_ROUTER_ID,
+                    kind: 'deposit',
+                    fractionDecimals: 8,
+                },
+                sourceAmount: new Decimal('0.7'),
+                refundAddress: 'SENDER_ADDRESS',
+            }),
+        )
     })
 
-    it('exposes Meld limits and the below-min copy when the seeded quote fails', async () => {
+    it('sends no refund address when the sender address is blank', async () => {
+        mockSenderAddress = '   '
+        mockCreateQuote.mockResolvedValue([])
+
+        const { result } = renderHook(() => useOnrampForm(xoPair))
+        act(() => {
+            result.current.setSourceAmountText('1')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(mockCreateQuote).toHaveBeenCalledWith(
+            expect.objectContaining({ refundAddress: null }),
+        )
+    })
+
+    it('exposes the selected quote USD prices per unit', async () => {
+        mockCreateQuote.mockResolvedValue([
+            makeMeldQuote({
+                quoteId: 'm1',
+                destinationAmount: new Decimal(1000),
+            }),
+        ])
+
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.sourceUsdPrice?.toString()).toBe('1')
+        expect(result.current.destinationUsdPrice?.toString()).toBe('0.08')
+        expect(result.current.destinationAmount?.toString()).toBe('1000')
+    })
+
+    it('shows the above-max copy when the amount is too high', async () => {
+        mockCreateQuote.mockRejectedValue(
+            new RampAmountOutOfRangeError(
+                'max',
+                { min: null, max: new Decimal(5000) },
+                'Amount is too high.',
+            ),
+        )
+
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.errorMessage).toBe('onramp.form.amount_above_max')
+    })
+
+    it('shows the below-min copy when the seeded quote fails', async () => {
         mockCreateQuote.mockRejectedValue(belowMinQuoteError)
 
         const { result } = renderHook(() => useOnrampForm(meldPair))
@@ -498,8 +724,6 @@ describe('useOnrampForm', () => {
         })
 
         expect(result.current.errorMessage).toBe('onramp.form.amount_below_min')
-        expect(result.current.limits?.min?.toString()).toBe('600')
-        expect(result.current.limits?.max?.toString()).toBe('5000')
     })
 
     it('re-quotes at the minimum and clears the error after a MIN tap', async () => {
@@ -510,7 +734,7 @@ describe('useOnrampForm', () => {
             await vi.advanceTimersByTimeAsync(500)
         })
         expect(result.current.errorMessage).toBe('onramp.form.amount_below_min')
-
+        mockCreateQuote.mockClear()
         mockCreateQuote.mockResolvedValue([
             makeMeldQuote({
                 quoteId: 'm-min',
@@ -518,27 +742,115 @@ describe('useOnrampForm', () => {
             }),
         ])
 
-        // The pill calls onSetSourceAmount with limits.min.toString().
-        const min = result.current.limits?.min?.toString() ?? ''
-        act(() => {
-            result.current.setSourceAmount(min)
+        await act(async () => {
+            await result.current.handleMinPress()
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
 
+        expect(result.current.sourceAmountText).toBe('600')
+        expect(mockCreateQuote).toHaveBeenCalledTimes(1)
         expect(mockCreateQuote).toHaveBeenLastCalledWith(
-            expect.objectContaining({ sourceAmount: 600 }),
+            expect.objectContaining({ sourceAmount: new Decimal(600) }),
         )
         expect(result.current.errorMessage).toBeNull()
-        // Limits stay sticky after success so the pill remains available.
-        expect(result.current.limits?.min?.toString()).toBe('600')
     })
 
-    it('exposes a min-only limit with a null max', async () => {
+    it('fills the maximum the last refusal named', async () => {
+        mockCreateQuote.mockRejectedValue(belowMinQuoteError)
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        await act(async () => {
+            await result.current.handleMaxPress()
+        })
+
+        expect(result.current.sourceAmountText).toBe('5000')
+        expect(mockTrackOnrampEvent).toHaveBeenCalledWith(
+            OnrampEvent.MaxTap,
+            undefined,
+        )
+    })
+
+    it('writes a small limit as plain digits, not exponent notation', async () => {
+        const { result } = renderHook(() => useOnrampForm(xoPair))
         mockCreateQuote.mockRejectedValue(
-            buildBelowMinQuoteError(
-                "{'message': 'Too low.', 'min_amount': '600.00'}",
+            new RampAmountOutOfRangeError(
+                'min',
+                { min: new Decimal('1e-8'), max: null },
+                'Too low.',
+            ),
+        )
+
+        await act(async () => {
+            await result.current.handleMinPress()
+        })
+
+        expect(result.current.sourceAmountText).toBe('0.00000001')
+    })
+
+    it('keeps what the user typed while the limit probe was out', async () => {
+        const { result } = renderHook(() => useOnrampForm(xoPair))
+        let refuse: (error: unknown) => void = () => undefined
+        mockCreateQuote.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                refuse = reject
+            }),
+        )
+
+        let tap: Promise<void> = Promise.resolve()
+        act(() => {
+            tap = result.current.handleMinPress()
+        })
+        act(() => {
+            result.current.setSourceAmountText('2')
+        })
+        await act(async () => {
+            refuse(
+                new RampAmountOutOfRangeError(
+                    'min',
+                    { min: new Decimal('0.5'), max: null },
+                    'Too low.',
+                ),
+            )
+            await tap
+        })
+
+        expect(result.current.sourceAmountText).toBe('2')
+    })
+
+    it("names a crypto source's chain when MIN is tapped", async () => {
+        const { result } = renderHook(() => useOnrampForm(xoPair))
+
+        await act(async () => {
+            await result.current.handleMinPress()
+        })
+
+        expect(mockTrackOnrampEvent).toHaveBeenCalledWith(OnrampEvent.MinTap, {
+            source_chain: 'Bitcoin',
+        })
+    })
+
+    it('leaves the amount alone when the router names no such limit', async () => {
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'ok' })])
+
+        await act(async () => {
+            await result.current.handleMaxPress()
+        })
+
+        expect(result.current.sourceAmountText).toBe('100')
+    })
+
+    it('shows localized below-minimum copy when the router names no limit', async () => {
+        mockCreateQuote.mockRejectedValue(
+            new RampAmountOutOfRangeError(
+                'min',
+                { min: null, max: null },
+                'Too low.',
             ),
         )
 
@@ -547,28 +859,33 @@ describe('useOnrampForm', () => {
             await vi.advanceTimersByTimeAsync(500)
         })
 
-        expect(result.current.limits?.min?.toString()).toBe('600')
-        expect(result.current.limits?.max).toBeNull()
+        expect(result.current.errorMessage).toBe(
+            'onramp.form.amount_below_min_unknown',
+        )
     })
 
-    it('falls back to the flattened message when the limits are unparseable', async () => {
-        // The apostrophe corrupts the single-quote normalisation.
-        mockCreateQuote.mockRejectedValue(
-            buildBelowMinQuoteError("{'message': 'isn't parseable'}"),
-        )
+    it("shows the router's message for any other refusal", async () => {
+        mockCreateQuote.mockRejectedValue({
+            name: 'HTTPError',
+            status: 403,
+            data: {
+                error: 'Not available in your country.',
+                code: 'pair_restricted_in_country',
+            },
+        })
 
         const { result } = renderHook(() => useOnrampForm(meldPair))
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
 
-        expect(result.current.limits).toBeNull()
-        expect(result.current.errorMessage).toBe('Amount is too low.')
+        expect(result.current.errorMessage).toBe(
+            'Not available in your country.',
+        )
     })
 
-    it('clears Meld limits when the pair changes', async () => {
+    it('forgets the limits of a pair the user has left', async () => {
         mockCreateQuote.mockRejectedValue(belowMinQuoteError)
-
         const { result, rerender } = renderHook(
             ({ pair }: { pair: RampPair }) => useOnrampForm(pair),
             { initialProps: { pair: meldPair } },
@@ -576,11 +893,31 @@ describe('useOnrampForm', () => {
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
         })
-        expect(result.current.limits?.min?.toString()).toBe('600')
 
         rerender({ pair: xoPair })
+        mockCreateQuote.mockClear()
+        await act(async () => {
+            await result.current.handleMinPress()
+        })
 
-        expect(result.current.limits).toBeNull()
+        // The XO pair's minimum is unknown, so it is probed rather than reused.
+        expect(mockCreateQuote).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sourceAmount: new Decimal('0.00000001'),
+            }),
+        )
+    })
+
+    it('reports whether a pair is chosen', () => {
+        const { result, rerender } = renderHook(
+            ({ pair }: { pair: RampPair | null }) => useOnrampForm(pair),
+            { initialProps: { pair: meldPair as RampPair | null } },
+        )
+        expect(result.current.hasPair).toBe(true)
+
+        rerender({ pair: null })
+
+        expect(result.current.hasPair).toBe(false)
     })
 
     it('calls ensureOptIn BEFORE createRampOrder on confirm', async () => {
@@ -598,7 +935,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -618,7 +955,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -640,7 +977,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -654,13 +991,13 @@ describe('useOnrampForm', () => {
         expect(mockErrorToast).toHaveBeenCalled()
     })
 
-    it('passes the ASA id as destinationAssetId for a USDC pair', async () => {
+    it("hands the USDC destination's asset id to the receive preparation", async () => {
         mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'm1' })])
 
         const { result } = renderHook(() => useOnrampForm(usdcMeldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -671,12 +1008,12 @@ describe('useOnrampForm', () => {
         })
 
         expect(mockEnsureOptIn).toHaveBeenCalledWith(
-            expect.objectContaining({ address: 'ACCOUNT_ADDRESS' }),
+            expect.objectContaining({
+                address: 'ACCOUNT_ADDRESS',
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                assetId: '31566704',
+            }),
         )
-        const arg = mockEnsureOptIn.mock.calls[0]![0] as {
-            destinationAssetId: unknown
-        }
-        expect(arg.destinationAssetId).not.toBe('ALGO')
     })
 
     it('opens the Meld widget in the OS browser when the order is a Meld order', async () => {
@@ -686,7 +1023,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -702,13 +1039,13 @@ describe('useOnrampForm', () => {
     it('defaults the source amount to 100 for a Meld pair', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
-        expect(result.current.sourceAmount).toBe('100')
+        expect(result.current.sourceAmountText).toBe('100')
     })
 
     it('leaves the source amount empty for an XO pair', () => {
         const { result } = renderHook(() => useOnrampForm(xoPair))
 
-        expect(result.current.sourceAmount).toBe('')
+        expect(result.current.sourceAmountText).toBe('')
     })
 
     it('opens the review sheet when the order is an XO order', async () => {
@@ -722,7 +1059,7 @@ describe('useOnrampForm', () => {
         })
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -739,10 +1076,7 @@ describe('useOnrampForm', () => {
         expect(mockOpenURL).not.toHaveBeenCalled()
     })
 
-    it('sends a null source address for an XO order with no sender address', async () => {
-        // Sender address is optional for XO; an empty value must become null,
-        // not '' (the backend rejects an empty string as a missing field).
-        mockSenderAddress = ''
+    it('quotes with the parsed source amount and orders by quote id', async () => {
         mockCreateQuote.mockResolvedValue([makeXoQuote({ quoteId: 'xo-1' })])
         mockCreateOrder.mockResolvedValue(xoOrder)
 
@@ -752,7 +1086,7 @@ describe('useOnrampForm', () => {
             await vi.advanceTimersByTimeAsync(500)
         })
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100.50')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -761,8 +1095,38 @@ describe('useOnrampForm', () => {
             await result.current.handleConfirm()
         })
 
-        expect(mockCreateOrder).toHaveBeenCalledWith(
-            expect.objectContaining({ sourceAddress: null }),
+        const [quoteParams] = mockCreateQuote.mock.calls.at(-1)! as [
+            { sourceAmount: Decimal },
+        ]
+        expect(quoteParams.sourceAmount.toFixed()).toBe('100.5')
+        expect(mockCreateOrder).toHaveBeenCalledWith({
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            quoteId: 'xo-1',
+        })
+    })
+
+    it("remembers a deposit order's pay-in details for History", async () => {
+        mockCreateQuote.mockResolvedValue([makeXoQuote({ quoteId: 'xo-1' })])
+        mockCreateOrder.mockResolvedValue({
+            ...xoOrder,
+            deposit: { address: 'PAY_IN', memo: '99' },
+        })
+
+        const { result } = renderHook(() => useOnrampForm(xoPair))
+
+        act(() => {
+            result.current.setSourceAmountText('100')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockRememberDepositInstructions).toHaveBeenCalledWith(
+            'order-2',
+            { address: 'PAY_IN', memo: '99' },
         )
     })
 
@@ -778,7 +1142,7 @@ describe('useOnrampForm', () => {
             await vi.advanceTimersByTimeAsync(500)
         })
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -816,7 +1180,7 @@ describe('useOnrampForm', () => {
             await vi.advanceTimersByTimeAsync(500)
         })
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)
@@ -838,7 +1202,7 @@ describe('useOnrampForm', () => {
         const { result } = renderHook(() => useOnrampForm(meldPair))
 
         act(() => {
-            result.current.setSourceAmount('100')
+            result.current.setSourceAmountText('100')
         })
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500)

@@ -12,18 +12,17 @@
 
 import React from 'react'
 import { Decimal } from 'decimal.js'
-import { makeStyles, useTheme } from '@rneui/themed'
 
 import { PWView } from '@components/core'
 
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { AccountIcon } from '@modules/accounts/components/AccountIcon'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { AccountIcon } from '@components/AccountIcon'
 import { ConfettiAnimation } from '@modules/accounts/components/ConfettiAnimation'
 import { NftEmptyState } from '@modules/accounts/components/NftEmptyState'
 import { SelectableAccountCheckboxRow } from '@modules/accounts/components/SelectableAccountCheckboxRow'
 
 import { AssetFavoriteButton } from '@modules/assets/components/AssetFavoriteButton'
-import { AssetIcon } from '@modules/assets/components/AssetIcon'
+import { AssetIcon } from '@components/AssetIcon'
 import { AssetNameBadge } from '@modules/assets/components/AssetNameBadge'
 import { AssetNotificationButton } from '@modules/assets/components/AssetNotificationButton'
 import { AssetSearchItem } from '@modules/assets/components/AssetSearchItem'
@@ -32,15 +31,13 @@ import { AssetTierChip } from '@modules/assets/components/AssetTierChip'
 import { AssetTitle } from '@modules/assets/components/AssetTitle'
 import { CollectibleGridItem as AssetsCollectibleGridItem } from '@modules/assets/components/CollectibleGridItem'
 import { CollectibleListItem as AssetsCollectibleListItem } from '@modules/assets/components/CollectibleListItem'
-import { CollectibleThumbnail as AssetsCollectibleThumbnail } from '@modules/assets/components/CollectibleThumbnail'
 import { AccountAssetItemView } from '@modules/assets/components/AssetItem'
 
 import { TransactionDateHeader } from '@modules/transactions/components/TransactionDateHeader'
-import { TransactionIcon } from '@modules/transactions/components/TransactionIcon'
+import { TransactionIcon } from '@components/TransactionIcon'
 import { TransactionListItem } from '@modules/transactions/components/TransactionListItem'
-import { TransactionStatusBadge } from '@modules/transactions/components/TransactionStatusBadge'
+import { TransactionStatusBadge } from '@components/TransactionStatusBadge'
 
-import { SwapAssetPairIcon } from '@modules/swap/components/SwapAssetPairIcon'
 import { SwapProviderDisplay } from '@modules/swap/components/SwapProviderDisplay'
 import { SwapProviderRow } from '@modules/swap/components/SwapProviderRow'
 import { SwapQuoteDetails } from '@modules/swap/components/SwapQuoteDetails'
@@ -91,7 +88,6 @@ import {
     mockTransaction,
     MOCK_ASSET_ID,
     MOCK_ADDRESS,
-    mockAsaInbox,
 } from '@perawallet/wallet-core-dev-fixtures'
 
 import { registerPreview } from './registry'
@@ -100,32 +96,12 @@ import type { Banner } from '@perawallet/wallet-core-banners'
 import type { HardwareWalletDevice } from '@perawallet/wallet-core-hardware-wallet'
 import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import type { StakingProject } from '@perawallet/wallet-core-staking'
-import type { DexSwapAsset, SwapQuote } from '@perawallet/wallet-core-swaps'
+import type { SwapQuote } from '@perawallet/wallet-core-swaps'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { GallerySection } from './types'
-
-const useThumbPreviewStyles = makeStyles(theme => ({
-    thumb: { width: theme.spacing['4xl'], height: theme.spacing['4xl'] },
-}))
-
-const AssetsCollectibleThumbnailPreview = () => {
-    const styles = useThumbPreviewStyles()
-    return (
-        <PWView>
-            <AssetsCollectibleThumbnail
-                thumbnailUrl='https://perawallet.app/static/nft-thumb.png'
-                imageStyle={styles.thumb}
-                placeholderStyle={styles.thumb}
-                iconSize='md'
-            />
-            <AssetsCollectibleThumbnail
-                thumbnailUrl={null}
-                imageStyle={styles.thumb}
-                placeholderStyle={styles.thumb}
-                iconSize='md'
-            />
-        </PWView>
-    )
-}
+import { mockSwapAssetAlgo, mockSwapAssetUsdc } from './mockSwapAssets'
+import { SwapAssetPairIconPreview } from './SwapAssetPairIconPreview'
+import { AssetsCollectibleThumbnailPreview } from './AssetsCollectibleThumbnailPreview'
 
 registerPreview({
     id: 'comp-account-display',
@@ -174,7 +150,7 @@ registerPreview({
         <PWView>
             <SelectableAccountCheckboxRow
                 title={mockAlgo25Account.name ?? 'Mock Algo25 Account'}
-                subtitle={mockAlgo25Account.address}
+                subtitle={MOCK_ADDRESS}
                 isSelected={true}
                 onToggle={() => undefined}
             />
@@ -195,14 +171,17 @@ registerPreview({
         <PWView>
             <AssetIcon
                 asset={mockAsset}
+                chainId={ALGORAND_CHAIN_ID}
                 size='sm'
             />
             <AssetIcon
                 asset={mockAsset}
+                chainId={ALGORAND_CHAIN_ID}
                 size='md'
             />
             <AssetIcon
                 asset={mockAsset}
+                chainId={ALGORAND_CHAIN_ID}
                 size='lg'
             />
         </PWView>
@@ -257,6 +236,7 @@ registerPreview({
     render: () => (
         <AssetTitle
             asset={mockAsset}
+            chainId={ALGORAND_CHAIN_ID}
             showId={true}
         />
     ),
@@ -268,10 +248,12 @@ registerPreview({
         <PWView>
             <AssetFavoriteButton
                 assetId={MOCK_ASSET_ID}
+                scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
                 isFavorite={false}
             />
             <AssetFavoriteButton
                 assetId={MOCK_ASSET_ID}
+                scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
                 isFavorite={true}
             />
         </PWView>
@@ -284,10 +266,12 @@ registerPreview({
         <PWView>
             <AssetNotificationButton
                 assetId={MOCK_ASSET_ID}
+                scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
                 isNotificationsEnabled={false}
             />
             <AssetNotificationButton
                 assetId={MOCK_ASSET_ID}
+                scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
                 isNotificationsEnabled={true}
             />
         </PWView>
@@ -298,13 +282,16 @@ registerPreview({
     id: 'comp-asset-search-item',
     render: () => (
         <AssetSearchItem
-            item={{
-                assetId: MOCK_ASSET_ID,
-                name: 'USD Coin',
-                unitName: 'USDC',
-                peraMetadata: {
-                    logo: 'https://perawallet.app/static/usdc-logo.png',
-                    verificationTier: 'verified',
+            result={{
+                scope: { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' },
+                asset: {
+                    assetId: MOCK_ASSET_ID,
+                    name: 'USD Coin',
+                    unitName: 'USDC',
+                    peraMetadata: {
+                        logo: 'https://perawallet.app/static/usdc-logo.png',
+                        verificationTier: 'verified',
+                    },
                 },
             }}
             isOptedIn={false}
@@ -316,7 +303,12 @@ registerPreview({
 
 registerPreview({
     id: 'comp-asset-selection',
-    render: () => <AssetSelection asset={mockAsset} />,
+    render: () => (
+        <AssetSelection
+            asset={mockAsset}
+            chainId={ALGORAND_CHAIN_ID}
+        />
+    ),
 })
 
 registerPreview({
@@ -360,10 +352,12 @@ registerPreview({
                 assetId: MOCK_ASSET_ID,
                 asset: mockAsset,
                 amount: new Decimal('1234.56'),
-                algoValue: new Decimal('120.0'),
-                isFrozen: false,
+                nativeValue: new Decimal('120.0'),
+                fiatValue: new Decimal('1234.56'),
+                restriction: null,
             }}
             usdPrice={new Decimal('1.00')}
+            scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
             showBalance={true}
         />
     ),
@@ -379,19 +373,19 @@ registerPreview({
     render: () => (
         <PWView>
             <TransactionIcon
-                type='payment'
+                name='transactions/payment'
                 size='sm'
             />
             <TransactionIcon
-                type='swap'
+                name='transactions/swap'
                 size='md'
             />
             <TransactionIcon
-                type='receive'
+                name='transactions/receive'
                 size='lg'
             />
             <TransactionIcon
-                type='asset-opt-in'
+                name='transactions/opt-in'
                 size='sm'
             />
         </PWView>
@@ -403,6 +397,7 @@ registerPreview({
     render: () => (
         <TransactionListItem
             transaction={mockTransaction}
+            scope={{ chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' }}
             onPress={() => undefined}
         />
     ),
@@ -419,44 +414,39 @@ registerPreview({
     ),
 })
 
-const mockDexAssetAlgo: DexSwapAsset = {
-    assetId: '0',
-    name: 'Algorand',
-    unitName: 'ALGO',
-    decimals: 6,
-    verificationTier: 'verified',
-}
-
-const mockDexAssetUsdc: DexSwapAsset = {
-    assetId: '31566704',
-    name: 'USD Coin',
-    unitName: 'USDC',
-    decimals: 6,
-    verificationTier: 'verified',
-}
-
 const mockSwapQuote: SwapQuote = {
-    provider: 'Tinyman',
-    providerDisplayName: 'Tinyman',
-    assetIn: mockDexAssetAlgo,
-    assetOut: mockDexAssetUsdc,
+    quoteId: 'gallery-quote',
+    request: {
+        sourceAsset: mockSwapAssetAlgo.ref,
+        destinationAsset: mockSwapAssetUsdc.ref,
+        sourceAmount: new Decimal('5000000'),
+        sourceAddress: '',
+        destinationAddress: '',
+        slippage: '0.5',
+    },
+    provider: 'tinyman',
+    providerDisplayName: null,
+    providerIconUrl: null,
+    routeKind: 'single-chain',
+    assetIn: mockSwapAssetAlgo,
+    assetOut: mockSwapAssetUsdc,
     amountIn: new Decimal('5000000'),
     amountOut: new Decimal('4850000'),
-    price: new Decimal('0.97'),
-    priceImpact: new Decimal('0.01'),
-    peraFeeAmount: new Decimal('50000'),
-    slippage: new Decimal('0.005'),
-}
-
-const SwapAssetPairIconPreview = () => {
-    const { theme } = useTheme()
-    return (
-        <SwapAssetPairIcon
-            assetIn={mockDexAssetAlgo}
-            assetOut={mockDexAssetUsdc}
-            surfaceColor={theme.colors.background}
-        />
-    )
+    minimumAmountOut: new Decimal('4825750'),
+    amountInUsdValue: null,
+    amountOutUsdValue: null,
+    fees: [
+        {
+            kind: 'pera',
+            asset: mockSwapAssetAlgo.ref,
+            amount: new Decimal('50000'),
+            usdValue: null,
+        },
+    ],
+    priceImpact: new Decimal('1'),
+    expiresAt: null,
+    fetchedAt: 0,
+    depositAddress: null,
 }
 
 registerPreview({
@@ -466,12 +456,7 @@ registerPreview({
 
 registerPreview({
     id: 'comp-swap-provider-display',
-    render: () => (
-        <SwapProviderDisplay
-            providerName='Tinyman'
-            providerDisplayName='Tinyman'
-        />
-    ),
+    render: () => <SwapProviderDisplay provider='tinyman' />,
 })
 
 registerPreview({
@@ -555,7 +540,7 @@ const mockStakingProject: StakingProject = {
     logoUrl: 'https://perawallet.app/static/folks-finance.png',
     link: 'https://folks.finance',
     type: 'liquid',
-    tvlInAlgo: new Decimal('12500000'),
+    tvlInNative: new Decimal('12500000'),
     tvlInUsd: new Decimal('3750000'),
 }
 
@@ -576,13 +561,24 @@ registerPreview({
 })
 
 registerPreview({
-    id: 'comp-inbox-item-asa',
+    id: 'comp-inbox-item-account-assets',
     render: () => (
         <InboxItem
             item={{
-                type: 'asa_inbox',
-                data: mockAsaInbox,
-                createdAt: new Date(),
+                type: 'account_assets',
+                data: {
+                    account: {
+                        id: 'gallery-inbox-account',
+                        name: 'Main account',
+                        custody: { kind: 'watch' },
+                        chains: {
+                            [ALGORAND_CHAIN_ID]: { address: MOCK_ADDRESS },
+                        },
+                    },
+                    backendItem: undefined,
+                    tokenCount: 3,
+                    requestCount: 3,
+                },
             }}
             onPress={() => undefined}
         />
@@ -691,9 +687,9 @@ registerPreview({
     id: 'comp-permission-item',
     render: () => (
         <PWView>
-            <PermissionItem permission='algo_signTxn' />
-            <PermissionItem permission='algo_signData' />
-            <PermissionItem permission='algo_getAccounts' />
+            <PermissionItem permission='approve-transactions' />
+            <PermissionItem permission='sign-messages' />
+            <PermissionItem permission='view-accounts' />
         </PWView>
     ),
 })
@@ -1051,11 +1047,6 @@ export const getModuleComponentSections = (): GallerySection[] => [
                 label: 'SwapToAssetSelectionList (needs live state)',
                 launch: { kind: 'action', run: () => undefined },
             },
-            {
-                id: 'comp-swap-top-pairs',
-                label: 'SwapTopPairs (needs live state)',
-                launch: { kind: 'action', run: () => undefined },
-            },
         ],
     },
     {
@@ -1087,11 +1078,6 @@ export const getModuleComponentSections = (): GallerySection[] => [
                 launch: { kind: 'action', run: () => undefined },
             },
             {
-                id: 'comp-signing-account-display',
-                label: 'SigningAccountDisplay (needs live accounts store)',
-                launch: { kind: 'action', run: () => undefined },
-            },
-            {
                 id: 'comp-signing-action-buttons',
                 label: 'SigningActionButtons (needs signing pipeline)',
                 launch: { kind: 'action', run: () => undefined },
@@ -1119,11 +1105,6 @@ export const getModuleComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-transaction-signing-view',
                 label: 'TransactionSigningView (needs live signing state)',
-                launch: { kind: 'action', run: () => undefined },
-            },
-            {
-                id: 'comp-transaction-summary-header',
-                label: 'TransactionSummaryHeader (needs PeraDisplayableTransaction)',
                 launch: { kind: 'action', run: () => undefined },
             },
         ],
@@ -1172,8 +1153,8 @@ export const getModuleComponentSections = (): GallerySection[] => [
         title: 'Messages (module)',
         items: [
             {
-                id: 'comp-inbox-item-asa',
-                label: 'InboxItem (asa_inbox)',
+                id: 'comp-inbox-item-account-assets',
+                label: 'InboxItem (an account’s incoming assets)',
                 launch: { kind: 'preview' },
             },
             {

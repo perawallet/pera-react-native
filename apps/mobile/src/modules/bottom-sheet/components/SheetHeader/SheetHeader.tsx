@@ -28,6 +28,8 @@ export type SheetHeaderProps = {
     subtitle?: string | ReactNode
     rightAction?: ReactNode
     onClose?: () => void
+    /** Swaps the close icon for a back chevron, for a step pushed inside the sheet. */
+    onBack?: () => void
     /**
      * Force the close icon on/off. When omitted, the close icon shows only for
      * full/modal sheets or when pan-down-to-close is disabled. Set `true` to
@@ -47,6 +49,7 @@ export const SheetHeader = ({
     subtitle,
     rightAction,
     onClose,
+    onBack,
     showClose: showCloseProp,
     paddingStyle = 'dense',
     style,
@@ -62,61 +65,77 @@ export const SheetHeader = ({
     const isFullScreen = size === 'full' || size === 'modal'
     const showClose = showCloseProp ?? (isFullScreen || !isPanDownEnabled)
 
-    return (
-        <PWToolbar
-            left={
-                showClose ? (
-                    <PWIcon
-                        name='cross'
-                        variant='primary'
-                        onPress={handleClose}
-                        testID={testID ? `${testID}-close` : undefined}
-                        hitSlop={theme.spacing.xl}
-                    />
-                ) : undefined
-            }
-            center={
-                typeof title !== 'string' ? (
-                    title
-                ) : subtitle ? (
-                    <PWView style={styles.titleColumn}>
-                        <PWText
-                            variant={titleVariant}
-                            weight={titleWeight}
-                            truncate
-                            style={styles.title}
-                            testID={testID ? `${testID}-title` : undefined}
-                        >
-                            {title}
-                        </PWText>
-                        {typeof subtitle !== 'string' ? (
-                            subtitle
-                        ) : (
-                            <PWText
-                                variant='footnoteMedium'
-                                weight={400}
-                                truncate
-                                style={styles.subtitle}
-                                testID={
-                                    testID ? `${testID}-subtitle` : undefined
-                                }
-                            >
-                                {subtitle}
-                            </PWText>
-                        )}
-                    </PWView>
+    const renderLeft = () => {
+        if (onBack) {
+            return (
+                <PWIcon
+                    name='chevron-left'
+                    variant='primary'
+                    onPress={onBack}
+                    testID={testID ? `${testID}-back` : undefined}
+                    hitSlop={theme.spacing.xl}
+                />
+            )
+        }
+        if (!showClose) return undefined
+        return (
+            <PWIcon
+                name='cross'
+                variant='primary'
+                onPress={handleClose}
+                testID={testID ? `${testID}-close` : undefined}
+                hitSlop={theme.spacing.xl}
+            />
+        )
+    }
+
+    const renderCenter = () => {
+        if (typeof title !== 'string') return title
+        if (!subtitle) {
+            return (
+                <PWText
+                    variant={titleVariant}
+                    weight={titleWeight}
+                    truncate
+                    style={styles.title}
+                    testID={testID ? `${testID}-title` : undefined}
+                >
+                    {title}
+                </PWText>
+            )
+        }
+        return (
+            <PWView style={styles.titleColumn}>
+                <PWText
+                    variant={titleVariant}
+                    weight={titleWeight}
+                    truncate
+                    style={styles.title}
+                    testID={testID ? `${testID}-title` : undefined}
+                >
+                    {title}
+                </PWText>
+                {typeof subtitle !== 'string' ? (
+                    subtitle
                 ) : (
                     <PWText
-                        variant={titleVariant}
-                        weight={titleWeight}
+                        variant='footnoteMedium'
+                        weight={400}
                         truncate
-                        style={styles.title}
-                        testID={testID ? `${testID}-title` : undefined}
+                        style={styles.subtitle}
+                        testID={testID ? `${testID}-subtitle` : undefined}
                     >
-                        {title}
+                        {subtitle}
                     </PWText>
-                )
-            }
+                )}
+            </PWView>
+        )
+    }
+
+    return (
+        <PWToolbar
+            left={renderLeft()}
+            center={renderCenter()}
             right={rightAction}
             paddingStyle={paddingStyle}
             style={[styles.toolbar, style]}

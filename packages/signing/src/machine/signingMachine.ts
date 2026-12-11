@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { setup, assign, sendTo } from 'xstate'
+import { setup, assign, sendTo, fromPromise } from 'xstate'
 import {
     toError,
     assertDefined,
@@ -18,55 +18,104 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { config } from '@perawallet/wallet-core-config'
-import { AlgodError } from '@perawallet/wallet-core-blockchain'
 import type {
+    GroupSignerMap,
     SigningMachineContext,
     SigningMachineEvent,
     SigningMachineInput,
-    ResolvedSignerType,
 } from './context'
-import type {
-    AnalyzedSignableGroup,
-    SignableAnalysis,
-    SigningResult,
-    TransportResult,
+import type { SignerCustody } from './utils/resolveSignerCredential'
+import {
+    groupSignerKeyOf,
+    isInteractiveSource,
+    isKeyedBySigner,
+    type AnalyzedSignableGroup,
+    type SignableAnalysis,
+    type SigningResult,
+    type TransportResult,
 } from '../pipeline/types'
 import { analyzerActor } from './actors/analyzerActor'
-// Local-key and multisig are simple fromPromise actors. Hardware needs a
-// child machine instead (own retry/error lifecycle, parent-forwarded events).
-import { localKeySignerActor } from './actors/signers/localKeySignerActor'
-import { multisigSignerActor } from './actors/signers/multisigSignerActor'
+import {
+    signPlannedGroups,
+    type PlannedSignerInput,
+} from './actors/signers/signPlannedGroups'
+import { signMessageGroups } from './actors/signers/signMessageGroups'
 import { transportActor } from './actors/transports/transportActor'
 import { hardwareSigningMachine } from './children/hardwareSigningMachine'
 import type { HardwareSigningOutput } from './children/hardwareSigningMachine.context'
-import { resolveInitialContext, makeFailedContext } from './actions'
+import {
+    resolveInitialContext,
+    makeFailedContext,
+    validateRequestGroup,
+} from './actions'
+import { isPlannerSigned } from './utils/isPlannerSigned'
 import { resolveHardwareDeviceName } from './utils/resolveHardwareDeviceName'
 import { SigningError } from '../pipeline/errors'
+import { broadcasterChainAdapters } from '../broadcaster'
+import { isTransactionRequest, isUnsignedTransactionRequest } from '../models'
+import {
+    localKeySignerAdapterFor,
+    plannerAdapterForScope,
+    plannerChainAdapters,
+    type LocalKeySignerInput,
+    type MultisigSignerInput,
+} from '../chain-adapter'
 
-/**
- * Returns the next signer type that hasn't been completed yet,
- * or undefined if all types are done (or groupSignerTypes is null).
- */
-const getNextPendingSignerType = (
-    context: SigningMachineContext,
-): Optional<ResolvedSignerType> => {
-    if (!context.groupSignerTypes) return undefined
-    const uniqueTypes = [...new Set(context.groupSignerTypes.values())]
-    return uniqueTypes.find(t => !context.completedSignerTypes.includes(t))
+type LocalSignerInput = LocalKeySignerInput &
+    PlannedSignerInput & { groupSigners: GroupSignerMap }
+
+const signLocalKeyGroups = async (
+    input: LocalSignerInput,
+): Promise<SigningResult[]> => {
+    const messages = input.groups.filter(group => group.data.type === 'message')
+    const groups = input.groups.filter(group => !messages.includes(group))
+    const planned = groups.filter(group =>
+        isPlannerSigned(
+            group,
+            input.groupSigners.get(groupSignerKeyOf(group)),
+            input.scope.chainId,
+        ),
+    )
+    const others = groups.filter(group => !planned.includes(group))
+    return [
+        ...(messages.length > 0
+            ? await signMessageGroups({ ...input, groups: messages })
+            : []),
+        ...(planned.length > 0
+            ? await signPlannedGroups({ ...input, groups: planned })
+            : []),
+        ...(others.length > 0
+            ? await localKeySignerAdapterFor(input.scope).signGroups({
+                  ...input,
+                  groups: others,
+              })
+            : []),
+    ]
 }
 
-/** Zips signableGroups with their analyses, filtered by the type map. */
-const getAnalyzedGroupsForSignerType = (
+/** The next custody with groups left to sign, or undefined once all are done. */
+const getNextPendingCustody = (
     context: SigningMachineContext,
-    signerType: ResolvedSignerType,
+): Optional<SignerCustody> => {
+    if (!context.groupSigners) return undefined
+    const custodies = new Set(
+        [...context.groupSigners.values()].map(signer => signer.custody),
+    )
+    return [...custodies].find(c => !context.completedCustodies.includes(c))
+}
+
+/** Zips signableGroups with their analyses, filtered to one custody. */
+const getAnalyzedGroupsForCustody = (
+    context: SigningMachineContext,
+    custody: SignerCustody,
 ): AnalyzedSignableGroup[] => {
     const allGroups = assertDefined(context.signableGroups, 'signableGroups')
     const allAnalyses = assertDefined(context.analyses, 'analyses')
-    const types = assertDefined(context.groupSignerTypes, 'groupSignerTypes')
+    const signers = assertDefined(context.groupSigners, 'groupSigners')
     return allGroups
         .map((g, i) => ({ ...g, analysis: allAnalyses[i] }))
         .filter(
-            g => types.get(g.signerAddress) === signerType,
+            g => signers.get(groupSignerKeyOf(g))?.custody === custody,
         ) as AnalyzedSignableGroup[]
 }
 
@@ -81,11 +130,19 @@ export const signingMachine = setup({
         events: {} as SigningMachineEvent,
         input: {} as SigningMachineInput,
     },
+    // Local-key and multisig are simple fromPromise actors over the chain's
+    // adapter. Hardware needs a child machine instead (own retry/error
+    // lifecycle, parent-forwarded events).
     actors: {
         analyzerActor,
-        localKeySignerActor,
+        localKeySignerActor: fromPromise<SigningResult[], LocalSignerInput>(
+            ({ input }) => signLocalKeyGroups(input),
+        ),
         hardwareSigningMachine,
-        multisigSignerActor,
+        multisigSignerActor: fromPromise<SigningResult[], MultisigSignerInput>(
+            ({ input }) =>
+                plannerAdapterForScope(input.scope).signMultisigGroups(input),
+        ),
         transportActor,
     },
     // Ceiling on `transporting` so a hung submit can't pin the signing UI. Sits
@@ -97,15 +154,15 @@ export const signingMachine = setup({
     guards: {
         hasError: ({ context }) => context.error !== null,
         allGroupsSigned: ({ context }) =>
-            getNextPendingSignerType(context) === undefined &&
-            context.groupSignerTypes !== null,
+            getNextPendingCustody(context) === undefined &&
+            context.groupSigners !== null,
         isNextSignerLocalKey: ({ context }) =>
-            getNextPendingSignerType(context) === 'localKey',
+            getNextPendingCustody(context) === 'local',
         isNextSignerHardware: ({ context }) =>
-            getNextPendingSignerType(context) === 'hardware' &&
+            getNextPendingCustody(context) === 'hardware' &&
             context.deps.hardwareWalletRegistry !== undefined,
         isNextSignerMultisig: ({ context }) =>
-            getNextPendingSignerType(context) === 'multisig',
+            getNextPendingCustody(context) === 'multisig',
         isRetryable: ({ context }) => isRetryableError(context.error),
         canRetryValidating: ({ context }) =>
             isRetryableError(context.error) &&
@@ -131,16 +188,16 @@ export const signingMachine = setup({
             failedDuringState: () => 'validating' as const,
         }),
 
-        // signing — one pair per signer type (onDone appends results, onError stores failure)
+        // signing: one pair per custody (onDone appends results, onError stores failure)
         appendLocalKeyResults: assign({
             // event.output is the resolved value of the localKeySignerActor Promise
             signingResults: ({ context, event }) => [
                 ...(context.signingResults ?? []),
                 ...(event as unknown as { output: SigningResult[] }).output,
             ],
-            completedSignerTypes: ({ context }) => [
-                ...context.completedSignerTypes,
-                'localKey' as const,
+            completedCustodies: ({ context }) => [
+                ...context.completedCustodies,
+                'local' as const,
             ],
         }),
         appendHardwareChildResults: assign({
@@ -157,8 +214,8 @@ export const signingMachine = setup({
                     }
                 ).output.results,
             ],
-            completedSignerTypes: ({ context }) => [
-                ...context.completedSignerTypes,
+            completedCustodies: ({ context }) => [
+                ...context.completedCustodies,
                 'hardware' as const,
             ],
         }),
@@ -173,7 +230,7 @@ export const signingMachine = setup({
                     }
                 ).output
                 const cause: unknown = out.error.cause
-                return cause instanceof Error ? cause : new Error(String(cause))
+                return toError(cause)
             },
             failedDuringState: () => 'signing' as const,
         }),
@@ -189,8 +246,8 @@ export const signingMachine = setup({
                 ...(context.signingResults ?? []),
                 ...(event as unknown as { output: SigningResult[] }).output,
             ],
-            completedSignerTypes: ({ context }) => [
-                ...context.completedSignerTypes,
+            completedCustodies: ({ context }) => [
+                ...context.completedCustodies,
                 'multisig' as const,
             ],
         }),
@@ -206,6 +263,29 @@ export const signingMachine = setup({
                 ),
             failedDuringState: () => 'signing' as const,
         }),
+        // Review-time steps run after the ingest check, so the group is
+        // checked once more whenever signing starts, on approval and on
+        // retry, before any signer sees it.
+        revalidateGroups: assign(({ context }) => {
+            const { request } = context
+            const { scope } = context.deps
+            if (
+                !isTransactionRequest(request) ||
+                !isUnsignedTransactionRequest(request) ||
+                !plannerChainAdapters.has(scope.chainId)
+            ) {
+                return {}
+            }
+            try {
+                validateRequestGroup(request, scope)
+                return {}
+            } catch (error) {
+                return {
+                    error: toError(error),
+                    failedDuringState: 'signing' as const,
+                }
+            }
+        }),
 
         // transporting
         storeTransportResult: assign({
@@ -218,18 +298,14 @@ export const signingMachine = setup({
                 toError((event as unknown as { error: unknown }).error),
             failedDuringState: () => 'transporting' as const,
         }),
-        // An `after` transition carries no `event.error`, so synthesize a
-        // retryable `network_unavailable` AlgodError — that's what makes the
-        // `failed` state's RETRY route back to `transporting`.
+        // An `after` transition carries no `event.error`, so the chain
+        // synthesizes a retryable one — that's what makes the `failed`
+        // state's RETRY route back to `transporting`.
         setTransportTimeoutError: assign({
-            error: () =>
-                new AlgodError(
-                    'network_unavailable',
-                    {},
-                    new Error(
-                        `Transaction submit timed out after ${config.signingTransportTimeout}ms`,
-                    ),
-                ),
+            error: ({ context }) =>
+                broadcasterChainAdapters
+                    .get(context.deps.scope.chainId)
+                    .submitTimeoutError(config.signingTransportTimeout),
             failedDuringState: () => 'transporting' as const,
         }),
 
@@ -241,7 +317,7 @@ export const signingMachine = setup({
         resetSigningState: assign({
             error: () => null,
             failedDuringState: () => null,
-            completedSignerTypes: () => [],
+            completedCustodies: () => [],
             signingResults: () => null,
         }),
     },
@@ -271,10 +347,10 @@ export const signingMachine = setup({
         },
 
         /**
-         * Analyzes the signable group: calculates fees, detects warnings,
-         * extracts signable addresses. Always transitions to `awaiting_user`
-         * on success — the machine has no UI knowledge and treats that
-         * state as a generic external sync point.
+         * Reviews every group with the reviewer of the request's chain. A
+         * request no review screen will show fails here when that chain's
+         * policy won't sign it unreviewed; otherwise the machine pauses at
+         * `awaiting_user`, a generic external sync point.
          */
         validating: {
             invoke: {
@@ -285,9 +361,15 @@ export const signingMachine = setup({
                         'signableGroups',
                     ),
                     context: {
-                        network: context.deps.network,
+                        scope: context.deps.scope,
                         accounts: context.allAccounts,
                     },
+                    isHeadless: !isInteractiveSource(
+                        context.request.sourceType,
+                    ),
+                    reviewApproval: isTransactionRequest(context.request)
+                        ? context.request.reviewApproval
+                        : undefined,
                 }),
                 onDone: {
                     target: 'awaiting_user',
@@ -318,24 +400,32 @@ export const signingMachine = setup({
         },
 
         /**
-         * Sequentially dispatches each signer type's groups to the appropriate actor.
-         * `dispatching` picks the next pending type; each actor appends its results
-         * and marks its type complete before returning to `dispatching`.
-         * When all types are complete, transitions to `transporting`.
+         * Sequentially dispatches each custody's groups to the appropriate actor.
+         * `dispatching` picks the next pending custody; each actor appends its
+         * results and marks its custody complete before returning to
+         * `dispatching`. When all are complete, transitions to `transporting`.
          */
         signing: {
+            // On entry, after the transition's own actions: a RETRY's
+            // `resetSigningState` has cleared the old error by the time the
+            // group is re-checked.
+            entry: 'revalidateGroups',
             initial: 'dispatching',
             states: {
                 dispatching: {
                     always: [
                         {
+                            guard: 'hasError',
+                            target: '#signingMachine.failed',
+                        },
+                        {
                             guard: 'allGroupsSigned',
                             target: '#signingMachine.transporting',
                         },
-                        { guard: 'isNextSignerLocalKey', target: 'localKey' },
+                        { guard: 'isNextSignerLocalKey', target: 'local' },
                         { guard: 'isNextSignerHardware', target: 'hardware' },
                         { guard: 'isNextSignerMultisig', target: 'multisig' },
-                        // No pending signer type — should not happen
+                        // No pending custody; should not happen
                         {
                             target: '#signingMachine.failed',
                             actions: 'setDispatchingFallbackError',
@@ -343,18 +433,24 @@ export const signingMachine = setup({
                     ],
                 },
 
-                localKey: {
+                local: {
                     invoke: {
                         src: 'localKeySignerActor',
                         input: ({ context }) => ({
-                            groups: getAnalyzedGroupsForSignerType(
+                            groups: getAnalyzedGroupsForCustody(
                                 context,
-                                'localKey',
+                                'local',
                             ),
                             allAccounts: context.allAccounts,
                             signTransactions: context.deps.signTransactions,
                             signArbitraryData: context.deps.signArbitraryData,
-                            signArc60: context.deps.signArc60,
+                            signAuthData: context.deps.signAuthData,
+                            scope: context.deps.scope,
+                            keyStore: context.deps.keyStore,
+                            groupSigners: assertDefined(
+                                context.groupSigners,
+                                'groupSigners',
+                            ),
                         }),
                         onDone: {
                             target: 'dispatching',
@@ -372,19 +468,18 @@ export const signingMachine = setup({
                         id: 'hardwareChild',
                         src: 'hardwareSigningMachine',
                         input: ({ context }) => {
-                            const groups = getAnalyzedGroupsForSignerType(
+                            const groups = getAnalyzedGroupsForCustody(
                                 context,
                                 'hardware',
                             )
                             return {
                                 groups,
                                 allAccounts: context.allAccounts,
+                                scope: context.deps.scope,
                                 hardwareWalletRegistry: assertDefined(
                                     context.deps.hardwareWalletRegistry,
                                     'hardwareWalletRegistry',
                                 ),
-                                encodeTransaction:
-                                    context.deps.encodeTransaction,
                                 totalTxs: groups.reduce(
                                     (sum, g) =>
                                         sum +
@@ -396,13 +491,15 @@ export const signingMachine = setup({
                                 deviceName: resolveHardwareDeviceName(
                                     groups,
                                     context.allAccounts,
+                                    context.deps.scope.chainId,
                                 ),
                                 // First group determines the operation kind
-                                // (cosign requests don't mix arc60 + tx). The
+                                // (cosign requests don't mix auth-data + tx). The
                                 // overlay reads this to pick context-aware copy.
                                 operation:
-                                    groups[0]?.data.type === 'arc60' ||
-                                    groups[0]?.data.type === 'arbitrary-data'
+                                    groups[0]?.data.type === 'auth-data' ||
+                                    groups[0]?.data.type === 'arbitrary-data' ||
+                                    groups[0]?.data.type === 'message'
                                         ? ('data' as const)
                                         : ('transaction' as const),
                             }
@@ -458,17 +555,17 @@ export const signingMachine = setup({
                     invoke: {
                         src: 'multisigSignerActor',
                         input: ({ context }) => ({
-                            groups: getAnalyzedGroupsForSignerType(
+                            groups: getAnalyzedGroupsForCustody(
                                 context,
                                 'multisig',
                             ),
                             allAccounts: context.allAccounts,
                             signTransactions: context.deps.signTransactions,
                             signArbitraryData: context.deps.signArbitraryData,
-                            signArc60: context.deps.signArc60,
-                            encodeTransaction: context.deps.encodeTransaction,
+                            signAuthData: context.deps.signAuthData,
                             hardwareWalletRegistry:
                                 context.deps.hardwareWalletRegistry,
+                            scope: context.deps.scope,
                         }),
                         onDone: {
                             target: 'dispatching',
@@ -503,7 +600,14 @@ export const signingMachine = setup({
                         context.signerAddress,
                         'signerAddress',
                     ),
+                    isKeyedBySigner: isKeyedBySigner(
+                        assertDefined(
+                            context.signableGroups,
+                            'signableGroups',
+                        )[0].data,
+                    ),
                     allAccounts: context.allAccounts,
+                    scope: context.deps.scope,
                     createTransport: context.deps.createTransport,
                 }),
                 onDone: {

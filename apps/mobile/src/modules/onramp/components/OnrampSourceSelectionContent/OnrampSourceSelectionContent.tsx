@@ -11,18 +11,21 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     PWIcon,
+    PWLoadingIndicator,
     PWScrollView,
     PWText,
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
 import type { RampToken } from '@perawallet/wallet-core-onramp'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { SearchInput } from '@components/SearchInput'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { OnrampSourceRow } from './OnrampSourceRow'
 import {
@@ -31,18 +34,21 @@ import {
 } from './useOnrampSourceSelection'
 import { useStyles } from './styles'
 
-const FILTERS: { value: OnrampSourceFilter; labelKey: string }[] = [
-    { value: 'all', labelKey: 'onramp.source_selection.filter_all' },
-    { value: 'fiat', labelKey: 'onramp.source_selection.filter_fiat' },
-    { value: 'crypto', labelKey: 'onramp.source_selection.filter_crypto' },
+const FILTERS: { value: OnrampSourceFilter; labelKey: I18nKey }[] = [
+    { value: 'all', labelKey: i18nKey('onramp.source_selection.filter_all') },
+    { value: 'fiat', labelKey: i18nKey('onramp.source_selection.filter_fiat') },
+    {
+        value: 'crypto',
+        labelKey: i18nKey('onramp.source_selection.filter_crypto'),
+    },
 ]
 
 export const OnrampSourceSelectionContent = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    // Resolves the selected SOURCE token id; the form handler maps it to a pair
-    // while preserving the current destination.
-    const { resolve } = useBottomSheetResult<string>()
+    // Resolves the selected SOURCE token; the form handler commits its id while
+    // preserving the current destination.
+    const { resolve } = useBottomSheetResult<RampToken>()
     const {
         isLoading,
         filter,
@@ -54,12 +60,15 @@ export const OnrampSourceSelectionContent = () => {
         fiatTokens,
         cryptoTokens,
         isFiat,
-        duplicatedSymbols,
+        chainFilter,
+        setChainFilter,
+        chainOptions,
+        isChainFilterVisible,
     } = useOnrampSourceSelection()
 
     const handleSelect = useCallback(
         (token: RampToken) => {
-            resolve(token.id)
+            resolve(token)
         },
         [resolve],
     )
@@ -74,9 +83,6 @@ export const OnrampSourceSelectionContent = () => {
                 key={token.id}
                 token={token}
                 isFiat={isFiat(token)}
-                showNetworkBadge={duplicatedSymbols.has(
-                    token.symbol.toLowerCase(),
-                )}
                 onPress={() => handleSelect(token)}
             />
         ))
@@ -87,7 +93,7 @@ export const OnrampSourceSelectionContent = () => {
             <PWView style={styles.body}>
                 {isLoading ? (
                     <PWView style={styles.centered}>
-                        <ActivityIndicator />
+                        <PWLoadingIndicator />
                     </PWView>
                 ) : (
                     <PWScrollView
@@ -113,15 +119,23 @@ export const OnrampSourceSelectionContent = () => {
                             contentContainerStyle={styles.filterRow}
                         />
 
+                        {isChainFilterVisible && (
+                            <FilterSelection<Nullable<string>>
+                                options={chainOptions}
+                                selectedValue={chainFilter}
+                                onSelect={setChainFilter}
+                                contentContainerStyle={styles.filterRow}
+                                testID='onramp_source_chain_filter'
+                            />
+                        )}
+
                         {isEmpty ? (
-                            <PWView style={styles.centered}>
-                                <PWText
-                                    variant='body'
-                                    style={styles.emptyText}
-                                >
-                                    {t('onramp.source_selection.empty')}
-                                </PWText>
-                            </PWView>
+                            <EmptyState
+                                visual='assets'
+                                placement='sheet'
+                                title={t('onramp.source_selection.empty')}
+                                body={t('onramp.source_selection.empty_body')}
+                            />
                         ) : (
                             <>
                                 {showFiat && fiatTokens.length > 0 && (

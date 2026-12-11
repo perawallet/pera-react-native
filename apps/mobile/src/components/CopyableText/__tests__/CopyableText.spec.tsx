@@ -10,9 +10,10 @@
  limitations under the License
  */
 
-import { render, screen } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@test-utils/render'
+import { describe, it, expect, vi } from 'vitest'
 import { PWText } from '@components/core'
+import { AddressReuseGuardProvider } from '@components/AddressReuseGuard'
 import { CopyableText } from '../CopyableText'
 
 const mockCopyToClipboard = vi.fn()
@@ -22,31 +23,52 @@ vi.mock('@hooks/useClipboard', () => ({
 }))
 
 describe('CopyableText', () => {
-    beforeEach(() => {
-        vi.clearAllMocks()
-    })
-
-    it('renders children', () => {
-        render(
-            <CopyableText copyValue='12345'>
-                <PWText testID='child-text'>Asset 12345</PWText>
-            </CopyableText>,
-        )
-
-        expect(screen.getByTestId('child-text')).toBeTruthy()
-        expect(screen.getByText('Asset 12345')).toBeTruthy()
-    })
-
-    it('renders with testID for accessibility', () => {
+    it('copies the value with its toast options on a long press and still calls onLongPress', async () => {
+        const onLongPress = vi.fn()
         render(
             <CopyableText
-                copyValue='67890'
+                copyValue='12345'
+                copyOptions={{ title: 'Asset ID copied' }}
+                onLongPress={onLongPress}
                 testID='copyable'
             >
-                <PWText>67890</PWText>
+                <PWText>Asset 12345</PWText>
             </CopyableText>,
         )
 
-        expect(screen.getByTestId('copyable')).toBeTruthy()
+        fireEvent.contextMenu(screen.getByTestId('copyable'))
+
+        await waitFor(() =>
+            expect(mockCopyToClipboard).toHaveBeenCalledWith('12345', {
+                title: 'Asset ID copied',
+            }),
+        )
+        expect(onLongPress).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+        ['allowed', true],
+        ['refused', false],
+    ])('copies on long-press only when reuse is %s', async (_, isAllowed) => {
+        const confirmReuse = vi.fn().mockResolvedValue(isAllowed)
+        render(
+            <AddressReuseGuardProvider guard={{ confirmReuse }}>
+                <CopyableText
+                    copyValue='ADDR'
+                    testID='copyable'
+                >
+                    <PWText>ADDR</PWText>
+                </CopyableText>
+            </AddressReuseGuardProvider>,
+        )
+
+        fireEvent.contextMenu(screen.getByTestId('copyable'))
+
+        await waitFor(() => expect(confirmReuse).toHaveBeenCalledWith('ADDR'))
+        await waitFor(() =>
+            expect(mockCopyToClipboard).toHaveBeenCalledTimes(
+                isAllowed ? 1 : 0,
+            ),
+        )
     })
 })

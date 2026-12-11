@@ -11,7 +11,6 @@
  */
 
 import React from 'react'
-import { makeStyles } from '@rneui/themed'
 
 import {
     PWBadge,
@@ -28,6 +27,7 @@ import {
     PWInfoView,
     PWInput,
     PWListItem,
+    PWLoadingIndicator,
     PWLoadingOverlay,
     PWLottie,
     PWNumpad,
@@ -50,14 +50,16 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import {
+    TAP_TO_CONFIRM_WEB_ARMED_TIMEOUT,
+    TAP_TO_CONFIRM_WEB_MIN_CONFIRM_DELAY,
+} from '@constants/ui'
 import peraTransactionLoading from '@assets/animations/pera-transaction-loading.json'
 
 import { registerPreview } from './registry'
+import { useLottiePreviewStyles } from './styles'
 import { VariantPreview } from './VariantPreview'
-
-const useLottiePreviewStyles = makeStyles(theme => ({
-    media: { width: theme.spacing['4xl'], height: theme.spacing['4xl'] },
-}))
+import { WithTheme } from './WithTheme'
 
 const LottiePreview = () => {
     const styles = useLottiePreviewStyles()
@@ -231,6 +233,20 @@ registerPreview({
                     ),
                 },
                 {
+                    label: 'minConfirmDelayMs (web)',
+                    node: (
+                        <PWTapToConfirm
+                            title='Confirm (with wait)'
+                            armedTitle='Tap again to confirm'
+                            onConfirm={() => undefined}
+                            minConfirmDelayMs={
+                                TAP_TO_CONFIRM_WEB_MIN_CONFIRM_DELAY
+                            }
+                            armedTimeoutMs={TAP_TO_CONFIRM_WEB_ARMED_TIMEOUT}
+                        />
+                    ),
+                },
+                {
                     label: 'isDisabled',
                     node: (
                         <PWTapToConfirm
@@ -370,9 +386,8 @@ registerPreview({
                     label: 'checked',
                     node: (
                         <PWCheckbox
-                            checked={true}
+                            isChecked={true}
                             onPress={() => undefined}
-                            title='Accept terms and conditions'
                         />
                     ),
                 },
@@ -380,9 +395,29 @@ registerPreview({
                     label: 'unchecked',
                     node: (
                         <PWCheckbox
-                            checked={false}
+                            isChecked={false}
                             onPress={() => undefined}
-                            title='Subscribe to newsletter'
+                        />
+                    ),
+                },
+                {
+                    label: 'with label',
+                    node: (
+                        <PWCheckbox
+                            label='I have saved my passphrase'
+                            isChecked={true}
+                            onPress={() => undefined}
+                        />
+                    ),
+                },
+                {
+                    label: 'disabled',
+                    node: (
+                        <PWCheckbox
+                            label='I have saved my passphrase'
+                            isChecked={false}
+                            isDisabled
+                            onPress={() => undefined}
                         />
                     ),
                 },
@@ -955,28 +990,51 @@ registerPreview({
         <VariantPreview
             items={[
                 {
-                    label: 'cover / 80×80',
+                    label: 'cover / 4xl×4xl',
                     node: (
-                        <PWImage
-                            source={{ uri: 'https://via.placeholder.com/80' }}
-                            width={80}
-                            height={80}
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWImage
+                                    source={{
+                                        uri: 'https://via.placeholder.com/80',
+                                    }}
+                                    width={theme.spacing['4xl']}
+                                    height={theme.spacing['4xl']}
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
                 {
-                    label: 'contain / 120×60',
+                    label: 'contain / 5xl×3xl',
                     node: (
-                        <PWImage
-                            source={{
-                                uri: 'https://via.placeholder.com/120x60',
-                            }}
-                            width={120}
-                            height={60}
-                            resizeMode='contain'
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWImage
+                                    source={{
+                                        uri: 'https://via.placeholder.com/120x60',
+                                    }}
+                                    width={theme.spacing['5xl']}
+                                    height={theme.spacing['3xl']}
+                                    resizeMode='contain'
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
+    id: 'comp-pw-loading-indicator',
+    render: () => (
+        <VariantPreview
+            items={[
+                { label: 'sm', node: <PWLoadingIndicator /> },
+                { label: 'lg', node: <PWLoadingIndicator size='lg' /> },
+                { label: 'xl', node: <PWLoadingIndicator size='xl' /> },
             ]}
         />
     ),
@@ -988,43 +1046,59 @@ registerPreview({
         <VariantPreview
             items={[
                 {
-                    label: 'pulse / single row / height 20',
+                    label: 'pulse / single row / height xl',
                     node: (
-                        <PWSkeleton
-                            animation='pulse'
-                            height={20}
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWSkeleton
+                                    animation='pulse'
+                                    height={theme.spacing.xl}
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
                 {
-                    label: 'pulse / 3 rows / height 16',
+                    label: 'pulse / 3 rows / height lg',
                     node: (
-                        <PWSkeleton
-                            animation='pulse'
-                            height={16}
-                            count={3}
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWSkeleton
+                                    animation='pulse'
+                                    height={theme.spacing.lg}
+                                    count={3}
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
                 {
-                    label: 'pulse / circle / 48×48',
+                    label: 'pulse / circle / 3xl×3xl',
                     node: (
-                        <PWSkeleton
-                            animation='pulse'
-                            height={48}
-                            width={48}
-                            circle
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWSkeleton
+                                    animation='pulse'
+                                    height={theme.spacing['3xl']}
+                                    width={theme.spacing['3xl']}
+                                    circle
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
                 {
-                    label: 'wave / 2 rows / height 20',
+                    label: 'wave / 2 rows / height xl',
                     node: (
-                        <PWSkeleton
-                            animation='wave'
-                            height={20}
-                            count={2}
-                        />
+                        <WithTheme>
+                            {theme => (
+                                <PWSkeleton
+                                    animation='wave'
+                                    height={theme.spacing.xl}
+                                    count={2}
+                                />
+                            )}
+                        </WithTheme>
                     ),
                 },
             ]}
@@ -1451,6 +1525,11 @@ export const getComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-pw-image',
                 label: 'PWImage',
+                launch: { kind: 'preview' },
+            },
+            {
+                id: 'comp-pw-loading-indicator',
+                label: 'PWLoadingIndicator',
                 launch: { kind: 'preview' },
             },
             {

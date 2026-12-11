@@ -19,8 +19,10 @@ enum LegacyMigrationConstants {
 
     static let logTag: String = "LegacyMigration"
 
+    static let productionBundleId: String = "com.algorandllc.algorand"
+
     static let legacyAppGroupByBundleId: [String: String] = [
-        "com.algorandllc.algorand":       "group.com.algorandllc.algorand",
+        productionBundleId:               "group.com.algorandllc.algorand",
         "com.peralda.perawallet.staging": "group.com.peralda.perawallet.staging",
         "com.peralda.perawallet.beta":    "group.com.peralda.perawallet.beta",
     ]
@@ -34,6 +36,8 @@ enum LegacyMigrationConstants {
         static let tokenPrivate = "com.algorand.algorand.token.private"
         static let hdwallet = "com.algorand.algorand.hdwallet"
         static let biometricStorage = "com.algorand.algorand.biometric.storage"
+        // Pera 6's own reset clears this one too. Nothing in its public history writes to it, so the migration never reads it.
+        static let storage = "com.algorand.algorand.storage"
     }
 
     enum KeychainAccount {
@@ -70,7 +74,7 @@ enum LegacyMigrationConstants {
         static let collectibleFilterNotOwned = "cache.key.collectibleListFilter"
         static let nftListingViewType = "cache.key.collectibleGalleryUIStyle"
         static let accountSort = "cache.key.accountSortingAlgorithmName"
-        static let assetSort = "cache.key.accountAssetSortingAlgorithmNameKey"
+        static let assetSort = "cache.key.accountAssetSortingAlgorithmName"
         static let collectibleSort = "cache.key.collectibleSortingAlgorithmName"
         static let swapTermsAccepted = "cache.key.swap.isConfirmedUserAgreement"
         static let swapLastUsedAddress = "lastAddressUsedInSwapCompleted"
@@ -90,6 +94,69 @@ enum LegacyMigrationConstants {
 
         static let passcodeDontAskAgain = "com.algorand.algorand.passcode.dont.ask.again"
         static let passcodeAppCount = "com.algorand.algorand.passcode.app.count.key"
+
+        static let all: [String] = [
+            theme,
+            currency,
+            termsAcceptedV2,
+            appReviewStartCount,
+            lastVersionReviewed,
+            storeAppIsOnboarding,
+            localAuthenticationStatus,
+            announcementState,
+            termsServicesV1,
+            secureBackups,
+            watchedJointAccountInvitations,
+            watchedSignRequestMessage,
+            lockAttemptCount,
+            lockPenaltyRemainingSec,
+            notificationRefreshTimestampSec,
+            copyAddressCount,
+            lastSeenNotificationId,
+            privacyMode,
+            assetFilterZeroBalance,
+            assetFilterDisplayNFT,
+            assetFilterDisplayOptedInNFT,
+            nftFilterDisplayWatchAccountNFTs,
+            collectibleFilterNotOwned,
+            nftListingViewType,
+            accountSort,
+            assetSort,
+            collectibleSort,
+            swapTermsAccepted,
+            swapLastUsedAddress,
+            swapUseLocalCurrency,
+            tooltipQr,
+            tooltipCopyAddress,
+            tooltipCopyAddressPromo,
+            tooltipTransactionTutorial,
+            tooltipPrivacyMode,
+            tooltipJointAccountDisclaimer,
+            tooltipWalletConnectWarning,
+            tooltipSwapIntro,
+            tooltipGiftCardsIntro,
+            tooltipLedgerPairingWarning,
+            tooltipTransactionInfoDismissed,
+            passcodeDontAskAgain,
+            passcodeAppCount,
+        ]
+
+        // Pera 6 writes to UserDefaults.standard, which Pera 7 inherits through the shared bundle id and also hands to
+        // third-party SDKs, so anything that reads or deletes there sticks to Pera 6's own keys.
+        private static let ownPrefixes = ["com.algorand.", "cache.key.", "promotion.dialog."]
+        private static let ownUnprefixedKeys: Set<String> = [
+            "shouldShowNewAccountAnimation",
+            "isMediaCleanupCompleted",
+            "isRekeySupported",
+            "shouldShowDevMenu",
+            "enableTestCards",
+            "overrideRemoteConfigValues",
+            "enableTestXOSwapPage",
+        ]
+
+        static func isPera6Key(_ key: String) -> Bool {
+            all.contains(key) || ownUnprefixedKeys.contains(key) || ownPrefixes.contains { key.hasPrefix($0) }
+        }
     }
 
     enum ErrorCode {

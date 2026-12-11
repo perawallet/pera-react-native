@@ -13,11 +13,16 @@
 import { useCallback, useEffect } from 'react'
 import { BackHandler } from 'react-native'
 
-import { useWebView } from '@modules/webview/hooks'
-import { useSendFunds, useClaimAssets } from '@modules/transactions/hooks'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
+import { openExplorerUrl } from '@modules/webview'
+import {
+    useSendFunds,
+    useClaimAssets,
+    useSendScope,
+} from '@modules/transactions/hooks'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useRoute } from '@react-navigation/native'
-import { generateUniqueId } from '@perawallet/wallet-core-shared'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 type SuccessVariant =
     | 'payment'
@@ -33,14 +38,21 @@ type SuccessRouteParams = {
 
 type UseTransactionSuccessScreenResult = {
     handleDone: () => void
-    /**
-     * Undefined on a network with no explorer (`custom`'s `explorerUrl` is `''`
-     * by design), so the CTA is hidden rather than opening the schemeless
-     * relative path the interpolation would otherwise produce. Same shape as
-     * `useTransactionHashRow.onOpenExplorer`.
-     */
-    handleViewInExplorer: (() => void) | undefined
+    /** Undefined on a network with no explorer, such as a custom one, so the CTA is hidden. */
+    handleViewInExplorer: Optional<() => void>
     variant: SuccessVariant
+    /** The send is only broadcast; History shows it confirm or fail. */
+    isAwaitingConfirmation: boolean
+    networkName: string
+    explorerName: string
+}
+
+const successVariantOf = (
+    routeVariant: SuccessRouteParams['variant'],
+    isCloseAccount: boolean,
+): SuccessVariant => {
+    if (routeVariant) return routeVariant
+    return isCloseAccount ? 'close_account' : 'payment'
 }
 
 export const useTransactionSuccessScreen =
@@ -54,17 +66,18 @@ export const useTransactionSuccessScreen =
         const { onFinished: sendFundsOnFinished, isCloseAccount } =
             useSendFunds()
         const { onFinished: claimOnFinished } = useClaimAssets()
-        const { networkConfig } = useNetwork()
-        const { pushWebView } = useWebView()
+        const scope = useSendScope()
+        const descriptor = getChainDescriptor(scope.chainId)
+        const explorerUrl = descriptor.explorer.transactionUrl(
+            scope.networkId,
+            transactionId,
+        )
+        const { playSuccess } = useTransactionOutcomeHaptics()
 
         const isClaimFlow =
             routeVariant === 'claim' || routeVariant === 'reject'
 
-        const variant: SuccessVariant = routeVariant
-            ? routeVariant
-            : isCloseAccount
-              ? 'close_account'
-              : 'payment'
+        const variant = successVariantOf(routeVariant, isCloseAccount)
 
         const handleDone = useCallback(() => {
             if (isClaimFlow) {
@@ -75,16 +88,15 @@ export const useTransactionSuccessScreen =
         }, [isClaimFlow, claimOnFinished, sendFundsOnFinished])
 
         const viewInExplorer = useCallback(() => {
-            if (!networkConfig.explorerUrl) return
-            pushWebView({
-                url: `${networkConfig.explorerUrl}/tx/${transactionId}`,
-                id: generateUniqueId(),
-            })
-        }, [networkConfig.explorerUrl, transactionId, pushWebView])
+            if (!explorerUrl) return
+            openExplorerUrl(explorerUrl)
+        }, [explorerUrl])
 
-        const handleViewInExplorer = networkConfig.explorerUrl
-            ? viewInExplorer
-            : undefined
+        const handleViewInExplorer = explorerUrl ? viewInExplorer : undefined
+
+        useEffect(() => {
+            playSuccess()
+        }, [playSuccess])
 
         useEffect(() => {
             const subscription = BackHandler.addEventListener(
@@ -101,5 +113,8 @@ export const useTransactionSuccessScreen =
             handleDone,
             handleViewInExplorer,
             variant,
+            isAwaitingConfirmation: !descriptor.protocol.confirmsOnSubmit,
+            networkName: descriptor.displayName,
+            explorerName: descriptor.explorer.name,
         }
     }

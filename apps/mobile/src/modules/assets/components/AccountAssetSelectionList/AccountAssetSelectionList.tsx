@@ -10,36 +10,60 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { EmptyView } from '@components/EmptyView'
+import { useCallback, type ReactElement, type ReactNode } from 'react'
+import {
+    HoldingRestrictions,
+    type AssetWithAccountBalance,
+    type ChainAssetBalance,
+} from '@perawallet/wallet-core-accounts'
+import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
+import { EmptyState } from '@components/EmptyState'
 import { AssetSelectionList } from '@modules/assets/components'
+import { scopedAssetKey } from '@utils/scopedAssetKey'
 import { AccountAssetItemView } from '../AssetItem/AccountAssetItemView'
 import { useAccountAssetSelectionList } from './useAccountAssetSelectionList'
 import { useStyles } from './styles'
 
 export type AccountAssetSelectionListProps = {
-    onAssetSelected: (asset: AssetWithAccountBalance) => void
+    onAssetSelected: (asset: ChainAssetBalance) => void
     isVisible?: boolean
     inBottomSheet?: boolean
     hasPadding?: boolean
-    excludeAssetId?: string
+    excludeAsset?: AssetRef
     filterAsset?: (asset: AssetWithAccountBalance) => boolean
     searchPlaceholder: string
     emptyResultTitle: string
     emptyResultBody: string
+    /** See `useAccountAssetSelectionList`'s `chainId`. */
+    chainId?: ChainId
+    /** See `useAccountAssetSelectionList`'s `chainIds`. */
+    chainIds?: readonly ChainId[]
+    /** Pinned under the search input, such as filter chips. */
+    searchAccessory?: ReactNode
+    /** Rows draw their network on the icon. */
+    isChainShown?: boolean
+    /** Shown when the list has nothing to offer, no search term is active and the read didn't fail. */
+    emptyView?: ReactElement
 }
+
+const keyOf = (item: ChainAssetBalance) =>
+    scopedAssetKey(item.scope, item.assetId)
 
 export const AccountAssetSelectionList = ({
     onAssetSelected,
     isVisible,
     inBottomSheet,
     hasPadding = true,
-    excludeAssetId,
+    excludeAsset,
     filterAsset,
     searchPlaceholder,
     emptyResultTitle,
     emptyResultBody,
+    chainId,
+    chainIds,
+    searchAccessory,
+    isChainShown = false,
+    emptyView,
 }: AccountAssetSelectionListProps) => {
     const styles = useStyles({ hasPadding })
     const {
@@ -48,44 +72,70 @@ export const AccountAssetSelectionList = ({
         setSearchFilter,
         debouncedSearchFilter,
         isLoading,
-    } = useAccountAssetSelectionList({ isVisible, excludeAssetId, filterAsset })
+        isError,
+    } = useAccountAssetSelectionList({
+        isVisible,
+        excludeAsset,
+        filterAsset,
+        chainId,
+        chainIds,
+    })
 
     const renderItem = useCallback(
-        ({ item }: { item: AssetWithAccountBalance }) => (
-            <AccountAssetItemView
-                onPress={() => onAssetSelected(item)}
-                style={styles.item}
-                accountBalance={item}
-                // Every consumer of this list moves funds (send, swap, card),
-                // and a frozen holding can't be transferred — keep it visible
-                // so the user knows it exists, but not selectable.
-                disabled={item.isFrozen}
-                showFrozenBadge={item.isFrozen}
-                testID={`asset-list-item-${item.assetId}`}
-            />
-        ),
-        [onAssetSelected, styles],
+        ({ item }: { item: ChainAssetBalance }) => {
+            const isTransferBlocked =
+                item.restriction === HoldingRestrictions.transferBlocked
+            return (
+                <AccountAssetItemView
+                    onPress={() => onAssetSelected(item)}
+                    style={styles.item}
+                    accountBalance={item}
+                    scope={item.scope}
+                    // Every consumer of this list moves funds (send, swap,
+                    // card), and a restricted holding can't be transferred —
+                    // keep it visible so the user knows it exists, but not
+                    // selectable.
+                    disabled={isTransferBlocked}
+                    showFrozenBadge={isTransferBlocked}
+                    showChainBadge={isChainShown}
+                    testID={
+                        isChainShown
+                            ? `asset-list-item-${item.scope.chainId}-${item.assetId}`
+                            : `asset-list-item-${item.assetId}`
+                    }
+                />
+            )
+        },
+        [isChainShown, onAssetSelected, styles],
     )
+
+    const renderListEmpty = () => {
+        if (debouncedSearchFilter) {
+            return (
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
+                    title={emptyResultTitle}
+                    body={emptyResultBody}
+                />
+            )
+        }
+        return isError ? undefined : emptyView
+    }
 
     return (
         <AssetSelectionList
             data={filteredBalanceData}
             renderItem={renderItem}
-            keyExtractor={item => item.assetId}
+            keyExtractor={keyOf}
             searchValue={searchFilter}
             onSearchChange={setSearchFilter}
             searchPlaceholder={searchPlaceholder}
+            searchAccessory={searchAccessory}
             isLoading={isLoading}
             skeletonCount={3}
             inBottomSheet={inBottomSheet}
-            ListEmptyComponent={
-                debouncedSearchFilter ? (
-                    <EmptyView
-                        title={emptyResultTitle}
-                        body={emptyResultBody}
-                    />
-                ) : undefined
-            }
+            ListEmptyComponent={renderListEmpty()}
         />
     )
 }

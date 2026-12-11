@@ -15,6 +15,8 @@ import {
     type MnemonicWordAtPosition,
     uniformIntBelow,
 } from '@perawallet/wallet-core-kms'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useHaptics } from '@hooks/useHaptics'
 
 const OPTIONS_PER_QUESTION = 3
 
@@ -27,15 +29,15 @@ const shuffle = <T>(arr: T[]): T[] => {
     return copy
 }
 
-export type BackupQuizItem = {
+export type BackupQuizQuestion = {
     position: number
     correctWord: string
     options: string[]
-    selectedWord: string | null
+    selectedWord: Nullable<string>
 }
 
 export type UseBackupQuizResult = {
-    items: BackupQuizItem[]
+    items: BackupQuizQuestion[]
     onSelect: (questionIdx: number, word: string) => void
     onSubmit: () => void
     isFilled: boolean
@@ -45,7 +47,7 @@ export type UseBackupQuizResult = {
 const buildQuestions = (
     correctPairs: MnemonicWordAtPosition[],
     distractorPool: string[],
-): BackupQuizItem[] => {
+): BackupQuizQuestion[] => {
     const correctSet = new Set(correctPairs.map(p => p.word))
     const pool = distractorPool.filter(w => !correctSet.has(w))
     const distractorsPerQuestion = OPTIONS_PER_QUESTION - 1
@@ -76,10 +78,11 @@ export const useBackupQuiz = (
     onSuccess: () => void,
     onWrong?: () => void,
 ): UseBackupQuizResult => {
-    const [items, setItems] = useState<BackupQuizItem[]>(() =>
+    const [items, setItems] = useState<BackupQuizQuestion[]>(() =>
         buildQuestions(correctPairs, distractorPool),
     )
     const [hasError, setHasError] = useState(false)
+    const haptics = useHaptics()
 
     // Compare correctPairs by *content* — callers commonly rebuild the array
     // every render (e.g. `picks ?? []`), so depending on reference identity
@@ -99,14 +102,20 @@ export const useBackupQuiz = (
         // eslint-disable-next-line react-hooks/exhaustive-deps -- key encodes correctPairs content
     }, [correctPairsKey, distractorPool])
 
-    const onSelect = useCallback((questionIdx: number, word: string) => {
-        setHasError(false)
-        setItems(prev =>
-            prev.map((item, i) =>
-                i === questionIdx ? { ...item, selectedWord: word } : item,
-            ),
-        )
-    }, [])
+    const onSelect = useCallback(
+        (questionIdx: number, word: string) => {
+            // Identical for every word: a right/wrong feel per tap would let the
+            // quiz be passed by trial and error without the phrase.
+            haptics.selection()
+            setHasError(false)
+            setItems(prev =>
+                prev.map((item, i) =>
+                    i === questionIdx ? { ...item, selectedWord: word } : item,
+                ),
+            )
+        },
+        [haptics],
+    )
 
     const isFilled = useMemo(
         () =>

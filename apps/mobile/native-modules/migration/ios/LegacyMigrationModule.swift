@@ -17,6 +17,9 @@ struct SimulateLegacyDatabaseArgs: Record {
   @Field var version: Int = LegacyMigrationConstants.simulatorVersion
   @Field var includeUnroutableAccounts: Bool = false
   @Field var includeAuthState: Bool = false
+  @Field var storeInAppSandbox: Bool = false
+  @Field var keyFault: String = "none"
+  @Field var includeEmptyStoreBeside: Bool = false
 }
 
 public class LegacyMigrationModule: Module {
@@ -27,8 +30,8 @@ public class LegacyMigrationModule: Module {
       AppGroupResolver.shared.hasLegacyData()
     }
 
-    AsyncFunction("getLegacyData") { () throws -> Any in
-      try LegacyDataBuilder().build()
+    AsyncFunction("getLegacyData") { () -> Any in
+      LegacyDataBuilder().build()
     }
 
     AsyncFunction("getMigrationPlans") { () -> [[String: Any]] in
@@ -38,7 +41,7 @@ public class LegacyMigrationModule: Module {
         "oldestSupported": LegacyMigrationConstants.simulatorVersion,
         "readerImpact":
           "iOS legacy store: Core Data (User blob, contacts, passkeys) + "
-          + "Keychain (algo25 / HD keys, PIN, biometric) + App Group "
+          + "Keychain (algo25 / HD keys, PIN, biometric) + standard "
           + "UserDefaults (preferences). No schema versioning — tolerant "
           + "decode handles every legacy version. Generate writes the full "
           + "fixture set in one call.",
@@ -47,16 +50,34 @@ public class LegacyMigrationModule: Module {
     }
 
     AsyncFunction("simulateLegacyDatabase") { (args: SimulateLegacyDatabaseArgs) throws in
+      guard let keyFault = KeychainFixture.KeyFault(rawValue: args.keyFault) else {
+        throw LegacyMigrationError.simulator("unknown keyFault '\(args.keyFault)'")
+      }
       try MigrationSimulator.generate(
         dbName: args.dbName,
         version: args.version,
         includeUnroutable: args.includeUnroutableAccounts,
-        includeAuthState: args.includeAuthState
+        includeAuthState: args.includeAuthState,
+        storeInAppSandbox: args.storeInAppSandbox,
+        keyFault: keyFault,
+        includeEmptyStoreBeside: args.includeEmptyStoreBeside
       )
     }
 
     AsyncFunction("resetLegacyData") { () in
       LegacyDataWiper().forceClear()
+    }
+
+    AsyncFunction("wipeMigratedLegacyData") { () throws in
+      try LegacyDataWiper().wipeMigrated()
+    }
+
+    AsyncFunction("wipeOrphanedLegacySecrets") { () throws -> Bool in
+      try LegacyDataWiper().wipeOrphanedSecrets()
+    }
+
+    AsyncFunction("simulateOrphanedLegacySecrets") { () throws in
+      try MigrationSimulator.generateOrphanedSecrets()
     }
   }
 }

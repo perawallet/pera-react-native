@@ -10,32 +10,44 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import {
     useAccountsStore,
     useAllAccounts,
-    AccountTypes,
-    type WalletAccount,
+    findAccountByAddressOn,
+    preferDefaultChain,
 } from '@perawallet/wallet-core-accounts'
-import { isValidAlgorandAddress } from '@perawallet/wallet-core-blockchain'
-import { trackEvent, OnboardingEvent } from '@analytics'
 import {
-    generateOrderedUniqueId,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
-import { useNfdResolve } from '@hooks/useNfdResolve'
+    addressCodecs,
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import { trackEvent, OnboardingEvent, AnalyticsMetadataKey } from '@analytics'
+import { useErrorToast } from '@hooks/useErrorToast'
+import { useIsMounted } from '@hooks/useIsMounted'
+import { useLanguage } from '@hooks/useLanguage'
+import { useNameResolve } from '@hooks/useNameResolve'
+import { useWatchableChainIds } from '@modules/onboarding/hooks'
+import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
 import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
 
 type UseWatchAccountScreenResult = {
     address: string
+    /** The chains an address can be watched on, for the field's scanner. */
+    watchableChainIds: readonly ChainId[]
     resolvedAddress: string
+    /** The resolved address in the watch chain's short form, or empty with no watch chain. */
+    truncatedResolvedAddress: string
+    descriptionKey: I18nKey
+    invalidAddressKey: I18nKey
     isValidAddress: boolean
     isDuplicateAddress: boolean
-    isNfdResolved: boolean
-    isNfdResolving: boolean
-    nfdName: Optional<string>
+    isNameResolved: boolean
+    isNameResolving: boolean
+    resolvedName: Optional<string>
     handleAddressChange: (text: string) => void
     handleWatchAccount: () => void
 }
@@ -45,46 +57,99 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
     const route =
         useRoute<RouteProp<AddAccountStackParamList, 'WatchAccount'>>()
     const accounts = useAllAccounts()
-    const setAccounts = useAccountsStore(state => state.setAccounts)
+    const importWatchAccount = useAccountsStore(
+        state => state.importWatchAccount,
+    )
+    const { showError } = useErrorToast()
+    const { t } = useLanguage()
+    const isMounted = useIsMounted()
+    // The import probes the address's other chains, so a second tap can land
+    // before it settles.
+    const isWatchingRef = useRef(false)
     const [address, setAddress] = useState(route.params?.prefillAddress ?? '')
 
-    const { resolvedAddress, isNfdResolved, isNfdResolving, nfdName } =
-        useNfdResolve(address)
+    const watchableChainIds = useWatchableChainIds()
+    const { resolvedAddress, isNameResolved, isNameResolving, resolvedName } =
+        useNameResolve(address, watchableChainIds)
 
-    const isValidAddress = isValidAlgorandAddress(resolvedAddress)
+    // The default chain decides when several chains accept the same address.
+    const watchChainId = preferDefaultChain(
+        watchableChainIds.filter(chainId =>
+            addressCodecs.get(chainId).isValid(resolvedAddress),
+        ),
+    )
+
+    const truncatedResolvedAddress =
+        watchChainId === undefined
+            ? ''
+            : addressCodecs.get(watchChainId).truncate(resolvedAddress)
+
+    const { descriptionKey, invalidAddressKey } =
+        watchAccountCopyFor(watchableChainIds)
+    const isValidAddress = watchChainId !== undefined
     const isDuplicateAddress =
-        isValidAddress && accounts.some(a => a.address === resolvedAddress)
+        watchChainId !== undefined &&
+        !!findAccountByAddressOn(accounts, watchChainId, resolvedAddress)
 
     const handleAddressChange = useCallback((text: string) => {
         setAddress(text)
     }, [])
 
     const handleWatchAccount = useCallback(() => {
-        if (!isValidAlgorandAddress(resolvedAddress) || isDuplicateAddress) {
+        if (
+            watchChainId === undefined ||
+            isDuplicateAddress ||
+            isWatchingRef.current
+        ) {
             return
         }
-
-        const newAccount = {
-            id: generateOrderedUniqueId(),
-            address: resolvedAddress,
-            type: AccountTypes.watch,
-        }
-
-        setAccounts([...accounts, newAccount])
-        trackEvent(OnboardingEvent.WatchAccountComplete)
-        navigation.push('NameAccount', {
-            account: newAccount as WalletAccount,
-        })
-    }, [resolvedAddress, isDuplicateAddress, accounts, setAccounts, navigation])
+        isWatchingRef.current = true
+        void (async () => {
+            try {
+                const account = await importWatchAccount(
+                    watchChainId,
+                    resolvedAddress,
+                    isNameResolved ? resolvedName : undefined,
+                )
+                trackEvent(OnboardingEvent.WatchAccountComplete, {
+                    [AnalyticsMetadataKey.ChainId]: watchChainId,
+                })
+                if (!isMounted()) return
+                navigation.push('NameAccount', {
+                    account,
+                    chainId: watchChainId,
+                })
+            } catch (error) {
+                if (isMounted()) showError(error, t('errors.general.title'))
+            } finally {
+                isWatchingRef.current = false
+            }
+        })()
+    }, [
+        watchChainId,
+        resolvedAddress,
+        isNameResolved,
+        resolvedName,
+        isDuplicateAddress,
+        importWatchAccount,
+        isMounted,
+        navigation,
+        showError,
+        t,
+    ])
 
     return {
         address,
+        watchableChainIds,
         resolvedAddress,
+        truncatedResolvedAddress,
+        descriptionKey,
+        invalidAddressKey,
         isValidAddress,
         isDuplicateAddress,
-        isNfdResolved,
-        isNfdResolving,
-        nfdName,
+        isNameResolved,
+        isNameResolving,
+        resolvedName,
         handleAddressChange,
         handleWatchAccount,
     }

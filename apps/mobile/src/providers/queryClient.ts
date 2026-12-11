@@ -21,11 +21,13 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { config } from '@perawallet/wallet-core-config'
 import {
+    describeError,
     isPeraServiceUnavailableError,
     isTransientNetworkError,
     logger,
     mutationDefaults,
     type PeraServiceUnavailableError,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 
 type PeraBackendUnavailableHandler = (
@@ -35,7 +37,7 @@ type PeraBackendUnavailableHandler = (
 // Set by QueryProvider (a React subtree that can reach the toast layer); this
 // module itself stays free of react-native imports so the browser extension's
 // offscreen document can share the same QueryClient instance.
-let peraBackendUnavailableHandler: PeraBackendUnavailableHandler | undefined
+let peraBackendUnavailableHandler: Optional<PeraBackendUnavailableHandler>
 
 /**
  * Registers the single handler notified whenever a `backend: 'pera'` request
@@ -54,8 +56,33 @@ export const setOnPeraBackendUnavailable = (
     }
 }
 
+/**
+ * A query or mutation that handles some of its failures itself says so in
+ * `meta.isExpectedFailure`: `true` for every failure, or a check that picks out
+ * its known refusals so anything else it hits still reports. A check that
+ * throws counts as no, so a broken check can't hide a failure.
+ */
+const isExpectedFailure = (
+    meta: Optional<Record<string, unknown>>,
+    error: unknown,
+): boolean => {
+    const expected = meta?.isExpectedFailure
+    if (expected === true) return true
+    if (typeof expected !== 'function') return false
+    try {
+        return expected(error) === true
+    } catch {
+        return false
+    }
+}
+
 const cache = new QueryCache({
-    onError: error => {
+    onError: (error, query) => {
+        // A failure the query handles itself must not fire a crash report and
+        // a dev RedBox.
+        if (isExpectedFailure(query.meta, error)) {
+            return
+        }
         // Transient connectivity errors are already logged at warn level by
         // the ky `beforeError` hook (see packages/shared/src/api/query-client).
         // Re-logging them at error level here would double-fire the dev RedBox
@@ -74,14 +101,20 @@ const cache = new QueryCache({
             peraBackendUnavailableHandler?.(error)
             return
         }
-        logger.error('An error has occurred:', { error })
+        logger.error('Query failed', {
+            errorSummary: describeError(error),
+            error,
+        })
     },
 })
 
 const mutationCache = new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-        // Same transient- and not-deployed-skip rationale as the query cache
-        // above.
+        // Same expected-, transient- and not-deployed-skip rationale as the
+        // query cache above.
+        if (isExpectedFailure(mutation.meta, error)) {
+            return
+        }
         if (isTransientNetworkError(error)) {
             return
         }
@@ -89,7 +122,8 @@ const mutationCache = new MutationCache({
             peraBackendUnavailableHandler?.(error)
             return
         }
-        logger.error('Mutation failed:', {
+        logger.error('Mutation failed', {
+            errorSummary: describeError(error),
             error,
             mutationKey: mutation.options.mutationKey,
         })

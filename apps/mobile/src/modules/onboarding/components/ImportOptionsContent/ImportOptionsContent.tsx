@@ -11,151 +11,57 @@
  */
 
 import React from 'react'
-import {
-    PWChip,
-    PWIcon,
-    PWSheetLayout,
-    PWText,
-    PWTouchableOpacity,
-    PWView,
-} from '@components/core'
-import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
-import { getTestProps } from '@utils/test-id-helper'
 import { useTranslation } from 'react-i18next'
+import type { MnemonicImportFormat } from '@perawallet/wallet-core-accounts'
+import { PWSheetLayout, PWView } from '@components/core'
+import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
+import { SheetOptionCard } from '../SheetOptionCard'
+import {
+    useImportOptionsContent,
+    type UseImportOptionsContentParams,
+} from './useImportOptionsContent'
 import { useStyles } from './styles'
 
-export type ImportOptionsContentResult = 'hdWallet' | 'algo25'
+export type ImportOptionsContentResult = MnemonicImportFormat
 
-export type ImportOptionsContentProps = Record<string, never>
+export type ImportOptionsContentProps = UseImportOptionsContentParams
 
-export const ImportOptionsContent = () => {
+export const ImportOptionsContent = (props: ImportOptionsContentProps) => {
     const styles = useStyles()
     const { t } = useTranslation()
     const { resolve } = useBottomSheetResult<ImportOptionsContentResult>()
+    const { options } = useImportOptionsContent(props)
 
     return (
         <PWSheetLayout
             header={
-                <SheetHeader title={t('onboarding.import_options.title')} />
+                <SheetHeader
+                    title={t('onboarding.import_options.title')}
+                    showClose
+                />
             }
         >
             <PWView style={styles.optionsContainer}>
-                <PWTouchableOpacity
-                    onPress={() => resolve('hdWallet')}
-                    style={styles.optionBox}
-                    {...getTestProps('import_options_hd_wallet_button')}
-                >
-                    <PWView style={styles.optionContent}>
-                        <PWView style={styles.optionTopContent}>
-                            <PWView style={styles.optionHeader}>
-                                <PWView style={styles.optionTitleContainer}>
-                                    <PWText
-                                        variant='h4'
-                                        numberOfLines={2}
-                                        ellipsizeMode='tail'
-                                    >
-                                        {t(
-                                            'onboarding.import_options.hd_wallet.title',
-                                        )}
-                                    </PWText>
-                                </PWView>
-                                <PWView style={styles.optionChipContainer}>
-                                    <PWChip
-                                        title={t(
-                                            'onboarding.import_options.hd_wallet.chip',
-                                        )}
-                                        variant='helper'
-                                    />
-                                </PWView>
-                            </PWView>
-                            <PWText
-                                variant='body'
-                                style={styles.optionBody}
-                                numberOfLines={3}
-                                ellipsizeMode='tail'
-                            >
-                                {t(
-                                    'onboarding.import_options.hd_wallet.description',
-                                )}
-                            </PWText>
-                        </PWView>
-                        <PWText
-                            variant='link'
-                            style={styles.optionLink}
-                            numberOfLines={2}
-                            ellipsizeMode='tail'
-                        >
-                            {t('onboarding.import_options.mnemonic_info')}
-                        </PWText>
-                    </PWView>
-
-                    <PWView style={styles.rightIconContainer}>
-                        <PWIcon
-                            name='chevron-right'
-                            size='sm'
-                            variant='secondary'
-                        />
-                    </PWView>
-                </PWTouchableOpacity>
-
-                <PWTouchableOpacity
-                    onPress={() => resolve('algo25')}
-                    style={styles.optionBox}
-                    {...getTestProps('import_options_algo25_button')}
-                >
-                    <PWView style={styles.optionContent}>
-                        <PWView style={styles.optionTopContent}>
-                            <PWView style={styles.optionHeader}>
-                                <PWView style={styles.optionTitleContainer}>
-                                    <PWText
-                                        variant='h4'
-                                        numberOfLines={2}
-                                        ellipsizeMode='tail'
-                                    >
-                                        {t(
-                                            'onboarding.import_options.algo25.title',
-                                        )}
-                                    </PWText>
-                                </PWView>
-                                <PWView style={styles.optionChipContainer}>
-                                    <PWChip
-                                        title={t(
-                                            'onboarding.import_options.algo25.chip',
-                                        )}
-                                    />
-                                </PWView>
-                            </PWView>
-                            <PWText
-                                variant='body'
-                                style={styles.optionBody}
-                                numberOfLines={3}
-                                ellipsizeMode='tail'
-                            >
-                                {t(
-                                    'onboarding.import_options.algo25.description',
-                                )}
-                            </PWText>
-                        </PWView>
-                        <PWText
-                            variant='link'
-                            style={styles.optionLink}
-                            numberOfLines={2}
-                            ellipsizeMode='tail'
-                        >
-                            {t(
-                                'onboarding.import_options.algo25.mnemonic_info',
-                            )}
-                        </PWText>
-                    </PWView>
-
-                    <PWView style={styles.rightIconContainer}>
-                        <PWIcon
-                            name='chevron-right'
-                            size='sm'
-                            variant='secondary'
-                        />
-                    </PWView>
-                </PWTouchableOpacity>
+                {options.map(option => (
+                    <SheetOptionCard
+                        key={option.testID}
+                        testID={option.testID}
+                        title={t(option.titleKey)}
+                        description={t(option.descriptionKey)}
+                        chip={
+                            option.chipKey && {
+                                label: t(option.chipKey),
+                                variant: option.chipVariant,
+                            }
+                        }
+                        onPress={() =>
+                            resolve({
+                                seed: option.seed,
+                                wordCount: option.wordCount,
+                            })
+                        }
+                    />
+                ))}
             </PWView>
         </PWSheetLayout>
     )

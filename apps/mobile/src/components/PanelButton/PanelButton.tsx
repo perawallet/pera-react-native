@@ -10,28 +10,30 @@
  limitations under the License
  */
 
+import type { ImageRequireSource } from 'react-native'
 import { useStyles } from './styles'
 import {
     type IconName,
     PWBadge,
     type PWBadgeProps,
     PWIcon,
+    PWImage,
     PWView,
     PWTouchableOpacity,
     type PWTouchableOpacityProps,
     PWText,
 } from '@components/core'
-import { getTestProps } from '@utils/test-id-helper'
 
 export type PanelButtonProps = {
     leftIcon?: IconName
+    leftImage?: ImageRequireSource
     rightIcon?: IconName
     title: string
     description?: string
     titleWeight: 'h3' | 'h4'
     variant?: 'default' | 'error'
     paddingStyle?: 'normal' | 'dense'
-    /** Optional badge shown inline next to the title (e.g. a "NEW" pill). */
+    /** Optional badge pinned to the top-right of the title (e.g. a "NEW" pill); a long title wraps beside it. */
     badge?: { label: string; variant?: PWBadgeProps['variant'] }
     /**
      * Optional link rendered below the description with its own press
@@ -46,6 +48,7 @@ export const PanelButton = (props: PanelButtonProps) => {
     const {
         style,
         leftIcon,
+        leftImage,
         rightIcon,
         title,
         titleWeight,
@@ -61,12 +64,12 @@ export const PanelButton = (props: PanelButtonProps) => {
     return (
         <PWTouchableOpacity
             onPress={onPress}
-            {...getTestProps(testID)}
+            testID={testID}
             {...rest}
         >
             <PWView
                 style={[style, themeStyle.buttonStyle]}
-                {...getTestProps(testID, 'view')}
+                testID={testID && `${testID}_view`}
             >
                 {!!leftIcon && (
                     <PWIcon
@@ -74,19 +77,31 @@ export const PanelButton = (props: PanelButtonProps) => {
                         variant={variant === 'error' ? 'error' : 'primary'}
                     />
                 )}
+                {leftImage !== undefined && (
+                    <PWImage
+                        source={leftImage}
+                        style={themeStyle.leftImageStyle}
+                        showLoadingIndicator={false}
+                        transition={false}
+                        testID={testID && `${testID}_image`}
+                    />
+                )}
                 <PWView style={themeStyle.textContainerStyle}>
                     <PWView style={themeStyle.titleContainerStyle}>
                         <PWText
                             style={themeStyle.textStyle}
                             variant={titleWeight}
-                            // A badged row is a highlighted one; keeping its
-                            // title to a single line holds the row height
-                            // steady across devices and font scales.
-                            truncate={!!badge}
-                            {...getTestProps(testID, 'text')}
+                            testID={testID && `${testID}_text`}
                         >
                             {title}
                         </PWText>
+                        {!!badge && (
+                            <PWBadge
+                                variant={badge.variant}
+                                value={badge.label}
+                                containerStyle={themeStyle.badgeContainerStyle}
+                            />
+                        )}
                         {rightIcon && <PWIcon name={rightIcon} />}
                     </PWView>
                     {!!description && (
@@ -94,39 +109,28 @@ export const PanelButton = (props: PanelButtonProps) => {
                             {description}
                         </PWText>
                     )}
-                    {(!!learnMore || !!badge) && (
+                    {!!learnMore && (
                         <PWView style={themeStyle.footerRowStyle}>
-                            {!!learnMore && (
-                                <PWTouchableOpacity
-                                    style={themeStyle.learnMoreStyle}
-                                    onPress={event => {
-                                        // Keep the tap on the link only — don't
-                                        // also trigger the row's onPress.
-                                        event?.stopPropagation?.()
-                                        learnMore.onPress()
-                                    }}
-                                    {...getTestProps(testID, 'learn_more')}
-                                >
-                                    {/*
+                            <PWTouchableOpacity
+                                style={themeStyle.learnMoreStyle}
+                                onPress={event => {
+                                    // Keep the tap on the link only — don't
+                                    // also trigger the row's onPress.
+                                    event?.stopPropagation?.()
+                                    learnMore.onPress()
+                                }}
+                                testID={testID && `${testID}_learn_more`}
+                            >
+                                {/*
                                       linkPositive keeps the teal link tone in
                                       both themes (link's dark tone is the brand
                                       yellow), per the Quantum "Learn more"
                                       design.
                                     */}
-                                    <PWText variant='linkPositive'>
-                                        {learnMore.label}
-                                    </PWText>
-                                </PWTouchableOpacity>
-                            )}
-                            {!!badge && (
-                                <PWBadge
-                                    variant={badge.variant}
-                                    value={badge.label}
-                                    containerStyle={
-                                        themeStyle.badgeContainerStyle
-                                    }
-                                />
-                            )}
+                                <PWText variant='linkPositive'>
+                                    {learnMore.label}
+                                </PWText>
+                            </PWTouchableOpacity>
                         </PWView>
                     )}
                 </PWView>

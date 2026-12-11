@@ -11,13 +11,17 @@
  */
 
 import { useCallback } from 'react'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { seedOf, type WalletAccount } from '@perawallet/wallet-core-accounts'
+import { logger } from '@perawallet/wallet-core-shared'
 import { useMnemonicBackupStore } from '../store'
-import { getMnemonicBackupKeyId } from '../utils'
 
 export type UseMarkMnemonicBackupCompleteResult = (
     account: WalletAccount,
 ) => void
+
+const hasLocalKey = (account: WalletAccount): boolean =>
+    account.custody.kind === 'local' &&
+    Object.values(account.chains).some(entry => entry?.keyPairId)
 
 export const useMarkMnemonicBackupComplete =
     (): UseMarkMnemonicBackupCompleteResult => {
@@ -25,9 +29,20 @@ export const useMarkMnemonicBackupComplete =
 
         return useCallback(
             (account: WalletAccount) => {
-                const keyId = getMnemonicBackupKeyId(account)
-                if (keyId === null) return
-                markBackedUp(keyId)
+                const seedId = seedOf(account)
+                if (seedId === undefined) {
+                    // Imports and restores mark right after minting keys, so a
+                    // local account that still resolves no seed means the mark
+                    // raced the keystore and the reminder will wrongly stay.
+                    if (hasLocalKey(account)) {
+                        logger.warn(
+                            'useMarkMnemonicBackupComplete: no seed resolved for a local account',
+                            { accountId: account.id },
+                        )
+                    }
+                    return
+                }
+                markBackedUp(seedId)
             },
             [markBackedUp],
         )

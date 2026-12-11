@@ -13,11 +13,17 @@
 import { useCallback } from 'react'
 import type { PeraNotification } from '@perawallet/wallet-core-messages'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { LoadingView } from '@components/LoadingView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
-import { PWFlatList, PWRefreshControl, PWScreen } from '@components/core'
+import {
+    PWButton,
+    PWFlatList,
+    PWRefreshControl,
+    PWScreen,
+    PWView,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { NotificationItem } from '@modules/messages/components/NotificationItem/NotificationItem'
 import { useStyles } from './styles'
@@ -33,11 +39,15 @@ export const NotificationsScreen = () => {
         isRefetching,
         isError,
         isOffline,
+        isIntegrityBlocked,
         refetch,
         loadMoreItems,
         isFetchingNextPage,
         keyExtractor,
         handleNotificationPress,
+        canMarkAllAsRead,
+        showMarkAllAsRead,
+        markAllAsRead,
         listRef,
         isUnavailableOnNetwork,
         isDeviceUnregistered,
@@ -65,6 +75,25 @@ export const NotificationsScreen = () => {
 
     return (
         <PWScreen scroll='never'>
+            {showMarkAllAsRead && (
+                <PWView style={styles.markAllRow}>
+                    <PWButton
+                        variant='link'
+                        paddingStyle='none'
+                        title={t('notifications.mark_all_read')}
+                        onPress={markAllAsRead}
+                        isDisabled={!canMarkAllAsRead}
+                        style={
+                            canMarkAllAsRead ? undefined : styles.markAllSpent
+                        }
+                        accessibilityElementsHidden={!canMarkAllAsRead}
+                        importantForAccessibility={
+                            canMarkAllAsRead ? 'auto' : 'no-hide-descendants'
+                        }
+                        testID='notifications_mark_all_read_button'
+                    />
+                </PWView>
+            )}
             <PWFlatList
                 pauseSyncOnInteraction
                 ref={listRef}
@@ -85,13 +114,14 @@ export const NotificationsScreen = () => {
                     <OfflineTolerantView
                         isOffline={isOffline}
                         isUnavailable={isUnavailableOnNetwork}
+                        isIntegrityBlocked={isIntegrityBlocked}
                         isError={isError}
                         onRetry={refetch}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='notifications'
+                            placement='screen'
                             isLoading={isPending}
-                            style={styles.emptyView}
-                            icon='bell'
                             title={emptyCopy.title}
                             body={emptyCopy.body}
                         />

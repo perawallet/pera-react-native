@@ -10,7 +10,9 @@
  limitations under the License
  */
 
-import { logger } from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { logger, toError } from '@perawallet/wallet-core-shared'
+import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
 import type {
     LegacyMigrationData,
     MigrationStepName,
@@ -33,6 +35,7 @@ import {
     migrateWalletConnect,
     type WalletConnectMigrationResult,
 } from './migrateWalletConnect'
+import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
     preferences: boolean
@@ -69,11 +72,24 @@ export const EXTRAS_STEP_NAMES: ExtrasMigrationStepName[] = [
     'stashed',
 ]
 
+export type ExtrasMigrationOptions = {
+    chainId: ChainId
+    /** Defaults to every extras step. */
+    steps?: ExtrasMigrationStepName[]
+    /** Steps that already ran once; preferences and swaps then only fill settings still at their defaults. */
+    rerunSteps?: ExtrasMigrationStepName[]
+    /** Defaults to the keystore, as the v1 handler and blob importer do. */
+    walletConnectSessionKeys?: WalletConnectV1SessionKeyStore
+}
+
 export const runExtrasMigration = async (
     data: LegacyMigrationData,
-    steps?: ExtrasMigrationStepName[],
+    options: ExtrasMigrationOptions,
 ): Promise<ExtrasMigrationResult> => {
-    const enabled = new Set(steps ?? EXTRAS_STEP_NAMES)
+    const enabled = new Set(options.steps ?? EXTRAS_STEP_NAMES)
+    const rerun = new Set(options.rerunSteps ?? [])
+    const writeMode = (step: ExtrasMigrationStepName): PreferenceWriteMode =>
+        rerun.has(step) ? 'fillDefaults' : 'overwrite'
     const result: ExtrasMigrationResult = {
         preferences: false,
         swaps: false,
@@ -93,13 +109,17 @@ export const runExtrasMigration = async (
 
     if (enabled.has('preferences'))
         runStep(result, 'preferences', () => {
-            migratePreferences(data.preferences)
+            migratePreferences(
+                data.preferences,
+                options.chainId,
+                writeMode('preferences'),
+            )
             result.preferences = true
         })
 
     if (enabled.has('swaps'))
         runStep(result, 'swaps', () => {
-            migrateSwaps(data.preferences)
+            migrateSwaps(data.preferences, writeMode('swaps'))
             result.swaps = true
         })
 
@@ -130,13 +150,20 @@ export const runExtrasMigration = async (
     // lacks the WC v2 keychain/session material and Pera RN has no WC v2
     // client. See LegacyWalletConnectV2Session.
     if (enabled.has('walletConnect'))
-        runStep(result, 'walletConnect', () => {
-            result.walletConnect = migrateWalletConnect(data.walletConnectV1)
+        await runAsyncStep(result, 'walletConnect', async () => {
+            result.walletConnect = await migrateWalletConnect(
+                data.walletConnectV1,
+                options.chainId,
+                { sessionKeys: options.walletConnectSessionKeys },
+            )
         })
 
     if (enabled.has('passkeys'))
         await runAsyncStep(result, 'passkeys', async () => {
-            result.passkeys = await migratePasskeys(data.passkeys)
+            result.passkeys = await migratePasskeys(
+                data.passkeys,
+                options.chainId,
+            )
         })
 
     if (enabled.has('stashed'))
@@ -178,7 +205,7 @@ const captureFailure = (
     step: ExtrasMigrationStepName,
     err: unknown,
 ): void => {
-    const reason = err instanceof Error ? err.message : String(err)
-    logger.error(`Legacy ${step} migration failed`, { error: err })
+    const reason = toError(err).message
+    logger.error('Legacy extras migration failed', { step, error: err })
     result.failed.push({ step, reason })
 }

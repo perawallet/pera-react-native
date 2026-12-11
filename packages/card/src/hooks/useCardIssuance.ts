@@ -16,10 +16,11 @@ import {
     useQueryClient,
     type Mutation,
 } from '@tanstack/react-query'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional, Maybe } from '@perawallet/wallet-core-shared'
 import { CardOrderNotVerifiedError } from '../api/card'
 import { CardStatus, VerificationState, isKycVerified } from '../models'
-import type { Card } from '../models'
+import type { Card, CardEligibilityReason } from '../models'
 import { cardMutationKeys } from './querykeys'
 import { useCardStatusQuery } from './useCardStatusQuery'
 import { useCardUserQuery } from './useCardUserQuery'
@@ -34,7 +35,7 @@ const STATUS_POLL_MS = 5000
 /**
  * Poll cadence for the KYC decision while the dashboard waits with no card.
  * Deliberately slower than onboarding's 4s active-wait: this is an idle
- * background watch, not a "user just finished Veriff" moment.
+ * background watch, not a "user just finished KYC" moment.
  */
 const USER_POLL_MS = 15_000
 
@@ -47,6 +48,8 @@ export const CardIssuanceState = {
     VerificationRejected: 'VERIFICATION_REJECTED',
     /** Order in flight or accepted, or the card is provisioning (PENDING). */
     Issuing: 'ISSUING',
+    /** KYC is VERIFIED but no tax ID is on file, which an order needs. */
+    TaxIdRequired: 'TAX_ID_REQUIRED',
     /** The order attempt failed for a non-KYC reason: offer a retry. */
     OrderFailed: 'ORDER_FAILED',
     /** The Baanx card exists: the dashboard can show real card affordances. */
@@ -57,13 +60,19 @@ export type CardIssuanceState =
 
 export type UseCardIssuanceResult = {
     state: CardIssuanceState
-    /** Fires a fresh order after a failed attempt (OrderFailed only). */
+    /** Fires a fresh order: after a failed attempt, or once a tax ID is added. */
     retryOrder: () => void
     /** The Baanx card, once the status query has one. `null` when there is no
      *  card yet, `undefined` while the first fetch is in flight. */
-    card: Optional<Nullable<Card>>
+    card: Maybe<Card>
     /** True when the status query is paused waiting for connectivity. */
     isStatusPaused: boolean
+    /**
+     * Why Baanx won't issue a card yet, when it says so. Read alongside
+     * `VerificationPending`, which otherwise can't distinguish "queued for
+     * review" from "blocked on extra compliance checks".
+     */
+    eligibilityReason: Nullable<CardEligibilityReason>
 }
 
 type OrderAttempt = {
@@ -118,7 +127,7 @@ const isBlockingMutation = (mutation: Mutation): boolean =>
  * order the explicit `retryOrder` is the recovery path; auto-fire stays
  * disarmed so a broken backend is never hammered.
  */
-export const useCardIssuance = (): UseCardIssuanceResult => {
+export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     const queryClient = useQueryClient()
 
     // Every order attempt under the shared key, whichever mounted instance
@@ -132,7 +141,7 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
             submittedAt: mutation.state.submittedAt,
         }),
     })
-    const latestAttempt = orderAttempts.reduce<OrderAttempt | undefined>(
+    const latestAttempt = orderAttempts.reduce<Optional<OrderAttempt>>(
         (newest, attempt) =>
             newest === undefined || attempt.submittedAt >= newest.submittedAt
                 ? attempt
@@ -142,7 +151,7 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
     const isOrderInFlight = latestAttempt?.status === 'pending'
     const hasOrderSucceeded = latestAttempt?.status === 'success'
 
-    const statusQuery = useCardStatusQuery({
+    const statusQuery = useCardStatusQuery(scope, {
         // Poll while issuance is in motion: order accepted (or still in
         // flight) but the card not visible yet, or the card is visible but
         // still provisioning. This is the docs' "poll until ACTIVE".
@@ -159,7 +168,7 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
     // "has no card", or loading would briefly claim the card is missing.
     const hasNoCard = statusQuery.data === null
 
-    const userQuery = useCardUserQuery({
+    const userQuery = useCardUserQuery(scope, {
         // The KYC watch only exists while there is no card: card-holders
         // never trigger dashboard /v1/user traffic.
         enabled: hasNoCard,
@@ -174,13 +183,16 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
     })
     const verificationState = userQuery.data?.verificationState
     const isVerified = isKycVerified(verificationState ?? null)
+    // Strict false: an unknown `hasTin` must not hold the order back.
+    const needsTaxId = isVerified && userQuery.data?.hasTin === false
 
-    const orderMutation = useOrderCardMutation()
+    const orderMutation = useOrderCardMutation(scope)
     const { mutate: mutateOrder } = orderMutation
 
     const hasBlockingAttempt =
         latestAttempt !== undefined && isBlockingAttempt(latestAttempt)
-    const shouldAutoOrder = hasNoCard && isVerified && !hasBlockingAttempt
+    const shouldAutoOrder =
+        hasNoCard && isVerified && !needsTaxId && !hasBlockingAttempt
 
     // One auto-attempt per verified window. The ref latch resets only when
     // the user leaves VERIFIED, which breaks the pathological loop where
@@ -227,6 +239,10 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
         // Succeeded-but-still-404 bridges the gap until the invalidated
         // status query sees the provisioning card.
         state = CardIssuanceState.Issuing
+    } else if (needsTaxId) {
+        // Ahead of OrderFailed: an order refused for the missing tax ID is
+        // fixed by adding one, not by retrying.
+        state = CardIssuanceState.TaxIdRequired
     } else if (hasBlockingAttempt) {
         // Only a settled non-KYC failure can reach here.
         state = CardIssuanceState.OrderFailed
@@ -251,5 +267,6 @@ export const useCardIssuance = (): UseCardIssuanceResult => {
         // status query just to read the card.
         card,
         isStatusPaused: statusQuery.fetchStatus === 'paused',
+        eligibilityReason: userQuery.data?.eligibilityReason ?? null,
     }
 }

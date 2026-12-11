@@ -10,17 +10,42 @@
  limitations under the License
  */
 
-import { type Network, queryClient } from '@perawallet/wallet-core-shared'
+import {
+    addressCodecs,
+    i18nKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    AppError,
+    ErrorCategory,
+    getNetworkErrorMessageKeys,
+    isPeraNetworkError,
+    isRawPlatformNetworkError,
+    queryClient,
+    type ErrorMetadata,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { ExportCsvParams, CsvExportResult } from './types'
 import { generateFilename, buildCsvQueryParams, countCsvRows } from './utils'
 
-/**
- * Custom error class for CSV export operations.
- */
-export class CsvExportError extends Error {
+// A 429 is the device's export allowance or the explorer's rate limit; both clear with time.
+const RATE_LIMITED_COPY: Partial<ErrorMetadata> = {
+    titleKey: i18nKey('errors.api.rate_limited.title'),
+    messageKey: i18nKey('errors.api.rate_limited.body'),
+}
+
+// A 429, timeout or 5xx names itself; the rest keep the generic copy, never the backend's text.
+const copyOf = (error: Optional<Error>): Partial<ErrorMetadata> => {
+    if (!isPeraNetworkError(error)) return {}
+    if (error.status === 429) return RATE_LIMITED_COPY
+    if (error.kind !== 'server' && error.kind !== 'timeout') return {}
+    const { titleKey, bodyKey } = getNetworkErrorMessageKeys(error)
+    return { titleKey, messageKey: bodyKey }
+}
+
+export class CsvExportError extends AppError {
     public statusCode?: number
     public url?: string
-    public originalError?: Error
 
     constructor(
         message: string,
@@ -28,20 +53,29 @@ export class CsvExportError extends Error {
         url?: string,
         originalError?: Error,
     ) {
-        super(message)
+        super(
+            message,
+            { category: ErrorCategory.NETWORK, ...copyOf(originalError) },
+            originalError,
+        )
         this.name = 'CsvExportError'
         this.statusCode = statusCode
         this.url = url
-        this.originalError = originalError
+        // The cause's message is flattened into ours, so a raw platform
+        // offline failure is still recognisable here and must stay unreported.
+        this.metadata.expected = isRawPlatformNetworkError(this)
     }
 }
+
+const isValidAccountAddress = (address: string, scope: ChainScope): boolean =>
+    addressCodecs.has(scope.chainId) &&
+    addressCodecs.get(scope.chainId).isValid(address, scope.networkId)
 
 /**
  * Parameters for the fetch CSV endpoint.
  */
 export type FetchCsvParams = ExportCsvParams & {
-    /** The network to fetch from (mainnet or testnet) */
-    network: Network
+    scope: ChainScope
     /** Optional: AbortSignal for cancellation */
     signal?: AbortSignal
 }
@@ -52,20 +86,19 @@ export type FetchCsvParams = ExportCsvParams & {
  * This function uses queryClient for networking.
  * Returns the raw CSV content along with metadata.
  *
- * @param params - Export parameters including address, network, date range
+ * @param params - Export parameters including address, scope, date range
  * @returns CsvExportResult with the CSV data and metadata
  * @throws CsvExportError if the export fails
  */
 export const fetchTransactionsCsv = async (
     params: FetchCsvParams,
 ): Promise<CsvExportResult> => {
-    const { accountAddress, network, dateRange, filename, signal, assetId } =
+    const { accountAddress, scope, dateRange, filename, signal, assetId } =
         params
 
-    // Validate address format (Algorand addresses are 58 characters)
-    if (!accountAddress || accountAddress.length !== 58) {
+    if (!isValidAccountAddress(accountAddress, scope)) {
         throw new CsvExportError(
-            `Invalid account address: ${accountAddress}. Expected 58-character base32 address.`,
+            `Invalid ${scope.chainId} account address: ${accountAddress}`,
         )
     }
 
@@ -78,7 +111,7 @@ export const fetchTransactionsCsv = async (
     try {
         const response = await queryClient<string>({
             backend: 'pera',
-            network,
+            scope,
             method: 'GET',
             url: endpoint,
             params: queryParams,

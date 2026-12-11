@@ -10,62 +10,61 @@
  limitations under the License
  */
 
-import { queryClient, type Network } from '@perawallet/wallet-core-shared'
-import {
-    swapHistoryResponseSchema,
-    swapDistinctPairsHistoryResponseSchema,
-    type SwapHistoryApiResponse,
-    type SwapDistinctPairsHistoryApiResponse,
-} from './schema'
-import {
-    transformSwapHistoryItem,
-    transformSwapDistinctPairItem,
-} from './transformers'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { SwapHistoryItem } from '../../models'
+import { transformSwapOrderItem } from '../orders/transformers'
+import { cursorOf, routerRequest } from '../router-request'
+import { swapAssetRefOf, type ResolveSwapAssetRef } from '../router-ids'
+import { isDeviceNotFoundError } from '../../utils/routerErrors'
+import { swapHistoryResponseSchema } from './schema'
 
-export const fetchSwapHistory = async (
-    address: string,
-    network: Network,
-    statuses?: string,
-    cursor?: string,
-    limit?: number,
-) => {
-    const response = await queryClient<SwapHistoryApiResponse>({
-        backend: 'pera',
-        network,
-        method: 'GET',
-        url: `/v2/dex-swap/history/`,
-        params: {
-            address,
-            ...(statuses ? { statuses } : {}),
-            ...(cursor ? { cursor } : {}),
-            ...(limit !== undefined ? { limit } : {}),
-        },
-    })
-
-    const parsed = swapHistoryResponseSchema.parse(response.data)
-    return {
-        results: parsed.results.map(transformSwapHistoryItem),
-        next: parsed.next,
-        previous: parsed.previous,
-    }
+export type FetchSwapHistoryParams = {
+    deviceId: string
+    /** Router account ids (CAIP-10) to narrow to; empty for every account on the device. */
+    accounts: string[]
+    cursor?: string
+    limit?: number
 }
 
-export const fetchDistinctPairsHistory = async (
-    address: string,
-    network: Network,
-    statuses?: string,
-) => {
-    const response = await queryClient<SwapDistinctPairsHistoryApiResponse>({
-        backend: 'pera',
-        network,
-        method: 'GET',
-        url: `/v2/dex-swap/distinct-pairs-history/`,
-        params: {
-            address,
-            ...(statuses ? { statuses } : {}),
-        },
-    })
+export type SwapHistoryPage = {
+    results: SwapHistoryItem[]
+    next: Nullable<string>
+}
 
-    const parsed = swapDistinctPairsHistoryResponseSchema.parse(response.data)
-    return parsed.results.map(transformSwapDistinctPairItem)
+/**
+ * Every route and status, newest first; the router has no status filter. A
+ * device the router doesn't know has no history yet, so it reads as empty.
+ */
+export const fetchSwapHistory = async (
+    { deviceId, accounts, cursor, limit }: FetchSwapHistoryParams,
+    scope: ChainScope,
+    resolve: ResolveSwapAssetRef = swapAssetRefOf,
+): Promise<SwapHistoryPage> => {
+    let data: unknown
+    try {
+        data = await routerRequest({
+            scope,
+            method: 'GET',
+            path: 'history/',
+            params: {
+                device_id: deviceId,
+                ...(accounts.length > 0
+                    ? { accounts: accounts.join(',') }
+                    : {}),
+                ...(cursor ? { cursor } : {}),
+                ...(limit !== undefined ? { limit } : {}),
+            },
+        })
+    } catch (error) {
+        if (isDeviceNotFoundError(error)) return { results: [], next: null }
+        throw error
+    }
+    const parsed = swapHistoryResponseSchema.parse(data)
+    return {
+        results: parsed.results.map(item =>
+            transformSwapOrderItem(item, resolve),
+        ),
+        next: cursorOf(parsed.next),
+    }
 }

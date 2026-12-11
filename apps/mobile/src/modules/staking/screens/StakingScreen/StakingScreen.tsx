@@ -21,7 +21,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { useLanguage } from '@hooks/useLanguage'
@@ -44,6 +44,7 @@ export const StakingScreen = () => {
         isLoading,
         isError,
         isOffline,
+        isIntegrityBlocked,
         handleRetry,
         handleProjectPress,
         handleHelpOpen,
@@ -89,10 +90,11 @@ export const StakingScreen = () => {
                     {t('staking.subtitle')}
                 </PWText>
 
-                {/* Only the offline arm is delegated — staking keeps its own
-                    branded error container below. */}
+                {/* Only the offline and integrity arms are delegated; staking
+                    keeps its own branded error container below. */}
                 <OfflineTolerantView
                     isOffline={isOffline}
+                    isIntegrityBlocked={isIntegrityBlocked}
                     onRetry={handleRetry}
                     retryLabel={t('staking.retry')}
                     offlineTestID='staking-offline-view'
@@ -156,7 +158,9 @@ export const StakingScreen = () => {
                     )}
 
                     {!isLoading && !isError && projects.length === 0 && (
-                        <EmptyView
+                        <EmptyState
+                            visual='staking'
+                            placement='screen'
                             title={t('staking.empty_title')}
                             body={t('staking.empty_body')}
                             testID='staking-empty-view'

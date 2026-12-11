@@ -10,14 +10,49 @@
  limitations under the License
  */
 
-import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
+import {
+    afterEach,
+    describe,
+    it,
+    expect,
+    beforeEach,
+    vi,
+    type Mock,
+} from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { useQRViewScreen } from '../useQRViewScreen'
+
+import {
+    unreachableChainsNoteOf,
+    useAccountCapabilityScope,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    addressCodecs,
+    type AddressCodec,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { AnalyticsMetadataKey, AnalyticsScreenName } from '@analytics'
+import { registerAlgorandAddressCodec } from '@test-utils/algorandAccountsAdapter'
 import { shareText } from '@utils/shareText'
 import { useReceiveFunds } from '@modules/transactions/hooks'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useClipboard } from '@hooks/useClipboard'
-import { useDeepLink } from '@hooks/useDeepLink'
+import { useQRViewScreen } from '../useQRViewScreen'
+
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
+    useAccountCapabilityScope: vi.fn(),
+    unreachableChainsNoteOf: vi.fn(() => null),
+}))
+
+const { mockTrackScreen } = vi.hoisted(() => ({ mockTrackScreen: vi.fn() }))
+
+vi.mock('@analytics', async importOriginal => ({
+    ...(await importOriginal<typeof import('@analytics')>()),
+    trackScreen: mockTrackScreen,
+}))
 
 vi.mock('@modules/transactions/hooks', () => ({
     useReceiveFunds: vi.fn(),
@@ -31,14 +66,31 @@ vi.mock('@hooks/useClipboard', () => ({
     useClipboard: vi.fn(),
 }))
 
-vi.mock('@hooks/useDeepLink', () => ({
-    useDeepLink: vi.fn(),
+const { mockT } = vi.hoisted(() => ({
+    mockT: vi.fn((key: string, _options?: Record<string, unknown>) => key),
 }))
 
 vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({
-        t: (key: string) => key,
-    }),
+    useLanguage: () => ({ t: mockT }),
+}))
+
+// Ethereum has a display name; Algorand is left without one to exercise the fallback.
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    chainDisplayNameOf: vi.fn((chainId: string) =>
+        chainId === 'ethereum' ? 'Ethereum' : undefined,
+    ),
+}))
+
+const navigation = vi.hoisted(() => ({
+    canGoBack: vi.fn(() => false),
+    goBack: vi.fn(),
+}))
+
+vi.mock('@hooks/useAppNavigation', () => ({
+    useAppNavigation: () => navigation,
 }))
 
 vi.mock('@components/core', () => ({
@@ -49,84 +101,260 @@ vi.mock('@utils/shareText', () => ({
     shareText: vi.fn(),
 }))
 
-const mockAccount = {
-    address: 'test-address-123',
+const ALGORAND_SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
+const ETHEREUM_SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'sepolia' }
+
+const ALGORAND_ADDRESS =
+    'CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA'
+
+const algorandAccount: WalletAccount = {
+    id: 'watch-1',
     name: 'Test Account',
-    type: 'watch' as const,
+    custody: { kind: 'watch' },
+    chains: { algorand: { address: ALGORAND_ADDRESS } },
 }
+
+const ethereumAccount: WalletAccount = {
+    id: 'watch-2',
+    name: 'Ethereum Account',
+    custody: { kind: 'watch' },
+    chains: { ethereum: { address: '0xabc' } },
+}
+
+const stubEthereumCodec = {
+    chainId: 'ethereum',
+    isValid: (address: string) => address.startsWith('0x'),
+    normalize: (address: string) => address.toUpperCase(),
+} as unknown as AddressCodec
 
 describe('useQRViewScreen', () => {
     const mockShowError = vi.fn()
     const mockCopyToClipboard = vi.fn()
-    const mockBuildAccountDeeplink = vi.fn()
+
+    const mockOnFinished = vi.fn()
+
+    const givenAccount = (
+        account: WalletAccount | undefined,
+        scope: ChainScope | null,
+    ) => {
+        ;(useReceiveFunds as Mock).mockReturnValue({
+            selectedAccount: account,
+            onFinished: mockOnFinished,
+        })
+        vi.mocked(useAccountCapabilityScope).mockReturnValue(scope)
+    }
 
     beforeEach(() => {
         vi.clearAllMocks()
-        ;(useReceiveFunds as Mock).mockReturnValue({
-            selectedAccount: mockAccount,
-        })
+        registerAlgorandAddressCodec()
+        addressCodecs.register(stubEthereumCodec)
+        givenAccount(algorandAccount, ALGORAND_SCOPE)
         ;(useErrorToast as Mock).mockReturnValue({
             showError: mockShowError,
         })
         ;(useClipboard as Mock).mockReturnValue({
             copyToClipboard: mockCopyToClipboard,
         })
-        mockBuildAccountDeeplink.mockReturnValue('algorand://test-address-123')
-        ;(useDeepLink as Mock).mockReturnValue({
-            buildAccountDeeplink: mockBuildAccountDeeplink,
-        })
     })
 
-    it('returns account from store', () => {
+    afterEach(() => {
+        addressCodecs.reset()
+    })
+
+    it('goes back to the picker that led here', () => {
+        navigation.canGoBack.mockReturnValue(true)
+
         const { result } = renderHook(() => useQRViewScreen())
+        act(() => result.current.handleBack())
 
-        expect(result.current.account).toEqual(mockAccount)
+        expect(result.current.canGoBack).toBe(true)
+        expect(navigation.goBack).toHaveBeenCalledOnce()
+        expect(mockOnFinished).not.toHaveBeenCalled()
     })
 
-    it('returns empty deeplink when no account', () => {
+    it('ends the flow on back when it opened on the QR', () => {
+        navigation.canGoBack.mockReturnValue(false)
+
+        const { result } = renderHook(() => useQRViewScreen())
+        act(() => result.current.handleBack())
+
+        expect(result.current.canGoBack).toBe(false)
+        expect(navigation.goBack).not.toHaveBeenCalled()
+        expect(mockOnFinished).toHaveBeenCalledOnce()
+    })
+
+    it('resolves the account chain for receiving', () => {
+        renderHook(() => useQRViewScreen())
+
+        expect(useAccountCapabilityScope).toHaveBeenCalledWith(
+            algorandAccount,
+            'receive',
+            undefined,
+        )
+    })
+
+    it('resolves the pinned chain when the flow was opened for one', () => {
         ;(useReceiveFunds as Mock).mockReturnValue({
-            selectedAccount: undefined,
+            selectedAccount: ethereumAccount,
+            chainId: 'ethereum',
         })
+        vi.mocked(useAccountCapabilityScope).mockReturnValue(ETHEREUM_SCOPE)
 
         const { result } = renderHook(() => useQRViewScreen())
 
-        expect(result.current.deeplink).toBe('')
+        expect(useAccountCapabilityScope).toHaveBeenCalledWith(
+            ethereumAccount,
+            'receive',
+            'ethereum',
+        )
+        expect(result.current.address).toBe('0XABC')
     })
 
-    it('returns deeplink for account', () => {
+    it('normalizes an Algorand account through its chain codec', () => {
         const { result } = renderHook(() => useQRViewScreen())
 
-        expect(result.current.deeplink).toBe('algorand://test-address-123')
-        expect(mockBuildAccountDeeplink).toHaveBeenCalledWith(mockAccount)
+        expect(result.current.account).toEqual(algorandAccount)
+        expect(result.current.accountName).toBe('Test Account')
+        expect(result.current.address).toBe(ALGORAND_ADDRESS)
+        expect(result.current.canReceive).toBe(true)
+        expect(result.current.chainId).toBe('algorand')
     })
 
-    it('copies address to clipboard', () => {
+    it('normalizes an account on another chain through that chain codec', () => {
+        givenAccount(ethereumAccount, ETHEREUM_SCOPE)
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.accountName).toBe('Ethereum Account')
+        expect(result.current.address).toBe('0XABC')
+        expect(result.current.canReceive).toBe(true)
+    })
+
+    it('names the chain the QR is for', () => {
+        givenAccount(ethereumAccount, ETHEREUM_SCOPE)
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.chainId).toBe('ethereum')
+        expect(result.current.receiveCaption).toBe(
+            'receive_funds.qrview.receive_on',
+        )
+        expect(mockT).toHaveBeenCalledWith('receive_funds.qrview.receive_on', {
+            chain: 'Ethereum',
+        })
+    })
+
+    it('names the chain by its id when it has no display name', () => {
+        renderHook(() => useQRViewScreen())
+
+        expect(mockT).toHaveBeenCalledWith('receive_funds.qrview.receive_on', {
+            chain: 'algorand',
+        })
+    })
+
+    it('cannot receive when there is no account', () => {
+        givenAccount(undefined, null)
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.canReceive).toBe(false)
+        expect(result.current.accountName).toBe('')
+        expect(result.current.address).toBe('')
+        expect(result.current.chainId).toBeUndefined()
+        expect(result.current.receiveCaption).toBe('')
+    })
+
+    it("explains the account's kind can't use a pinned chain out of its reach", () => {
+        ;(useReceiveFunds as Mock).mockReturnValue({
+            selectedAccount: algorandAccount,
+            chainId: 'ethereum',
+        })
+        vi.mocked(useAccountCapabilityScope).mockReturnValue(null)
+        vi.mocked(unreachableChainsNoteOf).mockReturnValueOnce(
+            'kind.unreachable_note' as never,
+        )
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(unreachableChainsNoteOf).toHaveBeenCalledWith(algorandAccount, [
+            'ethereum',
+        ])
+        expect(result.current.canReceive).toBe(false)
+        expect(result.current.emptyTitle).toBe(
+            'receive_funds.qrview.chain_unavailable_title',
+        )
+        expect(result.current.emptyBody).toBe('kind.unreachable_note')
+    })
+
+    it('says no account is selected when there is none', () => {
+        givenAccount(undefined, null)
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.emptyTitle).toBe(
+            'receive_funds.qrview.error_title',
+        )
+        expect(result.current.emptyBody).toBe('receive_funds.qrview.error_body')
+    })
+
+    it('cannot receive when the account has no chain with receive on', () => {
+        givenAccount(algorandAccount, null)
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.canReceive).toBe(false)
+        expect(result.current.address).toBe('')
+    })
+
+    it('cannot receive when no codec is registered for the account chain', () => {
+        addressCodecs.reset()
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.canReceive).toBe(false)
+        expect(result.current.address).toBe('')
+    })
+
+    it('cannot receive when the stored address fails its chain codec validation', () => {
+        givenAccount(
+            {
+                ...ethereumAccount,
+                chains: { ethereum: { address: 'corrupt' } },
+            },
+            ETHEREUM_SCOPE,
+        )
+
+        const { result } = renderHook(() => useQRViewScreen())
+
+        expect(result.current.canReceive).toBe(false)
+        expect(result.current.address).toBe('')
+    })
+
+    it('copies the normalized address to the clipboard', () => {
+        givenAccount(ethereumAccount, ETHEREUM_SCOPE)
         const { result } = renderHook(() => useQRViewScreen())
 
         act(() => {
             result.current.handleCopyAddress()
         })
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('test-address-123')
+        expect(mockCopyToClipboard).toHaveBeenCalledWith('0XABC')
     })
 
-    it('copies empty string when no account', () => {
-        ;(useReceiveFunds as Mock).mockReturnValue({
-            selectedAccount: undefined,
-        })
-
+    it('copies nothing when the account cannot receive', () => {
+        givenAccount(algorandAccount, null)
         const { result } = renderHook(() => useQRViewScreen())
 
         act(() => {
             result.current.handleCopyAddress()
         })
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('')
+        expect(mockCopyToClipboard).not.toHaveBeenCalled()
     })
 
-    it('shares address via shareText', async () => {
+    it('shares the normalized address under the account name on its chain', async () => {
         vi.mocked(shareText).mockResolvedValue()
-
+        givenAccount(ethereumAccount, ETHEREUM_SCOPE)
         const { result } = renderHook(() => useQRViewScreen())
 
         await act(async () => {
@@ -134,16 +362,13 @@ describe('useQRViewScreen', () => {
         })
 
         expect(shareText).toHaveBeenCalledWith({
-            title: 'Test Account',
-            message: 'test-address-123',
+            title: 'Ethereum Account',
+            message: '0XABC',
         })
     })
 
-    it('does not share when no account', async () => {
-        ;(useReceiveFunds as Mock).mockReturnValue({
-            selectedAccount: undefined,
-        })
-
+    it('does not share when there is no account', async () => {
+        givenAccount(undefined, null)
         const { result } = renderHook(() => useQRViewScreen())
 
         await act(async () => {
@@ -151,6 +376,47 @@ describe('useQRViewScreen', () => {
         })
 
         expect(shareText).not.toHaveBeenCalled()
+    })
+
+    it('does not share when the account cannot receive', async () => {
+        givenAccount(algorandAccount, null)
+        const { result } = renderHook(() => useQRViewScreen())
+
+        await act(async () => {
+            await result.current.handleShareAddress()
+        })
+
+        expect(shareText).not.toHaveBeenCalled()
+    })
+
+    it('tracks the QR screen once with the Algorand chain', () => {
+        const { rerender } = renderHook(() => useQRViewScreen())
+        rerender()
+
+        expect(mockTrackScreen).toHaveBeenCalledOnce()
+        expect(mockTrackScreen).toHaveBeenCalledWith(
+            AnalyticsScreenName.ShowQr,
+            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
+        )
+    })
+
+    it('tracks the QR screen with the Ethereum chain', () => {
+        givenAccount(ethereumAccount, ETHEREUM_SCOPE)
+
+        renderHook(() => useQRViewScreen())
+
+        expect(mockTrackScreen).toHaveBeenCalledWith(
+            AnalyticsScreenName.ShowQr,
+            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
+        )
+    })
+
+    it('does not track the QR screen when there is no account', () => {
+        givenAccount(undefined, null)
+
+        renderHook(() => useQRViewScreen())
+
+        expect(mockTrackScreen).not.toHaveBeenCalled()
     })
 
     it('shows toast on share error', async () => {

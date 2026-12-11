@@ -23,11 +23,11 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 vi.mock('@perawallet/wallet-core-migrate', () => ({
     ALL_MIGRATION_STEPS: ['accounts', 'preferences', 'contacts'],
-    MIGRATION_STEP_TARGET_VERSIONS: {
+    getStepTargetVersions: () => ({
         accounts: 2,
         preferences: 1,
         contacts: 1,
-    },
+    }),
     resolveCompletedStepVersions: vi.fn(),
     getPendingSteps: vi.fn(),
 }))

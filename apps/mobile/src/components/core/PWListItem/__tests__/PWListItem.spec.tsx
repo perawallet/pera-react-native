@@ -29,4 +29,41 @@ describe('PWListItem', () => {
         fireEvent.click(screen.getByText('My Accounts'))
         expect(onPress).toHaveBeenCalledTimes(1)
     })
+
+    it('lets the title wrap to a second line beside a value', () => {
+        render(
+            <PWListItem
+                icon='wallet'
+                title='Copia de seguridad en la nube'
+                value='Desactivada'
+            />,
+        )
+
+        expect(
+            screen
+                .getByText('Copia de seguridad en la nube')
+                .getAttribute('numberoflines'),
+        ).toBe('2')
+    })
+
+    it('shows the warning under the title only when one is given', () => {
+        const { rerender } = render(
+            <PWListItem
+                icon='wallet'
+                title='Cloud Backup'
+                warning='Confirm you saved your key'
+            />,
+        )
+
+        expect(screen.getByText('Confirm you saved your key')).toBeTruthy()
+
+        rerender(
+            <PWListItem
+                icon='wallet'
+                title='Cloud Backup'
+            />,
+        )
+
+        expect(screen.queryByText('Confirm you saved your key')).toBeNull()
+    })
 })

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import React from 'react'
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -18,45 +19,59 @@ import {
     proposeSignRequestSchema,
     useDraftSignRequestStore,
 } from '@perawallet/wallet-core-multisig'
+import {
+    type ChainScope,
+    type SignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import { useMultisigTransportAdapters } from '../useMultisigTransportAdapters'
-import { draftProposeContexts } from '../../pipeline/draftProposeContexts'
+import type { DraftProposeContext } from '../../chain-adapter'
+import { registerFakePlannerAdapter } from '../../__tests__/fakePlannerAdapter'
+import {
+    multisigAccount,
+    registerTestMultisigAdapter,
+} from '../../__tests__/accounts'
 import { walletConnectHandoffs } from '../../pipeline/walletConnectHandoffs'
 import type { SigningResult } from '../../pipeline/types'
-import type { PeraSignedTransaction } from '@perawallet/wallet-core-blockchain'
 
-// Fake signed-transaction node. The transport reads only `txn` (passed to the
-// mocked encoder via its `tag`) and `sig`; the cast bridges the partial literal
-// to algosdk's SignedTransaction class without needing a real instance.
-const fakeSigned = (tag: string, sig?: Uint8Array): PeraSignedTransaction =>
-    ({
-        txn: { tag },
-        ...(sig ? { sig } : {}),
-    }) as unknown as PeraSignedTransaction
+const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
+
+const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+
+const ETHEREUM: ChainScope = { chainId: 'ethereum', networkId: 'sepolia' }
+
+// The transport reads a signed transaction only through the planner's
+// `unsignedTransactionBytesOf`, which the mocked one keys on `id`.
+const fakeSigned = (tag: string, sig?: Uint8Array): SignedTransaction => ({
+    scope: SCOPE,
+    id: tag,
+    bytes: sig ?? new Uint8Array(),
+})
 
 const mocks = vi.hoisted(() => ({
     proposeSignRequest: vi.fn(),
     addSignature: vi.fn(),
-    useNetwork: vi.fn(),
-    encodeTransactionRaw: vi.fn(),
+    unsignedTransactionBytesOf: vi.fn(),
     useAllAccounts: vi.fn(),
-    useDeviceID: vi.fn(),
+    deviceIdForDeployment: vi.fn(),
+    deploymentOf: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => mocks.useNetwork(),
-    useTransactionEncoder: () => ({
-        encodeTransactionRaw: mocks.encodeTransactionRaw,
-    }),
-}))
-
-vi.mock('@perawallet/wallet-core-accounts', () => ({
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
     useAllAccounts: () => mocks.useAllAccounts(),
-    isMultisigAccount: (a: { type?: string } | null | undefined) =>
-        a?.type === 'multisig',
 }))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: (network: string) => mocks.useDeviceID(network),
+    deviceIdForDeployment: (_state: unknown, deployment: string) =>
+        mocks.deviceIdForDeployment(deployment),
+    useDeviceStore: { getState: () => ({}) },
+}))
+
+vi.mock('@perawallet/wallet-core-config', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    deploymentOf: (scope: ChainScope) => mocks.deploymentOf(scope),
 }))
 
 vi.mock('@perawallet/wallet-core-multisig', async () => {
@@ -138,32 +153,80 @@ const buildTxnSigningResult = (): {
 describe('useMultisigTransportAdapters', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mocks.useNetwork.mockReturnValue({ network: 'testnet' })
+        registerTestMultisigAdapter()
         mocks.useAllAccounts.mockReturnValue([
-            {
-                type: 'multisig',
-                address: 'MSIG',
-                multisigDetails: {
-                    version: 1,
-                    threshold: 2,
-                    addresses: ['A', 'B'],
-                },
-            },
+            multisigAccount('MSIG', {
+                version: 1,
+                threshold: 2,
+                addresses: ['A', 'B'],
+            }),
         ])
-        mocks.useDeviceID.mockReturnValue('device-1')
+        mocks.deploymentOf.mockReturnValue('live')
+        mocks.deviceIdForDeployment.mockReturnValue('device-1')
         // Encode each txn to a deterministic, distinguishable byte sequence
-        mocks.encodeTransactionRaw.mockImplementation(
-            (txn: { tag: string }) =>
-                new Uint8Array([txn.tag === 'TXN_1' ? 0xa1 : 0xa2]),
+        mocks.unsignedTransactionBytesOf.mockImplementation(
+            (signed: SignedTransaction) =>
+                new Uint8Array([signed.id === 'TXN_1' ? 0xa1 : 0xa2]),
         )
+        registerFakePlannerAdapter({
+            unsignedTransactionBytesOf: mocks.unsignedTransactionBytesOf,
+        })
     })
 
-    describe('proposeSignRequest', () => {
-        test('with a single local signer: only the propose call fires, with proposer in responses', async () => {
+    describe('getMsigMetadata', () => {
+        test('reads the stored parameters of the multisig at the address', () => {
+            mocks.useAllAccounts.mockReturnValue([
+                multisigAccount('MSIG', {
+                    version: 2,
+                    threshold: 1,
+                    addresses: ['A', 'B', 'C'],
+                }),
+            ])
+            const { result } = renderTransportFns()
+
+            expect(
+                result.current.adaptersFor(SCOPE).getMsigMetadata('MSIG'),
+            ).toEqual({
+                version: 2,
+                threshold: 1,
+                addresses: ['A', 'B', 'C'],
+            })
+        })
+
+        test('reports nothing for a multisig record that never stored its parameters', () => {
+            mocks.useAllAccounts.mockReturnValue([multisigAccount('MSIG')])
+            const { result } = renderTransportFns()
+
+            expect(
+                result.current.adaptersFor(SCOPE).getMsigMetadata('MSIG'),
+            ).toBeUndefined()
+        })
+    })
+
+    describe('on an Ethereum scope', () => {
+        test('reads the device id of the deployment serving that scope', () => {
+            mocks.deploymentOf.mockReturnValue('developer')
+            mocks.deviceIdForDeployment.mockReturnValue('eth-device')
+            const { result } = renderTransportFns()
+
+            expect(result.current.adaptersFor(ETHEREUM).getDeviceId()).toBe(
+                'eth-device',
+            )
+            expect(mocks.deploymentOf).toHaveBeenCalledWith(ETHEREUM)
+            expect(mocks.deviceIdForDeployment).toHaveBeenCalledWith(
+                'developer',
+            )
+        })
+
+        test("proposes through the scope's planner adapter and backend", async () => {
+            registerFakePlannerAdapter({
+                chainId: ETHEREUM.chainId,
+                unsignedTransactionBytesOf: mocks.unsignedTransactionBytesOf,
+            })
             mocks.proposeSignRequest.mockResolvedValue(baseSignRequestResponse)
             const { result } = renderTransportFns()
 
-            const response = await result.current.proposeSignRequest({
+            await result.current.adaptersFor(ETHEREUM).proposeSignRequest({
                 multisigAddress: 'MSIG',
                 signedData: {
                     type: 'transactions',
@@ -175,11 +238,34 @@ describe('useMultisigTransportAdapters', () => {
                 type: 'async',
             })
 
+            expect(mocks.proposeSignRequest.mock.calls[0][0]).toEqual(ETHEREUM)
+        })
+    })
+
+    describe('proposeSignRequest', () => {
+        test('with a single local signer: only the propose call fires, with proposer in responses', async () => {
+            mocks.proposeSignRequest.mockResolvedValue(baseSignRequestResponse)
+            const { result } = renderTransportFns()
+
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .proposeSignRequest({
+                    multisigAddress: 'MSIG',
+                    signedData: {
+                        type: 'transactions',
+                        signed: [fakeSigned('TXN_1', new Uint8Array([1]))],
+                    },
+                    signers: [
+                        { address: 'PARTICIPANT_A', signatures: ['c2lnQTA='] },
+                    ],
+                    type: 'async',
+                })
+
             expect(mocks.proposeSignRequest).toHaveBeenCalledTimes(1)
             expect(mocks.addSignature).not.toHaveBeenCalled()
 
-            const [network, params] = mocks.proposeSignRequest.mock.calls[0]
-            expect(network).toBe('testnet')
+            const [scope, params] = mocks.proposeSignRequest.mock.calls[0]
+            expect(scope).toEqual(SCOPE)
             expect(params).toEqual({
                 joint_account_address: 'MSIG',
                 proposer_address: 'PARTICIPANT_A',
@@ -210,12 +296,14 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
             const { signedData, signers } = buildTxnSigningResult()
 
-            const response = await result.current.proposeSignRequest({
-                multisigAddress: 'MSIG',
-                signedData,
-                signers,
-                type: 'async',
-            })
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .proposeSignRequest({
+                    multisigAddress: 'MSIG',
+                    signedData,
+                    signers,
+                    type: 'async',
+                })
 
             // Propose carries proposer (signers[0]) only
             expect(mocks.proposeSignRequest).toHaveBeenCalledTimes(1)
@@ -231,9 +319,9 @@ describe('useMultisigTransportAdapters', () => {
 
             // Cosign carries signers[1..] one at a time
             expect(mocks.addSignature).toHaveBeenCalledTimes(1)
-            const [cosignNetwork, cosignSignRequestId, cosignResponses] =
+            const [cosignScope, cosignSignRequestId, cosignResponses] =
                 mocks.addSignature.mock.calls[0]
-            expect(cosignNetwork).toBe('testnet')
+            expect(cosignScope).toEqual(SCOPE)
             expect(cosignSignRequestId).toBe('sr-1')
             expect(cosignResponses).toEqual([
                 {
@@ -258,7 +346,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
             const { signedData, signers } = buildTxnSigningResult()
 
-            await result.current.proposeSignRequest({
+            await result.current.adaptersFor(SCOPE).proposeSignRequest({
                 multisigAddress: 'MSIG',
                 signedData,
                 signers,
@@ -275,12 +363,14 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
             const { signedData, signers } = buildTxnSigningResult()
 
-            const response = await result.current.proposeSignRequest({
-                multisigAddress: 'MSIG',
-                signedData,
-                signers,
-                type: 'async',
-            })
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .proposeSignRequest({
+                    multisigAddress: 'MSIG',
+                    signedData,
+                    signers,
+                    type: 'async',
+                })
 
             // Propose succeeded; status falls back to propose's status when cosigns fail
             expect(response).toEqual({
@@ -302,7 +392,7 @@ describe('useMultisigTransportAdapters', () => {
             const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData')
             const { signedData, signers } = buildTxnSigningResult()
 
-            await result.current.proposeSignRequest({
+            await result.current.adaptersFor(SCOPE).proposeSignRequest({
                 multisigAddress: 'MSIG',
                 signedData,
                 signers,
@@ -313,7 +403,7 @@ describe('useMultisigTransportAdapters', () => {
                 [
                     'multisig',
                     'sign-request-detail',
-                    { network: 'testnet', signRequestId: 'sr-1' },
+                    { scope: TESTNET, signRequestId: 'sr-1' },
                 ],
                 // The adapter backfills `proposer_address` from the
                 // proposer we just sent in case the backend response omits
@@ -327,7 +417,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result, queryClient } = renderTransportFns()
             const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData')
 
-            await result.current.proposeSignRequest({
+            await result.current.adaptersFor(SCOPE).proposeSignRequest({
                 multisigAddress: 'MSIG',
                 signedData: {
                     type: 'transactions',
@@ -343,7 +433,7 @@ describe('useMultisigTransportAdapters', () => {
                 [
                     'multisig',
                     'sign-request-detail',
-                    { network: 'testnet', signRequestId: 'sr-1' },
+                    { scope: TESTNET, signRequestId: 'sr-1' },
                 ],
                 {
                     ...baseSignRequestResponse,
@@ -356,7 +446,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
 
             await expect(
-                result.current.proposeSignRequest({
+                result.current.adaptersFor(SCOPE).proposeSignRequest({
                     multisigAddress: 'MSIG',
                     signedData: {
                         type: 'arbitrary-data',
@@ -374,7 +464,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
 
             await expect(
-                result.current.proposeSignRequest({
+                result.current.adaptersFor(SCOPE).proposeSignRequest({
                     multisigAddress: 'MSIG',
                     signedData: { type: 'transactions', signed: [] },
                     signers: [],
@@ -389,7 +479,7 @@ describe('useMultisigTransportAdapters', () => {
             mocks.proposeSignRequest.mockResolvedValue(baseSignRequestResponse)
             const { result } = renderTransportFns()
 
-            await result.current.proposeSignRequest({
+            await result.current.adaptersFor(SCOPE).proposeSignRequest({
                 multisigAddress: 'MSIG',
                 signedData: {
                     type: 'transactions',
@@ -413,18 +503,20 @@ describe('useMultisigTransportAdapters', () => {
             mocks.addSignature.mockResolvedValue(baseSignRequestResponse)
             const { result } = renderTransportFns()
 
-            const response = await result.current.addSignatures({
-                signRequestId: 'sr-42',
-                signers: [
-                    { address: 'A', signatures: ['c2lnQTA='] },
-                    { address: 'B', signatures: ['c2lnQjA='] },
-                ],
-            })
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .addSignatures({
+                    signRequestId: 'sr-42',
+                    signers: [
+                        { address: 'A', signatures: ['c2lnQTA='] },
+                        { address: 'B', signatures: ['c2lnQjA='] },
+                    ],
+                })
 
             expect(mocks.addSignature).toHaveBeenCalledTimes(1)
-            const [network, signRequestId, responses] =
+            const [scope, signRequestId, responses] =
                 mocks.addSignature.mock.calls[0]
-            expect(network).toBe('testnet')
+            expect(scope).toEqual(SCOPE)
             expect(signRequestId).toBe('sr-42')
             expect(responses).toEqual([
                 {
@@ -446,7 +538,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result, queryClient } = renderTransportFns()
             const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData')
 
-            await result.current.addSignatures({
+            await result.current.adaptersFor(SCOPE).addSignatures({
                 signRequestId: 'sr-99',
                 signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
             })
@@ -456,7 +548,7 @@ describe('useMultisigTransportAdapters', () => {
                     'multisig',
                     'sign-request-detail',
                     {
-                        network: 'testnet',
+                        scope: TESTNET,
                         signRequestId: 'sr-99',
                     },
                 ],
@@ -476,7 +568,7 @@ describe('useMultisigTransportAdapters', () => {
                 [
                     'multisig',
                     'sign-request-detail',
-                    { network: 'testnet', signRequestId: 'sr-99' },
+                    { scope: TESTNET, signRequestId: 'sr-99' },
                 ],
                 {
                     ...baseSignRequestResponse,
@@ -485,7 +577,7 @@ describe('useMultisigTransportAdapters', () => {
             )
             const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData')
 
-            await result.current.addSignatures({
+            await result.current.adaptersFor(SCOPE).addSignatures({
                 signRequestId: 'sr-99',
                 signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
             })
@@ -494,7 +586,7 @@ describe('useMultisigTransportAdapters', () => {
                 [
                     'multisig',
                     'sign-request-detail',
-                    { network: 'testnet', signRequestId: 'sr-99' },
+                    { scope: TESTNET, signRequestId: 'sr-99' },
                 ],
                 {
                     ...baseSignRequestResponse,
@@ -508,7 +600,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
 
             await expect(
-                result.current.addSignatures({
+                result.current.adaptersFor(SCOPE).addSignatures({
                     signRequestId: 'sr-x',
                     signers: [{ address: 'A', signatures: ['x'] }],
                 }),
@@ -519,7 +611,7 @@ describe('useMultisigTransportAdapters', () => {
     describe('addSignatures draft bootstrap', () => {
         const createDraft = (proposeType: 'sync' | 'async' = 'sync') =>
             useDraftSignRequestStore.getState().createDraft({
-                network: 'testnet',
+                scope: SCOPE,
                 multisigAddress: 'MSIG',
                 multisigDetails: {
                     threshold: 2,
@@ -530,10 +622,22 @@ describe('useMultisigTransportAdapters', () => {
                 proposeType,
             })
 
+        const draftProposeContexts = new Map<string, DraftProposeContext>()
+        let takeDraftProposeContext: ReturnType<typeof vi.fn>
+
         beforeEach(() => {
             useDraftSignRequestStore.getState().resetState()
             walletConnectHandoffs.__resetForTests()
-            draftProposeContexts.__resetForTests()
+            draftProposeContexts.clear()
+            takeDraftProposeContext = vi.fn((draftLocalId: string) => {
+                const context = draftProposeContexts.get(draftLocalId)
+                draftProposeContexts.delete(draftLocalId)
+                return context
+            })
+            registerFakePlannerAdapter({
+                takeDraftProposeContext,
+                unsignedTransactionBytesOf: mocks.unsignedTransactionBytesOf,
+            })
         })
 
         test('registers the sync handoff under the real id and fires onProposed', async () => {
@@ -573,10 +677,12 @@ describe('useMultisigTransportAdapters', () => {
             })
             const { result } = renderTransportFns()
 
-            const response = await result.current.addSignatures({
-                signRequestId: draftId,
-                signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
-            })
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .addSignatures({
+                    signRequestId: draftId,
+                    signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
+                })
 
             expect(response).toEqual({
                 status: 'pending',
@@ -593,7 +699,10 @@ describe('useMultisigTransportAdapters', () => {
             expect(handoff?.expectedRawTransactionsBase64).toEqual(['cmF3MQ=='])
             // The hook's live device id wins; the stashed one is the fallback.
             expect(handoff?.deviceId).toBe('device-1')
-            expect(handoff?.network).toBe('testnet')
+            expect(handoff?.scope).toEqual({
+                chainId: 'algorand',
+                networkId: 'testnet',
+            })
             expect(handoff?.sourceType).toBe('walletconnect')
             expect(handoff?.proposerAddress).toBe('A')
             expect(handoff?.callbacks?.approveSignedBytes).toBe(
@@ -608,6 +717,8 @@ describe('useMultisigTransportAdapters', () => {
                 rawTransactionsBase64: ['cmF3MQ=='],
             })
             // Consumed: a later cosign on the real id must not re-register.
+            expect(takeDraftProposeContext).toHaveBeenCalledTimes(1)
+            expect(takeDraftProposeContext).toHaveBeenCalledWith(draftId)
             expect(draftProposeContexts.get(draftId)).toBeUndefined()
         })
 
@@ -624,7 +735,7 @@ describe('useMultisigTransportAdapters', () => {
             })
             const { result } = renderTransportFns()
 
-            await result.current.addSignatures({
+            await result.current.adaptersFor(SCOPE).addSignatures({
                 signRequestId: draftId,
                 signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
             })
@@ -657,7 +768,7 @@ describe('useMultisigTransportAdapters', () => {
             const { result } = renderTransportFns()
 
             await expect(
-                result.current.addSignatures({
+                result.current.adaptersFor(SCOPE).addSignatures({
                     signRequestId: draftId,
                     signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
                 }),
@@ -683,10 +794,12 @@ describe('useMultisigTransportAdapters', () => {
             })
             const { result } = renderTransportFns()
 
-            const response = await result.current.addSignatures({
-                signRequestId: draftId,
-                signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
-            })
+            const response = await result.current
+                .adaptersFor(SCOPE)
+                .addSignatures({
+                    signRequestId: draftId,
+                    signers: [{ address: 'A', signatures: ['c2lnQTA='] }],
+                })
 
             expect(response).toEqual({
                 status: 'pending',

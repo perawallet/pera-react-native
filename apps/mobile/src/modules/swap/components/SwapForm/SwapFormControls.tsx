@@ -10,13 +10,8 @@
  limitations under the License
  */
 
-import {
-    PWIcon,
-    PWText,
-    PWTouchableIcon,
-    PWTouchableOpacity,
-    PWView,
-} from '@components/core'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
@@ -24,26 +19,38 @@ type SwapFormControlsProps = {
     onSwapPress: () => void
     onMaxPress: () => void
     onConfigurePress: () => void
+    /** Set when the account can't pay from the receive asset's chain; pressing explains why. */
+    flipUnavailableReason?: Nullable<string>
 }
 
 export const SwapFormControls = ({
     onSwapPress,
     onMaxPress,
     onConfigurePress,
+    flipUnavailableReason = null,
 }: SwapFormControlsProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
 
     return (
         <PWView style={styles.controlsRow}>
-            <PWTouchableIcon
-                containerStyle={styles.swapDirectionButton}
-                name='swap'
-                size='sm'
-                style={styles.swapDirectionIcon}
+            <PWTouchableOpacity
+                style={styles.swapDirectionButton}
                 onPress={onSwapPress}
+                // Not accessibilityState.disabled: TalkBack won't click a disabled
+                // node, so the press that explains the refusal would be unreachable.
+                accessibilityRole='button'
+                accessibilityLabel={t('swap.form.flip')}
+                accessibilityHint={flipUnavailableReason ?? undefined}
                 testID='swap-flip-button'
-            />
+            >
+                <PWIcon
+                    name='swap'
+                    size='sm'
+                    style={styles.swapDirectionIcon}
+                    disabled={!!flipUnavailableReason}
+                />
+            </PWTouchableOpacity>
 
             <PWView style={styles.maxRow}>
                 <PWTouchableOpacity

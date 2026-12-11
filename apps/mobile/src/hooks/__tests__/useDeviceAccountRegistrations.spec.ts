@@ -10,14 +10,23 @@
  limitations under the License
  */
 
+import { act } from '@testing-library/react'
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
-    AccountTypes,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useNotificationsStore } from '@perawallet/wallet-core-messages'
+import { algorandDescriptor } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { deviceChainAdapters } from '@perawallet/wallet-core-device'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import {
+    registerAlgorandAccountsAdapter,
+    registerAlgorandDeviceAdapter,
+} from '@test-utils/algorandAccountsAdapter'
+import { allCapabilities } from '@test-utils/chain-fixtures'
 
 // The mobile-wide vitest setup mocks `@perawallet/wallet-core-accounts` with a
 // fixed empty-store double (RootComponent et al. don't need the real store to
@@ -33,11 +42,23 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
 
 import { useDeviceAccountRegistrations } from '../useDeviceAccountRegistrations'
 
-type SeedAccount = Pick<WalletAccount, 'id' | 'address' | 'type'> &
-    Partial<WalletAccount>
+type SeedAccount = Pick<WalletAccount, 'id' | 'custody'> & {
+    address: string
+    keyPairId?: string
+}
+
+const toWalletAccount = ({
+    address,
+    keyPairId,
+    ...account
+}: SeedAccount): WalletAccount => ({
+    ...account,
+    name: '',
+    chains: { algorand: { address, ...(keyPairId ? { keyPairId } : {}) } },
+})
 
 const seedAccounts = (accounts: SeedAccount[]) => {
-    useAccountsStore.getState().setAccounts(accounts as WalletAccount[])
+    useAccountsStore.getState().setAccounts(accounts.map(toWalletAccount))
 }
 
 const seedDisabledAccounts = (addresses: string[]) => {
@@ -50,6 +71,8 @@ const seedDisabledAccounts = (addresses: string[]) => {
 
 describe('useDeviceAccountRegistrations', () => {
     beforeEach(() => {
+        registerAlgorandAccountsAdapter()
+        registerAlgorandDeviceAdapter()
         useAccountsStore.getState().resetState()
         useNotificationsStore.getState().resetState()
     })
@@ -59,23 +82,27 @@ describe('useDeviceAccountRegistrations', () => {
             {
                 id: '1',
                 address: 'QADDR',
-                type: AccountTypes.quantum,
+                custody: { kind: 'local', seed: 'quantum' },
                 keyPairId: 'kp',
             },
-            { id: '2', address: 'WADDR', type: AccountTypes.watch },
+            { id: '2', address: 'WADDR', custody: { kind: 'watch' } },
         ])
 
         const { result } = renderHook(() => useDeviceAccountRegistrations())
 
         expect(result.current).toEqual([
             {
+                chainId: ALGORAND_CHAIN_ID,
                 address: 'QADDR',
                 accountType: 'quantum',
+                rank: 6,
                 receiveNotifications: true,
             },
             {
+                chainId: ALGORAND_CHAIN_ID,
                 address: 'WADDR',
                 accountType: 'watch',
+                rank: 1,
                 receiveNotifications: true,
             },
         ])
@@ -86,7 +113,7 @@ describe('useDeviceAccountRegistrations', () => {
             {
                 id: '1',
                 address: 'ADDR_A',
-                type: AccountTypes.algo25,
+                custody: { kind: 'local', seed: null },
                 keyPairId: 'kp',
             },
         ])
@@ -97,11 +124,91 @@ describe('useDeviceAccountRegistrations', () => {
         expect(result.current[0].receiveNotifications).toBe(false)
     })
 
+    // Whether a chain's accounts register is the device registry's call: a
+    // developer override that turns notifications off must not empty the payload.
+    it('registers every Algorand account while the chain has notifications off', () => {
+        const { chains } = getProvider()
+        chains.reset()
+        chains.register(algorandDescriptor, allCapabilities(false))
+        expect(chains.capabilities(ALGORAND_CHAIN_ID).notifications).toBe(false)
+        seedAccounts([
+            { id: '1', address: 'WADDR', custody: { kind: 'watch' } },
+        ])
+
+        const { result } = renderHook(() => useDeviceAccountRegistrations())
+
+        expect(result.current.map(entry => entry.address)).toEqual(['WADDR'])
+    })
+
+    it('recomputes when the accounts or the muted addresses change', () => {
+        seedAccounts([
+            { id: '1', address: 'ADDR_A', custody: { kind: 'watch' } },
+        ])
+        const { result } = renderHook(() => useDeviceAccountRegistrations())
+
+        act(() => {
+            seedAccounts([
+                { id: '1', address: 'ADDR_A', custody: { kind: 'watch' } },
+                { id: '2', address: 'ADDR_B', custody: { kind: 'watch' } },
+            ])
+        })
+        act(() => {
+            seedDisabledAccounts(['ADDR_B'])
+        })
+
+        expect(result.current).toEqual([
+            expect.objectContaining({
+                address: 'ADDR_A',
+                receiveNotifications: true,
+            }),
+            expect.objectContaining({
+                address: 'ADDR_B',
+                receiveNotifications: false,
+            }),
+        ])
+    })
+
     it('returns an empty array when no accounts exist', () => {
         seedAccounts([])
 
         const { result } = renderHook(() => useDeviceAccountRegistrations())
 
         expect(result.current).toEqual([])
+    })
+
+    it('registers an Ethereum address an account gains, and drops it once removed', () => {
+        deviceChainAdapters.register({
+            chainId: 'ethereum',
+            accountTypeOf: () => 'watch',
+            rankOf: () => 0,
+        })
+        seedAccounts([
+            { id: '1', address: 'ADDR_A', custody: { kind: 'watch' } },
+        ])
+        const { result } = renderHook(() => useDeviceAccountRegistrations())
+        const chainsOf = () =>
+            result.current.map(entry => `${entry.chainId}:${entry.address}`)
+
+        act(() => {
+            useAccountsStore.getState().setAccounts([
+                {
+                    id: '1',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: {
+                        algorand: { address: 'ADDR_A' },
+                        ethereum: { address: '0xabc' },
+                    },
+                },
+            ])
+        })
+        expect(chainsOf()).toEqual(['algorand:ADDR_A', 'ethereum:0xabc'])
+
+        act(() => {
+            seedAccounts([
+                { id: '1', address: 'ADDR_A', custody: { kind: 'watch' } },
+            ])
+        })
+        expect(chainsOf()).toEqual(['algorand:ADDR_A'])
     })
 })

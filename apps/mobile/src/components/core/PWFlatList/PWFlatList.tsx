@@ -23,12 +23,13 @@ import {
     type FlashListRef,
 } from '@shopify/flash-list'
 import { useBottomSheetScrollableCreator } from '@gorhom/bottom-sheet'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { PWView } from '../PWView'
 import { PWInBottomSheetContext } from '../PWBottomSheet/inSheetContext'
+import { useScrollEndGap } from '../PWScreen/useScrollEndGap'
 import { useStyles } from './styles'
 import { useSyncPauseOnInteraction } from './useSyncPauseOnInteraction'
+import { ListSeparator } from './ListSeparator'
+import { CardSeparator } from './CardSeparator'
 
 export type PWFlatListRef = {
     scrollToOffset: (params: { offset: number; animated?: boolean }) => void
@@ -54,6 +55,9 @@ export type PWFlatListProps<T> = FlashListProps<T> & {
      * makes it staler.
      */
     pauseSyncOnInteraction?: boolean
+    /** False when something rendered below the list, such as a button row,
+     * already clears the home indicator. */
+    hasBottomInset?: boolean
 }
 
 /**
@@ -64,24 +68,13 @@ export type PWFlatListProps<T> = FlashListProps<T> & {
  */
 const DEFAULT_DRAW_DISTANCE = 1000
 
-const ListSeparator = () => {
-    const styles = useStyles()
-
-    return <PWView style={styles.itemSeparator} />
-}
-
-const CardSeparator = () => {
-    const styles = useStyles()
-
-    return <PWView style={styles.cardSeparator} />
-}
-
 export const PWFlatList = forwardRef<PWFlatListRef, PWFlatListProps<unknown>>(
     (
         {
             inBottomSheet,
             cardLayout,
             pauseSyncOnInteraction = false,
+            hasBottomInset = true,
             ItemSeparatorComponent,
             contentContainerStyle,
             showsVerticalScrollIndicator = false,
@@ -95,14 +88,17 @@ export const PWFlatList = forwardRef<PWFlatListRef, PWFlatListProps<unknown>>(
         ref,
     ) => {
         const innerRef = useRef<FlashListRef<unknown>>(null)
-        const insets = useSafeAreaInsets()
-        const styles = useStyles({ bottomInset: insets.bottom })
         const BottomSheetScrollable = useBottomSheetScrollableCreator()
 
         // Auto-detect a surrounding sheet: a missing flag silently breaks
         // scrolling, so the gesture can't cooperate with the sheet pan.
         const isInSheet = useContext(PWInBottomSheetContext)
         const isInBottomSheet = inBottomSheet ?? isInSheet
+        const endGap = useScrollEndGap({
+            isInSheet: isInBottomSheet,
+            hasBottomInset,
+        })
+        const styles = useStyles({ endGap })
 
         useImperativeHandle(ref, () => ({
             scrollToOffset: params => innerRef.current?.scrollToOffset(params),
@@ -118,11 +114,10 @@ export const PWFlatList = forwardRef<PWFlatListRef, PWFlatListProps<unknown>>(
         const isVerticalList = !isHorizontal && !fillEmpty
 
         const defaultSeparator = cardLayout ? CardSeparator : ListSeparator
-        const resolvedSeparator = isHorizontal
-            ? ItemSeparatorComponent
-            : ItemSeparatorComponent === undefined
-              ? defaultSeparator
-              : ItemSeparatorComponent
+        const resolvedSeparator =
+            !isHorizontal && ItemSeparatorComponent === undefined
+                ? defaultSeparator
+                : ItemSeparatorComponent
 
         // Wraps the caller's own scroll handlers rather than replacing them.
         const syncPauseHandlers = useSyncPauseOnInteraction(
@@ -145,9 +140,12 @@ export const PWFlatList = forwardRef<PWFlatListRef, PWFlatListProps<unknown>>(
             ItemSeparatorComponent: resolvedSeparator,
             contentContainerStyle: StyleSheet.flatten([
                 isVerticalList && styles.content,
+                isVerticalList && !isInBottomSheet && styles.endGap,
                 fillEmpty && styles.fillEmpty,
                 contentContainerStyle,
-                isInBottomSheet && isVerticalList && styles.sheetBottomInset,
+                // In a sheet the home-indicator inset isn't optional: it wins
+                // over caller padding.
+                isVerticalList && isInBottomSheet && styles.endGap,
             ]),
         }
 

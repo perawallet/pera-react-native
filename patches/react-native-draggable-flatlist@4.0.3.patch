@@ -1,0 +1,99 @@
+diff --git a/lib/module/components/DraggableFlatList.js b/lib/module/components/DraggableFlatList.js
+index 80185d0..c20f4d1 100644
+--- a/lib/module/components/DraggableFlatList.js
++++ b/lib/module/components/DraggableFlatList.js
+@@ -1,7 +1,6 @@
+ function _extends() { _extends = Object.assign || function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+ 
+ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+-import { InteractionManager } from "react-native";
+ import { FlatList, Gesture, GestureDetector } from "react-native-gesture-handler";
+ import Animated, { runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useSharedValue, withSpring } from "react-native-reanimated";
+ import CellRendererComponent from "./CellRendererComponent";
+@@ -74,7 +73,7 @@ function DraggableFlatListInner(props) {
+   if (dataHasChanged) {
+     // When data changes make sure `activeKey` is nulled out in the same render pass
+     activeKey = null;
+-    InteractionManager.runAfterInteractions(() => {
++    requestIdleCallback(() => {
+       reset();
+     });
+   }
+diff --git a/src/components/DraggableFlatList.tsx b/src/components/DraggableFlatList.tsx
+index 7c88afc..eddad74 100644
+--- a/src/components/DraggableFlatList.tsx
++++ b/src/components/DraggableFlatList.tsx
+@@ -10,7 +10,6 @@ import {
+   ListRenderItem,
+   FlatListProps,
+   LayoutChangeEvent,
+-  InteractionManager,
+ } from "react-native";
+ import {
+   FlatList,
+@@ -119,7 +118,7 @@ function DraggableFlatListInner<T>(props: DraggableFlatListProps<T>) {
+   if (dataHasChanged) {
+     // When data changes make sure `activeKey` is nulled out in the same render pass
+     activeKey = null;
+-    InteractionManager.runAfterInteractions(() => {
++    requestIdleCallback(() => {
+       reset();
+     });
+   }
+diff --git a/lib/module/components/CellRendererComponent.js b/lib/module/components/CellRendererComponent.js
+index 7e32214..81472f7 100644
+--- a/lib/module/components/CellRendererComponent.js
++++ b/lib/module/components/CellRendererComponent.js
+@@ -28,7 +28,8 @@ function CellRendererComponent(props) {
+   } = useRefs();
+   const {
+     horizontalAnim,
+-    scrollOffset
++    scrollOffset,
++    activeIndexAnim
+   } = useAnimatedValues();
+   const {
+     activeKey,
+@@ -55,7 +56,11 @@ function CellRendererComponent(props) {
+       heldTanslate.value = translate.value;
+     }
+ 
+-    const t = activeKey ? translate.value : heldTanslate.value;
++    // Hold only until reset() (activeIndexAnim back to -1). A mapper that still
++    // saw the drag can re-capture a stale translate after onLayout cleared the
++    // hold, and no later onLayout clears it: rows stayed shifted (Android).
++    const isSettlingDrop = activeIndexAnim.value >= 0;
++    const t = activeKey ? translate.value : isSettlingDrop ? heldTanslate.value : 0;
+     return {
+       transform: [horizontalAnim.value ? {
+         translateX: t
+diff --git a/src/components/CellRendererComponent.tsx b/src/components/CellRendererComponent.tsx
+index e4e861a..62b55e2 100644
+--- a/src/components/CellRendererComponent.tsx
++++ b/src/components/CellRendererComponent.tsx
+@@ -34,7 +34,7 @@ function CellRendererComponent<T>(props: Props<T>) {
+   const viewRef = useRef<Animated.View>(null);
+   const { cellDataRef, propsRef, containerRef } = useRefs<T>();
+ 
+-  const { horizontalAnim, scrollOffset } = useAnimatedValues();
++  const { horizontalAnim, scrollOffset, activeIndexAnim } = useAnimatedValues();
+   const {
+     activeKey,
+     keyExtractor,
+@@ -63,7 +63,15 @@ function CellRendererComponent<T>(props: Props<T>) {
+     if (translate.value && !isWeb) {
+       heldTanslate.value = translate.value;
+     }
+-    const t = activeKey ? translate.value : heldTanslate.value;
++    // Hold only until reset() (activeIndexAnim back to -1). A mapper that still
++    // saw the drag can re-capture a stale translate after onLayout cleared the
++    // hold, and no later onLayout clears it: rows stayed shifted (Android).
++    const isSettlingDrop = activeIndexAnim.value >= 0;
++    const t = activeKey
++      ? translate.value
++      : isSettlingDrop
++      ? heldTanslate.value
++      : 0;
+     return {
+       transform: [horizontalAnim.value ? { translateX: t } : { translateY: t }],
+     };

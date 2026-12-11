@@ -17,9 +17,9 @@ import {
     withSecret,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
-import { useNetworkStore } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
-import { setRefreshHandler } from '../api/transport'
+import { setRefreshHandler, setSessionLostHandler } from '../api/transport'
 import { refreshTokenRequest } from '../api/auth'
 import { useCardSessionStore } from '../store/session-store'
 import type { CardSessionTokens } from '../models'
@@ -85,13 +85,13 @@ export const clearCardSession = async (): Promise<void> => {
  * predates the OAuth exchange) it clears the session so the UI routes the
  * user back to login.
  */
-export const refreshSession = async (): Promise<boolean> => {
+export const refreshSession = async (scope: ChainScope): Promise<boolean> => {
     try {
-        const { network } = useNetworkStore.getState()
         const tokens = await withSecret(REFRESH_TOKEN_SECRET_ID, bytes =>
             refreshTokenRequest({
+                // lanekeep-ignore-next-line pera/no-secret-strings reason: the refresh-token request body takes a string
                 refreshToken: textDecoder.decode(bytes),
-                network,
+                scope,
             }),
         )
         if (!tokens) {
@@ -111,3 +111,7 @@ export const refreshSession = async (): Promise<boolean> => {
 // transport → session import cycle, and removes the need for an app-startup
 // bootstrap that reads the keystore).
 setRefreshHandler(refreshSession)
+setSessionLostHandler(async () => {
+    logger.warn('Baanx rejected a freshly refreshed session token')
+    await clearCardSession()
+})

@@ -12,6 +12,7 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useAccountFlowReturnStore } from '../useAccountFlowReturnStore'
 import { useExitAccountFlow } from '../useExitAccountFlow'
 
 const mockNavigate = vi.fn()
@@ -22,6 +23,12 @@ vi.mock('@hooks/useAppNavigation', () => ({
         navigate: mockNavigate,
         reset: mockReset,
     }),
+}))
+
+const mockFinishCameraTab = vi.fn()
+
+vi.mock('@hooks/useFinishCameraTab', () => ({
+    useFinishCameraTab: () => ({ finishCameraTab: mockFinishCameraTab }),
 }))
 
 const mockSetIsOnboarding = vi.fn()
@@ -38,6 +45,7 @@ describe('useExitAccountFlow', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockIsOnboarding = false
+        useAccountFlowReturnStore.getState().clearReturnTo()
     })
 
     it('navigates to TabBar Home when not in onboarding flow', () => {
@@ -54,6 +62,31 @@ describe('useExitAccountFlow', () => {
             routes: [{ name: 'TabBar', params: { screen: 'Home' } }],
         })
         expect(mockSetIsOnboarding).not.toHaveBeenCalled()
+    })
+
+    it('finishes a camera tab after the normal exit', () => {
+        const { result } = renderHook(() => useExitAccountFlow())
+
+        act(() => {
+            result.current.exitAccountFlow()
+        })
+
+        expect(mockReset).toHaveBeenCalled()
+        expect(mockFinishCameraTab).toHaveBeenCalledWith()
+    })
+
+    it('exits the same way after a failed import but tells a camera tab it failed', () => {
+        const { result } = renderHook(() => useExitAccountFlow())
+
+        act(() => {
+            result.current.exitFailedAccountFlow()
+        })
+
+        expect(mockReset).toHaveBeenCalledWith({
+            index: 0,
+            routes: [{ name: 'TabBar', params: { screen: 'Home' } }],
+        })
+        expect(mockFinishCameraTab).toHaveBeenCalledWith('failed')
     })
 
     it('sets isOnboarding to false when in onboarding flow', () => {
@@ -88,8 +121,66 @@ describe('useExitAccountFlow', () => {
         expect(mockNavigate).toHaveBeenCalledWith(
             returnTo.name,
             returnTo.params,
+            { pop: true },
         )
         expect(mockReset).not.toHaveBeenCalled()
         expect(mockSetIsOnboarding).not.toHaveBeenCalled()
+    })
+
+    describe('with a return target set for the visit', () => {
+        const visitReturnTo = {
+            name: 'RekeyToLedger',
+            params: {
+                screen: 'RekeyToLedgerSelectTarget',
+                params: { sourceAddress: 'SRC' },
+            },
+        }
+
+        beforeEach(() => {
+            useAccountFlowReturnStore.getState().setReturnTo(visitReturnTo)
+        })
+
+        it('returns to it from an exit that names no target, then forgets it', () => {
+            const { result } = renderHook(() => useExitAccountFlow())
+
+            act(() => {
+                result.current.exitAccountFlow()
+            })
+
+            expect(mockNavigate).toHaveBeenCalledWith(
+                visitReturnTo.name,
+                visitReturnTo.params,
+                { pop: true },
+            )
+            expect(mockReset).not.toHaveBeenCalled()
+            expect(useAccountFlowReturnStore.getState().returnTo).toBeNull()
+        })
+
+        it('returns to it after a failed import too', () => {
+            const { result } = renderHook(() => useExitAccountFlow())
+
+            act(() => {
+                result.current.exitFailedAccountFlow()
+            })
+
+            expect(mockNavigate).toHaveBeenCalledWith(
+                visitReturnTo.name,
+                visitReturnTo.params,
+                { pop: true },
+            )
+        })
+
+        it('lets a target threaded from the route win', () => {
+            const routeReturnTo = { name: 'PeraCard' }
+            const { result } = renderHook(() => useExitAccountFlow())
+
+            act(() => {
+                result.current.exitAccountFlow(routeReturnTo)
+            })
+
+            expect(mockNavigate).toHaveBeenCalledWith('PeraCard', undefined, {
+                pop: true,
+            })
+        })
     })
 })

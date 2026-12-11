@@ -10,9 +10,8 @@
  limitations under the License
  */
 
-import { ActivityIndicator } from 'react-native'
-import { PWScreen, PWView } from '@components/core'
-import { PWWebView } from '@modules/webview/components/PWWebView'
+import { PWLoadingIndicator, PWScreen, PWView } from '@components/core'
+import { PWWebView } from '@modules/webview/browser'
 import { useDiscoverScreen } from './useDiscoverScreen'
 import { useStyles } from './styles'
 
@@ -24,6 +23,7 @@ export const DiscoverScreen = () => {
         <PWScreen
             scroll='never'
             horizontalPadding='none'
+            bottomGap='none'
             // The Discover web app sizes its search modal from a viewport
             // height snapshotted at load and anchors it to the viewport
             // bottom; shrinking the WebView with the keyboard pushes the
@@ -34,6 +34,7 @@ export const DiscoverScreen = () => {
         >
             {isReady ? (
                 <PWWebView
+                    // oxlint-disable-next-line pera/no-unvalidated-open-url -- config.discoverBaseUrl plus an isSafeRelativePath path
                     url={url}
                     enablePeraConnect={true}
                     containerStyle={styles.webview}
@@ -41,7 +42,7 @@ export const DiscoverScreen = () => {
                 />
             ) : (
                 <PWView style={styles.loadingContainer}>
-                    <ActivityIndicator />
+                    <PWLoadingIndicator />
                 </PWView>
             )}
         </PWScreen>

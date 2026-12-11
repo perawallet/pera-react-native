@@ -22,6 +22,8 @@ import {
 } from '@components/core'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
+import { PreferredAmount } from '@components/PreferredAmount'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ProviderSelectionItem } from './ProviderSelectionItem'
@@ -33,11 +35,13 @@ import { useStyles } from './styles'
 export type SwapProviderResult = Nullable<string>
 
 export type SwapProviderContentProps = {
+    scope: ChainScope
     quotes: SwapQuote[]
     selectedProviderName: Nullable<string>
 }
 
 export const SwapProviderContent = ({
+    scope,
     quotes,
     selectedProviderName,
 }: SwapProviderContentProps) => {
@@ -47,6 +51,7 @@ export const SwapProviderContent = ({
     const { resolve } = useBottomSheetResult<SwapProviderResult>()
 
     const { userSelection, rows, handleSelect } = useSwapProviderContent({
+        scope,
         quotes,
         selectedProviderName,
     })
@@ -96,13 +101,13 @@ export const SwapProviderContent = ({
                 />
                 {rows.map((row, index) => (
                     <ProviderSelectionItem
-                        key={`${row.quote.provider ?? 'unknown'}-${index}`}
+                        key={`${row.quote.provider}-${index}`}
                         left={
                             row.iconUrl ? (
                                 <PWImage
                                     source={{ uri: row.iconUrl }}
-                                    width={theme.spacing.xxl}
-                                    height={theme.spacing.xxl}
+                                    width={theme.spacing.xl}
+                                    height={theme.spacing.xl}
                                     containerStyle={styles.logo}
                                 />
                             ) : (
@@ -118,19 +123,19 @@ export const SwapProviderContent = ({
                                 >
                                     {row.amountDisplay}
                                 </PWText>
-                                {row.fiatDisplay && (
-                                    <PWText
+                                {row.fiatValue && (
+                                    <PreferredAmount
+                                        value={row.fiatValue}
                                         variant='body'
                                         style={styles.fiatText}
-                                    >
-                                        {row.fiatDisplay}
-                                    </PWText>
+                                        ignorePrivacyMode
+                                    />
                                 )}
                             </PWView>
                         }
                         isSelected={userSelection === row.quote.provider}
-                        onPress={() => handleSelect(row.quote.provider ?? null)}
-                        testID={`swap-provider-option-${row.quote.provider ?? 'unknown'}`}
+                        onPress={() => handleSelect(row.quote.provider)}
+                        testID={`swap-provider-option-${row.quote.provider}`}
                     />
                 ))}
             </PWView>

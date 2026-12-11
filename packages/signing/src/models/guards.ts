@@ -10,12 +10,30 @@
  limitations under the License
  */
 
+import type { UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
 import type {
-    Arc60SignRequest,
+    AuthDataSignRequest,
     ArbitraryDataSignRequest,
+    MessageSignRequest,
     SignRequest,
     TransactionSignRequest,
+    UnsignedTransactionSignRequest,
 } from './index'
+
+// A request rehydrated from storage may hold anything, including a transaction
+// persisted in a shape the pipeline no longer signs.
+export const isUnsignedTransaction = (
+    transaction: unknown,
+): transaction is UnsignedTransaction =>
+    typeof transaction === 'object' &&
+    transaction !== null &&
+    'scope' in transaction &&
+    'payload' in transaction
+
+export const isUnsignedTransactionRequest = (
+    request: TransactionSignRequest,
+): request is UnsignedTransactionSignRequest =>
+    request.txs.length > 0 && isUnsignedTransaction(request.txs[0])
 
 export const isTransactionRequest = (
     request: SignRequest,
@@ -27,7 +45,12 @@ export const isArbitraryDataRequest = (
 ): request is ArbitraryDataSignRequest =>
     request.type === 'arbitrary-data' && 'data' in request
 
-export const isArc60Request = (
+export const isAuthDataRequest = (
     request: SignRequest,
-): request is Arc60SignRequest =>
-    request.type === 'arc60' && 'stdSigData' in request
+): request is AuthDataSignRequest =>
+    request.type === 'auth-data' && 'authData' in request
+
+export const isMessageRequest = (
+    request: SignRequest,
+): request is MessageSignRequest =>
+    request.type === 'message' && 'message' in request

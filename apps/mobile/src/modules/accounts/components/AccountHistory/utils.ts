@@ -11,6 +11,13 @@
  */
 
 import {
+    i18nKey,
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
     TransactionFilter,
     type CustomDateRange,
 } from '../TransactionsFilterContent'
@@ -89,5 +96,45 @@ export const getFilterTimes = (
         default: {
             return {}
         }
+    }
+}
+
+/** What an empty history says, naming the network when narrowed to one. */
+export const emptyHistoryCopy = ({
+    isFiltered,
+    networkChainId,
+}: {
+    isFiltered: boolean
+    networkChainId: Nullable<ChainId>
+}): {
+    titleKey: I18nKey
+    bodyKey: I18nKey
+    params?: Record<string, string>
+} => {
+    if (isFiltered) {
+        return {
+            titleKey: i18nKey(
+                'asset_details.transaction_list.empty_filtered_title',
+            ),
+            bodyKey: i18nKey(
+                'asset_details.transaction_list.empty_filtered_body',
+            ),
+        }
+    }
+    const titleKey = i18nKey('asset_details.transaction_list.empty_title')
+    if (networkChainId === null) {
+        return {
+            titleKey,
+            bodyKey: i18nKey('asset_details.transaction_list.empty_body'),
+        }
+    }
+    return {
+        titleKey,
+        bodyKey: i18nKey(
+            'asset_details.transaction_list.empty_on_network_body',
+        ),
+        params: {
+            network: chainDisplayNameOf(networkChainId) ?? networkChainId,
+        },
     }
 }

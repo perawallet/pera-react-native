@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 // Plain-JS spec (not .spec.tsx) deliberately: web-shims/ ships untyped JS —
 // it's a Metro-resolution-only boundary excluded from tsc's `include` glob
 // (apps/mobile/tsconfig.json only picks up **/*.ts(x)) — so this test mirrors
@@ -146,8 +147,7 @@ describe('react-native-pager-view web shim', () => {
         // are 100% of the frame, otherwise a page's flex:1 (and any vertical
         // ScrollView inside it) resolves against an auto-height wrapper,
         // grows to content, and gets clipped unscrollably by the frame
-        // (PERA-4948: the Fund form's Proceed button was unreachable in the
-        // 600px popup).
+        // (the Fund form's Proceed button was unreachable in the 600px popup).
         const { getByText } = render(
             <PagerView>
                 <div>Page 0</div>

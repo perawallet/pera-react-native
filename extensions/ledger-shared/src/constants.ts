@@ -14,14 +14,17 @@ import {
     DeviceModelId,
     getBluetoothServiceUuids,
     getInfosForServiceUuid,
+    identifyUSBProductId,
 } from '@ledgerhq/devices'
 import { StatusCodes } from '@ledgerhq/errors'
-import type { HardwareWalletAppVersion } from '@perawallet/wallet-core-hardware-wallet'
+import type { HardwareWalletAppVersion } from '@perawallet/wallet-extension-hardware-wallet'
 import type { LedgerDeviceModel } from './types'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Maybe } from '@perawallet/wallet-core-shared'
 
 /** @ledgerhq/devices model IDs -> our user-facing names. */
 const DEVICE_MODEL_MAP: Partial<Record<DeviceModelId, LedgerDeviceModel>> = {
+    [DeviceModelId.nanoS]: 'nanoS',
+    [DeviceModelId.nanoSP]: 'nanoSPlus',
     [DeviceModelId.nanoX]: 'nanoX',
     [DeviceModelId.stax]: 'stax',
     [DeviceModelId.europa]: 'flex',
@@ -49,29 +52,57 @@ export const resolveDeviceModel = (
     return 'nanoX'
 }
 
-/** Full path: 44'/283'/{accountIndex}'/0/0 — the device derives internally. */
-export const ALGORAND_BIP44_PREFIX = "44'/283'"
+/** Shown in place of a model for an unrecognized USB product ID. */
+export const UNKNOWN_USB_LEDGER_MODEL = 'ledger'
+
+// Ledger encodes the model in the product id's high byte and the USB interface
+// mix in the low byte (0x4011, 0x4015 are both a Nano X), so exact-id lookup
+// misses most devices; `identifyUSBProductId` handles both schemes.
+export const resolveUsbDeviceModel = (
+    productId: Maybe<number>,
+): LedgerDeviceModel | typeof UNKNOWN_USB_LEDGER_MODEL => {
+    if (typeof productId !== 'number') return UNKNOWN_USB_LEDGER_MODEL
+    const deviceModel = identifyUSBProductId(productId)
+    return (
+        (deviceModel && DEVICE_MODEL_MAP[deviceModel.id]) ??
+        UNKNOWN_USB_LEDGER_MODEL
+    )
+}
+
+// Product names are trademarks, so they stay untranslated like the BLE
+// advertised name does.
+const LEDGER_PRODUCT_NAMES: Record<LedgerDeviceModel, string> = {
+    nanoS: 'Ledger Nano S',
+    nanoSPlus: 'Ledger Nano S Plus',
+    nanoX: 'Ledger Nano X',
+    stax: 'Ledger Stax',
+    flex: 'Ledger Flex',
+    nanoGen5: 'Ledger Nano Gen5',
+}
+
+export const UNKNOWN_USB_LEDGER_NAME = 'Ledger (USB)'
+
+export const usbLedgerDisplayName = (
+    model: LedgerDeviceModel | typeof UNKNOWN_USB_LEDGER_MODEL,
+): string =>
+    model === UNKNOWN_USB_LEDGER_MODEL
+        ? UNKNOWN_USB_LEDGER_NAME
+        : LEDGER_PRODUCT_NAMES[model]
 
 /**
- * The `m/` prefix is mandatory: `ledger-algorand-js`'s `serializePath` rejects
- * bare `44'/283'/…` paths with 'Path should start with "m/"'.
+ * Standard codes from @ledgerhq/errors. An app's own non-standard codes belong
+ * to its driver, via `LedgerAppProfile`.
  */
-export const buildLedgerAccountPath = (accountIndex: number): string =>
-    `m/${ALGORAND_BIP44_PREFIX}/${accountIndex}'/0/0`
-
-/** Standard codes from @ledgerhq/errors, plus the Algorand app's own 0x6986. */
 export const LEDGER_STATUS_CODES = {
     SUCCESS: StatusCodes.OK,
-    /** Non-standard; Algorand app v2.0.7+. */
-    USER_REJECTED: 0x69_86,
-    USER_REJECTED_LEGACY: StatusCodes.CONDITIONS_OF_USE_NOT_SATISFIED,
+    USER_REJECTED: StatusCodes.CONDITIONS_OF_USE_NOT_SATISFIED,
     APP_NOT_OPEN: StatusCodes.CLA_NOT_SUPPORTED,
     LOCKED_DEVICE: StatusCodes.LOCKED_DEVICE,
     /**
-     * The app understood the CLA but not the instruction — the installed
-     * Algorand app predates the feature being invoked. This is the only
-     * version signal the device volunteers, so it stands in for a firmware /
-     * app-version check we cannot otherwise perform.
+     * The app understood the CLA but not the instruction — the installed app
+     * predates the feature being invoked. This is the only version signal the
+     * device volunteers, so it stands in for a firmware / app-version check we
+     * cannot otherwise perform.
      */
     INSTRUCTION_NOT_SUPPORTED: StatusCodes.INS_NOT_SUPPORTED,
 } as const
@@ -89,7 +120,7 @@ export const LEDGER_SCAN_TIMEOUT_MS = 30_000
 
 /**
  * A backstop against a silently-dropped BLE link, NOT a bound on reading time —
- * scrolling a multi-screen ARC-60 payload easily exceeds 30s, and cutting that
+ * scrolling a multi-screen arbitrary-data payload easily exceeds 30s, and cutting that
  * off tears down the signing sheet while the device is still prompting.
  */
 export const LEDGER_CONFIRMATION_TIMEOUT_MS = 300_000
@@ -100,19 +131,6 @@ export const LEDGER_CONFIRMATION_TIMEOUT_MS = 300_000
  * reproducibly fired mid-pairing, leaving the user with no UI.
  */
 export const LEDGER_CONNECTION_TIMEOUT_MS = 20_000
-
-/**
- * First app version shipping SIGN_ARBITRARY (0x10), required for ARC-60.
- *
- * NOTE: unverified against the Ledger changelog / a physical device. The gate
- * is a UX nicety — if this is too low, the on-device error fallback (mapped to
- * `app_outdated`) is the backstop.
- */
-export const MIN_ARBITRARY_SIGN_APP_VERSION: HardwareWalletAppVersion = {
-    major: 2,
-    minor: 0,
-    patch: 0,
-}
 
 export const isAppVersionAtLeast = (
     actual: HardwareWalletAppVersion,

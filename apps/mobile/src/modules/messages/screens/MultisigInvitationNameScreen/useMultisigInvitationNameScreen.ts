@@ -18,28 +18,27 @@ import {
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
-    AccountTypes,
+    buildAccount,
+    findAccountByAddressOn,
+    nextAccountName,
     useAccountsStore,
     useAllAccounts,
-    useSelectedAccountAddress,
-    type MultiSigAccount,
+    useSelectedAccountId,
+    withMultisigParameters,
 } from '@perawallet/wallet-core-accounts'
-import {
-    generateMultisigAddress,
-    useNetwork,
-} from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useDeleteMultisigInvitationMutation } from '@perawallet/wallet-core-messages'
+import { multisigAdapterFor } from '@perawallet/wallet-core-multisig'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useToast } from '@hooks/useToast'
-import { useShouldPlayConfetti } from '@modules/onboarding/hooks'
-import { getNextSharedAccountName } from '@modules/multisig/utils'
+import { useUniqueAccountName } from '@hooks/useUniqueAccountName'
+import { useShouldPlayConfetti } from '@modules/onboarding'
 import type { MessagesStackParamList } from '../../routes/types'
-import {
-    generateOrderedUniqueId,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
 
 type UseMultisigInvitationNameScreenResult = {
     accountName: string
@@ -68,41 +67,45 @@ export const useMultisigInvitationNameScreen =
 
         const { t } = useLanguage()
         const { errorToast, successToast } = useToast()
-        const { network } = useNetwork()
-        const deviceId = useDeviceID(network) ?? ''
+        const { isAccountNameTaken } = useUniqueAccountName()
+        const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
 
         const accounts = useAllAccounts()
         const setAccounts = useAccountsStore(state => state.setAccounts)
-        const { setSelectedAccountAddress } = useSelectedAccountAddress()
+        const { setSelectedAccountId } = useSelectedAccountId()
         const { setShouldPlayConfetti } = useShouldPlayConfetti()
 
         const deleteImportInboxMutation = useDeleteMultisigInvitationMutation({
-            network,
+            scope,
             deviceId,
         })
 
-        const [accountName, setAccountName] = useState(() =>
-            getNextSharedAccountName(
+        // An invitation already held doesn't count its own number against itself.
+        const [accountName, setAccountName] = useState(() => {
+            const held = findAccountByAddressOn(
                 accounts,
-                t('multisig.invitation.name.default_name'),
+                ALGORAND_CHAIN_ID,
                 invitation.address,
-            ),
-        )
+            )
+            return nextAccountName(
+                accounts.filter(account => account !== held),
+                'shared',
+            )
+        })
         const [isSaving, setIsSaving] = useState(false)
         const { allowProgrammaticNavigation } = useNavigationLock(isSaving)
 
         const trimmedName = accountName.trim()
-        const normalizedName = trimmedName.toLowerCase()
-        const isNameTaken =
-            trimmedName !== '' &&
-            accounts.some(
-                a =>
-                    a.address !== invitation.address &&
-                    (a.name ?? '').trim().toLowerCase() === normalizedName,
-            )
-        const nameError = isNameTaken
-            ? t('multisig.name.error_name_taken')
-            : undefined
+        const isNameTaken = isAccountNameTaken(
+            trimmedName,
+            findAccountByAddressOn(
+                accounts,
+                ALGORAND_CHAIN_ID,
+                invitation.address,
+            )?.id,
+        )
+        const nameError = isNameTaken ? t('account_info.name_taken') : undefined
         const isFinishDisabled = isSaving || trimmedName === '' || isNameTaken
 
         const handleNameChange = useCallback((value: string) => {
@@ -120,8 +123,10 @@ export const useMultisigInvitationNameScreen =
                 return
             }
 
-            const alreadyExists = accounts.some(
-                a => a.address === invitation.address,
+            const alreadyExists = findAccountByAddressOn(
+                accounts,
+                ALGORAND_CHAIN_ID,
+                invitation.address,
             )
             if (alreadyExists) {
                 errorToast(
@@ -141,11 +146,12 @@ export const useMultisigInvitationNameScreen =
                 // invitation is corrupt or tampered. Checked before the inbox
                 // delete so a bad invitation isn't consumed. Mirrors the QR
                 // import path in useNameMultisigScreen.
-                const derivedAddress = generateMultisigAddress(
-                    invitation.version,
-                    invitation.threshold,
-                    invitation.participantAddresses,
-                )
+                const adapter = multisigAdapterFor(scope)
+                const derivedAddress = adapter.deriveAddress({
+                    version: invitation.version,
+                    threshold: invitation.threshold,
+                    addresses: invitation.participantAddresses,
+                })
                 if (derivedAddress !== invitation.address) {
                     errorToast(
                         t('multisig.import.address_mismatch_title'),
@@ -158,20 +164,25 @@ export const useMultisigInvitationNameScreen =
                     multisigAddress: invitation.address,
                 })
 
-                const newAccount: MultiSigAccount = {
-                    id: generateOrderedUniqueId(),
-                    type: AccountTypes.multisig,
-                    address: derivedAddress,
-                    name: trimmedName,
-                    multisigDetails: {
+                const newAccount = withMultisigParameters(
+                    buildAccount({
+                        name: trimmedName,
+                        custody: { kind: 'multisig' },
+                        chainId: adapter.chainId,
+                        chains: {
+                            [adapter.chainId]: { address: derivedAddress },
+                        },
+                    }),
+                    adapter.chainId,
+                    {
+                        version: invitation.version,
                         threshold: invitation.threshold,
                         addresses: invitation.participantAddresses,
-                        version: invitation.version,
                     },
-                }
+                )
 
                 setAccounts([...accounts, newAccount])
-                setSelectedAccountAddress(derivedAddress)
+                setSelectedAccountId(newAccount.id)
                 setShouldPlayConfetti(true)
                 successToast(
                     t('multisig.invitation.accept_success'),
@@ -189,6 +200,7 @@ export const useMultisigInvitationNameScreen =
             }
         }, [
             isSaving,
+            scope,
             deviceId,
             accounts,
             invitation.address,
@@ -198,7 +210,7 @@ export const useMultisigInvitationNameScreen =
             trimmedName,
             deleteImportInboxMutation,
             setAccounts,
-            setSelectedAccountAddress,
+            setSelectedAccountId,
             setShouldPlayConfetti,
             successToast,
             errorToast,

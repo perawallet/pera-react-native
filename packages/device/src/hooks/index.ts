@@ -11,11 +11,16 @@
  */
 
 export * from './endpoints'
+export * from './chainsEndpoints'
+export * from './usePeraServedChainsQuery'
 export * from './useRegisterDeviceMutation'
 export * from './useDeviceID'
+export * from './useDeviceIdLookup'
 export * from './useIsDeviceRegistrationPending'
 export * from './usePushToken'
 export * from './useDevice'
+export * from './useChainsDeviceCanMute'
+export * from './usePeraScopeRefusalsVersion'
 export * from './useDeviceRegistration'
 export * from './useDeleteDeviceMutation'
-export * from './useSwitchNetwork'
+export { useIsDeviceRegistrationV4Enabled } from './registrationApi'

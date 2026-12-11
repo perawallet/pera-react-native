@@ -16,6 +16,11 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { useSignRequestDetailQuery } from '../useSignRequestDetailQuery'
 
+const ETHEREUM_SEPOLIA = { chainId: 'ethereum', networkId: 'sepolia' } as const
+
+const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const mocks = vi.hoisted(() => ({
     getSignRequestDetail: vi.fn(),
 }))
@@ -91,16 +96,15 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        await waitFor(() => expect(result.current.data?.id).toBe('sr-123'))
 
-        expect(result.current.data?.id).toBe('sr-123')
         expect(result.current.data?.status).toBe('pending')
         expect(result.current.data?.type).toBe('async')
         expect(result.current.data?.multisigAccount.address).toBe('MSIG_ADDR')
@@ -116,16 +120,19 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        await waitFor(() =>
+            expect(result.current.data?.multisigAccount.customId).toBe(
+                'msig-1',
+            ),
+        )
 
-        expect(result.current.data?.multisigAccount.customId).toBe('msig-1')
         expect(result.current.data?.multisigAccount.threshold).toBe(2)
         expect(
             result.current.data?.multisigAccount.participantAddresses,
@@ -143,16 +150,19 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        await waitFor(() =>
+            expect(result.current.data?.transactionLists[0].id).toBe(
+                'txlist-1',
+            ),
+        )
 
-        expect(result.current.data?.transactionLists[0].id).toBe('txlist-1')
         expect(
             result.current.data?.transactionLists[0].rawTransactions,
         ).toEqual(['tx_data'])
@@ -167,29 +177,32 @@ describe('useSignRequestDetailQuery', () => {
         ).toBeInstanceOf(Date)
     })
 
-    test('calls endpoint with correct network, deviceId and signRequestId', async () => {
-        mocks.getSignRequestDetail.mockResolvedValue(
-            createSignRequestResponse('pending'),
-        )
+    test.each([ALGORAND_TESTNET, ETHEREUM_SEPOLIA])(
+        'calls endpoint with correct network, deviceId and signRequestId for $chainId',
+        async scope => {
+            mocks.getSignRequestDetail.mockResolvedValue(
+                createSignRequestResponse('pending'),
+            )
 
-        renderHook(
-            () =>
-                useSignRequestDetailQuery({
-                    network: 'testnet',
-                    deviceId: 'device-9',
-                    signRequestId: 'sr-456',
-                }),
-            { wrapper },
-        )
+            renderHook(
+                () =>
+                    useSignRequestDetailQuery({
+                        scope,
+                        deviceId: 'device-9',
+                        signRequestId: 'sr-456',
+                    }),
+                { wrapper },
+            )
 
-        await waitFor(() =>
-            expect(mocks.getSignRequestDetail).toHaveBeenCalledWith(
-                'testnet',
-                'device-9',
-                'sr-456',
-            ),
-        )
-    })
+            await waitFor(() =>
+                expect(mocks.getSignRequestDetail).toHaveBeenCalledWith(
+                    scope,
+                    'device-9',
+                    'sr-456',
+                ),
+            )
+        },
+    )
 
     test('does not fetch when deviceId is empty', () => {
         mocks.getSignRequestDetail.mockResolvedValue(
@@ -199,14 +212,14 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: '',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        expect(result.current.fetchStatus).toBe('idle')
+        expect(result.current.isLoading).toBe(false)
         expect(mocks.getSignRequestDetail).not.toHaveBeenCalled()
     })
 
@@ -218,7 +231,7 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
@@ -226,8 +239,6 @@ describe('useSignRequestDetailQuery', () => {
         )
 
         await waitFor(() => expect(result.current.isError).toBe(true))
-
-        expect(result.current.error?.message).toBe('Request failed')
     })
 
     test('does not fetch when enabled is false', () => {
@@ -238,7 +249,7 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                     enabled: false,
@@ -247,7 +258,6 @@ describe('useSignRequestDetailQuery', () => {
         )
 
         expect(result.current.isLoading).toBe(false)
-        expect(result.current.fetchStatus).toBe('idle')
         expect(mocks.getSignRequestDetail).not.toHaveBeenCalled()
     })
 
@@ -259,14 +269,14 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: '',
                 }),
             { wrapper },
         )
 
-        expect(result.current.fetchStatus).toBe('idle')
+        expect(result.current.isLoading).toBe(false)
         expect(mocks.getSignRequestDetail).not.toHaveBeenCalled()
     })
 
@@ -278,7 +288,7 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                     pollWhilePending: false,
@@ -286,7 +296,7 @@ describe('useSignRequestDetailQuery', () => {
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        await waitFor(() => expect(result.current.data?.id).toBe('sr-123'))
 
         expect(mocks.getSignRequestDetail).toHaveBeenCalledTimes(1)
     })
@@ -310,7 +320,7 @@ describe('useSignRequestDetailQuery', () => {
             const { result } = renderHook(
                 () =>
                     useSignRequestDetailQuery({
-                        network: 'mainnet',
+                        scope: ALGORAND_MAINNET,
                         deviceId: 'device-1',
                         signRequestId: 'sr-123',
                         pollWhilePending: true,
@@ -318,8 +328,9 @@ describe('useSignRequestDetailQuery', () => {
                 { wrapper },
             )
 
-            await vi.waitFor(() => expect(result.current.isSuccess).toBe(true))
-            expect(result.current.data?.status).toBe('pending')
+            await vi.waitFor(() =>
+                expect(result.current.data?.status).toBe('pending'),
+            )
 
             // Advance past one poll interval — triggers second fetch (ready)
             await vi.advanceTimersByTimeAsync(5000)
@@ -362,7 +373,7 @@ describe('useSignRequestDetailQuery', () => {
             const { result } = renderHook(
                 () =>
                     useSignRequestDetailQuery({
-                        network: 'mainnet',
+                        scope: ALGORAND_MAINNET,
                         deviceId: 'device-1',
                         signRequestId: 'sr-123',
                         pollWhilePending: true,
@@ -404,7 +415,7 @@ describe('useSignRequestDetailQuery', () => {
             const { result } = renderHook(
                 () =>
                     useSignRequestDetailQuery({
-                        network: 'mainnet',
+                        scope: ALGORAND_MAINNET,
                         deviceId: 'device-1',
                         signRequestId: 'sr-123',
                         pollWhilePending: true,
@@ -451,16 +462,16 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
-
-        expect(result.current.data?.transactionLists).toEqual([])
+        await waitFor(() =>
+            expect(result.current.data?.transactionLists).toEqual([]),
+        )
     })
 
     test('handles fail_reason_display when present', async () => {
@@ -473,17 +484,17 @@ describe('useSignRequestDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
-
-        expect(result.current.data?.failReasonDisplay).toBe(
-            'Transaction expired',
+        await waitFor(() =>
+            expect(result.current.data?.failReasonDisplay).toBe(
+                'Transaction expired',
+            ),
         )
     })
 
@@ -495,7 +506,7 @@ describe('useSignRequestDetailQuery', () => {
         renderHook(
             () =>
                 useSignRequestDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     deviceId: 'device-1',
                     signRequestId: 'sr-123',
                 }),

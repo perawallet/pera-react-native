@@ -9,14 +9,14 @@ environment variables.
 
 1. `productionConfig`, the committed defaults in `src/main.ts`. These are safe for open-source builds:
    public AlgoNode infrastructure, staging backend URLs, empty API keys.
-2. `generatedEnv` from `src/generated-env.ts`, written by `tools/generate-config.sh` from the
+2. `generatedEnv` from `src/generated-env.ts`, written by `tools/dev/generate-config.sh` from the
    environment at build time. That file is gitignored, so a checkout always starts from the
    committed defaults.
 
 `overrideEnvironmentMap` (bottom of `src/main.ts`) is the authoritative mapping from config field to
 environment variable name. Read it rather than any list in this file.
 
-`tools/generate-config.sh` sources `.env` at the repo root, then an optional overlay file named by
+`tools/dev/generate-config.sh` sources `.env` at the repo root, then an optional overlay file named by
 `PERA_ENV_OVERLAY` which wins over `.env`.
 
 Environment variable names are **not** prefixed. It is `BACKEND_API_KEY`, not `PERA_BACKEND_API_KEY`.
@@ -37,7 +37,7 @@ broken:
 
 1. A field on `configSchema` and a default on `productionConfig` (`src/main.ts`).
 2. An entry in `overrideEnvironmentMap` mapping that field to its variable name.
-3. An `append_config` line in `tools/generate-config.sh`, or the variable never reaches
+3. An `append_config` line in `tools/dev/generate-config.sh`, or the variable never reaches
    `generated-env.ts`.
 4. The variable name in `turbo.json`'s `globalEnv`, or turbo will not hash it.
 
@@ -63,6 +63,22 @@ pnpm build
 Algod and indexer URLs per network, Pera backend URLs, API keys, genesis hashes, explorer and
 dispenser URLs, support and external service links, card service configuration, timing and React
 Query cache settings, and the debug, profiling and polling flags.
+
+Each EVM network in `packages/chain-contract/src/models/evm-networks.json` carries
+JSON-RPC URLs and the list of Pera services the backend serves for it, as
+`<CHAIN>_<NETWORK>_RPC_URL` and `<CHAIN>_<NETWORK>_PERA_SERVICES` (`BASE_SEPOLIA_RPC_URL` bakes
+`baseSepoliaRpcUrl`). `<CHAIN>_<NETWORK>_RPC_URL` is a comma list: the main node, then at most one public fallback, which the
+client falls over to. A paid main node's API key usually rides in its URL, so URLs are never printed
+beyond their origin. The fields, env vars and generator lines all come
+from that table, so a new network needs no edit here. Its Pera traffic reuses the Pera backend URL of the Algorand network of
+the same tier. An empty list leaves the scope with no Pera deployment, so every Pera request for it
+is refused. A build whose `CHAINS` lists an EVM chain fails in `tools/dev/generate-config.sh` unless
+every one of its networks' RPC URLs is set and baked, so a `CONFIG_ALLOWLIST` that keeps `chainIds`
+must keep them too. Each channel workflow in `.bitrise/bitrise.yml` and job in `ci/pipelines.yml`
+sets its own `CHAINS`: staging ships every chain, production ships Algorand alone, and
+`tools/__tests__/bitrise-chains.test.sh` fails if either drifts. Staging also lists the Pera
+services the staging backend serves for each EVM network, which the same test pins. Each EVM network
+also gets a fallback on a second provider after its main node, which the test pins too.
 
 Betanet carries chain endpoints only. It has no Pera backend, so its Pera service traffic fails typed
 through `createPeraClient`; see [Architecture](../../docs/ARCHITECTURE.md).

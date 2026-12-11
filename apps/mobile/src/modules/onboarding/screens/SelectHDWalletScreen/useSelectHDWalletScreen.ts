@@ -10,30 +10,29 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import {
+    useHdSeedGroups,
+    useCreateAccount,
+    type HdSeedGroup,
+    hdIndexOf,
+} from '@perawallet/wallet-core-accounts'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
-import {
-    useHDWalletGroups,
-    useCreateAccount,
-    useAccountBalancesQuery,
-    type HDWalletGroup,
-    type AccountBalances,
-} from '@perawallet/wallet-core-accounts'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 
 type UseSelectHDWalletScreenResult = {
-    hdWalletGroups: HDWalletGroup[]
-    accountBalances: AccountBalances
+    hdSeedGroups: HdSeedGroup[]
     isCreatingWallet: boolean
     /** A wallet is being selected and its next account built. */
     isSelectingWallet: boolean
     /** Exactly one wallet → skip the picker and auto-select it. */
     isAutoSelecting: boolean
-    handleSelectWallet: (group: HDWalletGroup) => void
+    handleSelectWallet: (group: HdSeedGroup) => void
     handleCreateNewWallet: () => void
     handleGoBack: () => void
     t: (key: string, options?: Record<string, unknown>) => string
@@ -47,37 +46,28 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
     const returnTo = route.params?.returnTo
     const { t } = useLanguage()
     const { showError } = useErrorToast()
-    const { hdWalletGroups } = useHDWalletGroups()
-    const { buildHdWalletAccount } = useCreateAccount()
+    const { hdSeedGroups } = useHdSeedGroups()
+    const scope = useSelectedScope(route.params.chainId)
+    const { buildHdWalletAccount } = useCreateAccount(scope)
     const [isCreatingWallet, setIsCreatingWallet] = useState(false)
     const [isSelectingWallet, setIsSelectingWallet] = useState(false)
     // Set when auto-select fails, so the picker is revealed for a manual retry.
     const [autoSelectFailed, setAutoSelectFailed] = useState(false)
     const autoSelectedRef = useRef(false)
 
-    const allGroupAccounts = useMemo(
-        () => hdWalletGroups.flatMap(g => g.accounts),
-        [hdWalletGroups],
-    )
-
-    const { accountBalances } = useAccountBalancesQuery(allGroupAccounts, true)
-
     const handleSelectWallet = useCallback(
-        async (group: HDWalletGroup) => {
+        async (group: HdSeedGroup) => {
             setIsSelectingWallet(true)
             try {
                 // Group is keyed by the bip39 seed id; siblings are the
                 // accounts already grouped under it. Compute the next free
                 // keyIndex on account 0 from the group itself rather than
                 // re-filtering allAccounts (no need — the group already did).
+                const keyIndexes = group.accounts.flatMap(
+                    a => hdIndexOf(a)?.keyIndex ?? [],
+                )
                 const nextKeyIndex =
-                    group.accounts.length > 0
-                        ? Math.max(
-                              ...group.accounts.map(
-                                  a => a.hdWalletDetails.keyIndex,
-                              ),
-                          ) + 1
-                        : 0
+                    keyIndexes.length > 0 ? Math.max(...keyIndexes) + 1 : 0
                 const newAccount = await buildHdWalletAccount({
                     walletId: group.seedKeyId,
                     account: 0,
@@ -98,13 +88,13 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
     )
 
     // A lone wallet makes the picker pointless — auto-select it.
-    const isAutoSelecting = hdWalletGroups.length === 1 && !autoSelectFailed
+    const isAutoSelecting = hdSeedGroups.length === 1 && !autoSelectFailed
     useEffect(() => {
         if (isAutoSelecting && !autoSelectedRef.current) {
             autoSelectedRef.current = true
-            void handleSelectWallet(hdWalletGroups[0])
+            void handleSelectWallet(hdSeedGroups[0])
         }
-    }, [isAutoSelecting, hdWalletGroups, handleSelectWallet])
+    }, [isAutoSelecting, hdSeedGroups, handleSelectWallet])
 
     const handleCreateNewWallet = useCallback(() => {
         setIsCreatingWallet(true)
@@ -131,12 +121,11 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
     }, [navigation])
 
     return {
-        hdWalletGroups,
-        accountBalances,
+        hdSeedGroups,
         isCreatingWallet,
         isSelectingWallet,
         isAutoSelecting,
-        handleSelectWallet: (group: HDWalletGroup) =>
+        handleSelectWallet: (group: HdSeedGroup) =>
             void handleSelectWallet(group),
         handleCreateNewWallet,
         handleGoBack,

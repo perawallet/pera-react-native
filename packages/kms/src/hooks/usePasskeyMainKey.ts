@@ -10,12 +10,13 @@
  limitations under the License
  */
 
-import type { Key, KeyId } from '@algorandfoundation/keystore-core'
+import type { Key, KeyId, KeyStoreAPI } from '@algorandfoundation/keystore-core'
 import {
     getKeystoreStore,
     PASSKEY_MAIN_KEY_SCHEME,
     passkeyMainKeyId,
 } from '@perawallet/wallet-extension-provider'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import { entropyChildIdOf } from '../utils'
 import { KeyManagementError } from '../errors'
 import { useKMSService } from './useKMSServices'
@@ -26,7 +27,7 @@ export { PASSKEY_MAIN_KEY_SCHEME, passkeyMainKeyId }
 
 export const isPasskeyMainKey = (key: Key): boolean =>
     key.type === 'hd-root-key' &&
-    (key.metadata as { scheme?: unknown } | undefined)?.scheme ===
+    (key.metadata as Optional<{ scheme?: unknown }>)?.scheme ===
         PASSKEY_MAIN_KEY_SCHEME
 
 /**
@@ -35,8 +36,27 @@ export const isPasskeyMainKey = (key: Key): boolean =>
  * (`selectParentKey`, `PasskeyCredentialStore.swift:99`), so a second one would
  * be ambiguous rather than additive.
  */
-export const findPasskeyMainKey = (): Key | null =>
+export const findPasskeyMainKey = (): Nullable<Key> =>
     getKeystoreStore().state.keys.find(isPasskeyMainKey) ?? null
+
+/** Mints `seedKeyId`'s main key from its BIP39 entropy child, without the device-wide short-circuit. */
+export const generatePasskeyMainKey = (
+    keyStore: KeyStoreAPI,
+    seedKeyId: KeyId,
+    entropyChildId: KeyId,
+): Promise<KeyId> =>
+    keyStore.generate({
+        // `algorithm: 'P256'` is what routes this to `generateDP256Main`
+        // rather than the XHD `generateHDRoot` — both are `hd-root-key`.
+        type: 'hd-root-key',
+        algorithm: 'P256',
+        extractable: false,
+        keyUsages: ['deriveBits', 'deriveKey'],
+        params: {
+            parentKeyId: entropyChildId,
+            id: passkeyMainKeyId(seedKeyId),
+        },
+    })
 
 export type UsePasskeyMainKeyResult = {
     ensurePasskeyMainKey: (seedKeyId: KeyId) => Promise<KeyId>
@@ -62,18 +82,7 @@ export const usePasskeyMainKey = (): UsePasskeyMainKeyResult => {
             )
         }
 
-        return keyStore.generate({
-            // `algorithm: 'P256'` is what routes this to `generateDP256Main`
-            // rather than the XHD `generateHDRoot` — both are `hd-root-key`.
-            type: 'hd-root-key',
-            algorithm: 'P256',
-            extractable: false,
-            keyUsages: ['deriveBits', 'deriveKey'],
-            params: {
-                parentKeyId: entropyChildId,
-                id: passkeyMainKeyId(seedKeyId),
-            },
-        })
+        return generatePasskeyMainKey(keyStore, seedKeyId, entropyChildId)
     }
 
     return { ensurePasskeyMainKey }

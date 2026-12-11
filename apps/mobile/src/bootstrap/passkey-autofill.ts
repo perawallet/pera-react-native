@@ -13,7 +13,13 @@
 import { useEffect, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
 import {
+    getPasskeyAnchorSeedIds,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
+import { generatePasskeyMainKey } from '@perawallet/wallet-core-kms'
+import {
     bootstrapPasskeyAutofill,
+    passkeysQueryKeyRoot,
     type PasskeyAutofillService,
 } from '@perawallet/wallet-core-passkeys'
 import {
@@ -26,15 +32,16 @@ import {
     publishLoginIdentities,
 } from '@perawallet/wallet-core-passwords'
 import { isProd } from '@perawallet/wallet-core-config'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
+import { queryClient } from '@providers/queryClient'
 
 const PASSKEY_INTENT_ACTIONS = {
     getPasskeyAction: 'com.algorand.perarn.passkeyautofill.GET_PASSKEY',
     createPasskeyAction: 'com.algorand.perarn.passkeyautofill.CREATE_PASSKEY',
 }
 
-const getService = (): PasskeyAutofillService | undefined => {
+const getService = (): Optional<PasskeyAutofillService> => {
     const provider = getProvider() as unknown as {
         passkeyAutofill?: PasskeyAutofillService
     }
@@ -44,8 +51,14 @@ const getService = (): PasskeyAutofillService | undefined => {
 /**
  * Runs the passkey autofill bootstrap. Safe to call multiple times — the
  * package serializes overlapping invocations into a single in-flight run.
+ * Does nothing while the `liquidAuth` capability is off.
  */
-export const runPasskeyAutofillBootstrap = async (): Promise<void> => {
+const configurePasskeyAutofill = async (): Promise<void> => {
+    // Read at call time: this runs outside React, on cold start and on every refresh.
+    const { chains } = getProvider()
+    if (!chains.list().some(({ id }) => chains.capabilities(id).liquidAuth)) {
+        return
+    }
     const service = getService()
     if (!service) {
         logger.warn(
@@ -57,7 +70,37 @@ export const runPasskeyAutofillBootstrap = async (): Promise<void> => {
     await bootstrapPasskeyAutofill({
         service,
         intentActions: PASSKEY_INTENT_ACTIONS,
+        getPasskeyAnchorSeedIds,
+        // `background` only: a cold start still reading `unknown` must refresh.
+        isAppInBackground: () =>
+            getProvider().appLifecycle.getCurrentState() === 'background',
+        mintPasskeyMainKey: (seedKeyId, entropyChildId) =>
+            generatePasskeyMainKey(
+                getProvider().key.store,
+                seedKeyId,
+                entropyChildId,
+            ),
     })
+}
+
+let activeRefresh: Optional<Promise<void>>
+let refreshRequested = false
+
+export const runPasskeyAutofillBootstrap = (): Promise<void> => {
+    refreshRequested = true
+    if (activeRefresh) return activeRefresh
+
+    activeRefresh = (async () => {
+        try {
+            while (refreshRequested) {
+                refreshRequested = false
+                await configurePasskeyAutofill()
+            }
+        } finally {
+            activeRefresh = undefined
+        }
+    })()
+    return activeRefresh
 }
 
 /**
@@ -77,17 +120,10 @@ const syncLoginIdentities = (
 }
 
 /**
- * App-lifetime side effects for the passkey autofill subsystem:
- *
- *  - Re-bootstrap when the keystore's reactive store changes (keys hydrated
- *    on cold start, or a wallet imported/created mid-session). This is the
- *    primary path that hands the HD root key id to the native side — the
- *    first cold-start bootstrap can run before hydration has populated the
- *    store, so we must re-run once the seed key appears.
- *  - Re-bootstrap when the app returns to the foreground (e.g. after the user
- *    enabled the credential provider in system settings).
- *  - Re-bootstrap when the native side reports a passkey was registered or
- *    authenticated via the system credential provider.
+ * Re-bootstraps on keystore store changes (the first cold-start bootstrap can
+ * run before hydration populates the seed key), on foreground return (the user
+ * may have enabled the credential provider in settings), and when the native
+ * side reports a passkey registered or authenticated.
  *
  * Login identities are republished on foreground, on keystore hydration and
  * when the feature flag flips. Saves and deletes publish from their own
@@ -115,18 +151,25 @@ export const usePasskeyAutofillLifecycle = (): void => {
         const service = getService()
         if (!service) return
 
+        const refreshBootstrap = () => {
+            runPasskeyAutofillBootstrap().catch(err =>
+                logger.error(err as Error, {
+                    step: 'passkeyAutofillRefresh',
+                }),
+            )
+        }
+
         const handleRefresh = (shouldPublishLogins: boolean) => {
-            // Pull any keys the credential provider wrote to MMKV out-of-process
-            // (e.g. a passkey just registered via the system UI) into the
-            // reactive store so the Settings list reflects them without a
-            // cold-start re-hydration.
+            // Keys the credential provider wrote to MMKV out-of-process must be
+            // pulled into the reactive store, or Settings misses them until a cold start.
             reconcileKeystore()
                 .then(({ failedIds }) => {
                     if (failedIds.length > 0) {
                         // Skipped this session, but the strict hydration will
                         // fail on these exact records at the next cold start.
                         logger.error(
-                            `Keystore reconcile skipped undecodable records: ${failedIds.join(', ')}`,
+                            'Passkey autofill reconcile skipped undecodable records',
+                            { recordIds: failedIds },
                         )
                     }
                 })
@@ -135,11 +178,12 @@ export const usePasskeyAutofillLifecycle = (): void => {
                         step: 'passkeyAutofillReconcile',
                     }),
                 )
-            runPasskeyAutofillBootstrap().catch(err =>
-                logger.error(err as Error, {
-                    step: 'passkeyAutofillRefresh',
-                }),
-            )
+            // iOS lists passkeys from this query alone, and its provider stamps
+            // last-use out-of-process, so the cached rows go stale on return.
+            void queryClient.invalidateQueries({
+                queryKey: passkeysQueryKeyRoot,
+            })
+            refreshBootstrap()
             // The publishers swallow their own failures; the OS index is a
             // cache of the keystore, so a missed publish costs autofill
             // availability rather than data.
@@ -160,6 +204,15 @@ export const usePasskeyAutofillLifecycle = (): void => {
                 handleRefresh(isHydration)
             }
         })
+        const accountsUnsubscribe = useAccountsStore.subscribe(
+            (state, previous) => {
+                // Only the registration parent depends on accounts.
+                if (state.accounts !== previous.accounts) refreshBootstrap()
+            },
+        )
+        const hydrationUnsubscribe = useAccountsStore.persist.onFinishHydration(
+            () => handleRefresh(false),
+        )
 
         const appStateSub = AppState.addEventListener('change', state => {
             if (state === 'active') handleRefresh(true)
@@ -172,6 +225,8 @@ export const usePasskeyAutofillLifecycle = (): void => {
 
         return () => {
             keystoreSub.unsubscribe()
+            accountsUnsubscribe()
+            hydrationUnsubscribe()
             appStateSub.remove()
             addedSub.remove()
             authedSub.remove()

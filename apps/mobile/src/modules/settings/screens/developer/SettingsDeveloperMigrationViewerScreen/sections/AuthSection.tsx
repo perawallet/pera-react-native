@@ -10,26 +10,31 @@
  limitations under the License
  */
 
-import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
+import { isRead, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    describeLegacySecretRead,
+    type LegacyMigrationData,
+} from '@perawallet/wallet-extension-platform'
 import { MigrationDataSection } from '../components/MigrationDataSection'
 import { LegacyVsRnRow } from '../components/LegacyVsRnRow'
 import type { RNMigrationSnapshot } from '../useRNMigrationSnapshot'
+
+type AuthSectionProps = {
+    auth: LegacyMigrationData['auth']
+    biometricEnabled: Nullable<boolean>
+    rn: RNMigrationSnapshot
+}
 
 export const AuthSection = ({
     auth,
     biometricEnabled,
     rn,
-}: {
-    auth: LegacyMigrationData['auth']
-    biometricEnabled: boolean | null
-    rn: RNMigrationSnapshot
-}) => {
-    const legacyPinBytes = auth.pin?.length ?? null
+}: AuthSectionProps) => {
+    const legacyHasPin = isRead(auth.pin) && auth.pin.value.length > 0
     const rnPinDesc = rn.auth.hasPin
         ? `PinRecord v${rn.auth.pinRecordVersion ?? '?'} (${rn.auth.pinRecordBytes ?? '?'} B)`
         : '(absent)'
-    const legacyPinDesc =
-        legacyPinBytes !== null ? `plaintext (${legacyPinBytes} B)` : '(absent)'
+    const legacyPinDesc = describeLegacySecretRead(auth.pin)
     const legacyBio = biometricEnabled === true
     const rnBio = rn.auth.hasBiometric
     return (
@@ -38,7 +43,7 @@ export const AuthSection = ({
                 label='pin'
                 legacyValue={legacyPinDesc}
                 rnValue={rnPinDesc}
-                matches={(legacyPinBytes !== null) === rn.auth.hasPin}
+                matches={legacyHasPin === rn.auth.hasPin}
             />
             <LegacyVsRnRow
                 label='biometric enabled'

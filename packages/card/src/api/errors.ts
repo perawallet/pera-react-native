@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { BAANX_CORRELATION_ID_HEADER } from './transport/baanx-headers'
+
 /** Normalized view of a card/Baanx API failure, used to attribute it to a field. */
 export type CardApiError = {
     /** HTTP status code, when the failure carried an HTTP response. */
@@ -18,6 +21,10 @@ export type CardApiError = {
     code?: string
     /** Human-readable message parsed from the response body, if present. */
     message?: string
+    /** Baanx's login 400 says when it only lacks the 2FA code. */
+    isOtpRequired?: boolean
+    /** Baanx's `x-correlation-id`, the id its support traces a call by. */
+    correlationId?: string
 }
 
 type BodyReadable = {
@@ -28,10 +35,11 @@ type BodyReadable = {
 type JsonReadable = BodyReadable & {
     clone?: () => BodyReadable
     status?: unknown
+    headers?: { get?: (name: string) => Nullable<string> }
 }
 
 /** Safely pulls the `response` object off an unknown thrown value. */
-const getResponse = (error: unknown): JsonReadable | undefined => {
+const getResponse = (error: unknown): Optional<JsonReadable> => {
     if (typeof error !== 'object' || error === null) return undefined
     const response = (error as { response?: unknown }).response
     return typeof response === 'object' && response !== null
@@ -40,9 +48,20 @@ const getResponse = (error: unknown): JsonReadable | undefined => {
 }
 
 /** Inlined rather than imported so this normalizer stays self-contained. */
-const getStatus = (error: unknown): number | undefined => {
+const getStatus = (error: unknown): Optional<number> => {
     const status = getResponse(error)?.status
     return typeof status === 'number' ? status : undefined
+}
+
+const getCorrelationId = (error: unknown): Optional<string> => {
+    try {
+        const id = getResponse(error)?.headers?.get?.(
+            BAANX_CORRELATION_ID_HEADER,
+        )
+        return typeof id === 'string' && id.length > 0 ? id : undefined
+    } catch {
+        return undefined
+    }
 }
 
 /**
@@ -69,7 +88,7 @@ const readJsonBody = async (response: JsonReadable): Promise<unknown> => {
 const firstString = (
     body: Record<string, unknown>,
     keys: string[],
-): string | undefined => {
+): Optional<string> => {
     for (const key of keys) {
         const value = body[key]
         if (typeof value === 'string' && value.length > 0) return value
@@ -85,9 +104,7 @@ type NestedError = { status?: number; code?: string; message?: string }
  * when `value` isn't a JSON-object string (the common case), so the caller keeps
  * the original message untouched.
  */
-const unwrapNestedError = (
-    value: string | undefined,
-): NestedError | undefined => {
+const unwrapNestedError = (value: Optional<string>): Optional<NestedError> => {
     if (!value || !value.trimStart().startsWith('{')) return undefined
     let parsed: unknown
     try {
@@ -148,35 +165,56 @@ const resolveErrorBody = async (error: unknown): Promise<unknown> => {
 export const getCardApiError = async (
     error: unknown,
 ): Promise<CardApiError> => {
+    const apiError = await parseCardApiError(error)
+    const correlationId = getCorrelationId(error)
+    return correlationId ? { ...apiError, correlationId } : apiError
+}
+
+const parseCardApiError = async (error: unknown): Promise<CardApiError> => {
     const status = getStatus(error)
     const body = await resolveErrorBody(error)
 
-    // A plain-text error body is itself the message.
+    // A plain-text error body is itself the message, unless it is markup: an
+    // Express 404 page is text/html and would otherwise be shown verbatim.
     if (typeof body === 'string') {
-        return { status, message: body.length > 0 ? body : undefined }
+        const text = body.trim()
+        const isMarkup = text.startsWith('<')
+        return {
+            status,
+            message: text.length > 0 && !isMarkup ? body : undefined,
+        }
     }
     if (typeof body !== 'object' || body === null) return { status }
 
     const record = body as Record<string, unknown>
-    const code = firstString(record, ['code', 'errorCode', 'error'])
-    const message = firstString(record, [
-        'message',
-        'detail',
-        'error_description',
-    ])
+    // `type`/`details`/`data.message` are the delegation service's error shape.
+    const code = firstString(record, ['code', 'errorCode', 'error', 'type'])
+    const data = record.data
+    const message =
+        firstString(record, [
+            'message',
+            'detail',
+            'details',
+            'error_description',
+        ]) ??
+        (typeof data === 'object' && data !== null
+            ? firstString(data as Record<string, unknown>, ['message'])
+            : undefined)
 
     // Baanx wraps the real error as a JSON string inside `message` — unwrap it so
     // callers see the actual status/code/message instead of an opaque blob.
+    const otp = record.isOtpRequired === true ? { isOtpRequired: true } : {}
     const nested = unwrapNestedError(message)
     if (nested) {
         return {
             status: status ?? nested.status,
             code: nested.code ?? code,
             message: nested.message ?? message,
+            ...otp,
         }
     }
 
-    return { status, code, message }
+    return { status, code, message, ...otp }
 }
 
 /** HTTP statuses that mean "this value conflicts with an existing record". */
@@ -191,11 +229,83 @@ export const isInvalidInputError = (apiError: CardApiError): boolean =>
     apiError.status === 400 || apiError.status === 422
 
 /**
+ * Baanx documents a lock after repeated failed logins as a 403 whose message
+ * carries the support address, so a bare 403 (e.g. from a WAF) doesn't count.
+ * A 429 is a rate limit that passes, not a lock.
+ */
+export const isAccountLockedError = (apiError: CardApiError): boolean => {
+    if (apiError.status === 423) return true
+    if (apiError.status !== 403) return false
+    const message = apiError.message ?? ''
+    return /\blocked\b/i.test(message) || message.includes('@')
+}
+
+/**
+ * GET /v1/auth/register stops answering for an onboarding id once Baanx has
+ * turned the record into an account ("Invalid onboarding ID"). Matched on the
+ * message, since a missing route's bare 404 is an outage, not a verdict.
+ */
+export const isOnboardingNotFoundError = (apiError: CardApiError): boolean => {
+    const text =
+        `${apiError.code ?? ''} ${apiError.message ?? ''}`.toLowerCase()
+    // indexOf, not /onboarding.*not found/: the unbounded `.*` is quadratic
+    // on a server message that repeats "onboarding".
+    const onboardingAt = text.indexOf('onboarding')
+    return (
+        text.includes('invalid onboarding id') ||
+        (onboardingAt !== -1 && text.includes('not found', onboardingAt))
+    )
+}
+
+/**
+ * A rejected email/password on login. Baanx documents 400 but its dev API
+ * answers 404 "Invalid Login Details", and 401 has been seen too. The 404 is
+ * matched on its message so a missing route still reads as an outage.
+ */
+export const isInvalidCredentialsError = (apiError: CardApiError): boolean =>
+    apiError.status === 401 ||
+    isInvalidInputError(apiError) ||
+    (apiError.status === 404 && /invalid login/i.test(apiError.message ?? ''))
+
+/**
  * Lets a retried non-idempotent submit count as success. Matched on message
  * text, since Baanx's status for this case is unconfirmed.
  */
 export const isDuplicateError = (apiError: CardApiError): boolean =>
     /duplicate|already exists/i.test(
+        `${apiError.code ?? ''} ${apiError.message ?? ''}`,
+    )
+
+/**
+ * `POST /v1/card/order` for a user who already holds a card, such as a retry
+ * after an order that timed out here but went through. Baanx sends only the
+ * message ("User already have a card"), no code.
+ */
+export const isCardAlreadyOrderedError = (apiError: CardApiError): boolean =>
+    /already ha(s|ve) a card/i.test(
+        `${apiError.code ?? ''} ${apiError.message ?? ''}`,
+    )
+
+/**
+ * A delegation post-approval re-run after a prior success (e.g. an app restart
+ * between create and approve). Matched on text like {@link isDuplicateError},
+ * since the rejection carries no stable code.
+ */
+export const isAlreadyCreatedError = (apiError: CardApiError): boolean =>
+    /already (created|approved)/i.test(
+        `${apiError.code ?? ''} ${apiError.message ?? ''}`,
+    )
+
+/**
+ * Baanx's address step returns this generic message when
+ * the user was already created by an earlier attempt whose response was lost
+ * (seen live on the dev env: first call 500s after creating the user, every
+ * retry then fails with this text). Matched on text like
+ * {@link isDuplicateError}; kept separate because other steps use
+ * `isDuplicateError` with different follow-up semantics.
+ */
+export const isUserAlreadyCreatedError = (apiError: CardApiError): boolean =>
+    /create user failed/i.test(
         `${apiError.code ?? ''} ${apiError.message ?? ''}`,
     )
 
@@ -208,24 +318,3 @@ export const isNotVerifiedError = (apiError: CardApiError): boolean =>
     /USER_NOT_VERIFIED|not (been )?verified/i.test(
         `${apiError.code ?? ''} ${apiError.message ?? ''}`,
     )
-
-/**
- * Thrown when a registration step is refused because the user's KYC isn't
- * far enough along. This is the only trustworthy signal that verification is
- * incomplete: Baanx reports `PENDING` from the moment a Veriff session is
- * *created*, so an abandoned session looks submitted right up until a step
- * like personal-details or address rejects it.
- *
- * Lives here (rather than an `api/onboarding/errors.ts`) because the
- * onboarding barrel is wholesale-mocked in tests, which would leave the class
- * undefined and break `instanceof`. Named for the flow, not one step, since
- * both the details and address steps raise it.
- */
-export class OnboardingNotVerifiedError extends Error {
-    constructor(
-        message = 'Identity verification must be submitted before registration can continue.',
-    ) {
-        super(message)
-        this.name = 'OnboardingNotVerifiedError'
-    }
-}

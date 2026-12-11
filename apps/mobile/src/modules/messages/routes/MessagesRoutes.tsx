@@ -11,16 +11,25 @@
  */
 
 import type { NativeStackHeaderProps } from '@react-navigation/native-stack'
+import {
+    receivesUnaskedAssets,
+    useRegisteredChainIds,
+} from '@perawallet/wallet-core-accounts'
 import { createAppStackNavigator } from '@routes/createAppStackNavigator'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
 import { screenListeners } from '@routes/listeners'
+import { useCapability } from '@hooks/useCapability'
 import { fullScreenLayout, safeAreaLayout } from '@layouts/index'
 
-import { AssetTransferRequestsScreen } from '@modules/transactions/screens/claim-assets/AssetTransferRequestsScreen/AssetTransferRequestsScreen'
-import { AssetClaimDetailScreen } from '@modules/transactions/screens/claim-assets/AssetClaimDetailScreen/AssetClaimDetailScreen'
-import { TransactionSuccessScreen } from '@modules/transactions/screens/send-funds/TransactionSuccessScreen/TransactionSuccessScreen'
-import { ClaimProcessingScreen } from '@modules/transactions/screens/claim-assets/ClaimProcessingScreen/ClaimProcessingScreen'
+import {
+    AssetTransferRequestsScreen,
+    AssetClaimDetailScreen,
+    TransactionSuccessScreen,
+    ClaimProcessingScreen,
+    BulkClaimProcessingScreen,
+    TokenRequestDetailScreen,
+} from '@modules/transactions/routes'
 import type { MessagesStackParamList } from './types'
 import { MessagesScreen } from '../screens/MessagesScreen'
 import { MultisigInvitationNameScreen } from '../screens/MultisigInvitationNameScreen'
@@ -28,6 +37,9 @@ import { MultisigInvitationNameScreen } from '../screens/MultisigInvitationNameS
 const MessagesStack = createAppStackNavigator<MessagesStackParamList>()
 
 export const MessagesStackNavigator = () => {
+    const canUseAssetInbox = useCapability({ anyChain: 'assetInbox' })
+    // A chain that receives tokens unasked lists them in the same screens.
+    const canUseTokenInbox = useRegisteredChainIds().some(receivesUnaskedAssets)
     return (
         <MessagesStack.Navigator
             initialRouteName='MessagesHome'
@@ -46,40 +58,69 @@ export const MessagesStackNavigator = () => {
                 options={{ title: 'screens.messages' }}
                 component={MessagesScreen}
             />
-            <MessagesStack.Screen
-                name='AssetTransferRequests'
-                component={AssetTransferRequestsScreen}
-                options={{
-                    title: 'messages.claim.asset_transfer_requests_title',
-                }}
-            />
+            {(canUseAssetInbox || canUseTokenInbox) && (
+                <MessagesStack.Screen
+                    name='AssetTransferRequests'
+                    component={AssetTransferRequestsScreen}
+                    options={{
+                        title: 'messages.claim.asset_transfer_requests_title',
+                    }}
+                />
+            )}
 
-            <MessagesStack.Screen
-                name='AssetClaimDetail'
-                component={AssetClaimDetailScreen}
-                options={{
-                    title: 'messages.claim.asset_transfer_request_title',
-                }}
-            />
+            {canUseAssetInbox && (
+                <MessagesStack.Screen
+                    name='AssetClaimDetail'
+                    component={AssetClaimDetailScreen}
+                    options={{
+                        title: 'messages.claim.asset_transfer_request_title',
+                    }}
+                />
+            )}
 
-            <MessagesStack.Screen
-                name='ClaimProcessing'
-                component={ClaimProcessingScreen}
-                options={{
-                    headerShown: false,
-                    gestureEnabled: false,
-                }}
-            />
+            {canUseTokenInbox && (
+                <MessagesStack.Screen
+                    name='TokenRequestDetail'
+                    component={TokenRequestDetailScreen}
+                    options={{
+                        title: 'asset_inbox.token_request.screen_title',
+                    }}
+                />
+            )}
 
-            <MessagesStack.Screen
-                name='ClaimSuccess'
-                component={TransactionSuccessScreen}
-                layout={safeAreaLayout}
-                options={{
-                    headerShown: false,
-                    gestureEnabled: false,
-                }}
-            />
+            {canUseAssetInbox && (
+                <MessagesStack.Screen
+                    name='ClaimProcessing'
+                    component={ClaimProcessingScreen}
+                    options={{
+                        headerShown: false,
+                        gestureEnabled: false,
+                    }}
+                />
+            )}
+
+            {canUseAssetInbox && (
+                <MessagesStack.Screen
+                    name='BulkClaimProcessing'
+                    component={BulkClaimProcessingScreen}
+                    options={{
+                        headerShown: false,
+                        gestureEnabled: false,
+                    }}
+                />
+            )}
+
+            {canUseAssetInbox && (
+                <MessagesStack.Screen
+                    name='ClaimSuccess'
+                    component={TransactionSuccessScreen}
+                    layout={safeAreaLayout}
+                    options={{
+                        headerShown: false,
+                        gestureEnabled: false,
+                    }}
+                />
+            )}
 
             <MessagesStack.Screen
                 name='MultisigInvitationName'

@@ -22,6 +22,7 @@ import {
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clickThroughPinPrompt, dismissPinPromptIfPresent } from './pin-prompt'
+import { skipPasskeyUnlockStep } from './passkey-unlock-step'
 
 const dist = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -84,7 +85,7 @@ const clickRoundButtonByLabel = async (
 }
 
 const openMoreSheet = async (targetPage: Page): Promise<void> => {
-    const copyAddress = targetPage.getByText('Copy Address', { exact: true })
+    const copyAddress = targetPage.getByTestId('account_network_algorand_copy')
     for (let attempt = 0; attempt < 4; attempt++) {
         await dismissPinPromptIfPresent(targetPage)
         await targetPage.getByTestId('more_button').click()
@@ -137,6 +138,7 @@ test.beforeAll(async () => {
     await page.getByTestId('create-password-input').fill(PASSWORD)
     await page.getByTestId('create-password-confirm-input').fill(PASSWORD)
     await page.getByTestId('create-password-submit').click()
+    await skipPasskeyUnlockStep(page)
 
     await page
         .getByTestId('onboarding_create_wallet_button')
@@ -172,7 +174,7 @@ test('portfolio renders the empty-state account with the ALGO row', async () => 
     // non-skeleton states — accepting either is what proves we're past the
     // loading skeleton rather than racing it (account_screen is present even
     // mid-skeleton, so it proves nothing).
-    const algoRow = page.getByText('ALGO', { exact: true }).first()
+    const algoRow = page.getByText('Algo', { exact: true }).first()
     const emptyState = page.getByText('No Assets', { exact: true })
     await expect(algoRow.or(emptyState)).toBeVisible({ timeout: 30_000 })
 
@@ -215,7 +217,8 @@ test('the More sheet (PWSheetLayout) renders real content, not blank', async () 
         timeout: 20_000,
     })
     await openMoreSheet(page)
-    await expect(page.getByText('Show Address', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('account_networks_title')).toBeVisible()
+    await expect(page.getByTestId('account_network_algorand_qr')).toBeVisible()
     expect(pageErrors, 'page threw an uncaught error').toEqual([])
     await dismissSheet(page)
 })
@@ -227,7 +230,7 @@ test('copy address shows a toast that auto-dismisses', async () => {
         timeout: 20_000,
     })
     await openMoreSheet(page)
-    await page.getByText('Copy Address', { exact: true }).click()
+    await page.getByTestId('account_network_algorand_copy').click()
 
     // The toast animates via `translateY` and never unmounts, so toBeVisible()
     // stays true even off-screen. Poll the actual Y position instead.
@@ -303,6 +306,8 @@ test('the receive address wraps instead of overflowing the sheet', async () => {
         .locator('[data-testid^="receive_account_row-"]')
         .first()
         .click()
+    // The e2e bundle ships Ethereum too, so Receive asks which chain first.
+    await popupPage.getByTestId('receive_chain_row_algorand').click()
 
     const addressBox = await popupPage.evaluate(() => {
         const all = Array.from(document.querySelectorAll('*'))
@@ -411,7 +416,6 @@ test('add account navigates in-place instead of opening a new tab', async () => 
     await expect(
         popupPage.getByTestId('add_account_import_button'),
     ).toBeVisible({ timeout: 20_000 })
-    await expect(popupPage.getByTestId('expanded-redirect')).toHaveCount(0)
 
     // No new tab was spawned by the navigation.
     expect(context.pages().length).toBe(tabsBefore)
@@ -635,6 +639,9 @@ test('advanced preferences hides the confirmation-mode setting on web', async ()
     ).toBeVisible()
     await expect(
         page.getByTestId('settings_advanced_confirmation_item'),
+    ).toHaveCount(0)
+    await expect(
+        page.getByTestId('settings_advanced_haptics_toggle'),
     ).toHaveCount(0)
 
     // Back to the settings root so the vault security tests below start from

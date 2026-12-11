@@ -10,17 +10,23 @@
  limitations under the License
  */
 
+import { useEffect } from 'react'
+import { useNavigation } from '@react-navigation/native'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
 import type { NativeStackHeaderProps } from '@react-navigation/native-stack'
 import { createAppStackNavigator } from '@routes/createAppStackNavigator'
 import { AddAccountScreen } from '@modules/onboarding/screens/AddAccountScreen'
+import { AddAccountOptionsScreen } from '@modules/onboarding/screens/AddAccountOptionsScreen'
 import { WatchInfoScreen } from '@modules/onboarding/screens/WatchInfoScreen'
 import { WatchAccountScreen } from '@modules/onboarding/screens/WatchAccountScreen'
 import { SelectHDWalletScreen } from '@modules/onboarding/screens/SelectHDWalletScreen'
 import { screenListeners } from '@routes/listeners'
+import { useCapabilityCheck } from '@hooks/useCapability'
 import { fullScreenLayout } from '@layouts/index'
 
+import { useAccountFlowReturnStore } from '../hooks/useAccountFlowReturnStore'
 import type { AddAccountStackParamList } from './types'
 import {
     renderImportFlowScreens,
@@ -30,6 +36,9 @@ import {
 
 const AddAccountScreenWithErrorBoundary =
     withAccountErrorBoundary(AddAccountScreen)
+const AddAccountOptionsScreenWithErrorBoundary = withAccountErrorBoundary(
+    AddAccountOptionsScreen,
+)
 const SelectHDWalletScreenWithErrorBoundary =
     withAccountErrorBoundary(SelectHDWalletScreen)
 const WatchInfoScreenWithErrorBoundary =
@@ -40,6 +49,18 @@ const WatchAccountScreenWithErrorBoundary =
 const AddAccountStack = createAppStackNavigator<AddAccountStackParamList>()
 
 export const AddAccountStackNavigator = () => {
+    const isAllowed = useCapabilityCheck()
+    const navigation = useNavigation()
+
+    // beforeRemove, not an unmount cleanup: it fires only when the visit ends,
+    // never on a remount that would drop the target mid-flow.
+    useEffect(
+        () =>
+            navigation.addListener('beforeRemove', () =>
+                useAccountFlowReturnStore.getState().clearReturnTo(),
+            ),
+        [navigation],
+    )
     return (
         <AddAccountStack.Navigator
             initialRouteName='AddAccountHome'
@@ -59,22 +80,33 @@ export const AddAccountStackNavigator = () => {
                 component={AddAccountScreenWithErrorBoundary}
             />
             <AddAccountStack.Screen
+                name='AddAccountOptions'
+                options={{ title: '' }}
+                component={AddAccountOptionsScreenWithErrorBoundary}
+            />
+            <AddAccountStack.Screen
                 name='SelectHDWallet'
                 options={{ title: '' }}
                 component={SelectHDWalletScreenWithErrorBoundary}
             />
-            <AddAccountStack.Screen
-                name='WatchInfo'
-                options={{ title: '' }}
-                component={WatchInfoScreenWithErrorBoundary}
-            />
-            <AddAccountStack.Screen
-                name='WatchAccount'
-                options={{ title: '' }}
-                component={WatchAccountScreenWithErrorBoundary}
-            />
+            {isAllowed({ anyChain: 'watchAccounts' }) && (
+                <AddAccountStack.Screen
+                    name='WatchInfo'
+                    options={{ title: '' }}
+                    component={WatchInfoScreenWithErrorBoundary}
+                />
+            )}
+            {isAllowed({ anyChain: 'watchAccounts' }) && (
+                <AddAccountStack.Screen
+                    name='WatchAccount'
+                    options={{ title: '' }}
+                    component={WatchAccountScreenWithErrorBoundary}
+                />
+            )}
             {renderImportFlowScreens(
                 AddAccountStack as unknown as ImportFlowStack,
+                isAllowed,
+                ALGORAND_CHAIN_ID,
             )}
         </AddAccountStack.Navigator>
     )

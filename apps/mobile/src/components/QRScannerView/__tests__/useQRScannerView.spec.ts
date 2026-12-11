@@ -25,12 +25,18 @@ vi.mock('react-native-vision-camera', () => ({
     }),
 }))
 
-vi.mock('@hooks/useDeepLink', () => ({
+vi.mock('@modules/deeplink/hooks/useDeepLink', () => ({
     useDeepLink: vi.fn(() => ({
         handleDeepLink: mockHandleDeepLink,
         isValidDeepLink: mockIsValidDeepLink,
         parseDeeplink: vi.fn(() => ({ type: 'HOME' })),
     })),
+}))
+
+const mockScanLock = vi.fn()
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => ({ scanLock: mockScanLock }),
 }))
 
 const VALID_ADDRESS =
@@ -80,6 +86,39 @@ describe('useQRScannerView', () => {
         )
     })
 
+    it('delivers a payload the deeplink parser rejects when skipDeepLinkHandler is true', () => {
+        // A cloud-backup sync envelope is raw JSON, not a deeplink; gating it
+        // on `isValidDeepLink` swallowed the scan silently.
+        mockIsValidDeepLink.mockReturnValue(false)
+        const onSuccess = vi.fn()
+        const envelope = '{"v":1,"t":"backup-sync","payload":"..."}'
+        const { result } = renderHook(() =>
+            useQRScannerView({
+                isVisible: true,
+                onSuccess,
+                skipDeepLinkHandler: true,
+            }),
+        )
+        result.current.onBarcodeScanned([{ rawValue: envelope }])
+        expect(mockHandleDeepLink).not.toHaveBeenCalled()
+        expect(onSuccess).toHaveBeenCalledWith(envelope, expect.any(Function))
+    })
+
+    it('ignores a payload the deeplink parser rejects when skipDeepLinkHandler is false', () => {
+        mockIsValidDeepLink.mockReturnValue(false)
+        const onSuccess = vi.fn()
+        const { result } = renderHook(() =>
+            useQRScannerView({
+                isVisible: true,
+                onSuccess,
+                skipDeepLinkHandler: false,
+            }),
+        )
+        result.current.onBarcodeScanned([{ rawValue: 'not-a-deeplink' }])
+        expect(mockHandleDeepLink).not.toHaveBeenCalled()
+        expect(onSuccess).not.toHaveBeenCalled()
+    })
+
     it('ignores re-entrant scans while one is already being handled', () => {
         const onSuccess = vi.fn()
         const { result } = renderHook(() =>
@@ -92,6 +131,85 @@ describe('useQRScannerView', () => {
         result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
         result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
         expect(onSuccess).toHaveBeenCalledTimes(1)
+    })
+
+    describe('scan lock haptic', () => {
+        it('plays once when a valid code locks', () => {
+            const { result } = renderHook(() =>
+                useQRScannerView({ isVisible: true, onSuccess: vi.fn() }),
+            )
+
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+
+            expect(mockScanLock).toHaveBeenCalledTimes(1)
+        })
+
+        it('plays once when the frame loop reports the code twice in one tick', () => {
+            const { result } = renderHook(() =>
+                useQRScannerView({ isVisible: true, onSuccess: vi.fn() }),
+            )
+
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+
+            expect(mockScanLock).toHaveBeenCalledTimes(1)
+        })
+
+        it('stays silent for a code the deeplink parser rejects', () => {
+            mockIsValidDeepLink.mockReturnValue(false)
+            const { result } = renderHook(() =>
+                useQRScannerView({ isVisible: true, onSuccess: vi.fn() }),
+            )
+
+            result.current.onBarcodeScanned([{ rawValue: 'not-a-deeplink' }])
+
+            expect(mockScanLock).not.toHaveBeenCalled()
+        })
+
+        it('does not repeat when a caller re-arms on the same code, but plays for a different one', () => {
+            let restart: () => void = () => {}
+            const onSuccess = vi.fn(
+                (_: string, restartScanning: () => void) => {
+                    restart = restartScanning
+                },
+            )
+            const { result } = renderHook(() =>
+                useQRScannerView({
+                    isVisible: true,
+                    onSuccess,
+                    skipDeepLinkHandler: true,
+                }),
+            )
+
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+            act(() => restart())
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+            expect(mockScanLock).toHaveBeenCalledTimes(1)
+
+            act(() => restart())
+            result.current.onBarcodeScanned([{ rawValue: 'another-code' }])
+            expect(mockScanLock).toHaveBeenCalledTimes(2)
+        })
+
+        it('plays again for the same code after the scanner is closed and reopened', () => {
+            const onSuccess = vi.fn()
+            const { result, rerender } = renderHook(
+                ({ isVisible }) =>
+                    useQRScannerView({
+                        isVisible,
+                        onSuccess,
+                        skipDeepLinkHandler: true,
+                    }),
+                { initialProps: { isVisible: true } },
+            )
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+
+            rerender({ isVisible: false })
+            rerender({ isVisible: true })
+            result.current.onBarcodeScanned([{ rawValue: VALID_ADDRESS }])
+
+            expect(mockScanLock).toHaveBeenCalledTimes(2)
+        })
     })
 
     // The camera stills as soon as a code is accepted, so without this flag a

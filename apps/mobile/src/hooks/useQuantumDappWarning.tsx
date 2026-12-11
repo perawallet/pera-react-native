@@ -13,8 +13,9 @@
 import { useCallback } from 'react'
 import {
     getSignerFor,
-    isQuantumAccount,
     useAllAccounts,
+    usesNonPrimaryScheme,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import {
@@ -23,6 +24,7 @@ import {
 } from '@components/QuantumDappWarningSheet'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { UserPreferences } from '@constants/user-preferences'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useIsQuantumDappWarningEnabled } from './useIsQuantumDappWarningEnabled'
 
 export type UseQuantumDappWarningResult = {
@@ -31,6 +33,12 @@ export type UseQuantumDappWarningResult = {
     // mounted — callers must never proceed past that throw.
     confirmQuantumDappUsage: (
         addresses: string[],
+        chainId: ChainId,
+    ) => Promise<QuantumDappWarningDecision>
+    /** The same, for the accounts whose keys sign, already resolved. */
+    confirmQuantumDappSigners: (
+        signers: WalletAccount[],
+        chainId: ChainId,
     ) => Promise<QuantumDappWarningDecision>
 }
 
@@ -40,19 +48,17 @@ export const useQuantumDappWarning = (): UseQuantumDappWarningResult => {
     const { getPreference, setPreference } = usePreferences()
     const { request } = useBottomSheet()
 
-    const confirmQuantumDappUsage = useCallback(
-        async (addresses: string[]): Promise<QuantumDappWarningDecision> => {
+    const confirmQuantumDappSigners = useCallback(
+        async (
+            signers: WalletAccount[],
+            chainId: ChainId,
+        ): Promise<QuantumDappWarningDecision> => {
             if (!isEnabled) return 'continue'
             if (getPreference(UserPreferences.quantumDappWarningAcknowledged))
                 return 'continue'
 
-            // Match the fee resolver: the 3x fee and Falcon signature follow the
-            // effective signer, so a rekey to a quantum auth counts too.
-            const hasQuantumAccount = addresses.some(address => {
-                const signer = getSignerFor(address, accounts)
-                return signer !== null && isQuantumAccount(signer)
-            })
-            if (!hasQuantumAccount) return 'continue'
+            if (!signers.some(signer => usesNonPrimaryScheme(signer, chainId)))
+                return 'continue'
 
             const result = await request<QuantumDappWarningDecision>({
                 contents: <QuantumDappWarningSheet />,
@@ -72,8 +78,22 @@ export const useQuantumDappWarning = (): UseQuantumDappWarningResult => {
             setPreference(UserPreferences.quantumDappWarningAcknowledged, true)
             return 'continue'
         },
-        [isEnabled, accounts, getPreference, setPreference, request],
+        [isEnabled, getPreference, setPreference, request],
     )
 
-    return { confirmQuantumDappUsage }
+    // The same predicate as the fee resolver: the scheme premium and the
+    // non-primary signature follow the effective signer, so a rekey to a
+    // quantum auth counts too.
+    const confirmQuantumDappUsage = useCallback(
+        (addresses: string[], chainId: ChainId) =>
+            confirmQuantumDappSigners(
+                addresses.flatMap(
+                    address => getSignerFor(address, accounts, chainId) ?? [],
+                ),
+                chainId,
+            ),
+        [accounts, confirmQuantumDappSigners],
+    )
+
+    return { confirmQuantumDappUsage, confirmQuantumDappSigners }
 }

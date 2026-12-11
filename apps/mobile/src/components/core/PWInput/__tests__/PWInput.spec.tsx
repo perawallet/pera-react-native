@@ -10,28 +10,27 @@
  limitations under the License
  */
 
-import { Platform } from 'react-native'
+import type { ComponentType } from 'react'
+import { Platform, type TextInputProps } from 'react-native'
+import * as rneui from '@rneui/themed'
 import { render, fireEvent, screen } from '@test-utils/render'
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { PWInput } from '../PWInput'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { PWInput, getSensitiveInputProps } from '../PWInput'
+import * as webInputPlatform from '../inputPlatform.web'
 
 const originalOS = Platform.OS
 
+// vitest doesn't resolve `.web.ts` twins, so the web cases swap them in here.
+const inputPlatform = vi.hoisted(() => ({
+    inputFocusRingReset: null as object | null,
+    isVisibilityToggleAlwaysMounted: false,
+    sheetTextInputComponent: undefined as
+        | ComponentType<TextInputProps>
+        | undefined,
+}))
+vi.mock('../inputPlatform', () => inputPlatform)
+
 describe('PWInput', () => {
-    it('renders correctly', () => {
-        render(<PWInput placeholder='Enter text' />)
-        expect(screen.getByPlaceholderText('Enter text')).toBeTruthy()
-    })
-
-    it('calls onChangeText when text changes', () => {
-        render(
-            <PWInput
-                value='test'
-                onChangeText={() => {}}
-            />,
-        )
-    })
-
     // Retrying with simpler test case for input
     it('handles input events', () => {
         const onChangeText = vi.fn()
@@ -45,6 +44,33 @@ describe('PWInput', () => {
             target: { value: 'hello' },
         })
         expect(onChangeText).toHaveBeenCalledWith('hello')
+    })
+
+    describe('label', () => {
+        it('shows its label through PWInputLabel', () => {
+            render(
+                <PWInput
+                    label='Name'
+                    testID='name'
+                />,
+            )
+
+            expect(screen.getByTestId('name-label')).toHaveProperty(
+                'textContent',
+                'Name',
+            )
+        })
+
+        it('renders no label for an empty label', () => {
+            render(
+                <PWInput
+                    label=''
+                    testID='name'
+                />,
+            )
+
+            expect(screen.queryByTestId('name-label')).toBeNull()
+        })
     })
 
     // `isDisabled` is deliberately untested here: the suite mocks @rneui's
@@ -96,12 +122,16 @@ describe('PWInput', () => {
         })
 
         describe('on web', () => {
-            afterEach(() => {
-                Platform.OS = originalOS
+            afterEach(async () => {
+                vi.restoreAllMocks()
+                Object.assign(
+                    inputPlatform,
+                    await vi.importActual('../inputPlatform'),
+                )
             })
 
             it('keeps the visibility toggle mounted regardless of focus', () => {
-                Platform.OS = 'web'
+                Object.assign(inputPlatform, webInputPlatform)
                 render(
                     <PWInput
                         placeholder='pw-web'
@@ -122,6 +152,66 @@ describe('PWInput', () => {
                         .getAttribute('righticon'),
                 ).toBeTruthy()
             })
+
+            it('leaves the input component unset when isInBottomSheet is set', () => {
+                Object.assign(inputPlatform, webInputPlatform)
+                let receivedInputComponent: unknown = 'unset'
+                vi.spyOn(rneui, 'Input').mockImplementation(((props: {
+                    InputComponent?: ComponentType<TextInputProps>
+                }) => {
+                    receivedInputComponent = props.InputComponent
+                    return null
+                }) as never)
+                render(<PWInput isInBottomSheet />)
+
+                expect(receivedInputComponent).toBeUndefined()
+            })
+        })
+    })
+
+    describe('isInBottomSheet', () => {
+        const SheetInput = (() => null) as ComponentType<TextInputProps>
+        const ExplicitInput = (() => null) as ComponentType<TextInputProps>
+        // The shared rneui mock drops `InputComponent`, so capture what PWInput hands it.
+        let receivedInputComponent: ComponentType<TextInputProps> | undefined
+
+        beforeEach(() => {
+            inputPlatform.sheetTextInputComponent = SheetInput
+            receivedInputComponent = undefined
+            vi.spyOn(rneui, 'Input').mockImplementation(((props: {
+                InputComponent?: ComponentType<TextInputProps>
+            }) => {
+                receivedInputComponent = props.InputComponent
+                return null
+            }) as never)
+        })
+
+        afterEach(() => {
+            inputPlatform.sheetTextInputComponent = undefined
+            vi.restoreAllMocks()
+        })
+
+        it('renders the field through the sheet input', () => {
+            render(<PWInput isInBottomSheet />)
+
+            expect(receivedInputComponent).toBe(SheetInput)
+        })
+
+        it('lets an explicit InputComponent win', () => {
+            render(
+                <PWInput
+                    isInBottomSheet
+                    InputComponent={ExplicitInput}
+                />,
+            )
+
+            expect(receivedInputComponent).toBe(ExplicitInput)
+        })
+
+        it('does not use the sheet input without the prop', () => {
+            render(<PWInput />)
+
+            expect(receivedInputComponent).toBeUndefined()
         })
     })
 
@@ -208,5 +298,81 @@ describe('PWInput', () => {
                 .getByPlaceholderText('spell-check')
                 .getAttribute('spellcheck'),
         ).toBe('false')
+    })
+
+    describe('isSensitive', () => {
+        afterEach(() => {
+            Platform.OS = originalOS
+        })
+
+        it.each([
+            ['ios', 'ascii-capable'],
+            ['android', 'visible-password'],
+        ] as const)(
+            'turns off keyboard learning, suggestions and autofill on %s',
+            (os, keyboardType) => {
+                Platform.OS = os
+
+                expect(getSensitiveInputProps()).toEqual({
+                    autoCapitalize: 'none',
+                    autoCorrect: false,
+                    spellCheck: false,
+                    autoComplete: 'off',
+                    keyboardType,
+                })
+            },
+        )
+
+        it('leaves out the visible-password keyboard on a secure Android field', () => {
+            Platform.OS = 'android'
+
+            const props = getSensitiveInputProps({ isSecureTextEntry: true })
+
+            expect(props).not.toHaveProperty('keyboardType')
+            expect(props).toMatchObject({
+                autoCapitalize: 'none',
+                autoCorrect: false,
+                spellCheck: false,
+                autoComplete: 'off',
+            })
+        })
+
+        it('keeps the ascii-capable keyboard on a secure iOS field', () => {
+            Platform.OS = 'ios'
+
+            expect(
+                getSensitiveInputProps({ isSecureTextEntry: true }),
+            ).toMatchObject({ keyboardType: 'ascii-capable' })
+        })
+
+        it('does not set a keyboard type on a secure Android field', () => {
+            Platform.OS = 'android'
+            render(
+                <PWInput
+                    placeholder='pw'
+                    secureTextEntry
+                    isSensitive
+                />,
+            )
+            const input = screen.getByPlaceholderText('pw')
+
+            expect(input.getAttribute('keyboardtype')).toBeNull()
+            expect(input.getAttribute('spellcheck')).toBe('false')
+        })
+
+        it('applies that set to the field, letting an explicit prop win', () => {
+            render(
+                <PWInput
+                    placeholder='secret'
+                    isSensitive
+                    autoComplete='one-time-code'
+                />,
+            )
+            const input = screen.getByPlaceholderText('secret')
+
+            expect(input.getAttribute('spellcheck')).toBe('false')
+            expect(input.getAttribute('keyboardtype')).toBe('ascii-capable')
+            expect(input.getAttribute('autocomplete')).toBe('one-time-code')
+        })
     })
 })

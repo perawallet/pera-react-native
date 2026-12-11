@@ -12,22 +12,31 @@
 
 import { PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { RequestAddressWarning } from '@modules/signing/components/RequestAddressWarning'
+import { RequestSiteWarning } from '@modules/signing/components/RequestSiteWarning'
 import { SigningWarnings } from '@modules/signing/components/SigningWarnings'
-import { FeeDisplay } from '@modules/signing/components/FeeDisplay'
 import { SigningActionButtons } from '@modules/signing/components/SigningActionButtons'
 import { useStyles } from './styles'
+import { useTransactionListChainSlots } from './useTransactionListChainSlots'
 
 export const TransactionListFooter = () => {
     const styles = useStyles()
     const { t } = useLanguage()
+    const { TotalFee } = useTransactionListChainSlots()
 
     return (
         <PWView>
             <SigningWarnings isGroup />
 
-            <PWView style={styles.feeContainer}>
-                <FeeDisplay label={t('transactions.common.total_fee')} />
-            </PWView>
+            <RequestSiteWarning />
+
+            <RequestAddressWarning />
+
+            {TotalFee && (
+                <PWView style={styles.feeContainer}>
+                    <TotalFee label={t('transactions.common.total_fee')} />
+                </PWView>
+            )}
 
             <SigningActionButtons />
         </PWView>

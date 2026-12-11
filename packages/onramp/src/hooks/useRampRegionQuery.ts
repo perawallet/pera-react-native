@@ -10,21 +10,38 @@
  limitations under the License
  */
 
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
-import { getRampRegion } from '../api'
+import { getRampRegion, isRampRegionRefusal } from '../api'
 import type { RampRegion } from '../models'
 import { onrampQueryKeys } from './querykeys'
 
-export const useRampRegionQuery = (
-    enabled: boolean = true,
-): UseQueryResult<RampRegion, Error> => {
-    const { network } = useNetwork()
+export type UseRampRegionQueryParams = {
+    scope: Nullable<ChainScope>
+    enabled?: boolean
+}
 
-    return useQuery({
-        queryKey: onrampQueryKeys.region(network),
-        queryFn: () => getRampRegion(network),
+export type UseRampRegionQueryResult = {
+    data: Optional<RampRegion>
+}
+
+export const useRampRegionQuery = ({
+    scope,
+    enabled = true,
+}: UseRampRegionQueryParams): UseRampRegionQueryResult => {
+    const query = useQuery({
+        queryKey: onrampQueryKeys.region(scope),
+        queryFn:
+            scope === null
+                ? skipToken
+                : (): Promise<RampRegion> => getRampRegion(scope),
         enabled,
+        meta: { isExpectedFailure: isRampRegionRefusal },
     })
+
+    return {
+        data: query.data,
+    }
 }

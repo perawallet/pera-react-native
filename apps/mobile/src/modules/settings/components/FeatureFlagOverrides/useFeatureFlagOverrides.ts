@@ -11,8 +11,8 @@
  */
 
 import {
-    RemoteConfigDefaults,
-    RemoteConfigKeys,
+    readBooleanFlagWithoutOverride,
+    remoteConfigDefaultsRegistry,
     useRemoteConfigOverrides,
 } from '@perawallet/wallet-core-remote-config'
 import { useMemo } from 'react'
@@ -22,16 +22,30 @@ export const useFeatureFlagOverrides = () => {
 
     // Booleans get a toggle, strings a text field. Number-valued keys
     // (e.g. thresholds) still have no editor and stay hidden.
+    // The registry holds the platform's keys and every one a chain declared.
     const booleanFlagKeys = useMemo(() => {
-        const defaults = RemoteConfigDefaults as Record<string, unknown>
-        return Object.keys(RemoteConfigKeys).filter(
+        const defaults = remoteConfigDefaultsRegistry.all()
+        return Object.keys(defaults).filter(
             key => typeof defaults[key] === 'boolean',
         )
     }, [])
 
+    // Mirrors readRemoteConfigWithOverrides: only a boolean override applies.
+    const booleanFlagValues = useMemo(() => {
+        const values: Record<string, boolean> = {}
+        for (const key of booleanFlagKeys) {
+            const override = configOverrides[key]
+            values[key] =
+                typeof override === 'boolean'
+                    ? override
+                    : readBooleanFlagWithoutOverride(key)
+        }
+        return values
+    }, [booleanFlagKeys, configOverrides])
+
     const stringFlagKeys = useMemo(() => {
-        const defaults = RemoteConfigDefaults as Record<string, unknown>
-        return Object.keys(RemoteConfigKeys).filter(
+        const defaults = remoteConfigDefaultsRegistry.all()
+        return Object.keys(defaults).filter(
             key => typeof defaults[key] === 'string',
         )
     }, [])
@@ -52,7 +66,7 @@ export const useFeatureFlagOverrides = () => {
         if (expanded.includes(key)) {
             setConfigOverride(key, null)
         } else {
-            setConfigOverride(key, false)
+            setConfigOverride(key, readBooleanFlagWithoutOverride(key))
         }
     }
 
@@ -73,6 +87,7 @@ export const useFeatureFlagOverrides = () => {
         configOverrides,
         setConfigOverride,
         booleanFlagKeys,
+        booleanFlagValues,
         stringFlagKeys,
         setStringOverride,
         expanded,

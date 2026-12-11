@@ -13,19 +13,27 @@
 import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
-    isEligibleSharedRekeyTarget,
-    useAllAccounts,
+    AuthorityTargetCategories,
+    useAuthorityTargets,
     useFindAccountByAddress,
     type WalletAccount,
+    addressOn,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccountFlow } from '@modules/onboarding'
 
-import type { RekeyToSharedStackParamList } from '../../../routes/rekey-to-shared/types'
+import type { RekeyToSharedStackParamList } from '@modules/rekey/routes/rekey-to-shared/types'
 
 export type UseRekeyToSharedSelectTargetScreenResult = {
     sourceAddress: string
     targets: WalletAccount[]
+    /** The chain the new authority's address is on, so target rows show that address and balance. */
+    chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleCreateSharedAccount: () => void
 }
 
 export const useRekeyToSharedSelectTargetScreen =
@@ -39,37 +47,57 @@ export const useRekeyToSharedSelectTargetScreen =
                 >
             >()
         const sourceAddress = route.params.sourceAddress
-        const accounts = useAllAccounts()
-        const source = useFindAccountByAddress(sourceAddress)
+        const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const source = useFindAccountByAddress(sourceAddress, scope)
+        const { openAddAccountFlow } = useOpenAddAccountFlow()
+        // Finishing any path in Add Account returns here, where the new account is a target.
+        const returnTo = useMemo(
+            () => ({
+                name: 'RekeyToShared',
+                params: {
+                    screen: 'RekeyToSharedSelectTarget',
+                    params: { sourceAddress },
+                },
+            }),
+            [sourceAddress],
+        )
 
-        const targets = useMemo(
-            () =>
-                accounts.filter(account =>
-                    isEligibleSharedRekeyTarget(
-                        account,
-                        source ?? { address: sourceAddress },
-                        accounts,
-                    ),
-                ),
-            [accounts, source, sourceAddress],
+        const targets = useAuthorityTargets(
+            source,
+            AuthorityTargetCategories.shared,
+            scope,
         )
 
         const handleSelect = useCallback(
             (target: WalletAccount) => {
+                const targetAddress = addressOn(target, scope)
+                if (!targetAddress) return
                 navigation.navigate('RekeyToShared', {
                     screen: 'RekeyToSharedConfirm',
                     params: {
                         sourceAddress,
-                        targetAddress: target.address,
+                        targetAddress,
                     },
                 })
             },
-            [navigation, sourceAddress],
+            [navigation, scope, sourceAddress],
         )
+
+        const handleCreateSharedAccount = useCallback(() => {
+            openAddAccountFlow(
+                {
+                    screen: 'AddAccountOptions',
+                    params: { chainId: scope.chainId },
+                },
+                returnTo,
+            )
+        }, [openAddAccountFlow, scope.chainId, returnTo])
 
         return {
             sourceAddress,
             targets,
+            chainId: scope.chainId,
             handleSelect,
+            handleCreateSharedAccount,
         }
     }

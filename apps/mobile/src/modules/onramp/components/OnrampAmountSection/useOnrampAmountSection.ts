@@ -12,14 +12,24 @@
 
 import { useCallback, useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
-import { ZERO_DECIMAL, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    ZERO_DECIMAL,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import {
+    useAssetPricesQuery,
+    useNativeAsset,
+} from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
     DEFAULT_MAX_FRACTION_DIGITS,
     getMaxFractionDigits,
     parseCurrencyDecimalsConfig,
     parseRampAmount,
+    rampTokenAsset,
     type RampToken,
 } from '@perawallet/wallet-core-onramp'
 import {
@@ -27,20 +37,37 @@ import {
     useRemoteConfig,
 } from '@perawallet/wallet-core-remote-config'
 import { getCircleFlagUrl } from '@components/CircleFlag'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
-// Receive amounts fall back to this many fraction digits when the token does
-// not declare its own.
+// Most fraction digits a receive amount shows when there is no token.
 const RECEIVE_FALLBACK_DECIMALS = 2
 
 type UseOnrampAmountSectionParams = {
     variant: 'pay' | 'receive'
     token: Nullable<RampToken>
-    /** Pay: the raw input string; receive: the quoted destination Decimal. */
-    amount: string | Nullable<Decimal>
+    /** Pay variant only: the raw text of the input. */
+    amountText: string
+    /** Receive variant only: the quoted destination amount, in display units. */
+    amount: Nullable<Decimal>
     /** Receive variant only: a quote is in flight. */
     isLoading?: boolean
-    onAmountChange?: (value: string) => void
+    onAmountTextChange?: (text: string) => void
+    /** USD per unit of the token, from the selected quote when available. */
+    usdPrice: Nullable<Decimal>
+    /** The onramp account's chain, used to price a token with no network. */
+    accountScope: Nullable<ChainScope>
 }
+
+/** Spread into `PreferredAmount`: a priced conversion, or hidden when unpriced. */
+export type OnrampFiatProps =
+    | { value: null; isLoading: boolean }
+    | {
+          sourceAmount: Decimal
+          sourceAssetId: string
+          usdPrice: Decimal
+          forceFallback: boolean
+          scope: ChainScope
+      }
 
 type UseOnrampAmountSectionResult = {
     isPay: boolean
@@ -52,11 +79,12 @@ type UseOnrampAmountSectionResult = {
     /** Resolved loading flag — only the receive variant can be loading. */
     isReceiveLoading: boolean
     /** FIAT tokens show their round country flag; crypto tokens their logo. */
-    logoUrl: string | undefined
+    logoUrl: Optional<string>
     /** Token-unit amount feeding the fiat row; zero when not computable. */
     fiatBaseAmount: Decimal
-    /** ALGO-preferred users see fiat values in USD, like the rest of the app. */
-    shouldUseUsdFallback: boolean
+    fiatProps: OnrampFiatProps
+    /** The chain a crypto pay asset comes from; null otherwise. */
+    sourceNetworkName: Nullable<string>
     handleTextChange: (text: string) => void
 }
 
@@ -79,38 +107,45 @@ export const sanitizeAmountInput = (
     return `${integerPart}.${fractionPart}`
 }
 
-// Token-unit amount for the fiat (preferred-currency) row. Empty, invalid, or
-// non-positive input computes as zero so the row shows a "0.00" placeholder
-// (matching the web AssetInput) instead of CurrencyAmount's "---".
-export const getFiatBaseAmount = (
-    amount: string | Nullable<Decimal>,
-): Decimal => {
-    const parsed = typeof amount === 'string' ? parseRampAmount(amount) : amount
-    return parsed?.greaterThan(0) ? parsed : ZERO_DECIMAL
-}
+// Token-unit amount for the fiat (preferred-currency) row. A missing or
+// non-positive amount computes as zero so the row shows a "0.00" placeholder
+// (matching the web AssetInput) rather than reading as unpriced.
+export const getFiatBaseAmount = (amount: Nullable<Decimal>): Decimal =>
+    amount?.greaterThan(0) ? amount : ZERO_DECIMAL
 
-// The form holds the source amount as a raw string (it is fed straight to the
-// quote request), so this hook only sanitizes and forwards the string — no
-// Decimal round-trip that would re-format mid-edit.
+// toFixed() without a precision, not toString(): plain notation never switches
+// to exponent form (1e-18), and unlike toFixed(n) it does not pad zeros.
+export const formatReceiveAmount = (
+    amount: Decimal,
+    fractionDecimals: number,
+): string => amount.toDecimalPlaces(fractionDecimals).toFixed()
+
+// The pay field binds the raw text and only sanitizes and forwards it: a
+// Decimal round-trip would re-format the field mid-edit ("12." → "12").
 export const useOnrampAmountSection = ({
     variant,
     token,
+    amountText,
     amount,
     isLoading = false,
-    onAmountChange,
+    onAmountTextChange,
+    usdPrice: quoteUsdPrice,
+    accountScope,
 }: UseOnrampAmountSectionParams): UseOnrampAmountSectionResult => {
+    const scope = useHomeChainScope()
+    const nativeAsset = useNativeAsset(scope)
     const isPay = variant === 'pay'
 
-    const { preferredCurrency } = useCurrency()
-    const shouldUseUsdFallback = preferredCurrency === ALGO_ASSET.unitName
+    const { preferredCurrency } = useCurrency(scope)
+    // ALGO-preferred users see fiat values in USD, like the rest of the app.
+    const shouldUseUsdFallback = preferredCurrency === nativeAsset.unitName
 
-    // Pay holds a raw string; receive holds a Decimal. Split them out once so
-    // the input value and the formatted receive value are each well-typed.
-    const inputValue = typeof amount === 'string' ? amount : ''
-    const receiveAmount = typeof amount === 'string' ? null : (amount ?? null)
+    const inputValue = isPay ? amountText : ''
+    const receiveAmount = isPay ? null : amount
 
     const receiveValue = receiveAmount
-        ? receiveAmount.toFixed(
+        ? formatReceiveAmount(
+              receiveAmount,
               token?.fractionDecimals ?? RECEIVE_FALLBACK_DECIMALS,
           )
         : ''
@@ -118,11 +153,54 @@ export const useOnrampAmountSection = ({
 
     const isReceiveLoading = !isPay && isLoading
 
+    const sourceNetworkName =
+        isPay && token?.kind === 'deposit' && token.network.name !== ''
+            ? token.network.name
+            : null
+
     const logoUrl = token?.countryCode
         ? getCircleFlagUrl(token.countryCode)
         : (token?.logo ?? undefined)
 
-    const fiatBaseAmount = useMemo(() => getFiatBaseAmount(amount), [amount])
+    const fiatBaseAmount = useMemo(
+        () => getFiatBaseAmount(isPay ? parseRampAmount(amountText) : amount),
+        [isPay, amountText, amount],
+    )
+
+    const pricingScope = useSelectedScope(
+        token?.network.chainId ?? accountScope?.chainId ?? scope.chainId,
+    )
+    const assetId = token
+        ? rampTokenAsset(token, pricingScope)?.assetId
+        : undefined
+    const needsWalletPrice =
+        quoteUsdPrice === null && assetId !== undefined && fiatBaseAmount.gt(0)
+    const { data: walletPrices, isPending: isWalletPricePending } =
+        useAssetPricesQuery(
+            pricingScope,
+            assetId === undefined ? [] : [assetId],
+            needsWalletPrice,
+            { fetchMissing: true },
+        )
+    const walletPrice =
+        assetId === undefined ? undefined : walletPrices?.get(assetId)?.usdPrice
+    const usdPrice =
+        quoteUsdPrice ??
+        (walletPrice?.isFinite() && walletPrice.gt(0) ? walletPrice : null)
+    // A zero amount isn't a missing price: it keeps the "0.00" placeholder.
+    const fiatProps: OnrampFiatProps =
+        usdPrice === null && !fiatBaseAmount.isZero()
+            ? {
+                  value: null,
+                  isLoading: isWalletPricePending || isReceiveLoading,
+              }
+            : {
+                  sourceAmount: fiatBaseAmount,
+                  sourceAssetId: assetId ?? token?.id ?? '',
+                  usdPrice: usdPrice ?? ZERO_DECIMAL,
+                  forceFallback: shouldUseUsdFallback,
+                  scope: pricingScope,
+              }
 
     // Fraction-digit cap for the pay field, resolved from the source currency
     // and any remote-config overrides (fiat → 2, known crypto → its decimals,
@@ -143,10 +221,10 @@ export const useOnrampAmountSection = ({
 
     const handleTextChange = useCallback(
         (text: string) => {
-            if (!isPay || !onAmountChange) return
-            onAmountChange(sanitizeAmountInput(text, maxFractionDigits))
+            if (!isPay || !onAmountTextChange) return
+            onAmountTextChange(sanitizeAmountInput(text, maxFractionDigits))
         },
-        [isPay, onAmountChange, maxFractionDigits],
+        [isPay, onAmountTextChange, maxFractionDigits],
     )
 
     return {
@@ -157,7 +235,8 @@ export const useOnrampAmountSection = ({
         isReceiveLoading,
         logoUrl,
         fiatBaseAmount,
-        shouldUseUsdFallback,
+        fiatProps,
+        sourceNetworkName,
         handleTextChange,
     }
 }

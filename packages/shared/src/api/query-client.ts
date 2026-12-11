@@ -20,31 +20,65 @@ import ky, {
     isHTTPError,
     isTimeoutError,
 } from 'ky'
-import { config, getNetworkConfig } from '@perawallet/wallet-core-config'
+import {
+    WALLET_MODES,
+    type WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    config,
+    getPeraDeploymentConfig,
+    hasPeraService,
+    isPeraBackendSwitchedOff,
+    isPeraScopeRefused,
+    markPeraScopeRefused,
+    peraDeploymentOf,
+} from '@perawallet/wallet-core-config'
 import type {
     RequestConfiguration,
     RequestRetryOverrides,
     ResponseConfiguration,
 } from '../models/queries'
-import { type Network, Networks } from '../models/base-types'
-import { logger, parsePrecisionSafeJson } from '../utils'
 import {
+    buildAcceptLanguage,
+    getActiveLocale,
+    logger,
+    parsePrecisionSafeJson,
+    type Optional,
+} from '../utils'
+import {
+    CHAIN_REFUSAL_CODES,
     PeraNetworkError,
+    isChainRefusedError,
     isNetworkTransportError,
     isPeraNetworkError,
 } from '../errors/network'
 import { PeraServiceUnavailableError } from '../errors/pera-service'
-
-type BackendInstances = {
-    algod: KyInstance
-    indexer: KyInstance
-    pera: KyInstance
-    backup: KyInstance
-}
+import {
+    isIntegrityRequiredError,
+    toIntegrityRequiredError,
+} from '../errors/integrity'
+import {
+    notifyIntegrityRefused,
+    readIntegrityToken,
+    waitForIntegrityToken,
+} from './integrity-token-provider'
 
 type DiagnosticContext = {
     startTime?: number
     abortReason?: string
+    isExpectedFailure?: (error: unknown) => boolean
+    expectedErrorCodes?: readonly string[]
+}
+
+const matchesExpectedFailure = (
+    context: DiagnosticContext,
+    error: Error,
+): boolean => {
+    try {
+        return context.isExpectedFailure?.(error) === true
+    } catch {
+        return false
+    }
 }
 
 const stringifyAbortReason = (reason: unknown): string => {
@@ -84,6 +118,7 @@ const logRequest = ({ request, options }: BeforeRequestState) => {
  */
 export const isTransientNetworkError = (error: unknown): boolean => {
     if (isPeraNetworkError(error)) return error.metadata.retryable
+    if (isIntegrityRequiredError(error)) return true
     // Fallback for any not-yet-normalized raw ky error.
     if (isTimeoutError(error) || isNetworkTransportError(error)) return true
     if (isHTTPError(error) && (error.response?.status ?? 0) >= 500) return true
@@ -95,6 +130,29 @@ export const isTransientNetworkError = (error: unknown): boolean => {
 // AbortSignal.timeout() aborts carry name 'TimeoutError', so neither is
 // swallowed here.
 const isAbortError = (error: Error): boolean => error.name === 'AbortError'
+
+const isChainRefusalBody = (error: HTTPError): boolean => {
+    const code = (error.data as { code?: unknown } | undefined)?.code
+    return (
+        error.response?.status === 422 &&
+        typeof code === 'string' &&
+        CHAIN_REFUSAL_CODES.includes(code)
+    )
+}
+
+const isExpectedRefusalBody = (
+    error: HTTPError,
+    codes: Optional<readonly string[]>,
+): boolean => {
+    const status = error.response?.status ?? 0
+    const code = (error.data as { code?: unknown } | undefined)?.code
+    return (
+        status >= 400 &&
+        status < 500 &&
+        typeof code === 'string' &&
+        (codes?.includes(code) ?? false)
+    )
+}
 
 const logError = ({ request, options, error }: BeforeErrorState): Error => {
     const context = options.context as DiagnosticContext
@@ -155,16 +213,59 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
         return error
     }
 
+    // A chain the backend hasn't switched on yet is an expected state, and the
+    // query client stops asking about that scope once it has seen one.
+    if (isHTTPError(error) && isChainRefusalBody(error)) {
+        logger.info('Request refused chain', {
+            url: request?.url,
+            status: error.response?.status,
+            durationMs,
+            responseBody: error.data,
+        })
+        return error
+    }
+
+    const status =
+        error instanceof HTTPError ? error.response?.status : undefined
+
+    if (matchesExpectedFailure(context, error)) {
+        logger.info('Request refused as expected', {
+            url: request?.url,
+            status,
+            durationMs,
+        })
+        return error
+    }
+
+    if (
+        isHTTPError(error) &&
+        isExpectedRefusalBody(error, context.expectedErrorCodes)
+    ) {
+        logger.info('Request refused', {
+            url: request?.url,
+            status,
+            durationMs,
+            responseBody: error.data,
+        })
+        return error
+    }
+
     logger.error('Request error encountered', {
         message: error.message,
         name: error.name,
-        // safely attempt to get response info if available
-        status: error instanceof HTTPError ? error.response?.status : undefined,
+        status,
+        url: request?.url,
+        method: request?.method,
         durationMs,
         abortReason: context.abortReason,
-        details: JSON.stringify(error, (_key, value) =>
-            typeof value === 'bigint' ? value.toString() : value,
-        ),
+        // The parsed response body as a plain value gets walked and scrubbed
+        // by the logger.
+        responseBody: isHTTPError(error) ? error.data : undefined,
+        // Last so a truncated report keeps the request fields. Only ever as
+        // this top-level field, never spread or JSON.stringify'd: ky's
+        // HTTPError carries the request `options.body` as an enumerable field,
+        // and the logger's diagnostic allowlist is what keeps it out.
+        error,
     })
     return error
 }
@@ -177,7 +278,18 @@ const logRetry = ({ request, error, retryCount }: BeforeRetryState) => {
     })
 }
 
-const createFetchClient = (clients: Map<string, BackendInstances>) => {
+const INTEGRITY_PUBLIC_PATH = /^\/?api\/v3\/public\//
+
+// The integrity endpoints are how a token is minted, so they never wait for one.
+const shouldWaitForIntegrityToken = (
+    requestConfig: RequestConfiguration<unknown>,
+): boolean =>
+    requestConfig.backend !== 'backup' &&
+    config.webIntegrityBearerEnabled &&
+    !INTEGRITY_PUBLIC_PATH.test(requestConfig.url ?? '') &&
+    readIntegrityToken() === null
+
+const createFetchClient = () => {
     return async <TData, TVariables = unknown>(
         requestConfig: RequestConfiguration<TVariables>,
     ): Promise<ResponseConfiguration<TData>> => {
@@ -187,33 +299,17 @@ const createFetchClient = (clients: Map<string, BackendInstances>) => {
 
         ensureClientsBuilt()
 
-        const backends = clients.get(requestConfig.network)
+        // clientFor refuses a target with no deployment before ky is invoked,
+        // not in a `beforeRequest` hook: ky builds the `Request` in its
+        // constructor, so a prefix-less client hits `new Request('v1/assets/')`
+        // first and a spec-compliant fetch throws a bare `TypeError: Failed to
+        // parse URL`. That would normalize into a generic
+        // PeraNetworkError('unknown'), the outcome this typed error exists to
+        // avoid.
+        const client = clientFor(requestConfig)
 
-        if (!backends) {
-            throw new Error(
-                'Could not get backends for ' + requestConfig.network,
-            )
-        }
-
-        const client = backends[requestConfig.backend]
-
-        if (!client) {
-            throw new Error(
-                'Could not get KY client for ' + requestConfig.backend,
-            )
-        }
-
-        // Refuse before ky is invoked, not in a `beforeRequest` hook: ky
-        // builds the `Request` in its constructor, so a prefix-less client hits
-        // `new Request('v1/assets/')` first and a spec-compliant fetch throws a
-        // bare `TypeError: Failed to parse URL`. That would normalize into a
-        // generic PeraNetworkError('unknown') — the exact outcome this typed
-        // error exists to avoid.
-        if (
-            requestConfig.backend === 'pera' &&
-            networksWithoutPeraBackend.has(requestConfig.network)
-        ) {
-            throw new PeraServiceUnavailableError(requestConfig.network)
+        if (shouldWaitForIntegrityToken(requestConfig)) {
+            await waitForIntegrityToken()
         }
 
         try {
@@ -234,6 +330,25 @@ const createFetchClient = (clients: Map<string, BackendInstances>) => {
                     : {}),
                 ...(requestConfig.retry !== undefined
                     ? { retry: requestConfig.retry }
+                    : {}),
+                ...(requestConfig.isExpectedFailure !== undefined ||
+                requestConfig.expectedErrorCodes !== undefined
+                    ? {
+                          context: {
+                              ...(requestConfig.isExpectedFailure !== undefined
+                                  ? {
+                                        isExpectedFailure:
+                                            requestConfig.isExpectedFailure,
+                                    }
+                                  : {}),
+                              ...(requestConfig.expectedErrorCodes !== undefined
+                                  ? {
+                                        expectedErrorCodes:
+                                            requestConfig.expectedErrorCodes,
+                                    }
+                                  : {}),
+                          } satisfies DiagnosticContext,
+                      }
                     : {}),
             })
 
@@ -281,28 +396,72 @@ const createFetchClient = (clients: Map<string, BackendInstances>) => {
                 data,
                 status: response.status,
                 statusText: response.statusText,
+                headers: response.headers,
             }
         } catch (error) {
-            if (config.debugEnabled) {
-                console.log('Query error', error)
-            }
+            logger.debug('Query error', { error })
             // Caller-initiated aborts must keep their identity so TanStack
             // Query's cancellation handling still recognizes them.
             if (error instanceof Error && error.name === 'AbortError') {
                 throw error
             }
-            throw await PeraNetworkError.fromKyErrorWithBody(error)
+            // Only the web build's token is a credential; native keeps its errors.
+            const integrityRefusal =
+                requestConfig.backend === 'backup' ||
+                !config.webIntegrityBearerEnabled
+                    ? null
+                    : toIntegrityRequiredError(error)
+            if (integrityRefusal) {
+                notifyIntegrityRefused(integrityRefusal)
+                throw integrityRefusal
+            }
+            const normalized = await PeraNetworkError.fromKyErrorWithBody(
+                error,
+                requestConfig.expectedErrorCodes,
+            )
+            const { scope } = requestConfig
+            if (scope && isChainRefusedError(normalized)) {
+                // From here on the scope has no Pera services, so its adapters
+                // take their Pera-off path and this request fails the same way.
+                markPeraScopeRefused(scope)
+                throw new PeraServiceUnavailableError(
+                    scope,
+                    requestConfig.service,
+                    { isChainRefused: true },
+                )
+            }
+            throw normalized
         }
     }
 }
 
-const clients = new Map<Network, BackendInstances>()
+// One per deployment, not per scope: every chain of a tier shares its host.
+const peraClients = new Map<WalletMode, KyInstance>()
+let backupClient: KyInstance | undefined
 
 const setStandardHeaders = ({ request }: BeforeRequestState) => {
     request.headers.set('Content-Type', 'application/json')
 
+    // Some backend text (shared-account and card rows in the notification list)
+    // is rendered per request in this language, not the device row's; left unset,
+    // iOS sends the phone's languages instead of the app's.
+    request.headers.set(
+        'Accept-Language',
+        buildAcceptLanguage(getActiveLocale()),
+    )
+
     if (config.backendAPIKey?.length) {
         request.headers.set('X-API-Key', config.backendAPIKey)
+    }
+
+    // On web this is the only credential: the extension bakes no X-API-Key
+    // (apps/browser/scripts/web-config.mjs). Absent on the first mint, which is
+    // exactly how /integrity/* bootstraps without a token.
+    if (config.webIntegrityBearerEnabled) {
+        const integrityToken = readIntegrityToken()
+        if (integrityToken) {
+            request.headers.set('Authorization', `Bearer ${integrityToken}`)
+        }
     }
 }
 
@@ -351,18 +510,42 @@ export const IDEMPOTENT_POST_RETRY: RequestRetryOverrides = {
         isNetworkTransportError(error) ? true : undefined,
 }
 
-const createPeraClient = (network: Network): KyInstance =>
+/**
+ * For a POST whose side effect must not repeat, such as spending a single-use
+ * token. Retried only when the request got no response at all: a timeout or a
+ * 5xx may mean the server already acted, so both are refused outright rather
+ * than falling through to the client's `statusCodes`.
+ */
+export const SINGLE_USE_POST_RETRY: RequestRetryOverrides = {
+    methods: ['post'],
+    shouldRetry: ({ error }) => isNetworkTransportError(error),
+}
+
+const createPeraClient = (backendUrl: string): KyInstance =>
     ky.create({
         hooks: {
             ...standardHooks,
             beforeRequest: [setStandardHeaders, ...standardHooks.beforeRequest],
         },
-        prefix: getNetworkConfig(network).backendUrl,
+        prefix: backendUrl,
         retry: peraRetryConfig,
     })
 
-// Takes no network: the backup service is a single global endpoint, so every
-// network's BackendInstances holds an equivalent instance.
+// A backup write queues on the server's per-backup lock for up to 10s before
+// its own work starts, so ky's 10s default gives up on writes that would land.
+const BACKUP_REQUEST_TIMEOUT_MS = 60_000
+
+// Every backup request carries a signed single-use nonce that the server
+// accepts before doing any work, so replaying one after any response, a 5xx
+// included, comes back 401 and reads as bad credentials. Only a request that
+// got no response at all is worth a second attempt.
+export const BACKUP_RETRY: RequestRetryOverrides = {
+    limit: 1,
+    methods: ['get', 'put', 'post', 'delete'],
+    shouldRetry: ({ error }) => isNetworkTransportError(error),
+}
+
+// Takes no target: the backup service is a single global endpoint.
 const createBackupClient = (): KyInstance =>
     ky.create({
         hooks: {
@@ -370,134 +553,77 @@ const createBackupClient = (): KyInstance =>
             beforeRequest: [setStandardHeaders, ...standardHooks.beforeRequest],
         },
         prefix: config.backupBaseUrl,
-        retry: peraRetryConfig,
+        retry: BACKUP_RETRY,
+        timeout: BACKUP_REQUEST_TIMEOUT_MS,
     })
-
-const createTokenHeaderClient = (
-    prefix: string,
-    headerName: string,
-    token: string,
-): KyInstance =>
-    ky.create({
-        hooks: {
-            ...standardHooks,
-            beforeRequest: [
-                ({ request }) => {
-                    request.headers.set('Content-Type', 'application/json')
-                    if (token.length) {
-                        request.headers.set(headerName, token)
-                    }
-                },
-                ...standardHooks.beforeRequest,
-            ],
-        },
-        prefix,
-        retry: peraRetryConfig,
-    })
-
-const createChainClients = (
-    network: Network,
-): Pick<BackendInstances, 'algod' | 'indexer'> => {
-    const { algodUrl, indexerUrl, algodToken, indexerToken } =
-        getNetworkConfig(network)
-
-    return {
-        algod: createTokenHeaderClient(
-            algodUrl,
-            'X-Algo-API-Token',
-            algodToken,
-        ),
-        indexer: createTokenHeaderClient(
-            indexerUrl,
-            'X-Indexer-API-Token',
-            indexerToken,
-        ),
-    }
-}
 
 /**
- * Networks whose Pera `backendUrl` is empty — i.e. no Pera deployment exists
- * for them (betanet, custom). Recorded by the same pass that builds the
- * clients, from the same `getNetworkConfig` read `createPeraClient` makes, so
- * the request-path guard in `createFetchClient` can never disagree with what
- * the client was actually built against. Populated before any request can be
- * served, because both go through `ensureClientsBuilt`.
+ * Deployments with a non-empty Pera `backendUrl`. Recorded by the same pass
+ * that builds the clients, from the same read `createPeraClient` is given, so
+ * the request-path guard can never disagree with what a client was built
+ * against.
  */
-const networksWithoutPeraBackend = new Set<Network>()
+const deploymentsWithPeraBackend = new Set<WalletMode>()
 
-const buildClientsFor = (network: Network): BackendInstances => {
-    if (getNetworkConfig(network).backendUrl === '') {
-        networksWithoutPeraBackend.add(network)
-    }
-
-    return {
-        ...createChainClients(network),
-        pera: createPeraClient(network),
-        backup: createBackupClient(),
-    }
-}
-
-let clientsInitialized = false
-
-// On first use, NEVER at import time: importing this module must not require
-// getNetworkConfig() to resolve, since consuming packages' tests mock it as a
-// bare `vi.fn()` and an eager build crashes their collection.
-//
-// Builds EVERY member of the Networks union, not just the one needed. Do not
-// replace with a per-network build-on-miss: updateBackendHeaders /
-// updateNodeEndpoints can run before any request has, and would then silently
-// skip the networks nothing had requested yet.
 const ensureClientsBuilt = (): void => {
-    if (clientsInitialized) return
-    clientsInitialized = true
-
-    for (const network of Object.values(Networks)) {
-        clients.set(network, buildClientsFor(network))
+    // On first use, NEVER at import time: importing this module must not call
+    // config's getters, since consuming packages' tests mock them as bare
+    // `vi.fn()`s and an eager build crashes their collection. Builds every
+    // deployment so updateBackendHeaders, which can run before any request,
+    // never skips one.
+    if (backupClient) return
+    backupClient = createBackupClient()
+    for (const deployment of WALLET_MODES) {
+        const { backendUrl } = getPeraDeploymentConfig(deployment)
+        if (backendUrl !== '') deploymentsWithPeraBackend.add(deployment)
+        peraClients.set(deployment, createPeraClient(backendUrl))
     }
 }
 
-/**
- * Rebuilds a single network's algod/indexer ky instances against new endpoints.
- * Called from a `blockchain` subscription to the custom-network config store,
- * because `shared` cannot import `blockchain`. The `pera` instance is left
- * untouched — the custom-network config only carries chain endpoints.
- *
- * Tokens are part of the endpoint, so they arrive with it and are NEVER
- * re-derived from `getNetworkConfig` here: `custom` has no baked chain config
- * (its tokens are `''` by design), so re-deriving would silently drop the ones
- * the developer entered — a token-protected node then 401s every ky-transport
- * read (indexer history, indexer asset lookups) while the AlgorandClient
- * transport, which does read the store, keeps working.
- */
-export const updateNodeEndpoints = (
-    network: Network,
-    endpoints: {
-        algodUrl: string
-        indexerUrl: string
-        algodToken: string
-        indexerToken: string
-    },
-): void => {
-    // Must go through the gate, not `clients.get(network)` with an early
-    // return: the map is lazily populated, so a bail-on-miss would
-    // silently discard an override written before that network's first request.
-    ensureClientsBuilt()
-    const existing = clients.get(network)
-    if (!existing) return
+const servedPeraClient = (
+    deployment: WalletMode | undefined,
+): KyInstance | undefined =>
+    deployment !== undefined && deploymentsWithPeraBackend.has(deployment)
+        ? peraClients.get(deployment)
+        : undefined
 
-    clients.set(network, {
-        ...existing,
-        algod: createTokenHeaderClient(
-            endpoints.algodUrl,
-            'X-Algo-API-Token',
-            endpoints.algodToken,
-        ),
-        indexer: createTokenHeaderClient(
-            endpoints.indexerUrl,
-            'X-Indexer-API-Token',
-            endpoints.indexerToken,
-        ),
-    })
+const clientFor = (
+    requestConfig: RequestConfiguration<unknown>,
+): KyInstance => {
+    if (requestConfig.backend === 'backup') return backupClient as KyInstance
+
+    if (requestConfig.scope === undefined) {
+        const { deployment } = requestConfig
+        const client = servedPeraClient(deployment)
+        if (!client) {
+            throw new PeraServiceUnavailableError(
+                { deployment },
+                requestConfig.service,
+            )
+        }
+        return client
+    }
+    const { scope } = requestConfig
+
+    // A scope reaches the deployment holding its chain's data, and must list
+    // any service it names. A chain whose remote kill switch is on, or that its
+    // deployment refuses, reaches none.
+    const { service } = requestConfig
+    const isSwitchedOff = isPeraBackendSwitchedOff(scope.chainId)
+    const isChainRefused = isPeraScopeRefused(scope)
+    const client =
+        !isSwitchedOff &&
+        !isChainRefused &&
+        (service === undefined || hasPeraService(scope, service))
+            ? servedPeraClient(peraDeploymentOf(scope))
+            : undefined
+    if (!client) {
+        throw new PeraServiceUnavailableError(scope, service, {
+            isSwitchedOff,
+            isChainRefused,
+        })
+    }
+    return client
 }
 
 export const updateBackendHeaders = (headers: Map<string, string>) => {
@@ -522,14 +648,10 @@ export const updateBackendHeaders = (headers: Map<string, string>) => {
             },
         })
 
-    clients.forEach((client, network) => {
-        clients.set(network, {
-            algod: applyHeaders(client.algod),
-            indexer: applyHeaders(client.indexer),
-            pera: applyHeaders(client.pera),
-            backup: applyHeaders(client.backup),
-        })
+    peraClients.forEach((client, deployment) => {
+        peraClients.set(deployment, applyHeaders(client))
     })
+    backupClient = applyHeaders(backupClient as KyInstance)
 }
 
-export const queryClient = createFetchClient(clients)
+export const queryClient = createFetchClient()

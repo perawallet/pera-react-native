@@ -15,7 +15,6 @@ import {
     armAutoLock,
     changePassword,
     disablePasskeyUnlock,
-    enablePasskeyUnlock,
     getAutoLockMinutes,
     InvalidPasswordError,
     isPasskeyUnlockEnabled,
@@ -24,20 +23,40 @@ import {
     setAutoLockMinutes,
     VaultCorruptedError,
     AUTO_LOCK_MINUTES_OPTIONS,
-} from '@perawallet/wallet-extension-keystore-chrome'
-import { logger } from '@perawallet/wallet-core-shared'
+} from '@perawallet/wallet-extension-vault-chrome'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    usePasskeyUnlockSetup,
+    type PasskeyUnlockSetupStatus,
+} from '../../components/PasskeyUnlockSetup/usePasskeyUnlockSetup.web'
+import {
+    usePasswordStrength,
+    type PasswordScore,
+    type PasswordStrengthError,
+} from '../../hooks/usePasswordStrength.web'
 
 // null covers both "not yet checked" and "unsupported" — either way the
 // passkey section doesn't render.
 type PasskeyState = 'disabled' | 'enabled' | null
 
-const MIN_NEW_PASSWORD_LENGTH = 8
-
-type ChangePasswordValidationError = 'too_short' | 'mismatch' | null
+type ChangePasswordValidationError = PasswordStrengthError | 'mismatch' | null
 type ChangePasswordError = 'invalid_current' | 'corrupted' | 'unexpected' | null
 
+const changePasswordValidationErrorOf = (
+    newPassword: string,
+    confirmNewPassword: string,
+    newPasswordStrengthError: Nullable<PasswordStrengthError>,
+): ChangePasswordValidationError => {
+    if (newPassword.length > 0 && newPasswordStrengthError) {
+        return newPasswordStrengthError
+    }
+    return confirmNewPassword.length > 0 && confirmNewPassword !== newPassword
+        ? 'mismatch'
+        : null
+}
+
 type UseVaultSecuritySettingsScreenResult = {
-    autoLockMinutes: number | null
+    autoLockMinutes: Nullable<number>
     autoLockOptions: readonly number[]
     selectMinutes: (minutes: number) => Promise<void>
     handleLockNow: () => Promise<void>
@@ -48,7 +67,7 @@ type UseVaultSecuritySettingsScreenResult = {
     handleDisablePasskey: () => Promise<void>
     isEnablingPasskey: boolean
     hasPasskeyError: boolean
-    hasPasskeyEnableError: boolean
+    passkeySetupStatus: PasskeyUnlockSetupStatus
     currentPassword: string
     newPassword: string
     confirmNewPassword: string
@@ -56,6 +75,7 @@ type UseVaultSecuritySettingsScreenResult = {
     setNewPassword: (value: string) => void
     setConfirmNewPassword: (value: string) => void
     isChangingPassword: boolean
+    newPasswordScore: PasswordScore
     changePasswordValidationError: ChangePasswordValidationError
     changePasswordError: ChangePasswordError
     changePasswordSuccess: boolean
@@ -65,13 +85,20 @@ type UseVaultSecuritySettingsScreenResult = {
 
 export const useVaultSecuritySettingsScreen =
     (): UseVaultSecuritySettingsScreenResult => {
-        const [autoLockMinutes, setMinutesState] = useState<number | null>(null)
+        const [autoLockMinutes, setMinutesState] =
+            useState<Nullable<number>>(null)
         const [passkeyState, setPasskeyState] = useState<PasskeyState>(null)
         const [passkeyPassword, setPasskeyPassword] = useState('')
-        const [isEnablingPasskey, setIsEnablingPasskey] = useState(false)
         const [hasPasskeyError, setHasPasskeyError] = useState(false)
-        const [hasPasskeyEnableError, setHasPasskeyEnableError] =
-            useState(false)
+        const { status: passkeySetupStatus, enableWithPassword } =
+            usePasskeyUnlockSetup({
+                screen: 'settings',
+                onEnabled: () => {
+                    setPasskeyState('enabled')
+                    setPasskeyPassword('')
+                },
+            })
+        const isEnablingPasskey = passkeySetupStatus === 'pending'
 
         // Guards against the mount-time read landing after a user has already
         // selected a value: without this, a fast radio tap that resolves
@@ -125,32 +152,20 @@ export const useVaultSecuritySettingsScreen =
 
         const handleEnablePasskey = useCallback(async (): Promise<void> => {
             if (passkeyPassword.length === 0 || isEnablingPasskey) return
-            setIsEnablingPasskey(true)
             setHasPasskeyError(false)
-            setHasPasskeyEnableError(false)
             try {
-                await enablePasskeyUnlock(passkeyPassword)
-                setPasskeyState('enabled')
-                setPasskeyPassword('')
+                await enableWithPassword(passkeyPassword)
             } catch (error) {
                 if (error instanceof InvalidPasswordError) {
                     setHasPasskeyError(true)
                     setPasskeyPassword('')
-                } else if (
-                    error instanceof DOMException &&
-                    error.name === 'NotAllowedError'
-                ) {
-                    // User cancelled the passkey prompt — treat as silent no-op.
-                } else {
-                    // No key/PRF/password material here — just the error object,
-                    // for observability into otherwise-silent passkey-enable failures.
-                    logger.error('Enable passkey unlock failed', { error })
-                    setHasPasskeyEnableError(true)
+                    return
                 }
-            } finally {
-                setIsEnablingPasskey(false)
+                // Unreachable by the hook's contract; keeps this handler
+                // honest if that contract changes.
+                throw error
             }
-        }, [passkeyPassword, isEnablingPasskey])
+        }, [passkeyPassword, isEnablingPasskey, enableWithPassword])
 
         const handleDisablePasskey = useCallback(async (): Promise<void> => {
             await disablePasskeyUnlock()
@@ -166,18 +181,18 @@ export const useVaultSecuritySettingsScreen =
         const [changePasswordSuccess, setChangePasswordSuccess] =
             useState(false)
 
-        const changePasswordValidationError: ChangePasswordValidationError =
-            newPassword.length > 0 &&
-            newPassword.length < MIN_NEW_PASSWORD_LENGTH
-                ? 'too_short'
-                : confirmNewPassword.length > 0 &&
-                    confirmNewPassword !== newPassword
-                  ? 'mismatch'
-                  : null
+        const { score: newPasswordScore, error: newPasswordStrengthError } =
+            usePasswordStrength(newPassword)
+
+        const changePasswordValidationError = changePasswordValidationErrorOf(
+            newPassword,
+            confirmNewPassword,
+            newPasswordStrengthError,
+        )
 
         const canSubmitChangePassword =
             currentPassword.length > 0 &&
-            newPassword.length >= MIN_NEW_PASSWORD_LENGTH &&
+            !newPasswordStrengthError &&
             confirmNewPassword === newPassword &&
             !isChangingPassword
 
@@ -221,7 +236,7 @@ export const useVaultSecuritySettingsScreen =
             handleDisablePasskey,
             isEnablingPasskey,
             hasPasskeyError,
-            hasPasskeyEnableError,
+            passkeySetupStatus,
             currentPassword,
             newPassword,
             confirmNewPassword,
@@ -229,6 +244,7 @@ export const useVaultSecuritySettingsScreen =
             setNewPassword,
             setConfirmNewPassword,
             isChangingPassword,
+            newPasswordScore,
             changePasswordValidationError,
             changePasswordError,
             changePasswordSuccess,

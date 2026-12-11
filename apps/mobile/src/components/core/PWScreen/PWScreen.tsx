@@ -14,13 +14,17 @@ import {
     useCallback,
     useContext,
     useEffect,
+    useImperativeHandle,
+    useRef,
     useState,
     type ReactNode,
+    type Ref,
 } from 'react'
 import {
     Keyboard,
-    Platform,
     type LayoutChangeEvent,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
     type StyleProp,
     type ViewStyle,
 } from 'react-native'
@@ -34,11 +38,15 @@ import { BottomSheetScrollView } from '@gorhom/bottom-sheet'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTheme } from '@rneui/themed'
 import { NavigationContext } from '@react-navigation/native'
+import { isIOS } from '@utils/platform'
 import { PWView } from '../PWView'
 import { PWInBottomSheetContext } from '../PWBottomSheet/inSheetContext'
 import { PWScreenNestedContext } from './nestedContext'
 import { usePWScreenInsets } from './usePWScreenInsets'
+import { useScrollEndGap } from './useScrollEndGap'
 import { useStyles, type HorizontalPaddingMode } from './styles'
+
+const SCROLL_EVENT_THROTTLE = 32
 
 export type PWScreenProps = {
     /** Sticky top zone, above the body. Most screens leave this to the
@@ -61,8 +69,26 @@ export type PWScreenProps = {
      * against a viewport height it snapshots at load. */
     keyboardAvoidance?: 'auto' | 'never'
     horizontalPadding?: HorizontalPaddingMode
+    /** `'none'` for a full-bleed body such as a web view: it still clears the
+     * tab bar or home indicator, but adds no `xl` gap under its content. */
+    bottomGap?: 'xl' | 'none'
+    /** Body scroll events (`scroll='auto'` only). */
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+    /** Body viewport size. Pair with `onContentSizeChange` to tell whether the body overflows. */
+    onBodyLayout?: (event: LayoutChangeEvent) => void
+    onContentSizeChange?: (width: number, height: number) => void
+    scrollRef?: Ref<PWScreenScrollHandle>
     style?: StyleProp<ViewStyle>
+    /** Also tags the scrolling body, as `${testID}-body`. */
     testID?: string
+}
+
+export type PWScreenScrollHandle = {
+    scrollToEnd: (options?: { animated?: boolean }) => void
+}
+
+type ScrollableBody = {
+    scrollToEnd: (options?: { animated?: boolean }) => void
 }
 
 /**
@@ -79,9 +105,22 @@ export const PWScreen = ({
     scroll = 'auto',
     keyboardAvoidance = 'auto',
     horizontalPadding = 'xl',
+    bottomGap = 'xl',
+    onScroll,
+    onBodyLayout,
+    onContentSizeChange,
+    scrollRef,
     style,
     testID,
 }: PWScreenProps) => {
+    const bodyRef = useRef<ScrollableBody>(null)
+    useImperativeHandle(
+        scrollRef,
+        () => ({
+            scrollToEnd: options => bodyRef.current?.scrollToEnd(options),
+        }),
+        [],
+    )
     const { theme } = useTheme()
     const { bottomInset, isBottomHandledOutside } = usePWScreenInsets()
     const isKeyboardVisible = useKeyboardState(state => state.isVisible)
@@ -89,9 +128,23 @@ export const PWScreen = ({
     // Inside a sheet a plain/keyboard-aware ScrollView silently fails to scroll
     // because the sheet's pan gesture owns the touch — swap in gorhom's.
     const isInSheet = useContext(PWInBottomSheetContext)
+    const endGap = useScrollEndGap({
+        isInSheet,
+        hasGap: bottomGap === 'xl',
+    })
+    const isNested = useContext(PWScreenNestedContext)
+    // Above the tab bar a fixed body leaves the gap to the scroller it hosts,
+    // so rows scroll down to the bar instead of clipping a gap short of it.
+    const leavesEndGapToScroller =
+        scroll !== 'auto' &&
+        bottomGap === 'xl' &&
+        footer == null &&
+        isBottomHandledOutside &&
+        !isNested &&
+        !isInSheet
     const styles = useStyles({
         horizontalPadding,
-        bottomInset,
+        endGap: leavesEndGapToScroller ? 0 : endGap,
         hasFooter: footer != null,
         isKeyboardVisible,
     })
@@ -119,16 +172,27 @@ export const PWScreen = ({
     const renderedHeader =
         header == null ? null : <PWView style={styles.header}>{header}</PWView>
 
-    const renderedBody =
-        children == null ? (
+    const bodyTestID = testID ? `${testID}-body` : undefined
+
+    const renderBody = () => {
+        if (children == null) {
             // Header + footer only: a flex filler absorbs the free space so the
             // footer sticks to the bottom (no body to push it down otherwise).
-            <PWView style={styles.fixedBody} />
-        ) : scroll === 'auto' ? (
-            isInSheet ? (
-                // gorhom's scrollable cooperates with the sheet pan gesture; the
-                // sheet owns keyboard handling, so no KeyboardAwareScrollView here.
+            return <PWView style={styles.fixedBody} />
+        }
+        if (scroll !== 'auto') {
+            return <PWView style={styles.fixedBody}>{children}</PWView>
+        }
+        if (isInSheet) {
+            // gorhom's scrollable cooperates with the sheet pan gesture; the
+            // sheet owns keyboard handling, so no KeyboardAwareScrollView here.
+            return (
                 <BottomSheetScrollView
+                    ref={bodyRef as never}
+                    onScroll={onScroll}
+                    onLayout={onBodyLayout}
+                    onContentSizeChange={onContentSizeChange}
+                    testID={bodyTestID}
                     style={styles.body}
                     contentContainerStyle={styles.scrollContent}
                     showsVerticalScrollIndicator={false}
@@ -137,24 +201,31 @@ export const PWScreen = ({
                 >
                     {children}
                 </BottomSheetScrollView>
-            ) : (
-                <KeyboardAwareScrollView
-                    style={styles.body}
-                    contentContainerStyle={styles.scrollContent}
-                    bottomOffset={
-                        footer != null ? footerHeight + theme.spacing.md : 0
-                    }
-                    showsVerticalScrollIndicator={false}
-                    showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps='handled'
-                    keyboardDismissMode='interactive'
-                >
-                    {children}
-                </KeyboardAwareScrollView>
             )
-        ) : (
-            <PWView style={styles.fixedBody}>{children}</PWView>
+        }
+        return (
+            <KeyboardAwareScrollView
+                ref={bodyRef as never}
+                onScroll={onScroll}
+                onLayout={onBodyLayout}
+                onContentSizeChange={onContentSizeChange}
+                scrollEventThrottle={SCROLL_EVENT_THROTTLE}
+                testID={bodyTestID}
+                style={styles.body}
+                contentContainerStyle={styles.scrollContent}
+                bottomOffset={
+                    footer != null ? footerHeight + theme.spacing.md : 0
+                }
+                showsVerticalScrollIndicator={false}
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps='handled'
+                keyboardDismissMode='interactive'
+            >
+                {children}
+            </KeyboardAwareScrollView>
         )
+    }
+    const renderedBody = renderBody()
 
     const renderedScrollFooter =
         footer == null ? null : (
@@ -200,7 +271,7 @@ export const PWScreen = ({
     // PWFlatList). `behavior='padding'` shrinks the container as the keyboard
     // opens, lifting the fixed body and its footer above it.
     return (
-        <PWScreenNestedContext.Provider value={true}>
+        <PWScreenNestedContext.Provider value={!leavesEndGapToScroller}>
             <PWView
                 style={[styles.root, style]}
                 testID={testID}
@@ -214,10 +285,8 @@ export const PWScreen = ({
                 ) : (
                     <KeyboardAvoidingView
                         style={styles.keyboardView}
-                        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                        keyboardVerticalOffset={
-                            Platform.OS === 'ios' ? bottomInset : 0
-                        }
+                        behavior={isIOS() ? 'padding' : 'height'}
+                        keyboardVerticalOffset={isIOS() ? bottomInset : 0}
                     >
                         {renderedHeader}
                         {renderedBody}

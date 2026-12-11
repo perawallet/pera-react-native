@@ -76,13 +76,20 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
-}))
+vi.mock(
+    '@perawallet/wallet-core-chain-algorand/blockchain',
+    async importOriginal => ({
+        ...(await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-algorand/blockchain')
+        >()),
+    }),
+)
 
 let mockDeviceId: string | null = 'device-1'
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => mockDeviceId,
+    logEvent: vi.fn(),
+    createBaseLogger: vi.fn(() => vi.fn()),
+    useDeploymentDeviceID: () => mockDeviceId,
 }))
 
 const mockNavigate = vi.fn()
@@ -100,11 +107,10 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useCardOnboardingEmailScreen } from '../useCardOnboardingEmailScreen'
+import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
 
 const france: SupportedCountry = {
     id: 'FR',
@@ -112,6 +118,7 @@ const france: SupportedCountry = {
     name: 'France',
     callingCode: '33',
     canSignUp: true,
+    cardProvider: null,
 }
 
 const russia: SupportedCountry = {
@@ -120,6 +127,7 @@ const russia: SupportedCountry = {
     name: 'Russia',
     callingCode: '7',
     canSignUp: false,
+    cardProvider: null,
 }
 
 const selectCountry = async (
@@ -132,6 +140,10 @@ const selectCountry = async (
     })
     await waitFor(() => expect(result.current.selectedCountry).toEqual(country))
 }
+
+beforeEach(() => {
+    registerAlgorandCardAdapter()
+})
 
 describe('useCardOnboardingEmailScreen', () => {
     beforeEach(() => {
@@ -353,8 +365,8 @@ describe('useCardOnboardingEmailScreen', () => {
         mockCurrentRegion = { iso3166alpha2: 'ZZ', name: 'Nowhere' }
         const { result } = renderHook(() => useCardOnboardingEmailScreen())
 
-        // Give the effect a chance to run before asserting nothing happened.
-        await waitFor(() => expect(result.current).toBeTruthy())
+        await act(async () => {})
+
         expect(result.current.selectedCountry).toBeUndefined()
     })
 })

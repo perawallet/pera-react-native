@@ -10,31 +10,30 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import { fixtureCodec } from '@packages/chain-contract/src/__tests__/testing'
 import { renderHook, act } from '@testing-library/react'
 import type {
     WalletAccount,
     AccountBalances,
 } from '@perawallet/wallet-core-accounts'
-import { useBidaliTransport } from '../useBidaliTransport'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import {
+    BIDALI_PAYMENT_CURRENCIES,
+    useBidaliTransport,
+} from '../useBidaliTransport'
 
 const mockAddSignRequest = vi.fn()
-const mockAddPayment = vi.fn()
-const mockAddAssetTransfer = vi.fn()
 // Mutable so the "fallback network" providerJS test below can switch away
 // from mainnet without a new vi.mock factory.
 let mockNetwork = 'mainnet'
-const mockBuildTransactions = vi.fn().mockResolvedValue({
-    transactions: [{ fake: 'txn' }],
-})
-const mockComposer = {
-    addPayment: mockAddPayment,
-    addAssetTransfer: mockAddAssetTransfer,
-    buildTransactions: mockBuildTransactions,
-}
+let mockChainMode = 'live'
+const mockBuildTransferTxs = vi.fn()
 
 vi.mock('react-native', () => ({
     Linking: { openURL: vi.fn() },
+    Platform: { OS: 'ios' },
 }))
 
 vi.mock('react-native-webview', () => ({ default: {} }))
@@ -44,29 +43,53 @@ vi.mock('@perawallet/wallet-core-config', () => ({
         bidaliApiKey: 'test-api-key',
         bidaliBaseUrl: 'https://commerce.bidali.com/dapp',
     },
-    getNetworkConfig: () => ({
+    getPeraServicesConfig: () => ({
         bidaliApiKey: 'test-api-key',
         bidaliBaseUrl: 'https://commerce.bidali.com/dapp',
     }),
-    isMainnet: (network: string) => network === 'mainnet',
+    getIframeOrigins: () => [
+        'https://commerce.bidali.com',
+        'https://giftcards.bidali.com',
+    ],
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    isValidAlgorandAddress: (addr: string) => /^[A-Z2-7]{58}$/.test(addr ?? ''),
-    useAlgorandClient: () => ({
-        newGroup: () => mockComposer,
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    useSelectedScope: (chainId: string) => ({
+        chainId,
+        networkId: mockNetwork,
     }),
-    useNetwork: () => ({ network: mockNetwork }),
-    displayUnitsToBaseUnits: (amount: string, decimals: number) => ({
-        toFixed: () => String(Number(amount) * 10 ** decimals),
+    getSelectedScope: (chainId: string) => ({
+        chainId,
+        networkId: mockNetwork,
+    }),
+    useSelectedChainMode: () => mockChainMode,
+}))
+
+// The account's own chain, as useAccountScope resolves it.
+vi.mock('../useGiftCardScope', () => ({
+    useGiftCardScope: (account?: { chains: Record<string, unknown> }) => ({
+        chainId:
+            account && 'ethereum' in account.chains ? 'ethereum' : 'algorand',
+        networkId: mockNetwork,
     }),
 }))
+
+vi.mock('@perawallet/wallet-core-transactions', () => ({
+    sendFlowChainAdapters: {
+        get: () => ({ buildTransferTxs: mockBuildTransferTxs }),
+    },
+}))
+
+const NATIVE_ASSET = vi.hoisted(() => ({ assetId: '0', decimals: 6 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    ALGO_ASSET: { decimals: 6 },
+    useNativeAsset: () => NATIVE_ASSET,
     // Mirrors the real getKnownAssetId: `null` off the Pera-backed lane, so
     // getCurrencyInfo's `assetId === null` branch is reachable here.
-    getKnownAssetId: (key: string, network: string) => {
+    getKnownAssetId: (
+        key: string,
+        { networkId: network }: { networkId: string },
+    ) => {
         if (key !== 'USDC') return null
         return { mainnet: '31566704', testnet: '10458941' }[network] ?? null
     },
@@ -76,58 +99,84 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningRequest: () => ({ addSignRequest: mockAddSignRequest }),
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
-    ALGO_ASSET_ID: '0',
-    isAlgoAssetId: (assetId: string | number | bigint) =>
-        String(assetId) === '0',
-    generateOrderedUniqueId: () => 'test-id-123',
-    logger: {
-        warn: vi.fn(),
-        error: vi.fn(),
-        info: vi.fn(),
-        debug: vi.fn(),
-    },
-}))
+vi.mock('@perawallet/wallet-core-shared', async () => {
+    const { displayUnitsToBaseUnits } = await vi.importActual<
+        typeof import('@packages/shared/src/utils/unit-conversion')
+    >('@packages/shared/src/utils/unit-conversion')
+    // Error classes in the import graph extend AppError at module load.
+    const { AppError, ErrorCategory } = await vi.importActual<
+        typeof import('@packages/shared/src/errors/base')
+    >('@packages/shared/src/errors/base')
+    return {
+        AppError,
+        ErrorCategory,
+        generateOrderedUniqueId: () => 'test-id-123',
+        registerStore: vi.fn(),
+        logger: {
+            warn: vi.fn(),
+            error: vi.fn(),
+            info: vi.fn(),
+            debug: vi.fn(),
+        },
+        displayUnitsToBaseUnits,
+    }
+})
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
-
-// BigInt.microAlgo() is a runtime extension added by algokit-utils.
-// Patch it for the test environment.
-const originalBigInt = globalThis.BigInt
-const patchedBigInt = (value: Parameters<typeof originalBigInt>[0]) => {
-    const v = originalBigInt(value)
-    return Object.assign(v, { microAlgo: () => v })
-}
-Object.assign(patchedBigInt, originalBigInt)
-// eslint-disable-next-line no-global-assign
-globalThis.BigInt = patchedBigInt as unknown as typeof BigInt
+vi.mock('@hooks/useLanguage')
 
 const VALID_ADDRESS =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 
 const mockAccount: WalletAccount = {
     id: 'bidali-transport-account',
-    address: VALID_ADDRESS,
+    chains: {
+        algorand: { address: VALID_ADDRESS, keyPairId: 'test-key-pair-id' },
+    },
     name: 'Test',
-    type: 'algo25',
-    keyPairId: 'test-key-pair-id',
+    custody: { kind: 'local', seed: null },
 }
 
 const emptyBalances: AccountBalances = new Map()
+
+const BRIDGE_TOKEN = 'bidali-test-token'
+vi.mock('@modules/webview', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    generateBridgeToken: () => BRIDGE_TOKEN,
+}))
+
+// Bidali's commerce host redirects to this twin, which then posts the messages.
+const FROM_BIDALI = {
+    securedConnection: false,
+    sourceUrl: 'https://giftcards.bidali.com/checkout',
+}
 
 const bidaliRPC = (method: string, params?: Record<string, unknown>) => ({
     jsonrpc: '2.0' as const,
     method,
     params,
     id: 'bidali-1234',
+    token: BRIDGE_TOKEN,
+})
+
+// Stands in for the Algorand codec, which the unit registry lacks.
+beforeEach(() => {
+    addressCodecs.register({
+        ...fixtureCodec,
+        chainId: ALGORAND_CHAIN_ID,
+        isValid: address => /^[A-Z2-7]{58}$/.test(address),
+    })
+})
+
+afterEach(() => {
+    addressCodecs.reset()
 })
 
 describe('useBidaliTransport', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockNetwork = 'mainnet'
+        mockChainMode = 'live'
+        mockBuildTransferTxs.mockResolvedValue([{ fake: 'txn' }])
     })
 
     // -- providerJS --------------------------------------------------------
@@ -137,8 +186,44 @@ describe('useBidaliTransport', () => {
             const { result } = renderHook(() =>
                 useBidaliTransport(mockAccount, emptyBalances),
             )
-            expect(result.current.providerJS).toContain("key: 'test-api-key'")
+            expect(result.current.providerJS).toContain('key: "test-api-key"')
             expect(result.current.providerJS).toContain('window.bidaliProvider')
+        })
+
+        it('exposes the key, currencies and balances on the page when run', () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            const fakeWindow: {
+                bidaliProvider?: Record<string, unknown>
+                ReactNativeWebView: { postMessage: (data: string) => void }
+                top?: unknown
+                location: { origin: string }
+            } = {
+                location: { origin: new URL(FROM_BIDALI.sourceUrl).origin },
+                ReactNativeWebView: { postMessage: vi.fn() },
+            }
+            fakeWindow.top = fakeWindow
+
+            new Function('window', result.current.providerJS)(fakeWindow)
+
+            expect(fakeWindow.bidaliProvider?.key).toBe('test-api-key')
+            expect(fakeWindow.bidaliProvider?.paymentCurrencies).toEqual(
+                BIDALI_PAYMENT_CURRENCIES,
+            )
+            expect(fakeWindow.bidaliProvider?.balances).toEqual({
+                algorand: '0',
+                usdcalgorand: '0',
+            })
+            const openUrl = fakeWindow.bidaliProvider?.openUrl
+            if (typeof openUrl !== 'function')
+                throw new Error('Bidali provider did not install')
+            openUrl('https://example.com/receipt')
+            expect(
+                fakeWindow.ReactNativeWebView.postMessage,
+            ).toHaveBeenCalledWith(
+                expect.stringContaining(`"token":"${BRIDGE_TOKEN}"`),
+            )
         })
 
         it('includes supported currencies', () => {
@@ -149,11 +234,22 @@ describe('useBidaliTransport', () => {
             expect(result.current.providerJS).toContain('"usdcalgorand"')
         })
 
-        // computeBidaliBalances's isMainnetCatalogue branch: custom has no
-        // Bidali catalogue of its own, so it must select the same
-        // testusdcalgorand balance key as testnet, not usdcalgorand.
-        it('selects the testusdcalgorand balance key for a fallback network (custom)', () => {
+        it('selects the usdcalgorand balance key in live mode', () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+
+            expect(result.current.providerJS).toContain('"usdcalgorand":')
+            expect(result.current.providerJS).not.toContain(
+                '"testusdcalgorand":',
+            )
+        })
+
+        // Custom has no Bidali catalogue of its own, so developer-override must
+        // select the same testusdcalgorand balance key as the default test network.
+        it('selects the testusdcalgorand balance key in developer-override mode', () => {
             mockNetwork = 'custom'
+            mockChainMode = 'developer-override'
 
             const { result } = renderHook(() =>
                 useBidaliTransport(mockAccount, emptyBalances),
@@ -167,19 +263,70 @@ describe('useBidaliTransport', () => {
     // -- Message routing ---------------------------------------------------
 
     describe('handleMessage', () => {
+        it('requires a main-frame token even for a trusted URL', async () => {
+            const { Linking } = await import('react-native')
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+
+            await act(async () =>
+                result.current.handleMessage(
+                    {
+                        ...bidaliRPC('openUrl', {
+                            url: 'https://example.com/receipt',
+                        }),
+                        token: undefined,
+                    },
+                    FROM_BIDALI,
+                ),
+            )
+
+            expect(Linking.openURL).not.toHaveBeenCalled()
+        })
+
+        // The bridge token is the first gate; the posting frame's origin is
+        // the second, so a token-bearing message from outside Bidali still drops.
+        it('drops a payment request posted by a frame outside Bidali', async () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+
+            await act(async () =>
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: VALID_ADDRESS,
+                        amount: '1.5',
+                        protocol: 'algorand',
+                    }),
+                    {
+                        securedConnection: false,
+                        sourceUrl: 'https://evil.example/',
+                    },
+                ),
+            )
+
+            expect(mockBuildTransferTxs).not.toHaveBeenCalled()
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+        })
+
         it('ignores non-RPC messages', () => {
             const { result } = renderHook(() =>
                 useBidaliTransport(mockAccount, emptyBalances),
             )
-            act(() => result.current.handleMessage('garbage'))
-            act(() => result.current.handleMessage(null))
-            act(() => result.current.handleMessage({ random: true }))
+            act(() => result.current.handleMessage('garbage', FROM_BIDALI))
+            act(() => result.current.handleMessage(null, FROM_BIDALI))
             act(() =>
-                result.current.handleMessage({
-                    jsonrpc: '2.0',
-                    method: 'x',
-                    id: 'not-bidali',
-                }),
+                result.current.handleMessage({ random: true }, FROM_BIDALI),
+            )
+            act(() =>
+                result.current.handleMessage(
+                    {
+                        jsonrpc: '2.0',
+                        method: 'x',
+                        id: 'not-bidali',
+                    },
+                    FROM_BIDALI,
+                ),
             )
             expect(mockAddSignRequest).not.toHaveBeenCalled()
         })
@@ -190,7 +337,10 @@ describe('useBidaliTransport', () => {
                 useBidaliTransport(mockAccount, emptyBalances),
             )
             act(() =>
-                result.current.handleMessage(bidaliRPC('bidaliPaymentRequest')),
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest'),
+                    FROM_BIDALI,
+                ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
                 'Bidali: message missing params',
@@ -206,6 +356,7 @@ describe('useBidaliTransport', () => {
             act(() =>
                 result.current.handleMessage(
                     bidaliRPC('unknownMethod', { foo: 'bar' }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -230,6 +381,7 @@ describe('useBidaliTransport', () => {
                         amount: '1.5',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -250,6 +402,7 @@ describe('useBidaliTransport', () => {
                         amount: '1.5',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -270,6 +423,7 @@ describe('useBidaliTransport', () => {
                         amount: '1.5',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -290,6 +444,7 @@ describe('useBidaliTransport', () => {
                         amount: 123,
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -310,6 +465,7 @@ describe('useBidaliTransport', () => {
                         amount: '0',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -330,6 +486,7 @@ describe('useBidaliTransport', () => {
                         amount: '-5',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -350,6 +507,7 @@ describe('useBidaliTransport', () => {
                         amount: 'not-a-number',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -370,6 +528,7 @@ describe('useBidaliTransport', () => {
                         amount: '1.5',
                         protocol: 'bitcoin',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.warn).toHaveBeenCalledWith(
@@ -393,24 +552,66 @@ describe('useBidaliTransport', () => {
                         amount: '1.5',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
-            expect(mockAddPayment).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    sender: VALID_ADDRESS,
-                    receiver: VALID_ADDRESS,
-                }),
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith({
+                scope: { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' },
+                sender: VALID_ADDRESS,
+                receiver: VALID_ADDRESS,
+                assetId: '0',
+                amount: 1_500_000n,
+                note: undefined,
+                allowFeeReview: true,
+            })
+            expect(mockAddSignRequest).not.toHaveBeenCalledWith(
+                expect.objectContaining({ chainId: expect.anything() }),
             )
-            expect(mockBuildTransactions).toHaveBeenCalled()
             expect(mockAddSignRequest).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: 'transactions',
-                    transport: 'algod',
+                    transport: 'network',
                     txs: [{ fake: 'txn' }],
                     sourceMetadata: expect.objectContaining({
                         name: 'giftCard.signing.source_name',
                         description: 'giftCard.signing.source_description',
                     }),
+                }),
+            )
+        })
+
+        it("builds the payment on an Ethereum account's own chain", async () => {
+            addressCodecs.register({
+                ...fixtureCodec,
+                chainId: 'ethereum',
+                isValid: address => address.startsWith('0x'),
+            })
+            const ethereumAccount: WalletAccount = {
+                id: 'bidali-ethereum-account',
+                chains: { ethereum: { address: '0xSENDER', keyPairId: 'kp' } },
+                name: 'Eth',
+                custody: { kind: 'local', seed: null },
+            }
+            const { result } = renderHook(() =>
+                useBidaliTransport(ethereumAccount, emptyBalances),
+            )
+
+            await act(async () =>
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: '0xRECEIVER',
+                        amount: '1.5',
+                        protocol: 'algorand',
+                    }),
+                    FROM_BIDALI,
+                ),
+            )
+
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                    sender: '0xSENDER',
+                    receiver: '0xRECEIVER',
                 }),
             )
         })
@@ -426,13 +627,18 @@ describe('useBidaliTransport', () => {
                         amount: '10',
                         protocol: 'usdcalgorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
-            expect(mockAddAssetTransfer).toHaveBeenCalledTimes(1)
-            const call = mockAddAssetTransfer.mock.calls[0][0]
-            expect(call.sender).toBe(VALID_ADDRESS)
-            expect(call.receiver).toBe(VALID_ADDRESS)
-            expect(call.assetId.toString()).toBe('31566704')
+            expect(mockBuildTransferTxs).toHaveBeenCalledTimes(1)
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    sender: VALID_ADDRESS,
+                    receiver: VALID_ADDRESS,
+                    assetId: '31566704',
+                    amount: 10_000_000n,
+                }),
+            )
             expect(mockAddSignRequest).toHaveBeenCalled()
         })
 
@@ -452,10 +658,11 @@ describe('useBidaliTransport', () => {
                         amount: '10',
                         protocol: 'usdcalgorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
 
-            expect(mockAddAssetTransfer).not.toHaveBeenCalled()
+            expect(mockBuildTransferTxs).not.toHaveBeenCalled()
             expect(mockAddSignRequest).not.toHaveBeenCalled()
             expect(logger.warn).toHaveBeenCalledWith(
                 'Bidali: unsupported protocol',
@@ -475,12 +682,11 @@ describe('useBidaliTransport', () => {
                         protocol: 'algorand',
                         extraId: 'bidali-charge-123',
                     }),
+                    FROM_BIDALI,
                 ),
             )
-            expect(mockAddPayment).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    note: 'bidali-charge-123',
-                }),
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith(
+                expect.objectContaining({ note: 'bidali-charge-123' }),
             )
         })
 
@@ -496,17 +702,16 @@ describe('useBidaliTransport', () => {
                         protocol: 'algorand',
                         extraId: '',
                     }),
+                    FROM_BIDALI,
                 ),
             )
-            expect(mockAddPayment).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    note: undefined,
-                }),
+            expect(mockBuildTransferTxs).toHaveBeenCalledWith(
+                expect.objectContaining({ note: undefined }),
             )
         })
 
         it('sends paymentCancelled when transaction build fails', async () => {
-            mockBuildTransactions.mockRejectedValueOnce(
+            mockBuildTransferTxs.mockRejectedValueOnce(
                 new Error('network error'),
             )
             const { logger } = await import('@perawallet/wallet-core-shared')
@@ -520,6 +725,7 @@ describe('useBidaliTransport', () => {
                         amount: '1',
                         protocol: 'algorand',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(logger.error).toHaveBeenCalledWith(
@@ -543,6 +749,7 @@ describe('useBidaliTransport', () => {
                     bidaliRPC('openUrl', {
                         url: 'https://example.com/gift-card',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(Linking.openURL).toHaveBeenCalledWith(
@@ -558,6 +765,7 @@ describe('useBidaliTransport', () => {
             act(() =>
                 result.current.handleMessage(
                     bidaliRPC('openUrl', { url: 'http://example.com' }),
+                    FROM_BIDALI,
                 ),
             )
             expect(Linking.openURL).toHaveBeenCalledWith('http://example.com')
@@ -573,6 +781,7 @@ describe('useBidaliTransport', () => {
                     bidaliRPC('openUrl', {
                         url: 'javascript:alert(1)',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(Linking.openURL).not.toHaveBeenCalled()
@@ -588,6 +797,7 @@ describe('useBidaliTransport', () => {
                     bidaliRPC('openUrl', {
                         url: 'data:text/html,<h1>hi</h1>',
                     }),
+                    FROM_BIDALI,
                 ),
             )
             expect(Linking.openURL).not.toHaveBeenCalled()
@@ -599,7 +809,10 @@ describe('useBidaliTransport', () => {
                 useBidaliTransport(mockAccount, emptyBalances),
             )
             act(() =>
-                result.current.handleMessage(bidaliRPC('openUrl', { url: '' })),
+                result.current.handleMessage(
+                    bidaliRPC('openUrl', { url: '' }),
+                    FROM_BIDALI,
+                ),
             )
             expect(Linking.openURL).not.toHaveBeenCalled()
         })
@@ -612,6 +825,7 @@ describe('useBidaliTransport', () => {
             act(() =>
                 result.current.handleMessage(
                     bidaliRPC('openUrl', { url: 12_345 }),
+                    FROM_BIDALI,
                 ),
             )
             expect(Linking.openURL).not.toHaveBeenCalled()

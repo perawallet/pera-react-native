@@ -10,80 +10,129 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-    useSelectedAccountAddress,
-    useSigningAccounts,
+    chainAccountOf,
+    firstUnreachableChainsNote,
+    firstPreferredAccountId,
+    useAllAccounts,
+    useSelectedAccountId,
+    useSigningAccountsOn,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type {
-    AlgorandChainId,
-    WalletConnectSessionRequest,
-} from '@perawallet/wallet-core-walletconnect'
+import {
+    i18nKey,
+    isEvmChainId,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    chainNetworkOf,
+    useSelectedScope,
+    type ChainNetworkLabel,
+} from '@perawallet/wallet-core-chain-shared'
+import {
+    resolveDisplayableVerificationTier,
+    useProjectByUrlQuery,
+    type VerificationTier,
+} from '@perawallet/wallet-core-projects'
+import type { ConnectionPeer } from '@perawallet/wallet-extension-connections'
+import type { Nullable, Maybe, Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import {
+    useSiteSafetyGate,
+    type UseSiteSafetyGateResult,
+} from '@modules/site-safety'
+import {
+    openValidatedBrowserUrl,
+    toValidatedBrowserUrl,
+} from '@modules/webview'
+import { useApprovalArming } from '@hooks/useApprovalArming.web'
+import { useApprovalConfirmedStore } from '@hooks/useApprovalConfirmedStore.web'
+import { useLanguage } from '@hooks/useLanguage'
+import { toPeerDisplayText, toPeerHostLabel } from '@utils/peerDisplay'
+import {
+    toConnectionPermissions,
+    type ConnectionPermission,
+} from '@modules/walletconnect'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useDappRequest } from '../../hooks/useDappRequest.web'
 
 type UseWcConnectScreenResult = {
-    /**
-     * The approval rendered as the exact shape mobile's ConnectionView header
-     * consumes, so the same visuals can be driven from an extension approval
-     * message. `null` until a `wc-connect` approval has loaded.
-     */
-    request: WalletConnectSessionRequest | null
-    /**
-     * Browser-verified origin of the tab that asked to pair — the ONE
-     * trustworthy origin on this screen. Absent for a user-initiated pairing
-     * (pasted URI / QR), present when the connect-modal row was clicked.
-     */
+    /** `null` until a `connection-proposal` approval has loaded. */
+    peer: Nullable<ConnectionPeer>
+    /** The dApp-asserted name, cleaned and clamped for display. */
+    peerName: string
+    /** What the methods the peer asked for grant, in plain terms; never defaulted to a full set. */
+    permissions: ConnectionPermission[]
+    /** Browser-verified origin of the requesting tab, the ONE trustworthy origin here; absent for paste/QR. */
     requesterOrigin?: string
-    /**
-     * Whether `requesterOrigin` differs from the origin of the peer-asserted
-     * `peerMeta.url` shown above it. False (the ordinary case) lets the header
-     * show just the verified badge, since naming the same origin twice reads as
-     * duplication; true means the badge cannot stand in for the url, so the
-     * verified origin is named explicitly.
-     */
+    /** `requesterOrigin` as its host, for display. */
+    requesterOriginLabel?: string
+    /** True when the peer-asserted url is not the requesting tab, so the screen warns. */
     isRequesterOriginDistinct: boolean
+    /** The chain the proposal asks for; the listed accounts and addresses are on it. */
+    chainId: ChainId
+    /** The proposal's chain and the wallet's network on it; absent for Algorand, whose network TestnetIndicator names. */
+    chainNetwork?: ChainNetworkLabel
+    /** The dApp registry's tier for the peer url, positive only when the requesting tab is that site. */
+    verificationTier?: VerificationTier
+    /** Accounts with an address on `chainId` that something held can sign for. */
     accounts: WalletAccount[]
+    /** Account ids; each approves with its address on `chainId`. At most one on an EVM chain. */
     selected: Set<string>
-    toggle: (address: string) => void
+    /** Picks the account on an EVM chain, toggles it on any other; ignored until armed. */
+    handleAccountPress: (accountId: string) => void
+    /** An EVM chain grants exactly one account, so its list picks one rather than several. */
+    isEvm: boolean
+    /** The window has seen local input; the account rows stay disabled until then. */
+    isArmed: boolean
     canConnect: boolean
     isLoading: boolean
     isConnecting: boolean
+    /** The grant reached the dApp; shown briefly before the window closes. */
+    isConfirmed: boolean
     handleConnect: () => void
     handleCancel: () => void
-    // True once a decision failed to reach the approval bridge. The connect
-    // button is left spinning by design (see handleConnect), so without this
-    // the window would sit there forever with no explanation.
+    /** The dApp-asserted url's host (punycode); rendered as text, never trusted. */
+    peerUrlLabel?: string
+    /** False when the peer url fails the https gate, so it renders unlinked. */
+    canOpenPeerUrl: boolean
+    handlePressUrl: () => void
+    /** A decision failed to reach the bridge; the button stays spinning by design. */
     deliveryError: boolean
+    siteSafety: UseSiteSafetyGateResult
+    /** Shown in place of the account list when no account can connect. */
+    noAccountsNote: string
 }
 
-// Default selection seed, matching EnableRequestScreen's: the active account
-// when it is actually signable, otherwise nothing pre-checked rather than a row
-// that can't be granted.
+// The active account when it is signable, otherwise nothing pre-checked
+// rather than a row that can't be granted.
 const initialSelection = (
-    activeAddress: string | null | undefined,
+    activeAccountId: Maybe<string>,
     accounts: WalletAccount[],
-): Set<string> => {
-    if (activeAddress && accounts.some(a => a.address === activeAddress)) {
-        return new Set([activeAddress])
+): Set<string> =>
+    activeAccountId && accounts.some(a => a.id === activeAccountId)
+        ? new Set([activeAccountId])
+        : new Set()
+
+// A page-opened window offers no default for the same reason the list
+// pre-checks nothing: see `useApprovalArming`.
+const evmAccountIdOf = (
+    accounts: WalletAccount[],
+    pickedId: Nullable<string>,
+    selectedAccountId: Maybe<string>,
+    isPageOpened: boolean,
+): Nullable<string> => {
+    if (!isPageOpened) {
+        return firstPreferredAccountId(accounts, [pickedId, selectedAccountId])
     }
-    return new Set()
+    return accounts.some(({ id }) => id === pickedId) ? pickedId : null
 }
 
-/**
- * Whether the browser-verified requester origin says something the
- * peer-asserted url above it doesn't.
- *
- * Compared as ORIGINS, not raw strings: `peerMeta.url` routinely carries a path
- * or trailing slash (`https://app.example/connect`) where `requesterOrigin` is
- * always bare (`https://app.example`), and treating that as a mismatch would
- * put the "Request came from …" line back on every ordinary connection — the
- * duplication this exists to remove. An unparseable url counts as distinct:
- * nothing has been shown to be the same, so the origin is named rather than
- * silently vouched for.
- */
+// Compared as ORIGINS: a peer url routinely carries a path or trailing slash
+// where `requesterOrigin` is bare. An unparseable url counts as distinct.
 const isDistinctFromPeerUrl = (
-    requesterOrigin: string | undefined,
+    requesterOrigin: Optional<string>,
     peerUrl: string,
 ): boolean => {
     if (!requesterOrigin) return false
@@ -94,89 +143,175 @@ const isDistinctFromPeerUrl = (
     }
 }
 
-/**
- * Drives the extension's WalletConnect connect-approval surface.
- *
- * Deliberately does NOT touch `useWalletConnect` / the session-request store:
- * on the extension the offscreen document is the sole connector owner, and
- * `webConnectorOwnership.test.ts` fails any file outside its allowlist that
- * reaches for a connector. Approve/reject travel back through the approval
- * bridge (`useDappRequest`) and the host completes the handshake.
- */
 export const useWcConnectScreen = (): UseWcConnectScreenResult => {
     const { approval, isLoading, approve, reject, deliveryError } =
         useDappRequest()
-    const accounts = useSigningAccounts()
-    const { selectedAccountAddress } = useSelectedAccountAddress()
-
-    const wcConnect = approval?.kind === 'wc-connect' ? approval : undefined
-
-    const [selected, setSelected] = useState<Set<string>>(() =>
-        initialSelection(selectedAccountAddress, accounts),
+    const proposal =
+        approval?.kind === 'connection-proposal' ? approval : undefined
+    // Every proposal reaching this window names one chain.
+    const home = useHomeChainScope()
+    const chainId = proposal?.requested.chains[0] ?? home.chainId
+    const accounts = useSigningAccountsOn([chainId])
+    const { t } = useLanguage()
+    const allAccounts = useAllAccounts()
+    const noAccountsNote = useMemo(
+        () =>
+            t(
+                firstUnreachableChainsNote(allAccounts, [chainId]) ??
+                    i18nKey('walletconnect.request.no_accounts'),
+            ),
+        [allAccounts, chainId, t],
     )
+    const scope = useSelectedScope(chainId)
+    // Only Algorand's Pera backend serves the dApp registry, and it is keyed by
+    // url alone, so every chain's proposal is checked against it there.
+    const registryScope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const { selectedAccountId } = useSelectedAccountId()
+
+    // The page's claimed url and the tab the browser says sent the request.
+    const siteSafety = useSiteSafetyGate({
+        urls: [proposal?.peer.url, proposal?.requesterOrigin],
+    })
+
+    const isArmed = useApprovalArming()
+    const [selected, setSelected] = useState<Set<string>>(() => new Set())
+
+    // A default account only for a pairing the user started inside the wallet
+    // (paste, QR) — see `useApprovalArming` for why a page-initiated one gets
+    // none. Waits for the account store to rehydrate in this fresh window;
+    // seeding from an empty list would be a one-shot that never retries.
+    const hasSeededRef = useRef(false)
+    useEffect(() => {
+        if (hasSeededRef.current || !proposal || accounts.length === 0) return
+        hasSeededRef.current = true
+        if (proposal.requesterOrigin) return
+        setSelected(initialSelection(selectedAccountId, accounts))
+    }, [proposal, selectedAccountId, accounts])
     const [isConnecting, setIsConnecting] = useState(false)
+    const isConfirmed = useApprovalConfirmedStore(state => state.isConfirmed)
 
-    const request = useMemo<WalletConnectSessionRequest | null>(() => {
-        if (!wcConnect) return null
-        return {
-            clientId: wcConnect.clientId,
-            chainId: wcConnect.chainId as AlgorandChainId,
-            // Empty rather than a defaulted full set when the message carries
-            // none: the panel must never imply the dApp asked for more than it
-            // did. (The host always sends what it recorded — this is the
-            // shape guard for a message that somehow arrives without it.)
-            permissions: wcConnect.permissions ?? [],
-            peerMeta: {
-                name: wcConnect.peerName ?? wcConnect.origin,
-                url: wcConnect.origin,
-                icons: wcConnect.peerIcons ?? [],
-                description: '',
-            },
-        }
-    }, [wcConnect])
+    const isEvm = isEvmChainId(chainId)
+    const [pickedEvmAccountId, setPickedEvmAccountId] =
+        useState<Nullable<string>>(null)
+    const evmAccountId = isEvm
+        ? evmAccountIdOf(
+              accounts,
+              pickedEvmAccountId,
+              selectedAccountId,
+              !!proposal?.requesterOrigin,
+          )
+        : null
 
-    const toggle = useCallback((address: string): void => {
-        setSelected(prev => {
-            const next = new Set(prev)
-            if (next.has(address)) {
-                next.delete(address)
-            } else {
-                next.add(address)
+    // Gated like Connect, so after arming a decoy still needs a pick and Connect
+    // at two separate spots.
+    const handleAccountPress = useCallback(
+        (accountId: string): void => {
+            if (!isArmed) return
+            if (isEvm) {
+                setPickedEvmAccountId(accountId)
+                return
             }
-            return next
+            setSelected(prev => {
+                const next = new Set(prev)
+                if (next.has(accountId)) {
+                    next.delete(accountId)
+                } else {
+                    next.add(accountId)
+                }
+                return next
+            })
+        },
+        [isArmed, isEvm],
+    )
+
+    const selectedIds = useMemo(
+        () => (isEvm ? new Set(evmAccountId ? [evmAccountId] : []) : selected),
+        [isEvm, evmAccountId, selected],
+    )
+
+    // An account picked and then dropped from the list is not granted.
+    const addresses = useMemo(() => {
+        return [...selectedIds].flatMap(id => {
+            const account = accounts.find(a => a.id === id)
+            const address = account && chainAccountOf(account, chainId)?.address
+            return address ? [address] : []
         })
-    }, [])
+    }, [selectedIds, accounts, chainId])
 
     const handleConnect = useCallback((): void => {
-        if (!selected.size) return
+        if (!isArmed || !siteSafety.isApprovalAllowed || isConnecting) return
+        if (addresses.length === 0) return
         setIsConnecting(true)
-        // Deliberately no `finally` reset: approve() settles the approval and
-        // the bridge closes this window, so re-enabling the button would only
-        // ever flicker. A failed approve leaves it spinning rather than
-        // inviting a second grant against a handshake that may already be
-        // half-completed — the window closing is the terminal state here.
-        void approve([...selected])
-    }, [approve, selected])
+        // No `finally` reset: approve() settles the approval and closes this
+        // window. A failed approve leaves the button spinning rather than
+        // inviting a second grant against a half-completed handshake.
+        void approve(addresses)
+    }, [
+        approve,
+        addresses,
+        isArmed,
+        siteSafety.isApprovalAllowed,
+        isConnecting,
+    ])
+
+    const isRequesterOriginDistinct = isDistinctFromPeerUrl(
+        proposal?.requesterOrigin,
+        proposal?.origin ?? '',
+    )
+
+    const { data: project } = useProjectByUrlQuery({
+        scope: registryScope,
+        url: proposal?.peer.url,
+        isEnabled: !!proposal?.peer.url,
+    })
+    // The registry is keyed by the peer-asserted url, so a positive tier only
+    // shows when the browser-verified tab is that same site. A page asserting
+    // someone else's url never inherits their checkmark.
+    const verificationTier = resolveDisplayableVerificationTier(
+        project,
+        isRequesterOriginDistinct ? undefined : proposal?.requesterOrigin,
+        siteSafety.verdict.kind !== 'clear',
+    )
 
     const handleCancel = useCallback((): void => {
         void reject()
     }, [reject])
 
+    // A new browser tab: nothing renders mobile's webview here.
+    const handlePressUrl = useCallback((): void => {
+        openValidatedBrowserUrl(proposal?.peer.url)
+    }, [proposal])
+
     return {
-        request,
-        requesterOrigin: wcConnect?.requesterOrigin,
-        isRequesterOriginDistinct: isDistinctFromPeerUrl(
-            wcConnect?.requesterOrigin,
-            wcConnect?.origin ?? '',
-        ),
+        peer: proposal?.peer ?? null,
+        peerName: toPeerDisplayText(proposal?.peer.name),
+        permissions: proposal
+            ? toConnectionPermissions(proposal.requested.methods)
+            : [],
+        requesterOrigin: proposal?.requesterOrigin,
+        requesterOriginLabel: toPeerHostLabel(proposal?.requesterOrigin),
+        isRequesterOriginDistinct,
+        chainId,
+        chainNetwork:
+            chainId === home.chainId ? undefined : chainNetworkOf(scope),
+        verificationTier,
         accounts,
-        selected,
-        toggle,
-        canConnect: selected.size > 0,
+        selected: selectedIds,
+        handleAccountPress,
+        isEvm,
+        isArmed,
+        canConnect:
+            addresses.length > 0 && isArmed && siteSafety.isApprovalAllowed,
         isLoading,
-        isConnecting,
+        isConnecting: isConnecting && !isConfirmed,
+        isConfirmed,
         handleConnect,
         handleCancel,
+        peerUrlLabel: toPeerHostLabel(proposal?.peer.url),
+        canOpenPeerUrl: toValidatedBrowserUrl(proposal?.peer.url) !== null,
+        handlePressUrl,
         deliveryError,
+        siteSafety,
+        noAccountsNote,
     }
 }

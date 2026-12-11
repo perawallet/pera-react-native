@@ -21,17 +21,6 @@ vi.mock('@components/LoadingView', () => ({
 }))
 
 describe('EmptyView', () => {
-    it('renders title and body correctly', () => {
-        render(
-            <EmptyView
-                title='Empty Title'
-                body='Empty Body'
-            />,
-        )
-        expect(screen.getByText('Empty Title')).toBeTruthy()
-        expect(screen.getByText('Empty Body')).toBeTruthy()
-    })
-
     it('caps the body at 3 lines by default', () => {
         render(<EmptyView body='Empty Body' />)
         const element = screen.getByText('Empty Body')
@@ -81,6 +70,22 @@ describe('EmptyView', () => {
         expect(screen.getByText('Custom Loading')).toBeTruthy()
         expect(screen.queryByText('Empty Body')).toBeNull()
         expect(screen.queryByTestId('loading-view')).toBeNull()
+    })
+
+    it('renders the illustration instead of the icon', () => {
+        render(
+            <EmptyView
+                body='Body'
+                icon='wallet'
+                illustration={{
+                    light: () => <div data-testid='art-light' />,
+                    dark: () => <div data-testid='art-dark' />,
+                }}
+            />,
+        )
+
+        expect(screen.getByTestId('art-light')).toBeTruthy()
+        expect(screen.queryByTestId('art-dark')).toBeNull()
     })
 
     it('renders empty content when isLoading is false', () => {

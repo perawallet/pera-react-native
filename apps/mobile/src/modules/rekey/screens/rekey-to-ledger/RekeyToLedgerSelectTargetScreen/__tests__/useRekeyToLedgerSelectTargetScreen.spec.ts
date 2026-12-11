@@ -13,12 +13,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useRekeyToLedgerSelectTargetScreen } from '../useRekeyToLedgerSelectTargetScreen'
-
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-
-const sourceAccount = { address: 'SRC', name: 'Src' } as WalletAccount
-const targetA = { address: 'A', name: 'A' } as WalletAccount
-const targetB = { address: 'B', name: 'B' } as WalletAccount
+import {
+    registerTargetFixtureChain,
+    sourceAccount,
+    targetA,
+    targetB,
+} from '../../../__tests__/authorityTargetFixture'
 
 const mockNavigate = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -27,24 +27,32 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
+const mockOpenAddAccountFlow = vi.fn()
+vi.mock('@modules/onboarding', () => ({
+    useOpenAddAccountFlow: () => ({
+        openAddAccountFlow: mockOpenAddAccountFlow,
+    }),
+}))
+
+const RETURN_TO = {
+    name: 'RekeyToLedger',
+    params: {
+        screen: 'RekeyToLedgerSelectTarget',
+        params: { sourceAddress: 'SRC' },
+    },
+}
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({
         params: { sourceAddress: 'SRC' },
     }),
 }))
 
-const mockIsEligibleLedgerRekeyTarget = vi.fn(
-    (account: WalletAccount, _source: WalletAccount) =>
-        account.address !== 'SRC',
-)
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useAllAccounts: () => [sourceAccount, targetA, targetB],
-    useFindAccountByAddress: (address: string) =>
-        address === 'SRC' ? sourceAccount : undefined,
-    isEligibleLedgerRekeyTarget: (
-        account: WalletAccount,
-        source: WalletAccount,
-    ) => mockIsEligibleLedgerRekeyTarget(account, source),
+// The real target lookup, so the screen lists what the fixture chain accepts.
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
 }))
 
 describe('useRekeyToLedgerSelectTargetScreen', () => {
@@ -52,24 +60,55 @@ describe('useRekeyToLedgerSelectTargetScreen', () => {
         vi.clearAllMocks()
     })
 
-    it('filters out ineligible accounts via isEligibleLedgerRekeyTarget', () => {
+    it('lists the targets the chain accepts under its hardware kinds', () => {
+        const adapter = registerTargetFixtureChain(
+            [
+                { id: 'fixture-hardware', category: 'hardware' },
+                { id: 'fixture-standard', category: 'standard' },
+            ],
+            { 'fixture-hardware': ['A'], 'fixture-standard': ['B'] },
+        )
+
         const { result } = renderHook(() =>
             useRekeyToLedgerSelectTargetScreen(),
         )
 
-        expect(result.current.targets).toEqual([targetA, targetB])
-    })
-
-    it('passes the resolved source account to isEligibleLedgerRekeyTarget', () => {
-        renderHook(() => useRekeyToLedgerSelectTargetScreen())
-
-        expect(mockIsEligibleLedgerRekeyTarget).toHaveBeenCalledWith(
+        expect(result.current.targets).toEqual([targetA])
+        expect(adapter.authority!.isEligibleTarget).toHaveBeenCalledWith(
+            'fixture-hardware',
             targetA,
             sourceAccount,
+            [sourceAccount, targetA, targetB],
+            expect.objectContaining({ chainId: 'algorand' }),
         )
     })
 
+    it('lists nothing when the chain files no kind under hardware', () => {
+        registerTargetFixtureChain(
+            [{ id: 'fixture-standard', category: 'standard' }],
+            { 'fixture-standard': ['A', 'B'] },
+        )
+
+        const { result } = renderHook(() =>
+            useRekeyToLedgerSelectTargetScreen(),
+        )
+
+        expect(result.current.targets).toEqual([])
+    })
+
+    it("scopes the target rows to the chain the new authority's address is on", () => {
+        const { result } = renderHook(() =>
+            useRekeyToLedgerSelectTargetScreen(),
+        )
+
+        expect(result.current.chainId).toBe('algorand')
+    })
+
     it('handleSelect navigates to the Confirm screen with source and target addresses', () => {
+        registerTargetFixtureChain(
+            [{ id: 'fixture-hardware', category: 'hardware' }],
+            { 'fixture-hardware': ['A'] },
+        )
         const { result } = renderHook(() =>
             useRekeyToLedgerSelectTargetScreen(),
         )
@@ -85,5 +124,22 @@ describe('useRekeyToLedgerSelectTargetScreen', () => {
                 targetAddress: 'A',
             },
         })
+    })
+
+    it('handleImportLedgerAccount opens the import options', () => {
+        const { result } = renderHook(() =>
+            useRekeyToLedgerSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleImportLedgerAccount()
+        })
+
+        expect(mockOpenAddAccountFlow).toHaveBeenCalledWith(
+            {
+                screen: 'ImportAccountOptions',
+            },
+            RETURN_TO,
+        )
     })
 })

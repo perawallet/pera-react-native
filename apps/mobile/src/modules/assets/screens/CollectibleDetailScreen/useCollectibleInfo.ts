@@ -11,84 +11,126 @@
  */
 
 import { useCallback } from 'react'
-import { Linking } from 'react-native'
 import { type PeraAsset, toWholeUnits } from '@perawallet/wallet-core-assets'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { getNetworkConfig } from '@perawallet/wallet-core-config'
-import { formatWithUnits } from '@perawallet/wallet-core-shared'
+import {
+    addressCodecs,
+    type ChainScope,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
+import {
+    abbreviateLargeAmount,
+    LONG_ADDRESS_LENGTH,
+    truncateAlgorandAddress,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useClipboard } from '@hooks/useClipboard'
-import { useWebView } from '@modules/webview'
-import { routeCapabilities } from '@routes/capabilities'
+import { chainUiFor } from '@modules/chain-ui'
+import { openExplorerUrl } from '@modules/webview'
+import { extractDomain } from '../../utils/extractDomain'
+import { neutralCollectibleDetailsDisplay } from './neutralCollectibleDetailsDisplay'
 
-export const useCollectibleInfo = (asset: PeraAsset) => {
-    const { pushWebView } = useWebView()
-    const { network } = useNetwork()
-    const config = getNetworkConfig(network)
+export type UseCollectibleInfoResult = {
+    identityLabelKey: I18nKey
+    creatorLabelKey: I18nKey
+    creatorDisplayAddress: string
+    onCreatorPressed?: () => void
+    onCreatorLongPressed: () => void
+    /** What the identity row shows, shortened; `onAssetIdLongPressed` copies it whole. */
+    identityDisplay: string
+    /** Undefined when the identity row doesn't open the asset's details. */
+    onAssetIdPressed?: () => void
+    onAssetIdLongPressed: () => void
+    /** Undefined when the family lists no label for the collectible's standard. */
+    standardLabel: Optional<string>
+    onOpenExplorer?: () => void
+    /** Null shows `explorerDomain` instead. */
+    explorerLabelKey: Nullable<I18nKey>
+    explorerDomain: Optional<string>
+    hasTotalSupply: boolean
+    totalSupplyAmount: ReturnType<typeof abbreviateLargeAmount>['amount']
+    totalSupplyUnit: ReturnType<typeof abbreviateLargeAmount>['unit']
+}
+
+export const useCollectibleInfo = (
+    asset: PeraAsset,
+    scope: ChainScope,
+): UseCollectibleInfoResult => {
     const { navigate } = useAppNavigation()
     const { copyToClipboard } = useClipboard()
+    const descriptor = getChainDescriptor(scope.chainId)
+    const display =
+        chainUiFor(descriptor.family, scope.chainId).collectibleDetails ??
+        neutralCollectibleDetailsDisplay
+    const creatorAddress = asset.creator.address
+    const identity = display.identityOf?.(asset.assetId) ?? asset.assetId
+    const standard = asset.peraMetadata?.collectible?.standard
 
-    // Same gate every other external link in the app uses (e.g.
-    // useSettingsScreen's help-center links): the in-app webview bottom
-    // sheet renders an iframe on web, which isn't a real webview and can't
-    // load arbitrary external sites reliably (no bridge, and most sites'
-    // frame-ancestors/X-Frame-Options block being embedded at all). Off ⇒
-    // Linking.openURL, which react-native-web maps to a real window.open in
-    // a new tab.
-    const openExternalLink = useCallback(
-        (url: string) => {
-            if (!routeCapabilities.inAppWebView) {
-                void Linking.openURL(url)
-                return
-            }
-            pushWebView({ url })
-        },
-        [pushWebView],
+    // Both undefined on a network with no explorer (a custom one), so the rows
+    // stop being CTAs rather than opening a link that goes nowhere.
+    const creatorUrl = creatorAddress
+        ? descriptor.explorer.accountUrl(scope.networkId, creatorAddress)
+        : undefined
+    const explorerUrl = descriptor.explorer.collectibleUrl(
+        scope.networkId,
+        asset.assetId,
     )
 
     const creatorPressed = useCallback(() => {
-        if (!config.explorerUrl) return
-        openExternalLink(
-            `${config.explorerUrl}/address/${asset.creator.address}`,
-        )
-    }, [asset.creator.address, openExternalLink, config.explorerUrl])
+        if (creatorUrl) openExplorerUrl(creatorUrl)
+    }, [creatorUrl])
 
     const onAssetIdPressed = useCallback(() => {
         navigate('AssetDetails', {
             assetId: asset.assetId,
+            chainId: scope.chainId,
             isCollectible: true,
-        }) // Navigate to the Asset Details screen
-    }, [asset.assetId, navigate])
+        })
+    }, [asset.assetId, navigate, scope.chainId])
 
     const openExplorer = useCallback(() => {
-        if (!config.explorerUrl) return
-        openExternalLink(`${config.explorerUrl}/asset/${asset.assetId}`)
-    }, [asset.assetId, openExternalLink, config.explorerUrl])
+        if (explorerUrl) openExplorerUrl(explorerUrl)
+    }, [explorerUrl])
 
     // Copies the full address — the row shows it truncated.
     const onCreatorLongPressed = useCallback(
-        () => void copyToClipboard(asset.creator.address),
-        [copyToClipboard, asset.creator.address],
+        () => void copyToClipboard(creatorAddress),
+        [copyToClipboard, creatorAddress],
     )
 
     const onAssetIdLongPressed = useCallback(
-        () => void copyToClipboard(String(asset.assetId)),
-        [copyToClipboard, asset.assetId],
+        () => void copyToClipboard(identity),
+        [copyToClipboard, identity],
     )
 
     const { amount: totalSupplyAmount, unit: totalSupplyUnit } =
-        formatWithUnits(toWholeUnits(asset.totalSupply, asset))
+        abbreviateLargeAmount(toWholeUnits(asset.totalSupply, asset), 2, {
+            from: 'K',
+        })
 
     return {
-        // Both undefined on a network with no explorer (`custom`'s
-        // `explorerUrl` is `''` by design), so the rows stop being CTAs rather
-        // than opening the schemeless relative paths the interpolations would
-        // otherwise produce.
-        onCreatorPressed: config.explorerUrl ? creatorPressed : undefined,
+        identityLabelKey: display.identityLabelKey,
+        creatorLabelKey: display.creatorLabelKey,
+        creatorDisplayAddress: creatorAddress
+            ? addressCodecs.get(scope.chainId).truncate(creatorAddress)
+            : '',
+        onCreatorPressed: creatorUrl ? creatorPressed : undefined,
         onCreatorLongPressed,
-        onAssetIdPressed,
+        identityDisplay: truncateAlgorandAddress(identity, LONG_ADDRESS_LENGTH),
+        onAssetIdPressed: display.isIdentityLinked
+            ? onAssetIdPressed
+            : undefined,
         onAssetIdLongPressed,
-        onOpenExplorer: config.explorerUrl ? openExplorer : undefined,
+        standardLabel:
+            standard === undefined
+                ? undefined
+                : display.standardLabels?.[standard],
+        onOpenExplorer: explorerUrl ? openExplorer : undefined,
+        explorerLabelKey: display.explorerLabelKey,
+        explorerDomain: explorerUrl ? extractDomain(explorerUrl) : undefined,
+        hasTotalSupply: display.hasTotalSupply,
         totalSupplyAmount,
         totalSupplyUnit,
     }

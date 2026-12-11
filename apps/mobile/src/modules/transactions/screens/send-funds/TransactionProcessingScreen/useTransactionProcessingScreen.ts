@@ -14,8 +14,10 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BackHandler } from 'react-native'
 
 import {
-    AccountTypes,
+    chainAccountOf,
+    hardwareDeviceNameOf,
     isHardwareWalletAccount,
+    accountKindIdOf,
     resolveAuthAccount,
     useAccountBalancesInvalidator,
     useAllAccounts,
@@ -27,26 +29,52 @@ import {
     useTransactionSendFlow,
 } from '@perawallet/wallet-core-transactions'
 import {
+    SubmissionError,
     UserRejectedSigningError,
     useSigningEvent,
 } from '@perawallet/wallet-core-signing'
+import {
+    isRetryableError,
+    reportCodeOf,
+    toError,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import { ledgerAppNameFor } from '@perawallet/wallet-core-hardware-wallet'
+import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { bottomSheetNotifier } from '@components/core'
-import { useSendFunds } from '@modules/transactions/hooks'
+import { navigateToAccountHistory } from '@modules/deeplink/core'
+import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { trackEvent, TransactionsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
+import { useLanguage } from '@hooks/useLanguage'
+import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
+import {
+    clearTabResumeIntent,
+    completeTabResume,
+    registerTabResumeIntent,
+} from '@utils/tabResumeIntent'
+import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
+
+const UNCLASSIFIED_FAILURE_CODE = 'unclassified'
 
 export type UseTransactionProcessingScreenResult = {
     /** True when the sender is a hardware-wallet account; selects copy. */
     isHardwareSender: boolean
     /** The hardware device's display name when known, otherwise null. */
-    hardwareDeviceName: string | null
+    hardwareDeviceName: Nullable<string>
+    /** The device app the send's chain opens; null unless `isHardwareSender`. */
+    ledgerAppName: Nullable<string>
+    isAwaitingConfirmation: boolean
+    networkName: string
 }
 
 export const useTransactionProcessingScreen =
     (): UseTransactionProcessingScreenResult => {
+        const scope = useSendScope()
+        const descriptor = getChainDescriptor(scope.chainId)
+        const isAwaitingConfirmation = !descriptor.protocol.confirmsOnSubmit
         const navigation =
             useNavigation<StackNavigationProp<SendFundsStackParamList>>()
         const {
@@ -55,8 +83,10 @@ export const useTransactionProcessingScreen =
             destination,
             note,
             sendMode,
-            arc59Summary,
+            assetInboxQuote,
             isCloseAccount,
+            feePreset,
+            confirmedMaxFee,
             onFinished,
         } = useSendFunds()
 
@@ -64,18 +94,27 @@ export const useTransactionProcessingScreen =
             () => (selectedAssetId ? [selectedAssetId] : []),
             [selectedAssetId],
         )
-        const { data: assets } = useAssetsQuery(assetIDs)
+        const { data: assets } = useAssetsQuery(scope, assetIDs)
         const selectedAsset = useMemo(() => {
             if (!selectedAssetId) return undefined
             return assets.get(selectedAssetId)
         }, [selectedAssetId, assets])
         const selectedAccount = useSelectedAccount()
+        const accountKindId = useMemo(
+            () =>
+                selectedAccount
+                    ? accountKindIdOf(selectedAccount, scope.chainId)
+                    : undefined,
+            [selectedAccount, scope.chainId],
+        )
+        const { t } = useLanguage()
         const allAccounts = useAllAccounts()
         const { showError } = useErrorToast()
+        const { handleSubmitError } = useTransactionOutcomeHaptics()
         const { invalidate: invalidateAccountBalances } =
             useAccountBalancesInvalidator()
 
-        const { execute } = useTransactionSendFlow()
+        const { execute } = useTransactionSendFlow(scope)
 
         // Multisig propose returns via the `proposed` transport result instead
         // of resolving the algod submission Promise — `execute()` never settles
@@ -83,6 +122,9 @@ export const useTransactionProcessingScreen =
         // send-funds flow so the PendingSignaturesBottomSheet (opened by
         // useMultisigProposeListener on the same event) can take over.
         const hasExitedRef = useRef(false)
+        // The submit effect below runs once, so it reads the latest callback here.
+        const onFinishedRef = useRef(onFinished)
+        onFinishedRef.current = onFinished
         const proposeReceivedRef = useRef(false)
 
         useSigningEvent(
@@ -123,8 +165,33 @@ export const useTransactionProcessingScreen =
                 amount,
                 note,
                 isCloseAccount,
-                arc59Summary,
+                feePreset,
+                maxFee: confirmedMaxFee,
+                assetInboxQuote,
             } as SendTransactionParams
+
+            // A Bluetooth Ledger in the extension popup can't sign; this lets
+            // the tab it opens reopen the send. Closing an account is left out:
+            // it should be a deliberate fresh start.
+            if (
+                selectedAccount &&
+                selectedAssetId &&
+                destination &&
+                amount &&
+                !isCloseAccount
+            ) {
+                registerTabResumeIntent({
+                    flow: 'send',
+                    chainId: scope.chainId,
+                    accountAddress:
+                        chainAccountOf(selectedAccount, scope.chainId)
+                            ?.address ?? '',
+                    assetId: selectedAssetId,
+                    destination,
+                    amount: amount.toString(),
+                    note: note || undefined,
+                })
+            }
 
             execute({
                 params: sendParams,
@@ -134,13 +201,31 @@ export const useTransactionProcessingScreen =
                         [AnalyticsMetadataKey.AssetId]: selectedAssetId ?? '',
                         [AnalyticsMetadataKey.Amount]: amount?.toNumber() ?? 0,
                         [AnalyticsMetadataKey.TransactionId]: txId,
-                        [AnalyticsMetadataKey.AccountType]:
-                            selectedAccount?.type,
+                        [AnalyticsMetadataKey.AccountType]: accountKindId,
+                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
                     })
                     invalidateAccountBalances()
                     navigation.replace('TransactionSuccess', {
                         transactionId: txId,
                     })
+                    completeTabResume(
+                        isAwaitingConfirmation
+                            ? {
+                                  title: t('send_funds.success.pending_title'),
+                                  body: t(
+                                      'send_funds.success.pending_subtitle',
+                                      {
+                                          network: descriptor.displayName,
+                                      },
+                                  ),
+                              }
+                            : {
+                                  title: t('send_funds.success.title'),
+                                  body: t('send_funds.success.subtitle', {
+                                      network: descriptor.displayName,
+                                  }),
+                              },
+                    )
                 })
                 .catch(error => {
                     if (error instanceof UserRejectedSigningError) {
@@ -148,11 +233,33 @@ export const useTransactionProcessingScreen =
                         navigation.goBack()
                         return
                     }
+                    handleSubmitError(error)
+                    trackEvent(TransactionsEvent.Failed, {
+                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
+                        [AnalyticsMetadataKey.ErrorCode]:
+                            reportCodeOf(error) ?? UNCLASSIFIED_FAILURE_CODE,
+                        [AnalyticsMetadataKey.IsRetryable]: isRetryableError(
+                            toError(error),
+                        ),
+                    })
+                    // No node answered: the send may still land, and Confirm would send it twice.
+                    // Any other unknown outcome keeps the notice and the way back to Confirm.
+                    if (
+                        error instanceof SubmissionError &&
+                        error.classification === 'unknown-outcome' &&
+                        error.isUnanswered
+                    ) {
+                        showError(error)
+                        onFinishedRef.current?.()
+                        navigateToAccountHistory()
+                        return
+                    }
                     showError(error, undefined, {
                         notifier: bottomSheetNotifier.current ?? undefined,
                     })
                     navigation.goBack()
                 })
+                .finally(clearTabResumeIntent)
 
             return () => subscription.remove()
             // Mount-only: this effect must submit exactly once. Do not add
@@ -167,17 +274,32 @@ export const useTransactionProcessingScreen =
         const signingAccount = useMemo(() => {
             if (!selectedAccount) return undefined
             try {
-                return resolveAuthAccount(selectedAccount, allAccounts)
+                return resolveAuthAccount(
+                    selectedAccount,
+                    allAccounts,
+                    scope.chainId,
+                )
             } catch {
                 return selectedAccount
             }
-        }, [selectedAccount, allAccounts])
+        }, [selectedAccount, allAccounts, scope.chainId])
 
-        const isHardwareSender = signingAccount?.type === AccountTypes.hardware
-        const hardwareDeviceName =
-            signingAccount && isHardwareWalletAccount(signingAccount)
-                ? (signingAccount.hardwareDetails.deviceName ?? null)
-                : null
+        const isHardwareSender =
+            !!signingAccount && isHardwareWalletAccount(signingAccount)
+        const hardwareDeviceName = signingAccount
+            ? hardwareDeviceNameOf(signingAccount)
+            : null
 
-        return { isHardwareSender, hardwareDeviceName }
+        const ledgerAppName = useMemo(
+            () => (isHardwareSender ? ledgerAppNameFor(scope.chainId) : null),
+            [isHardwareSender, scope.chainId],
+        )
+
+        return {
+            isHardwareSender,
+            hardwareDeviceName,
+            ledgerAppName,
+            isAwaitingConfirmation,
+            networkName: descriptor.displayName,
+        }
     }

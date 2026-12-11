@@ -14,6 +14,7 @@ import { Trans } from 'react-i18next'
 import type { InboxItem as InboxItemModel } from '@perawallet/wallet-core-messages'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { isPendingAction } from '../isPendingAction'
 import { InboxItemShell } from '../InboxItemShell'
 import { useStyles } from './styles'
 import { useMultisigSignInboxItem } from './useMultisigSignInboxItem'
@@ -22,11 +23,13 @@ type MultisigSignItem = Extract<InboxItemModel, { type: 'multisig_sign' }>
 
 export type MultisigSignInboxItemProps = {
     item: MultisigSignItem
+    chainBadgeName?: string
     onPress?: () => void
 }
 
 export const MultisigSignInboxItem = ({
     item,
+    chainBadgeName,
     onPress,
 }: MultisigSignInboxItemProps) => {
     const styles = useStyles()
@@ -44,15 +47,16 @@ export const MultisigSignInboxItem = ({
         timeRemaining,
     } = useMultisigSignInboxItem(item)
 
-    const statusStyle = isFailure
-        ? styles.statusTextFailure
-        : isSuccess
-          ? styles.statusTextSuccess
-          : styles.statusTextWaiting
+    const statusStyleOf = () => {
+        if (isFailure) return styles.statusTextFailure
+        return isSuccess ? styles.statusTextSuccess : styles.statusTextWaiting
+    }
+    const statusStyle = statusStyleOf()
 
     return (
         <InboxItemShell
-            item={item}
+            isUnread={isPendingAction(item)}
+            chainBadgeName={chainBadgeName}
             align='top'
             onPress={onPress}
             testID='multisig_sign_inbox_item'

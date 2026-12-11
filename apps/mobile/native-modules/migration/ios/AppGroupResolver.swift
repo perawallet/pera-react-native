@@ -12,6 +12,15 @@
 
 import Foundation
 
+enum LegacyStoreLocation: String {
+    case sandbox, appGroup
+}
+
+struct LegacyStoreCandidate {
+    let location: LegacyStoreLocation
+    let url: URL
+}
+
 final class AppGroupResolver {
 
     static let shared = AppGroupResolver()
@@ -75,32 +84,60 @@ final class AppGroupResolver {
         resolve() != nil
     }
 
-    private func walk() -> ResolvedContainer? {
-        guard let appGroupId = targetAppGroup else { return nil }
-        guard let containerURL = fileManager.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupId
-        ) else {
-            return nil
+    /// Where Pera 6 may have left its store. Empty on builds with no legacy App Group.
+    func storeCandidates() -> [URL] {
+        locatedStoreCandidates().map(\.url)
+    }
+
+    /// Sandbox first, as Pera 6 deletes it once the move to the App Group succeeds. Order does not pick the store:
+    /// `LegacyStoreSelection` inspects every candidate, because an empty one can sit beside the real one in either place.
+    func locatedStoreCandidates() -> [LegacyStoreCandidate] {
+        guard let container = writableContainer() else { return [] }
+        var candidates: [LegacyStoreCandidate] = []
+        if let sandbox = sandboxStoreURL() {
+            candidates.append(LegacyStoreCandidate(location: .sandbox, url: sandbox))
         }
-        let storeURL = containerURL.appendingPathComponent(
-            LegacyMigrationConstants.coreDataStoreFilename
-        )
-        guard isUsableSqliteFile(at: storeURL) else { return nil }
+        candidates.append(LegacyStoreCandidate(location: .appGroup, url: container.coreDataStoreURL))
+        return candidates
+    }
+
+    // Before 6.8.0 Pera 6 kept the store here, and moved it to the App Group on first launch of 6.8+. Pera 7 shares the
+    // bundle id, so a user updating from 6.7 or older still has it.
+    func sandboxStoreURL() -> URL? {
+        fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(LegacyMigrationConstants.coreDataStoreFilename)
+    }
+
+    private func walk() -> ResolvedContainer? {
+        guard let container = writableContainer() else { return nil }
+        guard let storeURL = storeCandidates().first(where: isUsableSqliteFile) else { return nil }
         return ResolvedContainer(
-            appGroupId: appGroupId,
-            containerURL: containerURL,
+            appGroupId: container.appGroupId,
+            containerURL: container.containerURL,
             coreDataStoreURL: storeURL
         )
     }
 
-    private func isUsableSqliteFile(at url: URL) -> Bool {
-        guard fileManager.fileExists(atPath: url.path) else { return false }
-        guard
-            let attrs = try? fileManager.attributesOfItem(atPath: url.path),
-            let size = (attrs[.size] as? NSNumber)?.intValue
-        else {
-            return false
+    /// `absent` for no file; a file whose size cannot be read is `failed`, not a missing one.
+    func storeFileSize(at url: URL) -> LegacyRead<Int> {
+        guard fileManager.fileExists(atPath: url.path) else { return .absent }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try fileManager.attributesOfItem(atPath: url.path)
+        } catch {
+            LegacyReadLog.failed("store size \(url.lastPathComponent)", code: (error as NSError).code)
+            return .failed(.unavailable)
         }
-        return size > 0
+        guard let size = (attributes[.size] as? NSNumber)?.intValue else { return .failed(.unknown) }
+        return .read(size)
+    }
+
+    /// An empty file is no store; one whose size cannot be read counts as present, so `hasLegacyData` never takes it for none.
+    private func isUsableSqliteFile(at url: URL) -> Bool {
+        switch storeFileSize(at: url) {
+        case .absent: return false
+        case .failed: return true
+        case .read(let size): return size > 0
+        }
     }
 }

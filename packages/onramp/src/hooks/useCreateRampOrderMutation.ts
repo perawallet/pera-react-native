@@ -10,25 +10,47 @@
  limitations under the License
  */
 
-import { useMutation, type UseMutationResult } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useMutation } from '@tanstack/react-query'
+import { assertOnline } from '@perawallet/wallet-core-shared'
+import { markSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
 import { createRampOrder, type CreateRampOrderParams } from '../api'
 import type { RampOrder } from '../models'
+import type { WithRampScope } from './withRampScope'
 
-export const useCreateRampOrderMutation = (): UseMutationResult<
-    RampOrder,
-    Error,
-    CreateRampOrderParams
-> => {
-    const { network } = useNetwork()
-
-    return useMutation({
-        mutationFn: (params: CreateRampOrderParams) =>
-            createRampOrder(params, network),
-        // Handled inline by the form's confirm flow (toast). Mirrors
-        // `mutationDefaults` (@perawallet/wallet-core-shared), which already
-        // sets throwOnError: false.
-        throwOnError: false,
-    })
+export type UseCreateRampOrderMutationResult = {
+    mutate: (params: WithRampScope<CreateRampOrderParams>) => void
+    mutateAsync: (
+        params: WithRampScope<CreateRampOrderParams>,
+    ) => Promise<RampOrder>
+    isSuccess: boolean
+    isError: boolean
+    isPaused: boolean
 }
+
+export const useCreateRampOrderMutation =
+    (): UseCreateRampOrderMutationResult => {
+        const mutation = useMutation({
+            mutationFn: ({
+                scope,
+                ...params
+            }: WithRampScope<CreateRampOrderParams>) => {
+                // Offline nothing is sent, so the quote must stay usable.
+                assertOnline()
+                markSwapQuoteOrdered(params.quoteId)
+                return createRampOrder(params, scope)
+            },
+            // Handled inline by the form's confirm flow (toast). Mirrors
+            // `mutationDefaults` (@perawallet/wallet-core-shared), which already
+            // sets throwOnError: false.
+            throwOnError: false,
+        })
+
+        return {
+            mutate: mutation.mutate,
+            mutateAsync: mutation.mutateAsync,
+            isSuccess: mutation.isSuccess,
+            isError: mutation.isError,
+            isPaused: mutation.isPaused,
+        }
+    }

@@ -20,7 +20,6 @@ import {
 } from 'react'
 import {
     type LayoutChangeEvent,
-    Platform,
     type TextInput,
     type TextInputProps,
 } from 'react-native'
@@ -30,8 +29,14 @@ import {
     useTheme,
 } from '@rneui/themed'
 import { getTypography, type TypographyVariant } from '@theme/typography'
+import { isAndroid } from '@utils/platform'
+import { PWInputLabel } from '../PWInputLabel'
 import { PWTouchableIcon } from '../PWTouchableIcon'
 import { computeFitFontSize } from './computeFitFontSize'
+import {
+    isVisibilityToggleAlwaysMounted,
+    sheetTextInputComponent,
+} from './inputPlatform'
 import { useStyles } from './styles'
 import { getTestProps } from '@utils/test-id-helper'
 import {
@@ -59,8 +64,16 @@ export type PWInputProps = {
     returnKeyType?: RNEInputProps['returnKeyType']
     autoCapitalize?: RNEInputProps['autoCapitalize']
     autoComplete?: RNEInputProps['autoComplete']
+    importantForAutofill?: RNEInputProps['importantForAutofill']
     autoCorrect?: boolean
     spellCheck?: boolean
+    /**
+     * Secret words and keys: the keyboard must not learn, suggest or autofill
+     * them. Sets the props {@link getSensitiveInputProps} returns; explicit
+     * props passed alongside still win. A field password managers fill keeps
+     * an explicit `autoComplete` beside it.
+     */
+    isSensitive?: boolean
     autoFocus?: boolean
     selectTextOnFocus?: boolean
     onFocus?: RNEInputProps['onFocus']
@@ -75,10 +88,11 @@ export type PWInputProps = {
     onSubmitEditing?: () => void
     blurOnSubmit?: boolean
     label?: string
-    labelStyle?: RNEInputProps['labelStyle']
     testID?: string
     placeholderTextColor?: string
     InputComponent?: ComponentType<TextInputProps>
+    /** For an input in an `auto` sheet; see the bottom-sheet README. No effect on web. */
+    isInBottomSheet?: boolean
     numberOfLines?: RNEInputProps['numberOfLines']
     adjustsFontSizeToFit?: boolean
     minimumFontScale?: number
@@ -95,6 +109,33 @@ export type PWInputProps = {
     isDisabled?: boolean
 }
 
+// autoCorrect off is what stops iOS caching the text for suggestions; Android
+// keyboards ignore these hints but honour `visible-password`. `ascii-capable`
+// keeps iOS IMEs (Japanese, Pinyin) from composing, which can't match ASCII.
+// A secure field skips `visible-password`, which shares `secureTextEntry`'s
+// InputType variation and, depending on prop order, unmasks the text.
+export const getSensitiveInputProps = ({
+    isSecureTextEntry = false,
+}: { isSecureTextEntry?: boolean } = {}): Pick<
+    PWInputProps,
+    | 'autoCapitalize'
+    | 'autoCorrect'
+    | 'spellCheck'
+    | 'autoComplete'
+    | 'keyboardType'
+> => {
+    const props = {
+        autoCapitalize: 'none',
+        autoCorrect: false,
+        spellCheck: false,
+        autoComplete: 'off',
+    } as const
+    if (!isAndroid()) return { ...props, keyboardType: 'ascii-capable' }
+    return isSecureTextEntry
+        ? props
+        : { ...props, keyboardType: 'visible-password' }
+}
+
 export const PWInput = forwardRef<PWInputRef, PWInputProps>(
     (
         {
@@ -102,7 +143,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
             containerStyle,
             inputContainerStyle,
             inputStyle,
-            labelStyle,
+            label,
             testID,
             adjustsFontSizeToFit,
             minimumFontScale,
@@ -116,6 +157,9 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
             showErrorOnBlur = false,
             editable,
             isDisabled = false,
+            isSensitive = false,
+            isInBottomSheet = false,
+            InputComponent,
             ...props
         },
         ref,
@@ -178,13 +222,10 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
             onBlur?.(event)
         }
 
-        // Overrides any consumer-supplied rightIcon. Native keeps the toggle
-        // focus-gated (matching the rest of the app's password fields); web
-        // keeps it always mounted, since mousedown on the icon blurs the
-        // input first, which would unmount a focus-conditional toggle before
-        // its press lands.
+        // Overrides any consumer-supplied rightIcon.
         const showToggle =
-            showVisibilityToggle && (Platform.OS === 'web' || isFocused)
+            showVisibilityToggle &&
+            (isVisibilityToggleAlwaysMounted || isFocused)
         const resolvedRightIcon = showToggle ? (
             <PWTouchableIcon
                 name='eye'
@@ -207,7 +248,16 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 ref={inputRef as any}
                 {...getTestProps(testID)}
+                {...(isSensitive
+                    ? getSensitiveInputProps({
+                          isSecureTextEntry: secureTextEntry,
+                      })
+                    : undefined)}
                 {...props}
+                InputComponent={
+                    InputComponent ??
+                    (isInBottomSheet ? sheetTextInputComponent : undefined)
+                }
                 secureTextEntry={
                     showVisibilityToggle
                         ? secureTextEntry && !isRevealed
@@ -217,6 +267,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                 onBlur={handleBlur}
                 rightIcon={resolvedRightIcon}
                 errorMessage={resolvedErrorMessage}
+                errorProps={testID ? { testID: `${testID}-error` } : undefined}
                 numberOfLines={numberOfLines}
                 onLayout={adjustsFontSizeToFit ? handleLayout : undefined}
                 {...{
@@ -235,7 +286,15 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                     isDisabled && styles.disabledInput,
                     inputStyle,
                 ]}
-                labelStyle={labelStyle}
+                label={
+                    label ? (
+                        <PWInputLabel
+                            testID={testID ? `${testID}-label` : undefined}
+                        >
+                            {label}
+                        </PWInputLabel>
+                    ) : undefined
+                }
             />
         )
     },

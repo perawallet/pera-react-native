@@ -38,6 +38,18 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
+const mockHaptics = vi.hoisted(() => ({ warning: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
+}))
+
+const mockLaunchRestorePassphrase = vi.hoisted(() => vi.fn())
+
+vi.mock('@modules/backup', () => ({
+    useRestorePassphraseLauncher: () => mockLaunchRestorePassphrase,
+}))
+
 vi.mock('../../PassphraseAcknowledgeContent', () => ({
     PassphraseAcknowledgeContent: () => null,
 }))
@@ -63,6 +75,7 @@ describe('useViewPassphraseFlow', () => {
         })
 
         expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        expect(mockHaptics.warning).not.toHaveBeenCalled()
     })
 
     it('opens the acknowledge sheet once the PIN gate passes', async () => {
@@ -75,7 +88,11 @@ describe('useViewPassphraseFlow', () => {
         })
 
         expect(mockRequirePinVerification).toHaveBeenCalled()
+        expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+        expect(
+            mockRequestBottomSheet.mock.calls[0]![0].contents.props.address,
+        ).toBe('ADDR')
     })
 
     it("opens the display sheet after the acknowledge sheet resolves with 'confirm'", async () => {
@@ -101,5 +118,32 @@ describe('useViewPassphraseFlow', () => {
 
         // Acknowledge only — the display sheet never opened.
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the restore screen when the display sheet asks to restore an unreadable passphrase', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce('restore')
+
+        const { result } = renderHook(() => useViewPassphraseFlow())
+        await act(async () => {
+            await result.current.openViewPassphraseFlow('ADDR', 'account-1')
+        })
+
+        expect(mockLaunchRestorePassphrase).toHaveBeenCalledWith(
+            'ADDR',
+            'account-1',
+        )
+    })
+
+    it('opens nothing more when the display sheet is closed', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(undefined)
+
+        const { result } = renderHook(() => useViewPassphraseFlow())
+        await act(async () => {
+            await result.current.openViewPassphraseFlow('ADDR')
+        })
+
+        expect(mockLaunchRestorePassphrase).not.toHaveBeenCalled()
     })
 })

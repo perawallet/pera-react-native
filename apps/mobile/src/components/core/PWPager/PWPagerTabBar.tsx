@@ -16,8 +16,9 @@ import Animated, {
     useAnimatedStyle,
     type SharedValue,
 } from 'react-native-reanimated'
+import { useHaptics } from '@hooks/useHaptics'
 import { PWView } from '../PWView'
-import { useStyles } from '../PWTabView/tabBarStyles'
+import { useTabBarStyles } from '../PWTabView/styles'
 import { PWPagerTabItem } from './PWPagerTabItem'
 
 export type PWPagerTab = {
@@ -47,7 +48,8 @@ export const PWPagerTabBar = ({
     onIndexChange,
     offset,
 }: PWPagerTabBarProps) => {
-    const styles = useStyles()
+    const styles = useTabBarStyles()
+    const haptics = useHaptics()
     const [containerWidth, setContainerWidth] = useState(0)
 
     const handleLayout = (event: LayoutChangeEvent) => {
@@ -86,7 +88,12 @@ export const PWPagerTabBar = ({
                         title={tab.title}
                         index={tabIndex}
                         offset={offset}
-                        onPress={() => onIndexChange(tabIndex)}
+                        onPress={() => {
+                            if (tabIndex !== Math.round(offset.value)) {
+                                haptics.selection()
+                            }
+                            onIndexChange(tabIndex)
+                        }}
                     />
                 ))}
             </PWView>

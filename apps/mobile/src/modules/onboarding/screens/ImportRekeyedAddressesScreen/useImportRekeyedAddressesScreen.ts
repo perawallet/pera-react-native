@@ -14,15 +14,19 @@ import { useState, useMemo, useCallback } from 'react'
 import { type RouteProp, useRoute } from '@react-navigation/native'
 import type { OnboardingStackParamList } from '../../routes/types'
 import {
-    useAccountsStore,
+    addressOn,
+    getAllAccounts,
     useAllAccounts,
     useSetAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAddressSelection } from '@hooks/useAddressSelection'
 import { useExitAccountFlow } from '@modules/onboarding/hooks'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 type ImportRekeyedAddressesRouteProp = RouteProp<
     OnboardingStackParamList,
@@ -46,27 +50,32 @@ export type UseImportRekeyedAddressesScreenResult = {
 
 export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScreenResult {
     const {
-        params: { accounts },
+        params: { accounts, hasImportedAccounts },
     } = useRoute<ImportRekeyedAddressesRouteProp>()
     const { t } = useLanguage()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const allAccounts = useAllAccounts()
 
     const { exitAccountFlow } = useExitAccountFlow()
+    const haptics = useHaptics()
     const { setAccounts } = useSetAccounts()
 
     const alreadyImportedAddresses = useMemo(() => {
-        return new Set(allAccounts.map(acc => acc.address))
-    }, [allAccounts])
+        return new Set(allAccounts.flatMap(acc => addressOn(acc, scope) ?? []))
+    }, [allAccounts, scope])
 
     const newAccounts = useMemo(() => {
-        return accounts.filter(
-            acc => !alreadyImportedAddresses.has(acc.address),
-        )
-    }, [accounts, alreadyImportedAddresses])
+        return accounts.filter(acc => {
+            const address = addressOn(acc, scope)
+            return (
+                address !== undefined && !alreadyImportedAddresses.has(address)
+            )
+        })
+    }, [accounts, alreadyImportedAddresses, scope])
 
     const selectableAddresses = useMemo(
-        () => newAccounts.map(acc => acc.address),
-        [newAccounts],
+        () => newAccounts.flatMap(acc => addressOn(acc, scope) ?? []),
+        [newAccounts, scope],
     )
 
     const {
@@ -81,11 +90,13 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
     const [isImporting, setIsImporting] = useState(false)
 
     const handleContinue = useCallback(() => {
-        const accountsToAdd = accounts.filter(acc =>
-            selectedAddresses.has(acc.address),
-        )
+        const accountsToAdd = accounts.filter(acc => {
+            const address = addressOn(acc, scope)
+            return address !== undefined && selectedAddresses.has(address)
+        })
 
         if (accountsToAdd.length === 0) {
+            if (hasImportedAccounts) haptics.success()
             exitAccountFlow()
             return
         }
@@ -95,16 +106,26 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
             // Read the store fresh: this is a replace-array write, and a
             // concurrent store write since render (background sync, another
             // flow) must not be dropped with the stale snapshot.
-            const currentAccounts = useAccountsStore.getState().accounts
+            const currentAccounts = getAllAccounts()
             setAccounts([...currentAccounts, ...accountsToAdd])
+            haptics.success()
             exitAccountFlow()
             setIsImporting(false)
         })
-    }, [accounts, selectedAddresses, exitAccountFlow, setAccounts])
+    }, [
+        accounts,
+        selectedAddresses,
+        exitAccountFlow,
+        haptics,
+        hasImportedAccounts,
+        setAccounts,
+        scope,
+    ])
 
     const handleSkip = useCallback(() => {
+        if (hasImportedAccounts) haptics.success()
         exitAccountFlow()
-    }, [exitAccountFlow])
+    }, [exitAccountFlow, haptics, hasImportedAccounts])
 
     const areAllImported = newAccounts.length === 0
     const canContinue = areAllImported || selectedAddresses.size > 0

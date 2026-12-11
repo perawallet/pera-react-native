@@ -24,14 +24,16 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { useAccountDrawerControls } from '@modules/accounts/components/AccountDrawer'
 import { useAccountSwitcherActions } from '@modules/accounts/hooks/useAccountSwitcherActions'
 import type { StyleProp, TouchableOpacityProps, ViewStyle } from 'react-native'
-import { AccountDisplay, type AccountDisplayCard } from '../AccountDisplay'
-import type { AccountIconProps } from '../AccountIcon'
+import type { AccountDisplayCard } from '@components/AccountDisplay'
+import { AccountHeaderDisplay } from '@components/AccountHeaderDisplay'
+import type { AccountIconProps } from '@components/AccountIcon'
 import {
     type PWIconProps,
     type PWTextProps,
     PWTouchableOpacity,
 } from '@components/core'
 import { CopyableText } from '@components/CopyableText'
+import { useAccountSelectionCopy } from './useAccountSelectionCopy'
 
 export type AccountSelectionProps = {
     onSelected?: (account: WalletAccount) => void
@@ -68,9 +70,11 @@ export const AccountSelection = ({
 }: AccountSelectionProps) => {
     const styles = useStyles()
     const account = useSelectedAccount()
+    const copy = useAccountSelectionCopy(account)
     const { request: requestBottomSheet } = useBottomSheet()
     const drawerControls = useAccountDrawerControls()
     const {
+        canSearch,
         goToAddAccount,
         goToSearch,
         goToPeraCardActivation,
@@ -85,7 +89,7 @@ export const AccountSelection = ({
                 <AccountMenuContent
                     headerContent={headerContent}
                     hideDefaultHeader={hideDefaultHeader}
-                    showSearch={showSearch}
+                    showSearch={showSearch && canSearch}
                     accountFilter={accountFilter}
                     showPeraCardActivation={showPeraCardActivation}
                 />
@@ -133,6 +137,7 @@ export const AccountSelection = ({
         headerContent,
         hideDefaultHeader,
         showSearch,
+        canSearch,
         accountFilter,
         showPeraCardActivation,
         onSelected,
@@ -147,8 +152,10 @@ export const AccountSelection = ({
         ...props,
         style: [styles.trigger, props.style],
         activeOpacity: 0.8,
-        // Inside the drawer's subtree the trigger opens it instead; elsewhere
-        // (swap, onramp, card) there's no drawer and the sheet still opens.
+        // The drawer wraps the whole tab bar, so inside it the trigger opens the
+        // drawer and `onSelected` here is never consulted: that behaviour comes
+        // from the kind the screen publishes. The sheet is the fallback for
+        // surfaces mounted outside the tabs.
         onPress: () => {
             if (drawerControls) {
                 drawerControls.openDrawer()
@@ -160,20 +167,19 @@ export const AccountSelection = ({
     }
 
     const display = (
-        <AccountDisplay
-            account={account ?? undefined}
+        <AccountHeaderDisplay
+            account={account}
             card={card}
-            style={[styles.container, triggerStyle]}
+            style={triggerStyle}
             iconProps={triggerIconProps}
             chevronProps={triggerChevronProps}
             textProps={triggerTextProps}
-            noBorder
         />
     )
 
     // The Pera Card identity has no address behind it, so only the account
     // presentation gets the long-press-to-copy affordance.
-    if (card || !account) {
+    if (card || !copy) {
         return (
             <PWTouchableOpacity {...triggerProps}>{display}</PWTouchableOpacity>
         )
@@ -182,7 +188,8 @@ export const AccountSelection = ({
     return (
         <CopyableText
             {...triggerProps}
-            copyValue={account.address}
+            copyValue={copy.copyValue}
+            copyOptions={copy.copyOptions}
         >
             {display}
         </CopyableText>

@@ -10,11 +10,16 @@
  limitations under the License
  */
 
-import { RekeySuccessScreen } from '../../../components/RekeySuccessScreen'
+import { RekeySuccessScreen } from '@modules/rekey/components/RekeySuccessScreen'
+import { useRekeyToQuantumSuccessScreen } from './useRekeyToQuantumSuccessScreen'
 
-export const RekeyToQuantumSuccessScreen = () => (
-    <RekeySuccessScreen
-        i18nPrefix='rekey.to_quantum.success'
-        testIdPrefix='rekey-to-quantum'
-    />
-)
+export const RekeyToQuantumSuccessScreen = () => {
+    const { copy } = useRekeyToQuantumSuccessScreen()
+
+    return (
+        <RekeySuccessScreen
+            copy={copy}
+            testIdPrefix='rekey-to-quantum'
+        />
+    )
+}

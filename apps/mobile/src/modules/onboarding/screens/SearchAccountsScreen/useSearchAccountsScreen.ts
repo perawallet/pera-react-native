@@ -10,33 +10,66 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated } from 'react-native'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
-import { type RouteProp, useRoute } from '@react-navigation/native'
+import { networkListOf } from '@modules/chain-ui'
 import {
-    useAccountDiscovery,
+    type RouteProp,
+    useNavigation,
+    useRoute,
+} from '@react-navigation/native'
+import {
+    chainAccountOf,
+    hasCustody,
+    hdIndexOf,
+    signingKeyOn,
     useHDImportSession,
-    useSelectedAccountAddress,
-    useCreateAccount,
-    useAllAccounts,
-    isHDWalletAccount,
-    AccountTypes,
+    useSelectedAccountId,
+    type WalletDiscoveryProgress,
 } from '@perawallet/wallet-core-accounts'
-import { useKMS } from '@perawallet/wallet-core-kms'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    chainDisplayNameOf,
+    useSelectedScope,
+} from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { OnboardingStackParamList } from '../../routes/types'
 import {
-    useExitAccountFlow,
-    useRekeyScanNotice,
+    useDelegationScanNoticeResult,
     REKEY_SCAN_UNAVAILABLE,
 } from '../../hooks'
+import { useHdWalletRescan } from './useHdWalletRescan'
+
+export type ScanNetworkStatus = 'checking' | 'failed' | 'unavailable'
+
+const scanNetworkStatusOf = (
+    progress: Optional<WalletDiscoveryProgress>,
+    chainId: ChainId,
+): ScanNetworkStatus => {
+    if (progress?.refusedChainIds.includes(chainId)) return 'unavailable'
+    if (progress?.failedChainIds.includes(chainId)) return 'failed'
+    return 'checking'
+}
+
+export type ScanNetwork = {
+    chainId: ChainId
+    name: string
+    status: ScanNetworkStatus
+}
 
 export type UseSearchAccountsScreenResult = {
     t: (key: string) => string
     dotOpacities: Animated.Value[]
+    /** Undefined until a wallet rescan reports, and for every other search. */
+    progressLabel: Optional<string>
+    networks: ScanNetwork[]
+    canCancel: boolean
+    isCancelling: boolean
+    handleCancel: () => void
 }
 
 const DOT_COUNT = 4
@@ -50,16 +83,14 @@ export function useSearchAccountsScreen(): UseSearchAccountsScreenResult {
         useRoute<RouteProp<OnboardingStackParamList, 'SearchAccounts'>>()
     const params = route.params
     const { t } = useLanguage()
-    const { showToast } = useToast()
+    const { errorToast } = useToast()
     const navigation = useAppNavigation()
-    const { discoverAccounts } = useAccountDiscovery()
-    const { discoverImportAccounts, cancelImport } = useHDImportSession()
-    const { exitAccountFlow } = useExitAccountFlow()
-    const { scanRekeyed } = useRekeyScanNotice()
-    const { setSelectedAccountAddress } = useSelectedAccountAddress()
-    const { buildHdWalletAccount } = useCreateAccount()
-    const allAccounts = useAllAccounts()
-    const { seedIdOf } = useKMS()
+    const reactNavigation = useNavigation()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const { discoverImportAccounts, cancelImport } = useHDImportSession(scope)
+    const { scanRekeyed } = useDelegationScanNoticeResult()
+    const { rescanHdWallet } = useHdWalletRescan()
+    const { setSelectedAccountId } = useSelectedAccountId()
 
     const dotOpacities = useRef(
         Array.from(
@@ -95,19 +126,63 @@ export function useSearchAccountsScreen(): UseSearchAccountsScreenResult {
     }, [dotOpacities])
 
     const hasSearched = useRef(false)
+    const isImportMode = 'mode' in params && params.mode === 'import'
+    const isSearchingImportRef = useRef(false)
+    // Read by the failure path: when nothing could be offered, the networks
+    // that couldn't be checked are why.
+    const uncheckedChainIdsRef = useRef<ChainId[]>([])
+    const hasLeftRef = useRef(false)
+    const [searchAbort] = useState(() => new AbortController())
+    const [progress, setProgress] = useState<WalletDiscoveryProgress>()
+    const [isCancelling, setIsCancelling] = useState(false)
+
+    // The select screen's own listener isn't mounted yet. Leaving a rescan
+    // stops its walk, as Cancel does, and keeps what it found.
+    useEffect(
+        () =>
+            reactNavigation.addListener('beforeRemove', () => {
+                if (isImportMode) {
+                    if (!isSearchingImportRef.current) return
+                    hasLeftRef.current = true
+                    searchAbort.abort()
+                    cancelImport()
+                    return
+                }
+                hasLeftRef.current = true
+                searchAbort.abort()
+            }),
+        [isImportMode, reactNavigation, cancelImport, searchAbort],
+    )
+
+    const handleCancel = useCallback(() => {
+        setIsCancelling(true)
+        searchAbort.abort()
+    }, [searchAbort])
 
     const searchAccounts = useCallback(async () => {
         if (hasSearched.current) return
         hasSearched.current = true
 
         try {
-            // Import mode: in-memory rootKey only, nothing persisted yet.
-            // Always navigate to selection screen so the user picks the
-            // address(es) to actually import.
+            // Import mode: always navigate to the selection screen so the user
+            // picks the account(s) to import.
             if ('mode' in params && params.mode === 'import') {
-                const discovered = await discoverImportAccounts({
+                isSearchingImportRef.current = true
+                const {
+                    accounts: discovered,
+                    failedChainIds,
+                    isOriginFallback,
+                    reachedLimits,
+                } = await discoverImportAccounts({
                     walletKeyId: params.walletKeyId,
+                    signal: searchAbort.signal,
+                    onProgress: setProgress,
+                    previous: params.previous,
+                    extendLimits: params.extendLimits,
                 })
+                isSearchingImportRef.current = false
+                if (hasLeftRef.current) return
+                uncheckedChainIdsRef.current = failedChainIds
                 if (discovered.length === 0) {
                     throw new Error('HD discovery returned no accounts')
                 }
@@ -115,115 +190,41 @@ export function useSearchAccountsScreen(): UseSearchAccountsScreenResult {
                     mode: 'import',
                     walletKeyId: params.walletKeyId,
                     accounts: discovered,
+                    failedChainIds,
+                    isOriginFallback,
+                    reachedLimits,
                 })
                 return
             }
 
-            // Existing mode: an account already exists; we may auto-select it
-            // if discovery returns only the master, or open the selection
-            // screen if multiple accounts have on-chain history.
-            // We narrow the discriminated union via the `mode === 'import'`
-            // branch above; here `params` is the existing-mode variant.
-            const existingParams = params as Extract<
+            // Existing mode: `params` is the variant the import branch above
+            // ruled out.
+            const { account, chainIds, extendLimits } = params as Extract<
                 typeof params,
                 { account: unknown }
             >
-            const account = existingParams.account
-            const createIfEmpty = existingParams.createIfEmpty
-            const notifyOnEmpty = existingParams.notifyOnEmpty
-            // account.keyPairId is the derived child id; discovery
-            // operates against the bip39 seed parent. For algo25 the
-            // rekey scan goes through the address-only path and never
-            // actually derives, so its walletKeyId is just a label —
-            // we fall back to the keyPairId itself when the kms
-            // reactive map hasn't observed the freshly-committed seed
-            // yet (race between createAlgo25Key and useKeystoreKeys
-            // re-render).
-            const walletKeyId = seedIdOf(account.keyPairId) ?? account.keyPairId
-            if (!walletKeyId) return
-
-            if (account.type === AccountTypes.hdWallet) {
-                const derivationType = account.hdWalletDetails.derivationType
-
-                const discoveredAccounts = await discoverAccounts({
-                    walletKeyId,
-                    derivationType,
+            if (hdIndexOf(account) !== undefined) {
+                await rescanHdWallet(account, {
+                    chainIds,
+                    extendLimits,
+                    signal: searchAbort.signal,
+                    onProgress: setProgress,
+                    hasLeft: () => hasLeftRef.current,
                 })
+                return
+            }
 
-                if (!discoveredAccounts) return
+            if (!signingKeyOn(account, scope.chainId)) return
+            const accountAddress =
+                chainAccountOf(account, scope.chainId)?.address ?? ''
 
-                if (discoveredAccounts.length === 1) {
-                    if (createIfEmpty) {
-                        const walletAccounts = allAccounts
-                            .filter(isHDWalletAccount)
-                            .filter(a => a.keyPairId === account.keyPairId)
-                        const nextKeyIndex =
-                            walletAccounts.length > 0
-                                ? Math.max(
-                                      ...walletAccounts.map(
-                                          a => a.hdWalletDetails.keyIndex,
-                                      ),
-                                  ) + 1
-                                : 0
-
-                        const newAccount = await buildHdWalletAccount({
-                            walletId: account.keyPairId,
-                            account: 0,
-                            keyIndex: nextKeyIndex,
-                        })
-
-                        navigation.replace('NameAccount', {
-                            account: newAccount,
-                        })
-                    } else {
-                        setSelectedAccountAddress(account.address)
-
-                        const rekeyedAccounts = await scanRekeyed([
-                            account.address,
-                        ])
-
-                        if (
-                            rekeyedAccounts !== REKEY_SCAN_UNAVAILABLE &&
-                            rekeyedAccounts.length > 0
-                        ) {
-                            navigation.replace('ImportRekeyedAddresses', {
-                                accounts: rekeyedAccounts,
-                            })
-                        } else {
-                            // Don't claim "no new addresses" when the scan
-                            // itself failed — scanRekeyed already said so.
-                            if (
-                                notifyOnEmpty &&
-                                rekeyedAccounts !== REKEY_SCAN_UNAVAILABLE
-                            ) {
-                                showToast({
-                                    type: 'info',
-                                    title: t(
-                                        'onboarding.searching_accounts.no_new_addresses_title',
-                                    ),
-                                    body: t(
-                                        'onboarding.searching_accounts.no_new_addresses_body',
-                                    ),
-                                })
-                            }
-                            exitAccountFlow()
-                        }
-                    }
-                } else {
-                    navigation.replace('ImportSelectAddresses', {
-                        accounts: discoveredAccounts,
-                    })
-                }
-            } else if (
-                account.type === AccountTypes.algo25 ||
-                account.type === AccountTypes.quantum
-            ) {
+            if (hasCustody(account, 'local')) {
                 // Quantum accounts are flat single-key accounts like algo25:
                 // discovery is an address-only rekey scan (no derivation), and
                 // an empty result must still move the flow on to NameAccount —
                 // otherwise the "Searching your accounts" step hangs forever.
                 const discoveredRekeyedAccounts = await scanRekeyed([
-                    account.address,
+                    accountAddress,
                 ])
 
                 // A scan we couldn't run is not a failed import — the account
@@ -237,49 +238,81 @@ export function useSearchAccountsScreen(): UseSearchAccountsScreenResult {
                     // flow on confirm.
                     navigation.replace('NameAccount', { account })
                 } else {
-                    setSelectedAccountAddress(account.address)
+                    setSelectedAccountId(account.id)
                     navigation.replace('ImportRekeyedAddresses', {
                         accounts: discoveredRekeyedAccounts,
+                        hasImportedAccounts: true,
                     })
                 }
             }
         } catch (error) {
+            isSearchingImportRef.current = false
+            if (hasLeftRef.current) return
             logger.error('Failed during scan-new-addresses', { error })
             // In import mode, abandon the in-memory session so we don't leak
             // root key material if the user retries.
             if ('mode' in params && params.mode === 'import') {
                 cancelImport()
             }
-            // lanekeep-ignore-next-line pera/no-error-toast-in-catch reason: import_account.failed_* names this step; an unrecognized error would fall through showError to the generic errors.general.* copy
-            showToast({
-                type: 'error',
-                title: t('onboarding.import_account.failed_title'),
-                body: t('onboarding.import_account.failed_body'),
-            })
+            // Not showError: an unrecognised error would fall through to generic copy instead of this step's.
+            const unchecked = uncheckedChainIdsRef.current
+            errorToast(
+                t('onboarding.import_account.failed_title'),
+                unchecked.length > 0
+                    ? t('onboarding.import_account.failed_networks_body', {
+                          networks: networkListOf(unchecked, t),
+                      })
+                    : t('onboarding.import_account.failed_body'),
+            )
             navigation.goBack()
         }
     }, [
         params,
-        discoverAccounts,
         discoverImportAccounts,
         cancelImport,
+        rescanHdWallet,
         scanRekeyed,
         navigation,
         t,
-        showToast,
-        exitAccountFlow,
-        setSelectedAccountAddress,
-        buildHdWalletAccount,
-        allAccounts,
-        seedIdOf,
+        errorToast,
+        setSelectedAccountId,
+        scope.chainId,
+        searchAbort,
     ])
 
     useEffect(() => {
         void searchAccounts()
     }, [searchAccounts])
 
+    const networks = useMemo<ScanNetwork[]>(
+        () =>
+            (progress?.chainIds ?? []).map(chainId => ({
+                chainId,
+                name: chainDisplayNameOf(chainId) ?? chainId,
+                status: scanNetworkStatusOf(progress, chainId),
+            })),
+        [progress],
+    )
+
+    const progressLabel = useMemo(() => {
+        if (!progress?.checkedAccountCount) return undefined
+        const checked = t('onboarding.searching_accounts.checked_accounts', {
+            count: progress.checkedAccountCount,
+        })
+        return progress.foundCount > 0
+            ? `${checked} · ${t('onboarding.searching_accounts.new_found', {
+                  count: progress.foundCount,
+              })}`
+            : checked
+    }, [progress, t])
+
     return {
         t,
         dotOpacities,
+        progressLabel,
+        networks,
+        canCancel: !isImportMode && progress !== undefined,
+        isCancelling,
+        handleCancel,
     }
 }

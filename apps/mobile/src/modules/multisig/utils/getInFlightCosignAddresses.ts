@@ -12,8 +12,10 @@
 
 import {
     isTransactionRequest,
+    reviewGroupOf,
     type SignRequest,
 } from '@perawallet/wallet-core-signing'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 /**
  * Returns the participant addresses that currently have an in-flight
@@ -27,7 +29,7 @@ import {
  */
 export const getInFlightCosignAddresses = (
     pendingSignRequests: SignRequest[],
-    signRequestId: string | null,
+    signRequestId: Nullable<string>,
 ): Set<string> => {
     const result = new Set<string>()
     if (!signRequestId) return result
@@ -35,7 +37,7 @@ export const getInFlightCosignAddresses = (
         if (!isTransactionRequest(request)) continue
         if (request.sourceType !== 'multisig-cosign') continue
         if (request.signRequestId !== signRequestId) continue
-        const signer = request.signerOverrides?.get(0)
+        const signer = reviewGroupOf(request).signerOverrides?.get(0)
         if (signer) result.add(signer)
     }
     return result

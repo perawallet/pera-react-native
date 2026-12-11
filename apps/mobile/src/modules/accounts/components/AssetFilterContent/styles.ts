@@ -13,20 +13,7 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    filterRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingBottom: theme.spacing.xl,
-    },
-    filterRowDisabled: {
-        opacity: 0.5,
-    },
-    filterTextColumn: {
-        flex: 1,
-        marginRight: theme.spacing.md,
-    },
-    filterDescription: {
-        color: theme.colors.textGray,
+    filterRows: {
+        gap: theme.spacing.xl,
     },
 }))

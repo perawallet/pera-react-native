@@ -48,18 +48,41 @@ describe('PWButton', () => {
         expect(screen.queryByText('Click Me')).toBeNull()
     })
 
-    it('forwards accessibilityLabel and testID to the native touchable', () => {
+    it('keeps the title to one line unless titleLines is set', () => {
+        render(
+            <>
+                <PWButton
+                    title='Single line'
+                    variant='secondary'
+                />
+                <PWButton
+                    title='Wrapping title'
+                    titleLines={2}
+                    variant='secondary'
+                />
+            </>,
+        )
+
+        expect(
+            screen.getByText('Single line').getAttribute('numberoflines'),
+        ).toBe('1')
+        expect(
+            screen.getByText('Wrapping title').getAttribute('numberoflines'),
+        ).toBe('2')
+    })
+
+    it('announces its accessibility label rather than the testID', () => {
         render(
             <PWButton
                 title='Add Account'
                 onPress={vi.fn()}
                 variant='helper'
                 testID='add_account_button'
-                accessibilityLabel='add_account_button'
+                accessibilityLabel='Add a new account'
             />,
         )
 
         expect(screen.getByTestId('add_account_button')).toBeTruthy()
-        expect(screen.getByLabelText('add_account_button')).toBeTruthy()
+        expect(screen.getByLabelText('Add a new account')).toBeTruthy()
     })
 })

@@ -12,45 +12,48 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import {
-    useAllAccounts,
-    useSelectedAccountAddress,
+    buildAccount,
+    findAccountByAddressOn,
+    nextAccountName,
     useAccountsStore,
-    type MultiSigAccount,
+    useAllAccounts,
+    useSelectedAccountId,
+    withMultisigParameters,
 } from '@perawallet/wallet-core-accounts'
-import { useCreateMultisigAccountMutation } from '@perawallet/wallet-core-multisig'
-import { trackEvent, MultisigEvent } from '@analytics'
 import {
-    generateMultisigAddress,
-    useNetwork,
-} from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { generateOrderedUniqueId } from '@perawallet/wallet-core-shared'
+    multisigAdapterFor,
+    useCreateMultisigAccountMutation,
+} from '@perawallet/wallet-core-multisig'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useToast } from '@hooks/useToast'
-import {
-    useShouldPlayConfetti,
-    useExitAccountFlow,
-} from '@modules/onboarding/hooks'
+import { useUniqueAccountName } from '@hooks/useUniqueAccountName'
+import { useShouldPlayConfetti, useExitAccountFlow } from '@modules/onboarding'
 import { useMultisigCreationStore } from '../../hooks/useMultisigCreation'
-import { getNextSharedAccountName } from '../../utils'
 import type { MultisigStackParamList } from '../../routes/types'
 
 type UseNameMultisigScreenResult = {
     accountName: string
     isCreating: boolean
+    nameError: Optional<string>
     isFinishDisabled: boolean
     handleNameChange: (value: string) => void
     handleFinish: () => Promise<void>
 }
 
 export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
-    // When `params` is present the screen names an imported (QR-scanned)
+    // When `imported` is present the screen names an imported (QR-scanned)
     // shared account; otherwise it names one built via the creation flow.
-    const { params: importParams } =
-        useRoute<RouteProp<MultisigStackParamList, 'NameMultisig'>>()
+    const {
+        params: { chainId, imported: importParams },
+    } = useRoute<RouteProp<MultisigStackParamList, 'NameMultisig'>>()
 
     const storeParticipants = useMultisigCreationStore(
         state => state.participants,
@@ -70,29 +73,32 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
 
     const accounts = useAllAccounts()
     const setAccounts = useAccountsStore(state => state.setAccounts)
-    const { setSelectedAccountAddress } = useSelectedAccountAddress()
+    const { setSelectedAccountId } = useSelectedAccountId()
     const { t } = useLanguage()
+    const { isAccountNameTaken } = useUniqueAccountName()
     const { errorToast } = useToast()
     const { showError } = useErrorToast()
     const { setShouldPlayConfetti } = useShouldPlayConfetti()
     const { exitAccountFlow } = useExitAccountFlow()
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network)
+    const scope = useSelectedScope(chainId)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope))
     const createMultisigMutation = useCreateMultisigAccountMutation({
-        network,
+        scope,
     })
 
     const [accountName, setAccountName] = useState(() =>
-        getNextSharedAccountName(accounts, t('multisig.name.default_name')),
+        nextAccountName(accounts, 'shared'),
     )
     const [isCreating, setIsCreating] = useState(false)
+    // Once saved, the new account's own name is in the store; it must not
+    // read as a duplicate while the flow exits.
+    const [isCreated, setIsCreated] = useState(false)
     const { allowProgrammaticNavigation } = useNavigationLock(isCreating)
 
-    // Account names are not required to be unique — multiple accounts may
-    // share a name. The only hard constraint is the account address, checked
-    // in `handleFinish` below.
     const trimmedName = accountName.trim()
-    const isFinishDisabled = isCreating || trimmedName === ''
+    const isNameTaken = !isCreated && isAccountNameTaken(trimmedName)
+    const nameError = isNameTaken ? t('account_info.name_taken') : undefined
+    const isFinishDisabled = isCreating || trimmedName === '' || isNameTaken
 
     const handleNameChange = useCallback((value: string) => {
         setAccountName(value)
@@ -101,17 +107,20 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
     const handleFinish = useCallback(async () => {
         if (isCreating) return
 
-        trackEvent(MultisigEvent.NameAccount)
+        trackEvent(MultisigEvent.NameAccount, {
+            [AnalyticsMetadataKey.ChainId]: chainId,
+        })
         try {
             setIsCreating(true)
 
             await new Promise(resolve => requestAnimationFrame(resolve))
 
-            const multisigAddress = generateMultisigAddress(
+            const adapter = multisigAdapterFor(scope)
+            const multisigAddress = adapter.deriveAddress({
                 version,
                 threshold,
                 addresses,
-            )
+            })
 
             // An imported shared account carries the address its QR code
             // claimed. Re-derive it from the same (version, threshold,
@@ -130,8 +139,10 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 return
             }
 
-            const alreadyExists = accounts.some(
-                a => a.address === multisigAddress,
+            const alreadyExists = !!findAccountByAddressOn(
+                accounts,
+                chainId,
+                multisigAddress,
             )
             if (alreadyExists) {
                 errorToast(
@@ -148,20 +159,20 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 device_id: deviceId,
             })
 
-            const newAccount: MultiSigAccount = {
-                id: generateOrderedUniqueId(),
-                type: 'multisig',
-                address: multisigAddress,
-                name: accountName,
-                multisigDetails: {
-                    threshold,
-                    addresses,
-                    version,
-                },
-            }
+            const newAccount = withMultisigParameters(
+                buildAccount({
+                    name: trimmedName,
+                    custody: { kind: 'multisig' },
+                    chainId: adapter.chainId,
+                    chains: { [adapter.chainId]: { address: multisigAddress } },
+                }),
+                adapter.chainId,
+                { version, threshold, addresses },
+            )
 
             setAccounts([...accounts, newAccount])
-            setSelectedAccountAddress(multisigAddress)
+            setIsCreated(true)
+            setSelectedAccountId(newAccount.id)
             setShouldPlayConfetti(true)
             resetState()
             // Release the navigation lock so this flow's own exit isn't
@@ -176,16 +187,18 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
         }
     }, [
         isCreating,
+        scope,
+        chainId,
         deviceId,
         importParams,
         addresses,
         threshold,
         version,
-        accountName,
+        trimmedName,
         accounts,
         setAccounts,
         createMultisigMutation,
-        setSelectedAccountAddress,
+        setSelectedAccountId,
         setShouldPlayConfetti,
         resetState,
         exitAccountFlow,
@@ -198,6 +211,7 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
     return {
         accountName,
         isCreating,
+        nameError,
         isFinishDisabled,
         handleNameChange,
         handleFinish,

@@ -10,8 +10,12 @@
  limitations under the License
  */
 
-import { ActivityIndicator } from 'react-native'
-import { PWSheetLayout, PWText, PWView } from '@components/core'
+import {
+    PWLoadingIndicator,
+    PWSheetLayout,
+    PWText,
+    PWView,
+} from '@components/core'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
@@ -35,6 +39,7 @@ export const CardAccountDetailsSheet = () => {
 
     return (
         <PWSheetLayout
+            testID='card_account_details_sheet'
             header={
                 <SheetHeader
                     title={t('peraCard.account_details.title')}
@@ -43,7 +48,7 @@ export const CardAccountDetailsSheet = () => {
             }
         >
             {isLoading ? (
-                <ActivityIndicator />
+                <PWLoadingIndicator />
             ) : (
                 <PWView style={styles.rows}>
                     {details.map(detail => (

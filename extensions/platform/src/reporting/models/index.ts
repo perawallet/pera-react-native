@@ -15,9 +15,16 @@ export interface CrashReportingService {
     /**
      * `groupingKey` names the logical error site, for reporters that fingerprint
      * on something other than the error's own stack. Optional: a caller with a
-     * genuine stack should omit it and let the stack do the grouping.
+     * genuine stack should omit it and let the stack do the grouping, unless
+     * the error declares a report code. `withoutContext` is the same report
+     * with the logged context left out, for reporters that group by exception
+     * text; see the logger's `reportError`.
      */
-    recordNonFatalError(error: unknown, groupingKey?: string): void
+    recordNonFatalError(
+        error: unknown,
+        groupingKey?: string,
+        withoutContext?: Error,
+    ): void
     /**
      * Writes to the reporter's local breadcrumb buffer. Creates no issue of its
      * own; it only adds context to a crash or non-fatal that follows. Used for

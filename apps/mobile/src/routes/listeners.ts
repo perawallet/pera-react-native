@@ -12,13 +12,15 @@
 
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { ParamListBase, RouteProp } from '@react-navigation/native'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     trackScreen,
     trackEvent,
     AnalyticsScreenName,
     AnalyticsMetadataKey,
     NavigationEvent,
+    type ChainPayload,
 } from '@analytics'
 
 const NAVIGATION_STACK_NAMES = new Set([
@@ -27,6 +29,12 @@ const NAVIGATION_STACK_NAMES = new Set([
     'onboarding',
     'contacts',
     'home',
+])
+
+// Firebase counts the prefix and suffix toward its 40-character limit.
+const AUTO_SCREEN_EVENTS = new Map<string, string>([
+    ['cloudbackuprestoreselectaccounts', 'scr_cloudbackup_restore_select_view'],
+    ['cardonboardingautofundingsigning', 'scr_card_autofunding_signing_view'],
 ])
 
 /**
@@ -40,7 +48,8 @@ const NAVIGATION_STACK_NAMES = new Set([
  * Not every tracked screen can live here:
  * - `TransactionDetails` is also mounted in the signing flow's own
  *   `NavigationContainer` (no `screenListeners`), so it keeps an in-screen call.
- * - `ShowQr` is a bottom sheet (not a navigation route).
+ * - `ShowQr` is a view inside the receive bottom sheet (not a navigation
+ *   route), tracked by the QR view once it knows the chain.
  */
 const ROUTE_TO_SCREEN: Record<string, AnalyticsScreenName> = {
     AccountDetails: AnalyticsScreenName.AccountList,
@@ -55,18 +64,31 @@ const ROUTE_TO_SCREEN: Record<string, AnalyticsScreenName> = {
  * view is reported as `screen_asset_detail` (mirrors the previous in-screen
  * guard `assetId && !isCollectible`).
  */
+type TrackedScreen = {
+    name: AnalyticsScreenName
+    metadata?: ChainPayload
+}
+
 const resolveTrackedScreen = (
     route: RouteProp<ParamListBase>,
-): Nullable<AnalyticsScreenName> => {
+): Nullable<TrackedScreen> => {
+    const params = route.params as Optional<{
+        assetId?: string
+        chainId?: ChainId
+        isCollectible?: boolean
+    }>
+    // Asset and collectible routes name the chain they show.
+    const metadata = params?.chainId
+        ? { [AnalyticsMetadataKey.ChainId]: params.chainId }
+        : undefined
     if (route.name === 'AssetDetails') {
-        const params = route.params as
-            | { assetId?: string; isCollectible?: boolean }
-            | undefined
         return params?.assetId && !params.isCollectible
-            ? AnalyticsScreenName.AssetDetail
+            ? { name: AnalyticsScreenName.AssetDetail, metadata }
             : null
     }
-    return ROUTE_TO_SCREEN[route.name] ?? null
+    const name = ROUTE_TO_SCREEN[route.name]
+    if (!name) return null
+    return route.name === 'CollectibleDetails' ? { name, metadata } : { name }
 }
 
 // Fire each screen view once per route instance (keyed on `route.key`), matching
@@ -89,13 +111,13 @@ export const screenListeners = ({
     focus: () => {
         // 1) Typed, per-app catalog screen view (routed through `trackScreen`,
         //    so it gets the testnet prefix and the typed event keys).
-        const screen = resolveTrackedScreen(route)
-        if (screen && route.key && !trackedScreenKeys.has(route.key)) {
+        const tracked = resolveTrackedScreen(route)
+        if (tracked && route.key && !trackedScreenKeys.has(route.key)) {
             trackedScreenKeys.add(route.key)
-            trackScreen(screen)
+            trackScreen(tracked.name, tracked.metadata)
         }
 
-        // 2) Generic auto screen-view event (unchanged).
+        // 2) Generic auto screen-view event.
         const currentRouteName = route.name?.toLowerCase() || 'unknown'
 
         if (
@@ -103,10 +125,11 @@ export const screenListeners = ({
             previousRouteName !== currentRouteName
         ) {
             const analyticsService = getProvider().analytics
-            analyticsService.logEvent(`scr_${currentRouteName}_view`, {
-                previous: previousRouteName,
-                path: route.path,
-            })
+            analyticsService.logEvent(
+                AUTO_SCREEN_EVENTS.get(currentRouteName) ??
+                    `scr_${currentRouteName}_view`,
+                { previous: previousRouteName, path: route.path },
+            )
 
             // 3) GA4-standard page_view with the view title as a param. Kept
             //    alongside scr_*_view so existing dashboards keep working.

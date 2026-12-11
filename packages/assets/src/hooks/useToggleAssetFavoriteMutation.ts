@@ -10,11 +10,11 @@
  limitations under the License
  */
 
+import { useCallback } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import {
-    type Network,
     logger,
     type Nullable,
     type Optional,
@@ -33,7 +33,12 @@ type UseToggleAssetFavoriteMutationParams = {
     assetID: string
     deviceId: string
     enabled: boolean
-    network: Network
+}
+
+// TanStack swaps a pending mutation's options on every render, so the scope
+// travels in the variables to keep one toggle on a single scope.
+type ToggleAssetFavoriteVariables = UseToggleAssetFavoriteMutationParams & {
+    scope: ChainScope
 }
 
 type ToggleAssetFavoriteMutationContext = {
@@ -48,11 +53,12 @@ type UseToggleAssetFavoriteMutationResult = {
     isError: boolean
     error: Nullable<Error>
     isSuccess: boolean
-    /** True when the active network has no Pera backend — this can never succeed here. */
+    /** True when the scope's chain lacks `assetFavorites`, so this can never succeed. */
     isUnavailableOnNetwork: boolean
 }
 
 type UseToggleAssetFavoriteMutationOptions = {
+    scope: ChainScope
     /**
      * Fired after the local metadata write, on both the optimistic path and the
      * rollback. Lets a caller refresh queries this package can't reach — the
@@ -63,28 +69,29 @@ type UseToggleAssetFavoriteMutationOptions = {
 }
 
 export const useToggleAssetFavoriteMutation = ({
+    scope,
     onLocalWrite,
-}: UseToggleAssetFavoriteMutationOptions = {}): UseToggleAssetFavoriteMutationResult => {
+}: UseToggleAssetFavoriteMutationOptions): UseToggleAssetFavoriteMutationResult => {
     const queryClient = useQueryClient()
-    const { network } = useNetwork()
-    const isUnavailableOnNetwork = !isPeraBackedNetwork(network)
+    const isUnavailableOnNetwork = !useChainCapability(
+        scope.chainId,
+        'assetFavorites',
+    )
 
     const mutation = useMutation<
         ToggleStatusResponse,
         Error,
-        UseToggleAssetFavoriteMutationParams,
+        ToggleAssetFavoriteVariables,
         ToggleAssetFavoriteMutationContext
     >({
-        mutationFn: toggleAssetFavorite,
+        mutationFn: variables => toggleAssetFavorite(variables),
         throwOnError: false,
         onMutate: async variables => {
-            const queryKey = getAssetDetailsQueryKey(
-                variables.assetID,
-                variables.network,
-            )
+            const { scope } = variables
+            const queryKey = getAssetDetailsQueryKey(variables.assetID, scope)
             const remoteQueryKey = getRemoteAssetDetailsQueryKey(
                 variables.assetID,
-                variables.network,
+                scope,
             )
             await queryClient.cancelQueries({ queryKey })
             await queryClient.cancelQueries({ queryKey: remoteQueryKey })
@@ -98,7 +105,7 @@ export const useToggleAssetFavoriteMutation = ({
 
             await updateAssetPeraMetadata({
                 assetId: variables.assetID,
-                network: variables.network,
+                scope,
                 updates: { isFavorited: variables.enabled },
             })
 
@@ -128,13 +135,17 @@ export const useToggleAssetFavoriteMutation = ({
             invalidateAssetQueries(queryClient)
             onLocalWrite?.()
 
-            return { previousData, previousRemoteData, previousIsFavorited }
+            return {
+                previousData,
+                previousRemoteData,
+                previousIsFavorited,
+            }
         },
         onError: async (error, variables, context) => {
             if (context) {
                 await updateAssetPeraMetadata({
                     assetId: variables.assetID,
-                    network: variables.network,
+                    scope: variables.scope,
                     updates: {
                         isFavorited: context.previousIsFavorited,
                     },
@@ -143,7 +154,7 @@ export const useToggleAssetFavoriteMutation = ({
                     queryClient.setQueryData(
                         getAssetDetailsQueryKey(
                             variables.assetID,
-                            variables.network,
+                            variables.scope,
                         ),
                         context.previousData,
                     )
@@ -152,7 +163,7 @@ export const useToggleAssetFavoriteMutation = ({
                     queryClient.setQueryData(
                         getRemoteAssetDetailsQueryKey(
                             variables.assetID,
-                            variables.network,
+                            variables.scope,
                         ),
                         context.previousRemoteData,
                     )
@@ -167,8 +178,15 @@ export const useToggleAssetFavoriteMutation = ({
         },
     })
 
+    const { mutate } = mutation
+    const toggle = useCallback(
+        (params: UseToggleAssetFavoriteMutationParams) =>
+            mutate({ ...params, scope }),
+        [mutate, scope],
+    )
+
     return {
-        toggleAssetFavorite: mutation.mutate,
+        toggleAssetFavorite: toggle,
         isLoading: mutation.isPending,
         isError: mutation.isError,
         error: mutation.error,

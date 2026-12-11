@@ -11,6 +11,8 @@
  */
 
 import { useCallback } from 'react'
+import { addressOn, useAccountScope } from '@perawallet/wallet-core-accounts'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useClipboard } from '@hooks/useClipboard'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -29,15 +31,18 @@ export const useWatchAccountButtonPanel =
         const { copyToClipboard } = useClipboard()
         const { showToast } = useToast()
         const { t } = useLanguage()
+        const scope = useAccountScope(account, useHomeChainScope().chainId)
+        const address = addressOn(account, scope)
 
         const handleCopyAddress = useCallback(() => {
-            void copyToClipboard(account.address)
+            if (address === undefined) return
+            void copyToClipboard(address)
             showToast({
                 title: t('account_options.copy_address'),
                 body: '',
                 type: 'success',
             })
-        }, [copyToClipboard, account.address, showToast, t])
+        }, [copyToClipboard, address, showToast, t])
 
         return {
             handleCopyAddress,

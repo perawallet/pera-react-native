@@ -11,7 +11,11 @@
  */
 
 import { useEffect, useState } from 'react'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    chainIdOfAddress,
+    custodyOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import {
     mnemonicIndexToWord,
     pickDistinctIndexes,
@@ -21,12 +25,13 @@ import {
     logger,
     type Nullable,
     type Optional,
+    toError,
 } from '@perawallet/wallet-core-shared'
 import { useMnemonicForAddress } from './useMnemonicForAddress'
 
 export type UseRandomMnemonicForAddressResult = {
-    picks: MnemonicWordAtPosition[] | null
-    error: Error | null
+    picks: Nullable<MnemonicWordAtPosition[]>
+    error: Nullable<Error>
     isLoading: boolean
 }
 
@@ -48,7 +53,11 @@ export const useRandomMnemonicForAddress = (
     })
 
     useEffect(() => {
-        if (!address || !account || account.address !== address) {
+        if (
+            !address ||
+            !account ||
+            chainIdOfAddress(account, address) === undefined
+        ) {
             setState({
                 picks: null,
                 error: new Error('Account not found'),
@@ -80,8 +89,8 @@ export const useRandomMnemonicForAddress = (
                 logger.error(
                     'BackupVerification: failed to sample mnemonic words',
                     {
-                        accountType: account.type,
-                        error: err instanceof Error ? err.message : String(err),
+                        custody: custodyOf(account).kind,
+                        error: toError(err).message,
                         stack: err instanceof Error ? err.stack : undefined,
                     },
                 )

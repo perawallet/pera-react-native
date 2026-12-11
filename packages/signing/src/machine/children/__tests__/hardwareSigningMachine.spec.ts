@@ -26,8 +26,8 @@ const makeInput = (
 ): HardwareSigningInput => ({
     groups: [],
     allAccounts: [],
+    scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
     hardwareWalletRegistry: {} as never,
-    encodeTransaction: vi.fn() as never,
     totalTxs: 1,
     deviceName: 'Nano X',
     operation: 'transaction',
@@ -497,7 +497,7 @@ describe('hardwareSigningMachine', () => {
                 type: 'NON_LEDGER_ERROR',
                 error: {
                     kind: 'connection_failed',
-                    cause: new Error('arc60 validation'),
+                    cause: new Error('auth-data validation'),
                 },
             })
             return () => {}

@@ -6,12 +6,12 @@ translating anything. Most of it exists because getting it wrong is invisible
 in review and only shows up on a real device.
 
 Source of truth for the locale registry is `apps/mobile/src/i18n/locales.ts`.
-Parity is enforced by `tools/i18n-lint.cjs` (`pnpm run lint:i18n`), a blocking
-CI check.
+Parity is enforced by the lanekeep rule `pera/locale-key-parity`, part of
+`pnpm lint` and blocking in CI.
 
 ## Hard mechanical rules
 
-`lint:i18n` enforces strict bidirectional key parity against `en.json`:
+`pera/locale-key-parity` enforces strict bidirectional key parity against `en.json`:
 a missing key fails, and so does an extra one.
 
 1. Mirror `en.json`'s key structure exactly: same nesting, same names. Never
@@ -27,11 +27,17 @@ a missing key fails, and so does an extra one.
    Never translate a variable name.
 4. Preserve rich-text tags exactly: `<0>…</0>`, `<1>…</1>`. The numbers map to
    React components, and renumbering mis-renders. You may move a tagged span to
-   respect target word order, but the tag must still wrap the same content.
+   respect target word order, but the tag must still wrap the same content. A
+   self-closing `<0/>` stands for a component that renders its own content, such
+   as an amount. Keep it self-closing and move it whole; `<0></0>` hands the
+   component empty children, which blanks any component that renders them.
 5. Never translate brand or protocol names: Pera, Pera Wallet, Algorand,
    Algo, ALGO, ASA, MainNet, TestNet, WalletConnect, Ledger, Bidali, Meld,
-   Discover, Pera Card, Vault, Face ID, Touch ID.
+   Discover, Pera Card, Vault, Face ID, Touch ID, ENS.
 6. Non-ASCII goes in literally (`á`, `ü`, `ç`, `ğ`, `ı`), never as `\uXXXX`.
+7. Never start or end a value with whitespace (`pera/no-split-sentences` checks
+   `en.json`). A sentence around a brand or an amount is one key with the
+   component as a tag, so each locale can put it where its grammar needs it.
 
 ## Terminology policy
 
@@ -101,6 +107,11 @@ assumption it is the house rule.
 | `tr`    | informal `sen` | `Gir`, not `Girin`; `hesabın`, not `hesabınız`.                                                                                                                                                                                            |
 | `pt-BR` | `você`         | Neutral rather than markedly informal in Brazilian Portuguese, so no tension with the house style. Never `tu` or `o senhor`.                                                                                                               |
 
+Legal text is the exception: the bundled Terms & Conditions
+(`embedded-terms.<locale>.json`) always use the formal register, so `Sie`, `usted` and `siz`
+even where the app bundle is informal. Informal address in a binding contract reads as
+unserious. `fr` and `pt-BR` need no change.
+
 Sentence case everywhere. English Title-Cases buttons (`Buy Gift Card`); no
 other locale should.
 
@@ -129,7 +140,7 @@ They are not. i18next treats `_zero` as an explicit special case at
 rather than "0 conta". It is an i18next feature, not a CLDR one, and it will not
 appear in any plural-category table you look up.
 
-`tools/i18n-lint.cjs` was relaxed to allow a bundle to carry plural variants
+`pera/locale-key-parity` allows a bundle to carry plural variants
 `en.json` has no category for, which is what lets those keys exist. The
 missing-key check stays strict, so this does not weaken parity in the direction
 that matters.
@@ -248,8 +259,8 @@ What worked:
    file. That guarantees no stale key survives and the committed file diffs
    cleanly against its siblings.
 6. Re-check parity immediately before opening the PR. `en.json` moves; a
-   bundle validated an hour ago can already be short. `lint:i18n` will catch it,
-   but only after CI has run.
+   bundle validated an hour ago can already be short. `pnpm lint:lanekeep`
+   catches it before CI does.
 
 ## Validating on device
 

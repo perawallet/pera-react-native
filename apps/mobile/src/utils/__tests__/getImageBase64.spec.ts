@@ -30,7 +30,6 @@ vi.mock('expo-file-system', () => ({
 
 describe('getImageBase64', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
         mockFileInstance.base64.mockResolvedValue('base64data')
         vi.mocked(File).downloadFileAsync = vi
             .fn()

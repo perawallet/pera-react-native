@@ -15,6 +15,7 @@ import { palette } from '@theme/colors'
 
 // The card art is a fixed-ratio brand asset; pin a height (per the project's
 // image-sizing convention — no runtime aspect-ratio derivation).
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: card artwork height
 const CARD_HEIGHT = 210
 
 export const useStyles = makeStyles(theme => ({
@@ -101,10 +102,6 @@ export const useStyles = makeStyles(theme => ({
     },
     fundingGroupLabel: {
         color: theme.colors.textGray,
-    },
-    fundingGroupDivider: {
-        height: theme.borders.sm,
-        backgroundColor: theme.colors.layerGray,
     },
     changeLink: {
         color: theme.colors.linkPrimary,

@@ -13,7 +13,12 @@
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useTransactionListScreen } from '../useTransactionListScreen'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
+import type { TransactionNative } from '@perawallet/wallet-core-chain-contract'
+
+const native: TransactionNative = {
+    family: 'algorand',
+    transaction: { id: 'tx-1' },
+}
 import type {
     SingleTransactionItem,
     TransactionListItem,
@@ -27,9 +32,17 @@ vi.mock('@react-navigation/native', () => ({
     }),
 }))
 
+vi.mock('@modules/signing/hooks/useSignRequestScope', () => ({
+    useSignRequestScope: () => ({ chainId: 'base', networkId: 'mainnet' }),
+}))
+
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningPipeline: vi.fn(() => ({
-        currentRequest: { id: 'req-1', type: 'transactions' },
+        currentRequest: {
+            id: 'req-1',
+            type: 'transactions',
+            txs: [{ scope: { chainId: 'algorand', networkId: 'testnet' } }],
+        },
         listItems: [
             {
                 type: 'transaction',
@@ -65,6 +78,15 @@ describe('useTransactionListScreen', () => {
         vi.clearAllMocks()
     })
 
+    it("hands its rows the request's own scope", () => {
+        const { result } = renderHook(() => useTransactionListScreen())
+
+        expect(result.current.reviewScope).toEqual({
+            chainId: 'base',
+            networkId: 'mainnet',
+        })
+    })
+
     it('returns listItems from signing request analysis', () => {
         const { result } = renderHook(() => useTransactionListScreen())
 
@@ -83,7 +105,8 @@ describe('useTransactionListScreen', () => {
         const { result } = renderHook(() => useTransactionListScreen())
         const mockItem: SingleTransactionItem = {
             type: 'transaction',
-            transaction: { id: 'tx-1' } as PeraDisplayableTransaction,
+            transaction: native,
+            id: 'tx-1',
             groupIndex: 0,
             isExternal: false,
         }
@@ -91,7 +114,8 @@ describe('useTransactionListScreen', () => {
         result.current.handleTransactionPress(mockItem)
 
         expect(mockNavigate).toHaveBeenCalledWith('TransactionDetails', {
-            transaction: mockItem.transaction,
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            transaction: native,
             isExternal: false,
         })
     })
@@ -111,7 +135,8 @@ describe('useTransactionListScreen', () => {
 
         const txItem: TransactionListItem = {
             type: 'transaction',
-            transaction: { id: 'tx-1' } as PeraDisplayableTransaction,
+            transaction: native,
+            id: 'tx-1',
             groupIndex: 0,
             isExternal: false,
         }
@@ -138,7 +163,7 @@ describe('useTransactionListScreen', () => {
 
         const txItem: TransactionListItem = {
             type: 'transaction',
-            transaction: {} as PeraDisplayableTransaction,
+            transaction: native,
             groupIndex: 5,
             isExternal: false,
         }

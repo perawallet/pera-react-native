@@ -12,19 +12,27 @@
 
 import { useStyles } from './styles'
 import CameraOverlay from '@assets/images/camera-overlay.svg'
-import { ActivityIndicator, Modal } from 'react-native'
+import { Modal } from 'react-native'
 import { useTheme } from '@rneui/themed'
 import { Suspense, createRef, lazy, useCallback, useState } from 'react'
 import { type NotifierRoot, NotifierWrapper } from 'react-native-notifier'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsLockOverlayVisible } from '@hooks/useIsLockOverlayVisible'
+import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 import { BaseErrorBoundary } from '@components/BaseErrorBoundary'
 import { EmptyView } from '@components/EmptyView'
-import { PWButton, PWText, PWTouchableIcon, PWView } from '@components/core'
+import {
+    PWButton,
+    PWLoadingIndicator,
+    PWText,
+    PWTouchableIcon,
+    PWView,
+} from '@components/core'
 import { useQRScannerView } from './useQRScannerView'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ScannerErrorFallback } from './ScannerErrorFallback'
 
 /**
  * Local notifier scoped to the scanner Modal. The scanner is a native
@@ -38,14 +46,12 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
  */
 export const scannerNotifier = createRef<Nullable<NotifierRoot>>()
 
-// Loaded lazily and only when a camera device exists. QRCameraScanner is the
-// sole importer of `react-native-vision-camera-barcode-scanner`, which pulls in
-// MLKit at import time — MLKit is excluded from the iOS simulator build (no
-// arm64-simulator slice), and there is no camera device on a simulator, so this
-// module is never imported there. The `.then` keeps named exports (repo convention).
+// Loaded lazily and only when a camera device exists. On Android
+// QRCameraScanner creates ML Kit's HybridObject at import time, so keeping it
+// out of the eager graph means an init failure lands in the error boundary.
 //
 // Minted per instance instead of module-level: `lazy` caches a rejected import
-// forever, so one failed chunk fetch / MLKit init would otherwise re-throw on
+// forever, so one failed chunk fetch / scanner init would otherwise re-throw on
 // every scanner open until app restart. Retry mints a fresh one.
 const createQRCameraScanner = () =>
     lazy(() =>
@@ -54,40 +60,7 @@ const createQRCameraScanner = () =>
         })),
     )
 
-type ScannerErrorFallbackProps = {
-    onRetry: () => void
-    onClose: () => void
-}
-
-const ScannerErrorFallback = ({
-    onRetry,
-    onClose,
-}: ScannerErrorFallbackProps) => {
-    const insets = useSafeAreaInsets()
-    const styles = useStyles(insets)
-    const { t } = useLanguage()
-    return (
-        <EmptyView
-            style={styles.emptyView}
-            title={t('camera.scanner_load_failed.title')}
-            body={t('camera.scanner_load_failed.body')}
-            button={
-                <PWView style={styles.errorActions}>
-                    <PWButton
-                        variant='primary'
-                        title={t('common.retry.label')}
-                        onPress={onRetry}
-                    />
-                    <PWButton
-                        variant='secondary'
-                        title={t('common.close.label')}
-                        onPress={onClose}
-                    />
-                </PWView>
-            }
-        />
-    )
-}
+const SCREEN_CAPTURE_TAG = 'qr-scanner'
 
 export type QRScannerViewProps = {
     title?: string
@@ -111,7 +84,18 @@ export const QRScannerView = (props: QRScannerViewProps) => {
     // several of them navigate, which must not happen under a locked app.
     // Leaving `props.isVisible` untouched brings the scanner back after the PIN.
     const isLockOverlayVisible = useIsLockOverlayVisible()
-    const isScannerVisible = props.isVisible && !isLockOverlayVisible
+    const isScannerRequested = props.isVisible && !isLockOverlayVisible
+
+    // A framed QR can itself be the secret (the Pera Web transfer code carries
+    // the raw secretbox key). Gated rather than held from mount: this stays
+    // mounted while closed on the portfolio, menu and contact form, where
+    // locking would make the whole app non-capturable. The Modal waits for the
+    // lock to settle; see usePreventScreenCapture.
+    const isCaptureLockSettled = usePreventScreenCapture(
+        SCREEN_CAPTURE_TAG,
+        isScannerRequested,
+    )
+    const isScannerVisible = isScannerRequested && isCaptureLockSettled
 
     const [QRCameraScanner, setQRCameraScanner] = useState(() =>
         createQRCameraScanner(),
@@ -172,7 +156,7 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                         />
                     ) : (
                         // Catches a failed QRCameraScanner chunk load (Metro
-                        // blip in dev, MLKit init in release), which would
+                        // blip in dev, scanner init in release), which would
                         // otherwise escape to the app root as a crash. The
                         // fallback mirrors the no-camera empty state, with
                         // Retry re-attempting the import.
@@ -228,8 +212,8 @@ export const QRScannerView = (props: QRScannerViewProps) => {
                                 must stay on top. */}
                             {isHandling ? (
                                 <PWView style={styles.handlingOverlay}>
-                                    <ActivityIndicator
-                                        size='large'
+                                    <PWLoadingIndicator
+                                        size='lg'
                                         color={theme.colors.textWhite}
                                     />
                                     <PWText

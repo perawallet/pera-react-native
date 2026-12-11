@@ -26,10 +26,11 @@ import {
     deserializeCreateOptions,
     deserializeGetOptions,
 } from '@perawallet/wallet-core-passkeys'
+import { getPasskeyAnchorSeedIds } from '@perawallet/wallet-core-accounts'
 import {
     createKeystoreSigner,
     type PasskeyKeyStore,
-} from '@perawallet/wallet-extension-keystore-chrome'
+} from '@perawallet/wallet-extension-vault-chrome'
 import {
     getKeystore,
     getKeystoreStore,
@@ -38,14 +39,21 @@ import {
     rejectPasskey,
     resolvePasskey,
     type PendingApproval,
-} from '@perawallet/wallet-extension-platform-chrome'
+} from '@perawallet/wallet-core-browser-runtime'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequireVaultPassword } from '@modules/vault'
 import {
     PasskeyChooserContent,
     type PasskeyChoice,
 } from '../../components/PasskeyChooserContent'
+import { useApprovalArming } from '@hooks/useApprovalArming.web'
+import {
+    showConfirmedThenClose,
+    useApprovalConfirmedStore,
+} from '@hooks/useApprovalConfirmedStore.web'
 import { useLanguage } from '@hooks/useLanguage'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 import { useDappRequest } from '../../hooks/useDappRequest.web'
 
 /**
@@ -78,8 +86,8 @@ type PasskeyPendingApproval = Extract<
 >
 
 const asPasskeyApproval = (
-    approval: PendingApproval | null,
-): PasskeyPendingApproval | null => {
+    approval: Nullable<PendingApproval>,
+): Nullable<PasskeyPendingApproval> => {
     if (
         approval &&
         (approval.kind === 'passkey-create' || approval.kind === 'passkey-get')
@@ -92,11 +100,16 @@ const asPasskeyApproval = (
 type UsePasskeyApprovalResult = {
     isLoading: boolean
     isCreate: boolean
+    /** Page-asserted, so cleaned and clamped for display like a peer name. */
     rpId: string
     userName?: string
     origin: string
     isBusy: boolean
-    error: string | null
+    /** The credential reached the page; shown briefly before the window closes. */
+    isConfirmed: boolean
+    /** False until the window is armed (see useApprovalArming) or while busy. */
+    canApprove: boolean
+    error: Nullable<string>
     approve: () => Promise<void>
     decline: () => Promise<void>
 }
@@ -107,13 +120,15 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
     const { request: requestBottomSheet } = useBottomSheet()
     const { t } = useLanguage()
     const [isBusy, setIsBusy] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<Nullable<string>>(null)
+    const isArmed = useApprovalArming()
+    const isConfirmed = useApprovalConfirmedStore(state => state.isConfirmed)
 
     const passkeyApproval = asPasskeyApproval(approval)
 
     const approve = useCallback(async (): Promise<void> => {
         const current = asPasskeyApproval(approval)
-        if (!requestId || !current) return
+        if (!requestId || !current || !isArmed || isConfirmed) return
         setIsBusy(true)
         setError(null)
         // CRITICAL: `current.origin` is the browser-stamped frame origin the
@@ -150,7 +165,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
             // as a decline rather than falling back to the first credential.
             selectCredential: async (
                 choices: PasskeyChoice[],
-            ): Promise<string | null> => {
+            ): Promise<Nullable<string>> => {
                 const chosen = await requestBottomSheet<string>({
                     contents: (
                         <PasskeyChooserContent
@@ -174,6 +189,7 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
             const signer = createKeystoreSigner(
                 getKeystore() as unknown as PasskeyKeyStore,
                 getKeystoreStore(),
+                getPasskeyAnchorSeedIds,
             )
             const credential =
                 current.kind === 'passkey-create'
@@ -188,7 +204,6 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
                           context,
                       )
             await resolvePasskey(requestId, credential)
-            window.close()
         } catch (e) {
             // Never leave the dapp's request unsettled: an authenticator
             // failure (SecurityError, InvalidStateError, NotAllowedError, …)
@@ -199,10 +214,20 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
             const reason = e instanceof Error ? e.name : 'UnknownError'
             setError(t('dapp.passkey.error'))
             await rejectPasskey(requestId, reason)
+            return
         } finally {
             setIsBusy(false)
         }
-    }, [requestId, approval, requireVaultPassword, requestBottomSheet, t])
+        await showConfirmedThenClose()
+    }, [
+        requestId,
+        approval,
+        isArmed,
+        isConfirmed,
+        requireVaultPassword,
+        requestBottomSheet,
+        t,
+    ])
 
     const decline = useCallback(async (): Promise<void> => {
         if (!requestId) return
@@ -213,10 +238,12 @@ export const usePasskeyApproval = (): UsePasskeyApprovalResult => {
     return {
         isLoading: isLoading || !passkeyApproval,
         isCreate: passkeyApproval?.kind === 'passkey-create',
-        rpId: passkeyApproval?.rpId ?? '',
-        userName: passkeyApproval?.userName,
+        rpId: toPeerDisplayText(passkeyApproval?.rpId),
+        userName: toPeerDisplayText(passkeyApproval?.userName) || undefined,
         origin: passkeyApproval?.origin ?? '',
         isBusy,
+        isConfirmed,
+        canApprove: isArmed && !isBusy,
         error,
         approve,
         decline,

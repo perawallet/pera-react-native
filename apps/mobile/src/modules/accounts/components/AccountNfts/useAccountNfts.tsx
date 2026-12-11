@@ -10,30 +10,51 @@
  limitations under the License
  */
 
-import { useCallback, useRef, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { type ParamListBase, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { PWFlatList } from '@components/core'
 import {
+    addressOn,
+    useAccountCapabilityScope,
+    useAccountHoldingSources,
+    useAccountScope,
     useSelectedAccount,
     useAccountCollectiblesQuery,
-    useAccountOptInRoundsQuery,
+    useHoldingAcquisitionOrderQuery,
     useCanSignWith,
     type AccountCollectibleLiteRow,
 } from '@perawallet/wallet-core-accounts'
-import {
-    useCollectiblePreferencesStore,
-    type CollectibleSortMode,
-    type GalleryLayout,
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import type {
+    CollectibleSortMode,
+    GalleryLayout,
 } from '@perawallet/wallet-core-assets'
-import { useDebouncedValue } from '@perawallet/wallet-core-shared'
+import {
+    useDebouncedValue,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { SEARCH_DEBOUNCE_TIME_SHORT } from '@constants/ui'
-import { useSyncRefresh } from '@hooks/useSyncRefresh'
-import { useBottomSheet } from '@modules/bottom-sheet'
-import { AddAssetContent } from '@modules/assets/components/AddAssetContent'
-import { NftFilterContent } from '../NftFilterContent'
-import { NftSortContent } from '../NftSortContent'
-import { ManageNftsContent, type ManageNftsAction } from '../ManageNftsContent'
+import type { FilterOption } from '@components/FilterSelection'
+import { useCapability } from '@hooks/useCapability'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { useLanguage } from '@hooks/useLanguage'
+import { useAccountChainFilterOptions } from '../../hooks/useAccountChainFilterOptions'
+import { useAssetListViewStore } from '../../hooks/useAssetListViewStore'
+import { useNftHoldingSources } from '../../hooks/useNftHoldingSources'
+import { useSelectedNetworkSource } from '../../hooks/useSelectedNetworkSource'
+import { nftListEmptyCopy } from './nftListEmptyCopy'
+import { useHoldingSourcesRefresh } from './useHoldingSourcesRefresh'
+import {
+    galleryViewRequestKey,
+    useGalleryScrollReset,
+} from './useGalleryScrollReset'
+import { useNftGallerySheets } from './useNftGallerySheets'
+import { useNftGalleryPreferences } from './useNftGalleryPreferences'
+import { useNftGalleryRows } from './useNftGalleryRows'
+import { useNftRefreshFailure } from './useNftRefreshFailure'
 
 type UseAccountNftsResult = {
     collectibles: AccountCollectibleLiteRow[]
@@ -42,6 +63,25 @@ type UseAccountNftsResult = {
     isRefreshing: boolean
     hasAccount: boolean
     canOptIn: boolean
+    /** On more than one NFT network, where the copy has to say opt-in is Algorand-only. */
+    isMultiChain: boolean
+    /** The account's networks, named, when none of them shows NFTs. */
+    unsupportedNetworkNames: Optional<string>
+    /** No NFTs on any network: an active network chip, search or suspicious filter doesn't count. */
+    showEmptyState: boolean
+    /** Networks whose last refresh failed while stored NFTs are shown, named; unset hides the notice. */
+    refreshNoticeChainNames: Optional<string>
+    /** The picked networks failed to load and nothing stored is shown, so the list offers Retry. */
+    isLoadFailed: boolean
+    handleRetry: () => void
+    isRetrying: boolean
+    /** Each NFT names its network: several networks are listed together. */
+    shouldShowNetwork: boolean
+    listEmptyTitle: string
+    listEmptyBody: string
+    chainFilterOptions: FilterOption<Nullable<ChainId>>[]
+    selectedChainId: Nullable<ChainId>
+    setSelectedChainId: (chainId: Nullable<ChainId>) => void
     galleryLayout: GalleryLayout
     searchFilter: string
     debouncedSearchFilter: string
@@ -57,117 +97,92 @@ type UseAccountNftsResult = {
     handleRefresh: () => void
     openManageSheet: () => Promise<void>
     openAddNftSheet: () => void
-    flatListRef: React.MutableRefObject<React.ComponentRef<
-        typeof PWFlatList
-    > | null>
+    flatListRef: React.MutableRefObject<
+        Nullable<React.ComponentRef<typeof PWFlatList>>
+    >
 }
 
 export const useAccountNfts = (): UseAccountNftsResult => {
+    const { t } = useLanguage()
     const account = useSelectedAccount()
-    const canOptIn = useCanSignWith(account)
+    // Opt-in and acquisition order act on the first chain the account holds
+    // that can manage assets, so a first chain without it doesn't hide them.
+    const home = useHomeChainScope()
+    const manageScope = useAccountCapabilityScope(account, 'manageAssets')
+    const accountScope = useAccountScope(account, home.chainId)
+    const scope = manageScope ?? accountScope
+    const sources = useNftHoldingSources(account)
+    const address = account ? addressOn(account, scope) : undefined
+    const canSign = useCanSignWith(account, scope.chainId)
+    // Opt-in only where the gallery would show what it adds.
+    const hasNftsOnManageChain = useCapability({
+        chain: { chainId: scope.chainId, capability: 'nft' },
+    })
+    const canOptIn = canSign && manageScope !== null && hasNftsOnManageChain
+    const isMultiChain = sources.length > 1
+    const allSources = useAccountHoldingSources(account)
+    const unsupportedNetworkNames =
+        sources.length === 0 && allSources.length > 0
+            ? allSources
+                  .map(
+                      ({ scope }) =>
+                          chainDisplayNameOf(scope.chainId) ?? scope.chainId,
+                  )
+                  .join(', ')
+            : undefined
+    // Shared with Overview and History, so a chip picked there carries here;
+    // a chain the account holds no NFTs on reads as All.
+    const selectedChainId =
+        useSelectedNetworkSource(sources)?.scope.chainId ?? null
+    const setSelectedChainId = useAssetListViewStore(
+        state => state.setSelectedChainId,
+    )
+    const chainFilterOptions = useAccountChainFilterOptions(
+        sources,
+        'nft_network_filter',
+    )
     const [searchFilter, setSearchFilter] = useState('')
 
-    const sortMode = useCollectiblePreferencesStore(
-        state => state.collectibleSortMode,
-    )
-    const galleryLayout = useCollectiblePreferencesStore(
-        state => state.galleryLayout,
-    )
-    const showOptedIn = useCollectiblePreferencesStore(
-        state => state.showOptedIn,
-    )
-    const showWatchAccounts = useCollectiblePreferencesStore(
-        state => state.showWatchAccounts,
-    )
-    const setSortMode = useCollectiblePreferencesStore(
-        state => state.setCollectibleSortMode,
-    )
-    const setGalleryLayout = useCollectiblePreferencesStore(
-        state => state.setGalleryLayout,
-    )
-    const setShowOptedIn = useCollectiblePreferencesStore(
-        state => state.setShowOptedIn,
-    )
-    const setShowWatchAccounts = useCollectiblePreferencesStore(
-        state => state.setShowWatchAccounts,
-    )
+    const {
+        sortMode,
+        galleryLayout,
+        showOptedIn,
+        showWatchAccounts,
+        showSuspicious,
+        showHidden,
+        setSortMode,
+        setGalleryLayout,
+        setShowOptedIn,
+        setShowWatchAccounts,
+    } = useNftGalleryPreferences()
 
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
-    const { request: requestBottomSheet } = useBottomSheet()
+    const { openAddNftSheet, openManageSheet } = useNftGallerySheets({
+        chainId: scope.chainId,
+        isMultiChain,
+    })
 
-    const openAddNftSheet = useCallback(() => {
-        void requestBottomSheet<void>({
-            contents: <AddAssetContent variant='collectible' />,
-            options: {
-                size: 'modal',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const openFilterSheet = useCallback(() => {
-        void requestBottomSheet<void>({
-            contents: <NftFilterContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const openSortSheet = useCallback(() => {
-        void requestBottomSheet<void>({
-            contents: <NftSortContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const openManageSheet = useCallback(async () => {
-        const action = await requestBottomSheet<ManageNftsAction>({
-            contents: <ManageNftsContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-        if (action === 'sort') {
-            openSortSheet()
-        } else if (action === 'filter') {
-            openFilterSheet()
-        }
-    }, [requestBottomSheet, openSortSheet, openFilterSheet])
-
-    const { optInRounds } = useAccountOptInRoundsQuery(
-        account?.address,
+    const { acquisitionOrder } = useHoldingAcquisitionOrderQuery(
+        address,
+        scope,
         sortMode === 'recentlyAdded',
     )
 
-    const refreshAddresses = useMemo(
-        () => (account?.address ? [account.address] : []),
-        [account?.address],
-    )
-    const { isRefreshing, refresh: handleRefresh } = useSyncRefresh({
-        addresses: refreshAddresses,
-    })
+    // Every network the gallery shows, not only the one opt-ins act on.
+    const { isRefreshing, refresh: handleRefresh } =
+        useHoldingSourcesRefresh(sources)
 
     useEffect(() => {
         setSearchFilter('')
-    }, [account?.address])
+    }, [address])
 
     const debouncedSearchFilter = useDebouncedValue(
         searchFilter,
         SEARCH_DEBOUNCE_TIME_SHORT,
     )
 
-    // Opt-in round lives in a separate indexer-backed query, so that one order
-    // can't be expressed in SQL. Everything else — the collectible filter, the
+    // Acquisition order lives in a separate chain-backed query, so that one
+    // order can't be expressed in SQL. Everything else — the collectible filter, the
     // search, the sort — runs in the engine, and rows come back unparsed.
     const sqlSortMode = sortMode === 'recentlyAdded' ? undefined : sortMode
 
@@ -175,88 +190,68 @@ export const useAccountNfts = (): UseAccountNftsResult => {
         collectibles: rows,
         isPending,
         isPlaceholderData,
-    } = useAccountCollectiblesQuery(account?.address, {
+        unrefreshedChainIds,
+    } = useAccountCollectiblesQuery(sources, {
         sortMode: sqlSortMode,
         search: debouncedSearchFilter || undefined,
-        includeOptedInOnly: showOptedIn,
+        includeZeroBalance: showOptedIn,
     })
 
-    const collectibles = useMemo(() => {
-        if (sortMode !== 'recentlyAdded') return rows
-
-        // A row with no known round is newer than the indexer's view: holdings
-        // mirror algod, so only a just-opted-in asset can be missing from the
-        // (lagging) indexer map. Float those to the top so a fresh opt-in
-        // lands first instantly. `sort` is stable, so ties keep
-        // SQL's asset-id-descending order, which also covers the map's empty
-        // pre-load state.
-        return [...rows].sort((a, b) => {
-            const aRound = optInRounds.get(a.assetId)
-            const bRound = optInRounds.get(b.assetId)
-            if (aRound === bRound) return 0
-            if (aRound === undefined) return -1
-            if (bRound === undefined) return 1
-            return bRound - aRound
+    const { collectibles, networkRowCount, isUserHidden, isSuspiciousHidden } =
+        useNftGalleryRows({
+            rows,
+            selectedChainId,
+            showHidden,
+            showSuspicious,
+            sortMode,
+            acquisitionOrder,
+            scope,
         })
-    }, [rows, sortMode, optInRounds])
 
     const handlePress = useCallback(
         (item: AccountCollectibleLiteRow) => {
             navigation.navigate('CollectibleDetails', {
                 assetId: item.assetId,
+                chainId: item.scope.chainId,
             })
         },
         [navigation],
     )
 
-    const flatListRef = useRef<React.ComponentRef<typeof PWFlatList>>(null)
-
-    // Reordering or narrowing the gallery has to land the user on the first row.
-    // Keyed on the *request* rather than on the rows it produces: a new sort is
-    // a new query key, so the rows go through a gap — empty while cold, or the
-    // previous order held as placeholder data — before the reordered ones land.
-    // Deriving the trigger from the rows read that gap as "nothing changed" and
-    // skipped the reset exactly when it was needed, which is how sorting a
-    // freshly imported account dropped the user mid-list.
-    const viewRequestKey = [
-        account?.address ?? '',
+    const viewRequestKey = galleryViewRequestKey({
+        addresses: sources.map(source => source.address),
+        selectedChainId,
         sortMode,
-        debouncedSearchFilter,
+        search: debouncedSearchFilter,
         showOptedIn,
-        // recentlyAdded is ordered by a separate indexer query, whose rounds
-        // arrive after the rows: the map landing is its own reorder.
-        sortMode === 'recentlyAdded' ? optInRounds.size : '',
-    ].join('|')
-    const appliedViewRequestKeyRef = useRef(viewRequestKey)
-    const hasRowsForRequest = collectibles.length > 0 && !isPlaceholderData
+        showSuspicious,
+        showHidden,
+        acquisitionOrderSize: acquisitionOrder.size,
+    })
+    const flatListRef = useGalleryScrollReset({
+        viewRequestKey,
+        hasRowsForRequest: collectibles.length > 0 && !isPlaceholderData,
+        galleryLayout,
+    })
 
-    useEffect(() => {
-        if (appliedViewRequestKeyRef.current === viewRequestKey) return
-        // Wait for this request's own rows: scrolling an empty list does
-        // nothing, and FlashList re-applies its remembered offset once rows
-        // arrive, undoing the reset.
-        if (!hasRowsForRequest) return
-
-        // Next frame, not this commit: FlashList settles its own offset on the
-        // layout pass that follows a data change, and a scroll issued before
-        // that pass loses to it.
-        const frame = requestAnimationFrame(() => {
-            // Recorded here, not before scheduling: every placeholder gap
-            // re-runs this effect, and the cleanup cancels the pending frame.
-            // Marking the request applied up front turned that cancellation
-            // into a reset that silently never happened, leaving the gallery
-            // wherever the previous request had scrolled it.
-            appliedViewRequestKeyRef.current = viewRequestKey
-            flatListRef.current?.scrollToOffset({ offset: 0, animated: false })
+    const isNetworkEmpty =
+        selectedChainId !== null && !debouncedSearchFilter.length
+    const { failedChainNames, isLoadFailed, handleRetry, isRetrying } =
+        useNftRefreshFailure({
+            sources,
+            unrefreshedChainIds,
+            selectedChainId,
+            networkRowCount,
+            isSearching: debouncedSearchFilter.length > 0,
         })
-        return () => cancelAnimationFrame(frame)
-    }, [viewRequestKey, hasRowsForRequest])
-
-    useEffect(() => {
-        if (flatListRef.current) {
-            flatListRef.current.scrollToOffset({ offset: 0, animated: false })
-        }
-    }, [galleryLayout])
+    const { title: listEmptyTitle, body: listEmptyBody } = nftListEmptyCopy({
+        t,
+        loadFailedChainNames: isLoadFailed ? failedChainNames : undefined,
+        isUserHidden,
+        isSuspiciousHidden,
+        isNetworkEmpty,
+        selectedChainId,
+    })
 
     return {
         collectibles,
@@ -265,6 +260,23 @@ export const useAccountNfts = (): UseAccountNftsResult => {
         isRefreshing,
         hasAccount: account !== null,
         canOptIn,
+        isMultiChain,
+        unsupportedNetworkNames,
+        showEmptyState:
+            !isPending &&
+            rows.length === 0 &&
+            !searchFilter.length &&
+            unrefreshedChainIds.size === 0,
+        refreshNoticeChainNames: isLoadFailed ? undefined : failedChainNames,
+        isLoadFailed,
+        handleRetry,
+        isRetrying,
+        shouldShowNetwork: isMultiChain && selectedChainId === null,
+        listEmptyTitle,
+        listEmptyBody,
+        chainFilterOptions,
+        selectedChainId,
+        setSelectedChainId,
         galleryLayout,
         searchFilter,
         debouncedSearchFilter,

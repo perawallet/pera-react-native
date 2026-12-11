@@ -12,11 +12,18 @@ Source of truth in code:
 
 - Method set: `apps/mobile/src/modules/webview/hooks/bridge-methods.ts`
   (`PERA_WEBVIEW_BRIDGE_METHODS`), pinned by
-  `apps/mobile/src/modules/webview/hooks/__tests__/bridge-methods.test.ts`.
+  `apps/mobile/src/modules/webview/hooks/__tests__/bridge-methods.spec.ts`.
   **Changing the method set requires updating this doc and that test.**
-- Handlers: `apps/mobile/src/modules/webview/hooks/usePeraWebviewInterface.ts`
+- Dispatch and the `requireSecure` gate:
+  `apps/mobile/src/modules/webview/hooks/usePeraWebviewInterface.ts`, whose route table is typed
+  against the method set and states each method's trust requirement
+- Handlers: one hook per method or cohesive group under
+  `apps/mobile/src/modules/webview/hooks/bridge/`
 - Page-side injected API:
   `apps/mobile/src/modules/webview/components/PWWebView/injected-scripts.ts`
+- JSON-RPC codec and error codes: `packages/dapp/src/codec.ts`, imported through that package's
+  `./wire` subpath and shared with the extension's `window.pera` bridge
+  ([dApp bridge](DAPP_BRIDGE.md))
 
 ## Version negotiation
 
@@ -59,7 +66,7 @@ sent `version=5` as a query param; RN does not) and not off the injected
 | `onBackPressed`             | none                                                                    | none; host handles back navigation                                                                                                      | no            |
 | `logAnalyticsEvent`         | `{ name, payload }`                                                     | none; forwarded to the analytics provider                                                                                               | yes           |
 | `closeWebView`              | none                                                                    | none; closes the hosting webview                                                                                                        | no            |
-| `requestTransactionSigning` | `{ txns: Arc0001WalletTransaction[], opts?, metadata }`                 | `(base64 \| null)[]` after user approval; rejections and errors as JSON-RPC errors                                                      | yes           |
+| `requestTransactionSigning` | `{ txns, opts?, metadata }`, `txns` being ARC-0001 wallet transactions  | `(base64 \| null)[]` after user approval; rejections and errors as JSON-RPC errors                                                      | yes           |
 | `requestDataSigning`        | ARC-60 wire payload (`StdSigData` + `metadata`) or `{ data, metadata }` | `base64[]` signatures after user approval                                                                                               | yes           |
 | `walletConnect`             | `{ uri }`                                                               | none on success; the session continues through the WC approval sheet, errors relayed                                                    | no            |
 
@@ -127,6 +134,10 @@ unsupported.
 - `window.peraRPC`: `sendJsonRPCMessage(request)`, `sendRNMessage(action, params)`
 - `window.peraMobileInterface`: `handleRequest(request)` plus per-method
   wrappers for the inventory above (and the two legacy aliases); `version: '2'`
+
+- `window.ethereum` (only when no other wallet holds it) and an EIP-6963
+  announcement, on `https:` pages when an EVM chain accepts dApp connections. They
+  are not part of the JSON-RPC bridge above; see [In-app browser](DAPP_BRIDGE.md#in-app-browser).
 
 ## Wallet → page messages
 

@@ -11,18 +11,21 @@
  */
 
 import type { DisplayableAsset } from '@perawallet/wallet-core-assets'
-import type { RampToken } from '@perawallet/wallet-core-onramp'
-import { ALGO_ASSET_ID, isAlgoAssetName } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { rampTokenAsset, type RampToken } from '@perawallet/wallet-core-onramp'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
-// ALGO needs assetId '0' so AssetIcon renders the built-in Algo SVG via
-// isAlgoAssetId(). Other tokens use the token id as assetId and rely on the
-// backend-provided logo URL passed separately to AssetIcon's `logoUrl`.
+// A token with an asset on the account's chain resolves to that asset's id, so
+// AssetIcon renders its glyph. Any other token (fiat, another chain's coin)
+// keeps the ramp id and relies on the backend logo passed as `logoUrl`.
 export const buildDisplayableAssetFromRampToken = (
     token: RampToken,
+    scope: Nullable<ChainScope>,
 ): DisplayableAsset => {
-    const isAlgo = isAlgoAssetName(token.id) || isAlgoAssetName(token.symbol)
     return {
-        assetId: isAlgo ? ALGO_ASSET_ID : token.id,
+        assetId:
+            (scope === null ? null : rampTokenAsset(token, scope))?.assetId ??
+            token.id,
         name: token.name,
         unitName: token.symbol,
     }

@@ -17,6 +17,7 @@ import { act, render, renderHook, waitFor } from '@testing-library/react'
 import {
     QueryClientProvider,
     focusManager,
+    hashKey,
     useMutation,
     useQuery,
 } from '@tanstack/react-query'
@@ -24,10 +25,17 @@ import {
     PeraServiceUnavailableError,
     logger,
 } from '@perawallet/wallet-core-shared'
-import type { Persister } from '@tanstack/react-query-persist-client'
+import type {
+    PersistedClient,
+    Persister,
+} from '@tanstack/react-query-persist-client'
+import { PERSISTED_CACHE_BUSTER } from '../query-persistence'
 import { QueryProvider, queryClient } from '../QueryProvider'
 import { setOnPeraBackendUnavailable } from '../queryClient'
 import * as queryClientModule from '../queryClient'
+
+// Its query reads the backend's chain list; this spec covers the client policy.
+vi.mock('../PeraServedChainsSync', () => ({ PeraServedChainsSync: () => null }))
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -85,8 +93,74 @@ describe('queryClient mutation error policy', () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true))
         expect(errorSpy).toHaveBeenCalledWith(
-            'Mutation failed:',
-            expect.objectContaining({ mutationKey: ['test-mutation'] }),
+            'Mutation failed',
+            expect.objectContaining({
+                errorSummary: 'Error',
+                mutationKey: ['test-mutation'],
+            }),
+        )
+    })
+
+    it('does not log a failure its mutation check marks as expected', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useMutation({
+                    mutationKey: ['checked-mutation'],
+                    mutationFn: () => Promise.reject(new Error('refused')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        act(() => {
+            result.current.mutate(undefined)
+        })
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('names the error, status and url of an HTTP mutation failure in the log context', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        // A 4xx is not transient, so it must reach the central logger with the
+        // flat fields; the raw Error alone prints as an empty string there.
+        const httpError = Object.assign(new Error('Bad Request'), {
+            name: 'HTTPError',
+            response: {
+                status: 400,
+                url: 'https://baanx.test/v1/card/status',
+            },
+        })
+        const { result } = renderHook(
+            () =>
+                useMutation({
+                    mutationKey: ['http-failure'],
+                    mutationFn: () => Promise.reject(httpError),
+                }),
+            { wrapper },
+        )
+
+        act(() => {
+            result.current.mutate(undefined)
+        })
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).toHaveBeenCalledWith(
+            'Mutation failed',
+            expect.objectContaining({
+                errorSummary: 'HTTPError 400 https://baanx.test/v1/card/status',
+                mutationKey: ['http-failure'],
+            }),
+        )
+        expect(Object.keys(errorSpy.mock.calls[0][1] as object)[0]).toBe(
+            'errorSummary',
         )
     })
 
@@ -124,7 +198,10 @@ describe('queryClient mutation error policy', () => {
                 useMutation({
                     mutationFn: () =>
                         Promise.reject(
-                            new PeraServiceUnavailableError('betanet'),
+                            new PeraServiceUnavailableError({
+                                chainId: 'algorand',
+                                networkId: 'betanet',
+                            }),
                         ),
                 }),
             { wrapper },
@@ -158,7 +235,10 @@ describe('queryClient query error policy', () => {
                     queryKey: ['pera-service-unavailable'],
                     queryFn: () =>
                         Promise.reject(
-                            new PeraServiceUnavailableError('betanet'),
+                            new PeraServiceUnavailableError({
+                                chainId: 'algorand',
+                                networkId: 'betanet',
+                            }),
                         ),
                 }),
             { wrapper },
@@ -166,6 +246,86 @@ describe('queryClient query error policy', () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true))
         expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not log a failure its query marks as expected', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['expected-failure'],
+                    queryFn: () => Promise.reject(new Error('expected')),
+                    meta: { isExpectedFailure: true },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not log a failure its query check marks as expected', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['checked-expected-failure'],
+                    queryFn: () => Promise.reject(new Error('refused')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('logs a failure its query check does not recognise', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['checked-unexpected-failure'],
+                    queryFn: () => Promise.reject(new Error('boom')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).toHaveBeenCalledWith('Query failed', expect.anything())
+    })
+
+    it('logs the failure when its query check throws', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['throwing-check'],
+                    queryFn: () => Promise.reject(new Error('boom')),
+                    meta: {
+                        isExpectedFailure: () => {
+                            throw new Error('broken check')
+                        },
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).toHaveBeenCalledWith('Query failed', expect.anything())
     })
 
     it('still logs an unrelated query failure centrally', async () => {
@@ -182,8 +342,16 @@ describe('queryClient query error policy', () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true))
         expect(errorSpy).toHaveBeenCalledWith(
-            'An error has occurred:',
-            expect.objectContaining({ error: expect.any(Error) }),
+            'Query failed',
+            expect.objectContaining({
+                error: expect.any(Error),
+                errorSummary: 'Error',
+            }),
+        )
+        // The report body serializes the context in key order and Crashlytics
+        // truncates it, so the summary must precede the stack-bearing error.
+        expect(Object.keys(errorSpy.mock.calls[0][1] as object)[0]).toBe(
+            'errorSummary',
         )
     })
 })
@@ -206,7 +374,10 @@ describe('pera-service-unavailable listener wiring', () => {
                         queryKey: ['pera-listener-query'],
                         queryFn: () =>
                             Promise.reject(
-                                new PeraServiceUnavailableError('betanet'),
+                                new PeraServiceUnavailableError({
+                                    chainId: 'algorand',
+                                    networkId: 'betanet',
+                                }),
                             ),
                     }),
                 { wrapper },
@@ -233,7 +404,10 @@ describe('pera-service-unavailable listener wiring', () => {
                     useMutation({
                         mutationFn: () =>
                             Promise.reject(
-                                new PeraServiceUnavailableError('betanet'),
+                                new PeraServiceUnavailableError({
+                                    chainId: 'algorand',
+                                    networkId: 'betanet',
+                                }),
                             ),
                     }),
                 { wrapper },
@@ -341,5 +515,63 @@ describe('Pera-service-unavailable toast registration', () => {
         render(<QueryProvider persister={noopPersister}>{null}</QueryProvider>)
 
         expect(spy).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('legacy name cache restore', () => {
+    afterEach(() => {
+        queryClient.clear()
+    })
+
+    it('hydrates a cache persisted under the old name prefix into the names keys', async () => {
+        const address = 'ADDR'
+        const scope = 'algorand:mainnet'
+        const persister: Persister = {
+            persistClient: vi.fn(),
+            removeClient: vi.fn(),
+            restoreClient: vi.fn(async (): Promise<PersistedClient> => ({
+                timestamp: Date.now(),
+                buster: PERSISTED_CACHE_BUSTER,
+                clientState: {
+                    mutations: [],
+                    queries: [
+                        {
+                            queryKey: ['nfd', 'address', { address, scope }],
+                            queryHash: hashKey([
+                                'nfd',
+                                'address',
+                                { address, scope },
+                            ]),
+                            state: {
+                                data: { name: 'alice.algo' },
+                                dataUpdateCount: 1,
+                                dataUpdatedAt: Date.now(),
+                                error: null,
+                                errorUpdateCount: 0,
+                                errorUpdatedAt: 0,
+                                fetchFailureCount: 0,
+                                fetchFailureReason: null,
+                                fetchMeta: null,
+                                isInvalidated: false,
+                                status: 'success',
+                                fetchStatus: 'idle',
+                            },
+                        },
+                    ],
+                },
+            })),
+        }
+
+        render(<QueryProvider persister={persister}>{null}</QueryProvider>)
+
+        await waitFor(() =>
+            expect(
+                queryClient.getQueryData([
+                    'names',
+                    'address',
+                    { address, scope },
+                ]),
+            ).toEqual({ name: 'alice.algo' }),
+        )
     })
 })

@@ -15,8 +15,12 @@ import { LinearGradient, vec } from '@shopify/react-native-skia'
 import { Area, CartesianChart, Line, useChartPressState } from 'victory-native'
 import { useTheme } from '@rneui/themed'
 import { PWButton, PWView } from '@components/core'
+import { BaseErrorBoundary } from '@components/BaseErrorBoundary'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { IntegrityBlockedView } from '@components/OfflineTolerantView'
 import { LoadingView } from '@components/LoadingView'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     CHART_ANIMATION_DURATION,
@@ -25,18 +29,16 @@ import {
     CHART_PRESS_FAIL_OFFSET_Y,
 } from '@constants/ui'
 import { getChartYAxisRange } from '@utils/chart'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import { useBalanceLineChart } from './useBalanceLineChart'
 import { ChartPressIndicator } from './ChartPressIndicator'
+import { ChartDateLabel } from './ChartDateLabel'
 import { useChartPressSelection } from './useChartPressSelection'
 import { useStableChartData } from './useStableChartData'
 import { useStyles } from './styles'
 
 import type { StyleProp, ViewStyle } from 'react-native'
 
-// Legacy literal, carried over verbatim so the port stays visually a no-op. It
-// is deliberately not theme.colors.positive (a different turquoise) and wants a
-// semantic token of its own.
-const AREA_FILL_COLOR = '#28A79B'
 const AREA_FILL_TOP_OPACITY = '4D' // 30%
 const AREA_FILL_BOTTOM_OPACITY = '00'
 
@@ -59,20 +61,26 @@ const HIDDEN_Y_AXIS = [{ lineWidth: 0 }]
 // caller is just its query plus this component.
 type BalanceLineChartProps<T> = {
     /** Source series as fetched; undefined while the query has no data. */
-    series: T[] | undefined
+    series: Optional<T[]>
     /** Extracts the plotted value from a series item. */
     getValue: (item: T) => number
+    /** The item's time, pinned above the marker while scrubbing. */
+    getDatetime: (item: T) => Date
     /** Reports the scrub-focused series item, or null when the touch ends. */
-    onSelectionChanged: (item: T | null) => void
+    onSelectionChanged: (item: Nullable<T>) => void
     isPending: boolean
     emptyBody: string
     /** When true, render an error state (with retry) instead of the empty copy. */
     isError?: boolean
+    /** The failed read is being asked again: the error view stays up, and its Retry button shows it. */
+    isRetrying?: boolean
     /** True while the query's fetch is offline-paused (fetchStatus 'paused'). */
     isPaused?: boolean
     /** True when the active network has no Pera backend — renders the
      *  no-retry unavailable surface instead of spinning forever. */
     isUnavailableOnNetwork?: boolean
+    /** The failure behind `isError` is an integrity refusal: the web token, not the data, is missing. */
+    isIntegrityBlocked?: boolean
     /** Error-state body; falls back to a generic message when omitted. */
     errorBody?: string
     /** Triggers a refetch from the error state's retry button. */
@@ -83,12 +91,15 @@ type BalanceLineChartProps<T> = {
 export const BalanceLineChart = <T,>({
     series,
     getValue,
+    getDatetime,
     onSelectionChanged,
     isPending,
     emptyBody,
     isError = false,
+    isRetrying = false,
     isPaused = false,
     isUnavailableOnNetwork = false,
+    isIntegrityBlocked = false,
     errorBody,
     onRetry,
     style,
@@ -112,87 +123,123 @@ export const BalanceLineChart = <T,>({
         x: 0,
         y: { value: 0 },
     })
-    useChartPressSelection(pressState, series, onSelectionChanged)
+    const { chartTick } = useHaptics()
+    useChartPressSelection(pressState, series, onSelectionChanged, chartTick)
 
-    const { renderState, handleRetry } = useBalanceLineChart({
-        hasData: dataPoints.length > 0,
-        isPaused,
-        isError,
-        isPending,
-        isUnavailableOnNetwork,
-        onRetry,
-    })
+    const { renderState, handleRetry, chartBoundary, handleChartError } =
+        useBalanceLineChart({
+            points: dataPoints,
+            hasData: dataPoints.length > 0,
+            isPaused,
+            isError,
+            isPending,
+            isUnavailableOnNetwork,
+            onRetry,
+        })
 
     const retryButton = handleRetry ? (
         <PWButton
             variant='link'
             title={t('common.retry.label')}
             onPress={handleRetry}
+            isLoading={isRetrying}
             testID='balance-chart-retry'
         />
     ) : undefined
 
     const renderContent = () => {
         switch (renderState) {
+            // A render throw in the chart subtree becomes this chart's error
+            // state instead of unmounting the screen; native failures pass through.
             case 'chart': {
                 return (
-                    <PWView style={styles.canvas}>
-                        <CartesianChart
-                            data={dataPoints}
-                            xKey='index'
-                            yKeys={['value']}
-                            domain={{ y: yDomain }}
-                            yAxis={HIDDEN_Y_AXIS}
-                            padding={0}
-                            domainPadding={0}
-                            chartPressState={pressState}
-                            // Without an explicit pan config victory applies
-                            // activateAfterLongPress(100), i.e. a hold before
-                            // the scrub starts — the lag we're removing.
-                            chartPressConfig={{
-                                pan: {
-                                    activeOffsetX: CHART_PRESS_ACTIVE_OFFSET_X,
-                                    failOffsetY: CHART_PRESS_FAIL_OFFSET_Y,
-                                },
-                            }}
-                        >
-                            {({ points, chartBounds }) => (
-                                <>
-                                    <Area
-                                        points={points.value}
-                                        y0={chartBounds.bottom}
-                                        curveType='linear'
-                                        animate={CHART_ANIMATION}
-                                    >
-                                        <LinearGradient
-                                            start={vec(0, chartBounds.top)}
-                                            end={vec(0, chartBounds.bottom)}
-                                            colors={[
-                                                `${AREA_FILL_COLOR}${AREA_FILL_TOP_OPACITY}`,
-                                                `${AREA_FILL_COLOR}${AREA_FILL_BOTTOM_OPACITY}`,
-                                            ]}
+                    <BaseErrorBoundary
+                        ref={chartBoundary}
+                        t={t}
+                        onError={handleChartError}
+                        fallback={(_error, reset) => (
+                            <EmptyView
+                                title={t('common.error.title')}
+                                body={t('common.error.body')}
+                                button={
+                                    <PWButton
+                                        variant='link'
+                                        title={t('common.retry.label')}
+                                        onPress={() => {
+                                            reset()
+                                            onRetry?.()
+                                        }}
+                                        testID='balance-chart-retry'
+                                    />
+                                }
+                                shouldTruncateBody={false}
+                            />
+                        )}
+                    >
+                        <PWView style={styles.canvas}>
+                            <ChartDateLabel
+                                pressState={pressState}
+                                series={series}
+                                getDatetime={getDatetime}
+                            />
+                            <CartesianChart
+                                data={dataPoints}
+                                xKey='index'
+                                yKeys={['value']}
+                                domain={{ y: yDomain }}
+                                yAxis={HIDDEN_Y_AXIS}
+                                padding={0}
+                                domainPadding={0}
+                                chartPressState={pressState}
+                                // Without an explicit pan config victory applies
+                                // activateAfterLongPress(100), i.e. a hold before
+                                // the scrub starts — the lag we're removing.
+                                chartPressConfig={{
+                                    pan: {
+                                        activeOffsetX:
+                                            CHART_PRESS_ACTIVE_OFFSET_X,
+                                        failOffsetY: CHART_PRESS_FAIL_OFFSET_Y,
+                                    },
+                                }}
+                            >
+                                {({ points, chartBounds }) => (
+                                    <>
+                                        <Area
+                                            points={points.value}
+                                            y0={chartBounds.bottom}
+                                            curveType='linear'
+                                            animate={CHART_ANIMATION}
+                                        >
+                                            <LinearGradient
+                                                start={vec(0, chartBounds.top)}
+                                                end={vec(0, chartBounds.bottom)}
+                                                colors={[
+                                                    `${theme.colors.chartAreaFill}${AREA_FILL_TOP_OPACITY}`,
+                                                    `${theme.colors.chartAreaFill}${AREA_FILL_BOTTOM_OPACITY}`,
+                                                ]}
+                                            />
+                                        </Area>
+                                        <Line
+                                            points={points.value}
+                                            color={theme.colors.positive}
+                                            strokeWidth={CHART_LINE_THICKNESS}
+                                            curveType='linear'
+                                            animate={CHART_ANIMATION}
                                         />
-                                    </Area>
-                                    <Line
-                                        points={points.value}
-                                        color={theme.colors.positive}
-                                        strokeWidth={CHART_LINE_THICKNESS}
-                                        curveType='linear'
-                                        animate={CHART_ANIMATION}
-                                    />
-                                    <ChartPressIndicator
-                                        pressState={pressState}
-                                        top={chartBounds.top}
-                                        bottom={chartBounds.bottom}
-                                        stripColor={
-                                            theme.colors.textGrayLighter
-                                        }
-                                        dotColor={theme.colors.positive}
-                                    />
-                                </>
-                            )}
-                        </CartesianChart>
-                    </PWView>
+                                        <ChartPressIndicator
+                                            pressState={pressState}
+                                            top={chartBounds.top}
+                                            bottom={chartBounds.bottom}
+                                            stripColor={
+                                                theme.colors.textGrayLighter
+                                            }
+                                            dotColor={theme.colors.positive}
+                                        />
+                                    </>
+                                )}
+                            </CartesianChart>
+                        </PWView>
+                    </BaseErrorBoundary>
                 )
             }
             // No Pera backend exists for this network, so the query never
@@ -216,17 +263,26 @@ export const BalanceLineChart = <T,>({
                         title={t('common.offline_mode')}
                         body={t('common.offline_refresh_body')}
                         button={retryButton}
+                        shouldTruncateBody={false}
                     />
                 )
             }
             // A failed request must not masquerade as "no history" — show a
             // distinct error state so the user can retry.
             case 'error': {
+                if (isIntegrityBlocked) {
+                    return (
+                        <IntegrityBlockedView
+                            onRetry={handleRetry ?? undefined}
+                        />
+                    )
+                }
                 return (
                     <EmptyView
                         title={t('common.error.title')}
                         body={errorBody ?? t('common.error.body')}
                         button={retryButton}
+                        shouldTruncateBody={false}
                     />
                 )
             }
@@ -240,8 +296,10 @@ export const BalanceLineChart = <T,>({
             }
             case 'empty': {
                 return (
-                    <EmptyView
-                        title=''
+                    <EmptyState
+                        visual='chart'
+                        placement='inline'
+                        title={t('common.wealth_chart.empty_title')}
                         body={emptyBody}
                     />
                 )
@@ -249,5 +307,11 @@ export const BalanceLineChart = <T,>({
         }
     }
 
-    return <PWView style={style}>{renderContent()}</PWView>
+    return (
+        <PWView
+            style={renderState === 'chart' ? style : [style, styles.message]}
+        >
+            {renderContent()}
+        </PWView>
+    )
 }

@@ -27,12 +27,16 @@ export const useStyles = makeStyles(theme => ({
     amountInputInnerContainer: {
         borderBottomWidth: 0,
         paddingHorizontal: 0,
+        minHeight: theme.controlHeight.sm,
         backgroundColor: 'transparent',
     },
     amountInput: {
         paddingLeft: 0,
     },
     fiatValue: {
+        color: theme.colors.textGray,
+    },
+    networkLine: {
         color: theme.colors.textGray,
     },
 }))

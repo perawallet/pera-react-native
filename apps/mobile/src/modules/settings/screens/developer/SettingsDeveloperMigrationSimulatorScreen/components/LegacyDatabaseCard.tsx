@@ -12,13 +12,14 @@
 
 import { PWDropdown, PWIcon, PWText, PWView } from '@components/core'
 import type { MigrationPlanSummary } from '@perawallet/wallet-extension-platform'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { useStyles } from '../styles'
 
 type LegacyDatabaseCardProps = {
     plan: MigrationPlanSummary
     selectedVersion: number
     onSelectVersion: (version: number) => void
-    lastGenerated: { version: number; at: number } | undefined
+    lastGenerated: Optional<{ version: number; at: number }>
     disabled: boolean
 }
 
@@ -99,14 +100,19 @@ export const LegacyDatabaseCard = ({
                 style={styles.lastGenerated}
             >
                 last generated{' '}
-                {lastGenerated
-                    ? isSingleSnapshot
-                        ? formatRelative(lastGenerated.at)
-                        : `v${lastGenerated.version} · ${formatRelative(lastGenerated.at)}`
-                    : '—'}
+                {lastGeneratedLabelOf(lastGenerated, isSingleSnapshot)}
             </PWText>
         </PWView>
     )
+}
+
+const lastGeneratedLabelOf = (
+    lastGenerated: LegacyDatabaseCardProps['lastGenerated'],
+    isSingleSnapshot: boolean,
+): string => {
+    if (!lastGenerated) return '—'
+    if (isSingleSnapshot) return formatRelative(lastGenerated.at)
+    return `v${lastGenerated.version} · ${formatRelative(lastGenerated.at)}`
 }
 
 const formatRelative = (at: number): string => {

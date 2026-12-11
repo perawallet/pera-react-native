@@ -10,23 +10,26 @@
  limitations under the License
  */
 
+import {
+    toError,
+    type LogErrorSeverity,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type { CrashReportingService } from './models'
 
-// Mirrors `LogErrorSeverity` in `packages/shared/src/utils/logging.ts`, whose
-// 'expected' downgrade this router consumes. This extension deliberately does
-// not depend on that package, so nothing checks the two unions against each
-// other — the literals have to be kept in step by hand.
-type LogSeverity = 'debug' | 'info' | 'warn' | 'error' | 'critical' | 'expected'
+type LogSeverity = 'debug' | 'info' | 'warn' | LogErrorSeverity
 
 export type ErrorReportPayload = {
     severity: LogSeverity
     error: unknown
     /**
-     * Names the logical error site when `error`'s own stack can't distinguish
-     * it — see the logger's `reportError`, which synthesizes an `Error` whose
-     * stack points at the logger rather than the caller.
+     * The error's declared report code, else the constant log message when
+     * `error`'s own stack can't distinguish the site; see the logger's
+     * `reportError`, which synthesizes an `Error` whose stack points at the
+     * logger rather than the caller.
      */
     groupingKey?: string
+    withoutContext?: Error
 }
 
 type CrashReportingAdapter = Partial<CrashReportingService> & {
@@ -42,14 +45,19 @@ const describeForBreadcrumb = (
     error: unknown,
     groupingKey?: string,
 ): string => {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = toError(error).message
     return groupingKey ? `${groupingKey}: ${message}` : message
 }
 
 export const createCrashReportingErrorReporter = (
-    crashReporting?: CrashReportingAdapter | null,
+    crashReporting?: Nullable<CrashReportingAdapter>,
 ) => {
-    return ({ severity, error, groupingKey }: ErrorReportPayload) => {
+    return ({
+        severity,
+        error,
+        groupingKey,
+        withoutContext,
+    }: ErrorReportPayload) => {
         try {
             if (severity === 'expected') {
                 crashReporting?.logBreadcrumb?.(
@@ -63,7 +71,11 @@ export const createCrashReportingErrorReporter = (
             }
 
             if (typeof crashReporting?.recordNonFatalError === 'function') {
-                crashReporting.recordNonFatalError(error, groupingKey)
+                crashReporting.recordNonFatalError(
+                    error,
+                    groupingKey,
+                    withoutContext,
+                )
 
                 return
             }

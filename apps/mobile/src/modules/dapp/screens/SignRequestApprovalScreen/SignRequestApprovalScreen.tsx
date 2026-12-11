@@ -10,22 +10,16 @@
  limitations under the License
  */
 
-// ARC-0027 sign approval popup (routed by DappRequestRoutes.web for
-// `approval.kind === 'sign-transactions'`, `'sign-message'`, AND `'wc-sign'`
-// — a headless WalletConnect request the offscreen document forwarded here
-// because it owns no vault). Authors no signing UI of its own: it
-// decodes/parses the request and enqueues it through the shared signing
-// pipeline (useSignRequestApprovalScreen), then mounts the existing
-// SignRequestView — the same component the in-app webview/WalletConnect
-// transports render via SignRequestContent/SigningOverlays, which
-// auto-routes to the transaction or ARC-60 screen off the enqueued request's
-// `type`.
+// Authors no signing UI: the hook enqueues into the shared signing pipeline and
+// SignRequestView routes off the request's `type`.
 import React from 'react'
-import { SignRequestView } from '@modules/signing/components/SignRequestView'
+import { SignRequestView } from '@modules/signing/routes'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
+import { ChainNotice } from '@components/ChainNotice'
 import { EmptyView } from '@components/EmptyView'
-import { PWButton } from '@components/core'
+import { PWButton, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useApprovalIntegrityNotice } from './useApprovalIntegrityNotice.web'
 import { useSignRequestApprovalScreen } from './useSignRequestApprovalScreen.web'
 import { useStyles } from './styles'
 
@@ -34,6 +28,7 @@ export const SignRequestApprovalScreen = (): React.JSX.Element => {
     const styles = useStyles()
     const { isLoading, error, request, dismiss } =
         useSignRequestApprovalScreen()
+    const integrityNotice = useApprovalIntegrityNotice()
 
     if (error) {
         return (
@@ -57,5 +52,23 @@ export const SignRequestApprovalScreen = (): React.JSX.Element => {
         return <FullScreenLoadingView />
     }
 
-    return <SignRequestView request={request} />
+    // Signing never needs the token; the request stays pending for a retry
+    // once Pera is reachable again. The notice's slot keeps the review's
+    // position, so it appearing never remounts a review in progress.
+    return (
+        <PWView style={styles.review}>
+            {integrityNotice.isVisible && (
+                <ChainNotice
+                    kind='warning'
+                    titleKey='integrityCheck.approval_notice'
+                    action={{
+                        labelKey: 'integrityCheck.approval_open',
+                        onPress: integrityNotice.onOpenPera,
+                    }}
+                    style={styles.notice}
+                />
+            )}
+            <SignRequestView request={request} />
+        </PWView>
+    )
 }

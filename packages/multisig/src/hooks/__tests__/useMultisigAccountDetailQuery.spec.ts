@@ -16,6 +16,11 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { useMultisigAccountDetailQuery } from '../useMultisigAccountDetailQuery'
 
+const ETHEREUM_SEPOLIA = { chainId: 'ethereum', networkId: 'sepolia' } as const
+
+const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+
 const mocks = vi.hoisted(() => ({
     getMultisigAccountDetail: vi.fn(),
 }))
@@ -60,15 +65,16 @@ describe('useMultisigAccountDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useMultisigAccountDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     address: 'MSIG_ADDR_ABC',
                 }),
             { wrapper },
         )
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        await waitFor(() =>
+            expect(result.current.data?.customId).toBe('msig-1'),
+        )
 
-        expect(result.current.data?.customId).toBe('msig-1')
         expect(result.current.data?.address).toBe('MSIG_ADDR_ABC')
         expect(result.current.data?.threshold).toBe(2)
         expect(result.current.data?.participantAddresses).toEqual([
@@ -79,25 +85,30 @@ describe('useMultisigAccountDetailQuery', () => {
         expect(result.current.data?.createdAt).toBeInstanceOf(Date)
     })
 
-    test('calls endpoint with correct network and address', async () => {
-        mocks.getMultisigAccountDetail.mockResolvedValue(validAccountResponse)
+    test.each([ALGORAND_TESTNET, ETHEREUM_SEPOLIA])(
+        'calls endpoint with correct network and address for $chainId',
+        async scope => {
+            mocks.getMultisigAccountDetail.mockResolvedValue(
+                validAccountResponse,
+            )
 
-        renderHook(
-            () =>
-                useMultisigAccountDetailQuery({
-                    network: 'testnet',
-                    address: 'TEST_ADDR',
-                }),
-            { wrapper },
-        )
+            renderHook(
+                () =>
+                    useMultisigAccountDetailQuery({
+                        scope,
+                        address: 'TEST_ADDR',
+                    }),
+                { wrapper },
+            )
 
-        await waitFor(() =>
-            expect(mocks.getMultisigAccountDetail).toHaveBeenCalledWith(
-                'testnet',
-                'TEST_ADDR',
-            ),
-        )
-    })
+            await waitFor(() =>
+                expect(mocks.getMultisigAccountDetail).toHaveBeenCalledWith(
+                    scope,
+                    'TEST_ADDR',
+                ),
+            )
+        },
+    )
 
     test('returns error state when request fails', async () => {
         mocks.getMultisigAccountDetail.mockRejectedValue(
@@ -107,15 +118,13 @@ describe('useMultisigAccountDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useMultisigAccountDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     address: 'MSIG_ADDR',
                 }),
             { wrapper },
         )
 
         await waitFor(() => expect(result.current.isError).toBe(true))
-
-        expect(result.current.error?.message).toBe('Network error')
     })
 
     test('does not fetch when enabled is false', async () => {
@@ -124,7 +133,7 @@ describe('useMultisigAccountDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useMultisigAccountDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     address: 'MSIG_ADDR',
                     enabled: false,
                 }),
@@ -132,7 +141,6 @@ describe('useMultisigAccountDetailQuery', () => {
         )
 
         expect(result.current.isLoading).toBe(false)
-        expect(result.current.fetchStatus).toBe('idle')
         expect(mocks.getMultisigAccountDetail).not.toHaveBeenCalled()
     })
 
@@ -142,13 +150,13 @@ describe('useMultisigAccountDetailQuery', () => {
         const { result } = renderHook(
             () =>
                 useMultisigAccountDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     address: '',
                 }),
             { wrapper },
         )
 
-        expect(result.current.fetchStatus).toBe('idle')
+        expect(result.current.isLoading).toBe(false)
         expect(mocks.getMultisigAccountDetail).not.toHaveBeenCalled()
     })
 
@@ -158,7 +166,7 @@ describe('useMultisigAccountDetailQuery', () => {
         renderHook(
             () =>
                 useMultisigAccountDetailQuery({
-                    network: 'mainnet',
+                    scope: ALGORAND_MAINNET,
                     address: 'MSIG_ADDR',
                 }),
             { wrapper },

@@ -13,14 +13,18 @@
 import { useMemo, useCallback, useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
 import {
-    useTransactionHistoryQuery,
+    chainAccountOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    CSV_MIME_TYPE,
+    historyItemGroupToOpen,
     useCsvExportMutation,
+    type SuspectedPoisoning,
     type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
-import { shareCsvFile } from '@utils/shareCsvFile'
+import { shareFile } from '@utils/shareFile'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useNetworkStatus } from '@modules/network'
 import {
@@ -28,18 +32,23 @@ import {
     TransactionsFilterContent,
     type CustomDateRange,
     type TransactionsFilterResult,
-} from '../../../../accounts/components/TransactionsFilterContent'
+    getFilterTimes,
+} from '@modules/accounts'
 import type { AppStackParamList } from '@routes/types'
-import { getFilterTimes } from '../../../../accounts/components/AccountHistory/utils'
 import {
-    buildTransactionListRows,
+    useTransactionHistoryRows,
     type TransactionListRow,
-} from '@modules/transactions/utils/transactionListRows'
+} from '@modules/transactions'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import {
     PeraServiceUnavailableError,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    useChainCapability,
+    useIsCapabilityRestricted,
+} from '@perawallet/wallet-core-chain-shared'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSyncRefresh } from '@hooks/useSyncRefresh'
@@ -47,6 +56,7 @@ import { useSyncRefresh } from '@hooks/useSyncRefresh'
 type UseAssetTransactionListParams = {
     account: WalletAccount
     asset: PeraAsset
+    scope: ChainScope
 }
 
 export type UseAssetTransactionListResult = {
@@ -55,6 +65,19 @@ export type UseAssetTransactionListResult = {
     isLoading: boolean
     /** Whether to render the cold-start skeleton (no read has resolved yet) */
     isInitialLoad: boolean
+    /** See `useAccountHistory` for these load states. */
+    isLoadFailed: boolean
+    isLoadUnavailable: boolean
+    isLoadIntegrityBlocked: boolean
+    isLoadOffline: boolean
+    /** The network whose read failed while rows show; empty hides the notice. */
+    failedNetworkNames: string[]
+    /** False on a network without the service, where a retry can only fail again. */
+    isFailedRetryable: boolean
+    handleRetry: () => void
+    isRetrying: boolean
+    isSearchPaused: boolean
+    handleSearchOlder: () => void
     isFetchingNextPage: boolean
     isError: boolean
     error: Nullable<Error>
@@ -72,13 +95,16 @@ export type UseAssetTransactionListResult = {
     customRange?: CustomDateRange
     handleTransactionPress: (transaction: TransactionHistoryItem) => void
     handleOpenFilter: () => void
+    /** Keyed by transaction id. */
+    suspectedPoisoningById: ReadonlyMap<string, SuspectedPoisoning>
 }
 
 export const useAssetTransactionList = ({
     account,
     asset,
+    scope,
 }: UseAssetTransactionListParams): UseAssetTransactionListResult => {
-    const { network } = useNetwork()
+    const accountAddress = chainAccountOf(account, scope.chainId)?.address ?? ''
     const { hasInternet } = useNetworkStatus()
     const navigation =
         useNavigation<NativeStackNavigationProp<AppStackParamList>>()
@@ -97,37 +123,43 @@ export const useAssetTransactionList = ({
     const assetId = asset.assetId
 
     const {
-        transactions,
+        rows,
+        transactionCount,
         isLoading,
         isFetched,
         isFetchingNextPage,
         isError,
         error,
         hasNextPage,
+        isSearchPaused,
         fetchNextPage,
-    } = useTransactionHistoryQuery({
-        accountAddress: account.address,
-        network,
-        isEnabled: !!account.address,
+        retry: handleRetry,
+        isRetrying,
+        isLoadFailed,
+        isLoadUnavailable,
+        isLoadIntegrityBlocked,
+        isRefreshUnavailable,
+        failedNetworkNames,
+        suspectedPoisoningById,
+    } = useTransactionHistoryRows({
+        accountAddress,
+        scope,
         afterTime,
         beforeTime,
         assetId,
     })
 
-    const rows = useMemo(
-        () => buildTransactionListRows(transactions),
-        [transactions],
-    )
-
+    // A paused search waits for Search Older, not for the list's end.
     const handleLoadMore = useCallback(() => {
-        if (hasNextPage && !isFetchingNextPage) {
+        if (hasNextPage && !isFetchingNextPage && !isSearchPaused) {
             fetchNextPage()
         }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    }, [hasNextPage, isFetchingNextPage, isSearchPaused, fetchNextPage])
 
-    const refreshAddresses = useMemo(() => [account.address], [account.address])
+    const refreshAddresses = useMemo(() => [accountAddress], [accountAddress])
     const { isRefreshing, refresh: handleRefresh } = useSyncRefresh({
         addresses: refreshAddresses,
+        scope,
     })
 
     const { t } = useLanguage()
@@ -138,11 +170,13 @@ export const useAssetTransactionList = ({
         isLoading: isExportingCsv,
         isUnavailableOnNetwork,
     } = useCsvExportMutation({
-        network,
+        scope,
         onSuccess: result => {
             void (async () => {
                 try {
-                    await shareCsvFile(result.filename, result.csvContent)
+                    await shareFile(result.filename, result.csvContent, {
+                        mimeType: CSV_MIME_TYPE,
+                    })
                 } catch (error) {
                     showError(error)
                 }
@@ -158,41 +192,52 @@ export const useAssetTransactionList = ({
         // the reason has to be raised here or the button would do nothing.
         if (isUnavailableOnNetwork) {
             showError(
-                new PeraServiceUnavailableError(network),
+                new PeraServiceUnavailableError(scope),
                 t('common.network_unavailable.title'),
             )
             return
         }
-        if (account.address) {
+        if (accountAddress) {
             exportCsv({
-                accountAddress: account.address,
+                accountAddress,
                 assetId,
+                ...((afterTime !== undefined || beforeTime !== undefined) && {
+                    dateRange: { startDate: afterTime, endDate: beforeTime },
+                }),
             })
         }
     }, [
-        account.address,
+        accountAddress,
+        afterTime,
         assetId,
+        beforeTime,
         exportCsv,
         isUnavailableOnNetwork,
-        network,
+        scope,
         showError,
         t,
     ])
 
     const handleTransactionPress = useCallback(
         (transaction: TransactionHistoryItem) => {
-            if (transaction.swapGroupDetail && transaction.groupId) {
+            const groupId = historyItemGroupToOpen(transaction, scope.chainId)
+            if (groupId) {
                 navigation.navigate('GroupTransactionList', {
-                    groupId: transaction.groupId,
+                    groupId,
+                    historyTransaction: transaction,
                 })
             } else {
                 navigation.navigate('TransactionDetails', {
+                    scope,
                     transactionId: transaction.id,
                     historyTransaction: transaction,
+                    suspectedPoisoning: suspectedPoisoningById.get(
+                        transaction.id,
+                    ),
                 })
             }
         },
-        [navigation],
+        [navigation, scope, suspectedPoisoningById],
     )
 
     const handleOpenFilter = useCallback(async () => {
@@ -218,21 +263,40 @@ export const useAssetTransactionList = ({
     // `!hasNextPage` too: an empty local cache still has an API page
     // queued behind it, and calling that empty would flash the wrong
     // answer for the length of one request.
-    const isEmpty = isFetched && !hasNextPage && transactions.length === 0
+    const isEmpty = isFetched && !hasNextPage && transactionCount === 0
     const isOfflineEmpty = isEmpty && !hasInternet
-    const isInitialLoad = rows.length === 0 && (!isFetched || hasNextPage)
-    // CSV export is only meaningful when there are transactions to export.
-    // The Pera export-history endpoint returns 404 for empty histories, so
-    // hiding the button avoids a guaranteed-failure user action. Gating on
-    // `transactions.length > 0` rather than `!isEmpty` also keeps the button
-    // hidden during the initial load (when results may still end up empty),
-    // avoiding a brief visible-then-gone flicker.
-    const isCsvExportVisible = transactions.length > 0
+    // The failed read happened offline, so it gets the offline copy, not the error one.
+    const isLoadOffline = isLoadFailed && !hasInternet
+    const isInitialLoad =
+        !isLoadFailed &&
+        !isSearchPaused &&
+        rows.length === 0 &&
+        (!isFetched || hasNextPage)
+    // Gating on `transactionCount > 0` rather than `!isEmpty` keeps the button
+    // hidden during the initial load, avoiding a visible-then-gone flicker.
+    // Capability-gated as in `useAccountHistory`.
+    const hasCsvExport = useChainCapability(scope.chainId, 'csvExport')
+    const isCsvExportRestricted = useIsCapabilityRestricted(
+        scope.chainId,
+        'csvExport',
+    )
+    const isCsvExportVisible =
+        transactionCount > 0 && (hasCsvExport || isCsvExportRestricted)
 
     return {
         rows,
         isLoading,
         isInitialLoad,
+        isLoadFailed,
+        isLoadUnavailable,
+        isLoadIntegrityBlocked,
+        isLoadOffline,
+        failedNetworkNames,
+        isFailedRetryable: !isRefreshUnavailable,
+        handleRetry,
+        isRetrying,
+        isSearchPaused,
+        handleSearchOlder: fetchNextPage,
         isFetchingNextPage,
         isError,
         error,
@@ -248,6 +312,7 @@ export const useAssetTransactionList = ({
         activeFilter,
         customRange,
         handleTransactionPress,
+        suspectedPoisoningById,
         handleOpenFilter: () => void handleOpenFilter(),
     }
 }

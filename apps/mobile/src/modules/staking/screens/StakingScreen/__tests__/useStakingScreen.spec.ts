@@ -13,7 +13,10 @@
 import { renderHook, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNetworkStatusStore } from '@modules/network'
+import { IntegrityRequiredError } from '@perawallet/wallet-core-shared'
 import { useStakingProjectsQuery } from '@perawallet/wallet-core-staking'
+import { trackEvent } from '@analytics'
+import type { StakingProject } from '@modules/staking/models'
 import { useStakingScreen } from '../useStakingScreen'
 
 vi.mock('@analytics', () => ({
@@ -25,11 +28,17 @@ vi.mock('@analytics', () => ({
     AnalyticsMetadataKey: {
         Name: 'name',
         Url: 'url',
+        ChainId: 'chain_id',
     },
 }))
 
-vi.mock('@modules/webview', () => ({
-    useWebView: () => ({ pushWebView: vi.fn() }),
+const { mockPushWebView } = vi.hoisted(() => ({ mockPushWebView: vi.fn() }))
+
+vi.mock('@modules/webview', async () => ({
+    ...(await vi.importActual<
+        typeof import('@modules/webview/hooks/handlers-shared')
+    >('@modules/webview/hooks/handlers-shared')),
+    useWebView: () => ({ pushWebView: mockPushWebView }),
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -78,8 +87,71 @@ describe('useStakingScreen', () => {
         setHasInternet(true)
     })
 
+    it('tracks opening the staking page on the Algorand chain', () => {
+        mockStakingProjectsQuery({})
+
+        renderHook(() => useStakingScreen())
+
+        expect(trackEvent).toHaveBeenCalledWith('staking_open', {
+            chain_id: 'algorand',
+        })
+    })
+
     afterEach(() => {
         setHasInternet(true)
+    })
+
+    describe('opening a project', () => {
+        const project = (link: string) =>
+            ({ title: 'Project', link }) as StakingProject
+
+        it('lists only projects whose link the webview would open', () => {
+            const https = project('https://project.example/stake')
+            mockStakingProjectsQuery({
+                data: [
+                    project('http://project.example/stake'),
+                    project('ipfs://bafybeigdyrzt'),
+                    https,
+                ],
+            })
+
+            const { result } = renderHook(() => useStakingScreen())
+
+            expect(result.current.projects).toEqual([https])
+        })
+
+        it('pushes an https link into the webview', async () => {
+            mockStakingProjectsQuery({})
+            const { result } = renderHook(() => useStakingScreen())
+
+            await act(() =>
+                result.current.handleProjectPress(
+                    project('https://project.example/stake'),
+                ),
+            )
+
+            expect(mockPushWebView).toHaveBeenCalledWith({
+                url: 'https://project.example/stake',
+                enablePeraConnect: true,
+            })
+        })
+
+        it('pushes and tracks nothing for an http link', async () => {
+            mockStakingProjectsQuery({})
+            const { result } = renderHook(() => useStakingScreen())
+
+            await act(() =>
+                result.current.handleProjectPress(
+                    project('http://project.example/stake'),
+                ),
+            )
+
+            expect(mockPushWebView).not.toHaveBeenCalled()
+            expect(trackEvent).not.toHaveBeenCalledWith(
+                'staking_select_project',
+                expect.anything(),
+            )
+        })
     })
 
     describe('offline', () => {
@@ -118,6 +190,28 @@ describe('useStakingScreen', () => {
             const { result } = renderHook(() => useStakingScreen())
             expect(result.current.isOffline).toBe(false)
             expect(result.current.isError).toBe(true)
+        })
+
+        it('flags a refusal for want of an integrity token', () => {
+            mockStakingProjectsQuery({
+                isError: true,
+                error: new IntegrityRequiredError({
+                    code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                    status: 403,
+                    hadToken: false,
+                }),
+            })
+            const { result } = renderHook(() => useStakingScreen())
+            expect(result.current.isIntegrityBlocked).toBe(true)
+        })
+
+        it('does not flag any other failure as an integrity refusal', () => {
+            mockStakingProjectsQuery({
+                isError: true,
+                error: new Error('boom'),
+            })
+            const { result } = renderHook(() => useStakingScreen())
+            expect(result.current.isIntegrityBlocked).toBe(false)
         })
 
         it('handleRetry refetches when online and short-circuits when offline', () => {

@@ -11,33 +11,85 @@
  */
 
 import type {
-    PeraSignedTransaction,
-    PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
+    ChainId,
+    MessageRequest,
+    SignedMessage,
+    SignedTransaction,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
 import type {
-    Arc60Metadata,
-    Arc60StdSigData,
+    AuthDataPayload,
     RejectReason,
     SignableAnalysis,
     SignRequestTransportOptions,
+    SourceCallbacks,
     SourceType,
+    SubmissionReceipt,
     TransportResult,
 } from '../pipeline/types'
-import type { ResolvedSignerType } from '../machine/context'
-import type { FeeAdjustment } from '../pipeline/sources/assignMinimumFeesToGroup'
+import type { SignerCustody } from '../machine/utils/resolveSignerCredential'
+
+/**
+ * Why a fee was raised. The `quantum-minimum` value predates the switch from a
+ * minimum to a surcharge and is kept for wire/log compatibility.
+ */
+export type FeeAdjustmentReason = 'quantum-minimum'
+
+export type FeeAdjustment = {
+    /** Index into the FULL group array (groupContext space) */
+    index: number
+    /** Base units of the native asset, as received from the dApp */
+    originalFee: bigint
+    /** Base units of the native asset, after raising to the required minimum */
+    adjustedFee: bigint
+    /** Which rule required the raise */
+    reason: FeeAdjustmentReason
+}
 
 export type SignRequestSource = {
     name?: string
     description?: string
     url?: string
     icons?: string[]
+    /**
+     * The transport's own check of where the dApp runs (WalletConnect Verify),
+     * taken per request; every other field is what the dApp claims.
+     */
+    verification?: {
+        status: 'valid' | 'mismatch' | 'unknown' | 'scam'
+        verifiedOrigin?: string
+    }
 }
+
+/**
+ * `'network'` submits through the chain's broadcaster; `'callback'` hands the
+ * signed bytes back to `approve`; `'submit-and-answer'` submits through the
+ * broadcaster and then answers `approve` with the submitted ids.
+ */
+export type SignRequestTransport = 'network' | 'callback' | 'submit-and-answer'
+
+/**
+ * A review the user approved, recorded by the pipeline when they approved it:
+ * every transaction it listed, `txs` first, then `followingTxs`.
+ */
+export type ReviewApproval = { token: string }
+
+/**
+ * Index-aligned with a request's `txs`: where in an approved review each one
+ * was shown. Only the pipeline mints tokens, so a caller can't vouch for a
+ * transaction the user never saw.
+ */
+export type ReviewApprovalRef = { token: string; positions: number[] }
+
+/** A request whose caller holds in-memory callbacks, which can't be persisted and must hear a rejection. */
+export const answersCaller = (transport: SignRequestTransport): boolean =>
+    transport !== 'network'
 
 type BaseSignRequest = {
     id: string
-    type: 'transactions' | 'arbitrary-data' | 'arc60'
-    transport: 'algod' | 'callback'
+    type: 'transactions' | 'arbitrary-data' | 'auth-data' | 'message'
+    transport: SignRequestTransport
     transportId?: string
     /** Origin of the request. Defaults to 'local' when not specified. */
     sourceType?: SourceType
@@ -50,65 +102,61 @@ type BaseSignRequest = {
     transportOptions?: SignRequestTransportOptions
 }
 
-export type TransactionSignRequest = {
-    txs: PeraTransaction[]
-    /**
-     * The full atomic group, for ARC-0001 group-integrity validation. A source
-     * that filters `txs` down to the signable subset (e.g. WalletConnect)
-     * **must** set this to the pre-filter array so the pipeline can recompute
-     * the group hash. Leave unset when `txs` already is the full group.
-     */
-    groupContext?: PeraTransaction[]
-    /**
-     * Index in `txs` -> address. Overrides `tx.sender` when deciding who
-     * signs. Populated from ARC-0001 `signers` on WalletConnect requests.
-     */
-    signerOverrides?: Map<number, string>
-    /**
-     * Which `groupContext` slots `txs` maps to, so the UI can render the full
-     * atomic group while marking the ones the wallet will actually sign.
-     */
-    signableIndices?: number[]
-    rawTransactionsBase64?: string[]
-    /**
-     * WalletConnect JSON-RPC request id (`algo_signTxn` payload id). Set only
-     * for WalletConnect requests; threaded to the multisig sync-flow handoff so
-     * the dApp response can be reconstructed after an app kill.
-     */
-    payloadId?: number
-    /**
-     * Full atomic-group length. The WalletConnect result array is null-padded
-     * to this; carried so the handoff can rebuild it without the enqueue closure.
-     */
-    totalLength?: number
-    /**
-     * Fees the pipeline raised to a required minimum, indexed in groupContext
-     * space. Absent when nothing was modified.
-     */
-    feeAdjustments?: FeeAdjustment[]
-    /**
-     * Entries are `Nullable` because enqueue pads unsignable slots
-     * (contract-signed / unresolved signer) with `null`, preserving the
-     * original ARC-0001 slot order.
-     */
-    approve?: (signedTxs: Nullable<PeraSignedTransaction>[]) => Promise<void>
+/** Set by whoever builds the request; routes it to that chain's adapters. */
+type ChainStamp = {
+    chainId: ChainId
+}
+
+type TransactionRequestCallbacks = {
     reject?: (reason?: RejectReason) => Promise<void>
     error?: (error: Error) => Promise<void>
-    /** See {@link SourceCallbacks.approveSignedBytes}. */
-    approveSignedBytes?: (bytes: Uint8Array[]) => Promise<void>
-    /** See {@link SourceCallbacks.onProposed}. */
-    onProposed?: (info: {
-        signRequestId: string
-        status: import('../pipeline/types').SignRequestStatus
-        rawTransactionsBase64: string[]
-    }) => Promise<void>
 } & BaseSignRequest
+
+/** Each transaction names its scope, so the request's chain comes from them, never a stamp. */
+export type UnsignedTransactionSignRequest = TransactionRequestCallbacks & {
+    chainId?: never
+    txs: UnsignedTransaction[]
+    /**
+     * Facts the source sent beside `txs`, such as the full group or the signer
+     * it named. Only the scope's planner adapter builds or reads it.
+     */
+    chainData?: unknown
+    /**
+     * Shown after `txs` on the same review and never signed by this request:
+     * the caller builds and signs each one later, once the ones before it land.
+     * Set, even empty, on every batch, so approving it records the review.
+     */
+    followingTxs?: UnsignedTransaction[]
+    /**
+     * A request with no review screen that its chain wouldn't sign unreviewed
+     * is signed only when the chain confirms each transaction does what the
+     * approved review showed at its position.
+     */
+    reviewApproval?: ReviewApprovalRef
+    /**
+     * Entries are `Nullable` because enqueue pads the slots the wallet doesn't
+     * sign with `null`, preserving the dApp's slot order. `approval` is set when
+     * the user approved a review that listed `followingTxs`.
+     */
+    approve?: (
+        signed: Nullable<SignedTransaction>[],
+        submission?: SubmissionReceipt,
+        approval?: ReviewApproval,
+    ) => Promise<void>
+    approveSignedBytes?: SourceCallbacks['approveSignedBytes']
+    onProposed?: SourceCallbacks['onProposed']
+    /** Id of the pending transaction this request re-prices at the same sequence number. */
+    replacesTxId?: string
+}
+
+export type TransactionSignRequest = UnsignedTransactionSignRequest
 
 export type PeraArbitraryDataMessage = {
     signer: string
     data: string
     message?: string
-    chainId: number
+    /** WalletConnect v1 wire concept; absent on transports that have no chain id. */
+    chainId?: number
 }
 
 export type PeraArbitraryDataSignResult = {
@@ -116,30 +164,37 @@ export type PeraArbitraryDataSignResult = {
     signer: string
 }
 
-export type ArbitraryDataSignRequest = {
+export type ArbitraryDataSignRequest = ChainStamp & {
     data: PeraArbitraryDataMessage[]
     approve?: (signed: PeraArbitraryDataSignResult[]) => Promise<void>
     reject?: (reason?: RejectReason) => Promise<void>
     error?: (error: Error) => Promise<void>
 } & BaseSignRequest
 
-export type Arc60SignRequest = {
-    stdSigData: Arc60StdSigData
-    /** Supplied by the dApp. */
-    metadata: Arc60Metadata
-    /**
-     * Always invoked with a single-element array, so the `algo_signData`
-     * response shape stays consistent across legacy and ARC-60 modalities.
-     */
-    approve?: (signed: PeraArbitraryDataSignResult[]) => Promise<void>
+export type AuthDataSignRequest = AuthDataPayload &
+    ChainStamp & {
+        /**
+         * Always invoked with a single-element array, so the response shape stays
+         * consistent with arbitrary-data signing.
+         */
+        approve?: (signed: PeraArbitraryDataSignResult[]) => Promise<void>
+        reject?: (reason?: RejectReason) => Promise<void>
+        error?: (error: Error) => Promise<void>
+    } & BaseSignRequest
+
+/** The chain is `message.scope.chainId`, so there is no separate stamp to disagree with it. */
+export type MessageSignRequest = BaseSignRequest & {
+    message: MessageRequest
+    approve?: (signed: SignedMessage) => Promise<void>
     reject?: (reason?: RejectReason) => Promise<void>
     error?: (error: Error) => Promise<void>
-} & BaseSignRequest
+}
 
 export type SignRequest =
     | TransactionSignRequest
     | ArbitraryDataSignRequest
-    | Arc60SignRequest
+    | AuthDataSignRequest
+    | MessageSignRequest
 
 export type SigningStore = BaseStoreState & {
     pendingSignRequests: SignRequest[]
@@ -153,12 +208,12 @@ export type TransactionWarning =
           // is emptied and deleted. 'close-asset' is an asset-transfer close-to:
           // the sender opts out of that one ASA. Both warrant a warning, but
           // they are not the same severity and must not share copy.
-          type: 'close-account' | 'close-asset' | 'rekey' | 'asset-freeze'
+          type: 'close-account' | 'close-asset' | 'delegation' | 'asset-freeze'
           senderAddress: string
           targetAddress: string
       }
     // Group-level, so no sender/target: the total across signable
-    // transactions exceeded the type-aware budget (see detectHighGroupFee).
+    // transactions exceeded the per-group fee allowance (see detectHighGroupFee).
     | {
           type: 'high-fee'
           totalFee: bigint
@@ -169,7 +224,7 @@ export type PipelineStage =
     | 'idle' // no request or actor initializing
     | 'validating' // analyzerActor running
     | 'awaiting_user' // waiting for next() or fail()
-    | 'signing' // localKey | hardware | multisig actor running
+    | 'signing' // local | hardware | multisig actor running
     | 'transporting' // transportActor delivering signed data
     | 'completed' // terminal: signing and delivery succeeded
     | 'rejected' // terminal: user cancelled
@@ -181,11 +236,11 @@ export type SigningPipelineEvent =
           type: 'analysis_ready'
           analysis: SignableAnalysis
           /** The type that will sign once approved. */
-          signerType: Nullable<ResolvedSignerType>
+          signerType: Nullable<SignerCustody>
       }
     | {
           type: 'signing_started'
-          signerType: ResolvedSignerType
+          signerType: SignerCustody
       }
     | { type: 'transport_started' }
     | {
@@ -205,5 +260,13 @@ export type SigningPipelineEvent =
 export {
     isTransactionRequest,
     isArbitraryDataRequest,
-    isArc60Request,
+    isAuthDataRequest,
+    isMessageRequest,
+    isUnsignedTransaction,
+    isUnsignedTransactionRequest,
 } from './guards'
+export {
+    reviewGroupOf,
+    type ReviewGroup,
+    type SignRequestGroupFacts,
+} from './reviewGroup'

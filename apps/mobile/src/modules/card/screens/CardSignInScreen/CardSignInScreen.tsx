@@ -11,6 +11,7 @@
  */
 
 import { Controller } from 'react-hook-form'
+import { Trans } from 'react-i18next'
 import {
     PWButton,
     PWCodeInput,
@@ -32,6 +33,7 @@ export const CardSignInScreen = () => {
         isValid,
         isSubmitting,
         isOtpRequired,
+        otpPhone,
         otpCode,
         onChangeOtp,
         isOtpValid,
@@ -41,6 +43,8 @@ export const CardSignInScreen = () => {
         handleResendOtp,
         handleSignIn,
         handleForgotPassword,
+        isAccountLocked,
+        handleOpenSupport,
     } = useCardSignInScreen()
 
     return (
@@ -62,6 +66,7 @@ export const CardSignInScreen = () => {
                                     'peraCard.sign_in.email_placeholder',
                                 )}
                                 keyboardType='email-address'
+                                autoComplete='username'
                                 autoCapitalize='none'
                                 autoCorrect={false}
                                 returnKeyType='next'
@@ -94,8 +99,8 @@ export const CardSignInScreen = () => {
                                 )}
                                 secureTextEntry
                                 showVisibilityToggle
-                                autoCapitalize='none'
-                                autoCorrect={false}
+                                isSensitive
+                                autoComplete='current-password'
                                 renderErrorMessage
                                 errorStyle={styles.errorMessage}
                                 errorMessage={
@@ -108,6 +113,27 @@ export const CardSignInScreen = () => {
                         )}
                     />
                 </PWView>
+
+                {isAccountLocked ? (
+                    <PWText
+                        variant='footnoteMedium'
+                        weight={400}
+                        style={styles.accountLocked}
+                        testID='card-sign-in-account-locked'
+                    >
+                        <Trans
+                            i18nKey='peraCard.sign_in.account_locked'
+                            components={[
+                                <PWText
+                                    key='link'
+                                    variant='linkPositive'
+                                    onPress={handleOpenSupport}
+                                    testID='card-sign-in-account-locked-contact'
+                                />,
+                            ]}
+                        />
+                    </PWText>
+                ) : null}
 
                 <PWText
                     variant='linkPositive'
@@ -124,7 +150,11 @@ export const CardSignInScreen = () => {
                             variant='body'
                             style={styles.otpDescription}
                         >
-                            {t('peraCard.sign_in.otp_body')}
+                            {otpPhone
+                                ? t('peraCard.sign_in.otp_body_with_phone', {
+                                      phone: otpPhone,
+                                  })
+                                : t('peraCard.sign_in.otp_body')}
                         </PWText>
                         <PWCodeInput
                             value={otpCode}

@@ -10,11 +10,24 @@
  limitations under the License
  */
 
-import type { PeraCardAccountStackParamList } from '@modules/card/routes/types'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { PeraCardAccountStackParamList } from '@modules/card'
+
+export type AccountTabKey = 'Overview' | 'Nfts' | 'History'
 
 export type AccountStackParamsList = {
-    AccountDetails?: { playConfetti?: boolean }
-    AssetDetails?: { assetId: string; isCollectible?: boolean }
-    CollectibleDetails?: { assetId: string }
+    AccountDetails?: { playConfetti?: boolean; tab?: AccountTabKey }
+    AssetDetails?: {
+        assetId: string
+        chainId: ChainId
+        isCollectible?: boolean
+    }
+    CollectibleDetails?: { assetId: string; chainId: ChainId }
+    HideTokens?: undefined
     RemoveAssets?: undefined
+    /** `scope` is the network whose approvals the screen lists. */
+    TokenApprovals: { accountId: string; scope: ChainScope }
 } & PeraCardAccountStackParamList

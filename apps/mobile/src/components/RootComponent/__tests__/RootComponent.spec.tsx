@@ -23,22 +23,28 @@ import { act, render, screen } from '@test-utils/render'
 import { RootComponent } from '../RootComponent'
 import { useAutoLockListener } from '@modules/security/components/AutoLockGuard/useAutoLockListener'
 import { useLockScreen } from '@modules/security/components/AutoLockGuard/useLockScreen'
+import { useDeviceRegistration } from '@perawallet/wallet-core-device'
 
 // PromptContainer (T&C re-acceptance, PIN setup) must render
 // (a) inside RootContentContainer, above the navigator, and (b) inside
-// AutoLockGuard's children so the lock overlay hides it. A JSX reorder that
-// moves it outside AutoLockGuard would silently reintroduce the orphaned
-// touch-swallowing bug this branch fixed — this test pins that mount point
-// by driving the real AutoLockGuard + PromptContainer + usePromptContainer
+// AutoLockGuard's children so the lock overlay hides it. Mounted outside
+// AutoLockGuard it is orphaned and swallows touches, so this test pins that
+// mount point by driving the real AutoLockGuard + PromptContainer + usePromptContainer
 // through the guard's public hook seams, everything else stubbed inert.
 
 vi.mock('@routes/index', () => ({ MainRoutes: () => null }))
-vi.mock('@modules/webview', () => ({ WebViewOverlay: () => null }))
+vi.mock('@modules/webview/shell', () => ({ WebViewOverlay: () => null }))
+vi.mock('@modules/migration/shell', () => ({ useLegacyDataWipe: vi.fn() }))
 vi.mock('@components/OfflineBanner', () => ({ OfflineBanner: () => null }))
-vi.mock('@modules/walletconnect/providers/WalletConnectProvider', () => ({
-    WalletConnectProvider: ({ children }: React.PropsWithChildren) => children,
+// Marker wrappers, not passthroughs: the mount point is what the second
+// describe block below asserts, so the tree has to say which provider wrapped
+// the app content — the same reason PromptContainer is stubbed as a marker.
+vi.mock('@modules/connections/shell', () => ({
+    ConnectionsProvider: ({ children }: React.PropsWithChildren) => (
+        <div data-testid='connections-provider'>{children}</div>
+    ),
 }))
-vi.mock('@modules/walletconnect/components/PairingProgressOverlay', () => ({
+vi.mock('@modules/walletconnect/shell', () => ({
     PairingProgressOverlay: () => null,
 }))
 vi.mock('@modules/signing/components/SigningOverlays', () => ({
@@ -56,6 +62,10 @@ vi.mock(
         useSyncMultisigAccountsOnNetworkSwitch: vi.fn(),
     }),
 )
+vi.mock('@modules/cloud-backup', () => ({
+    useBackupSyncLifecycle: () => undefined,
+}))
+
 vi.mock('@modules/network', () => ({
     useNetworkStatusListener: vi.fn(),
 }))
@@ -65,13 +75,16 @@ vi.mock('@modules/token', () => ({
 vi.mock('@hooks/useNotificationReceivedListener', () => ({
     useNotificationReceivedListener: vi.fn(),
 }))
-vi.mock('@hooks/useNotificationDeeplinkListener', () => ({
+vi.mock('@modules/deeplink/shell', () => ({
     useNotificationDeeplinkListener: vi.fn(),
 }))
 vi.mock('@hooks/useErrorToast', () => ({
     useErrorToast: () => ({ showError: vi.fn() }),
 }))
-vi.mock('@perawallet/wallet-core-device', () => ({
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
     useDeviceRegistration: vi.fn(),
 }))
 // Pairs with the useDeviceRegistration stub above to keep DeviceRegistrar
@@ -101,10 +114,16 @@ vi.mock('@perawallet/wallet-core-security', () => ({
         enableBiometrics: vi.fn(),
     })),
 }))
+vi.mock('@modules/accounts/shell', () => ({
+    useNetworkChipFollowsSelection: vi.fn(),
+}))
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(() => [{ address: 'ACCOUNT_1' }]),
     useHasAccounts: vi.fn(() => true),
     useSyncNewAccounts: vi.fn(),
+    useAbandonedImportSeedSweep: vi.fn(),
+    useHiddenTokensInvalidation: vi.fn(),
+    useRegisteredChainIds: vi.fn(() => ['algorand']),
 }))
 
 // The T&C gate is the trigger this test drives: real usePromptContainer,
@@ -121,8 +140,8 @@ vi.mock('@modules/onboarding/components/TermsAndConditionsSheet', () => ({
     ),
 }))
 
-// The banner surface is queued by the prompt container now, so it is part of
-// the container's import graph. Stubbed here for the same reason the terms
+// The banner surface is queued by the prompt container, so it is part of the
+// container's import graph. Stubbed here for the same reason the terms
 // prompt is: this file tests the mount point, not what a prompt renders.
 vi.mock('@modules/prompts/hooks/useBannerPrompt', () => ({
     useBannerPrompt: () => ({ isDue: false, isForced: false }),
@@ -146,6 +165,13 @@ vi.mock('@modules/prompts/components/LegacyQuantumPrompt', () => ({
     ),
 }))
 
+vi.mock('@perawallet/wallet-core-settings', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-settings')
+    >()),
+    useAnalyticsConsent: () => ({ consent: 'granted', setConsent: vi.fn() }),
+}))
+
 // AutoLockGuard's own JSX (the display-hiding wrapper + LockOverlayProvider)
 // stays real; only its two data-fetching hooks are stubbed so the guard's
 // active/inactive state is directly controllable per test.
@@ -159,10 +185,16 @@ vi.mock('@modules/security/components/AutoLockGuard/useLockScreen', () => ({
     useLockScreen: vi.fn(),
 }))
 
-const setGuardActive = (isChecking: boolean) => {
+const setGuardActive = (
+    isChecking: boolean,
+    isInitialized = true,
+    isWipeRecoveryRequired = false,
+) => {
     ;(useAutoLockListener as Mock).mockReturnValue({
         isLocked: false,
         isChecking,
+        isInitialized,
+        isWipeRecoveryRequired,
         unlock: vi.fn(),
         handleResetData: vi.fn(),
     })
@@ -188,7 +220,6 @@ describe('RootComponent PromptContainer mount point', () => {
 
     afterEach(() => {
         vi.useRealTimers()
-        vi.clearAllMocks()
     })
 
     it('shows the T&C prompt as soon as the lock guard clears', () => {
@@ -196,10 +227,9 @@ describe('RootComponent PromptContainer mount point', () => {
 
         render(<RootComponent fcmToken={null} />)
 
-        // No display delay for a gate. It holds bottom-sheet presentation from
-        // the moment it is due, so waiting would leave a window where the app
-        // looks usable but silently discards sheets. The reveal
-        // animation carries the beat the delay used to.
+        // No display delay for a gate: it holds bottom-sheet presentation from
+        // the moment it is due, so a delay would leave a window where the app
+        // looks usable but silently discards sheets.
         expect(screen.getByTestId('terms-acceptance-prompt')).toBeTruthy()
     })
 
@@ -213,5 +243,56 @@ describe('RootComponent PromptContainer mount point', () => {
         })
 
         expect(screen.queryByTestId('terms-acceptance-prompt')).toBeNull()
+    })
+
+    it('defers device registration until startup wipe recovery has finished', () => {
+        vi.mocked(useDeviceRegistration).mockClear()
+        setGuardActive(true, false)
+        const { rerender } = render(<RootComponent fcmToken={null} />)
+
+        expect(useDeviceRegistration).not.toHaveBeenCalled()
+
+        setGuardActive(false, true, true)
+        rerender(<RootComponent fcmToken={null} />)
+
+        expect(useDeviceRegistration).not.toHaveBeenCalled()
+
+        setGuardActive(false)
+        rerender(<RootComponent fcmToken={null} />)
+
+        expect(useDeviceRegistration).toHaveBeenCalled()
+    })
+})
+
+// The registry provider owns every connection handler's lifecycle: pairing,
+// the approval and success sheets, the reconnect sweep, and the legacy-session
+// migration all hang off this one mount. Nothing else in the app asserts it,
+// so moving the mount out from around the app content has to fail here or it
+// fails nowhere.
+describe('RootComponent connections provider mount point', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+        mockUseTermsAcceptance.mockReturnValue({
+            needsAcceptance: true,
+            currentVersion: '2',
+            acceptCurrentTerms: vi.fn(),
+        })
+        setGuardActive(false)
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('wraps the app content in ConnectionsProvider', () => {
+        render(<RootComponent fcmToken={null} />)
+
+        const provider = screen.getByTestId('connections-provider')
+        // Containment, not mere presence: every consumer of
+        // `useConnectionRegistry` renders inside the app content, so a
+        // provider mounted as a sibling would type-check and still throw.
+        expect(
+            provider.contains(screen.getByTestId('terms-acceptance-prompt')),
+        ).toBe(true)
     })
 })

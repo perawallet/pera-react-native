@@ -11,11 +11,12 @@
  */
 
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { fetchCardStatus } from '../api/card'
 import type { Card } from '../models'
+import { useCardStore } from '../store'
 import { cardQueryKeys } from './querykeys'
 
 type CardStatusRefetchInterval = UseQueryOptions<
@@ -33,17 +34,37 @@ export type UseCardStatusQueryOptions = {
      * card until it turns ACTIVE.
      */
     refetchInterval?: CardStatusRefetchInterval
+    /** `'always'` for a caller that must not act on data cached before it mounted. */
+    refetchOnMount?: boolean | 'always'
 }
 
 /** `data` is `null` when no card has been ordered. */
-export const useCardStatusQuery = (options?: UseCardStatusQueryOptions) => {
-    const { network } = useNetwork()
-
+export const useCardStatusQuery = (
+    scope: ChainScope,
+    options?: UseCardStatusQueryOptions,
+) => {
     return useQuery({
-        queryKey: cardQueryKeys.status(network),
-        queryFn: ({ signal }) => fetchCardStatus({ network, signal }),
+        queryKey: cardQueryKeys.status(scope),
+        queryFn: async ({ signal }) => {
+            const card = await fetchCardStatus({ scope, signal })
+            // Persisted so screens can show the card's last digits and state
+            // before this query resolves on the next launch.
+            useCardStore.getState().setCardSnapshot(
+                card
+                    ? {
+                          cardId: card.id ?? null,
+                          status: card.status,
+                          // Readers check for null, so an empty value is
+                          // stored as missing rather than rendered.
+                          panLast4: card.panLast4 || null,
+                      }
+                    : null,
+            )
+            return card
+        },
         staleTime: config.reactQueryShortLivedStaleTime,
         enabled: options?.enabled ?? true,
         refetchInterval: options?.refetchInterval,
+        refetchOnMount: options?.refetchOnMount,
     })
 }

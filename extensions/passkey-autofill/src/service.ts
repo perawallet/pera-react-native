@@ -11,6 +11,7 @@
  */
 
 import { Platform } from 'react-native'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type {
     NativeStoredCredential,
     PasskeyAutofillEventCallback,
@@ -23,22 +24,21 @@ import type {
  * module surface that the service consumes. Declared as a structural type so
  * tests can inject a mock without depending on the native module at all.
  *
- * The native surface is **platform-dependent**: several methods
- * (`getStoredCredentials`, `refreshCredentialIdentities`,
- * `replaceCredentialIdentities`, `getDiagnostics`) are
- * implemented on iOS only — on Android the credential provider reads MMKV
- * directly so they're simply not registered. Every call therefore goes
- * through {@link PasskeyAutofillService.invoke} which no-ops when the method
- * is absent rather than throwing `undefined is not a function`.
+ * Both platforms register every method below in the pinned native package;
+ * {@link PasskeyAutofillService.invoke} still no-ops a missing one so an older
+ * native build degrades instead of throwing `undefined is not a function`. On
+ * Android `refreshCredentialIdentities` is a no-op (there is no identity store
+ * to fill), and `getStoredCredentials` lists the `k/` metadata records.
  */
 export interface PasskeyAutofillNativeAPI {
     setMasterKey(secret: Uint8Array): Promise<void>
     setMainKeyId(id: string): Promise<void>
-    getMainKeyId?(): Promise<string | null>
+    setRegistrationParentKeyId?(id: string): Promise<void>
+    getMainKeyId?(): Promise<Nullable<string>>
     /** @deprecated use {@link PasskeyAutofillNativeAPI.setMainKeyId} */
     setHdRootKeyId(id: string): Promise<void>
     /** @deprecated use {@link PasskeyAutofillNativeAPI.getMainKeyId} */
-    getHdRootKeyId?(): Promise<string | null>
+    getHdRootKeyId?(): Promise<Nullable<string>>
     configureIntentActions(get: string, create: string): Promise<void>
     clearCredentials(): Promise<void>
     deleteCredential(credentialId: string): Promise<void>
@@ -87,9 +87,9 @@ export class PasskeyAutofillService {
         args: unknown[],
         fallback: T,
     ): Promise<T> {
-        const fn = this.native[method] as
-            | ((...a: unknown[]) => T | Promise<T>)
-            | undefined
+        const fn = this.native[method] as Optional<
+            (...a: unknown[]) => T | Promise<T>
+        >
         if (typeof fn !== 'function') {
             return Promise.resolve(fallback)
         }
@@ -111,8 +111,13 @@ export class PasskeyAutofillService {
         return this.invoke('setMainKeyId', [id], undefined)
     }
 
-    getMainKeyId(): Promise<string | null> {
-        return this.invoke<string | null>('getMainKeyId', [], null)
+    /** Authorizes this parent for new credentials. An empty id revokes it. */
+    setRegistrationParentKeyId(id: string): Promise<void> {
+        return this.invoke('setRegistrationParentKeyId', [id], undefined)
+    }
+
+    getMainKeyId(): Promise<Nullable<string>> {
+        return this.invoke<Nullable<string>>('getMainKeyId', [], null)
     }
 
     /**
@@ -132,8 +137,8 @@ export class PasskeyAutofillService {
      * so it is the one probe that can tell whether the native side still
      * holds a parent id at all.
      */
-    getHdRootKeyId(): Promise<string | null> {
-        return this.invoke<string | null>('getHdRootKeyId', [], null)
+    getHdRootKeyId(): Promise<Nullable<string>> {
+        return this.invoke<Nullable<string>>('getHdRootKeyId', [], null)
     }
 
     /**
@@ -168,7 +173,7 @@ export class PasskeyAutofillService {
         )
     }
 
-    /** iOS-only — no-ops on Android, where the provider reads MMKV directly. */
+    /** A no-op on Android, which has no identity store to fill. */
     refreshCredentialIdentities(): Promise<void> {
         return this.invoke('refreshCredentialIdentities', [], undefined)
     }

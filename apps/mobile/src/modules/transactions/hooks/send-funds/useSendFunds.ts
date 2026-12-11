@@ -11,18 +11,29 @@
  */
 
 import { create } from 'zustand'
-import type { Arc59SendSummaryResponse } from '@perawallet/wallet-core-asa-inbox'
 import type { Decimal } from 'decimal.js'
+import type {
+    AssetRef,
+    ChainId,
+    FeePreset,
+} from '@perawallet/wallet-core-chain-contract'
 import { registerStore } from '@perawallet/wallet-core-shared'
+import type { AssetInboxQuote } from '@perawallet/wallet-core-transactions'
 
-type SendMode = 'normal' | 'express' | 'sendArc59'
+type SendMode = 'normal' | 'express' | 'sendAssetInbox'
 
 type SendFundsState = {
-    selectedAssetId?: string
+    /** The asset sent; its chain is the chain the whole send runs on. */
+    selectedAsset?: AssetRef
+    /**
+     * The network picked on Choose Network, or pinned by an entry point that
+     * names one. The selected asset's chain wins once there is one.
+     */
+    chainId?: ChainId
     canSelectAsset: boolean
     amount?: Decimal
     /**
-     * Raw base-unit amount carried by an ASSET_TRANSFER deeplink. The
+     * Raw base-unit amount carried by a TRANSFER deeplink. The
      * deeplink can't convert to display units up front because that needs
      * the asset's `decimals` (only known after the asset query resolves).
      * InputScreen reads this once `asset` is loaded, converts to display
@@ -31,23 +42,52 @@ type SendFundsState = {
     pendingAmountBaseUnits?: string
     note?: string
     destination?: string
+    /**
+     * The `destination` the entry point filled in before the flow opened
+     * (account actions, a contact, an address deep link), so it can be told
+     * apart from a recipient the user picked.
+     */
+    prefilledDestination?: string
+    /** Cleared whenever the destination changes, so it never carries over. */
+    isRecipientAcknowledged: boolean
     onFinished?: () => void
     sendMode: SendMode
-    arc59Summary?: Arc59SendSummaryResponse
+    assetInboxQuote?: AssetInboxQuote
     isCloseAccount: boolean
+    /** Digits typed on the amount screen that `amount` doesn't hold yet. */
+    hasUnsavedInput: boolean
+    /**
+     * Set when a browser tab reopens a send the extension popup couldn't sign.
+     * The amount screen presses Next once for the user, so the flow lands back
+     * on its confirmation step.
+     */
+    shouldContinueToConfirm: boolean
+    feePreset: FeePreset
+    /** The amount is the most the balance allows, so the review re-sizes it to the chosen fee speed. */
+    isMaxAmount: boolean
+    /** Base units of the native asset: the max fee shown on the review, which the build must stay within. */
+    confirmedMaxFee?: Decimal
 }
 
 type SendFundsActions = {
-    setSelectedAssetId: (id?: string) => void
+    setSelectedAsset: (asset?: AssetRef) => void
+    setChainId: (chainId?: ChainId) => void
     setCanSelectAsset: (canSelect: boolean) => void
     setAmount: (amount?: Decimal) => void
     setPendingAmountBaseUnits: (raw?: string) => void
     setNote: (note?: string) => void
     setDestination: (address?: string) => void
+    snapshotPrefilledDestination: () => void
+    setIsRecipientAcknowledged: (isAcknowledged: boolean) => void
     setOnFinished: (fn: () => void) => void
     setSendMode: (mode: SendMode) => void
-    setArc59Summary: (summary?: Arc59SendSummaryResponse) => void
+    setAssetInboxQuote: (quote?: AssetInboxQuote) => void
     setIsCloseAccount: (isClose: boolean) => void
+    setHasUnsavedInput: (hasInput: boolean) => void
+    setShouldContinueToConfirm: (shouldContinue: boolean) => void
+    setFeePreset: (preset: FeePreset) => void
+    setIsMaxAmount: (isMax: boolean) => void
+    setConfirmedMaxFee: (fee?: Decimal) => void
     reset: () => void
     resetState: () => void
 }
@@ -55,30 +95,50 @@ type SendFundsActions = {
 type SendFundsStore = SendFundsState & SendFundsActions
 
 const initialState: SendFundsState = {
-    selectedAssetId: undefined,
+    selectedAsset: undefined,
+    chainId: undefined,
     canSelectAsset: true,
     amount: undefined,
     pendingAmountBaseUnits: undefined,
     note: undefined,
     destination: undefined,
+    prefilledDestination: undefined,
+    isRecipientAcknowledged: false,
     onFinished: undefined,
     sendMode: 'normal',
-    arc59Summary: undefined,
+    assetInboxQuote: undefined,
     isCloseAccount: false,
+    hasUnsavedInput: false,
+    shouldContinueToConfirm: false,
+    feePreset: 'normal',
+    isMaxAmount: false,
+    confirmedMaxFee: undefined,
 }
 
 export const useSendFundsStore = create<SendFundsStore>()(set => ({
     ...initialState,
-    setSelectedAssetId: id => set({ selectedAssetId: id }),
+    setSelectedAsset: asset => set({ selectedAsset: asset }),
+    setChainId: chainId => set({ chainId }),
     setCanSelectAsset: canSelect => set({ canSelectAsset: canSelect }),
     setAmount: amount => set({ amount }),
     setPendingAmountBaseUnits: raw => set({ pendingAmountBaseUnits: raw }),
     setNote: note => set({ note }),
-    setDestination: address => set({ destination: address }),
+    setDestination: address =>
+        set({ destination: address, isRecipientAcknowledged: false }),
+    snapshotPrefilledDestination: () =>
+        set(state => ({ prefilledDestination: state.destination })),
+    setIsRecipientAcknowledged: isAcknowledged =>
+        set({ isRecipientAcknowledged: isAcknowledged }),
     setOnFinished: fn => set({ onFinished: fn }),
     setSendMode: mode => set({ sendMode: mode }),
-    setArc59Summary: summary => set({ arc59Summary: summary }),
+    setAssetInboxQuote: quote => set({ assetInboxQuote: quote }),
     setIsCloseAccount: isClose => set({ isCloseAccount: isClose }),
+    setHasUnsavedInput: hasInput => set({ hasUnsavedInput: hasInput }),
+    setShouldContinueToConfirm: shouldContinue =>
+        set({ shouldContinueToConfirm: shouldContinue }),
+    setFeePreset: preset => set({ feePreset: preset }),
+    setIsMaxAmount: isMax => set({ isMaxAmount: isMax }),
+    setConfirmedMaxFee: fee => set({ confirmedMaxFee: fee }),
     reset: () => set(initialState),
     resetState: () => set(initialState),
     clearStorage: () => {},
@@ -93,31 +153,49 @@ registerStore({
 // Explicit return types for decoupled access
 
 type UseSendFundsResult = {
+    selectedAsset?: AssetRef
     selectedAssetId?: string
+    chainId?: ChainId
     canSelectAsset: boolean
     amount?: Decimal
     pendingAmountBaseUnits?: string
     note?: string
     destination?: string
+    prefilledDestination?: string
+    isRecipientAcknowledged: boolean
     onFinished?: () => void
     sendMode: SendMode
-    arc59Summary?: Arc59SendSummaryResponse
+    assetInboxQuote?: AssetInboxQuote
     isCloseAccount: boolean
-    setSelectedAssetId: (id?: string) => void
+    hasUnsavedInput: boolean
+    shouldContinueToConfirm: boolean
+    feePreset: FeePreset
+    isMaxAmount: boolean
+    confirmedMaxFee?: Decimal
+    setSelectedAsset: (asset?: AssetRef) => void
+    setChainId: (chainId?: ChainId) => void
     setCanSelectAsset: (canSelect: boolean) => void
     setAmount: (amount?: Decimal) => void
     setPendingAmountBaseUnits: (raw?: string) => void
     setNote: (note?: string) => void
     setDestination: (address?: string) => void
+    snapshotPrefilledDestination: () => void
+    setIsRecipientAcknowledged: (isAcknowledged: boolean) => void
     setOnFinished: (fn: () => void) => void
     setSendMode: (mode: SendMode) => void
-    setArc59Summary: (summary?: Arc59SendSummaryResponse) => void
+    setAssetInboxQuote: (quote?: AssetInboxQuote) => void
     setIsCloseAccount: (isClose: boolean) => void
+    setHasUnsavedInput: (hasInput: boolean) => void
+    setShouldContinueToConfirm: (shouldContinue: boolean) => void
+    setFeePreset: (preset: FeePreset) => void
+    setIsMaxAmount: (isMax: boolean) => void
+    setConfirmedMaxFee: (fee?: Decimal) => void
     reset: () => void
 }
 
 export const useSendFunds = (): UseSendFundsResult => {
-    const selectedAssetId = useSendFundsStore(state => state.selectedAssetId)
+    const selectedAsset = useSendFundsStore(state => state.selectedAsset)
+    const chainId = useSendFundsStore(state => state.chainId)
     const canSelectAsset = useSendFundsStore(state => state.canSelectAsset)
     const amount = useSendFundsStore(state => state.amount)
     const pendingAmountBaseUnits = useSendFundsStore(
@@ -125,12 +203,23 @@ export const useSendFunds = (): UseSendFundsResult => {
     )
     const note = useSendFundsStore(state => state.note)
     const destination = useSendFundsStore(state => state.destination)
+    const prefilledDestination = useSendFundsStore(
+        state => state.prefilledDestination,
+    )
+    const snapshotPrefilledDestination = useSendFundsStore(
+        state => state.snapshotPrefilledDestination,
+    )
+    const isRecipientAcknowledged = useSendFundsStore(
+        state => state.isRecipientAcknowledged,
+    )
+    const setIsRecipientAcknowledged = useSendFundsStore(
+        state => state.setIsRecipientAcknowledged,
+    )
     const onFinished = useSendFundsStore(state => state.onFinished)
     const sendMode = useSendFundsStore(state => state.sendMode)
-    const arc59Summary = useSendFundsStore(state => state.arc59Summary)
-    const setSelectedAssetId = useSendFundsStore(
-        state => state.setSelectedAssetId,
-    )
+    const assetInboxQuote = useSendFundsStore(state => state.assetInboxQuote)
+    const setSelectedAsset = useSendFundsStore(state => state.setSelectedAsset)
+    const setChainId = useSendFundsStore(state => state.setChainId)
     const setCanSelectAsset = useSendFundsStore(
         state => state.setCanSelectAsset,
     )
@@ -142,34 +231,71 @@ export const useSendFunds = (): UseSendFundsResult => {
     const setDestination = useSendFundsStore(state => state.setDestination)
     const setOnFinished = useSendFundsStore(state => state.setOnFinished)
     const setSendMode = useSendFundsStore(state => state.setSendMode)
-    const setArc59Summary = useSendFundsStore(state => state.setArc59Summary)
+    const setAssetInboxQuote = useSendFundsStore(
+        state => state.setAssetInboxQuote,
+    )
     const isCloseAccount = useSendFundsStore(state => state.isCloseAccount)
     const setIsCloseAccount = useSendFundsStore(
         state => state.setIsCloseAccount,
     )
+    const hasUnsavedInput = useSendFundsStore(state => state.hasUnsavedInput)
+    const setHasUnsavedInput = useSendFundsStore(
+        state => state.setHasUnsavedInput,
+    )
+    const shouldContinueToConfirm = useSendFundsStore(
+        state => state.shouldContinueToConfirm,
+    )
+    const setShouldContinueToConfirm = useSendFundsStore(
+        state => state.setShouldContinueToConfirm,
+    )
+    const feePreset = useSendFundsStore(state => state.feePreset)
+    const setFeePreset = useSendFundsStore(state => state.setFeePreset)
+    const isMaxAmount = useSendFundsStore(state => state.isMaxAmount)
+    const setIsMaxAmount = useSendFundsStore(state => state.setIsMaxAmount)
+    const confirmedMaxFee = useSendFundsStore(state => state.confirmedMaxFee)
+    const setConfirmedMaxFee = useSendFundsStore(
+        state => state.setConfirmedMaxFee,
+    )
     const reset = useSendFundsStore(state => state.reset)
 
     return {
-        selectedAssetId,
+        selectedAsset,
+        selectedAssetId: selectedAsset?.assetId,
+        chainId,
         canSelectAsset,
         amount,
         pendingAmountBaseUnits,
         note,
         destination,
+        prefilledDestination,
+        isRecipientAcknowledged,
         onFinished,
         sendMode,
-        arc59Summary,
+        assetInboxQuote,
         isCloseAccount,
-        setSelectedAssetId,
+        hasUnsavedInput,
+        shouldContinueToConfirm,
+        feePreset,
+        isMaxAmount,
+        confirmedMaxFee,
+        setSelectedAsset,
+        setChainId,
         setCanSelectAsset,
         setAmount,
         setPendingAmountBaseUnits,
         setNote,
         setDestination,
+        snapshotPrefilledDestination,
+        setIsRecipientAcknowledged,
         setOnFinished,
         setSendMode,
-        setArc59Summary,
+        setAssetInboxQuote,
         setIsCloseAccount,
+        setHasUnsavedInput,
+        setShouldContinueToConfirm,
+        setFeePreset,
+        setIsMaxAmount,
+        setConfirmedMaxFee,
         reset,
     }
 }

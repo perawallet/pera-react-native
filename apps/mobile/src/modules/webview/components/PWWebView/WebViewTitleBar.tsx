@@ -12,13 +12,10 @@
 
 import { useMemo } from 'react'
 import { useLanguage } from '@hooks/useLanguage'
-import { PWIcon } from '@components/core/PWIcon'
-import { PWTouchableOpacity } from '@components/core/PWTouchableOpacity'
-import { PWView } from '@components/core/PWView'
+import { PWIcon, PWTouchableOpacity, PWView, PWText } from '@components/core'
 import { useStyles } from './styles'
-import { PWText } from '@components/core/PWText'
-import { getTestProps } from '@utils/test-id-helper'
 import { getDisplayHost } from './getDisplayHost'
+import { WebViewAccountChip } from './WebViewAccountChip'
 
 export type WebViewTitleBarProps = {
     title: string
@@ -49,7 +46,7 @@ export const WebViewTitleBar = ({
         <PWView style={styles.titleBar}>
             <PWView style={styles.titleIconContainer}>
                 <PWTouchableOpacity
-                    {...getTestProps('webview_close_button')}
+                    testID='webview_close_button'
                     onPress={onCloseRequested}
                 >
                     <PWIcon
@@ -74,13 +71,16 @@ export const WebViewTitleBar = ({
                     {domain}
                 </PWText>
             </PWView>
-            <PWView style={styles.titleIconContainer}>
-                <PWIcon
-                    name='reload'
-                    onPress={onReload}
-                    variant='primary'
-                    size='md'
-                />
+            <PWView style={styles.titleActions}>
+                <WebViewAccountChip url={url} />
+                <PWView style={styles.titleIconContainer}>
+                    <PWIcon
+                        name='reload'
+                        onPress={onReload}
+                        variant='primary'
+                        size='md'
+                    />
+                </PWView>
             </PWView>
         </PWView>
     )

@@ -11,16 +11,23 @@
  */
 
 import { useMemo } from 'react'
-import { getSignerFor } from '../utils'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import { getSignerFor } from '../signer-resolution'
 import { useAccountsStore } from '../store'
 import type { WalletAccount } from '../models'
+import { useSelectedChainStates } from './useSelectedChainStates'
 
+/** The account that signs for `address` on `chainId`, or null. */
 export const useSignerFor = (
-    address: string | undefined | null,
-): WalletAccount | null => {
+    address: Maybe<string>,
+    chainId: ChainId,
+): Nullable<WalletAccount> => {
     const accounts = useAccountsStore(state => state.accounts)
+    const chainStates = useSelectedChainStates(chainId)
     return useMemo(
-        () => (address ? getSignerFor(address, accounts) : null),
-        [address, accounts],
+        () => (address ? getSignerFor(address, accounts, chainId) : null),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- chainStates re-runs the memo: getSignerFor reads the chain-state store, not its arguments
+        [address, accounts, chainId, chainStates],
     )
 }

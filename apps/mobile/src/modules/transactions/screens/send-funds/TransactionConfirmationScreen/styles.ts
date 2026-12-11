@@ -17,19 +17,26 @@ export const useStyles = makeStyles(theme => {
         secondaryAmount: {
             color: theme.colors.textGray,
         },
-        feeValueContainer: {
+        amountRow: {
             flexDirection: 'row',
             alignItems: 'center',
-            gap: theme.spacing.xs,
-        },
-        linkContainer: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            marginTop: theme.spacing.xs,
             gap: theme.spacing.sm,
+            minWidth: 0,
         },
-        link: {
-            color: theme.colors.positive,
+        // On a wrapper, not AssetAmount's own `style`, which lands on the unit symbol and would let it shrink.
+        amount: {
+            flexShrink: 1,
+            minWidth: 0,
+        },
+        networkChip: {
+            marginTop: theme.spacing.sm,
+        },
+        addContact: {
+            alignSelf: 'flex-start',
+            marginTop: theme.spacing.xs,
+        },
+        footerNotice: {
+            marginBottom: theme.spacing.xl,
         },
         scrollContent: {
             gap: theme.spacing.xl,
@@ -37,3 +44,23 @@ export const useStyles = makeStyles(theme => {
         },
     }
 })
+
+export const useCloseAccountWarningStyles = makeStyles(theme => ({
+    container: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: theme.spacing.lg,
+        marginVertical: theme.spacing.xl,
+        backgroundColor: theme.colors.suspiciousBannerBg,
+        padding: theme.spacing.lg,
+        borderRadius: theme.spacing.sm,
+    },
+    messageContainer: {
+        flexShrink: 1,
+        gap: theme.spacing.xs,
+    },
+    message: {
+        flexShrink: 1,
+        color: theme.colors.suspiciousBannerContent,
+    },
+}))

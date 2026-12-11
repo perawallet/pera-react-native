@@ -16,25 +16,19 @@ const mocks = vi.hoisted(() => ({
     getLatestTransactionRoundTime: vi.fn(),
     fetchTransactionHistory: vi.fn(),
     upsertTransactions: vi.fn(),
-    backfillMissingCloseAmounts: vi.fn(),
-    backfillSwapAssetFacts: vi.fn(),
+    healCachedRows: vi.fn(),
+    hasCachedHistoryRows: vi.fn(),
 }))
 
-vi.mock('../../api/history', () => ({
+vi.mock('../../history-adapter', () => ({
     fetchTransactionHistory: mocks.fetchTransactionHistory,
+    healCachedRows: mocks.healCachedRows,
+    hasCachedHistoryRows: mocks.hasCachedHistoryRows,
 }))
 
 vi.mock('../../db', () => ({
     getLatestTransactionRoundTime: mocks.getLatestTransactionRoundTime,
     upsertTransactions: mocks.upsertTransactions,
-}))
-
-vi.mock('../close-amount-backfill', () => ({
-    backfillMissingCloseAmounts: mocks.backfillMissingCloseAmounts,
-}))
-
-vi.mock('../swap-asset-facts-backfill', () => ({
-    backfillSwapAssetFacts: mocks.backfillSwapAssetFacts,
 }))
 
 import { fetchAndPersistTransactions } from '../transaction-syncer'
@@ -49,32 +43,48 @@ beforeEach(() => {
     mocks.getLatestTransactionRoundTime.mockResolvedValue(null)
     mocks.fetchTransactionHistory.mockResolvedValue({ transactions: [] })
     mocks.upsertTransactions.mockResolvedValue(undefined)
-    mocks.backfillMissingCloseAmounts.mockResolvedValue(undefined)
-    mocks.backfillSwapAssetFacts.mockResolvedValue(undefined)
+    mocks.healCachedRows.mockResolvedValue(undefined)
+    mocks.hasCachedHistoryRows.mockReturnValue(true)
 })
 
 describe('fetchAndPersistTransactions', () => {
+    it('skips a chain that keeps no cached history rows', async () => {
+        mocks.hasCachedHistoryRows.mockReturnValue(false)
+
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
+
+        expect(mocks.fetchTransactionHistory).not.toHaveBeenCalled()
+        expect(mocks.upsertTransactions).not.toHaveBeenCalled()
+        expect(mocks.healCachedRows).not.toHaveBeenCalled()
+    })
+
     it('does a full fetch (no afterTime) when nothing is stored yet', async () => {
         mocks.getLatestTransactionRoundTime.mockResolvedValue(null)
         mocks.fetchTransactionHistory.mockResolvedValue({
             transactions: [{ id: 'tx1' }],
         })
 
-        await fetchAndPersistTransactions(ADDRESS, NETWORK)
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
 
         expect(mocks.getLatestTransactionRoundTime).toHaveBeenCalledWith({
             accountAddress: ADDRESS,
-            network: NETWORK,
+            scope: { chainId: 'algorand', networkId: NETWORK } as const,
         })
         expect(mocks.fetchTransactionHistory).toHaveBeenCalledWith({
             accountAddress: ADDRESS,
-            network: NETWORK,
+            scope: { chainId: 'algorand', networkId: NETWORK } as const,
             afterTime: undefined,
         })
         expect(mocks.upsertTransactions).toHaveBeenCalledWith({
             items: [{ id: 'tx1' }],
             accountAddress: ADDRESS,
-            network: NETWORK,
+            scope: { chainId: 'algorand', networkId: NETWORK } as const,
         })
     })
 
@@ -85,20 +95,23 @@ describe('fetchAndPersistTransactions', () => {
             transactions: [{ id: 'tx2' }],
         })
 
-        await fetchAndPersistTransactions(ADDRESS, NETWORK)
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
 
         const expectedAfterTime = new Date((latestRoundTime + 1) * 1000)
             .toISOString()
             .split('T')[0]
         expect(mocks.fetchTransactionHistory).toHaveBeenCalledWith({
             accountAddress: ADDRESS,
-            network: NETWORK,
+            scope: { chainId: 'algorand', networkId: NETWORK } as const,
             afterTime: expectedAfterTime,
         })
         expect(mocks.upsertTransactions).toHaveBeenCalledWith({
             items: [{ id: 'tx2' }],
             accountAddress: ADDRESS,
-            network: NETWORK,
+            scope: { chainId: 'algorand', networkId: NETWORK } as const,
         })
     })
 
@@ -106,25 +119,23 @@ describe('fetchAndPersistTransactions', () => {
         mocks.getLatestTransactionRoundTime.mockResolvedValue(null)
         mocks.fetchTransactionHistory.mockResolvedValue({ transactions: [] })
 
-        await fetchAndPersistTransactions(ADDRESS, NETWORK)
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
 
         expect(mocks.upsertTransactions).not.toHaveBeenCalled()
     })
 
-    it('runs the close-amount backfill after persisting the page', async () => {
-        await fetchAndPersistTransactions(ADDRESS, NETWORK)
+    it("runs the chain's repair of the account's cached rows", async () => {
+        await fetchAndPersistTransactions(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
 
-        expect(mocks.backfillMissingCloseAmounts).toHaveBeenCalledWith({
-            network: NETWORK,
-        })
-    })
-
-    it('heals swap rows cached without their asset facts', async () => {
-        await fetchAndPersistTransactions(ADDRESS, NETWORK)
-
-        expect(mocks.backfillSwapAssetFacts).toHaveBeenCalledWith({
-            network: NETWORK,
-            accountAddress: ADDRESS,
-        })
+        expect(mocks.healCachedRows).toHaveBeenCalledWith(ADDRESS, {
+            chainId: 'algorand',
+            networkId: NETWORK,
+        } as const)
     })
 })

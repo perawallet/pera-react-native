@@ -91,16 +91,24 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
     openData: mocks.openData,
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     logger: { warn: mocks.warn, error: mocks.error },
 }))
 
+import { PasskeyAutofillBootstrapError } from '../../errors'
 import {
     bootstrapPasskeyAutofill,
+    withPasskeyAutofillPaused,
     __resetBootstrapForTests,
 } from '../bootstrapPasskeyAutofill'
 
 const subtle = globalThis.crypto.subtle
+
+const IDENTITY_STORE_INTERNAL_ERROR =
+    'The operation couldn’t be completed. (ASCredentialIdentityStoreErrorDomain error 0.)'
 
 const intentActions = {
     getPasskeyAction: 'GET_ACTION',
@@ -111,6 +119,7 @@ const makeService = () => ({
     setMasterKey: vi.fn().mockResolvedValue(undefined),
     setHdRootKeyId: vi.fn().mockResolvedValue(undefined),
     setMainKeyId: vi.fn().mockResolvedValue(undefined),
+    setRegistrationParentKeyId: vi.fn().mockResolvedValue(undefined),
     getHdRootKeyId: vi.fn().mockResolvedValue(null),
     configureIntentActions: vi.fn().mockResolvedValue(undefined),
     isProviderActive: vi.fn().mockResolvedValue(true),
@@ -161,13 +170,13 @@ const seedHdRoot = (id = 'root-id') =>
     seedKeystore({ id, type: 'hd-root-key', algorithm: 'raw' }, ROOT_SEED)
 
 /** The dp256 main key, distinguished from the XHD root only by its scheme. */
-const seedPasskeyMainKey = (id = 'main-id') =>
+const seedPasskeyMainKey = (id = 'main-id', parentKeyId?: string) =>
     seedKeystore(
         {
             id,
             type: 'hd-root-key',
             algorithm: 'P256',
-            metadata: { storage: 'bytes', scheme: 'pbkdf2-p256' },
+            metadata: { storage: 'bytes', scheme: 'pbkdf2-p256', parentKeyId },
         },
         new Uint8Array(64).fill(6),
     )
@@ -284,9 +293,76 @@ describe('bootstrapPasskeyAutofill', () => {
             }),
         ).resolves.toBe('failed')
 
-        expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
-            step: 'refreshCredentialIdentities',
-        })
+        expect(mocks.error).toHaveBeenCalledWith(
+            expect.any(PasskeyAutofillBootstrapError),
+            { step: 'refreshCredentialIdentities' },
+        )
+    })
+
+    it('skips refreshing identities while the app is in the background', async () => {
+        const service = makeService()
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground: () => true,
+            }),
+        ).resolves.toBe('ready')
+
+        expect(service.setMasterKey).toHaveBeenCalled()
+        expect(service.configureIntentActions).toHaveBeenCalled()
+        expect(service.isProviderActive).not.toHaveBeenCalled()
+        expect(service.refreshCredentialIdentities).not.toHaveBeenCalled()
+        expect(mocks.error).not.toHaveBeenCalled()
+    })
+
+    it('warns instead of reporting when the refresh fails after the app left the foreground', async () => {
+        const service = makeService()
+        service.refreshCredentialIdentities.mockRejectedValue(
+            new Error(IDENTITY_STORE_INTERNAL_ERROR),
+        )
+        const isAppInBackground = vi
+            .fn()
+            .mockReturnValueOnce(false)
+            .mockReturnValue(true)
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground,
+            }),
+        ).resolves.toBe('ready')
+
+        expect(mocks.error).not.toHaveBeenCalled()
+        expect(mocks.warn).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ step: 'refreshCredentialIdentities' }),
+        )
+    })
+
+    it('still reports an internal identity-store error raised in the foreground', async () => {
+        const service = makeService()
+        service.refreshCredentialIdentities.mockRejectedValue(
+            new Error(IDENTITY_STORE_INTERNAL_ERROR),
+        )
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground: () => false,
+            }),
+        ).resolves.toBe('failed')
+
+        const [error, context] = mocks.error.mock.calls[0]
+        expect(error).toBeInstanceOf(PasskeyAutofillBootstrapError)
+        expect(error.metadata.reportCode).toBe(
+            'passkeys.bootstrap.refreshCredentialIdentities',
+        )
+        expect(error.message).toBe(IDENTITY_STORE_INTERNAL_ERROR)
+        expect(context).toEqual({ step: 'refreshCredentialIdentities' })
     })
 
     it('prefers the dp256 main key over the XHD root', async () => {
@@ -318,6 +394,176 @@ describe('bootstrapPasskeyAutofill', () => {
         })
 
         expect(service.setMainKeyId).toHaveBeenCalledWith('main-id')
+    })
+
+    it('keeps the existing assertion parent and authorizes an account-backed root for registration', async () => {
+        const service = makeService()
+        await seedHdRoot('unclaimed')
+        await seedPasskeyMainKey('existing-main', 'unclaimed/entropy')
+        await seedHdRoot('wallet-root')
+
+        await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+            getPasskeyAnchorSeedIds: () => new Set(['wallet-root']),
+        })
+
+        expect(service.setMainKeyId).toHaveBeenCalledWith('existing-main')
+        expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+            'wallet-root',
+        )
+    })
+
+    it('authorizes a main key through the entropy of an account-backed root', async () => {
+        const service = makeService()
+        await seedHdRoot()
+        await seedKeystore({
+            id: 'entropy',
+            type: 'secret-key',
+            metadata: { parentKeyId: 'root-id', entropyKey: true },
+        })
+        await seedPasskeyMainKey('main-id', 'entropy')
+
+        await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+            getPasskeyAnchorSeedIds: () => new Set(['root-id']),
+        })
+
+        expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+            'main-id',
+        )
+    })
+
+    describe('when no main key is account-backed', () => {
+        const seedOrphanedMainKey = async () => {
+            await seedHdRoot('a-orphan')
+            await seedKeystore({
+                id: 'a-orphan/entropy',
+                type: 'secret-key',
+                metadata: { parentKeyId: 'a-orphan', entropyKey: true },
+            })
+            await seedPasskeyMainKey(
+                'a-orphan-passkey-main',
+                'a-orphan/entropy',
+            )
+        }
+
+        const seedAnchoredRoot = async (id: string) => {
+            await seedHdRoot(id)
+            await seedKeystore({
+                id: `${id}/entropy`,
+                type: 'secret-key',
+                metadata: { parentKeyId: id, entropyKey: true },
+            })
+        }
+
+        const mintInto =
+            () => async (seedKeyId: string, entropyChildId: string) => {
+                const id = `${seedKeyId}-passkey-main`
+                await seedPasskeyMainKey(id, entropyChildId)
+                return id
+            }
+
+        it('mints one on the lowest anchored root with entropy and authorizes it', async () => {
+            const service = makeService()
+            await seedOrphanedMainKey()
+            await seedAnchoredRoot('wallet-b')
+            await seedAnchoredRoot('wallet-a')
+            const mintPasskeyMainKey = vi.fn(mintInto())
+
+            await bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                getPasskeyAnchorSeedIds: () =>
+                    new Set(['wallet-a', 'wallet-b']),
+                mintPasskeyMainKey,
+            })
+
+            expect(mintPasskeyMainKey).toHaveBeenCalledExactlyOnceWith(
+                'wallet-a',
+                'wallet-a/entropy',
+            )
+            expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+                'wallet-a-passkey-main',
+            )
+            expect(service.setMainKeyId).toHaveBeenCalledWith(
+                'a-orphan-passkey-main',
+            )
+            expect(mocks.error).not.toHaveBeenCalled()
+        })
+
+        it('does not mint when an anchored main key already exists', async () => {
+            await seedOrphanedMainKey()
+            await seedAnchoredRoot('wallet-a')
+            await seedPasskeyMainKey(
+                'wallet-a-passkey-main',
+                'wallet-a/entropy',
+            )
+            const mintPasskeyMainKey = vi.fn(mintInto())
+
+            await bootstrapPasskeyAutofill({
+                service: makeService() as never,
+                intentActions,
+                getPasskeyAnchorSeedIds: () => new Set(['wallet-a']),
+                mintPasskeyMainKey,
+            })
+
+            expect(mintPasskeyMainKey).not.toHaveBeenCalled()
+        })
+
+        it('authorizes the anchored root and still finishes when minting fails', async () => {
+            const service = makeService()
+            await seedOrphanedMainKey()
+            await seedAnchoredRoot('wallet-a')
+            const failure = new Error('mint failed')
+
+            await expect(
+                bootstrapPasskeyAutofill({
+                    service: service as never,
+                    intentActions,
+                    getPasskeyAnchorSeedIds: () => new Set(['wallet-a']),
+                    mintPasskeyMainKey: vi.fn().mockRejectedValue(failure),
+                }),
+            ).resolves.toBe('ready')
+
+            expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+                'wallet-a',
+            )
+            expect(mocks.error).toHaveBeenCalledWith(failure, {
+                step: 'mintPasskeyMainKey',
+            })
+        })
+    })
+
+    it('authorizes the seed of an Algo25-only wallet for registration', async () => {
+        const service = makeService()
+        await seedKeystore({ id: 'algo25-seed', type: 'seed' }, ROOT_SEED)
+
+        await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+            getPasskeyAnchorSeedIds: () => new Set(['algo25-seed']),
+        })
+
+        expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+            'algo25-seed',
+        )
+    })
+
+    it('revokes registration approval without clearing an existing assertion parent', async () => {
+        const service = makeService()
+        await seedHdRoot()
+        await seedPasskeyMainKey()
+
+        await bootstrapPasskeyAutofill({
+            service: service as never,
+            intentActions,
+            getPasskeyAnchorSeedIds: () => new Set(),
+        })
+
+        expect(service.setMainKeyId).toHaveBeenCalledWith('main-id')
+        expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith('')
     })
 
     it('falls back to the XHD root when no main key exists yet', async () => {
@@ -423,7 +669,8 @@ describe('bootstrapPasskeyAutofill', () => {
     // exists to prevent.
     it('aborts at the first failing native step instead of applying later ones', async () => {
         const service = makeService()
-        service.setMasterKey.mockRejectedValue(new Error('setMasterKey'))
+        const rejection = new Error('setMasterKey')
+        service.setMasterKey.mockRejectedValue(rejection)
         await seedHdRoot()
 
         await expect(
@@ -433,10 +680,15 @@ describe('bootstrapPasskeyAutofill', () => {
             }),
         ).resolves.toBe('failed')
 
-        expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
-            step: 'setMasterKey',
-        })
         expect(mocks.error).toHaveBeenCalledOnce()
+        const [error, context] = mocks.error.mock.calls[0]
+        expect(error).toBeInstanceOf(PasskeyAutofillBootstrapError)
+        expect(error.step).toBe('setMasterKey')
+        expect(error.metadata.reportCode).toBe(
+            'passkeys.bootstrap.setMasterKey',
+        )
+        expect(error.originalError).toBe(rejection)
+        expect(context).toEqual({ step: 'setMasterKey' })
         expect(service.setHdRootKeyId).not.toHaveBeenCalled()
         expect(service.configureIntentActions).not.toHaveBeenCalled()
         expect(service.refreshCredentialIdentities).not.toHaveBeenCalled()
@@ -475,7 +727,11 @@ describe('bootstrapPasskeyAutofill', () => {
         expect(service.setHdRootKeyId).toHaveBeenCalledWith('root-a')
         expect(mocks.warn).toHaveBeenCalledWith(
             expect.stringContaining('Multiple HD roots'),
-            expect.objectContaining({ step: 'configureParentKey' }),
+            expect.objectContaining({
+                step: 'configureParentKey',
+                hdRootId: 'root-a',
+                candidateCount: 2,
+            }),
         )
     })
 
@@ -628,5 +884,55 @@ describe('bootstrapPasskeyAutofill', () => {
         await first
 
         expect(mocks.readMasterKey).toHaveBeenCalledOnce()
+    })
+
+    it('drains an active native write before wipe and skips refreshes during it', async () => {
+        const service = makeService()
+        let finishWrite = () => {}
+        service.setMasterKey.mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                finishWrite = resolve
+            }),
+        )
+        const options = { service: service as never, intentActions }
+        const writing = bootstrapPasskeyAutofill(options)
+        await vi.waitFor(() =>
+            expect(service.setMasterKey).toHaveBeenCalledOnce(),
+        )
+
+        const clearCredentials = vi.fn(async () => {
+            await expect(bootstrapPasskeyAutofill(options)).resolves.toBe(
+                'skipped',
+            )
+        })
+        const wipe = withPasskeyAutofillPaused(clearCredentials)
+
+        await expect(bootstrapPasskeyAutofill(options)).resolves.toBe('skipped')
+        expect(clearCredentials).not.toHaveBeenCalled()
+        finishWrite()
+        await writing
+        await wipe
+
+        expect(clearCredentials).toHaveBeenCalledOnce()
+        await expect(bootstrapPasskeyAutofill(options)).resolves.toBe('ready')
+        expect(service.setMasterKey).toHaveBeenCalledTimes(2)
+    })
+
+    it('still runs the wipe when the active bootstrap rejects unexpectedly', async () => {
+        mocks.readMasterKey.mockRejectedValueOnce(new Error('keychain failed'))
+        mocks.error.mockImplementationOnce(() => {
+            throw new Error('logger failed')
+        })
+        const bootstrap = bootstrapPasskeyAutofill({
+            service: makeService() as never,
+            intentActions,
+        })
+        const onRejection = expect(bootstrap).rejects.toThrow('logger failed')
+        const wipe = vi.fn(async () => {})
+
+        await withPasskeyAutofillPaused(wipe)
+        await onRejection
+
+        expect(wipe).toHaveBeenCalledOnce()
     })
 })

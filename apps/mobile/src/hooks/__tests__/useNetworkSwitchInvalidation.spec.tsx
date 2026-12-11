@@ -15,11 +15,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { mockInvalidateQueries, mockGetSyncService, networkState } = vi.hoisted(
+const { mockInvalidateQueries, mockGetSyncService, selection } = vi.hoisted(
     () => ({
         mockInvalidateQueries: vi.fn(),
         mockGetSyncService: vi.fn(),
-        networkState: { network: 'mainnet' },
+        selection: {
+            registeredChainIds: [] as string[],
+            networkByChain: {} as Record<string, string>,
+        },
     }),
 )
 
@@ -30,29 +33,46 @@ vi.mock('@perawallet/wallet-core-background', async importOriginal => {
     return { ...actual, getSyncService: mockGetSyncService }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', async importOriginal => {
-    const actual = await importOriginal<object>()
-    return {
-        ...actual,
-        useNetwork: () => ({ network: networkState.network }),
-    }
-})
+vi.mock(
+    '@perawallet/wallet-core-chain-algorand/blockchain',
+    async importOriginal => ({
+        ...(await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-algorand/blockchain')
+        >()),
+    }),
+)
 
-// The global test setup stubs these packages; the release helper needs the
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    // A fresh array every render on purpose: departure is decided by scope key,
+    // never by identity.
+    useSelectedScopes: (chainIds: readonly string[]) =>
+        chainIds.map(chainId => ({
+            chainId,
+            networkId: selection.networkByChain[chainId],
+        })),
+}))
+
+// The global test setup stubs accounts and assets; the release helper needs the
 // real query-key guards for the previous-network cache release.
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual = await importOriginal<object>()
-    return { ...actual }
+    return {
+        ...actual,
+        useRegisteredChainIds: () => selection.registeredChainIds,
+    }
 })
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
     const actual = await importOriginal<object>()
     return { ...actual }
 })
-vi.mock('@perawallet/wallet-core-transactions', async importOriginal => {
-    const actual = await importOriginal<object>()
-    return { ...actual }
-})
 
+import { getAssetsQueryKey } from '@perawallet/wallet-core-assets'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { transactionQueryKeys } from '@perawallet/wallet-core-transactions'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useNetworkSwitchInvalidation } from '../useNetworkSwitchInvalidation'
 
 // The hook must act on the client it is rendered under (useQueryClient), not a
@@ -71,8 +91,8 @@ const renderWithClient = () => {
 
 describe('useNetworkSwitchInvalidation', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
-        networkState.network = 'mainnet'
+        selection.registeredChainIds = ['algorand', 'ethereum']
+        selection.networkByChain = { algorand: 'mainnet', ethereum: 'mainnet' }
         mockGetSyncService.mockReturnValue({
             invalidateQueries: mockInvalidateQueries,
         })
@@ -84,10 +104,18 @@ describe('useNetworkSwitchInvalidation', () => {
         expect(mockInvalidateQueries).not.toHaveBeenCalled()
     })
 
+    it('does not invalidate on a re-render that leaves every network unchanged', () => {
+        const { rerender } = renderWithClient()
+
+        rerender()
+
+        expect(mockInvalidateQueries).not.toHaveBeenCalled()
+    })
+
     it('invalidates exactly once when the network changes', () => {
         const { rerender } = renderWithClient()
 
-        networkState.network = 'testnet'
+        selection.networkByChain.algorand = 'testnet'
         rerender()
 
         expect(mockInvalidateQueries).toHaveBeenCalledTimes(1)
@@ -103,7 +131,7 @@ describe('useNetworkSwitchInvalidation', () => {
         })
         const { rerender } = renderWithClient()
 
-        networkState.network = 'testnet'
+        selection.networkByChain.algorand = 'testnet'
 
         expect(() => rerender()).not.toThrow()
     })
@@ -114,87 +142,181 @@ describe('useNetworkSwitchInvalidation', () => {
         // old network's arrays in the cache — the heap ratchets up per switch
         // until GC pauses dominate. SQLite is the source of truth
         // for these, so dropping them on switch loses nothing.
+
+        // Keys derive from each scope; the factories that are public build them.
+        const MAINNET = {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'mainnet',
+        } as const
+        const TESTNET = {
+            chainId: ALGORAND_CHAIN_ID,
+            networkId: 'testnet',
+        } as const
+        const ETH_MAINNET = {
+            chainId: 'ethereum',
+            networkId: 'mainnet',
+        } as const
+        const ETH_SEPOLIA = {
+            chainId: 'ethereum',
+            networkId: 'sepolia',
+        } as const
+        const balanceKey = (scope: ChainScope, address = 'A1') => [
+            'accounts',
+            'balance',
+            { address, scope },
+        ]
+        const departedKeys = [
+            balanceKey(MAINNET),
+            getAssetsQueryKey(['1'], MAINNET),
+            transactionQueryKeys.history('A1', MAINNET),
+        ]
+        const ethMainnetKeys = [
+            balanceKey(ETH_MAINNET, '0xE1'),
+            getAssetsQueryKey(['0xT'], ETH_MAINNET),
+            transactionQueryKeys.history('0xE1', ETH_MAINNET),
+        ]
+        const ethSepoliaKey = balanceKey(ETH_SEPOLIA, '0xE1')
+        const currentKey = balanceKey(TESTNET)
+        const chartKeys = [
+            [
+                'accounts',
+                'balance-history',
+                {
+                    period: 'one-week',
+                    addresses: ['A1'],
+                    scope: MAINNET,
+                },
+            ],
+            [
+                'assets',
+                'prices',
+                'history',
+                {
+                    assetID: '1',
+                    period: 'one-week',
+                    scope: MAINNET,
+                },
+            ],
+        ]
+
         const seed = (client: QueryClient) => {
-            client.setQueryData(
-                ['accounts', 'balance', { address: 'A1', network: 'mainnet' }],
-                { holdings: ['big'] },
-            )
-            client.setQueryData(
-                ['assets', { assetIDs: 'h', network: 'mainnet' }],
-                ['rows'],
-            )
-            client.setQueryData(
-                [
-                    'transactions',
-                    'history',
-                    { accountAddress: 'A1', network: 'mainnet' },
-                ],
-                ['txs'],
-            )
-            client.setQueryData(
-                ['accounts', 'balance', { address: 'A1', network: 'testnet' }],
-                { holdings: ['keep'] },
-            )
-            client.setQueryData(
-                [
-                    'accounts',
-                    'balance-history',
-                    { period: '1W', addresses: ['A1'], network: 'mainnet' },
-                ],
-                ['chart'],
-            )
+            for (const key of [
+                ...departedKeys,
+                ...ethMainnetKeys,
+                ethSepoliaKey,
+                currentKey,
+                ...chartKeys,
+            ]) {
+                client.setQueryData(key, ['rows'])
+            }
         }
 
-        it("drops the previous network's DB-backed queries on switch", () => {
+        it("drops the previous scope's DB-backed queries on switch", () => {
             const { client, rerender } = renderWithClient()
             seed(client)
 
-            networkState.network = 'testnet'
+            selection.networkByChain.algorand = 'testnet'
             rerender()
 
-            expect(
-                client.getQueryData([
-                    'accounts',
-                    'balance',
-                    { address: 'A1', network: 'mainnet' },
-                ]),
-            ).toBeUndefined()
-            expect(
-                client.getQueryData([
-                    'assets',
-                    { assetIDs: 'h', network: 'mainnet' },
-                ]),
-            ).toBeUndefined()
-            expect(
-                client.getQueryData([
-                    'transactions',
-                    'history',
-                    { accountAddress: 'A1', network: 'mainnet' },
-                ]),
-            ).toBeUndefined()
+            for (const key of departedKeys) {
+                expect(client.getQueryData(key)).toBeUndefined()
+            }
         })
 
-        it("keeps the new network's queries and persisted chart history", () => {
+        it("keeps the new scope's queries and persisted chart history", () => {
             const { client, rerender } = renderWithClient()
             seed(client)
 
-            networkState.network = 'testnet'
+            selection.networkByChain.algorand = 'testnet'
             rerender()
 
-            expect(
-                client.getQueryData([
+            expect(client.getQueryData(currentKey)).toEqual(['rows'])
+            expect(client.getQueryData(ethMainnetKeys[0])).toEqual(['rows'])
+            for (const key of chartKeys) {
+                expect(client.getQueryData(key)).toEqual(['rows'])
+            }
+        })
+
+        describe('two chains', () => {
+            it("switching only Ethereum releases Ethereum mainnet's queries and keeps Algorand's", () => {
+                const { client, rerender } = renderWithClient()
+                seed(client)
+
+                selection.networkByChain.ethereum = 'sepolia'
+                rerender()
+
+                for (const key of ethMainnetKeys) {
+                    expect(client.getQueryData(key)).toBeUndefined()
+                }
+                for (const key of [...departedKeys, ethSepoliaKey]) {
+                    expect(client.getQueryData(key)).toEqual(['rows'])
+                }
+                expect(mockInvalidateQueries).toHaveBeenCalledTimes(1)
+            })
+
+            it('releases every departed scope and invalidates once when both chains switch together', () => {
+                const { client, rerender } = renderWithClient()
+                seed(client)
+
+                selection.networkByChain.algorand = 'testnet'
+                selection.networkByChain.ethereum = 'sepolia'
+                rerender()
+
+                for (const key of [...departedKeys, ...ethMainnetKeys]) {
+                    expect(client.getQueryData(key)).toBeUndefined()
+                }
+                expect(mockInvalidateQueries).toHaveBeenCalledTimes(1)
+            })
+
+            it('releases nothing when a chain registers after mount', () => {
+                selection.registeredChainIds = ['algorand']
+                const { client, rerender } = renderWithClient()
+                seed(client)
+
+                selection.registeredChainIds = ['algorand', 'ethereum']
+                rerender()
+
+                for (const key of ethMainnetKeys) {
+                    expect(client.getQueryData(key)).toEqual(['rows'])
+                }
+                expect(mockInvalidateQueries).not.toHaveBeenCalled()
+            })
+
+            it('releases a multi-chain holdings key when one of its scopes departs', () => {
+                const { client, rerender } = renderWithClient()
+                const holdingsKey = [
                     'accounts',
-                    'balance',
-                    { address: 'A1', network: 'testnet' },
-                ]),
-            ).toEqual({ holdings: ['keep'] })
-            expect(
-                client.getQueryData([
-                    'accounts',
-                    'balance-history',
-                    { period: '1W', addresses: ['A1'], network: 'mainnet' },
-                ]),
-            ).toEqual(['chart'])
+                    'holdings-page',
+                    { address: 'A1', scope: MAINNET },
+                    { address: '0xE1', scope: ETH_MAINNET },
+                    {},
+                ]
+                client.setQueryData(holdingsKey, ['rows'])
+                client.setQueryData(balanceKey(MAINNET), ['rows'])
+
+                selection.networkByChain.ethereum = 'sepolia'
+                rerender()
+
+                expect(client.getQueryData(holdingsKey)).toBeUndefined()
+                expect(client.getQueryData(balanceKey(MAINNET))).toEqual([
+                    'rows',
+                ])
+            })
+
+            it('still releases on an Ethereum switch when the sync service is not initialized', () => {
+                mockGetSyncService.mockImplementation(() => {
+                    throw new Error('not initialized')
+                })
+                const { client, rerender } = renderWithClient()
+                seed(client)
+
+                selection.networkByChain.ethereum = 'sepolia'
+
+                expect(() => rerender()).not.toThrow()
+                expect(
+                    client.getQueryData(balanceKey(ETH_MAINNET, '0xE1')),
+                ).toBeUndefined()
+            })
         })
     })
 })

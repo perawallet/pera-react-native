@@ -16,11 +16,9 @@ import {
     PWScreen,
     PWText,
     PWView,
-    type IconName,
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { AppVersion } from '@modules/settings/components/AppVersion'
-import { getTestProps } from '@utils/test-id-helper'
 import { useSettingsScreen } from './useSettingsScreen'
 import { useStyles } from './styles'
 
@@ -46,8 +44,10 @@ export const SettingsScreen = () => {
                             <PWListItem
                                 key={`settings-sectionrow-${page.title}`}
                                 onPress={() => handleTapEvent(page)}
-                                icon={page.icon as IconName}
+                                icon={page.icon}
                                 title={page.title}
+                                value={page.value}
+                                warning={page.warning}
                                 style={styles.sectionRow}
                                 testID={`settings_item_${page.title.toLowerCase().replace(/\s+/g, '_')}`}
                             />
@@ -58,8 +58,9 @@ export const SettingsScreen = () => {
             <PWButton
                 variant='secondary'
                 title={t('settings.main.remove_all_accounts')}
+                titleLines={2}
                 onPress={() => void openDeleteConfirm()}
-                {...getTestProps('settings_remove_all_accounts_button')}
+                testID='settings_remove_all_accounts_button'
             />
             <AppVersion enableSecretTaps />
         </PWScreen>

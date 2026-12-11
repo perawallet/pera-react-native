@@ -10,25 +10,47 @@
  limitations under the License
  */
 
+import type { Decimal } from 'decimal.js'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
+import { pickBestByAmountOut } from './swapQuoteHelpers'
 
 /**
- * How long a fetched quote stays executable on the client. The wire
- * schema carries no expiry, so staleness was previously enforced only by
- * the backend at prepare time — a paused confirm could carry a
- * minutes-old quote into execution. Conservative TTL,
- * comfortably above normal confirm latency; replace with the backend's
- * `expires_at` if the API grows one.
+ * How long a fetched quote stays executable on the client, even when the
+ * router's own expiry is later: a paused confirm must not carry a minutes-old
+ * price into execution.
  */
 export const SWAP_QUOTE_TTL_MS = 60_000
 
-/**
- * A quote without a `fetchedAt` stamp predates the freshness contract —
- * treated as stale so it can never slip past the confirm-time guard.
- */
+/** A quote without a `fetchedAt` stamp predates the freshness contract, so it counts as stale. */
 export const isQuoteFresh = (
     quote: SwapQuote,
     nowMs: number = Date.now(),
 ): boolean =>
     quote.fetchedAt !== undefined &&
-    nowMs - quote.fetchedAt <= SWAP_QUOTE_TTL_MS
+    nowMs - quote.fetchedAt <= SWAP_QUOTE_TTL_MS &&
+    nowMs < (quote.expiresAt ?? Number.POSITIVE_INFINITY)
+
+/** The life a quote needs at confirm to get through preflight and order creation. */
+export const SWAP_QUOTE_EXECUTION_MARGIN_MS = 15_000
+
+const floorOf = (quote: SwapQuote): Decimal =>
+    quote.minimumAmountOut ?? quote.amountOut
+
+/**
+ * A fresh offer the user didn't confirm may run only when it is the same
+ * provider's and its guaranteed floor is no lower than the confirmed one.
+ */
+export const pickRefreshedQuote = (
+    confirmed: SwapQuote,
+    offers: readonly SwapQuote[],
+    nowMs: number = Date.now(),
+): Nullable<SwapQuote> =>
+    pickBestByAmountOut(
+        offers.filter(
+            offer =>
+                offer.provider === confirmed.provider &&
+                isQuoteFresh(offer, nowMs) &&
+                floorOf(offer).gte(floorOf(confirmed)),
+        ),
+    )

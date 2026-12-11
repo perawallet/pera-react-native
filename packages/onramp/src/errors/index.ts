@@ -12,15 +12,89 @@
 
 import type { Decimal } from 'decimal.js'
 
-import { FeeDelegationAttestationRequiredError } from '@perawallet/wallet-core-fee-delegation'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
+    AppError,
+    ErrorCategory,
+    ErrorSeverity,
+    isConnectivityError,
     isPeraNetworkError,
+    isTransientNetworkError,
     type Nullable,
+    type Maybe,
 } from '@perawallet/wallet-core-shared'
+import {
+    isSwapQuoteGoneError,
+    resolveRouterErrorBody,
+} from '@perawallet/wallet-core-swaps'
 
-import { parseRampAmount } from '../quotes'
+import { unwrapNetworkError } from './unwrap'
 
-const GENERIC_FALLBACK = 'Something went wrong. Please try again.'
+/**
+ * Preparing the destination account needs a sponsored transaction, and the
+ * sponsor requires a device attestation token that isn't available.
+ */
+export class RampAttestationRequiredError extends AppError {
+    constructor() {
+        super('Device verification is required to prepare the account.', {
+            category: ErrorCategory.UNKNOWN,
+            recoverable: false,
+        })
+        this.name = 'RampAttestationRequiredError'
+    }
+}
+
+/** The sponsor that pays to prepare the destination account can't pay right now. */
+export class RampSponsorUnavailableError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The sponsor could not pay to prepare the account.',
+            {
+                severity: ErrorSeverity.MEDIUM,
+                category: ErrorCategory.TRANSACTIONS,
+                recoverable: true,
+                retryable: true,
+                expected: true,
+                titleKey: i18nKey('errors.fee_delegation.unavailable.title'),
+                messageKey: i18nKey('errors.fee_delegation.unavailable.body'),
+            },
+            originalError,
+        )
+        this.name = 'RampSponsorUnavailableError'
+    }
+}
+
+/**
+ * Source-amount limits of a quote the router refused, in the source's display
+ * units. Either bound may be absent.
+ */
+export type RampQuoteLimits = {
+    min: Nullable<Decimal>
+    max: Nullable<Decimal>
+}
+
+/** The router refused a quote because the amount is below its minimum or above its maximum. */
+export class RampAmountOutOfRangeError extends AppError {
+    readonly bound: 'min' | 'max'
+    readonly limits: RampQuoteLimits
+
+    constructor(
+        bound: 'min' | 'max',
+        limits: RampQuoteLimits,
+        message: string,
+    ) {
+        // A refusal is a user-input outcome, and a MIN/MAX tap provokes one on
+        // purpose to learn the limit, so it never reaches crash reporting.
+        super(message, {
+            category: ErrorCategory.VALIDATION,
+            recoverable: true,
+            expected: true,
+        })
+        this.name = 'RampAmountOutOfRangeError'
+        this.bound = bound
+        this.limits = limits
+    }
+}
 
 // Shape of a Pera API exception response body, ported from the web
 // onramp peraApi.exception.types.ts.
@@ -45,156 +119,108 @@ function isPeraApiException(value: unknown): value is PeraApiException {
 // The shared ky client throws an HTTPError that carries the parsed Pera error
 // body on `.data`. Resolve the exception from either the error itself (if it's
 // already the body) or that `.data` wrapper.
-function resolvePeraApiException(error: unknown): PeraApiException | null {
+function resolvePeraApiException(error: unknown): Nullable<PeraApiException> {
     if (isPeraApiException(error)) return error
-    const data = (error as { data?: unknown } | null | undefined)?.data
+    const data = (error as Maybe<{ data?: unknown }>)?.data
     return isPeraApiException(data) ? data : null
 }
 
-// The typed network error wraps the original ky error; the parsed Pera body
-// (if any) lives on the original.
-function unwrapNetworkError(error: unknown): unknown {
-    return isPeraNetworkError(error) ? (error.originalError ?? error) : error
+// `fallback_message` is not always prose: a serialised dict can land in it
+// verbatim, and showing "{'message': ...}" to a user is worse than a generic
+// apology.
+function isDisplayableMessage(message: string): boolean {
+    return message.trim() !== '' && !message.trimStart().startsWith('{')
 }
 
-type SourceAmountLeaf = {
-    message?: string
-    min_amount?: string
-    max_amount?: string
+/** Whether the error is the router refusing the amount as below its minimum. */
+export function isSourceAmountTooLowError(error: unknown): boolean {
+    const raw = unwrapNetworkError(error)
+    return raw instanceof RampAmountOutOfRangeError && raw.bound === 'min'
 }
 
-// The SourceAmountIsTooLow detail carries a single-quoted JSON payload in
-// non_field_errors[0]; normalise the quotes before parsing. Null when the
-// leaf is absent or malformed.
-function parseSourceAmountLeaf(
-    exception: PeraApiException,
-): Nullable<SourceAmountLeaf> {
-    try {
-        const nonFieldErrors = (exception.detail as Record<string, unknown>)
-            .non_field_errors
-
-        if (
-            Array.isArray(nonFieldErrors) &&
-            typeof nonFieldErrors[0] === 'string'
-        ) {
-            const normalised = (nonFieldErrors[0] as string).replace(/'/g, '"')
-            return JSON.parse(normalised) as SourceAmountLeaf
-        }
-    } catch {
-        // fall through to null
-    }
-
-    return null
-}
-
-function parseSourceAmountIsTooLow(exception: PeraApiException): string {
-    const leaf = parseSourceAmountLeaf(exception)
-
-    if (leaf) {
-        const parts: string[] = []
-
-        if (leaf.message) {
-            parts.push(leaf.message)
-        }
-
-        if (leaf.min_amount) {
-            parts.push(`Minimum amount: ${leaf.min_amount}`)
-        }
-
-        if (leaf.max_amount) {
-            parts.push(`Maximum amount: ${leaf.max_amount}`)
-        }
-
-        if (parts.length > 0) {
-            return parts.join(' ')
-        }
-    }
-
-    return exception.fallback_message || GENERIC_FALLBACK
+/** Whether the error is the router refusing the amount as above its maximum. */
+export function isSourceAmountTooHighError(error: unknown): boolean {
+    const raw = unwrapNetworkError(error)
+    return raw instanceof RampAmountOutOfRangeError && raw.bound === 'max'
 }
 
 /**
- * Provider source-amount limits extracted from a SourceAmountIsTooLow quote
- * error, in the pair's source (fiat) display units. Either bound may be
- * absent.
- */
-export type RampQuoteLimits = {
-    min: Nullable<Decimal>
-    max: Nullable<Decimal>
-}
-
-/**
- * Extracts structured min/max limits from a SourceAmountIsTooLow quote error
- * so the UI can offer tap-to-fix. Returns null for any other error, or when
- * no limit can be parsed out of the payload.
+ * The limits a refused amount came with, so the UI can offer tap-to-fix. Null
+ * for any other error, or when the router named neither bound.
  */
 export function resolveRampQuoteLimits(
     error: unknown,
 ): Nullable<RampQuoteLimits> {
-    const exception = resolvePeraApiException(unwrapNetworkError(error))
-    if (!exception || exception.type !== 'SourceAmountIsTooLow') return null
-
-    const leaf = parseSourceAmountLeaf(exception)
-    if (!leaf) return null
-
-    const min = leaf.min_amount ? parseRampAmount(leaf.min_amount) : null
-    const max = leaf.max_amount ? parseRampAmount(leaf.max_amount) : null
-    return min === null && max === null ? null : { min, max }
+    const raw = unwrapNetworkError(error)
+    if (!(raw instanceof RampAmountOutOfRangeError)) return null
+    const { min, max } = raw.limits
+    return min === null && max === null ? null : raw.limits
 }
 
-// Bun-backend error body (e.g. the fee-delegation route): `{ error, code }`.
-// Resolved from the error itself or the parsed body the ky client attaches.
-type BunApiError = { error: string; code?: string }
+/** The order call refused the quote as expired or already used: re-quote rather than retry it. */
+export const isRampQuoteGoneError = (error: unknown): boolean =>
+    isSwapQuoteGoneError(error)
 
-function isBunApiError(value: unknown): value is BunApiError {
+// The backend translates its own 4xx messages; a 5xx message, or an upstream's
+// rate limit relayed as a 429, is an English diagnostic that can name the upstream.
+function isUntranslatedError(error: unknown, raw: unknown): boolean {
+    const code =
+        resolveRouterErrorBody(raw)?.code ??
+        (isPeraNetworkError(error) ? error.backendCode : undefined)
+    if (code === 'upstream_rate_limited') return true
+    if (isPeraNetworkError(error)) return error.kind === 'server'
+    const status = (raw as Maybe<{ status?: unknown }>)?.status
+    return typeof status === 'number' && status >= 500
+}
+
+/**
+ * A failure a later retry may fix (offline, a timeout, a 5xx, an upstream's
+ * rate limit), as opposed to the router refusing the request itself.
+ */
+export function isTransientRampError(error: unknown): boolean {
     return (
-        typeof value === 'object' &&
-        value !== null &&
-        typeof (value as Record<string, unknown>).error === 'string'
+        isConnectivityError(error) ||
+        isTransientNetworkError(error) ||
+        isUntranslatedError(error, unwrapNetworkError(error))
     )
-}
-
-function resolveBunApiError(error: unknown): BunApiError | null {
-    if (isBunApiError(error)) return error
-    const data = (error as { data?: unknown } | null | undefined)?.data
-    return isBunApiError(data) ? data : null
 }
 
 const ATTESTATION_REQUIRED_MESSAGE =
     'Device verification is required to fund this account.'
 
 /**
- * Maps any error value (Pera API exception, bun API error, JS Error, unknown)
- * to a human-readable message suitable for display in a toast or inline error.
- *
- * For SourceAmountIsTooLow errors the message includes the min/max limits
- * extracted from the API response payload.
+ * The backend's own user-facing message for an error, or null when it sent
+ * none fit to show (a 5xx, an unknown error): the caller shows its own
+ * translated copy then.
  */
-export function toOnrampUserMessage(error: unknown): string {
+export function toOnrampUserMessage(error: unknown): Nullable<string> {
     const raw = unwrapNetworkError(error)
 
-    // The fee-delegation flow throws before the request when no device
-    // attestation token is available; surface it with onramp wording.
-    if (raw instanceof FeeDelegationAttestationRequiredError) {
+    if (raw instanceof RampAttestationRequiredError) {
         return ATTESTATION_REQUIRED_MESSAGE
     }
 
+    if (raw instanceof RampAmountOutOfRangeError) {
+        return raw.message
+    }
+
+    if (isUntranslatedError(error, raw)) return null
+
     const exception = resolvePeraApiException(raw)
     if (exception) {
-        if (exception.type === 'SourceAmountIsTooLow') {
-            return parseSourceAmountIsTooLow(exception)
-        }
-        return exception.fallback_message || GENERIC_FALLBACK
+        return isDisplayableMessage(exception.fallback_message)
+            ? exception.fallback_message
+            : null
     }
 
-    const bunError = resolveBunApiError(raw)
-    if (bunError) {
+    const routerError = resolveRouterErrorBody(raw)
+    if (routerError) {
         // The server can also reject a token it considers invalid/expired.
-        if (bunError.code?.startsWith('APP_INTEGRITY_TOKEN')) {
+        if (routerError.code?.startsWith('APP_INTEGRITY_TOKEN')) {
             return ATTESTATION_REQUIRED_MESSAGE
         }
-        return bunError.error
+        return routerError.error
     }
 
-    return GENERIC_FALLBACK
+    return null
 }

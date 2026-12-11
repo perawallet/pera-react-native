@@ -10,8 +10,9 @@
  limitations under the License
  */
 
-import { useMutation, type UseMutationResult } from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { useMutation } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { createMultisigAccount } from '../api/endpoints'
 import type {
     CreateMultisigAccountRequest,
@@ -19,18 +20,38 @@ import type {
 } from '../api/schema'
 
 type UseCreateMultisigAccountMutationParams = {
-    network: Network
+    scope: ChainScope
+}
+
+export type UseCreateMultisigAccountMutationResult = {
+    data: Optional<CreateMultisigAccountResponse>
+    error: Nullable<Error>
+    isError: boolean
+    isIdle: boolean
+    isPending: boolean
+    isSuccess: boolean
+    mutate: (params: CreateMultisigAccountRequest) => void
+    mutateAsync: (
+        params: CreateMultisigAccountRequest,
+    ) => Promise<CreateMultisigAccountResponse>
 }
 
 export const useCreateMultisigAccountMutation = ({
-    network,
-}: UseCreateMultisigAccountMutationParams): UseMutationResult<
-    CreateMultisigAccountResponse,
-    Error,
-    CreateMultisigAccountRequest
-> => {
-    return useMutation({
+    scope,
+}: UseCreateMultisigAccountMutationParams): UseCreateMultisigAccountMutationResult => {
+    const mutation = useMutation({
         mutationFn: (params: CreateMultisigAccountRequest) =>
-            createMultisigAccount(network, params),
+            createMultisigAccount(scope, params),
     })
+
+    return {
+        data: mutation.data,
+        error: mutation.error,
+        isError: mutation.isError,
+        isIdle: mutation.isIdle,
+        isPending: mutation.isPending,
+        isSuccess: mutation.isSuccess,
+        mutate: mutation.mutate,
+        mutateAsync: mutation.mutateAsync,
+    }
 }

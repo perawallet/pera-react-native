@@ -12,11 +12,12 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { Linking, AppState, type AppStateStatus } from 'react-native'
-import notifee, { AuthorizationStatus } from '@notifee/react-native'
+import { getPermissionsAsync } from 'expo-notifications'
 
 type UseSystemNotificationPermissionResult = {
     isEnabled: boolean
     isLoading: boolean
+    isPushServiceUnavailable: boolean
     openSettings: () => void
     refetch: () => Promise<void>
 }
@@ -28,11 +29,8 @@ export const useSystemNotificationPermission =
 
         const checkPermission = useCallback(async () => {
             try {
-                const settings = await notifee.getNotificationSettings()
-                const enabled =
-                    settings.authorizationStatus ===
-                    AuthorizationStatus.AUTHORIZED
-                setIsEnabled(enabled)
+                const { granted } = await getPermissionsAsync()
+                setIsEnabled(granted)
             } catch {
                 setIsEnabled(false)
             } finally {
@@ -68,6 +66,10 @@ export const useSystemNotificationPermission =
         return {
             isEnabled,
             isLoading,
+            // Native OS push has no user-disableable transport behind the
+            // permission, and the token resolves after launch, so a missing
+            // token here means "not yet", never "unavailable".
+            isPushServiceUnavailable: false,
             openSettings,
             refetch: checkPermission,
         }

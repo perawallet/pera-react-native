@@ -10,76 +10,24 @@
  limitations under the License
  */
 
-import {
-    PWFlatList,
-    PWSwitch,
-    PWText,
-    type PWTextProps,
-    PWView,
-} from '@components/core'
+import { PWFlatList, PWSwitch, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useSettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/useSettingsNotificationsScreen'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { EmptyView } from '@components/EmptyView'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { useMemo } from 'react'
-import type { AccountIconProps } from '@modules/accounts/components/AccountIcon'
+import { useCallback, useMemo } from 'react'
 import { useStyles } from './styles'
 import type { StyleProp, ViewStyle } from 'react-native'
+import { AccountNotificationItem } from './AccountNotificationItem'
+import { NetworkNotificationsSection } from './NetworkNotificationsSection'
 
 export type NotificationSettingsListProps = {
     style?: StyleProp<ViewStyle>
     contentContainerStyle?: StyleProp<ViewStyle>
     inBottomSheet?: boolean
     testID?: string
-}
-
-const iconProps = {
-    size: 'lg',
-} as AccountIconProps
-
-const AccountNotificationItem = ({
-    account,
-    isEnabled,
-    isPending,
-    onToggle,
-}: {
-    account: WalletAccount
-    isEnabled: boolean
-    isPending: boolean
-    onToggle: (enabled: boolean) => void
-}) => {
-    const styles = useStyles()
-
-    const textProps = useMemo<PWTextProps>(
-        () => ({
-            style: styles.mainText,
-            variant: 'h4',
-        }),
-        [styles],
-    )
-
-    return (
-        <PWView style={styles.accountItem}>
-            <PWView style={styles.accountInfo}>
-                <AccountDisplay
-                    account={account}
-                    showChevron={false}
-                    iconProps={iconProps}
-                    textProps={textProps}
-                    style={styles.accountDisplay}
-                />
-            </PWView>
-            <PWView style={styles.switchContainer}>
-                <PWSwitch
-                    value={isEnabled}
-                    onValueChange={onToggle}
-                    disabled={isPending}
-                />
-            </PWView>
-        </PWView>
-    )
 }
 
 export const NotificationSettingsList = ({
@@ -90,10 +38,24 @@ export const NotificationSettingsList = ({
 }: NotificationSettingsListProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
+    const { openAddAccount } = useOpenAddAccount()
+    const { dismissAll } = useBottomSheet()
+
+    // The sheet renders in a portal above navigation, so a push would land
+    // underneath it; navigate one frame out so the teardown commits first.
+    const handleAddAccount = useCallback(() => {
+        if (!inBottomSheet) {
+            openAddAccount()
+            return
+        }
+        dismissAll()
+        requestAnimationFrame(openAddAccount)
+    }, [inBottomSheet, dismissAll, openAddAccount])
 
     const {
         isSystemNotificationEnabled,
         isSystemNotificationLoading,
+        isPushServiceUnavailable,
         isPushSupported,
         accounts,
         disabledAccounts,
@@ -114,23 +76,30 @@ export const NotificationSettingsList = ({
         <PWFlatList
             data={accounts}
             extraData={extraData}
-            keyExtractor={item => item.address}
+            keyExtractor={item => item.id}
             style={style}
             inBottomSheet={inBottomSheet}
             contentContainerStyle={contentContainerStyle}
             testID={testID}
             ItemSeparatorComponent={ListItemDivider}
             ListEmptyComponent={
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('settings.notifications.no_accounts')}
                     body={t('settings.notifications.no_accounts_body')}
+                    action={{
+                        label: t('common.add_account.label'),
+                        onPress: handleAddAccount,
+                        testID: 'notification_settings_add_account_button',
+                    }}
                 />
             }
             renderItem={({ item }) => (
                 <AccountNotificationItem
                     account={item}
-                    isEnabled={isAccountNotificationEnabled(item.address)}
-                    isPending={isAccountNotificationPending(item.address)}
+                    isEnabled={isAccountNotificationEnabled(item)}
+                    isPending={isAccountNotificationPending(item)}
                     onToggle={enabled =>
                         handleAccountNotificationToggle(item, enabled)
                     }
@@ -161,6 +130,19 @@ export const NotificationSettingsList = ({
                             </PWView>
                         </PWView>
                     )}
+                    {isPushSupported && isPushServiceUnavailable && (
+                        <PWText
+                            variant='caption'
+                            style={styles.grayText}
+                        >
+                            {t(
+                                'settings.notifications.push_service_unavailable',
+                            )}
+                        </PWText>
+                    )}
+                    <NetworkNotificationsSection
+                        isPushEnabled={isSystemNotificationEnabled}
+                    />
                     <PWView style={styles.headerRow}>
                         <PWView style={styles.headerLabelContainer}>
                             <PWText

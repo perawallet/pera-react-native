@@ -13,12 +13,13 @@
 import { PWScreen } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
+import { AccountPicker } from '@components/AccountPicker'
 import { useRekeyToLedgerSelectTargetScreen } from './useRekeyToLedgerSelectTargetScreen'
 
 export const RekeyToLedgerSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, handleSelect } = useRekeyToLedgerSelectTargetScreen()
+    const { targets, chainId, handleSelect, handleImportLedgerAccount } =
+        useRekeyToLedgerSelectTargetScreen()
 
     return (
         <PWScreen
@@ -33,8 +34,18 @@ export const RekeyToLedgerSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_ledger.select.empty')}
+                emptyState={{
+                    visual: 'ledgerAccounts',
+                    title: t('rekey.to_ledger.select.empty_title'),
+                    body: t('rekey.to_ledger.select.empty'),
+                    action: {
+                        label: t('rekey.to_ledger.select.empty_action'),
+                        onPress: handleImportLedgerAccount,
+                        testID: 'rekey_ledger_import_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
+                chainId={chainId}
             />
         </PWScreen>
     )

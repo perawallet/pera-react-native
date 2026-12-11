@@ -14,29 +14,28 @@ import { useCallback, useMemo, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import { formatAssetAmount } from '@perawallet/wallet-core-assets'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
-    formatCurrency,
-    type Nullable,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
-import {
-    useProvidersQuery,
+    sortQuotesByAmountOutDesc,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
-import { sortQuotesByAmountOutDesc } from '../../hooks/swapQuoteHelpers'
+import { swapProviderDisplayName } from '../../utils/swapProviderDisplayName'
 
 type UseSwapProviderContentParams = {
+    scope: ChainScope
     quotes: SwapQuote[]
     selectedProviderName: Nullable<string>
 }
 
 type SwapProviderRow = {
     quote: SwapQuote
-    iconUrl: Optional<string>
+    iconUrl: Nullable<string>
     displayName: string
     amountDisplay: string
-    fiatDisplay: Optional<string>
+    /** In the preferred currency; null until a rate resolves. */
+    fiatValue: Nullable<Decimal>
 }
 
 type UseSwapProviderContentResult = {
@@ -46,64 +45,61 @@ type UseSwapProviderContentResult = {
 }
 
 export const useSwapProviderContent = ({
+    scope,
     quotes,
     selectedProviderName,
 }: UseSwapProviderContentParams): UseSwapProviderContentResult => {
-    const { preferredCurrency, usdToPreferred } = useCurrency()
-    const { data: providers } = useProvidersQuery()
+    const { usdToPreferred } = useCurrency(scope)
 
     const [userSelection, setUserSelection] =
         useState<Nullable<string>>(selectedProviderName)
 
-    const handleSelect = useCallback((providerName: Nullable<string>) => {
-        trackEvent(SwapEvent.SelectProviderRouter, {
-            [AnalyticsMetadataKey.RouterName]: providerName ?? undefined,
-        })
-        setUserSelection(providerName)
-    }, [])
-
-    const sortedQuotes = useMemo(
-        () => sortQuotesByAmountOutDesc(quotes),
-        [quotes],
+    const handleSelect = useCallback(
+        (providerName: Nullable<string>) => {
+            trackEvent(SwapEvent.SelectProviderRouter, {
+                [AnalyticsMetadataKey.ChainId]: scope.chainId,
+                [AnalyticsMetadataKey.RouterName]: providerName ?? undefined,
+            })
+            setUserSelection(providerName)
+        },
+        [scope.chainId],
     )
 
-    // Auto row already represents the top quote; drop it from the explicit list.
-    const alternativeQuotes = useMemo(
-        () => sortedQuotes.slice(1),
-        [sortedQuotes],
-    )
+    const alternativeQuotes = useMemo(() => {
+        const uniqueProviders = new Map<string, SwapQuote>()
+        for (const quote of sortQuotesByAmountOutDesc(quotes)) {
+            if (!uniqueProviders.has(quote.provider)) {
+                uniqueProviders.set(quote.provider, quote)
+            }
+        }
+        // Auto already represents the provider with the top offer.
+        return [...uniqueProviders.values()].slice(1)
+    }, [quotes])
 
     const rows = useMemo<SwapProviderRow[]>(
         () =>
             alternativeQuotes.map(quote => {
-                const providerItem = providers?.find(
-                    item => item.name === quote.provider,
+                const amountDisplay = formatAssetAmount(
+                    quote.amountOut,
+                    quote.assetOut,
                 )
-                const displayName =
-                    quote.providerDisplayName ??
-                    providerItem?.displayName ??
-                    quote.provider ??
-                    '-'
-                const amountDisplay = quote.amountOut
-                    ? formatAssetAmount(quote.amountOut, quote.assetOut)
-                    : '-'
                 // A null conversion means the rate hasn't resolved; omit the
                 // fiat line rather than showing every provider as worth 0.
                 const fiatValue = quote.amountOutUsdValue
                     ? usdToPreferred(new Decimal(quote.amountOutUsdValue))
                     : null
-                const fiatDisplay = fiatValue
-                    ? formatCurrency(fiatValue, 2, preferredCurrency)
-                    : undefined
                 return {
                     quote,
-                    iconUrl: providerItem?.iconUrl,
-                    displayName,
+                    iconUrl: quote.providerIconUrl,
+                    displayName: swapProviderDisplayName(
+                        quote.provider,
+                        quote.providerDisplayName,
+                    ),
                     amountDisplay,
-                    fiatDisplay,
+                    fiatValue,
                 }
             }),
-        [alternativeQuotes, providers, usdToPreferred, preferredCurrency],
+        [alternativeQuotes, usdToPreferred],
     )
 
     return { userSelection, rows, handleSelect }

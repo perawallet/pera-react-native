@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useRoute } from '@react-navigation/native'
 import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
-import { isSafeRelativePath } from '@modules/webview/hooks/handlers'
+import { isSafeRelativePath } from '@modules/webview'
 import { useDiscoverScreen } from '../useDiscoverScreen'
 
 vi.mock('@perawallet/wallet-core-config', () => ({
@@ -34,8 +34,25 @@ vi.mock('@perawallet/wallet-core-migrate', () => ({
 vi.mock('@modules/webview/hooks/handlers', () => ({
     isSafeRelativePath: vi.fn(() => true),
 }))
-vi.mock('@perawallet/wallet-core-shared', () => ({
+// Stands in for the real network store, which needs the shared store registry this spec mocks away.
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    getSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
+    useSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
+}))
+
+// These hooks reach the persisted favorites store and analytics, which need the
+// shared store helpers this spec mocks away; the screen hook never calls them.
+vi.mock('../../../hooks/useOpenDapp', () => ({}))
+vi.mock('../../../hooks/useToggleDiscoverFavorite', () => ({}))
+vi.mock('../../../hooks/useTopDapps', () => ({}))
+vi.mock('../../../hooks/useDiscoverDirectory', () => ({}))
+
+vi.mock('@perawallet/wallet-core-shared', async () => ({
+    ...(await vi.importActual<
+        typeof import('@packages/shared/src/errors/base')
+    >('@packages/shared/src/errors/base')),
     logger: { warn: vi.fn() },
+    registerStore: vi.fn(),
 }))
 
 describe('useDiscoverScreen', () => {

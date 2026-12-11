@@ -11,14 +11,23 @@
  */
 
 import { fromPromise } from 'xstate'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    findAccountByAddressOn,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type {
     SigningResult,
     SourceMetadata,
     TransportResult,
 } from '../../../pipeline/types'
 import type { TransportFactory } from '../../context'
-import { mergeSigningResults } from '../../../utils/mergeSigningResults'
+import {
+    plannerAdapterForScope,
+    plannerChainAdapters,
+} from '../../../chain-adapter'
+import { CannotSignError } from '../../../pipeline/errors'
 import { resolveSigningAccount } from '../../utils/resolveSigningAccount'
 
 export type TransportActorInput = {
@@ -29,10 +38,29 @@ export type TransportActorInput = {
      * Looked up in allAccounts to determine transport routing.
      */
     signerAddress: string
+    isKeyedBySigner: boolean
     /** All user accounts — used to resolve the signer WalletAccount */
     allAccounts: WalletAccount[]
     /** Selects the correct transport (algod, callback, multisig, etc.) */
     createTransport: TransportFactory
+    scope: ChainScope
+}
+
+// A chain with no planner adapter has nothing to merge, so it delivers its
+// single group as signed.
+const mergeResults = (
+    scope: ChainScope,
+    signingResults: SigningResult[],
+): SigningResult => {
+    if (plannerChainAdapters.has(scope.chainId)) {
+        return plannerAdapterForScope(scope).mergeSigningResults(signingResults)
+    }
+    if (signingResults.length !== 1) {
+        throw new Error(
+            `Chain ${scope.chainId} cannot merge ${signingResults.length} signing results`,
+        )
+    }
+    return signingResults[0]
 }
 
 /**
@@ -46,38 +74,57 @@ export const transportActor = fromPromise<TransportResult, TransportActorInput>(
             signingResults,
             source,
             signerAddress,
+            isKeyedBySigner,
             allAccounts,
             createTransport,
+            scope,
         } = input
 
-        const signerAccount = allAccounts.find(a => a.address === signerAddress)
+        const signerAccount = findAccountByAddressOn(
+            allAccounts,
+            scope.chainId,
+            signerAddress,
+        )
         if (!signerAccount) {
             throw new Error(
                 `Signer account not found for transport: ${signerAddress}`,
             )
         }
 
-        // Transport routing and multisig-template keying must follow the SAME
+        // A group keyed by its signer already names the key holder. Otherwise,
+        // transport routing and multisig-template keying must follow the SAME
         // account the signing dispatcher routed on: the account whose key (or
         // multisig template) authorizes the signature. resolveSigningAccount
         // applies the rules — rekey hop for transactions (so a sender rekeyed
         // to a multisig routes to the propose transport keyed on the AUTH's
         // template, not the sender's own type; algod would otherwise reject
-        // with "should have been authorized by <auth>"), no hop for cosign
-        // participants or `arbitrary-data`, and for `arc60` a hop only when
-        // the signer holds no key of its own. Non-rekeyed accounts
-        // self-resolve.
-        const dataType = signingResults[0]?.signedData.type ?? 'transactions'
-        const authAccount = resolveSigningAccount(
-            signerAccount,
-            source,
-            dataType,
-            allAccounts,
-        )
+        // with "should have been authorized by <auth>"), and no hop for cosign
+        // participants or off-chain data (`arbitrary-data`, `auth-data`).
+        // Non-rekeyed accounts self-resolve.
+        const signedType = signingResults[0]?.signedData.type ?? 'transactions'
+        const authAccount = isKeyedBySigner
+            ? signerAccount
+            : resolveSigningAccount(
+                  signerAccount,
+                  source,
+                  signedType === 'signed-transactions'
+                      ? 'transactions'
+                      : signedType,
+                  allAccounts,
+                  scope.chainId,
+              )
+
+        const authAddress = chainAccountOf(authAccount, scope.chainId)?.address
+        if (authAddress === undefined) {
+            throw new CannotSignError(
+                signerAddress,
+                `its signing account has no address on chain ${scope.chainId}`,
+            )
+        }
 
         const transport = createTransport(source, authAccount)
-        const merged = mergeSigningResults(signingResults)
+        const merged = mergeResults(scope, signingResults)
 
-        return transport.send(merged, source, authAccount.address)
+        return transport.send(merged, source, authAddress)
     },
 )

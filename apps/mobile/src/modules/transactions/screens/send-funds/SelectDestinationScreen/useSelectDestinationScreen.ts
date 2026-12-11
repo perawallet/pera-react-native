@@ -10,14 +10,20 @@
  limitations under the License
  */
 
-import { useSendFunds } from '@modules/transactions/hooks'
-import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
-import { useCallback, useEffect, useState } from 'react'
+import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
+import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import { nameServiceOf, verifyNameAddress } from '@perawallet/wallet-core-names'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useChainNameWhenMultiChain } from '@hooks/useChainNameWhenMultiChain'
+import { useLanguage } from '@hooks/useLanguage'
+import { useToast } from '@hooks/useToast'
+import { NAME_SERVICE_COPY } from '@utils/nameServiceCopy'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import { useSendDestinationRouter } from '../useSendDestinationRouter'
 
 export const useSelectDestinationScreen = () => {
-    const { destination, onFinished } = useSendFunds()
+    const { destination, prefilledDestination, setDestination } = useSendFunds()
     const navigation = useNavigation()
     const selectedAccount = useSelectedAccount()
     const {
@@ -51,7 +57,7 @@ export const useSelectDestinationScreen = () => {
         if (!isReady) return
 
         setIsAutoAdvancing(false)
-        resolveDestination(destination)
+        void resolveDestination(destination)
     }, [
         isAutoAdvancing,
         destination,
@@ -60,23 +66,93 @@ export const useSelectDestinationScreen = () => {
         resolveDestination,
     ])
 
-    // The send sheet deliberately disables swipe- and backdrop-dismissal, so
-    // every screen that can be the flow's *initial* route must offer its own
-    // way out. A pure-NFT transfer skips the amount step, leaving this screen
-    // as the stack root with nothing beneath it — `canGoBack()` is false and
-    // the default header back button never renders, which is exactly what
-    // stranded the sheet. Surface a close that tears the flow down; when this
-    // screen was pushed instead (canGoBack), the back button already handles it.
-    const canClose = !navigation.canGoBack()
-    const handleClose = useCallback(() => onFinished?.(), [onFinished])
+    // Going back to the amount screen drops the receiver the user picked: left
+    // in the store, the next Next would route past this picker straight to the
+    // review. A receiver the entry point supplied stays.
+    useEffect(
+        () =>
+            navigation.addListener('beforeRemove', () => {
+                setDestination(prefilledDestination)
+            }),
+        [navigation, prefilledDestination, setDestination],
+    )
+
+    // A name's address comes from Pera's backend. It only becomes the
+    // destination once the chain itself vouches for it; nothing here
+    // trusts the search result or a cache.
+    const scope = useSendScope()
+    const senderAddress = selectedAccount
+        ? addressOn(selectedAccount, scope)
+        : undefined
+    const chainBadgeName = useChainNameWhenMultiChain(scope.chainId)
+    const { errorToast } = useToast()
+    const { t } = useLanguage()
+    const [isVerifyingName, setIsVerifyingName] = useState(false)
+    const verificationRef = useRef<Nullable<AbortController>>(null)
+    useEffect(() => () => verificationRef.current?.abort(), [])
+
+    const verifyThenResolve = useCallback(
+        async (address: string, name: string) => {
+            verificationRef.current?.abort()
+            const controller = new AbortController()
+            verificationRef.current = controller
+            setIsVerifyingName(true)
+            try {
+                const verification = await verifyNameAddress({
+                    name,
+                    address,
+                    scope,
+                    signal: controller.signal,
+                })
+                if (verification === 'verified') {
+                    void resolveDestination(address)
+                    return
+                }
+                const copy = NAME_SERVICE_COPY[nameServiceOf(scope)]
+                const isMismatch = verification === 'mismatch'
+                errorToast(
+                    t(
+                        isMismatch
+                            ? copy.mismatchTitleKey
+                            : copy.unavailableTitleKey,
+                        { name },
+                    ),
+                    t(
+                        isMismatch
+                            ? copy.mismatchBodyKey
+                            : copy.unavailableBodyKey,
+                        { name },
+                    ),
+                )
+            } catch (error) {
+                if (controller.signal.aborted) return
+                throw error
+            } finally {
+                if (!controller.signal.aborted) setIsVerifyingName(false)
+            }
+        },
+        [scope, resolveDestination, errorToast, t],
+    )
+
+    const handleSelected = useCallback(
+        (address: string, name?: string) => {
+            if (name) {
+                void verifyThenResolve(address, name)
+                return
+            }
+            void resolveDestination(address)
+        },
+        [verifyThenResolve, resolveDestination],
+    )
 
     return {
         selectedAsset,
         selectedAccount,
-        handleSelected: resolveDestination,
-        isCheckingExternalOptIn: isResolvingDestination,
+        scope,
+        senderAddress,
+        chainBadgeName,
+        handleSelected,
+        isCheckingExternalOptIn: isResolvingDestination || isVerifyingName,
         isAutoAdvancing,
-        canClose,
-        onClose: handleClose,
     }
 }

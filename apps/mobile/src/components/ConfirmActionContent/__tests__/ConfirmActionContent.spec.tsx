@@ -49,6 +49,27 @@ describe('ConfirmActionContent', () => {
         expect(screen.getByText(baseProps.cancelLabel)).toBeTruthy()
     })
 
+    it('lets every action label wrap to a second line', () => {
+        render(
+            <BottomSheetIdContext.Provider value='sheet-1'>
+                <ConfirmActionContent
+                    {...baseProps}
+                    tertiaryLabel='Delete forever'
+                />
+            </BottomSheetIdContext.Provider>,
+        )
+
+        for (const label of [
+            baseProps.confirmLabel,
+            baseProps.cancelLabel,
+            'Delete forever',
+        ]) {
+            expect(screen.getByText(label).getAttribute('numberoflines')).toBe(
+                '2',
+            )
+        }
+    })
+
     it('resolves the caller promise with true when the confirm button is pressed', async () => {
         const promise = useBottomSheetStore
             .getState()
@@ -91,6 +112,49 @@ describe('ConfirmActionContent', () => {
 
         useBottomSheetStore.getState().remove('sheet-1')
         await expect(promise).resolves.toBe('delete')
+    })
+
+    it('does not resolve while the confirm button is disabled', async () => {
+        const promise = useBottomSheetStore
+            .getState()
+            .request<boolean>({ id: 'sheet-1', contents: null })
+        render(
+            <BottomSheetIdContext.Provider value='sheet-1'>
+                <ConfirmActionContent
+                    {...baseProps}
+                    isConfirmDisabled
+                >
+                    <PWText>I understand</PWText>
+                </ConfirmActionContent>
+            </BottomSheetIdContext.Provider>,
+        )
+
+        expect(screen.getByText('I understand')).toBeTruthy()
+        fireEvent.click(screen.getByText(baseProps.confirmLabel))
+
+        useBottomSheetStore.getState().remove('sheet-1')
+        await expect(promise).resolves.toBeUndefined()
+    })
+
+    it('does not resolve any action while one is pending', async () => {
+        const promise = useBottomSheetStore
+            .getState()
+            .request<boolean | string>({ id: 'sheet-1', contents: null })
+        render(
+            <BottomSheetIdContext.Provider value='sheet-1'>
+                <ConfirmActionContent
+                    {...baseProps}
+                    tertiaryLabel='Keep'
+                    tertiaryValue='keep'
+                    pendingAction='confirm'
+                />
+            </BottomSheetIdContext.Provider>,
+        )
+
+        fireEvent.click(screen.getByText('Keep'))
+
+        useBottomSheetStore.getState().remove('sheet-1')
+        await expect(promise).resolves.toBeUndefined()
     })
 
     it('renders the source image instead of the vector icon when iconUrl is set', () => {

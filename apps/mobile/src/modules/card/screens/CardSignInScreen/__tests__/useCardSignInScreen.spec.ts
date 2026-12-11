@@ -11,6 +11,7 @@
  */
 
 import { renderHook, act } from '@test-utils/render'
+import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CardEvent } from '@analytics'
 
@@ -20,7 +21,9 @@ vi.mock('@analytics', async () => {
     return { ...actual, trackEvent: mockTrackEvent }
 })
 
-let mockRouteParams: { email?: string } | undefined
+let mockRouteParams:
+    | { email?: string; finishesRegistration?: boolean }
+    | undefined
 vi.mock('@react-navigation/native', async () => {
     const actual = await vi.importActual<object>('@react-navigation/native')
     return { ...actual, useRoute: () => ({ params: mockRouteParams }) }
@@ -28,7 +31,10 @@ vi.mock('@react-navigation/native', async () => {
 
 const mockMutateAsync = vi.fn()
 const mockSetOnboardingStep = vi.fn()
+// Default: the account already created its on-chain card, so a token lands on Home.
+const mockEscrowCardAddress: { value: string | null } = { value: 'ESCROW_CARD' }
 const mockSendOtpMutateAsync = vi.fn()
+const mockRestoreMutateAsync = vi.fn()
 vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<
         typeof import('@perawallet/wallet-core-card')
@@ -46,11 +52,23 @@ vi.mock('@perawallet/wallet-core-card', async () => {
             data: null,
             reset: vi.fn(),
         }),
-        useCardStore: Object.assign(vi.fn(), {
-            getState: () => ({
-                contactVerificationId: 'mock-contact-id',
-                setOnboardingStep: mockSetOnboardingStep,
-            }),
+        getCardOnboardingProgress: () => ({
+            contactVerificationId: 'mock-contact-id',
+            countryIso: 'GB',
+            onboardingStep: 'PHONE_VERIFY',
+        }),
+        setCardOnboardingStep: (step: unknown) => mockSetOnboardingStep(step),
+        isEscrowCardCreated: () => mockEscrowCardAddress.value !== null,
+        useRestoreEscrowCardMutation: () => ({
+            mutate: vi.fn(),
+            mutateAsync: mockRestoreMutateAsync,
+            isPending: false,
+            isError: false,
+            isSuccess: false,
+            isPaused: false,
+            error: null,
+            data: null,
+            reset: vi.fn(),
         }),
         useSendLoginOtpMutation: () => ({
             mutate: vi.fn(),
@@ -65,8 +83,21 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    useAllAccounts: () => [
+        { chains: { algorand: { address: 'ACCOUNT_A' } } },
+        { chains: { algorand: { address: 'ACCOUNT_B' } } },
+    ],
+    chainAccountOf: (
+        account: { chains: Record<string, unknown> },
+        chainId: string,
+    ) => account.chains[chainId],
+}))
+
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
 }))
 
 const mockNavigate = vi.fn()
@@ -86,16 +117,16 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
+import { CardOwnerMismatchError } from '@perawallet/wallet-core-card'
 import { useCardSignInScreen } from '../useCardSignInScreen'
 
 describe('useCardSignInScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockRouteParams = undefined
+        mockEscrowCardAddress.value = 'ESCROW_CARD'
     })
 
     it('starts with an invalid form, idle, and no OTP step', () => {
@@ -159,6 +190,232 @@ describe('useCardSignInScreen', () => {
         expect(mockTrackEvent).toHaveBeenCalledWith(CardEvent.RecoverSignIn)
     })
 
+    it('lands a fully set-up account (token + escrow card) on the wallet home', async () => {
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
+            screen: 'Home',
+            params: { screen: 'PeraCardAccount' },
+        })
+        expect(mockRestoreMutateAsync).not.toHaveBeenCalled()
+        // A plain sign-in never links a stashed consent set.
+        expect(mockMutateAsync).toHaveBeenCalledWith(
+            expect.objectContaining({
+                linkConsent: false,
+                onboardingEmail: undefined,
+            }),
+        )
+    })
+
+    it('asks the login to link the consent for the onboarding email when the sign-in finishes this registration', async () => {
+        mockRouteParams = {
+            email: 'user@example.com',
+            finishesRegistration: true,
+        }
+        mockMutateAsync.mockResolvedValue({
+            accessToken: null,
+            userId: 'user-1',
+            isOtpRequired: true,
+            phoneNumber: null,
+            phase: null,
+            verificationState: null,
+            isLinked: false,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockMutateAsync).toHaveBeenCalledWith(
+            expect.objectContaining({
+                linkConsent: true,
+                onboardingEmail: 'user@example.com',
+            }),
+        )
+    })
+
+    it('resumes the setup checklist when the account has a token but no on-chain card yet', async () => {
+        // Registration complete is not setup complete: without an escrow card
+        // the signing steps never ran, and only the checklist can start them.
+        mockEscrowCardAddress.value = null
+        mockRestoreMutateAsync.mockResolvedValue(null)
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
+            screen: 'CardOnboarding',
+            params: { screen: 'CardOnboardingStatus', params: {} },
+        })
+        expect(mockNavigate).not.toHaveBeenCalledWith('TabBar', {
+            screen: 'Home',
+            params: { screen: 'PeraCardAccount' },
+        })
+    })
+
+    it('lands on the wallet home when the backend holds a card made on another device', async () => {
+        mockEscrowCardAddress.value = null
+        mockRestoreMutateAsync.mockResolvedValue('RESTORED_CARD')
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockRestoreMutateAsync).toHaveBeenCalledWith([
+            'ACCOUNT_A',
+            'ACCOUNT_B',
+        ])
+        expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
+            screen: 'Home',
+            params: { screen: 'PeraCardAccount' },
+        })
+    })
+
+    it('resumes the setup checklist when the linked card is not owned by the account on chain', async () => {
+        mockEscrowCardAddress.value = null
+        mockRestoreMutateAsync.mockRejectedValue(new CardOwnerMismatchError())
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
+            screen: 'CardOnboarding',
+            params: { screen: 'CardOnboardingStatus', params: {} },
+        })
+        expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('keeps a returning user on sign-in with an error when the card lookup fails', async () => {
+        mockEscrowCardAddress.value = null
+        mockRestoreMutateAsync.mockRejectedValue(new Error('network'))
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(mockErrorToast).toHaveBeenCalled()
+        expect(mockSuccessToast).not.toHaveBeenCalled()
+    })
+
+    it('retries only the card lookup after it failed, without signing in again', async () => {
+        mockEscrowCardAddress.value = null
+        mockRestoreMutateAsync
+            .mockRejectedValueOnce(new Error('network'))
+            .mockResolvedValueOnce('RESTORED_CARD')
+        mockMutateAsync.mockResolvedValue({
+            accessToken: 'token',
+            userId: 'user-1',
+            isOtpRequired: false,
+            phase: null,
+            verificationState: null,
+            isLinked: true,
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        expect(mockMutateAsync).toHaveBeenCalledTimes(1)
+        expect(mockRestoreMutateAsync).toHaveBeenCalledTimes(2)
+        expect(mockSuccessToast).toHaveBeenCalledTimes(1)
+        expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
+            screen: 'Home',
+            params: { screen: 'PeraCardAccount' },
+        })
+    })
+
     it('keeps the OTP submit gated until the code is complete', () => {
         const { result } = renderHook(() => useCardSignInScreen())
 
@@ -202,9 +459,9 @@ describe('useCardSignInScreen', () => {
             isLinked: false,
         })
 
-        it('resumes on the KYC entry when the server awaits details but KYC never ran', async () => {
+        it('resumes on the KYC entry once every form is in but KYC never ran', async () => {
             mockMutateAsync.mockResolvedValue(
-                midOnboarding('PERSONAL_INFORMATION', 'UNVERIFIED'),
+                midOnboarding('MAILING_ADDRESS', 'UNVERIFIED'),
             )
             const { result } = renderHook(() => useCardSignInScreen())
 
@@ -217,9 +474,9 @@ describe('useCardSignInScreen', () => {
             expect(mockSetOnboardingStep).toHaveBeenCalledWith('VERIFICATION')
         })
 
-        it('resumes on the personal details form once KYC has been submitted', async () => {
+        it('resumes on the personal details form the server is waiting for', async () => {
             mockMutateAsync.mockResolvedValue(
-                midOnboarding('PERSONAL_INFORMATION', 'PENDING'),
+                midOnboarding('PERSONAL_INFORMATION', 'UNVERIFIED'),
             )
             const { result } = renderHook(() => useCardSignInScreen())
 
@@ -234,7 +491,7 @@ describe('useCardSignInScreen', () => {
             )
         })
 
-        it('sends a rejected user to the status checklist without touching the stored step', async () => {
+        it('sends a rejected user to the status checklist', async () => {
             mockMutateAsync.mockResolvedValue(
                 midOnboarding('PHYSICAL_ADDRESS', 'REJECTED'),
             )
@@ -246,7 +503,7 @@ describe('useCardSignInScreen', () => {
                 screen: 'CardOnboarding',
                 params: { screen: 'CardOnboardingStatus', params: {} },
             })
-            expect(mockSetOnboardingStep).not.toHaveBeenCalled()
+            expect(mockSetOnboardingStep).toHaveBeenCalledWith('VERIFICATION')
         })
 
         it('shows the failure toast when login returns neither token, code, nor phase', async () => {
@@ -270,6 +527,46 @@ describe('useCardSignInScreen', () => {
         })
     })
 
+    describe('OTP destination hint', () => {
+        const signInRequiringOtp = async (phoneNumber: unknown) => {
+            mockMutateAsync.mockResolvedValue({
+                accessToken: null,
+                userId: 'user-1',
+                isOtpRequired: true,
+                phoneNumber,
+                phase: null,
+                verificationState: null,
+                isLinked: true,
+            })
+            const { result } = renderHook(() => useCardSignInScreen())
+            act(() => {
+                Object.assign(result.current.control._formValues, {
+                    email: 'user@example.com',
+                    password: 'hunter2hunter22!',
+                })
+            })
+            await act(async () => {
+                result.current.handleSignIn()
+            })
+            return result
+        }
+
+        it('masks the number Baanx sent the code to', async () => {
+            const result = await signInRequiringOtp('+905551234567')
+
+            expect(result.current.isOtpRequired).toBe(true)
+            expect(result.current.otpPhone).toBe('••••4567')
+        })
+
+        // Without a destination the screen falls back to copy that does not
+        // name one, so null has to reach it rather than an empty string.
+        it('is null when login names no destination', async () => {
+            const result = await signInRequiringOtp(null)
+
+            expect(result.current.otpPhone).toBeNull()
+        })
+    })
+
     it('does not request a resend before a login has required OTP', async () => {
         // The OTP endpoint is keyed on the login's userId; without one (no
         // isOtpRequired login yet) resend must be a no-op, not a bad request.
@@ -280,5 +577,26 @@ describe('useCardSignInScreen', () => {
         })
 
         expect(mockSendOtpMutateAsync).not.toHaveBeenCalled()
+    })
+
+    it('shows the locked account instead of a password error when Baanx locks it', async () => {
+        mockMutateAsync.mockRejectedValue({
+            response: { status: 403 },
+            data: { message: 'Account locked. Contact support@baanx.com' },
+        })
+        const { result } = renderHook(() => useCardSignInScreen())
+        act(() => {
+            Object.assign(result.current.control._formValues, {
+                email: 'user@example.com',
+                password: 'hunter2hunter22!',
+            })
+        })
+
+        await act(async () => {
+            result.current.handleSignIn()
+        })
+
+        await waitFor(() => expect(result.current.isAccountLocked).toBe(true))
+        expect(result.current.errors.password).toBeUndefined()
     })
 })

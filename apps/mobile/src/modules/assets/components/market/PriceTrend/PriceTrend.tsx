@@ -19,11 +19,14 @@ import {
 } from '@perawallet/wallet-core-shared'
 import type { AssetPriceHistoryItem } from '@perawallet/wallet-core-assets'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { TrendIndicator } from '@components/TrendIndicator'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { usePriceTrend } from './usePriceTrend'
 
 export type PriceTrendProps = {
     assetId: string
+    scope: ChainScope
     period: HistoryPeriod
     selectedDataPoint?: Nullable<AssetPriceHistoryItem>
     showAbsolute?: boolean
@@ -31,22 +34,27 @@ export type PriceTrendProps = {
 
 export const PriceTrend = ({
     assetId,
+    scope,
     period,
     selectedDataPoint,
     showAbsolute = false,
 }: PriceTrendProps) => {
+    const currencyScope = useHomeChainScope()
     const styles = useStyles()
-    const { preferredCurrency } = useCurrency()
+    const { preferredCurrency } = useCurrency(currencyScope)
 
     const { changePercentage, changeValue, isPositive, isHidden } =
-        usePriceTrend({ assetId, period, selectedDataPoint })
+        usePriceTrend({ assetId, period, selectedDataPoint, scope })
 
     if (isHidden) {
         return null
     }
 
     return (
-        <PWView style={styles.container}>
+        <PWView
+            style={styles.container}
+            testID='asset_markets_price_trend'
+        >
             {showAbsolute && (
                 <PWText
                     style={isPositive ? styles.itemUp : styles.itemDown}

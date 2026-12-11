@@ -11,22 +11,12 @@
  */
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { useMnemonicBackupStore } from '../store'
-import { getMnemonicBackupKeyId } from '../utils'
+import type { Maybe } from '@perawallet/wallet-core-shared'
+import { useRequiresMnemonicBackupCheck } from './useRequiresMnemonicBackupCheck'
 
-// Returns true only when the account owns a mnemonic-backup key and that key
-// has not yet been marked backed up. Accounts without a recovery-phrase concept
-// (watch, hardware, multisig) and already-backed-up accounts both return
-// false, so consumers don't have to re-check the account type themselves.
 export const useRequiresMnemonicBackup = (
-    account: WalletAccount | null | undefined,
+    account: Maybe<WalletAccount>,
 ): boolean => {
-    const backedUpKeyIds = useMnemonicBackupStore(state => state.backedUpKeyIds)
-
-    if (!account) return false
-
-    const keyId = getMnemonicBackupKeyId(account)
-    if (keyId === null) return false
-
-    return !backedUpKeyIds[keyId]
+    const requiresBackup = useRequiresMnemonicBackupCheck()
+    return account !== undefined && account !== null && requiresBackup(account)
 }

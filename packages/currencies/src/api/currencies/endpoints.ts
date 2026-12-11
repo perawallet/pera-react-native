@@ -10,34 +10,39 @@
  limitations under the License
  */
 
-import { queryClient, type Network } from '@perawallet/wallet-core-shared'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { Decimal } from 'decimal.js'
+import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
+import { queryClient, type HistoryPeriod } from '@perawallet/wallet-core-shared'
 import {
     currenciesListResponseSchema,
+    currencyHistoryResponseSchema,
     currencyResponseSchema,
     type CurrencyApiResponse,
 } from './schema'
-import { transformCurrencyList, transformCurrencyToPrice } from './transformers'
-import type { Currency, CurrencyPrice } from '../../models'
+import {
+    transformCurrencyHistory,
+    transformCurrencyList,
+    transformCurrencyToPrice,
+} from './transformers'
+import type {
+    Currency,
+    CurrencyHistoryPoint,
+    CurrencyPrice,
+} from '../../models'
 
 export type FetchCurrenciesListParams = {
-    network: Network
+    deployment: WalletMode
     signal?: AbortSignal
 }
 
 export const fetchCurrenciesList = async (
     params: FetchCurrenciesListParams,
 ): Promise<Currency[]> => {
-    const { network, signal } = params
-
-    // No Pera backend on betanet/custom: the request would throw
-    // PeraServiceUnavailableError. Fall back to the default (empty) list.
-    if (!isPeraBackedNetwork(network)) return []
+    const { deployment, signal } = params
 
     const response = await queryClient<CurrencyApiResponse[]>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'GET',
         url: `/v1/currencies/`,
         signal,
@@ -49,29 +54,51 @@ export const fetchCurrenciesList = async (
 
 export type FetchCurrencyParams = {
     currencyId: string
-    network: Network
+    deployment: WalletMode
     signal?: AbortSignal
 }
 
 export const fetchCurrency = async (
     params: FetchCurrencyParams,
 ): Promise<CurrencyPrice> => {
-    const { currencyId, network, signal } = params
-
-    // No Pera backend on betanet/custom: fall back to a zero rate rather than
-    // throwing, so fiat amounts simply render $0.
-    if (!isPeraBackedNetwork(network)) {
-        return { id: currencyId, usdPrice: new Decimal(0) }
-    }
+    const { currencyId, deployment, signal } = params
 
     const response = await queryClient<CurrencyApiResponse>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'GET',
-        url: `/v1/currencies/${currencyId}`,
+        url: `/v1/currencies/${currencyId}/`,
         signal,
     })
 
     const validated = currencyResponseSchema.parse(response.data)
     return transformCurrencyToPrice(validated)
+}
+
+export type FetchCurrencyHistoryParams = {
+    currencyId: string
+    period: HistoryPeriod
+    deployment: WalletMode
+    signal?: AbortSignal
+}
+
+/** The currency's daily USD rates over `period`, oldest first. */
+export const fetchCurrencyHistory = async (
+    params: FetchCurrencyHistoryParams,
+): Promise<CurrencyHistoryPoint[]> => {
+    const { currencyId, period, deployment, signal } = params
+
+    const response = await queryClient<unknown>({
+        backend: 'pera',
+        deployment,
+        method: 'GET',
+        url: '/api/v3/currencies/history/',
+        params: { currency: currencyId, period },
+        headers: await buildIntegrityHeadersWhenReady(),
+        signal,
+    })
+
+    return transformCurrencyHistory(
+        currencyHistoryResponseSchema.parse(response.data),
+    )
 }

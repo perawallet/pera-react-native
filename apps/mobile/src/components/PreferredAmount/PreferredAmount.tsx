@@ -10,107 +10,20 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
-import {
-    CurrencyAmount,
-    type CurrencyAmountProps,
-} from '@components/CurrencyAmount'
-import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { usePreferredAmount } from './usePreferredAmount'
-import {
-    displayCurrencyToAssetId,
-    type Maybe,
-} from '@perawallet/wallet-core-shared'
+import { ConvertedPreferredAmount } from './ConvertedPreferredAmount'
+import { PrecomputedPreferredAmount } from './PrecomputedPreferredAmount'
+import type {
+    ConvertedPreferredAmountProps,
+    PrecomputedPreferredAmountProps,
+} from './types'
 
-/**
- * How precisely a preferred-currency value (fiat or ALGO) is rendered:
- * - `compact` — fixed 2 dp, for dense lists/rows and summary totals.
- * - `detailed` — trims 2 dp up to the preferred max, so small values, sub-cent
- *   fiat, and unit prices keep their digits.
- *
- * This maps to a {@link CurrencyAmount} precision variant; the digit counts
- * themselves live in `resolvePrecision`, never here.
- */
-type PreferredAmountDensity = 'compact' | 'detailed'
+export type PreferredAmountProps =
+    | ConvertedPreferredAmountProps
+    | PrecomputedPreferredAmountProps
 
-type SharedPreferredProps = {
-    density?: PreferredAmountDensity
-} & Omit<
-    CurrencyAmountProps,
-    'currency' | 'value' | 'precision' | 'assetDecimals' | 'assetId'
->
-
-/** Convert an amount in `sourceAssetId`'s units to the preferred currency. */
-type ConvertProps = SharedPreferredProps & {
-    sourceAmount: Maybe<Decimal>
-    sourceAssetId: string
-    forceFallback?: boolean
-    usdPrice?: Decimal
-    value?: never
-}
-
-/** Render a value already expressed in the preferred currency, as-is. */
-type PrecomputedProps = SharedPreferredProps & {
-    value: Maybe<Decimal>
-    sourceAmount?: never
-    sourceAssetId?: never
-    forceFallback?: never
-    usdPrice?: never
-}
-
-export type PreferredAmountProps = ConvertProps | PrecomputedProps
-
-const precisionFor = (density: PreferredAmountDensity) =>
-    density === 'compact' ? 'compact' : 'preferredFull'
-
-const ConvertedPreferredAmount = ({
-    sourceAmount,
-    sourceAssetId,
-    forceFallback,
-    usdPrice,
-    density = 'detailed',
-    ...displayProps
-}: ConvertProps) => {
-    const { displayCurrency, convertedValue, isPending } = usePreferredAmount(
-        sourceAmount,
-        sourceAssetId,
-        forceFallback,
-        usdPrice,
-    )
-
-    return (
-        <CurrencyAmount
-            currency={displayCurrency}
-            // The preferred/fallback currency is a settings value, so its ALGO
-            // ticker is trusted — translate it into the id-keyed identity.
-            assetId={displayCurrencyToAssetId(displayCurrency)}
-            value={convertedValue}
-            {...displayProps}
-            isLoading={isPending || displayProps.isLoading}
-            precision={precisionFor(density)}
-        />
-    )
-}
-
-const PrecomputedPreferredAmount = ({
-    value,
-    density = 'detailed',
-    ...displayProps
-}: PrecomputedProps) => {
-    const { preferredCurrency } = useCurrency()
-
-    return (
-        <CurrencyAmount
-            currency={preferredCurrency}
-            assetId={displayCurrencyToAssetId(preferredCurrency)}
-            value={value}
-            {...displayProps}
-            precision={precisionFor(density)}
-        />
-    )
-}
-
-const isConvertProps = (props: PreferredAmountProps): props is ConvertProps =>
+const isConvertProps = (
+    props: PreferredAmountProps,
+): props is ConvertedPreferredAmountProps =>
     'sourceAssetId' in props && props.sourceAssetId !== undefined
 
 /**

@@ -13,14 +13,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useRekeyToQuantumSelectTargetScreen } from '../useRekeyToQuantumSelectTargetScreen'
-
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-
-const sourceAccount = { address: 'SRC', name: 'Src' } as WalletAccount
-const targetA = { address: 'A', name: 'A' } as WalletAccount
-const targetB = { address: 'B', name: 'B' } as WalletAccount
+import {
+    registerTargetFixtureChain,
+    sourceAccount,
+    targetA,
+    targetB,
+} from '../../../__tests__/authorityTargetFixture'
 
 const mockNavigate = vi.fn()
+const mockCreateQuantumAccount = vi.fn()
+const mockCreateState = {
+    canCreateQuantumAccount: true,
+    isCreatingQuantumAccount: false,
+}
+const mockUseCreateQuantumAccount = vi.fn((_params: unknown) => ({
+    ...mockCreateState,
+    createQuantumAccount: mockCreateQuantumAccount,
+}))
+vi.mock('@modules/onboarding', () => ({
+    useCreateQuantumAccount: (params: unknown) =>
+        mockUseCreateQuantumAccount(params),
+}))
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({
         navigate: mockNavigate,
@@ -33,71 +46,69 @@ vi.mock('@react-navigation/native', () => ({
     }),
 }))
 
-let quantumEnabled = true
-vi.mock('@hooks/useIsQuantumAccountsEnabled', () => ({
-    useIsQuantumAccountsEnabled: () => quantumEnabled,
-}))
-
-const mockIsEligibleQuantumRekeyTarget = vi.fn(
-    (
-        account: WalletAccount,
-        _source: WalletAccount,
-        _isQuantumTargetEnabled: boolean,
-    ) => account.address !== 'SRC',
-)
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useAllAccounts: () => [sourceAccount, targetA, targetB],
-    useFindAccountByAddress: (address: string) =>
-        address === 'SRC' ? sourceAccount : undefined,
-    isEligibleQuantumRekeyTarget: (
-        account: WalletAccount,
-        source: WalletAccount,
-        isQuantumTargetEnabled: boolean,
-    ) =>
-        mockIsEligibleQuantumRekeyTarget(
-            account,
-            source,
-            isQuantumTargetEnabled,
-        ),
+// The real target lookup, so the screen lists what the fixture chain accepts.
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
 }))
 
 describe('useRekeyToQuantumSelectTargetScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        quantumEnabled = true
+        mockCreateState.canCreateQuantumAccount = true
+        mockCreateState.isCreatingQuantumAccount = false
     })
 
-    it('filters out ineligible accounts via isEligibleQuantumRekeyTarget', () => {
+    it('lists the targets the chain accepts under its quantum kinds', () => {
+        const adapter = registerTargetFixtureChain(
+            [
+                { id: 'fixture-quantum', category: 'postQuantum' },
+                { id: 'fixture-standard', category: 'standard' },
+            ],
+            { 'fixture-quantum': ['A'], 'fixture-standard': ['B'] },
+        )
+
         const { result } = renderHook(() =>
             useRekeyToQuantumSelectTargetScreen(),
         )
 
-        expect(result.current.targets).toEqual([targetA, targetB])
-    })
-
-    it('passes the resolved source account and the quantum flag to isEligibleQuantumRekeyTarget', () => {
-        renderHook(() => useRekeyToQuantumSelectTargetScreen())
-
-        expect(mockIsEligibleQuantumRekeyTarget).toHaveBeenCalledWith(
+        expect(result.current.targets).toEqual([targetA])
+        expect(adapter.authority!.isEligibleTarget).toHaveBeenCalledWith(
+            'fixture-quantum',
             targetA,
             sourceAccount,
-            true,
+            [sourceAccount, targetA, targetB],
+            expect.objectContaining({ chainId: 'algorand' }),
         )
     })
 
-    it('passes the quantum flag through when quantum accounts are disabled', () => {
-        quantumEnabled = false
-
-        renderHook(() => useRekeyToQuantumSelectTargetScreen())
-
-        expect(mockIsEligibleQuantumRekeyTarget).toHaveBeenCalledWith(
-            targetA,
-            sourceAccount,
-            false,
+    it('lists nothing when the chain files no kind under quantum', () => {
+        registerTargetFixtureChain(
+            [{ id: 'fixture-standard', category: 'standard' }],
+            { 'fixture-standard': ['A', 'B'] },
         )
+
+        const { result } = renderHook(() =>
+            useRekeyToQuantumSelectTargetScreen(),
+        )
+
+        expect(result.current.targets).toEqual([])
+    })
+
+    it("scopes the target rows to the chain the new authority's address is on", () => {
+        const { result } = renderHook(() =>
+            useRekeyToQuantumSelectTargetScreen(),
+        )
+
+        expect(result.current.chainId).toBe('algorand')
     })
 
     it('handleSelect navigates to the Confirm screen with source and target addresses', () => {
+        registerTargetFixtureChain(
+            [{ id: 'fixture-quantum', category: 'postQuantum' }],
+            { 'fixture-quantum': ['A'] },
+        )
         const { result } = renderHook(() =>
             useRekeyToQuantumSelectTargetScreen(),
         )
@@ -113,5 +124,39 @@ describe('useRekeyToQuantumSelectTargetScreen', () => {
                 targetAddress: 'A',
             },
         })
+    })
+
+    it('creates the account and returns to this picker after naming', () => {
+        const { result } = renderHook(() =>
+            useRekeyToQuantumSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleCreateQuantumAccount()
+        })
+
+        expect(mockUseCreateQuantumAccount).toHaveBeenCalledWith({
+            chainId: 'algorand',
+            returnTo: {
+                name: 'RekeyToQuantum',
+                params: {
+                    screen: 'RekeyToQuantumSelectTarget',
+                    params: { sourceAddress: 'SRC' },
+                },
+            },
+        })
+        expect(mockCreateQuantumAccount).toHaveBeenCalledTimes(1)
+    })
+
+    it('exposes whether a Quantum account can be created and is being created', () => {
+        mockCreateState.canCreateQuantumAccount = false
+        mockCreateState.isCreatingQuantumAccount = true
+
+        const { result } = renderHook(() =>
+            useRekeyToQuantumSelectTargetScreen(),
+        )
+
+        expect(result.current.canCreateQuantumAccount).toBe(false)
+        expect(result.current.isCreatingQuantumAccount).toBe(true)
     })
 })

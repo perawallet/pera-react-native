@@ -14,34 +14,40 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import type { Decimal } from 'decimal.js'
 import {
-    displayUnitsToBaseUnits,
-    useNetwork,
-} from '@perawallet/wallet-core-blockchain'
-import {
-    percentToApiSlippage,
+    swapQuoteFailureOf,
     useCreateQuotesMutation,
     type SwapQuote,
+    type SwapQuoteFailure,
 } from '@perawallet/wallet-core-swaps'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
-import { useDeviceID } from '@perawallet/wallet-core-device'
 import {
     isDecimalEqual,
     isNotFoundError,
-    uint64IdToNumber,
     useDebouncedValue,
     type Nullable,
+    displayUnitsToBaseUnits,
 } from '@perawallet/wallet-core-shared'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 
 // Debounce so typing an amount doesn't fire a quote request per keystroke.
 const QUOTE_DEBOUNCE_MS = 500
 
 type UseSwapQuotesParams = {
+    /** The chain scope the quotes are for: the swapping account's. */
+    scope: ChainScope
     /** When false, no quote is fetched (e.g. USDC selected in Add Funds). */
     enabled?: boolean
     /** Account that signs the swap; null until one is resolved. */
     swapperAddress: Nullable<string>
     fromAssetId: string
     toAssetId: string
+    /** Where `toAssetId` lives; null or omitted means `scope`. */
+    toAssetScope?: Nullable<ChainScope>
+    /** Who receives the output; omitted means the swapper. */
+    destinationAddress?: Nullable<string>
     /** Pay amount in display units (live value — the hook debounces it). */
     payAmount: Nullable<Decimal>
     payDecimals: Nullable<number>
@@ -49,15 +55,22 @@ type UseSwapQuotesParams = {
     slippage?: Nullable<string>
 }
 
+const UNSUPPORTED_FAILURE: SwapQuoteFailure = { kind: 'unsupported' }
+
 type UseSwapQuotesResult = {
     allQuotes: SwapQuote[]
     quotedAmount: Nullable<Decimal>
     isQuoteFetching: boolean
     /**
-     * True when the last quote attempt failed, the server reported the pair
-     * as unknown (404), or an asset of the pair doesn't exist on the active
+     * Why the last attempt for the current inputs gave no quote: the router
+     * refused or answered with no offers, the server reported the pair as
+     * unknown (404), or an asset of the pair doesn't exist on the active
      * network (e.g. a pair seeded on mainnet after switching to testnet).
+     * Null while quoting or once offers arrive.
      */
+    quoteFailure: Nullable<SwapQuoteFailure>
+    /** Base units of the pay asset: the router's last floor for this pair, kept across edits until an amount under it is quoted. */
+    pairMinimum: Nullable<Decimal>
     isQuoteError: boolean
     /** Clears the quotes and resets the underlying mutation. */
     reset: () => void
@@ -72,21 +85,23 @@ type UseSwapQuotesResult = {
  * receive-amount derivation on top of `allQuotes`.
  */
 export const useSwapQuotes = ({
+    scope,
     enabled = true,
     swapperAddress,
     fromAssetId,
     toAssetId,
+    toAssetScope,
+    destinationAddress,
     payAmount,
     payDecimals,
     slippage,
 }: UseSwapQuotesParams): UseSwapQuotesResult => {
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network)
-
+    const receiveScope = toAssetScope ?? scope
+    const receiver =
+        destinationAddress === undefined ? swapperAddress : destinationAddress
     const {
         mutateAsync: createQuotes,
         isPending: isQuoteLoading,
-        isError: isQuoteMutationError,
         reset: resetQuoteMutation,
     } = useCreateQuotesMutation()
     const createQuotesRef = useRef(createQuotes)
@@ -94,37 +109,72 @@ export const useSwapQuotes = ({
 
     const [allQuotes, setAllQuotes] = useState<SwapQuote[]>([])
     const [quotedAmount, setQuotedAmount] = useState<Nullable<Decimal>>(null)
+    // Tied to the amount and pair it answered: during the debounce after an
+    // edit, or the render after a pair change, the old failure (and its Retry)
+    // must not sit next to the new inputs.
+    const [failed, setFailed] = useState<
+        Nullable<{
+            failure: SwapQuoteFailure
+            amount: Decimal
+            pairKey: string
+        }>
+    >(null)
+    const [knownMinimum, setKnownMinimum] =
+        useState<Nullable<{ amount: Decimal; pairKey: string }>>(null)
 
     // Both assets must exist on the active network before quoting — a pair
     // seeded on another network (e.g. mainnet USDC after switching to
     // testnet) would just 404. fetchMissing resolves assets the user doesn't
-    // hold through the per-network API, so absence is authoritative. Empty
-    // ids while disabled so a caller that isn't quoting doesn't pay the
-    // lookup (useAssetsQuery has no enabled option of its own).
-    const pairAssets = useAssetsQuery(enabled ? [fromAssetId, toAssetId] : [], {
+    // hold through the per-network API, so absence after a successful lookup
+    // is authoritative. A failed lookup is unknown, not absent: the router
+    // decides. Empty ids while disabled so a caller that isn't quoting doesn't
+    // pay the lookup (useAssetsQuery has no enabled option of its own).
+    // Each asset is checked on its own scope: a cross-chain receive asset
+    // lives on another chain.
+    const payAssets = useAssetsQuery(scope, enabled ? [fromAssetId] : [], {
         fetchMissing: true,
     })
-    const isPairChecked = pairAssets.isFetched
-    const isPairOnNetwork =
-        pairAssets.data.has(fromAssetId) && pairAssets.data.has(toAssetId)
+    const receiveAssets = useAssetsQuery(
+        receiveScope,
+        enabled ? [toAssetId] : [],
+        { fetchMissing: true },
+    )
+    const isPairChecked = payAssets.isFetched && receiveAssets.isFetched
+    const isPayKnownAbsent =
+        payAssets.isFetched &&
+        !payAssets.isError &&
+        !payAssets.data.has(fromAssetId)
+    const isReceiveKnownAbsent =
+        receiveAssets.isFetched &&
+        !receiveAssets.isError &&
+        !receiveAssets.data.has(toAssetId)
+    const isPairOnNetwork = !isPayKnownAbsent && !isReceiveKnownAbsent
     const isPairUnsupported = enabled && isPairChecked && !isPairOnNetwork
 
     // Pair the server said it can't quote (404) — don't re-fire on every
     // amount/dep change; only a pair/network change or reset() clears it.
-    // State (not a ref) so the error surfaces in render as isQuoteError.
+    // State (not a ref) so the failure surfaces in render as quoteFailure.
     const [notFoundPair, setNotFoundPair] = useState<Nullable<string>>(null)
-    const pairKey = `${network}:${fromAssetId}:${toAssetId}`
+    const pairKey = `${toScopeKey(scope)}:${fromAssetId}:${toScopeKey(receiveScope)}:${toAssetId}`
+    const { chainId, networkId } = scope
+    const { chainId: receiveChainId, networkId: receiveNetworkId } =
+        receiveScope
 
     const debouncedPayAmount = useDebouncedValue(
         payAmount,
         QUOTE_DEBOUNCE_MS,
         isDecimalEqual,
     )
+    // A dep of the quote effect: an edit undone inside the debounce leaves
+    // debouncedPayAmount unchanged, so only this settling re-runs the quote
+    // that the edit's reset() cleared.
+    const isDebouncing = !isDecimalEqual(payAmount, debouncedPayAmount)
 
     const reset = useCallback(() => {
         setAllQuotes([])
         setQuotedAmount(null)
         setNotFoundPair(null)
+        setFailed(null)
         resetQuoteMutation()
     }, [resetQuoteMutation])
 
@@ -142,9 +192,12 @@ export const useSwapQuotes = ({
             return
         }
 
+        setFailed(null)
+
         if (
             !enabled ||
             !swapperAddress ||
+            !receiver ||
             !debouncedPayAmount ||
             debouncedPayAmount.isZero() ||
             debouncedPayAmount.isNeg() ||
@@ -165,6 +218,7 @@ export const useSwapQuotes = ({
             return
         }
         if (notFoundPair === pairKey) return
+        if (isDebouncing) return
 
         const amountInBaseUnits = displayUnitsToBaseUnits(
             debouncedPayAmount,
@@ -176,29 +230,51 @@ export const useSwapQuotes = ({
         const fetchQuotes = async () => {
             try {
                 const result = await createQuotesRef.current({
-                    swapper_address: swapperAddress,
-                    swap_type: 'fixed-input',
-                    // uint64IdToNumber (not Number()): throws on ids above
-                    // 2^53 - 1 instead of silently quoting a different asset.
-                    asset_in_id: uint64IdToNumber(fromAssetId),
-                    asset_out_id: uint64IdToNumber(toAssetId),
-                    amount: amountInBaseUnits.toFixed(0),
-                    slippage:
-                        slippage != null
-                            ? percentToApiSlippage(slippage)
-                            : undefined,
-                    device: deviceId ?? null,
+                    sourceAsset: { chainId, networkId, assetId: fromAssetId },
+                    destinationAsset: {
+                        chainId: receiveChainId,
+                        networkId: receiveNetworkId,
+                        assetId: toAssetId,
+                    },
+                    sourceAmount: amountInBaseUnits,
+                    sourceAddress: swapperAddress,
+                    destinationAddress: receiver,
+                    slippage: slippage ?? null,
                 })
 
                 if (cancelled) return
 
+                if (result.length === 0) {
+                    setFailed({
+                        failure: { kind: 'no-route' },
+                        amount: debouncedPayAmount,
+                        pairKey,
+                    })
+                    setAllQuotes([])
+                    setQuotedAmount(null)
+                    return
+                }
+
                 setAllQuotes(result)
                 setQuotedAmount(debouncedPayAmount)
+                // The floor moves with price; an accepted amount under it proves it stale.
+                setKnownMinimum(known =>
+                    known?.pairKey === pairKey &&
+                    amountInBaseUnits.lessThan(known.amount)
+                        ? null
+                        : known,
+                )
                 Keyboard.dismiss()
             } catch (error) {
                 if (cancelled) return
                 if (isNotFoundError(error)) {
                     setNotFoundPair(pairKey)
+                } else {
+                    const failure = swapQuoteFailureOf(error)
+                    setFailed({ failure, amount: debouncedPayAmount, pairKey })
+                    if (failure.kind === 'amount-too-low' && failure.minimum) {
+                        setKnownMinimum({ amount: failure.minimum, pairKey })
+                    }
                 }
                 setAllQuotes([])
                 setQuotedAmount(null)
@@ -213,22 +289,37 @@ export const useSwapQuotes = ({
     }, [
         enabled,
         swapperAddress,
+        receiver,
         debouncedPayAmount,
         pairKey,
         fromAssetId,
         toAssetId,
         payDecimals,
         slippage,
-        deviceId,
+        chainId,
+        networkId,
+        receiveChainId,
+        receiveNetworkId,
         isPairChecked,
         isPairOnNetwork,
         notFoundPair,
         refreshNonce,
+        isDebouncing,
     ])
 
-    const isQuoteError =
-        isQuoteMutationError || isPairUnsupported || notFoundPair === pairKey
-    const isDebouncing = !isDecimalEqual(payAmount, debouncedPayAmount)
+    const failureForAmount =
+        failed !== null &&
+        failed.pairKey === pairKey &&
+        isDecimalEqual(payAmount, failed.amount)
+            ? failed.failure
+            : null
+    const pairMinimum =
+        knownMinimum?.pairKey === pairKey ? knownMinimum.amount : null
+    const quoteFailure: Nullable<SwapQuoteFailure> =
+        isPairUnsupported || notFoundPair === pairKey
+            ? UNSUPPORTED_FAILURE
+            : failureForAmount
+    const isQuoteError = quoteFailure !== null
     const hasUnresolvedQuote =
         payAmount !== null &&
         !payAmount.isZero() &&
@@ -242,6 +333,8 @@ export const useSwapQuotes = ({
         allQuotes,
         quotedAmount,
         isQuoteFetching,
+        quoteFailure,
+        pairMinimum,
         isQuoteError,
         reset,
         refresh,

@@ -10,11 +10,11 @@
  limitations under the License
  */
 
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { PWFlatList, PWView } from '@components/core'
+import { PWFlatList } from '@components/core'
 import type { Passkey } from '@perawallet/wallet-core-passkeys'
 import { PasskeyListItem } from '../PasskeyListItem'
 import { useStyles } from './styles'
+import { ItemSeparator } from './ItemSeparator'
 
 export type PasskeysListProps = {
     passkeys: Passkey[]
@@ -23,18 +23,12 @@ export type PasskeysListProps = {
     onRequestDelete: (passkey: Passkey) => void
 }
 
-const ItemSeparator = () => {
-    const styles = useStyles()
-    return <PWView style={styles.separator} />
-}
-
 export const PasskeysList = ({
     passkeys,
     canRemove,
     onRequestDelete,
 }: PasskeysListProps) => {
-    const insets = useSafeAreaInsets()
-    const styles = useStyles({ bottomInset: insets.bottom })
+    const styles = useStyles()
 
     return (
         <PWFlatList

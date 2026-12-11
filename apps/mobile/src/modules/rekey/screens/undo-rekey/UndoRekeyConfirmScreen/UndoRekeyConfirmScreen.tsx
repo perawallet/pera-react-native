@@ -12,18 +12,22 @@
 
 import { useCallback, useMemo } from 'react'
 import { Trans } from 'react-i18next'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import { useNativeAsset } from '@perawallet/wallet-core-assets'
 import { config } from '@perawallet/wallet-core-config'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { PWButton, PWIcon, PWScreen, PWText, PWView } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useWebView } from '@modules/webview'
 import { useLanguage } from '@hooks/useLanguage'
-import { RekeySummaryRow } from '../../../components/RekeySummaryRow'
+import { RekeySummaryRow } from '@modules/rekey/components/RekeySummaryRow'
 import { useStyles } from './styles'
 import { useUndoRekeyConfirmScreen } from './useUndoRekeyConfirmScreen'
 
 export const UndoRekeyConfirmScreen = () => {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles()
     const { t } = useLanguage()
     const { pushWebView } = useWebView()
@@ -79,7 +83,8 @@ export const UndoRekeyConfirmScreen = () => {
                             {t('rekey.undo.confirm.fee_label')}
                         </PWText>
                         <AssetAmount
-                            asset={ALGO_ASSET}
+                            chainId={scope.chainId}
+                            asset={nativeAsset}
                             value={feeAlgos}
                             variant='bodyLarge'
                         />
@@ -142,8 +147,6 @@ export const UndoRekeyConfirmScreen = () => {
                         />
                     </PWView>
                 </PWView>
-
-                <PWView style={styles.spacer} />
             </PWView>
         </PWScreen>
     )

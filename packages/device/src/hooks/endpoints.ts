@@ -10,50 +10,135 @@
  limitations under the License
  */
 
-import { queryClient } from '@perawallet/wallet-core-shared'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { queryClient, type Nullable } from '@perawallet/wallet-core-shared'
+import type {
+    ChainId,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import type {
     DeviceDeleteRequest,
     DeviceRegistration,
     DeviceRegistrationRequest,
     DeviceResponse,
+    V3DeviceRegistrationRequest,
 } from '../models'
-import { toDeviceRegistrationRequest } from './serializers'
+import {
+    deviceChainAdapters,
+    type DeviceChainMuteChannel,
+    type DeviceRegistrableAccount,
+} from '../registrations/chain-adapter'
+import { registrationChainOf } from '../registrations/registrationChain'
+import { isDeviceRegistrationV4Enabled } from './registrationApi'
+import {
+    toDeviceRegistrationRequest,
+    toV3DeviceRegistrationRequest,
+} from './serializers'
 
-/** No trailing slash — the v3 routes differ from v1 in this. */
-const DEVICES_PATH = 'api/v3/devices'
+// The backend's devices contract adds no v4 delete; its v3 delete removes the same device row v4 writes.
+const REGISTER_DEVICE_PATH = 'api/v4/devices/'
+/** No trailing slash — the v3 routes differ from v1 and v4 in this. */
+const V3_DEVICES_PATH = 'api/v3/devices'
+
+export const isOnV3DevicesApi = (chainId: ChainId): boolean =>
+    deviceChainAdapters.has(chainId) &&
+    deviceChainAdapters.get(chainId).isOnV3DevicesApi === true
+
+const isChainSentInRegistration = (
+    chainId: ChainId,
+    deployment: WalletMode,
+    isV4: boolean,
+): boolean =>
+    isV4
+        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
+          null
+        : isOnV3DevicesApi(chainId)
 
 /**
- * Create or update a device. v3 has no separate update verb: a payload
+ * Whether registering on `deployment` sends the account's address on `chainId`,
+ * so a push can reach it there. The chain's `notifications` capability plays no
+ * part: a device adapter registers whatever it says. A hook passes `isV4` from
+ * `useIsDeviceRegistrationV4Enabled` so its memo recomputes when it changes.
+ */
+export const isSentInDeviceRegistration = (
+    account: DeviceRegistrableAccount,
+    chainId: ChainId,
+    deployment: WalletMode,
+    isV4: boolean = isDeviceRegistrationV4Enabled(),
+): boolean => {
+    if (account.chains[chainId] === undefined) return false
+    if (!deviceChainAdapters.has(chainId)) return false
+    if (deviceChainAdapters.get(chainId).accountTypeOf(account) === null) {
+        return false
+    }
+    return isChainSentInRegistration(chainId, deployment, isV4)
+}
+
+/**
+ * How this registration can mute `chainId` on `deployment`, or null when it
+ * can't: the chain must be sent in it, and `muted_chains` exists only on v4.
+ */
+export const deviceMuteChannelOf = (
+    chainId: ChainId,
+    deployment: WalletMode,
+    isV4: boolean = isDeviceRegistrationV4Enabled(),
+): Nullable<DeviceChainMuteChannel> => {
+    if (!deviceChainAdapters.has(chainId)) return null
+    const channel = deviceChainAdapters.get(chainId).muteChannel
+    if (channel === undefined) return null
+    if (channel === 'mutedChains' && !isV4) return null
+    return isChainSentInRegistration(chainId, deployment, isV4) ? channel : null
+}
+
+/**
+ * Create or update a device. There is no separate update verb: a payload
  * carrying `id` updates that device, one without creates a new one.
  */
 export const registerDevice = async (
-    network: Network,
+    deployment: WalletMode,
     registration: DeviceRegistration,
 ): Promise<DeviceResponse> => {
+    const isV4 = isDeviceRegistrationV4Enabled()
+    const muteChannelOf = (chainId: ChainId) =>
+        deviceMuteChannelOf(chainId, deployment, isV4)
     const response = await queryClient<
         DeviceResponse,
-        DeviceRegistrationRequest
+        DeviceRegistrationRequest | V3DeviceRegistrationRequest
     >({
         backend: 'pera',
-        network,
+        deployment,
         method: 'POST',
-        url: DEVICES_PATH,
-        data: toDeviceRegistrationRequest(registration),
+        url: isV4 ? REGISTER_DEVICE_PATH : V3_DEVICES_PATH,
+        data: isV4
+            ? toDeviceRegistrationRequest(
+                  registration,
+                  chainId =>
+                      registrationChainOf(
+                          getProvider().chains,
+                          chainId,
+                          deployment,
+                      ),
+                  muteChannelOf,
+              )
+            : toV3DeviceRegistrationRequest(
+                  registration,
+                  isOnV3DevicesApi,
+                  muteChannelOf,
+              ),
     })
 
     return response.data
 }
 
 export const deleteDevice = async (
-    network: Network,
+    deployment: WalletMode,
     data: DeviceDeleteRequest,
 ): Promise<void> => {
     await queryClient<string, DeviceDeleteRequest>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'DELETE',
-        url: DEVICES_PATH,
+        url: V3_DEVICES_PATH,
         data,
         responseType: 'text',
     })

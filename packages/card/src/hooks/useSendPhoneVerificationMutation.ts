@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     sendPhoneVerification,
     type SendPhoneVerificationParams,
@@ -22,31 +22,25 @@ import { toCardMutationResult, type CardMutationResult } from './types'
 
 export type SendPhoneVerificationVariables = Omit<
     SendPhoneVerificationParams,
-    'network' | 'signal'
+    'scope' | 'signal'
 >
 
 export type UseSendPhoneVerificationMutationResult =
     CardMutationResult<SendPhoneVerificationVariables>
 
-export const useSendPhoneVerificationMutation =
-    (): UseSendPhoneVerificationMutationResult => {
-        const { network } = useNetwork()
+export const useSendPhoneVerificationMutation = (
+    scope: ChainScope,
+): UseSendPhoneVerificationMutationResult => {
+    const mutation = useMutation<void, Error, SendPhoneVerificationVariables>({
+        mutationFn: variables => sendPhoneVerification({ ...variables, scope }),
+        // Code sent: advance the flow. Runs on every (re)send.
+        onSuccess: () => {
+            useCardStore
+                .getState()
+                .setOnboardingStep(OnboardingStep.PhoneVerify)
+        },
+        throwOnError: false,
+    })
 
-        const mutation = useMutation<
-            void,
-            Error,
-            SendPhoneVerificationVariables
-        >({
-            mutationFn: variables =>
-                sendPhoneVerification({ ...variables, network }),
-            // Code sent: advance the flow. Runs on every (re)send.
-            onSuccess: () => {
-                useCardStore
-                    .getState()
-                    .setOnboardingStep(OnboardingStep.PhoneVerify)
-            },
-            throwOnError: false,
-        })
-
-        return toCardMutationResult(mutation)
-    }
+    return toCardMutationResult(mutation)
+}

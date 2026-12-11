@@ -10,20 +10,18 @@
  limitations under the License
  */
 
-import { useDeepLink } from '@hooks/useDeepLink'
-import { logger } from '@perawallet/wallet-core-shared'
+import { useDeepLink } from '@modules/deeplink'
+import { useHaptics } from '@hooks/useHaptics'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     useCameraDevice,
     useCameraPermission,
 } from 'react-native-vision-camera'
-import type { ScannedBarcode } from './QRCameraScanner'
+import type { ScannedBarcode } from './types'
 
-// NOTE: this hook intentionally does NOT import
-// `react-native-vision-camera-barcode-scanner`. That package pulls in MLKit at
-// import time, which is excluded from the iOS simulator build. The scanner hook
-// lives in QRCameraScanner, lazily mounted only when a camera device exists.
-// We expose `onBarcodeScanned`/`onError` here and wire them up there.
+// The scanner output lives in the platform-specific QRCameraScanner, lazily
+// mounted only when a camera device exists; this hook supplies its callbacks.
 
 export type UseQRScannerViewProps = {
     isVisible: boolean
@@ -61,6 +59,7 @@ export const useQRScannerView = ({
     const [isHandling, setIsHandling] = useState(false)
 
     const { handleDeepLink, isValidDeepLink, parseDeeplink } = useDeepLink()
+    const { scanLock } = useHaptics()
 
     // Synchronous guard against double-fire. The barcode scanner's
     // `onBarcodeScanned` is invoked from the native camera frame loop and
@@ -72,9 +71,16 @@ export const useQRScannerView = ({
     // / two error popups the user has to dismiss separately).
     const handlingRef = useRef(false)
 
+    // A caller that re-arms the scanner on a bad payload locks the same code
+    // again while it is still in view; that is one scan, so one haptic.
+    const lastLockedValueRef = useRef<Nullable<string>>(null)
+
     // Reset the guard whenever the modal opens; same lifecycle as the
     // scanningEnabled state.
     useEffect(() => {
+        // Cleared on close too: the payload can be a mnemonic, and the screen
+        // keeps this hook mounted long after the scanner is dismissed.
+        lastLockedValueRef.current = null
         if (!isVisible) {
             setScanningEnabled(false)
         } else {
@@ -93,13 +99,21 @@ export const useQRScannerView = ({
                 if (handlingRef.current) return
                 const url = barcodes.at(0)?.rawValue
                 if (!url) return
-                if (!isValidDeepLink(url)) {
+                // `skipDeepLinkHandler` callers validate the payload
+                // themselves and scan things that are not deeplinks at all
+                // (e.g. a raw JSON backup envelope), so the gate is theirs to
+                // apply, not ours.
+                if (!skipDeepLinkHandler && !isValidDeepLink(url)) {
                     // Unrecognized code — leave the scanner armed so the
                     // user can try again without closing the modal.
                     return
                 }
                 // Take the lock before doing anything that could re-enter.
                 handlingRef.current = true
+                if (lastLockedValueRef.current !== url) {
+                    lastLockedValueRef.current = url
+                    scanLock()
+                }
                 setScanningEnabled(false)
                 if (skipDeepLinkHandler) {
                     onSuccess(url, () => {
@@ -121,10 +135,8 @@ export const useQRScannerView = ({
                     () => {
                         setIsHandling(false)
                         // Dispatcher toasted the failure where a toast
-                        // applies (capability-gated CARDS/SELL drop silently —
-                        // toast follow-up tracked). Close the
-                        // Modal so the toast (rendered behind it via the
-                        // root NotifierRoot) becomes visible.
+                        // applies. Close the Modal so the toast (rendered
+                        // behind it via the root NotifierRoot) becomes visible.
                         handlingRef.current = false
                         setScanningEnabled(true)
                         onClose?.()
@@ -167,12 +179,13 @@ export const useQRScannerView = ({
             skipDeepLinkHandler,
             onSuccess,
             onClose,
+            scanLock,
         ],
     )
 
     const onError = useCallback((error: Error) => {
         // Camera permission and hardware failures are the device's, not ours.
-        logger.warn('QRScannerView: barcode scanner failed:', { error })
+        logger.warn('QRScannerView: camera or scanner failed:', { error })
     }, [])
 
     useEffect(() => {

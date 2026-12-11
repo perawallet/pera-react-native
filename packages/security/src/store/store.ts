@@ -11,12 +11,15 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
 import type { BiometricsDisabledReason, SecurityState } from '../models'
+import { parseAutoLockStart, type AutoLockStart } from '../autoLock'
+import type { LockoutDeadline } from '../lockout'
 import {
+    guardedPersist,
     registerStore,
     type WithPersist,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
@@ -24,31 +27,24 @@ const STORE_NAME = 'security-store'
 
 const initialState = {
     failedAttempts: 0,
-    lockoutEndTime: null,
+    lockout: null,
     autoLockStartedAt: null,
     lockRequestVersion: 0,
     isAppLockActive: false,
     isBiometricsEnabled: false,
     biometricsDisabledReason: null,
     acknowledgedBiometricsDisabledReason: null,
+    biometricUnwrapFailures: 0,
+    isBiometricRearmPending: false,
 }
 
-// `autoLockStartedAt` is persisted to unencrypted storage; a tampered/corrupt
-// value must never disable auto-lock. `null` legitimately means "no timer
-// running" (consumer treats it as unlocked), so an invalid persisted value
-// can't be sanitized to `null` — that would fail open. Coerce it to epoch `0`
-// instead, which the consumer reads as a long-elapsed timer and locks.
-const sanitizeAutoLockStartedAt = (value: unknown): Nullable<number> => {
-    if (value == null) return null
-    if (
-        typeof value !== 'number' ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        value > Date.now()
-    ) {
-        return 0
-    }
-    return value
+// A Record rather than a list so adding a reason without listing it here is a
+// type error: a reason missing from this map is silently dropped on restart.
+const DISABLED_REASONS: Record<BiometricsDisabledReason, true> = {
+    'enrollment-changed': true,
+    'weak-biometric': true,
+    'not-available': true,
+    'rebind-required': true,
 }
 
 // Drives copy in a sheet, so an unrecognized persisted value has no safe
@@ -56,18 +52,27 @@ const sanitizeAutoLockStartedAt = (value: unknown): Nullable<number> => {
 const sanitizeDisabledReason = (
     value: unknown,
 ): Nullable<BiometricsDisabledReason> =>
-    value === 'enrollment-changed' ||
-    value === 'weak-biometric' ||
-    value === 'not-available'
-        ? value
+    typeof value === 'string' &&
+    Object.prototype.hasOwnProperty.call(DISABLED_REASONS, value)
+        ? (value as BiometricsDisabledReason)
         : null
+
+// A tampered count only moves the drop earlier or later; zero changes nothing.
+const sanitizeUnwrapFailures = (value: unknown): number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? value
+        : 0
 
 export const useSecurityStore: UseBoundStore<
     WithPersist<StoreApi<SecurityState>, unknown>
 > = create<SecurityState>()(
-    persist(
+    guardedPersist(
         set => ({
             ...initialState,
+            // Fails closed until AutoLockGuard's listener writes the real
+            // value; `resetState` keeps the `false` above, since by then the
+            // guard is mounted and settled.
+            isAppLockActive: true,
             incrementFailedAttempts: () =>
                 set(state => ({
                     failedAttempts: state.failedAttempts + 1,
@@ -75,10 +80,10 @@ export const useSecurityStore: UseBoundStore<
             setFailedAttempts: (count: number) =>
                 set({ failedAttempts: count }),
             resetFailedAttempts: () => set({ failedAttempts: 0 }),
-            setLockoutEndTime: (time: Nullable<number>) =>
-                set({ lockoutEndTime: time }),
-            setAutoLockStartedAt: (date: Nullable<number>) =>
-                set({ autoLockStartedAt: date }),
+            setLockout: (lockout: Nullable<LockoutDeadline>) =>
+                set({ lockout }),
+            setAutoLockStartedAt: (start: Nullable<AutoLockStart>) =>
+                set({ autoLockStartedAt: start }),
             requestLock: () =>
                 set(state => ({
                     lockRequestVersion: state.lockRequestVersion + 1,
@@ -93,33 +98,47 @@ export const useSecurityStore: UseBoundStore<
             setAcknowledgedBiometricsDisabledReason: (
                 reason: Nullable<BiometricsDisabledReason>,
             ) => set({ acknowledgedBiometricsDisabledReason: reason }),
+            setBiometricUnwrapFailures: (count: number) =>
+                set({ biometricUnwrapFailures: count }),
+            setBiometricRearmPending: (pending: boolean) =>
+                set({ isBiometricRearmPending: pending }),
             resetState: () => set(initialState),
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
+            storage: () => getProvider().keyValueStorage,
             version: 1,
             partialize: state => ({
                 autoLockStartedAt: state.autoLockStartedAt,
                 biometricsDisabledReason: state.biometricsDisabledReason,
                 acknowledgedBiometricsDisabledReason:
                     state.acknowledgedBiometricsDisabledReason,
+                biometricUnwrapFailures: state.biometricUnwrapFailures,
+                isBiometricRearmPending: state.isBiometricRearmPending,
             }),
-            merge: (persisted, current) => ({
-                ...current,
-                autoLockStartedAt: sanitizeAutoLockStartedAt(
-                    (persisted as Partial<SecurityState> | undefined)
-                        ?.autoLockStartedAt,
-                ),
-                biometricsDisabledReason: sanitizeDisabledReason(
-                    (persisted as Partial<SecurityState> | undefined)
-                        ?.biometricsDisabledReason,
-                ),
-                acknowledgedBiometricsDisabledReason: sanitizeDisabledReason(
-                    (persisted as Partial<SecurityState> | undefined)
-                        ?.acknowledgedBiometricsDisabledReason,
-                ),
-            }),
+            merge: (persisted, current) => {
+                const stored = persisted as Optional<Partial<SecurityState>>
+                return {
+                    ...current,
+                    autoLockStartedAt: parseAutoLockStart(
+                        stored?.autoLockStartedAt,
+                    ),
+                    biometricsDisabledReason: sanitizeDisabledReason(
+                        stored?.biometricsDisabledReason,
+                    ),
+                    acknowledgedBiometricsDisabledReason:
+                        sanitizeDisabledReason(
+                            stored?.acknowledgedBiometricsDisabledReason,
+                        ),
+                    biometricUnwrapFailures: sanitizeUnwrapFailures(
+                        stored?.biometricUnwrapFailures,
+                    ),
+                    // Only acted on after a correct PIN, so a forged true can
+                    // re-arm biometrics for someone who already proved it.
+                    isBiometricRearmPending:
+                        stored?.isBiometricRearmPending === true,
+                }
+            },
         },
     ),
 )

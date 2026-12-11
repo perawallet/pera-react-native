@@ -10,30 +10,31 @@
  limitations under the License
  */
 
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
+import type {
+    MessageSummary,
+    TransactionNative,
+} from '@perawallet/wallet-core-chain-contract'
 import type { Decimal } from 'decimal.js'
 import type { SnapshotFrom } from 'xstate'
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
+import type { SigningMachineContext } from '../machine/context'
 import type {
-    SigningMachineContext,
-    ResolvedSignerType,
-} from '../machine/context'
+    SignerCredential,
+    SignerCustody,
+} from '../machine/utils/resolveSignerCredential'
 import type { hardwareSigningMachine } from '../machine/children/hardwareSigningMachine'
 import type {
+    FeeAdjustment,
     PipelineStage,
     SigningPipelineEvent,
     SignRequest,
     TransactionWarning,
 } from '../models'
-import type {
-    RequestStructure,
-    TransactionListItem,
-} from '../utils/classification'
-import type { FeeAdjustment } from '../pipeline/sources'
-import type { parseArc60ForDisplay } from '../utils/parseArc60ForDisplay'
+import type { RequestStructure, TransactionListItem } from '../chain-adapter'
+import type { ParsedAuthData } from '../message-signer'
 
 /**
  * Configuration passed to useSigningPipeline.
@@ -65,7 +66,7 @@ export type SigningPipeline = {
 
     // Display data — equivalent to useSigningRequestAnalysis output.
     // Populated from request.txs for transaction requests; empty for others.
-    allTransactions: PeraDisplayableTransaction[]
+    allTransactions: TransactionNative[]
     listItems: TransactionListItem[]
     signableAddresses: Set<string>
     /**
@@ -74,10 +75,18 @@ export type SigningPipeline = {
      * group members, `signers: []` entries). Empty set when no request.
      */
     signableIndices: Set<number>
+    /** Zero on a chain with no planner, whose review body prices the fee itself. */
     totalFee: Decimal
     warnings: TransactionWarning[]
     distinctWarnings: TransactionWarning[]
     requestStructure: RequestStructure
+    /**
+     * Set when signing would refuse the request outright: on a chain reviewed
+     * without a planner, a transaction whose signer the wallet doesn't hold
+     * or that its chain can't read. A planned chain answers through its own
+     * checks, so it is always false there.
+     */
+    hasUnsignableTransaction: boolean
 
     /**
      * Fees the pipeline raised to a required minimum (each record carries
@@ -113,20 +122,21 @@ export type MachineSnapshot = {
     matches: (stateValue: string) => boolean
 }
 
-type Arc60ParsedForDisplay = ReturnType<typeof parseArc60ForDisplay>
-
 export type SourceKind =
     | 'local'
+    | 'local-fee-review'
     | 'walletconnect'
     | 'webview'
     | 'multisig-cosign'
     | 'deeplink'
     | 'gift-card'
-    | 'arc60'
+    | 'card'
     | 'injected'
+    | 'replacement'
+    | 'approval-revoke'
 
 export type TransportKind =
-    | 'algod'
+    | 'network'
     | 'callback'
     | 'multisig-propose'
     | 'multisig-cosign'
@@ -139,7 +149,8 @@ export type ResolvedRequestKind =
           hasMultiple: boolean
       }
     | { type: 'arbitrary-data'; isSingle: boolean }
-    | { type: 'arc60'; parsed: Arc60ParsedForDisplay }
+    | { type: 'auth-data'; parsed: ParsedAuthData }
+    | { type: 'message'; summary: MessageSummary }
 
 export type HardwareChildSnapshot = SnapshotFrom<typeof hardwareSigningMachine>
 
@@ -152,15 +163,15 @@ export type { HardwareSigningOperation } from '../machine/children/hardwareSigni
  * Today only the hardware variant is wired up; multisig will be added in a
  * follow-up task once `multisigSigningMachine` is invoked as a child.
  */
-export type ActiveSigningChild = {
+export type ActiveSigningChild = Nullable<{
     kind: 'hardware'
     snapshot: HardwareChildSnapshot
-} | null
+}>
 
 export type ResolvedSignRequest = {
-    signerType: ResolvedSignerType
+    signerType: SignerCustody
     signerAccount: WalletAccount
-    groupSignerTypes: ReadonlyMap<string, ResolvedSignerType>
+    groupSigners: ReadonlyMap<string, SignerCredential>
     source: { kind: SourceKind; isInteractive: boolean }
     transport: { kind: TransportKind }
     kind: ResolvedRequestKind

@@ -14,56 +14,92 @@ import React, { useState, useCallback, useMemo, useEffect } from 'react'
 import { Linking } from 'react-native'
 
 import { type RouteProp, useRoute } from '@react-navigation/native'
-import type { OnboardingStackParamList } from '../../routes/types'
+import {
+    i18nKey,
+    isPostQuantumScheme,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     consumePendingImportMnemonic,
     DuplicateAccountError,
-    MNEMONIC_WORD_COUNT,
+    localKeyKindOf,
+    type LocalKeySeed,
+    setPendingImportMnemonic,
+    useFindAlternateImportKinds,
     useImportAccount,
-    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
+import {
+    secureBackupRecoveryWordCount,
+    useMarkMnemonicBackupComplete,
+} from '@perawallet/wallet-core-backup'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { config } from '@perawallet/wallet-core-config'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 
+import type { OnboardingStackParamList } from '../../routes/types'
 import type { UseImportAccountScreenResult } from './types'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAppNavigation } from '@hooks/useAppNavigation'
-import { deferToNextCycle, logger } from '@perawallet/wallet-core-shared'
+import {
+    deferToNextCycle,
+    logger,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useClipboard } from '@hooks/useClipboard'
+import { useCapability } from '@hooks/useCapability'
 import { useModalState } from '@hooks/useModalState'
-import { useDeepLink } from '@hooks/useDeepLink'
-import { DeeplinkType } from '@hooks/deeplink/types'
+import { useTabHandoff } from '@hooks/useTabHandoff'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useMnemonicWordEntry } from '@modules/onboarding/hooks'
+import { useScannedRecoveryPhrase } from '../../hooks/useScannedRecoveryPhrase'
 import {
     ImportAccountSupportOptionsContent,
     type ImportAccountSupportOptionsContentResult,
 } from './ImportAccountSupportOptionsContent'
+import {
+    QuantumPassphraseDetectedContent,
+    type QuantumPassphraseDetectedContentResult,
+} from './QuantumPassphraseDetectedContent'
 
 export function useImportAccountScreen(): UseImportAccountScreenResult {
     const {
-        params: { accountType },
+        params: { accountType, wordCount },
     } = useRoute<RouteProp<OnboardingStackParamList, 'ImportAccount'>>()
     const navigation = useAppNavigation()
-    const importAccount = useImportAccount()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const importAccount = useImportAccount(scope)
+    const findAlternateImportKinds = useFindAlternateImportKinds(scope)
+    const isQuantumEnabled = useCapability({
+        platform: 'quantum',
+        anyChain: 'quantumAccounts',
+    })
     const markBackupComplete = useMarkMnemonicBackupComplete()
-    const { showToast, errorToast } = useToast()
+    const { errorToast } = useToast()
     const { t } = useLanguage()
-    const { parseDeeplink } = useDeepLink()
+    const { readScannedRecoveryPhrase } = useScannedRecoveryPhrase(
+        scope.chainId,
+    )
     const { request: requestBottomSheet } = useBottomSheet()
     const { readText } = useClipboard()
 
-    const mnemonicLength = MNEMONIC_WORD_COUNT[accountType]
+    const importKind = localKeyKindOf(scope.chainId, accountType)
+    const mnemonicLength = wordCount ?? importKind?.mnemonicWordCounts[0] ?? 0
 
-    const isQuantum = accountType === 'quantum'
+    const isQuantum =
+        importKind !== undefined &&
+        isPostQuantumScheme(importKind.signingScheme)
     const titleKey = isQuantum
-        ? 'onboarding.import_account.quantum_title'
-        : 'onboarding.import_account.title'
+        ? i18nKey('onboarding.import_account.quantum_title')
+        : i18nKey('onboarding.import_account.title')
+    // An ASB recovery key is a valid BIP-39 phrase of the same length, so only copy can steer it away.
+    const secureBackupNoteKey =
+        mnemonicLength === secureBackupRecoveryWordCount(scope.chainId)
+            ? i18nKey('onboarding.import_account.twelve_word_info_note')
+            : null
     const infoNoteKey = isQuantum
-        ? 'onboarding.import_account.quantum_info_note'
-        : null
+        ? i18nKey('onboarding.import_account.quantum_info_note')
+        : secureBackupNoteKey
 
     const onTooManyWords = useCallback(() => {
         errorToast(
@@ -122,6 +158,54 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    // A quantum passphrase is also 25 words, so importing one as a standard
+    // account would mint a different, empty account. Undefined means import nothing.
+    // Without platform quantum support there is no Falcon to derive with.
+    const resolveImportType = useCallback(
+        async (
+            mnemonicIndices: Uint16Array,
+        ): Promise<Optional<LocalKeySeed>> => {
+            if (accountType !== null || !isQuantumEnabled) {
+                return accountType
+            }
+            const [alternate] = await findAlternateImportKinds(
+                accountType,
+                mnemonicIndices,
+            )
+            if (!alternate) return accountType
+
+            // The overlay is a native modal drawn above every bottom sheet, so it must be down while the sheet waits for a tap.
+            setProcessing(false)
+            const choice =
+                await requestBottomSheet<QuantumPassphraseDetectedContentResult>(
+                    {
+                        contents: (
+                            <QuantumPassphraseDetectedContent
+                                address={alternate.address}
+                            />
+                        ),
+                        options: {
+                            size: 'auto',
+                            enablePanDownToClose: true,
+                            autoCreateContainer: false,
+                        },
+                    },
+                )
+            if (choice !== 'import-quantum') return undefined
+
+            setProcessing(true)
+            // importAccount runs the Falcon keygens synchronously before its first await, so let the overlay paint first.
+            await deferToNextCycle()
+            return alternate.seed
+        },
+        [
+            accountType,
+            findAlternateImportKinds,
+            isQuantumEnabled,
+            requestBottomSheet,
+        ],
+    )
+
     const handleImportAccount = useCallback(() => {
         setProcessing(true)
         void deferToNextCycle(async () => {
@@ -140,10 +224,10 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
             }
 
             try {
-                const result = await importAccount({
-                    mnemonicIndices,
-                    type: accountType,
-                })
+                const seed = await resolveImportType(mnemonicIndices)
+                if (seed === undefined) return
+
+                const result = await importAccount({ mnemonicIndices, seed })
 
                 if (Array.isArray(result)) {
                     // Quantum import: one 25-word phrase backs up every
@@ -154,38 +238,31 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                     navigation.replace('SearchAccounts', {
                         account: result[0],
                     })
-                } else if (
-                    result.type === 'hdWallet' &&
-                    'walletKeyId' in result
-                ) {
+                } else if ('walletKeyId' in result) {
                     navigation.replace('SearchAccounts', {
                         mode: 'import',
                         walletKeyId: result.walletKeyId,
-                        derivationType: result.derivationType,
                     })
                 } else {
-                    markBackupComplete(result as WalletAccount)
-                    navigation.replace('SearchAccounts', {
-                        account: result as WalletAccount,
-                    })
+                    markBackupComplete(result)
+                    navigation.replace('SearchAccounts', { account: result })
                 }
             } catch (e) {
                 logger.error('Import account failed', { error: e })
                 const isDuplicate = e instanceof DuplicateAccountError
-                // lanekeep-ignore-next-line pera/no-error-toast-in-catch reason: on DuplicateAccountError showError resolves to the generic errors.account.generic copy, not the specific import_account.duplicate_account_* strings this needs
-                showToast({
-                    title: t(
+                // Not showError: it would show the generic account copy, not the duplicate-specific strings.
+                errorToast(
+                    t(
                         isDuplicate
                             ? 'onboarding.import_account.duplicate_account_title'
                             : 'onboarding.import_account.failed_title',
                     ),
-                    body: t(
+                    t(
                         isDuplicate
                             ? 'onboarding.import_account.duplicate_account_body'
                             : 'onboarding.import_account.failed_body',
                     ),
-                    type: 'error',
-                })
+                )
             } finally {
                 zeroBytes(mnemonicIndices)
                 setProcessing(false)
@@ -193,11 +270,10 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
         })
     }, [
         importAccount,
+        resolveImportType,
         markBackupComplete,
         getMnemonicIndices,
-        accountType,
         navigation,
-        showToast,
         errorToast,
         t,
     ])
@@ -210,27 +286,45 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
         }
     }, [updateWord, readText])
 
+    const { shouldHandOff, openTab } = useTabHandoff('recover-qr')
+
+    // The tab restarts on the options screen, whose scan fills this screen
+    // the same way once the QR resolves.
     const handleScanQRCode = useCallback(() => {
+        if (shouldHandOff) {
+            void openTab()
+            return
+        }
         openQRScanner()
-    }, [openQRScanner])
+    }, [shouldHandOff, openTab, openQRScanner])
 
     const handleQRScannerSuccess = useCallback(
-        (url: string) => {
+        (scanned: string) => {
             handleCloseQRScanner()
 
-            const parsedDeeplink = parseDeeplink(url)
+            const phrase = readScannedRecoveryPhrase(scanned)
+            if (!phrase) return
 
-            if (parsedDeeplink?.type === DeeplinkType.RECOVER_ADDRESS) {
-                updateWord(parsedDeeplink.mnemonic, 0)
+            if (phrase.wordCount === mnemonicLength) {
+                updateWord(phrase.mnemonic, 0)
                 return
             }
 
-            errorToast(
-                t('onboarding.import_account.invalid_mnemonic_title'),
-                t('onboarding.import_account.invalid_mnemonic_body'),
-            )
+            // The scan is a different length than this entry (12 words on the
+            // 24-word screen), so reopen the entry for the phrase's own kind.
+            setPendingImportMnemonic(phrase.mnemonic)
+            navigation.replace('ImportAccount', {
+                accountType: phrase.seed,
+                wordCount: phrase.wordCount,
+            })
         },
-        [handleCloseQRScanner, parseDeeplink, errorToast, t, updateWord],
+        [
+            handleCloseQRScanner,
+            readScannedRecoveryPhrase,
+            mnemonicLength,
+            updateWord,
+            navigation,
+        ],
     )
 
     const handleLearnMore = useCallback(() => {

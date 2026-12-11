@@ -11,25 +11,43 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import { registerStore, type WithPersist } from '@perawallet/wallet-core-shared'
+import {
+    guardedPersist,
+    registerStore,
+    type WithPersist,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import {
+    scopeFromNetworkColumn,
+    toScopeKey,
+    type ChainScopeKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { OnboardingStep, type CardUxState } from '../models'
+import {
+    INITIAL_LOGIN_ATTEMPTS,
+    OnboardingStep,
+    type CardUxState,
+} from '../models'
+import { setLoginPassword } from './login-password'
 
 const STORE_NAME = 'card-store'
 
 // Client-only UX state. Server truth (card status, transactions, user) lives
-// in React Query; secrets (PAN/CVV/PIN/tokens) never enter this store.
+// in React Query; secrets (PAN/CVV/PIN/tokens, the onboarding password) never
+// enter this store. It only mirrors whether `login-password` holds a password.
 const initialState = {
     onboardingStep: OnboardingStep.EmailSend,
     email: null,
     countryIso: null,
     verificationCode: null,
+    hasPassword: false,
+    loginAttempts: INITIAL_LOGIN_ATTEMPTS,
     codeVerificationError: null,
     phoneCountryCode: null,
     phoneNumber: null,
     contactVerificationId: null,
     onboardingId: null,
+    verifiedOnboardingId: null,
     consentSetId: null,
     // Consent opt-ins start as "never asked" — the user ticks them on the
     // Set-Password screen (explicit opt-in, committed on success), and they're
@@ -40,14 +58,15 @@ const initialState = {
     allowSms: null,
     connectedFundingSourceAddress: null,
     // A single global preference, while the on-chain AutoDraw enable it
-    // mirrors is per account + network (one Killswitch box per enabler).
+    // mirrors is per account + network (one on-chain switch per enabler).
     // Holds only because the funding account/type flows keep them in
     // lockstep (change-funding is blocked while Auto is on); scope this per
     // account+network if that constraint is ever lifted.
     selectedFundingType: null,
+    cardUserId: null,
     escrowCardAddress: null,
     escrowCardOwner: null,
-    escrowCardNetwork: null,
+    escrowCardScopeKey: null,
     escrowCardTxId: null,
     escrowCardApproved: false,
     cardId: null,
@@ -56,22 +75,82 @@ const initialState = {
     transactionFilters: {},
 }
 
+const scopeKeyOrNull = (value: unknown): Nullable<ChainScopeKey> => {
+    if (typeof value !== 'string') return null
+    try {
+        return toScopeKey(scopeFromNetworkColumn(value))
+    } catch {
+        // A throw inside a store migration discards the whole store.
+        return null
+    }
+}
+
+/**
+ * v0 recorded the escrow card's bare legacy network; v1 records its scope key.
+ * Dropping the card on an unreadable value would make the next card setup
+ * create a second one, so only that field degrades to null.
+ */
+export const migrateCardUxState = (
+    persistedState: unknown,
+    version: number,
+): Record<string, unknown> => {
+    const state = { ...((persistedState ?? {}) as Record<string, unknown>) }
+    if (version < 1) {
+        const { escrowCardNetwork, ...rest } = state
+        return {
+            ...rest,
+            escrowCardScopeKey: scopeKeyOrNull(escrowCardNetwork),
+        }
+    }
+    return state
+}
+
 export const useCardStore: UseBoundStore<
     WithPersist<StoreApi<CardUxState>, unknown>
 > = create<CardUxState>()(
-    persist(
+    guardedPersist(
         set => ({
             ...initialState,
             setOnboardingStep: step => set({ onboardingStep: step }),
             setEmail: email => set({ email }),
             setCountryIso: countryIso => set({ countryIso }),
             setVerificationCode: verificationCode => set({ verificationCode }),
+            setPassword: password => {
+                setLoginPassword(password)
+                set({ hasPassword: password !== null })
+            },
+            recordLoginAttempt: ({ isAutomatic, at }) =>
+                set(state => ({
+                    loginAttempts: {
+                        ...state.loginAttempts,
+                        automatic:
+                            state.loginAttempts.automatic +
+                            (isAutomatic ? 1 : 0),
+                        total: state.loginAttempts.total + 1,
+                        lastAt: at,
+                    },
+                })),
+            markLoginLocked: () => {
+                setLoginPassword(null)
+                set(state => ({
+                    hasPassword: false,
+                    loginAttempts: { ...state.loginAttempts, isLocked: true },
+                }))
+            },
+            clearLoginSecrets: () => {
+                setLoginPassword(null)
+                set({
+                    hasPassword: false,
+                    loginAttempts: INITIAL_LOGIN_ATTEMPTS,
+                })
+            },
             setCodeVerificationError: target =>
                 set({ codeVerificationError: target }),
             setPhone: ({ phoneCountryCode, phoneNumber }) =>
                 set({ phoneCountryCode, phoneNumber }),
             setContactVerificationId: id => set({ contactVerificationId: id }),
             setOnboardingId: id => set({ onboardingId: id }),
+            setVerifiedOnboardingId: id => set({ verifiedOnboardingId: id }),
             setConsentSetId: id => set({ consentSetId: id }),
             setAllowMarketing: allowMarketing => set({ allowMarketing }),
             setAllowSms: allowSms => set({ allowSms }),
@@ -82,48 +161,88 @@ export const useCardStore: UseBoundStore<
                 set({
                     escrowCardAddress: card?.cardAddress ?? null,
                     escrowCardOwner: card?.ownerAddress ?? null,
-                    escrowCardNetwork: card?.network ?? null,
+                    escrowCardScopeKey: card ? toScopeKey(card.scope) : null,
                     escrowCardTxId: card?.txId ?? null,
                     // A newly-set (or cleared) card always starts unapproved —
                     // approval is recorded separately once the AB call succeeds.
                     escrowCardApproved: false,
                 }),
-            markEscrowCardApproved: () => set({ escrowCardApproved: true }),
-            setCardSnapshot: ({ cardId, status, panLast4 }) =>
+            restoreEscrowCard: ({ cardAddress, ownerAddress, scope }) =>
                 set({
-                    cardId,
-                    lastKnownStatus: status,
-                    lastKnownPanLast4: panLast4,
+                    escrowCardAddress: cardAddress,
+                    escrowCardOwner: ownerAddress,
+                    escrowCardScopeKey: toScopeKey(scope),
+                    escrowCardTxId: null,
+                    escrowCardApproved: true,
+                    connectedFundingSourceAddress: ownerAddress,
+                }),
+            markEscrowCardApproved: () => set({ escrowCardApproved: true }),
+            setCardSnapshot: snapshot =>
+                set({
+                    cardId: snapshot?.cardId ?? null,
+                    lastKnownStatus: snapshot?.status ?? null,
+                    lastKnownPanLast4: snapshot?.panLast4 ?? null,
                 }),
             setTransactionFilters: filters =>
                 set({ transactionFilters: filters }),
+            adoptCardUser: userId =>
+                set(state => {
+                    if (state.cardUserId === userId) return {}
+                    // The escrow card and the card hint belong to the previous
+                    // user's Baanx account, so they go along with the funding
+                    // selection.
+                    return {
+                        cardUserId: userId,
+                        cardId: initialState.cardId,
+                        lastKnownStatus: initialState.lastKnownStatus,
+                        lastKnownPanLast4: initialState.lastKnownPanLast4,
+                        connectedFundingSourceAddress:
+                            initialState.connectedFundingSourceAddress,
+                        selectedFundingType: initialState.selectedFundingType,
+                        escrowCardAddress: initialState.escrowCardAddress,
+                        escrowCardOwner: initialState.escrowCardOwner,
+                        escrowCardScopeKey: initialState.escrowCardScopeKey,
+                        escrowCardTxId: initialState.escrowCardTxId,
+                        escrowCardApproved: initialState.escrowCardApproved,
+                    }
+                }),
             // Reset only the onboarding-flow fields (so a fresh sign-up
             // re-locks the setup checklist); card-snapshot/filters stay intact.
-            resetOnboardingProgress: () =>
+            resetOnboardingProgress: () => {
+                setLoginPassword(null)
                 set({
                     onboardingStep: initialState.onboardingStep,
                     email: initialState.email,
                     countryIso: initialState.countryIso,
                     verificationCode: initialState.verificationCode,
+                    hasPassword: initialState.hasPassword,
+                    loginAttempts: initialState.loginAttempts,
                     codeVerificationError: initialState.codeVerificationError,
                     phoneCountryCode: initialState.phoneCountryCode,
                     phoneNumber: initialState.phoneNumber,
                     contactVerificationId: initialState.contactVerificationId,
                     onboardingId: initialState.onboardingId,
+                    verifiedOnboardingId: initialState.verifiedOnboardingId,
                     consentSetId: initialState.consentSetId,
                     allowMarketing: initialState.allowMarketing,
                     allowSms: initialState.allowSms,
                     connectedFundingSourceAddress:
                         initialState.connectedFundingSourceAddress,
                     selectedFundingType: initialState.selectedFundingType,
-                }),
-            resetState: () => set(initialState),
+                })
+            },
+            resetState: () => {
+                setLoginPassword(null)
+                set(initialState)
+            },
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
-            // `verificationCode` is intentionally omitted — a transient OTP
-            // that should never be written to disk.
+            storage: () => getProvider().keyValueStorage,
+            version: 1,
+            migrate: migrateCardUxState,
+            // `verificationCode`, `hasPassword` and `loginAttempts` are
+            // intentionally omitted: secrets and their budget never touch disk.
             // `email`, `phoneCountryCode` and `phoneNumber` are likewise
             // omitted: KYC PII must not sit in unencrypted MMKV. The trade-off
             // is that a mid-onboarding resume re-prompts for them.
@@ -136,13 +255,15 @@ export const useCardStore: UseBoundStore<
                 countryIso: state.countryIso,
                 contactVerificationId: state.contactVerificationId,
                 onboardingId: state.onboardingId,
+                verifiedOnboardingId: state.verifiedOnboardingId,
                 consentSetId: state.consentSetId,
                 connectedFundingSourceAddress:
                     state.connectedFundingSourceAddress,
                 selectedFundingType: state.selectedFundingType,
+                cardUserId: state.cardUserId,
                 escrowCardAddress: state.escrowCardAddress,
                 escrowCardOwner: state.escrowCardOwner,
-                escrowCardNetwork: state.escrowCardNetwork,
+                escrowCardScopeKey: state.escrowCardScopeKey,
                 escrowCardTxId: state.escrowCardTxId,
                 escrowCardApproved: state.escrowCardApproved,
                 cardId: state.cardId,

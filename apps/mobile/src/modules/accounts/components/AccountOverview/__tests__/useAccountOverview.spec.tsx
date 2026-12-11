@@ -14,19 +14,27 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useAccountOverview } from '../useAccountOverview'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    AccountDetailsEvent,
+    AnalyticsMetadataKey,
+    HomeEvent,
+} from '@analytics'
 
 const {
     mockSetSelectedAccount,
     mockSetCanSelectAccount,
+    mockSetChainId,
     mockBalancesPending,
     mockBalancesPaused,
     mockHistoryPending,
     mockRequestBottomSheet,
     mockRefreshAccounts,
     mockInvalidateQueries,
+    mockTrackEvent,
 } = vi.hoisted(() => ({
     mockSetSelectedAccount: vi.fn(),
     mockSetCanSelectAccount: vi.fn(),
+    mockSetChainId: vi.fn(),
     mockBalancesPending: { value: false },
     mockBalancesPaused: { value: false },
     mockHistoryPending: { value: false },
@@ -34,19 +42,29 @@ const {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (_req: any) => Promise.resolve(undefined) as Promise<unknown>,
     ),
-    mockRefreshAccounts: vi.fn(() => Promise.resolve()),
+    mockRefreshAccounts: vi.fn((_addresses: string[], _scope: unknown) =>
+        Promise.resolve(),
+    ),
     mockInvalidateQueries: vi.fn(),
+    mockTrackEvent: vi.fn(),
+}))
+
+vi.mock('@analytics', async () => ({
+    ...(await vi.importActual<object>('@analytics')),
+    trackEvent: mockTrackEvent,
 }))
 
 vi.mock('@perawallet/wallet-core-background', () => ({
     getSyncService: () => ({
         refreshAccounts: mockRefreshAccounts,
+        refreshSources: (sources: { addresses: string[]; scope: unknown }[]) =>
+            Promise.all(
+                sources.map(({ addresses, scope }) =>
+                    mockRefreshAccounts(addresses, scope),
+                ),
+            ),
         invalidateQueries: mockInvalidateQueries,
     }),
-}))
-
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -62,19 +80,28 @@ vi.mock('../../AccountOptionsContent', () => ({
     AccountOptionsContent: () => null,
 }))
 
-vi.mock(
-    '@modules/transactions/components/receive-funds/ReceiveFundsContent',
-    () => ({
-        ReceiveFundsContent: () => null,
-    }),
-)
-
-vi.mock('@modules/transactions/components/send-funds/SendFundsContent', () => ({
+vi.mock('@modules/transactions/routes', () => ({
+    ReceiveFundsContent: () => null,
     SendFundsContent: () => null,
+    SEND_FUNDS_SHEET_ID: 'send-funds',
 }))
 
+// Stable per account, as the real hook keeps its list's identity.
+const mockSourcesByAccount = new Map<object, unknown[]>()
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccount: vi.fn(() => ({ address: 'selected-address' })),
+    useFailedFirstReadChainIds: () => new Set(),
+    useAccountScope: (account: { chains: Record<string, unknown> }) => ({
+        chainId: Object.keys(account.chains)[0],
+        networkId: 'mainnet',
+    }),
+    addressOn: (
+        account: { chains: Record<string, { address: string }> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
+    useSelectedAccount: vi.fn(() => ({
+        chains: { algorand: { address: 'selected-address' } },
+    })),
     useAccountSummaryQuery: vi.fn(() => ({
         isPending: mockBalancesPending.value,
         isPaused: mockBalancesPaused.value,
@@ -83,16 +110,41 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         isPending: mockHistoryPending.value,
     })),
     useEnsureAccountEnriched: vi.fn(),
+    useAccountHoldingSources: (account: {
+        chains: Record<string, { address: string }>
+    }) => {
+        const cached = mockSourcesByAccount.get(account)
+        if (cached) return cached
+        const sources = Object.entries(account.chains).map(
+            ([chainId, { address }]) => ({
+                address,
+                scope: { chainId, networkId: 'mainnet' },
+            }),
+        )
+        mockSourcesByAccount.set(account, sources)
+        return sources
+    },
 }))
 
-vi.mock('@modules/transactions/hooks', () => ({
+vi.mock('@modules/transactions', () => ({
     useReceiveFunds: vi.fn(() => ({
         setSelectedAccount: mockSetSelectedAccount,
         setCanSelectAccount: mockSetCanSelectAccount,
+        setChainId: mockSetChainId,
     })),
 }))
 
-const mockAccount = { address: 'test-address' } as WalletAccount
+const mockAccount = {
+    id: 'test',
+    custody: { kind: 'watch' },
+    chains: { algorand: { address: 'test-address' } },
+} as WalletAccount
+
+const mockEthereumAccount = {
+    id: 'eth',
+    custody: { kind: 'watch' },
+    chains: { ethereum: { address: '0xabc' } },
+} as unknown as WalletAccount
 
 const createDeferred = () => {
     let resolve: () => void = () => {}
@@ -122,11 +174,37 @@ describe('useAccountOverview', () => {
             result.current.handleRefresh()
         })
 
-        expect(mockRefreshAccounts).toHaveBeenCalledWith(
-            ['test-address'],
-            'mainnet',
-        )
+        expect(mockRefreshAccounts).toHaveBeenCalledWith(['test-address'], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
         expect(mockInvalidateQueries).not.toHaveBeenCalled()
+    })
+
+    it('refreshes every network of a multichain account in one pull', async () => {
+        const multichain = {
+            ...mockAccount,
+            chains: {
+                algorand: { address: 'test-address' },
+                ethereum: { address: '0xabc' },
+            },
+        } as unknown as WalletAccount
+        const { result } = renderHook(() =>
+            useAccountOverview({ account: multichain }),
+        )
+
+        await act(async () => {
+            result.current.handleRefresh()
+        })
+
+        expect(mockRefreshAccounts).toHaveBeenCalledWith(['test-address'], {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        })
+        expect(mockRefreshAccounts).toHaveBeenCalledWith(['0xabc'], {
+            chainId: 'ethereum',
+            networkId: 'mainnet',
+        })
     })
 
     it('reports isRefreshing while the sync refresh is in flight', async () => {
@@ -163,6 +241,9 @@ describe('useAccountOverview', () => {
             enableCloseOnBackdropPress: false,
             autoCreateContainer: false,
         })
+        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Send, {
+            [AnalyticsMetadataKey.ChainId]: 'algorand',
+        })
     })
 
     it('requests the receive funds bottom sheet and sets selected account when openReceiveFunds is called', () => {
@@ -174,7 +255,7 @@ describe('useAccountOverview', () => {
 
         expect(mockSetCanSelectAccount).toHaveBeenCalledWith(false)
         expect(mockSetSelectedAccount).toHaveBeenCalledWith({
-            address: 'selected-address',
+            chains: { algorand: { address: 'selected-address' } },
         })
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
         const arg = mockRequestBottomSheet.mock.calls[0]?.[0]
@@ -182,6 +263,34 @@ describe('useAccountOverview', () => {
             size: 'modal',
             enablePanDownToClose: true,
             autoCreateContainer: false,
+        })
+        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Receive, {
+            [AnalyticsMetadataKey.ChainId]: 'algorand',
+        })
+    })
+
+    it('pins the account it is given, not the one the screen opened with, and the chain before opening receive', () => {
+        const current = {
+            ...mockAccount,
+            chains: {
+                ...mockAccount.chains,
+                ethereum: { address: '0xabc' },
+            },
+        } as WalletAccount
+        const { result } = renderUseAccountOverview()
+
+        act(() => {
+            result.current.openReceiveFundsOn(current, 'ethereum')
+        })
+
+        expect(mockSetCanSelectAccount).toHaveBeenCalledWith(false)
+        expect(mockSetSelectedAccount).toHaveBeenCalledWith(current)
+        expect(mockSetChainId).toHaveBeenCalledWith('ethereum')
+        expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+        const arg = mockRequestBottomSheet.mock.calls[0]?.[0]
+        expect(arg?.contents.props).toEqual({
+            account: current,
+            chainId: 'ethereum',
         })
     })
 
@@ -195,10 +304,33 @@ describe('useAccountOverview', () => {
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
         const arg = mockRequestBottomSheet.mock.calls[0]?.[0]
         expect(arg?.options).toEqual({
-            size: 'modal',
+            size: 'auto',
             enablePanDownToClose: true,
             autoCreateContainer: false,
         })
+        expect(mockTrackEvent).toHaveBeenCalledWith(AccountDetailsEvent.More, {
+            [AnalyticsMetadataKey.ChainId]: 'algorand',
+        })
+    })
+
+    it('tracks send, receive and more on ethereum for an Ethereum-only account', () => {
+        const { result } = renderHook(() =>
+            useAccountOverview({ account: mockEthereumAccount }),
+        )
+
+        act(() => {
+            result.current.openSendFunds()
+            result.current.openReceiveFunds()
+            result.current.openAccountOptions()
+        })
+
+        const ethereum = { [AnalyticsMetadataKey.ChainId]: 'ethereum' }
+        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Send, ethereum)
+        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Receive, ethereum)
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+            AccountDetailsEvent.More,
+            ethereum,
+        )
     })
 
     it('isLoading gates only on the balance summary (not the chart history) and is sticky', () => {
@@ -241,6 +373,9 @@ describe('useAccountOverview', () => {
         )
         expect(typeof result.current.contextValue.openReceiveFunds).toBe(
             'function',
+        )
+        expect(result.current.contextValue.openReceiveFundsOn).toBe(
+            result.current.openReceiveFundsOn,
         )
         expect(typeof result.current.contextValue.openAccountOptions).toBe(
             'function',

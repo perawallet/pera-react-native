@@ -15,30 +15,59 @@ import { useFocusEffect } from '@react-navigation/native'
 import { Decimal } from 'decimal.js'
 import {
     useAccountAssetBalanceQuery,
+    addressOn,
     useAccountBalancesInvalidator,
-    useSelectedAccount,
+    useAllAccounts,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { useAssetsQuery } from '@perawallet/wallet-core-assets'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-blockchain'
 import {
-    useCalculateSwapAmountMutation,
-    usePrefetchProviders,
+    toScopeKey,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { nativeAssetFor, useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
+import { useSpendableBalanceQuery } from '@perawallet/wallet-core-transactions'
+import {
+    canSwapCrossChain,
+    isSwapQuoteOrdered,
+    peraFeeInSourceAsset,
+    pickBestByAmountOut,
+    swapAdapterFor,
+    swapPayoutAddressOn,
+    useSwapAccount,
+    useSwapFeeReservesQuery,
     useSwaps,
     type SwapQuote,
+    type SwapQuoteFailure,
     type SwapConfigurationResult,
 } from '@perawallet/wallet-core-swaps'
 import {
     isDecimalEqual,
-    uint64IdToNumber,
     type Nullable,
+    baseUnitsToDisplayUnits,
+    displayUnitsToBaseUnits,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
+import { useHaptics } from '@hooks/useHaptics'
+import { useHapticOnCrossing } from '@hooks/useHapticOnCrossing'
 import { useLanguage } from '@hooks/useLanguage'
-import { pickBestByAmountOut } from '../../hooks/swapQuoteHelpers'
+import {
+    clearTabResumeIntent,
+    completeTabResume,
+    registerTabResumeIntent,
+} from '@utils/tabResumeIntent'
 import { useSwapQuotes } from '../../hooks/useSwapQuotes'
-import { SwapAssetSelectionContent } from '../SwapAssetSelectionContent'
+import { useSwapReceiveTarget } from '../../hooks/useSwapReceiveTarget'
+import { useSwapSourceChains } from '../../hooks/useSwapSourceChains'
+import {
+    SwapAssetSelectionContent,
+    type SwapAssetSelection,
+} from '../SwapAssetSelectionContent'
 import { SwapConfigurationContent } from '../SwapConfigurationContent'
 import {
     SwapConfirmationContent,
@@ -48,23 +77,42 @@ import {
     SwapProviderContent,
     type SwapProviderResult,
 } from '../SwapProviderContent'
+import { useSwapMinimum } from './useSwapMinimum'
+
+const ZERO = new Decimal(0)
 
 type UseSwapFormResult = {
+    swapAccount: Nullable<WalletAccount>
     payAssetId: string
     receiveAssetId: string
+    /** Where the receive asset lives: the swap scope, or another chain's. */
+    receiveScope: ChainScope
+    /** Why the pair can't flip, shown on press and read by screen readers; null when it can. */
+    flipUnavailableReason: Nullable<string>
+    isChainShown: boolean
+    /** Names the network the swap enables on the account; null when it is already on it. */
+    enableNetworkNote: Nullable<string>
     payAmount: Nullable<Decimal>
     receiveAmount: Nullable<Decimal>
     payBalance: Nullable<Decimal>
     receiveBalance: Nullable<Decimal>
     isQuoteFetching: boolean
-    isQuoteError: boolean
+    quoteFailure: Nullable<SwapQuoteFailure>
     selectedQuote: Nullable<SwapQuote>
     providerSelectionMode: 'auto' | 'manual'
+    canChooseProvider: boolean
     canSwap: boolean
     /** Pay amount exceeds what the account actually holds of the pay asset. */
     hasInsufficientBalance: boolean
     isLocalCurrencyInput: boolean
+    /** The router refused the amount as too small, named a minimum, and the account can spend at least that. */
+    canUseMinimum: boolean
+    /** The router's minimum is more than the account can spend. */
+    isMinimumAboveSpendable: boolean
+    handleRetryQuote: () => void
+    handleUseMinimum: () => void
     handlePayAmountChange: (amount: Nullable<Decimal>) => void
+    handlePayAmountFocus: () => void
     handleSwapDirection: () => void
     handleMaxPress: () => void
     handleOpenPayAssetSelection: () => void
@@ -74,78 +122,150 @@ type UseSwapFormResult = {
     handleOpenConfirm: () => void
 }
 
-export const useSwapForm = (): UseSwapFormResult => {
+/**
+ * A swap a browser tab resumes from the extension popup, where it was already
+ * on its confirmation: the amount (display units) to restore once the pay
+ * asset settles, after which the form reopens the confirmation.
+ */
+export type SwapFormInitialPayAmount = {
+    chainId: ChainId
+    assetId: string
+    amount: Decimal
+}
+
+export const useSwapForm = (
+    scope: ChainScope,
+    initialPayAmount?: SwapFormInitialPayAmount,
+): UseSwapFormResult => {
     const {
         fromAsset,
         toAsset,
         slippage,
         isLocalCurrencyInput,
+        pairAccountId,
         setFromAsset,
         setToAsset,
+        setSourceAsset,
+        setAccountPair,
+        flipAcrossChains,
+        takeFlippedPayAmount,
         setSlippage,
         setIsLocalCurrencyInput,
         resetAssetPair,
-    } = useSwaps()
+    } = useSwaps(scope)
     const [payAmount, setPayAmount] = useState<Nullable<Decimal>>(null)
     const [receiveAmount, setReceiveAmount] = useState<Nullable<Decimal>>(null)
     const [selectedProviderName, setSelectedProviderName] =
         useState<Nullable<string>>(null)
     const { request: requestBottomSheet } = useBottomSheet()
-    const selectedAccount = useSelectedAccount()
-    const prefetchProviders = usePrefetchProviders()
-
-    useEffect(() => {
-        prefetchProviders()
-    }, [prefetchProviders])
-
-    const { mutateAsync: calculateSwapAmount } =
-        useCalculateSwapAmountMutation()
-    const calculateSwapAmountRef = useRef(calculateSwapAmount)
-    calculateSwapAmountRef.current = calculateSwapAmount
+    const swapAccount = useSwapAccount()
+    const accounts = useAllAccounts()
+    const selectedAddress = swapAccount
+        ? addressOn(swapAccount, scope)
+        : undefined
+    const nativeAssetId = nativeAssetFor(scope.chainId).assetId
+    // Only a MAX or percentage fill follows the balance and the quote's fee; a
+    // typed amount stays as typed and fails at the balance checks instead.
+    const isPercentageFillRef = useRef(false)
+    // The swap the confirmation sends enters the ledger as in flight and takes
+    // the spendable balance with it; following that drop would clear the amount
+    // and say the balance is too low while the swap goes through.
+    const [isConfirming, setIsConfirming] = useState(false)
+    // State lags a same-tick second tap, which would open a second sheet on one quote.
+    const isConfirmInFlightRef = useRef(false)
 
     const { invalidate: invalidateAccountBalances } =
         useAccountBalancesInvalidator()
     const { successToast, errorToast, infoToast } = useToast()
+    const haptics = useHaptics()
     const { t } = useLanguage()
 
-    const { data: payAssets } = useAssetsQuery([fromAsset])
+    const { data: payAssets } = useAssetsQuery(scope, [fromAsset])
     const payAsset = payAssets?.get(fromAsset)
 
     const {
         data: payAssetBalance,
         isFetched: isPayBalanceFetched,
         isError: isPayBalanceError,
-    } = useAccountAssetBalanceQuery(selectedAccount ?? undefined, fromAsset)
+    } = useAccountAssetBalanceQuery(swapAccount ?? undefined, fromAsset, scope)
+    const sourceChainIds = useSwapSourceChains(swapAccount)
+    const {
+        receiveScope,
+        isCrossChain,
+        receivingAddress,
+        shouldEnableReceiveChain,
+    } = useSwapReceiveTarget(scope)
     const { data: receiveAssetBalance } = useAccountAssetBalanceQuery(
-        selectedAccount ?? undefined,
+        swapAccount ?? undefined,
         toAsset,
+        receiveScope,
     )
+
+    // A percentage of what the account can spend, less the chain's fee reserve
+    // and, for a first holding of the receive asset, the reserve it locks. An
+    // unsettled receive balance reserves too: short of MAX beats failing at
+    // confirm. A holding on another chain locks nothing on this one.
+    const swapAdapter = swapAdapterFor(scope)
+    // A token's MAX is its whole balance, so only the native coin reads the fee.
+    const isNativePay = fromAsset === nativeAssetId
+    const feeReserveScopes = useMemo(
+        () => (isNativePay ? [scope] : []),
+        [isNativePay, scope],
+    )
+    const {
+        reserves: [feeReserve],
+    } = useSwapFeeReservesQuery(feeReserveScopes)
+    const maxAmountFeeReserve = isNativePay ? feeReserve : ZERO
+    const { data: spendable, isPending: isSpendablePending } =
+        useSpendableBalanceQuery(
+            swapAccount && maxAmountFeeReserve
+                ? {
+                      account: swapAccount,
+                      asset: { chainId: scope.chainId, assetId: fromAsset },
+                      scope,
+                      fee:
+                          isCrossChain || receiveAssetBalance
+                              ? maxAmountFeeReserve
+                              : maxAmountFeeReserve.add(
+                                    swapAdapter.holdingReserve(scope),
+                                ),
+                  }
+                : undefined,
+        )
 
     const {
         allQuotes,
         quotedAmount,
         isQuoteFetching,
-        isQuoteError,
+        quoteFailure,
+        pairMinimum,
         reset: resetQuotes,
         refresh: refreshQuotes,
     } = useSwapQuotes({
-        swapperAddress: selectedAccount?.address ?? null,
+        scope,
+        swapperAddress: selectedAddress ?? null,
         fromAssetId: fromAsset,
         toAssetId: toAsset,
+        toAssetScope: receiveScope,
+        destinationAddress: receivingAddress,
         payAmount,
         payDecimals: payAsset?.decimals ?? null,
         slippage,
     })
 
     const bestQuote = useMemo(() => pickBestByAmountOut(allQuotes), [allQuotes])
+    const canChooseProvider = useMemo(
+        () => new Set(allQuotes.map(quote => quote.provider)).size > 1,
+        [allQuotes],
+    )
 
     // When a manually selected provider drops from the latest quote set, fall
     // back to the best quote for display and reset selection state to null so
     // providerSelectionMode reports 'auto'.
     const selectedQuote = useMemo<Nullable<SwapQuote>>(() => {
         if (selectedProviderName === null) return bestQuote
-        const match = allQuotes.find(
-            quote => quote.provider === selectedProviderName,
+        const match = pickBestByAmountOut(
+            allQuotes.filter(quote => quote.provider === selectedProviderName),
         )
         return match ?? bestQuote
     }, [allQuotes, selectedProviderName, bestQuote])
@@ -178,6 +298,7 @@ export const useSwapForm = (): UseSwapFormResult => {
     }, [selectedQuote])
 
     const resetAmounts = useCallback(() => {
+        isPercentageFillRef.current = false
         setPayAmount(null)
         setReceiveAmount(null)
         setSelectedProviderName(null)
@@ -188,14 +309,21 @@ export const useSwapForm = (): UseSwapFormResult => {
     // carrying it across an account switch leaves the amounts describing the old
     // account and MAX quoting an asset the new one may not hold. Reset to the
     // default pair — the state a relaunch produced, which is what worked.
-    const previousAddressRef = useRef(selectedAccount?.address)
+    const previousAddressRef = useRef(selectedAddress)
     useEffect(() => {
-        const address = selectedAccount?.address
+        const address = selectedAddress
         if (previousAddressRef.current === address) return
         previousAddressRef.current = address
         resetAmounts()
-        resetAssetPair()
-    }, [selectedAccount?.address, resetAmounts, resetAssetPair])
+        // A pick that also chose the account made the pair for it.
+        if (swapAccount?.id !== pairAccountId) resetAssetPair()
+    }, [
+        selectedAddress,
+        swapAccount?.id,
+        pairAccountId,
+        resetAmounts,
+        resetAssetPair,
+    ])
 
     // The typed amount is denominated in the pay asset, so it cannot survive
     // the pay asset changing: quoting the old number against the new asset's
@@ -211,15 +339,47 @@ export const useSwapForm = (): UseSwapFormResult => {
         resetAmounts()
     }, [fromAsset, resetAmounts])
 
+    // Must follow the reset above: the route's pay asset lands in the store
+    // after mount, and that change clears the amounts, so a resumed amount is
+    // applied only once the store holds its asset. An asset id alone doesn't
+    // settle that: every EVM chain's native asset shares one, and this form can
+    // mount on the previous chain before the route's chain is pinned.
+    const pendingPayAmountRef = useRef(initialPayAmount)
+    const shouldReopenConfirmRef = useRef(false)
+    useEffect(() => {
+        const pending = pendingPayAmountRef.current
+        // Asset ids repeat across chains: `native` on Base is not `native` here.
+        if (
+            !pending ||
+            pending.chainId !== scope.chainId ||
+            fromAsset !== pending.assetId
+        ) {
+            return
+        }
+        pendingPayAmountRef.current = undefined
+        shouldReopenConfirmRef.current = true
+        setPayAmount(pending.amount)
+    }, [fromAsset, scope.chainId])
+
+    // A cross-chain flip remounts the form on the new chain, so its amount
+    // arrives through the store. It never reopens a confirmation.
+    useEffect(() => {
+        const flipped = takeFlippedPayAmount(scope.chainId, fromAsset)
+        if (flipped) setPayAmount(flipped)
+    }, [scope.chainId, fromAsset, takeFlippedPayAmount])
+
     // Leaving the tab must clear the form: the screen stays mounted, so without
-    // this the next visit opens on the previous session's amounts.
+    // this the next visit opens on the previous session's amounts. A source
+    // chain change remounts the form while focused, and must keep what it set.
+    const { isFocused } = useAppNavigation()
     useFocusEffect(
         useCallback(
             () => () => {
+                if (isFocused()) return
                 resetAmounts()
                 resetAssetPair()
             },
-            [resetAmounts, resetAssetPair],
+            [isFocused, resetAmounts, resetAssetPair],
         ),
     )
 
@@ -227,6 +387,9 @@ export const useSwapForm = (): UseSwapFormResult => {
         // Wait for the query to settle: the balance mapper reports zero while
         // asset metadata is still syncing, which would flash a false warning.
         if (payAmount === null || !isPayBalanceFetched) return false
+        // A submitted swap spends the balance before the sheet hands back its
+        // result and the form resets; the confirmed amount isn't an entry error.
+        if (isConfirming) return false
         // `isFetched` is also true once a fetch has *failed*, where data is null
         // — treating that as a zero balance would blame the user's holding for a
         // failed load, and block the swap on it.
@@ -240,7 +403,19 @@ export const useSwapForm = (): UseSwapFormResult => {
         payAssetBalance?.amount,
         isPayBalanceFetched,
         isPayBalanceError,
+        isConfirming,
     ])
+
+    // The cue marks the user typing past their holding. An amount that arrived
+    // any other way (a flip, a resume) or on another pay asset is not entry.
+    const [enteredAmount, setEnteredAmount] =
+        useState<Nullable<{ amount: Nullable<Decimal>; assetId: string }>>(null)
+    const isInsufficientByEntry =
+        hasInsufficientBalance &&
+        enteredAmount !== null &&
+        enteredAmount.amount === payAmount &&
+        enteredAmount.assetId === fromAsset
+    useHapticOnCrossing(isInsufficientByEntry, haptics.error)
 
     const canSwap = useMemo(
         () =>
@@ -254,36 +429,108 @@ export const useSwapForm = (): UseSwapFormResult => {
 
     const handlePayAmountChange = useCallback(
         (amount: Nullable<Decimal>) => {
+            // Editing takes over from a resume: no confirmation over a change.
+            shouldReopenConfirmRef.current = false
+            isPercentageFillRef.current = false
             setPayAmount(amount)
+            setEnteredAmount({ amount, assetId: fromAsset })
             if (!isDecimalEqual(amount, quotedAmount)) {
                 resetQuotes()
                 setReceiveAmount(null)
             }
         },
-        [quotedAmount, resetQuotes],
+        [quotedAmount, resetQuotes, fromAsset],
     )
 
+    const handlePayAmountFocus = useCallback(() => {
+        trackEvent(SwapEvent.EnterNumbers, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
+    }, [scope.chainId])
+
+    const flipUnavailableReason =
+        !isCrossChain || sourceChainIds.includes(receiveScope.chainId)
+            ? null
+            : t('swap.form.flip_unavailable_body', {
+                  network:
+                      chainDisplayNameOf(receiveScope.chainId) ??
+                      receiveScope.chainId,
+              })
+
     const handleSwapDirection = useCallback(() => {
+        if (flipUnavailableReason) {
+            infoToast(
+                t('swap.form.flip_unavailable_title'),
+                flipUnavailableReason,
+            )
+            return
+        }
+        haptics.light()
+        if (isCrossChain) {
+            flipAcrossChains({
+                sourceChainId: receiveScope.chainId,
+                fromAsset: toAsset,
+                toAsset: fromAsset,
+                toAssetScope: scope,
+                payAmount: receiveAmount,
+            })
+            return
+        }
         previousFromAssetRef.current = toAsset
+        isPercentageFillRef.current = false
         setFromAsset(toAsset)
         setToAsset(fromAsset)
         setPayAmount(receiveAmount)
-        setReceiveAmount(payAmount)
+        setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
     }, [
+        flipUnavailableReason,
+        isCrossChain,
+        infoToast,
+        t,
+        receiveScope.chainId,
+        scope,
+        haptics,
+        flipAcrossChains,
         fromAsset,
         toAsset,
-        payAmount,
         receiveAmount,
         setFromAsset,
         setToAsset,
         resetQuotes,
     ])
 
+    const showBalanceTooLow = useCallback(() => {
+        infoToast(
+            t('swap.form.balance_too_low_title'),
+            t('swap.form.balance_too_low_body', {
+                unit: payAsset?.unitName ?? fromAsset,
+            }),
+        )
+    }, [infoToast, t, payAsset, fromAsset])
+
+    const fillMinimum = useCallback((amount: Decimal) => {
+        shouldReopenConfirmRef.current = false
+        isPercentageFillRef.current = false
+        setPayAmount(amount)
+    }, [])
+    const {
+        liftToMinimum,
+        canUseMinimum,
+        isMinimumAboveSpendable,
+        handleUseMinimum,
+    } = useSwapMinimum({
+        pairMinimum,
+        quoteFailure,
+        spendableMax: spendable?.max ?? null,
+        payDecimals: payAsset?.decimals ?? 0,
+        onFillMinimum: fillMinimum,
+    })
+
     const applyPercentageAmount = useCallback(
-        async (percentage: number) => {
-            if (!selectedAccount) return
+        (percentage: number) => {
+            if (!selectedAddress) return
             // Every silent return here reads as a dead button, so say why.
             if (!payAssetBalance?.amount || payAssetBalance.amount.isZero()) {
                 infoToast(
@@ -294,64 +541,156 @@ export const useSwapForm = (): UseSwapFormResult => {
                 )
                 return
             }
-            try {
-                const result = await calculateSwapAmountRef.current!({
-                    address: selectedAccount.address,
-                    asset_in_id: uint64IdToNumber(fromAsset),
-                    asset_out_id: uint64IdToNumber(toAsset),
-                    percentage: String(percentage / 100),
-                })
-                if (result.amount && !result.amount.isZero()) {
-                    const displayAmount = baseUnitsToDisplayUnits(
-                        result.amount,
-                        payAsset?.decimals ?? 0,
-                    )
-                    setPayAmount(displayAmount)
-                } else {
-                    // The backend clamps the swappable amount at zero when
-                    // fee reserves consume the balance; filling the field
-                    // with 0 would read as a dead button too.
-                    infoToast(
-                        t('swap.form.balance_too_low_title'),
-                        t('swap.form.balance_too_low_body', {
-                            unit: payAsset?.unitName ?? fromAsset,
-                        }),
-                    )
-                }
-            } catch {
-                // Already logged by the query client; the user needs to know the
-                // tap did something.
+            // Pending includes the previous pay asset's max, kept as placeholder.
+            if (!spendable || isSpendablePending) {
                 errorToast(
                     t('swap.form.percentage_error_title'),
                     t('swap.form.percentage_error_body'),
                 )
+                return
             }
+            const amount = liftToMinimum(
+                spendable.max.mul(percentage).div(100).floor(),
+            )
+            if (amount.isZero()) {
+                // Fee reserves can consume the whole balance; filling the
+                // field with 0 would read as a dead button too.
+                showBalanceTooLow()
+                return
+            }
+            isPercentageFillRef.current = true
+            setPayAmount(
+                baseUnitsToDisplayUnits(amount, payAsset?.decimals ?? 0),
+            )
         },
         [
-            selectedAccount,
+            selectedAddress,
             fromAsset,
-            toAsset,
             payAsset,
             payAssetBalance,
+            spendable,
+            isSpendablePending,
             infoToast,
             errorToast,
+            showBalanceTooLow,
+            liftToMinimum,
             t,
         ],
     )
 
+    // The Pera fee is known only once a quote answers, and it is charged on top
+    // of the amount, so a fill with no room left for it shrinks and re-quotes.
+    // Shrink only: the smaller amount's lower fee must not grow it back into
+    // another request.
+    useEffect(() => {
+        if (!isPercentageFillRef.current || isConfirming) return
+        if (!payAmount || !spendable || isSpendablePending) return
+        const decimals = payAsset?.decimals ?? 0
+        const amount = displayUnitsToBaseUnits(payAmount, decimals)
+        const peraFee = selectedQuote?.request.sourceAmount.equals(amount)
+            ? peraFeeInSourceAsset(selectedQuote)
+            : new Decimal(0)
+        const ceiling = spendable.max.sub(peraFee)
+        if (amount.lessThanOrEqualTo(ceiling)) return
+        if (ceiling.lessThanOrEqualTo(0)) {
+            resetAmounts()
+            showBalanceTooLow()
+            return
+        }
+        setPayAmount(baseUnitsToDisplayUnits(ceiling.floor(), decimals))
+        setReceiveAmount(null)
+        resetQuotes()
+    }, [
+        payAmount,
+        payAsset?.decimals,
+        selectedQuote,
+        spendable,
+        isSpendablePending,
+        isConfirming,
+        resetAmounts,
+        resetQuotes,
+        showBalanceTooLow,
+    ])
+
     const handleMaxPress = useCallback(() => {
-        void applyPercentageAmount(100)
+        applyPercentageAmount(100)
     }, [applyPercentageAmount])
+
+    const applyPaySelection = useCallback(
+        (selection: SwapAssetSelection) => {
+            if (
+                selection.accountId &&
+                selection.accountId !== swapAccount?.id
+            ) {
+                // The receive side survives an account switch on the same
+                // network, as it does a new pay asset on the same account,
+                // unless the swap couldn't pay the new account out on it.
+                const nextAccount = accounts.find(
+                    ({ id }) => id === selection.accountId,
+                )
+                const canKeepReceive =
+                    toScopeKey(selection.scope) === toScopeKey(scope) &&
+                    (!isCrossChain ||
+                        (nextAccount !== undefined &&
+                            canSwapCrossChain(nextAccount) &&
+                            swapPayoutAddressOn(
+                                nextAccount,
+                                accounts,
+                                receiveScope.chainId,
+                            ) !== undefined))
+                setAccountPair({
+                    accountId: selection.accountId,
+                    chainId: selection.scope.chainId,
+                    fromAsset: selection.assetId,
+                    ...(canKeepReceive && {
+                        toAsset,
+                        toAssetScope: isCrossChain ? receiveScope : null,
+                    }),
+                })
+                return
+            }
+            if (toScopeKey(selection.scope) !== toScopeKey(scope)) {
+                setSourceAsset(selection.scope.chainId, selection.assetId)
+                return
+            }
+            // Re-picking the current asset must be a full no-op: clearing the
+            // quotes without changing any quote input would strand the fetch
+            // state as loading with nothing in flight.
+            if (selection.assetId === fromAsset) return
+            setFromAsset(selection.assetId)
+            // The effect above also resets, but only after a paint; reset here
+            // too so no frame shows the old amount against the new asset.
+            resetAmounts()
+        },
+        [
+            scope,
+            toAsset,
+            isCrossChain,
+            receiveScope,
+            swapAccount?.id,
+            accounts,
+            setAccountPair,
+            setSourceAsset,
+            fromAsset,
+            setFromAsset,
+            resetAmounts,
+        ],
+    )
 
     const handleOpenPayAssetSelection = useCallback(async () => {
         trackEvent(SwapEvent.SelectFromToken, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
             [AnalyticsMetadataKey.AssetId]: fromAsset,
         })
-        const assetId = await requestBottomSheet<string>({
+        const selection = await requestBottomSheet<SwapAssetSelection>({
             contents: (
                 <SwapAssetSelectionContent
+                    scope={scope}
                     variant='from'
-                    excludeAssetId={toAsset}
+                    excludeAsset={{
+                        chainId: receiveScope.chainId,
+                        assetId: toAsset,
+                    }}
                 />
             ),
             options: {
@@ -360,26 +699,32 @@ export const useSwapForm = (): UseSwapFormResult => {
                 autoCreateContainer: false,
             },
         })
-        // Re-picking the current asset must be a full no-op: clearing the
-        // quotes without changing any quote input would strand the fetch
-        // state as loading with nothing in flight.
-        if (!assetId || assetId === fromAsset) return
-        setFromAsset(assetId)
-        // The effect above also resets, but only after a paint; reset here
-        // too so no frame shows the old amount against the new asset.
-        resetAmounts()
-    }, [requestBottomSheet, toAsset, setFromAsset, fromAsset, resetAmounts])
+        if (!selection) return
+        applyPaySelection(selection)
+    }, [
+        requestBottomSheet,
+        scope,
+        toAsset,
+        receiveScope.chainId,
+        fromAsset,
+        applyPaySelection,
+    ])
 
     const handleOpenReceiveAssetSelection = useCallback(async () => {
         trackEvent(SwapEvent.SelectToToken, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
             [AnalyticsMetadataKey.AssetId]: toAsset,
         })
-        const assetId = await requestBottomSheet<string>({
+        const selection = await requestBottomSheet<SwapAssetSelection>({
             contents: (
                 <SwapAssetSelectionContent
+                    scope={scope}
                     variant='to'
                     fromAssetId={fromAsset}
-                    excludeAssetId={fromAsset}
+                    excludeAsset={{
+                        chainId: scope.chainId,
+                        assetId: fromAsset,
+                    }}
                 />
             ),
             options: {
@@ -388,21 +733,37 @@ export const useSwapForm = (): UseSwapFormResult => {
                 autoCreateContainer: false,
             },
         })
-        if (!assetId) return
-        setToAsset(assetId)
+        if (!selection) return
+        if (selection.side === 'pay') {
+            applyPaySelection(selection)
+            return
+        }
+        setToAsset(selection.assetId, selection.scope)
         setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
-    }, [requestBottomSheet, fromAsset, setToAsset, toAsset, resetQuotes])
+    }, [
+        requestBottomSheet,
+        scope,
+        fromAsset,
+        setToAsset,
+        toAsset,
+        resetQuotes,
+        applyPaySelection,
+    ])
 
     const handleOpenProvider = useCallback(async () => {
+        if (!canChooseProvider) return
+
         trackEvent(SwapEvent.SelectProviderOpen, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
             [AnalyticsMetadataKey.RouterName]:
                 selectedProviderName ?? undefined,
         })
         const result = await requestBottomSheet<SwapProviderResult>({
             contents: (
                 <SwapProviderContent
+                    scope={scope}
                     quotes={allQuotes}
                     selectedProviderName={selectedProviderName}
                 />
@@ -421,21 +782,78 @@ export const useSwapForm = (): UseSwapFormResult => {
         // undefined means the sheet was dismissed; null means Auto was applied.
         if (result === undefined) return
         setSelectedProviderName(result)
-    }, [requestBottomSheet, allQuotes, selectedProviderName])
+    }, [
+        canChooseProvider,
+        requestBottomSheet,
+        scope,
+        allQuotes,
+        selectedProviderName,
+    ])
 
     const handleOpenConfirm = useCallback(async () => {
-        if (!selectedQuote) return
+        if (!selectedQuote || isConfirmInFlightRef.current) return
 
-        trackEvent(SwapEvent.ConfirmSwapButton)
-        const result = await requestBottomSheet<SwapConfirmationResult>({
-            contents: <SwapConfirmationContent quote={selectedQuote} />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: false,
-                enableCloseOnBackdropPress: false,
-                autoCreateContainer: false,
-            },
+        // A cancel or failure after the order left the form on a spent quote.
+        if (isSwapQuoteOrdered(selectedQuote.quoteId)) {
+            refreshQuotes()
+            infoToast(
+                t('swap.quote.refreshed_title'),
+                t('swap.quote.refreshed_body'),
+            )
+            return
+        }
+
+        trackEvent(SwapEvent.ConfirmSwapButton, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
         })
+        // Signing runs while this sheet is open; a Bluetooth Ledger in the
+        // extension popup can't sign, and this lets its tab reopen the swap.
+        if (
+            selectedAddress &&
+            payAmount &&
+            (!isCrossChain || receivingAddress)
+        ) {
+            registerTabResumeIntent({
+                flow: 'swap',
+                chainId: scope.chainId,
+                accountAddress: selectedAddress,
+                assetInId: fromAsset ?? nativeAssetId,
+                assetOutId: toAsset,
+                ...(isCrossChain && receivingAddress
+                    ? {
+                          receive: {
+                              scope: receiveScope,
+                              accountAddress: receivingAddress,
+                          },
+                      }
+                    : {}),
+                payAmount: payAmount.toFixed(),
+            })
+        }
+        let result: Optional<SwapConfirmationResult>
+        isConfirmInFlightRef.current = true
+        setIsConfirming(true)
+        try {
+            result = await requestBottomSheet<SwapConfirmationResult>({
+                contents: (
+                    <SwapConfirmationContent
+                        scope={scope}
+                        quote={selectedQuote}
+                        canChooseProvider={canChooseProvider}
+                    />
+                ),
+                options: {
+                    size: 'auto',
+                    enablePanDownToClose: false,
+                    enableCloseOnBackdropPress: false,
+                    autoCreateContainer: false,
+                },
+            })
+        } finally {
+            clearTabResumeIntent()
+            isConfirmInFlightRef.current = false
+            setIsConfirming(false)
+        }
         if (!result || result.kind === 'cancelled') return
         if (result.kind === 'stale-quote') {
             // The quote outlived its TTL (e.g. the app sat offline between
@@ -449,6 +867,9 @@ export const useSwapForm = (): UseSwapFormResult => {
             return
         }
         if (result.kind === 'error') {
+            // A failure after submission leaves the swap in flight until the
+            // chain settles it, so the amount stays as confirmed.
+            isPercentageFillRef.current = false
             errorToast(
                 result.title ?? t('swap.execution.error_title'),
                 result.message,
@@ -473,16 +894,32 @@ export const useSwapForm = (): UseSwapFormResult => {
         const fromUnit = selectedQuote.assetIn.unitName ?? ''
         const toUnit = selectedQuote.assetOut.unitName ?? ''
 
-        successToast(
-            t('swap.execution.success_title'),
-            t('swap.execution.success_body', {
-                fromAsset: fromUnit,
-                toAsset: toUnit,
-            }),
-        )
+        // A cross-chain or deposit payout lands minutes later; the tracked list
+        // follows it.
+        const isCrossChainQuote = selectedQuote.routeKind === 'cross-chain'
+        const isTracked = isCrossChainQuote || result.isPaidOutLater
+        let successTitle = t('swap.execution.success_title')
+        if (isCrossChainQuote) {
+            successTitle = t('swap.tracking.started')
+        } else if (result.isPaidOutLater) {
+            successTitle = t('swap.tracking.same_chain_started')
+        }
+        const successBody = isTracked
+            ? t('swap.tracking.in_progress')
+            : t('swap.execution.success_body', {
+                  fromAsset: fromUnit,
+                  toAsset: toUnit,
+              })
+        successToast(successTitle, successBody)
+        completeTabResume({ title: successTitle, body: successBody })
         resetAmounts()
     }, [
+        isCrossChain,
+        receiveScope,
+        receivingAddress,
+        scope,
         selectedQuote,
+        canChooseProvider,
         requestBottomSheet,
         invalidateAccountBalances,
         successToast,
@@ -491,11 +928,26 @@ export const useSwapForm = (): UseSwapFormResult => {
         refreshQuotes,
         t,
         resetAmounts,
+        selectedAddress,
+        payAmount,
+        fromAsset,
+        nativeAssetId,
+        toAsset,
     ])
+
+    // The resumed swap's confirmation, on the tab's own fresh quote: the
+    // popup's quote may have expired. Waits for the balance too, since
+    // `canSwap` reads an unsettled balance as sufficient.
+    useEffect(() => {
+        if (!shouldReopenConfirmRef.current) return
+        if (!canSwap || !isPayBalanceFetched) return
+        shouldReopenConfirmRef.current = false
+        void handleOpenConfirm()
+    }, [canSwap, isPayBalanceFetched, handleOpenConfirm])
 
     const handleOpenConfig = useCallback(async () => {
         const result = await requestBottomSheet<SwapConfigurationResult>({
-            contents: <SwapConfigurationContent />,
+            contents: <SwapConfigurationContent scope={scope} />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
@@ -509,32 +961,50 @@ export const useSwapForm = (): UseSwapFormResult => {
         setIsLocalCurrencyInput(result.useLocalCurrency)
 
         if (result.balancePercentage !== null) {
-            void applyPercentageAmount(result.balancePercentage)
+            applyPercentageAmount(result.balancePercentage)
         }
     }, [
         requestBottomSheet,
+        scope,
         setSlippage,
         setIsLocalCurrencyInput,
         applyPercentageAmount,
     ])
 
     return {
+        swapAccount: swapAccount ?? null,
         payAssetId: fromAsset,
         receiveAssetId: toAsset,
+        receiveScope,
+        flipUnavailableReason,
+        isChainShown: isCrossChain || sourceChainIds.length > 1,
+        enableNetworkNote: shouldEnableReceiveChain
+            ? t('swap.form.enable_network_note', {
+                  network:
+                      chainDisplayNameOf(receiveScope.chainId) ??
+                      receiveScope.chainId,
+              })
+            : null,
         payAmount,
         receiveAmount,
         payBalance: payAssetBalance?.amount ?? null,
         receiveBalance: receiveAssetBalance?.amount ?? null,
         isQuoteFetching,
-        isQuoteError,
+        quoteFailure,
         selectedQuote,
         providerSelectionMode,
+        canChooseProvider,
         canSwap,
         hasInsufficientBalance,
         isLocalCurrencyInput,
+        handleRetryQuote: refreshQuotes,
         handlePayAmountChange,
+        handlePayAmountFocus,
         handleSwapDirection,
         handleMaxPress,
+        canUseMinimum,
+        isMinimumAboveSpendable,
+        handleUseMinimum,
         handleOpenPayAssetSelection: () => void handleOpenPayAssetSelection(),
         handleOpenReceiveAssetSelection: () =>
             void handleOpenReceiveAssetSelection(),

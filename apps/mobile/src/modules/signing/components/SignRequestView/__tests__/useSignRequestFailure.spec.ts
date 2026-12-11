@@ -12,9 +12,12 @@
 
 import { renderHook, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { RekeyTargetNotFoundError } from '@perawallet/wallet-core-accounts'
+import { DelegationTargetNotFoundError } from '@perawallet/wallet-core-accounts'
 import type { SignRequestStatus } from '@perawallet/wallet-core-multisig'
-import type { SignRequest } from '@perawallet/wallet-core-signing'
+import {
+    SignerKeyMissingError,
+    type SignRequest,
+} from '@perawallet/wallet-core-signing'
 import { useSignRequestFailure } from '../useSignRequestFailure'
 
 const mockConfig = vi.hoisted(() => ({ debugEnabled: false }))
@@ -23,41 +26,43 @@ const mocks = vi.hoisted(() => ({
     useSignRequestDetailQuery: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-config', () => ({ config: mockConfig }))
+vi.mock('@perawallet/wallet-core-config', () => ({
+    config: mockConfig,
+    deploymentOf: () => 'live',
+}))
 
 // The global mock in vitest.setup.ts omits this class, and `instanceof` needs
 // the same identity the hook imports — so re-mock the module here.
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    RekeyTargetNotFoundError: class RekeyTargetNotFoundError extends Error {
-        readonly metadata: { params: { rekeyAddress: string } }
-        constructor(rekeyAddress: string) {
-            super(`Rekey target ${rekeyAddress} not found`)
-            this.metadata = { params: { rekeyAddress } }
+    DelegationTargetNotFoundError: class DelegationTargetNotFoundError extends Error {
+        readonly metadata: { params: { authorityAddress: string } }
+        constructor(authorityAddress: string) {
+            super(`Rekey target ${authorityAddress} not found`)
+            this.metadata = { params: { authorityAddress } }
         }
     },
 }))
 
+const mockT = vi.hoisted(() => vi.fn((key: string) => key))
 vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
+    useLanguage: () => ({ t: mockT }),
 }))
 
-// resolveErrorCopy (exercised via the SubmissionError branch below) does an
-// `instanceof AlgodError` check, so the mock needs a real class identity too
-// — importActual pulls in the network store's own module deps, so stub instead.
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
-    AlgodError: class AlgodError extends Error {},
-    toAlgodError: (err: unknown) => err,
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    useSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
 }))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => 'device-1',
+    useDeploymentDeviceID: () => 'device-1',
 }))
 
 vi.mock('@perawallet/wallet-core-multisig', () => ({
-    getSignRequestDetailQueryKey: (network: string, id: string) => [
+    getSignRequestDetailQueryKey: (scope: unknown, id: string) => [
         'signRequestDetail',
-        network,
+        scope,
         id,
     ],
     useSignRequestDetailQuery: (params: unknown) =>
@@ -71,26 +76,44 @@ vi.mock('@tanstack/react-query', () => ({
 // `instanceof` needs the same class identity the hook and resolveErrorCopy
 // import, so both must resolve to this mock.
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    chainIdOfSignRequest: (request: {
+        txs: [{ scope: { chainId: string } }]
+    }) => request.txs[0].scope.chainId,
+    scopeOfSignRequest: (request: { txs: [{ scope: unknown }] }) =>
+        request.txs[0].scope,
     SubmissionError: class SubmissionError extends Error {
         readonly metadata = { retryable: true }
         constructor(
             readonly txIds: string[],
             readonly classification: string,
-            readonly algodError: unknown,
+            readonly nodeError: unknown,
         ) {
             super(`Submission ${classification}`)
         }
     },
+    SignerKeyMissingError: class SignerKeyMissingError extends Error {
+        readonly metadata: { params: { address: string } }
+        constructor(address: string) {
+            super(`Cannot sign with account ${address}`)
+            this.metadata = { params: { address } }
+        }
+    },
 }))
 
-vi.mock('@hooks/useAlgodErrorMessage', () => ({
-    useAlgodErrorMessage: () => ({
-        getMessage: () => ({
-            title: 'errors.algod.overspend.title',
-            body: 'errors.algod.overspend.body',
-        }),
+vi.mock('@hooks/useNodeErrorMessage', () => ({
+    useNodeErrorMessage: () => ({
+        getMessage: (err: unknown) =>
+            err instanceof Error && err.message === 'overspend'
+                ? {
+                      title: 'errors.algod.overspend.title',
+                      body: 'errors.algod.overspend.body',
+                  }
+                : undefined,
     }),
 }))
+
+const ALGO_SCOPE = { chainId: 'algorand', networkId: 'mainnet' }
+const ETH_SCOPE = { chainId: 'ethereum', networkId: 'sepolia' }
 
 const COSIGN_REQUEST = {
     id: 'req-1',
@@ -98,6 +121,7 @@ const COSIGN_REQUEST = {
     transport: 'callback',
     sourceType: 'multisig-cosign',
     signRequestId: 'sr-1',
+    txs: [{ scope: ALGO_SCOPE, payload: {} }],
 } as unknown as SignRequest
 
 const WALLETCONNECT_REQUEST = {
@@ -105,6 +129,7 @@ const WALLETCONNECT_REQUEST = {
     type: 'transactions',
     transport: 'callback',
     sourceType: 'walletconnect',
+    txs: [{ scope: ALGO_SCOPE, payload: {} }],
 } as unknown as SignRequest
 
 // WalletConnect failures render nothing here (SignRequestView.tsx routes them
@@ -113,8 +138,9 @@ const WALLETCONNECT_REQUEST = {
 const DEEPLINK_REQUEST = {
     id: 'req-3',
     type: 'transactions',
-    transport: 'algod',
+    transport: 'network',
     sourceType: 'deeplink',
+    txs: [{ scope: ALGO_SCOPE, payload: {} }],
 } as unknown as SignRequest
 
 const setStatus = (status: SignRequestStatus | null) => {
@@ -170,7 +196,25 @@ describe('useSignRequestFailure', () => {
         )
 
         expect(mocks.invalidateQueries).toHaveBeenCalledWith({
-            queryKey: ['signRequestDetail', 'mainnet', 'sr-1'],
+            queryKey: [
+                'signRequestDetail',
+                { chainId: 'algorand', networkId: 'mainnet' },
+                'sr-1',
+            ],
+        })
+    })
+
+    it("re-reads the status on the request's own chain", () => {
+        const ethCosign = {
+            ...COSIGN_REQUEST,
+            signRequestId: 'sr-eth',
+            txs: [{ scope: ETH_SCOPE, payload: {} }],
+        } as unknown as SignRequest
+
+        renderHook(() => useSignRequestFailure(ethCosign, new Error('boom')))
+
+        expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+            queryKey: ['signRequestDetail', ETH_SCOPE, 'sr-eth'],
         })
     })
 
@@ -199,12 +243,33 @@ describe('useSignRequestFailure', () => {
         const { result } = renderHook(() =>
             useSignRequestFailure(
                 WALLETCONNECT_REQUEST,
-                new RekeyTargetNotFoundError('AUTH_ADDR'),
+                new DelegationTargetNotFoundError('AUTH_ADDR'),
             ),
         )
 
         expect(result.current.body).toBe(
             'signing.cannot_sign.rekeyed_auth_missing_body',
+        )
+        expect(mockT).toHaveBeenCalledWith(
+            'signing.cannot_sign.rekeyed_auth_missing_body',
+            { authAddress: 'AUTH_ADDR' },
+        )
+    })
+
+    it('explains a named signer whose own key the wallet lacks', () => {
+        const { result } = renderHook(() =>
+            useSignRequestFailure(
+                WALLETCONNECT_REQUEST,
+                new SignerKeyMissingError('NAMED_SIGNER'),
+            ),
+        )
+
+        expect(mockT).toHaveBeenCalledWith(
+            'signing.cannot_sign.signer_key_missing_body',
+            { authAddress: 'NAMED_SIGNER' },
+        )
+        expect(result.current.body).toBe(
+            'signing.cannot_sign.signer_key_missing_body',
         )
     })
 
@@ -240,7 +305,7 @@ describe('useSignRequestFailure', () => {
         const error = new (SubmissionError as unknown as new (
             txIds: string[],
             classification: string,
-            algodError: unknown,
+            nodeError: unknown,
         ) => Error)(
             ['TXID'],
             'unknown-outcome',
@@ -265,7 +330,7 @@ describe('useSignRequestFailure', () => {
         const error = new (SubmissionError as unknown as new (
             txIds: string[],
             classification: string,
-            algodError: unknown,
+            nodeError: unknown,
         ) => Error)(['TXID'], 'rejected-by-node', new Error('overspend'))
 
         const { result } = renderHook(() =>
@@ -282,7 +347,7 @@ describe('useSignRequestFailure', () => {
         const error = new (SubmissionError as unknown as new (
             txIds: string[],
             classification: string,
-            algodError: unknown,
+            nodeError: unknown,
         ) => Error)(
             ['TXID'],
             'unknown-outcome',

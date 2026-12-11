@@ -24,6 +24,12 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "Keystore entry type names (e.g. kms's SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1') are public identifiers the keystore engine writes on every record; the KEY-named constant trips generic-api-key"
+regexes = [
+    '''hd-derived-secp256k1''',
+]
+
+[[allowlists]]
 description = "Lockfiles are hash digests, not secrets"
 paths = [
     '''.*\.lock$''',
@@ -35,11 +41,11 @@ paths = [
 ]
 
 [[allowlists]]
-description = "Test fixtures use literal strings like 'test-algod-key-456' or 'algo25-key-ADDR' as dummy identifiers; real credentials never live in test files"
+description = "Test fixtures use literal strings like 'test-algod-key-456' or 'algo25-key-ADDR' as dummy identifiers; real credentials never live in test files. '.test.' is the pre-rename suffix: gone at HEAD, but history scans still walk those blobs"
 paths = [
     '''.*__tests__/.*''',
-    '''.*\.test\.(ts|tsx|js|jsx)$''',
     '''.*\.spec\.(ts|tsx|js|jsx)$''',
+    '''.*\.test\.(ts|tsx|js|jsx)$''',
     '''.*/mocks/.*''',
     '''.*/__mocks__/.*''',
     '''.*/test-utils/.*''',
@@ -89,6 +95,12 @@ regexes = [
     '''\b[A-Z2-7]{58}\b''',
     # Dummy ledger addresses used in tests
     '''(LEDGER|UNKNOWN|TEST|DUMMY|MOCK|FAKE)ADDR[0-9A-Z]+''',
+]
+
+[[allowlists]]
+description = "EVM addresses (0x + 40 hex) are public account and contract identifiers; a TOKEN-named constant holding one trips generic-api-key. The word boundaries keep 64-hex private keys out of this allowlist"
+regexes = [
+    '''\b0x[0-9a-fA-F]{40}\b''',
 ]
 
 [[allowlists]]

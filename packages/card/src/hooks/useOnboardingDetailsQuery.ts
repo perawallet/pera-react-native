@@ -11,13 +11,15 @@
  */
 
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     fetchOnboardingDetails,
     type OnboardingDetails,
 } from '../api/onboarding'
 import { cardQueryKeys } from './querykeys'
+
+export type { OnboardingDetails }
 
 type OnboardingDetailsRefetchInterval = UseQueryOptions<
     OnboardingDetails,
@@ -38,20 +40,21 @@ export type UseOnboardingDetailsQueryOptions = {
 }
 
 /** Pre-auth onboarding status (GET /v1/auth/register) — polls the KYC state. */
-export const useOnboardingDetailsQuery = ({
-    onboardingId,
-    enabled,
-    refetchInterval,
-}: UseOnboardingDetailsQueryOptions) => {
-    const { network } = useNetwork()
-
+export const useOnboardingDetailsQuery = (
+    scope: ChainScope,
+    {
+        onboardingId,
+        enabled,
+        refetchInterval,
+    }: UseOnboardingDetailsQueryOptions,
+) => {
     return useQuery({
-        queryKey: cardQueryKeys.onboardingDetails(network, onboardingId),
+        queryKey: cardQueryKeys.onboardingDetails(scope, onboardingId),
         queryFn: ({ signal }) =>
             fetchOnboardingDetails({
                 // queryFn only runs when enabled, which requires a non-null id.
                 onboardingId: onboardingId as string,
-                network,
+                scope,
                 signal,
             }),
         enabled: Boolean(onboardingId) && (enabled ?? true),

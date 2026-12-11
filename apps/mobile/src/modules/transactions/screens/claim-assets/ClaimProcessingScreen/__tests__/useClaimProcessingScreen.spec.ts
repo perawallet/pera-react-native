@@ -10,20 +10,25 @@
  limitations under the License
  */
 
-import { renderHook } from '@test-utils/render'
+import { renderHook, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useClaimProcessingScreen } from '../useClaimProcessingScreen'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { Decimal } from 'decimal.js'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { ETHEREUM_CHAIN_ID } from '@test-utils/chain-fixtures'
+
+const ALGORAND_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 const mockGoBack = vi.fn()
 const mockReplace = vi.fn()
 
 const { mockRouteParams } = vi.hoisted(() => ({
     mockRouteParams: {
-        mode: 'claimArc59' as string,
+        mode: 'claim' as 'claim' | 'reject',
         assetIndex: 0,
         shouldClaimAlgo: false,
+        scope: { chainId: 'algorand', networkId: 'mainnet' } as ChainScope,
     },
 }))
 
@@ -39,14 +44,27 @@ vi.mock('@react-navigation/native', () => ({
 
 vi.mock('@react-navigation/native-stack', () => ({}))
 
-const { mockExecute } = vi.hoisted(() => ({
-    mockExecute: vi.fn(),
+const { mockHandleSubmitError } = vi.hoisted(() => ({
+    mockHandleSubmitError: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-transactions', () => ({
-    useTransactionSendFlow: () => ({
-        execute: mockExecute,
+vi.mock('@hooks/useTransactionOutcomeHaptics', () => ({
+    useTransactionOutcomeHaptics: () => ({
+        handleSubmitError: mockHandleSubmitError,
     }),
+}))
+
+const { mockExecute, mockUseTransactionSendFlow } = vi.hoisted(() => {
+    const mockExecute = vi.fn()
+    return {
+        mockExecute,
+        mockUseTransactionSendFlow: vi.fn(() => ({ execute: mockExecute })),
+    }
+})
+
+vi.mock('@perawallet/wallet-core-transactions', () => ({
+    useTransactionSendFlow: mockUseTransactionSendFlow,
+    useAssetInboxInvalidator: () => ({ remove: vi.fn() }),
 }))
 
 const { mockShowError } = vi.hoisted(() => ({
@@ -95,10 +113,6 @@ vi.mock('@components/core', () => ({
     bottomSheetNotifier: { current: null },
 }))
 
-vi.mock('@perawallet/wallet-core-asa-inbox', () => ({
-    useArc59Invalidator: () => ({ remove: vi.fn() }),
-}))
-
 vi.mock('@perawallet/wallet-core-messages', () => ({
     useInboxInvalidator: () => ({ invalidate: vi.fn() }),
 }))
@@ -116,9 +130,10 @@ vi.mock('react-native', () => ({
 describe('useClaimProcessingScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mockRouteParams.mode = 'claimArc59'
+        mockRouteParams.mode = 'claim'
         mockRouteParams.assetIndex = 0
         mockRouteParams.shouldClaimAlgo = false
+        mockRouteParams.scope = ALGORAND_SCOPE
         mockUseFindAccountByAddress.mockReturnValue(defaultAccount)
         mockUseClaimAssets.mockReturnValue({
             assetRequests: [defaultAssetRequest],
@@ -127,111 +142,113 @@ describe('useClaimProcessingScreen', () => {
         })
     })
 
-    describe('claimArc59 mode', () => {
-        it('navigates to ClaimSuccess with variant "claim" on successful execution', async () => {
+    it.each([
+        ['Algorand', ALGORAND_SCOPE],
+        ['Ethereum', { chainId: ETHEREUM_CHAIN_ID, networkId: 'sepolia' }],
+    ])(
+        'resolves the account and sends on the %s scope it was opened for',
+        (_, scope) => {
+            mockRouteParams.scope = scope as ChainScope
             mockExecute.mockResolvedValueOnce('tx-id-123')
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
+            expect(mockUseFindAccountByAddress).toHaveBeenCalledWith(
+                'test-address',
+                scope,
+            )
+            expect(mockUseTransactionSendFlow).toHaveBeenCalledWith(scope)
+        },
+    )
 
-            expect(mockReplace).toHaveBeenCalledWith('ClaimSuccess', {
-                transactionId: 'tx-id-123',
-                variant: 'claim',
-            })
+    it('passes the claimed amount to the send flow so it can credit optimistically', () => {
+        mockExecute.mockResolvedValueOnce('tx-id-123')
+
+        renderHook(() => useClaimProcessingScreen())
+
+        expect(mockExecute).toHaveBeenCalledWith({
+            params: expect.objectContaining({
+                amount: new Decimal(250),
+            }),
+        })
+    })
+
+    describe.each([
+        ['claim', 'claimAssetInbox'],
+        ['reject', 'rejectAssetInbox'],
+    ] as const)('%s mode', (mode, sendMode) => {
+        beforeEach(() => {
+            mockRouteParams.mode = mode
         })
 
-        it('passes the claimed amount to the send flow so it can credit optimistically', async () => {
+        it(`asks the send flow for ${sendMode}`, () => {
             mockExecute.mockResolvedValueOnce('tx-id-123')
 
             renderHook(() => useClaimProcessingScreen())
-
-            await new Promise(resolve => setTimeout(resolve, 0))
 
             expect(mockExecute).toHaveBeenCalledWith({
-                params: expect.objectContaining({
-                    sendMode: 'claimArc59',
-                    amount: new Decimal(250),
-                }),
+                params: expect.objectContaining({ sendMode }),
             })
         })
 
-        it('calls navigation.goBack and does not show an error toast when user cancels the signing overlay', async () => {
-            mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
+        it(`navigates to ClaimSuccess with variant "${mode}" on successful execution`, async () => {
+            mockExecute.mockResolvedValueOnce('tx-id-123')
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
-
-            expect(mockGoBack).toHaveBeenCalled()
-            expect(mockShowError).not.toHaveBeenCalled()
+            await waitFor(() =>
+                expect(mockReplace).toHaveBeenCalledWith('ClaimSuccess', {
+                    transactionId: 'tx-id-123',
+                    variant: mode,
+                }),
+            )
         })
 
-        it('shows an error toast and navigates back when execution fails with a non-cancel error', async () => {
+        it('hands a failed submit to the submit-error haptic', async () => {
             const executeError = new Error('Network error')
             mockExecute.mockRejectedValueOnce(executeError)
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
-
-            expect(mockShowError).toHaveBeenCalledWith(
-                executeError,
-                undefined,
-                expect.anything(),
-            )
-            expect(mockGoBack).toHaveBeenCalled()
-        })
-    })
-
-    describe('rejectArc59 mode', () => {
-        beforeEach(() => {
-            mockRouteParams.mode = 'rejectArc59'
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+            expect(mockHandleSubmitError).toHaveBeenCalledWith(executeError)
         })
 
-        it('navigates to ClaimSuccess with variant "reject" on successful execution', async () => {
-            mockExecute.mockResolvedValueOnce('tx-id-456')
-
-            renderHook(() => useClaimProcessingScreen())
-
-            await new Promise(resolve => setTimeout(resolve, 0))
-
-            expect(mockReplace).toHaveBeenCalledWith('ClaimSuccess', {
-                transactionId: 'tx-id-456',
-                variant: 'reject',
-            })
-        })
-
-        it('calls navigation.goBack and does not show an error toast when user cancels', async () => {
+        it('plays no transaction haptic when the user cancels', async () => {
             mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+            expect(mockHandleSubmitError).not.toHaveBeenCalled()
+        })
 
-            expect(mockGoBack).toHaveBeenCalled()
+        it('goes back without an error toast when the user cancels the signing overlay', async () => {
+            mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
+
+            renderHook(() => useClaimProcessingScreen())
+
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
             expect(mockShowError).not.toHaveBeenCalled()
         })
 
-        it('shows an error toast and navigates back when execution fails', async () => {
-            const executeError = new Error('Reject failed')
+        it('shows an error toast and goes back when execution fails', async () => {
+            const executeError = new Error('Network error')
             mockExecute.mockRejectedValueOnce(executeError)
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
-
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
             expect(mockShowError).toHaveBeenCalledWith(
                 executeError,
                 undefined,
                 expect.anything(),
             )
-            expect(mockGoBack).toHaveBeenCalled()
         })
     })
 
     describe('null guard', () => {
-        it('navigates back immediately without calling execute when asset is not found', async () => {
+        it('navigates back immediately without calling execute when asset is not found', () => {
             mockUseClaimAssets.mockReturnValue({
                 assetRequests: [],
                 accountAddress: 'test-address',
@@ -240,18 +257,14 @@ describe('useClaimProcessingScreen', () => {
 
             renderHook(() => useClaimProcessingScreen())
 
-            await new Promise(resolve => setTimeout(resolve, 0))
-
             expect(mockGoBack).toHaveBeenCalled()
             expect(mockExecute).not.toHaveBeenCalled()
         })
 
-        it('navigates back immediately without calling execute when account is not found', async () => {
+        it('navigates back immediately without calling execute when account is not found', () => {
             mockUseFindAccountByAddress.mockReturnValue(undefined)
 
             renderHook(() => useClaimProcessingScreen())
-
-            await new Promise(resolve => setTimeout(resolve, 0))
 
             expect(mockGoBack).toHaveBeenCalled()
             expect(mockExecute).not.toHaveBeenCalled()

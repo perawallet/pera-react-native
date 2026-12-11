@@ -10,11 +10,8 @@
  limitations under the License
  */
 
-import {
-    ALGO_ASSET_ID,
-    type HistoryPeriod,
-    type Network,
-} from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { HistoryPeriod } from '@perawallet/wallet-core-shared'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
 export const MODULE_PREFIX = 'assets'
@@ -63,47 +60,58 @@ export const hashAssetIds = (assetIDs: string[]): string => {
 
 export const getAssetPricesQueryKey = (
     assetIDs: string[],
-    network: Network,
+    scope: ChainScope,
+    { fetchMissing = false }: { fetchMissing?: boolean } = {},
 ) => {
-    return [
+    const key = [
         MODULE_PREFIX,
         'prices',
         'usd',
-        { assetIDs: hashAssetIds(assetIDs), network },
+        {
+            assetIDs: hashAssetIds(assetIDs),
+            scope,
+        },
     ]
+    // Like getAssetsQueryKey: a read that goes to the network must not be
+    // satisfied by a DB-only entry under staleTime Infinity.
+    return fetchMissing ? [...key, { fetchMissing: true }] : key
 }
+
+export const getAssetMarketDataQueryKey = (
+    assetID: string,
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'prices', 'market-data', { assetID, scope }]
 
 export const getAssetPriceHistoryQueryKey = (
     assetID: string,
     period: HistoryPeriod,
-    network: Network,
+    scope: ChainScope,
 ) => {
-    return [MODULE_PREFIX, 'prices', 'history', { assetID, period, network }]
+    return [MODULE_PREFIX, 'prices', 'history', { assetID, period, scope }]
 }
 
-/**
- * Chart-history key guard. Allowlisted into query persistence:
- * price history is network-only (no SQLite table backs it) and carries no
- * PII, so the last successful snapshot is safe and cheap to persist.
- */
 export const isAssetPriceHistoryQuery = (queryKey: QueryKey): boolean =>
     queryKey[0] === MODULE_PREFIX &&
     queryKey[1] === 'prices' &&
     queryKey[2] === 'history'
 
-export const getAssetsQueryKey = (assetIDs: string[], network: Network) => {
-    return [MODULE_PREFIX, { assetIDs: hashAssetIds(assetIDs), network }]
-}
-
-export const getAlgoQueryKey = (network: Network) => {
-    return [MODULE_PREFIX, { algo: ALGO_ASSET_ID, network }]
+export const getAssetsQueryKey = (
+    assetIDs: string[],
+    scope: ChainScope,
+    { fetchMissing = false }: { fetchMissing?: boolean } = {},
+) => {
+    const key = [MODULE_PREFIX, { assetIDs: hashAssetIds(assetIDs), scope }]
+    // fetchMissing reads through the network, so it gets its own entry — a
+    // DB-only read must never satisfy it (staleTime Infinity would strand the
+    // missing assets).
+    return fetchMissing ? [...key, { fetchMissing: true }] : key
 }
 
 /** Canonical single-asset cache entry (DB-backed read path). */
-export const getAssetDetailsQueryKey = (assetId: string, network: Network) => [
+export const getAssetDetailsQueryKey = (assetId: string, scope: ChainScope) => [
     MODULE_PREFIX,
     'detail',
-    { assetId, network },
+    { assetId, scope },
 ]
 
 /**
@@ -115,26 +123,26 @@ export const getAssetDetailsQueryKey = (assetId: string, network: Network) => [
  */
 export const getRemoteAssetDetailsQueryKey = (
     assetId: string,
-    network: Network,
-) => [MODULE_PREFIX, 'detail-remote', { assetId, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'detail-remote', { assetId, scope }]
 
-export const getPublicAssetDetailsQueryKey = (assetId: string) => [
-    MODULE_PREFIX,
-    'public',
-    { assetId },
-]
-
-export const getIndexerAssetDetailsQueryKey = (assetId: string) => [
-    MODULE_PREFIX,
-    'indexer',
-    { assetId },
-]
+/** A collectible a screen names without holding it; settles on null for a miss. */
+export const getCollectibleMetadataQueryKey = (
+    assetId: string,
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'collectible-metadata', { assetId, scope }]
 
 /** Freeze/clawback authorities, read from the indexer's asset params. */
 export const getAssetAuthoritiesQueryKey = (
     assetId: string,
-    network: Network,
-) => [MODULE_PREFIX, 'authorities', { assetId, network }]
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'authorities', { assetId, scope }]
+
+/** The asset's total supply as the chain reports it, in base units. */
+export const getAssetOnChainSupplyQueryKey = (
+    assetId: string,
+    scope: ChainScope,
+) => [MODULE_PREFIX, 'on-chain-supply', { assetId, scope }]
 
 export function invalidateAssetQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({

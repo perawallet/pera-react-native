@@ -12,11 +12,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-    AsbErrorReason,
-    AsbImportError,
+    SecureBackupErrorReason,
+    SecureBackupImportError,
     parseBackupEnvelope,
 } from '@perawallet/wallet-core-backup'
-import { logger } from '@perawallet/wallet-core-shared'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -30,7 +32,7 @@ type LoadedFile = {
 }
 
 type UseAsbImportBackupScreenResult = {
-    loadedFile: LoadedFile | null
+    loadedFile: Nullable<LoadedFile>
     canContinue: boolean
     /** True when picking hands off to a browser tab instead of opening a picker. */
     isPickFileHandoff: boolean
@@ -40,7 +42,7 @@ type UseAsbImportBackupScreenResult = {
     handleContinue: () => void
 }
 
-const PASTED_FILE_NAME_KEY = 'onboarding.asb_import.backup.pasted_name'
+const PASTED_FILE_NAME_KEY = i18nKey('onboarding.asb_import.backup.pasted_name')
 
 export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
     const navigation = useAppNavigation()
@@ -51,7 +53,7 @@ export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
     const envelope = useAsbImportFlowStore(state => state.envelope)
     const setEnvelope = useAsbImportFlowStore(state => state.setEnvelope)
 
-    const [loadedFile, setLoadedFile] = useState<LoadedFile | null>(null)
+    const [loadedFile, setLoadedFile] = useState<Nullable<LoadedFile>>(null)
 
     // Later flow steps (SelectAccounts cleanup, Result Done) wipe the store
     // to zero decrypted material. If the user navigates back into this screen
@@ -65,7 +67,7 @@ export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
     }, [envelope])
 
     const showValidationError = useCallback(
-        (reason: AsbErrorReason) => {
+        (reason: SecureBackupErrorReason) => {
             errorToast(
                 t('onboarding.asb_import.backup.errors.title'),
                 t(`onboarding.asb_import.backup.errors.${reason}` as const),
@@ -77,18 +79,23 @@ export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
     const tryLoad = useCallback(
         (rawContents: string, fileName: string) => {
             try {
-                const envelope = parseBackupEnvelope(rawContents)
+                const envelope = parseBackupEnvelope(
+                    rawContents,
+                    ALGORAND_CHAIN_ID,
+                )
                 setEnvelope(envelope)
                 setLoadedFile({ name: fileName, contents: rawContents })
             } catch (e) {
                 setLoadedFile(null)
-                if (e instanceof AsbImportError) {
+                if (e instanceof SecureBackupImportError) {
                     showValidationError(e.reason)
                 } else {
                     logger.error('Unexpected ASB envelope parse error', {
                         error: e,
                     })
-                    showValidationError(AsbErrorReason.MalformedEnvelope)
+                    showValidationError(
+                        SecureBackupErrorReason.MalformedEnvelope,
+                    )
                 }
             }
         },

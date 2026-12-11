@@ -10,24 +10,57 @@
  limitations under the License
  */
 
-import { renderHook, act } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { renderHook, act, waitFor } from '@test-utils/render'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 import { useWatchAccountScreen } from '../useWatchAccountScreen'
+import { type WalletAccount } from '@perawallet/wallet-core-accounts'
+import { useNameResolutionQuery } from '@perawallet/wallet-core-names'
 import {
-    AccountTypes,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import { useNfdSearchQuery } from '@perawallet/wallet-core-nfd'
+    addressCodecs,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    FIXTURE_CHAIN_ID,
+    fixtureCodec,
+} from '@packages/chain-contract/src/__tests__/testing'
+import {
+    registerAlgorandAccountsAdapter,
+    registerAlgorandAddressCodec,
+} from '@test-utils/algorandAccountsAdapter'
+import {
+    allCapabilities,
+    ETHEREUM_CHAIN_ID,
+    fixtureEthereumDescriptor,
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 
-// A pinned, syntactically-valid Algorand address (passes the real
-// `isValidAlgorandAddress` checksum round-trip mocked above) used to exercise
-// the quantum-looking-address code path. Not derived from any real quantum
+const VALID_ALGORAND_ADDRESS =
+    'RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A'
+const OTHER_ALGORAND_ADDRESS =
+    'T2A7FPKQ3YON2JT5A5CSN4JWNDMUGJY6WX4H6HEH2UPKWSPSPBG5O7X4UM'
+// The fixture chain's codec reads addresses case-insensitively and normalizes
+// them to lower case.
+const FIXTURE_ADDRESS = `fx${'ab'.repeat(20)}`
+
+// A pinned, checksum-valid Algorand address used to exercise the
+// quantum-looking-address code path. Not derived from any real quantum
 // keypair — `@perawallet/wallet-core-kms` is globally stubbed in
 // vitest.setup.ts, so this is a plain literal rather than a live derivation.
 const QUANTUM_TEST_ADDRESS =
     'XGOHUMHM7JDVEMHV4GP6JRFDVMLIF72P76O5756D2C427WJOM7PFB6ZXK4'
 
+const ETHEREUM_ADDRESS = `0x${'ab'.repeat(20)}`
+
 const mockNavigate = vi.fn()
+const mockTrackEvent = vi.hoisted(() => vi.fn())
+
+vi.mock('@analytics', async () => ({
+    ...(await vi.importActual<object>('@analytics')),
+    trackEvent: mockTrackEvent,
+}))
 const mockPush = vi.fn()
 const mockGoBack = vi.fn()
 
@@ -39,8 +72,20 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
-const mockSetAccounts = vi.fn()
+const watched = (chainId: string, address: string) => ({
+    id: 'watched',
+    custody: { kind: 'watch' },
+    chains: { [chainId]: { address } },
+})
+const mockImportWatchAccount = vi.fn(async (chainId: string, address: string) =>
+    watched(chainId, address),
+)
 const mockUseAllAccounts = vi.fn((): WalletAccount[] => [])
+const mockShowError = vi.fn()
+
+vi.mock('@hooks/useErrorToast', () => ({
+    useErrorToast: () => ({ showError: mockShowError }),
+}))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
@@ -51,28 +96,21 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
         useAllAccounts: () => mockUseAllAccounts(),
         useAccountsStore: (selector: (state: unknown) => unknown) => {
             const state = {
-                setAccounts: mockSetAccounts,
+                importWatchAccount: mockImportWatchAccount,
             }
             return selector(state)
         },
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', async () => {
-    const actual = await vi.importActual<
-        typeof import('@perawallet/wallet-core-blockchain')
-    >('@perawallet/wallet-core-blockchain')
-    return {
-        ...actual,
-        // Keep the existing sentinel for legacy test cases, but delegate any
-        // other address (e.g. QUANTUM_TEST_ADDRESS) to the real
-        // `isValidAlgorandAddress` (pure algosdk decodeAddress round-trip)
-        // so the quantum-address pin below exercises the actual validator.
-        isValidAlgorandAddress: (address?: string) =>
-            address === 'VALID_ALGORAND_ADDRESS' ||
-            actual.isValidAlgorandAddress(address),
-    }
-})
+const watchAccountsOff = vi.hoisted(() => new Set<string>())
+
+vi.mock('@hooks/useCapability', () => ({
+    useCapabilityCheck:
+        () =>
+        ({ chain }: { chain?: { chainId: string } }) =>
+            chain === undefined || !watchAccountsOff.has(chain.chainId),
+}))
 
 vi.mock('@perawallet/wallet-core-shared', async () => {
     const actual = await vi.importActual<object>(
@@ -85,18 +123,44 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-nfd', () => ({
-    useNfdSearchQuery: vi.fn(() => ({ data: [], isLoading: false })),
+vi.mock('@perawallet/wallet-core-names', () => ({
+    useNameResolutionQuery: vi.fn(),
+    nameServiceOf: vi.fn((scope: { chainId: string }) =>
+        scope.chainId === 'algorand' ? 'nfd' : 'ens',
+    ),
 }))
+
+const mockResolution = (
+    data?: { name: string; address: string },
+    isLoading = false,
+) =>
+    vi.mocked(useNameResolutionQuery).mockReturnValue({
+        data,
+        isLoading,
+    } as unknown as ReturnType<typeof useNameResolutionQuery>)
 
 describe('useWatchAccountScreen', () => {
     beforeEach(() => {
+        registerAlgorandAccountsAdapter()
+        registerAlgorandAddressCodec()
+        const { chains } = getProvider()
+        if (!chains.has(FIXTURE_CHAIN_ID)) {
+            chains.register(
+                {
+                    ...fixtureEthereumDescriptor,
+                    id: FIXTURE_CHAIN_ID,
+                    enabledByDefault: false,
+                },
+                allCapabilities(true),
+            )
+        }
+        if (!addressCodecs.has(FIXTURE_CHAIN_ID)) {
+            addressCodecs.register(fixtureCodec)
+        }
+        watchAccountsOff.clear()
         vi.clearAllMocks()
         mockUseAllAccounts.mockReturnValue([])
-        vi.mocked(useNfdSearchQuery).mockReturnValue({
-            data: [],
-            isLoading: false,
-        } as unknown as ReturnType<typeof useNfdSearchQuery>)
+        mockResolution()
     })
 
     it('initializes with empty address and invalid state', () => {
@@ -126,7 +190,7 @@ describe('useWatchAccountScreen', () => {
         expect(result.current.isValidAddress).toBe(false)
 
         act(() => {
-            result.current.handleAddressChange('VALID_ALGORAND_ADDRESS')
+            result.current.handleAddressChange(VALID_ALGORAND_ADDRESS)
         })
         expect(result.current.isValidAddress).toBe(true)
     })
@@ -135,15 +199,15 @@ describe('useWatchAccountScreen', () => {
         mockUseAllAccounts.mockReturnValue([
             {
                 id: 'existing',
-                address: 'VALID_ALGORAND_ADDRESS',
-                type: 'watch',
+                chains: { algorand: { address: VALID_ALGORAND_ADDRESS } },
+                custody: { kind: 'watch' },
             } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useWatchAccountScreen())
 
         act(() => {
-            result.current.handleAddressChange('VALID_ALGORAND_ADDRESS')
+            result.current.handleAddressChange(VALID_ALGORAND_ADDRESS)
         })
 
         expect(result.current.isDuplicateAddress).toBe(true)
@@ -153,8 +217,8 @@ describe('useWatchAccountScreen', () => {
         mockUseAllAccounts.mockReturnValue([
             {
                 id: 'existing',
-                address: 'invalid',
-                type: 'watch',
+                chains: { algorand: { address: 'invalid' } },
+                custody: { kind: 'watch' },
             } as WalletAccount,
         ])
 
@@ -178,7 +242,7 @@ describe('useWatchAccountScreen', () => {
             result.current.handleWatchAccount()
         })
 
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockImportWatchAccount).not.toHaveBeenCalled()
         expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -186,88 +250,179 @@ describe('useWatchAccountScreen', () => {
         mockUseAllAccounts.mockReturnValue([
             {
                 id: 'existing',
-                address: 'VALID_ALGORAND_ADDRESS',
-                type: 'watch',
+                chains: { algorand: { address: VALID_ALGORAND_ADDRESS } },
+                custody: { kind: 'watch' },
             } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useWatchAccountScreen())
 
         act(() => {
-            result.current.handleAddressChange('VALID_ALGORAND_ADDRESS')
+            result.current.handleAddressChange(VALID_ALGORAND_ADDRESS)
         })
 
         act(() => {
             result.current.handleWatchAccount()
         })
 
-        expect(mockSetAccounts).not.toHaveBeenCalled()
+        expect(mockImportWatchAccount).not.toHaveBeenCalled()
         expect(mockPush).not.toHaveBeenCalled()
     })
 
-    it('handleWatchAccount creates watch account and navigates to NameAccount', () => {
+    it('handleWatchAccount adds the watch account through the store and names the one it returns', async () => {
         const { result } = renderHook(() => useWatchAccountScreen())
 
         act(() => {
-            result.current.handleAddressChange('VALID_ALGORAND_ADDRESS')
+            result.current.handleAddressChange(VALID_ALGORAND_ADDRESS)
         })
 
         act(() => {
             result.current.handleWatchAccount()
         })
 
-        const expectedAccount = {
-            id: 'mock-uuid',
-            address: 'VALID_ALGORAND_ADDRESS',
-            type: 'watch',
-        }
+        expect(mockImportWatchAccount).toHaveBeenCalledWith(
+            'algorand',
+            VALID_ALGORAND_ADDRESS,
+            undefined,
+        )
+        await waitFor(() =>
+            expect(mockPush).toHaveBeenCalledWith('NameAccount', {
+                account: watched('algorand', VALID_ALGORAND_ADDRESS),
+                chainId: 'algorand',
+            }),
+        )
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+            OnboardingEvent.WatchAccountComplete,
+            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
+        )
+    })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith([expectedAccount])
-        expect(mockPush).toHaveBeenCalledWith('NameAccount', {
-            account: expectedAccount,
+    describe('with Ethereum registered', () => {
+        beforeEach(() => {
+            registerEthereumChain()
+        })
+
+        afterEach(() => {
+            restoreAlgorandOnlyChains()
+        })
+
+        it('imports an ENS name as an Ethereum watch account at the address it resolves to, named after it', async () => {
+            mockResolution({ name: 'alice.eth', address: ETHEREUM_ADDRESS })
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange('alice.eth')
+            })
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            expect(result.current.truncatedResolvedAddress).toBe(
+                addressCodecs.get(ETHEREUM_CHAIN_ID).truncate(ETHEREUM_ADDRESS),
+            )
+            expect(mockImportWatchAccount).toHaveBeenCalledWith(
+                ETHEREUM_CHAIN_ID,
+                ETHEREUM_ADDRESS,
+                'alice.eth',
+            )
+        })
+
+        it("searches names on the watchable chains, so the record is the watched chain's", () => {
+            renderHook(() => useWatchAccountScreen())
+
+            const scopes = vi.mocked(useNameResolutionQuery).mock.lastCall?.[0]
+            expect(scopes?.map(scope => scope.chainId)).toEqual([
+                'algorand',
+                ETHEREUM_CHAIN_ID,
+            ])
+        })
+
+        it('tracks watching a 0x address on ethereum', async () => {
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(ETHEREUM_ADDRESS)
+            })
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            await waitFor(() =>
+                expect(mockTrackEvent).toHaveBeenCalledWith(
+                    OnboardingEvent.WatchAccountComplete,
+                    { [AnalyticsMetadataKey.ChainId]: ETHEREUM_CHAIN_ID },
+                ),
+            )
+            expect(mockImportWatchAccount).toHaveBeenCalledWith(
+                ETHEREUM_CHAIN_ID,
+                ETHEREUM_ADDRESS,
+                undefined,
+            )
         })
     })
 
-    it('handleWatchAccount appends to existing accounts', () => {
-        const existingAccount = {
-            id: 'existing',
-            address: 'OTHER_ADDRESS',
-            type: 'watch',
-        } as WalletAccount
-
-        mockUseAllAccounts.mockReturnValue([existingAccount])
-
+    it('imports an NFD name on Algorand at the address it resolves to, named after it', async () => {
+        mockResolution({ name: 'alice.algo', address: VALID_ALGORAND_ADDRESS })
         const { result } = renderHook(() => useWatchAccountScreen())
 
         act(() => {
-            result.current.handleAddressChange('VALID_ALGORAND_ADDRESS')
+            result.current.handleAddressChange('alice.algo')
         })
-
         act(() => {
             result.current.handleWatchAccount()
         })
 
-        expect(mockSetAccounts).toHaveBeenCalledWith([
-            existingAccount,
+        expect(mockImportWatchAccount).toHaveBeenCalledWith(
+            'algorand',
+            VALID_ALGORAND_ADDRESS,
+            'alice.algo',
+        )
+    })
+
+    it('imports nothing for a name that resolves to nothing', () => {
+        const { result } = renderHook(() => useWatchAccountScreen())
+
+        act(() => {
+            result.current.handleAddressChange('nobody.eth')
+        })
+        act(() => {
+            result.current.handleWatchAccount()
+        })
+
+        expect(result.current.isValidAddress).toBe(false)
+        expect(mockImportWatchAccount).not.toHaveBeenCalled()
+    })
+
+    it('shows why, and stays, when the store refuses the address', async () => {
+        const failure = new Error('already watched')
+        mockImportWatchAccount.mockRejectedValueOnce(failure)
+        mockUseAllAccounts.mockReturnValue([
             {
-                id: 'mock-uuid',
-                address: 'VALID_ALGORAND_ADDRESS',
-                type: 'watch',
-            },
+                id: 'existing',
+                chains: { algorand: { address: OTHER_ALGORAND_ADDRESS } },
+                custody: { kind: 'watch' },
+            } as WalletAccount,
         ])
+        const { result } = renderHook(() => useWatchAccountScreen())
+
+        act(() => {
+            result.current.handleAddressChange(VALID_ALGORAND_ADDRESS)
+        })
+        act(() => {
+            result.current.handleWatchAccount()
+        })
+
+        await waitFor(() =>
+            expect(mockShowError).toHaveBeenCalledWith(
+                failure,
+                'errors.general.title',
+            ),
+        )
+        expect(mockPush).not.toHaveBeenCalled()
     })
 
     it('resolves NFD name to address when input contains a dot', () => {
-        vi.mocked(useNfdSearchQuery).mockReturnValue({
-            data: [
-                {
-                    name: 'alice.algo',
-                    address: 'VALID_ALGORAND_ADDRESS',
-                    service: { name: 'NFD', logo: '' },
-                },
-            ],
-            isLoading: false,
-        } as unknown as ReturnType<typeof useNfdSearchQuery>)
+        mockResolution({ name: 'alice.algo', address: VALID_ALGORAND_ADDRESS })
 
         const { result } = renderHook(() => useWatchAccountScreen())
 
@@ -275,9 +430,9 @@ describe('useWatchAccountScreen', () => {
             result.current.handleAddressChange('alice.algo')
         })
 
-        expect(result.current.isNfdResolved).toBe(true)
-        expect(result.current.nfdName).toBe('alice.algo')
-        expect(result.current.resolvedAddress).toBe('VALID_ALGORAND_ADDRESS')
+        expect(result.current.isNameResolved).toBe(true)
+        expect(result.current.resolvedName).toBe('alice.algo')
+        expect(result.current.resolvedAddress).toBe(VALID_ALGORAND_ADDRESS)
         expect(result.current.isValidAddress).toBe(true)
     })
 
@@ -288,11 +443,11 @@ describe('useWatchAccountScreen', () => {
             result.current.handleAddressChange('alice')
         })
 
-        expect(result.current.isNfdResolved).toBe(false)
-        expect(result.current.nfdName).toBeUndefined()
+        expect(result.current.isNameResolved).toBe(false)
+        expect(result.current.resolvedName).toBeUndefined()
     })
 
-    it('accepts a quantum-derived address and creates a plain watch account (FR-6)', () => {
+    it('accepts a quantum-derived address and creates a plain watch account (FR-6)', async () => {
         const { result } = renderHook(() => useWatchAccountScreen())
 
         act(() => {
@@ -305,23 +460,21 @@ describe('useWatchAccountScreen', () => {
             result.current.handleWatchAccount()
         })
 
-        const expectedAccount = {
-            id: 'mock-uuid',
-            address: QUANTUM_TEST_ADDRESS,
-            type: AccountTypes.watch,
-        }
-
-        expect(mockSetAccounts).toHaveBeenCalledWith([expectedAccount])
-        expect(mockPush).toHaveBeenCalledWith('NameAccount', {
-            account: expectedAccount,
-        })
+        expect(mockImportWatchAccount).toHaveBeenCalledWith(
+            'algorand',
+            QUANTUM_TEST_ADDRESS,
+            undefined,
+        )
+        await waitFor(() =>
+            expect(mockPush).toHaveBeenCalledWith('NameAccount', {
+                account: watched('algorand', QUANTUM_TEST_ADDRESS),
+                chainId: 'algorand',
+            }),
+        )
     })
 
     it('shows resolving state during NFD lookup', () => {
-        vi.mocked(useNfdSearchQuery).mockReturnValue({
-            data: [],
-            isLoading: true,
-        } as unknown as ReturnType<typeof useNfdSearchQuery>)
+        mockResolution(undefined, true)
 
         const { result } = renderHook(() => useWatchAccountScreen())
 
@@ -329,6 +482,178 @@ describe('useWatchAccountScreen', () => {
             result.current.handleAddressChange('alice.algo')
         })
 
-        expect(result.current.isNfdResolving).toBe(true)
+        expect(result.current.isNameResolving).toBe(true)
+    })
+
+    describe('on a second registered chain', () => {
+        it("accepts an address that chain's codec validates and watches it there", async () => {
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(
+                    FIXTURE_ADDRESS.toUpperCase(),
+                )
+            })
+
+            expect(result.current.isValidAddress).toBe(true)
+
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            expect(mockImportWatchAccount).toHaveBeenCalledWith(
+                FIXTURE_CHAIN_ID,
+                FIXTURE_ADDRESS.toUpperCase(),
+                undefined,
+            )
+            await waitFor(() =>
+                expect(mockPush).toHaveBeenCalledWith('NameAccount', {
+                    account: watched(
+                        FIXTURE_CHAIN_ID,
+                        FIXTURE_ADDRESS.toUpperCase(),
+                    ),
+                    chainId: FIXTURE_CHAIN_ID,
+                }),
+            )
+        })
+
+        it('rejects an address no registered codec validates', () => {
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange('not-an-address')
+            })
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            expect(result.current.isValidAddress).toBe(false)
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+        })
+
+        it('rejects its addresses while that chain cannot watch accounts', () => {
+            watchAccountsOff.add(FIXTURE_CHAIN_ID)
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(FIXTURE_ADDRESS)
+            })
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            expect(result.current.isValidAddress).toBe(false)
+            expect(mockImportWatchAccount).not.toHaveBeenCalled()
+        })
+
+        it('offers every registered chain that can watch accounts to the scanner', () => {
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            expect(result.current.watchableChainIds).toEqual(
+                expect.arrayContaining(['algorand', FIXTURE_CHAIN_ID]),
+            )
+        })
+
+        it('leaves a chain that cannot watch accounts out of the scanner chains', () => {
+            watchAccountsOff.add(FIXTURE_CHAIN_ID)
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            expect(result.current.watchableChainIds).toContain('algorand')
+            expect(result.current.watchableChainIds).not.toContain(
+                FIXTURE_CHAIN_ID,
+            )
+        })
+
+        it("uses Algorand's copy while every chain it can watch on is in Algorand's family", () => {
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            expect(result.current.descriptionKey).toBe(
+                'onboarding.watch_account.description',
+            )
+            expect(result.current.invalidAddressKey).toBe(
+                'onboarding.watch_account.invalid_address',
+            )
+        })
+
+        it('ignores a codec whose chain is not registered', () => {
+            const unregisteredChainId = 'fixtureorphan' as ChainId
+            const orphanAddress = `orphan-${'1'.repeat(8)}`
+            if (!addressCodecs.has(unregisteredChainId)) {
+                addressCodecs.register({
+                    ...fixtureCodec,
+                    chainId: unregisteredChainId,
+                    isValid: address => address === orphanAddress,
+                })
+            }
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(orphanAddress)
+            })
+
+            expect(result.current.isValidAddress).toBe(false)
+        })
+
+        it('flags an address already held on that chain, compared through its codec', () => {
+            mockUseAllAccounts.mockReturnValue([
+                {
+                    id: 'existing',
+                    chains: {
+                        [FIXTURE_CHAIN_ID]: { address: FIXTURE_ADDRESS },
+                    },
+                    custody: { kind: 'watch' },
+                } as unknown as WalletAccount,
+            ])
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(
+                    FIXTURE_ADDRESS.toUpperCase(),
+                )
+            })
+
+            expect(result.current.isDuplicateAddress).toBe(true)
+        })
+
+        it('watches on the default chain when a non-default chain registered first accepts the address too', async () => {
+            const defaultChainId = 'fixturedefault' as ChainId
+            const { chains } = getProvider()
+            if (!chains.has(defaultChainId)) {
+                chains.register(
+                    {
+                        ...fixtureEthereumDescriptor,
+                        id: defaultChainId,
+                        enabledByDefault: true,
+                    },
+                    allCapabilities(true),
+                )
+            }
+            if (!addressCodecs.has(defaultChainId)) {
+                addressCodecs.register({
+                    ...fixtureCodec,
+                    chainId: defaultChainId,
+                })
+            }
+            const { result } = renderHook(() => useWatchAccountScreen())
+
+            act(() => {
+                result.current.handleAddressChange(FIXTURE_ADDRESS)
+            })
+            act(() => {
+                result.current.handleWatchAccount()
+            })
+
+            expect(mockImportWatchAccount).toHaveBeenCalledWith(
+                defaultChainId,
+                FIXTURE_ADDRESS,
+                undefined,
+            )
+            await waitFor(() =>
+                expect(mockPush).toHaveBeenCalledWith('NameAccount', {
+                    account: watched(defaultChainId, FIXTURE_ADDRESS),
+                    chainId: defaultChainId,
+                }),
+            )
+        })
     })
 })

@@ -15,49 +15,69 @@ import {
     useEffect,
     useMemo,
     useRef,
+    useState,
     type ComponentRef,
     type MutableRefObject,
 } from 'react'
+import type { LayoutChangeEvent } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
+    findAccountByAddressOn,
     useAllAccounts,
-    useSelectedAccountAddress,
+    useSelectedAccountId,
     useAccountValueTotalsQuery,
     useSortedAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useCardSession, useCardStore } from '@perawallet/wallet-core-card'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import type { PWFlatList } from '@components/core'
+import { isAndroid } from '@utils/platform'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { AccountMenuProps } from './AccountMenu'
-
-import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type AccountMenuListItem =
     | { kind: 'account'; account: WalletAccount }
-    | { kind: 'pera-card'; activated: boolean; nested: boolean }
+    | {
+          kind: 'pera-card'
+          activated: boolean
+          nested: boolean
+          scope: ChainScope
+      }
 
 type UseAccountMenuResult = {
     listItems: AccountMenuListItem[]
-    selectedAccountAddress: Nullable<string>
+    selectedAccountId: Nullable<string>
     sortMode: string
-    flatListRef: MutableRefObject<ComponentRef<typeof PWFlatList> | null>
+    flatListRef: MutableRefObject<Nullable<ComponentRef<typeof PWFlatList>>>
     handleTap: (acct: WalletAccount) => void
+    /** 0 until the pill has been laid out. */
+    addAccountPillHeight: number
+    /** Android is 0: the drawer already pads its nav bar, so the pill would otherwise ride too high. */
+    addAccountPillBottomInset: number
+    handleAddAccountPillLayout: (event: LayoutChangeEvent) => void
 }
 
 export const useAccountMenu = (
     props: AccountMenuProps,
 ): UseAccountMenuResult => {
+    const scope = useHomeChainScope()
     const accounts = useAllAccounts()
-    const { selectedAccountAddress, setSelectedAccountAddress } =
-        useSelectedAccountAddress()
-    const { accountValueTotals } = useAccountValueTotalsQuery(accounts, true)
+    const { selectedAccountId, setSelectedAccountId } = useSelectedAccountId()
+    const { accountValueTotals } = useAccountValueTotalsQuery(
+        accounts,
+        scope,
+        true,
+    )
 
-    // Controlled mode: when `selectedAddress` is passed (even `null`), the caller
-    // owns the highlight and tapping won't mutate the global account.
-    const isControlled = props.selectedAddress !== undefined
-    const effectiveSelectedAddress: Nullable<string> = isControlled
-        ? (props.selectedAddress ?? null)
-        : selectedAccountAddress
+    // Controlled mode: when `selectedAccountId` is passed (even `null`), the
+    // caller owns the highlight and tapping won't mutate the global account.
+    const isControlled = props.selectedAccountId !== undefined
+    const effectiveSelectedId: Nullable<string> = isControlled
+        ? (props.selectedAccountId ?? null)
+        : selectedAccountId
 
     const filteredAccounts = useMemo(
         () =>
@@ -70,9 +90,19 @@ export const useAccountMenu = (
     const { sortedAccounts, sortMode, manualAccountOrder } = useSortedAccounts(
         filteredAccounts,
         accountValueTotals,
+        scope.chainId,
     )
 
     const flatListRef = useRef<ComponentRef<typeof PWFlatList>>(null)
+
+    const [addAccountPillHeight, setAddAccountPillHeight] = useState(0)
+    const handleAddAccountPillLayout = useCallback(
+        (event: LayoutChangeEvent) =>
+            setAddAccountPillHeight(event.nativeEvent.layout.height),
+        [],
+    )
+    const insets = useSafeAreaInsets()
+    const addAccountPillBottomInset = isAndroid() ? 0 : insets.bottom
 
     // The drawer stays mounted under the sort sheet, so a committed sort
     // reorders the on-screen list in place and has to land the user back at
@@ -111,13 +141,17 @@ export const useAccountMenu = (
         if (!props.showPeraCardActivation || !isPeraCardEnabled)
             return accountItems
 
-        const connectedIndex =
+        const connectedAccount =
             isAuthenticated && connectedFundingSourceAddress
-                ? sortedAccounts.findIndex(
-                      account =>
-                          account.address === connectedFundingSourceAddress,
+                ? findAccountByAddressOn(
+                      sortedAccounts,
+                      scope.chainId,
+                      connectedFundingSourceAddress,
                   )
-                : -1
+                : undefined
+        const connectedIndex = connectedAccount
+            ? sortedAccounts.indexOf(connectedAccount)
+            : -1
         // Only nest (and draw the connector) when the connected account is in
         // the list; otherwise place the row right after the first account. The
         // render variant is derived from the same `nested` flag so the drawn
@@ -130,6 +164,7 @@ export const useAccountMenu = (
             kind: 'pera-card',
             activated: isAuthenticated,
             nested,
+            scope,
         })
         return accountItems
     }, [
@@ -138,21 +173,25 @@ export const useAccountMenu = (
         isPeraCardEnabled,
         isAuthenticated,
         connectedFundingSourceAddress,
+        scope,
     ])
 
     const handleTap = useCallback(
         (acct: WalletAccount) => {
-            if (!isControlled) setSelectedAccountAddress(acct.address)
+            if (!isControlled) setSelectedAccountId(acct.id)
             props?.onSelected?.(acct)
         },
-        [props, isControlled, setSelectedAccountAddress],
+        [props, isControlled, setSelectedAccountId],
     )
 
     return {
         listItems,
-        selectedAccountAddress: effectiveSelectedAddress,
+        selectedAccountId: effectiveSelectedId,
         sortMode,
         flatListRef,
         handleTap,
+        addAccountPillHeight,
+        addAccountPillBottomInset,
+        handleAddAccountPillLayout,
     }
 }

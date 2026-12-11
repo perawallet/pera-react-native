@@ -22,10 +22,16 @@ import {
     useLastSigningEvent,
     useSigningPipeline,
 } from '@perawallet/wallet-core-signing'
-import { useIsQuantumDataSigningBlocked } from '@hooks/useIsQuantumDataSigningBlocked'
+import { useHaptics } from '@hooks/useHaptics'
+import { useIsDataSigningBlocked } from '@hooks/useIsDataSigningBlocked'
 import { useQuantumDappWarning } from '@hooks/useQuantumDappWarning'
+import {
+    useReviewScrollHint,
+    type UseReviewScrollHintResult,
+} from '@modules/signing/components/ReviewScrollHint'
 import type { SigningStackParamList } from '@modules/signing/routes'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 type NavigationProp = StackNavigationProp<
     SigningStackParamList,
@@ -41,7 +47,10 @@ type UseArbitraryDataSigningScreenResult = {
      * arbitrary-data scheme can't verify yet — the screen must show a
      * terminal notice instead of the confirm control.
      */
-    isQuantumBlocked: boolean
+    isSigningBlocked: boolean
+    /** Requests taller than the body have not been scrolled to their end yet. */
+    isConfirmBlocked: boolean
+    scrollHint: UseReviewScrollHintResult
     handleApprove: () => void
     handleReject: () => void
     handleDetailsPress: (message: PeraArbitraryDataMessage) => void
@@ -52,11 +61,14 @@ export const useArbitraryDataSigningScreen =
         const navigation = useNavigation<NavigationProp>()
         const pipeline = useSigningPipeline()
         const { confirmQuantumDappUsage } = useQuantumDappWarning()
+        const haptics = useHaptics()
         const request =
             (pipeline.currentRequest as ArbitraryDataSignRequest) ?? null
-        const isQuantumBlocked = useIsQuantumDataSigningBlocked(request)
+        const isSigningBlocked = useIsDataSigningBlocked(request)
 
         const isSingleSignRequest = request?.data.length === 1
+        const scrollHint = useReviewScrollHint()
+        const isConfirmBlocked = !scrollHint.hasReachedEnd
 
         // Reflects the bus's `signing-started` event for the current request so
         // the spinner appears the instant the actor enters the signing stage,
@@ -76,28 +88,39 @@ export const useArbitraryDataSigningScreen =
             // Backstop for the blocked terminal state — the confirm control
             // is not rendered when quantum-blocked, so this should be
             // unreachable.
-            if (isQuantumBlocked) return
+            if (isSigningBlocked || isConfirmBlocked) return
 
             void (async () => {
                 // This screen drives the pipeline itself, so the sign-time
                 // backstop in SigningActionButtons never runs for this request.
                 if (request && isExternalCallbackSource(request.sourceType)) {
                     const decision = await confirmQuantumDappUsage(
-                        resolveAllSignerAddresses(request),
+                        resolveAllSignerAddresses(ALGORAND_CHAIN_ID, request),
+                        ALGORAND_CHAIN_ID,
                     )
                     if (decision === 'cancel') {
+                        haptics.light()
                         pipeline.fail()
                         return
                     }
                 }
 
+                haptics.medium()
                 pipeline.next()
             })()
-        }, [pipeline, request, confirmQuantumDappUsage, isQuantumBlocked])
+        }, [
+            haptics,
+            pipeline,
+            request,
+            confirmQuantumDappUsage,
+            isSigningBlocked,
+            isConfirmBlocked,
+        ])
 
         const handleReject = useCallback(() => {
+            haptics.light()
             pipeline.fail()
-        }, [pipeline])
+        }, [haptics, pipeline])
 
         const handleDetailsPress = useCallback(
             (message: PeraArbitraryDataMessage) => {
@@ -110,7 +133,9 @@ export const useArbitraryDataSigningScreen =
             request,
             isSingleSignRequest,
             isPending: pipeline.isLoading || isApproving,
-            isQuantumBlocked,
+            isSigningBlocked,
+            isConfirmBlocked,
+            scrollHint,
             handleApprove,
             handleReject,
             handleDetailsPress,

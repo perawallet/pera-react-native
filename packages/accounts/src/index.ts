@@ -12,28 +12,78 @@
 
 export const name = '@perawallet/wallet-core-accounts'
 
-// Side effect: keeps each account's rekeyAddress mirror in lockstep with the
-// active network (see the module for rationale).
-import './store/network-rekey-sync'
-
 export * from './constants'
+export * from './import-formats'
+export * from './multisig'
 export * from './models'
+export * from './credentials'
 export * from './hooks'
 export * from './errors'
-export * from './utils'
 export * from './bip44'
+export * from './utils'
+export * from './account-names'
+export * from './signer-resolution'
+export * from './signingAccountAddresses'
+export * from './connectionAccountSelection'
+export * from './chain-adapter'
+export { receivesUnaskedAssets, canHideHolding } from './chainProtocol'
+export * from './presentation-adapter'
 export * from './account-discovery'
+export * from './hd-walk'
 export * from './db'
 export * from './cleanup'
 export * from './import-session'
 
-export { useAccountsStore } from './store'
+export {
+    rehydrateAccountsStore,
+    whenAccountsHydrationSettled,
+    ensureAccountsWritable,
+    isAccountsStoreWriteBlocked,
+    accountIdsNeedingAttention,
+    backfillAccountRecords,
+    useAccountsStore,
+    useAccountChainStateStore,
+    useHoldingsRefreshStore,
+    useHiddenTokensStore,
+    hiddenAssetIdsOf,
+    useKeptTokensStore,
+    keptAssetIdsOf,
+    isUnapprovedHolding,
+    useHeldListedTokensStore,
+    assetIdsIn,
+    unionTokenSets,
+    hydrateAccountChainStates,
+    recordAuthority,
+    getAllAccounts,
+    withSelectedChains,
+    getSelectedAccount,
+    getSelectedAccountId,
+    setSelectedAccountId,
+    importAccountFromPrivateKey,
+    addHardwareChainAccount,
+    upgradeWatchAccountToHardware,
+    updateHardwareDetails,
+    type AccountChainStateSlice,
+    type HiddenTokens,
+    type SetTokenHiddenParams,
+    type HideTokensParams,
+    type KeptTokens,
+    type SetTokenKeptParams,
+    type KeepTokensParams,
+    type HeldListedTokens,
+    type AddHeldListedTokensParams,
+    type HeldListedTokensState,
+    settleInboxTokens,
+    type InboxToken,
+} from './store'
 export {
     fetchAndPersistAccount,
     ensureAccountFetched,
+    settleAccountFetches,
     syncAndEnrichNewAccount,
     type AccountSyncResult,
 } from './sync/account-syncer'
+export { getPasskeyAnchorSeedIds } from './import-session/provisionalImportSeeds'
 
 export {
     setPendingAccountRollback,
@@ -48,8 +98,3 @@ export {
     consumePendingImportMnemonic,
     usePendingImportMnemonicStore,
 } from './store'
-
-export {
-    buildDeviceAccountRegistrations,
-    toDeviceAccountType,
-} from './device-accounts'

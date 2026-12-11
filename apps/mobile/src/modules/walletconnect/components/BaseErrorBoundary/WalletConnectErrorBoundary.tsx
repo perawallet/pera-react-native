@@ -13,51 +13,16 @@
 import React, { type ReactNode } from 'react'
 import { ErrorCategory } from '@perawallet/wallet-core-shared'
 import { BaseErrorBoundary } from '@components/BaseErrorBoundary'
-import { useLanguage } from '@hooks/useLanguage'
-import { EmptyView } from '@components/EmptyView'
-import { PWButton, bottomSheetNotifier } from '@components/core'
+import { bottomSheetNotifier } from '@components/core'
 import { WalletConnectError } from '@perawallet/wallet-core-walletconnect'
 import { useErrorToast } from '@hooks/useErrorToast'
+import { WalletConnectErrorFallback } from './WalletConnectErrorFallback'
 
 export interface WalletConnectErrorBoundaryProps {
     children: ReactNode
     t: (key: string, options?: Record<string, unknown>) => string
 }
 
-const WalletConnectErrorFallback = ({
-    error,
-    reset,
-    children,
-}: {
-    error: Error
-    reset: () => void
-    children: ReactNode
-}) => {
-    const { t } = useLanguage()
-
-    if (error instanceof WalletConnectError) {
-        return children
-    }
-
-    return (
-        <EmptyView
-            title={t('errors.walletconnect.title')}
-            body={t('errors.walletconnect.body')}
-            button={
-                <PWButton
-                    title={t('common.go_back.label')}
-                    variant='primary'
-                    onPress={reset}
-                />
-            }
-        />
-    )
-}
-
-/**
- * Error boundary for walletconnect-related flows
- * Displays walletconnect-specific error messages
- */
 export const WalletConnectErrorBoundary: React.FC<
     WalletConnectErrorBoundaryProps
 > = ({ children, t }) => {

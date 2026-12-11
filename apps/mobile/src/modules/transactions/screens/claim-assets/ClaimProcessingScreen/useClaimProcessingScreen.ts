@@ -22,18 +22,19 @@ import { bottomSheetNotifier } from '@components/core'
 import { useClaimAssets } from '@modules/transactions/hooks'
 import {
     type SendClaimParams,
+    useAssetInboxInvalidator,
     useTransactionSendFlow,
 } from '@perawallet/wallet-core-transactions'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
-import type { MessagesStackParamList } from '@modules/messages/routes/types'
+import type { MessagesStackParamList } from '@modules/messages'
 import {
     useAccountBalancesInvalidator,
     useFindAccountByAddress,
 } from '@perawallet/wallet-core-accounts'
 import { useAppNavigation } from '@hooks/useAppNavigation'
-import { useArc59Invalidator } from '@perawallet/wallet-core-asa-inbox'
 import { useInboxInvalidator } from '@perawallet/wallet-core-messages'
 import { useErrorToast } from '@hooks/useErrorToast'
+import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
 
 export const useClaimProcessingScreen = () => {
     const navigation =
@@ -41,16 +42,17 @@ export const useClaimProcessingScreen = () => {
     const appNavigation = useAppNavigation()
     const route =
         useRoute<RouteProp<MessagesStackParamList, 'ClaimProcessing'>>()
-    const { mode, assetIndex, shouldClaimAlgo } = route.params
+    const { mode, assetIndex, shouldClaimAlgo, scope } = route.params
     const { assetRequests, accountAddress, setOnFinished } = useClaimAssets()
-    const account = useFindAccountByAddress(accountAddress ?? '')
+    const account = useFindAccountByAddress(accountAddress ?? '', scope)
     const { showError } = useErrorToast()
+    const { handleSubmitError } = useTransactionOutcomeHaptics()
 
-    const { remove: removeArc59Queries } = useArc59Invalidator()
+    const { remove: removeAssetInboxQueries } = useAssetInboxInvalidator()
     const { invalidate: invalidateInboxQueries } = useInboxInvalidator()
     const { invalidate: invalidateAccountBalances } =
         useAccountBalancesInvalidator()
-    const { execute } = useTransactionSendFlow()
+    const { execute } = useTransactionSendFlow(scope)
 
     const asset = assetRequests[assetIndex]
 
@@ -70,7 +72,7 @@ export const useClaimProcessingScreen = () => {
         }
 
         const sendParams: SendClaimParams = {
-            sendMode: mode,
+            sendMode: mode === 'claim' ? 'claimAssetInbox' : 'rejectAssetInbox',
             sender: account,
             asset: asset.asset,
             shouldClaimAlgo,
@@ -87,7 +89,7 @@ export const useClaimProcessingScreen = () => {
         })
             .then(txId => {
                 setOnFinished(() => {
-                    removeArc59Queries()
+                    removeAssetInboxQueries()
                     invalidateInboxQueries()
                     invalidateAccountBalances()
                     appNavigation.replace('TabBar', {
@@ -96,7 +98,7 @@ export const useClaimProcessingScreen = () => {
                 })
                 navigation.replace('ClaimSuccess', {
                     transactionId: txId,
-                    variant: mode === 'claimArc59' ? 'claim' : 'reject',
+                    variant: mode,
                 })
             })
             .catch(error => {
@@ -105,6 +107,7 @@ export const useClaimProcessingScreen = () => {
                     navigation.goBack()
                     return
                 }
+                handleSubmitError(error)
                 showError(error, undefined, {
                     notifier: bottomSheetNotifier.current ?? undefined,
                 })

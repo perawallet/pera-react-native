@@ -11,21 +11,53 @@
  */
 
 import type { QueryClient } from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import type {
+    ChainId,
+    ChainRegistry,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { AssetSyncKind } from '../polling/models'
 
 /**
  * Handler invoked after a submitted transaction group involves wallet-held
- * addresses. Structurally compatible with `OnConfirmedHandler` from
- * `@perawallet/wallet-core-signing`; duplicated here to keep the
- * dependency edge `signing → background` (not the reverse).
+ * addresses. Declared here, not imported from `@perawallet/wallet-core-signing`,
+ * to keep the dependency edge `signing → background` (not the reverse).
  */
 export type SyncCompletionHandler = (
     addresses: string[],
-    network: Network,
+    scope: ChainScope,
 ) => void | Promise<void>
+
+/** One account's address on one chain it holds an entry for. */
+export type AccountChainAddress = { chainId: ChainId; address: string }
+
+/**
+ * The app state the sync loop reads and the per-scope cursor it writes.
+ * Injected so the service never reaches into global stores;
+ * `createSyncStorePorts` is the store-backed implementation every app wires in.
+ */
+export type SyncStorePorts = {
+    /** Every chain entry of every account: the selected account's, then account order. */
+    getAccountChainAddresses: () => AccountChainAddress[]
+    getSelectedScope: (chainId: ChainId) => ChainScope
+    /** Null for a scope never synced, including one absent from the map. */
+    getChangeCursor: (scope: ChainScope) => Nullable<number>
+    setChangeCursor: (scope: ChainScope, cursor: number) => void
+    /** Epoch ms of the last successful pass of `kind`; null when it never ran. */
+    getLastSyncAt: (scope: ChainScope, kind: AssetSyncKind) => Nullable<number>
+    setLastSyncAt: (
+        scope: ChainScope,
+        kind: AssetSyncKind,
+        atMs: number,
+    ) => void
+}
 
 export type SyncServiceDeps = {
     queryClient: QueryClient
+    stores: SyncStorePorts
+    /** The chains whose open submissions each tick settles. */
+    chains: ChainRegistry
     /**
      * Optional registration function for the post-confirmation refresh
      * hook. When provided, `initializeSyncService` wires the freshly-built

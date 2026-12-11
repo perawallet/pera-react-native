@@ -12,7 +12,9 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { deviceStoreMock, settingsStoreMock } = vi.hoisted(() => ({
+const { deviceStoreMock, settingsStoreMock, storageKeyOf } = vi.hoisted(() => ({
+    storageKeyOf: (deployment: string) =>
+        deployment === 'live' ? 'algorand/mainnet' : 'algorand/testnet',
     deviceStoreMock: {
         setDeviceID: vi.fn(),
         setDeviceIdOrigin: vi.fn(),
@@ -22,12 +24,16 @@ const { deviceStoreMock, settingsStoreMock } = vi.hoisted(() => ({
     settingsStoreMock: { setPreference: vi.fn() },
 }))
 
-vi.mock('@perawallet/wallet-core-config', () => ({
-    Networks: { mainnet: 'mainnet', testnet: 'testnet' },
-}))
-
 vi.mock('@perawallet/wallet-core-device', () => ({
     useDeviceStore: { getState: () => deviceStoreMock },
+    deviceIdForDeployment: (
+        state: { deviceIDs: Map<string, string | null> },
+        deployment: string,
+    ) => state.deviceIDs.get(storageKeyOf(deployment)) ?? null,
+    deviceIdOriginFor: (
+        state: { deviceIdOrigins: Record<string, string | undefined> },
+        deployment: string,
+    ) => state.deviceIdOrigins[storageKeyOf(deployment)],
 }))
 
 vi.mock('@perawallet/wallet-core-settings', () => ({
@@ -65,21 +71,18 @@ describe('migrateDeviceIdentifiers', () => {
         expect(settingsStoreMock.setPreference).not.toHaveBeenCalled()
     })
 
-    it('writes the mainnet device id under the mainnet network', () => {
+    it('writes the mainnet device id under the live deployment', () => {
         migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
 
-        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
-            'M1',
-        )
+        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('live', 'M1')
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledTimes(1)
     })
 
-    it('writes the testnet device id under the testnet network', () => {
+    it('writes the testnet device id under the developer deployment', () => {
         migrateDeviceIdentifiers(buildIdentifiers({ testnetDeviceId: 'T1' }))
 
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'testnet',
+            'developer',
             'T1',
         )
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledTimes(1)
@@ -90,8 +93,11 @@ describe('migrateDeviceIdentifiers', () => {
             buildIdentifiers({ mainnetDeviceId: 'M', testnetDeviceId: 'T' }),
         )
 
-        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('mainnet', 'M')
-        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('testnet', 'T')
+        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('live', 'M')
+        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
+            'developer',
+            'T',
+        )
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledTimes(2)
     })
 
@@ -139,7 +145,7 @@ describe('migrateDeviceIdentifiers', () => {
             legacyFallbackDeviceId: 'LEGACY-1',
         })
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'LEGACY-1',
         )
     })
@@ -153,11 +159,11 @@ describe('migrateDeviceIdentifiers', () => {
             legacyFallbackDeviceId: 'LEGACY-1',
         })
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'MAIN-1',
         )
         expect(deviceStoreMock.setDeviceID).not.toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'LEGACY-1',
         )
     })
@@ -168,11 +174,11 @@ describe('migrateDeviceIdentifiers', () => {
         )
 
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'migrated',
         )
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'testnet',
+            'developer',
             'migrated',
         )
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledTimes(2)
@@ -188,12 +194,12 @@ describe('migrateDeviceIdentifiers', () => {
         )
 
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'LEGACY-1',
         )
         expect(deviceStoreMock.setDeviceID).toHaveBeenCalledTimes(1)
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'migrated',
         )
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledTimes(1)
@@ -202,14 +208,14 @@ describe('migrateDeviceIdentifiers', () => {
     it('re-flags a superseded id as recreated instead of stomping the live id on re-run', () => {
         // Case 1: we already wrote the migrated id (origin 'migrated') and
         // registration's recreate-fallback replaced it — retrying is pointless.
-        deviceStoreMock.deviceIDs.set('mainnet', 'RECREATED-1')
-        deviceStoreMock.deviceIdOrigins = { mainnet: 'migrated' }
+        deviceStoreMock.deviceIDs.set('algorand/mainnet', 'RECREATED-1')
+        deviceStoreMock.deviceIdOrigins = { 'algorand/mainnet': 'migrated' }
 
         migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
 
         expect(deviceStoreMock.setDeviceID).not.toHaveBeenCalled()
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'recreated',
         )
     })
@@ -219,24 +225,21 @@ describe('migrateDeviceIdentifiers', () => {
         // the skip on id inequality alone discarded it permanently — the exact
         // orphaning this ticket measures. `pera_7_migration` defaults to false,
         // so registering first and migrating on a later launch is routine.
-        deviceStoreMock.deviceIDs.set('mainnet', 'REGISTERED-FIRST')
+        deviceStoreMock.deviceIDs.set('algorand/mainnet', 'REGISTERED-FIRST')
         deviceStoreMock.deviceIdOrigins = {}
 
         migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
 
-        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
-            'M1',
-        )
+        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('live', 'M1')
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'migrated',
         )
     })
 
     it('leaves an already-recreated id untouched on a further re-run', () => {
-        deviceStoreMock.deviceIDs.set('mainnet', 'RECREATED-1')
-        deviceStoreMock.deviceIdOrigins = { mainnet: 'recreated' }
+        deviceStoreMock.deviceIDs.set('algorand/mainnet', 'RECREATED-1')
+        deviceStoreMock.deviceIdOrigins = { 'algorand/mainnet': 'recreated' }
 
         migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
 
@@ -245,16 +248,13 @@ describe('migrateDeviceIdentifiers', () => {
     })
 
     it('idempotently re-writes the migrated id when it is still the active one', () => {
-        deviceStoreMock.deviceIDs.set('mainnet', 'M1')
+        deviceStoreMock.deviceIDs.set('algorand/mainnet', 'M1')
 
         migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
 
-        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith(
-            'mainnet',
-            'M1',
-        )
+        expect(deviceStoreMock.setDeviceID).toHaveBeenCalledWith('live', 'M1')
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
-            'mainnet',
+            'live',
             'migrated',
         )
     })

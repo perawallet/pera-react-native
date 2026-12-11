@@ -11,6 +11,7 @@
  */
 
 import { useQuery, type QueryKey } from '@tanstack/react-query'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { Login } from '../models/login'
 import { listLogins } from '../storage/loginStore'
 
@@ -29,7 +30,7 @@ export type UseLoginsQueryResult = {
     logins: Login[]
     isLoading: boolean
     isError: boolean
-    error: Error | null
+    error: Nullable<Error>
     refetch: () => void
 }
 
@@ -56,7 +57,7 @@ export const useLoginsQuery = ({
         logins: query.data ?? [],
         isLoading: query.isLoading,
         isError: query.isError,
-        error: query.error as Error | null,
+        error: query.error as Nullable<Error>,
         // refetch() ignores `enabled`, so a disabled caller could otherwise
         // unseal the whole vault through this handle alone.
         refetch: () => {

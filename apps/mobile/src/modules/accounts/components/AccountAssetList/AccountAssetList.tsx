@@ -11,24 +11,35 @@
  */
 
 import { PWButton, PWText, PWView } from '@components/core'
-import { isAlgoAssetId } from '@perawallet/wallet-core-shared'
 import React, { useCallback } from 'react'
 import type { RefreshControlProps } from 'react-native'
 import { useStyles } from './styles'
 
 import type {
-    WalletAccount,
     AccountHoldingsLiteRow,
+    WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
+import { FilterSelection } from '@components/FilterSelection'
 import { SearchableList } from '@components/SearchableList'
-import { AssetRowSkeleton } from '@modules/assets/components/AssetRowSkeleton'
+import { AssetRowSkeleton, groupedHoldingItemKey } from '@modules/assets'
 import { useLanguage } from '@hooks/useLanguage'
+import {
+    ExpandableAssetGroup,
+    type AssetGroupMemberIdentity,
+} from './ExpandableAssetGroup'
 import { SwipeableAssetItem } from './SwipeableAssetItem'
+import { TokenInboxRow } from '../TokenInboxRow'
 import { BackupReminderBanner } from '../BackupReminderBanner'
+import { CloudBackupStatus } from '../CloudBackupStatus'
 import { LegacyQuantumNotice } from '../LegacyQuantumNotice'
-import { useAccountAssetList } from './useAccountAssetList'
+import { NetworkFundingState } from './NetworkFundingState'
+import {
+    useAccountAssetList,
+    type AccountAssetListItem,
+} from './useAccountAssetList'
+import { ItemSeparator } from './ItemSeparator'
 
 export type AccountAssetListProps = {
     account: WalletAccount
@@ -49,10 +60,16 @@ export const AccountAssetList = ({
     const { t } = useLanguage()
 
     const {
-        holdings,
+        hasNoHoldingSource,
+        items,
+        chainFilterOptions,
+        fundingChainId,
+        selectedChainId,
+        setSelectedChainId,
+        toggleGroupExpanded,
         convertFiat,
-        isPending,
-        isReadOnly,
+        canAddAsset,
+        canOpenManage,
         listRef,
         headerState,
         setSearchFilter,
@@ -63,25 +80,63 @@ export const AccountAssetList = ({
         renderItemProps,
     } = useAccountAssetList({ account, t })
 
-    const renderItem = useCallback(
-        ({ item }: { item: AccountHoldingsLiteRow }) => {
-            const isSwipeable =
-                !renderItemProps.isReadOnly &&
-                !isAlgoAssetId(item.assetId) &&
-                item.amount.isZero()
-
+    const renderHolding = useCallback(
+        (row: AccountHoldingsLiteRow, group?: AssetGroupMemberIdentity) => {
+            const { chainId } = row.scope
             return (
                 <SwipeableAssetItem
-                    item={item}
-                    isSwipeEnabled={isSwipeable}
+                    item={row}
+                    chainId={chainId}
+                    swipeAction={renderItemProps.swipeActionOf(row)}
+                    group={group}
+                    shouldShowChainBadge={renderItemProps.shouldShowChainBadge}
                     convertFiat={convertFiat}
                     onPress={renderItemProps.goToAssetScreen}
-                    onOptOut={renderItemProps.handleOptOut}
+                    onSwipeAction={renderItemProps.handleSwipeAction}
                 />
             )
         },
         [renderItemProps, convertFiat],
     )
+
+    const renderItem = useCallback(
+        ({ item }: { item: AccountAssetListItem }) => {
+            if (item.kind === 'skeleton') {
+                return <AssetRowSkeleton style={styles.rowItem} />
+            }
+            if (item.kind === 'group') {
+                return (
+                    // Keyed so a recycled cell doesn't carry another group's
+                    // expansion state into this one.
+                    <ExpandableAssetGroup
+                        key={item.group.id}
+                        item={item}
+                        convertFiat={convertFiat}
+                        onToggleExpanded={() =>
+                            toggleGroupExpanded(item.group.id)
+                        }
+                        renderMember={renderHolding}
+                        headerStyle={styles.rowItem}
+                    />
+                )
+            }
+            return renderHolding(item.holding)
+        },
+        [renderHolding, convertFiat, toggleGroupExpanded, styles.rowItem],
+    )
+
+    // The chips scroll inside the wrapper's inset, not out to the screen edge:
+    // the wrapper owns that inset (see styles.container), so bleeding them means
+    // moving it, and the pinned overlay and the scroll divider move with it.
+    const chainFilter =
+        chainFilterOptions.length > 0 ? (
+            <FilterSelection
+                options={chainFilterOptions}
+                selectedValue={selectedChainId}
+                onSelect={setSelectedChainId}
+                testID='asset_network_filter'
+            />
+        ) : undefined
 
     const listHeader = (
         <PWView style={styles.headerContainer}>
@@ -89,6 +144,7 @@ export const AccountAssetList = ({
                 account={account}
                 isLoading={isLoading}
             />
+            <CloudBackupStatus account={account} />
             <LegacyQuantumNotice account={account} />
             {headerState.isOpen && (
                 <>
@@ -103,15 +159,17 @@ export const AccountAssetList = ({
                             </PWText>
                         </PWView>
                         <PWView style={styles.titleBarButtonContainer}>
-                            <PWButton
-                                testID='manage_assets_button'
-                                icon='sliders'
-                                variant='helper'
-                                paddingStyle='none'
-                                onPress={handleOpenManage}
-                                style={styles.manageButton}
-                            />
-                            {!isReadOnly && (
+                            {canOpenManage && (
+                                <PWButton
+                                    testID='manage_assets_button'
+                                    icon='sliders'
+                                    variant='helper'
+                                    paddingStyle='none'
+                                    onPress={handleOpenManage}
+                                    style={styles.manageButton}
+                                />
+                            )}
+                            {canAddAsset && (
                                 <PWButton
                                     testID='add_asset_button'
                                     icon='plus'
@@ -136,11 +194,12 @@ export const AccountAssetList = ({
             <SearchableList
                 pauseSyncOnInteraction
                 ref={listRef}
-                data={holdings}
+                data={items}
                 renderItem={renderItem}
+                getItemType={assetListItemType}
                 scrollEnabled={scrollEnabled}
                 refreshControl={refreshControl}
-                keyExtractor={item => item.assetId}
+                keyExtractor={accountAssetListItemKey}
                 // Same anchoring hazard as the NFT gallery: FlashList
                 // v2 re-anchors on the previously-first-visible row after every
                 // data change, and a re-sort moves every row, so the anchor drags
@@ -154,15 +213,27 @@ export const AccountAssetList = ({
                 automaticallyAdjustKeyboardInsets
                 contentContainerStyle={styles.rootContainer}
                 ListHeaderComponent={listHeader}
+                ListFooterComponent={
+                    <>
+                        <TokenInboxRow account={account} />
+                        {fundingChainId !== null && (
+                            <NetworkFundingState
+                                account={account}
+                                chainId={fundingChainId}
+                            />
+                        )}
+                    </>
+                }
                 searchPlaceholder={t(
                     'account_details.assets.search_placeholder',
                 )}
                 onSearchChange={setSearchFilter}
+                searchAccessory={chainFilter}
                 ListEmptyComponent={
-                    isPending ? (
-                        <AssetRowSkeleton count={8} />
-                    ) : (
-                        <EmptyView
+                    hasNoHoldingSource ? null : (
+                        <EmptyState
+                            visual='assets'
+                            placement='tab'
                             title={getEmptyTitle()}
                             body={getEmptyBody()}
                         />
@@ -173,8 +244,7 @@ export const AccountAssetList = ({
     )
 }
 
-const ItemSeparator = () => {
-    const styles = useStyles()
+const assetListItemType = (item: AccountAssetListItem) => item.kind
 
-    return <PWView style={styles.separator} />
-}
+const accountAssetListItemKey = (item: AccountAssetListItem): string =>
+    item.kind === 'skeleton' ? item.id : groupedHoldingItemKey(item)

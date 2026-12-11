@@ -19,245 +19,119 @@ import {
     lt,
     lte,
     gte,
+    inArray,
+    or,
     sql,
     notExists,
     type SQL,
     type SQLWrapper,
 } from 'drizzle-orm'
-import { Decimal } from 'decimal.js'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
-import type {
-    TransactionHistoryItem,
-    TransactionBalanceImpact,
-    TransactionAssetSummary,
-    TransactionSwapGroupDetail,
-} from '../models/types'
-import { TransactionsSchema, AccountTransactionsSchema } from './schema'
 import {
     isoDateToUnixSeconds,
+    logger,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { SECONDS_PER_DAY } from '@perawallet/wallet-core-config'
-import { ALGO_DECIMALS, resolveAssetFacts } from '../utils/algoAssetFacts'
-
-/**
- * Serializes balance impacts to JSON for persistence. The signed `amount`
- * Decimal is stored as a string so it round-trips without precision loss.
- */
-function serializeBalanceImpacts(
-    impacts: TransactionBalanceImpact[],
-): Nullable<string> {
-    if (impacts.length === 0) return null
-    return JSON.stringify(
-        impacts.map(impact => ({
-            assetId: impact.assetId,
-            unitName: impact.unitName,
-            fractionDecimals: impact.fractionDecimals,
-            amount: impact.amount.toString(),
-        })),
-    )
-}
-
-/**
- * Rehydrates persisted balance impacts, restoring `amount` to a Decimal.
- * Rows persisted before the balance-impacts column existed yield an empty list.
- */
-function deserializeBalanceImpacts(
-    json: Nullable<string>,
-): TransactionBalanceImpact[] {
-    if (!json) return []
-    const parsed = JSON.parse(json) as Array<{
-        assetId: string
-        unitName: string
-        fractionDecimals: number
-        amount: string
-    }>
-    return parsed.map(impact => {
-        const facts = resolveAssetFacts(impact.assetId, {
-            unitName: impact.unitName,
-            decimals: impact.fractionDecimals,
-        })
-
-        return {
-            assetId: impact.assetId,
-            unitName: facts.unitName,
-            fractionDecimals: facts.decimals,
-            amount: new Decimal(impact.amount),
-        }
-    })
-}
-
-/**
- * Rehydrates a persisted asset summary. The syncer only fetches transactions
- * newer than the newest cached one, so a row that captured the backend's
- * `asset(<id>)` placeholder is never revisited — ALGO's real facts have to be
- * restored on the way out instead.
- */
-function deserializeAsset(
-    json: Nullable<string>,
-): Nullable<TransactionAssetSummary> {
-    if (!json) return null
-    const parsed = JSON.parse(json) as TransactionAssetSummary
-    const facts = resolveAssetFacts(parsed.assetId, {
-        unitName: parsed.unitName,
-        decimals: parsed.decimals,
-    })
-
-    return { ...parsed, unitName: facts.unitName, decimals: facts.decimals }
-}
-
-/**
- * Rehydrates a persisted swap group detail. A cached row carrying no per-side
- * decimals falls back to 6 rather than 0, which would inflate its amounts by
- * six orders of magnitude.
- */
-function deserializeSwapGroupDetail(
-    json: Nullable<string>,
-): Nullable<TransactionSwapGroupDetail> {
-    if (!json) return null
-    const parsed = JSON.parse(json) as TransactionSwapGroupDetail
-    const assetIn = resolveAssetFacts(parsed.assetInId, {
-        unitName: parsed.assetInUnitName,
-        decimals: parsed.assetInDecimals ?? ALGO_DECIMALS,
-    })
-    const assetOut = resolveAssetFacts(parsed.assetOutId, {
-        unitName: parsed.assetOutUnitName,
-        decimals: parsed.assetOutDecimals ?? ALGO_DECIMALS,
-    })
-
-    return {
-        ...parsed,
-        assetInUnitName: assetIn.unitName,
-        assetInDecimals: assetIn.decimals,
-        assetOutUnitName: assetOut.unitName,
-        assetOutDecimals: assetOut.decimals,
-        amountIn: new Decimal(parsed.amountIn),
-        amountOut: new Decimal(parsed.amountOut),
-    }
-}
-
-function toDb(item: TransactionHistoryItem) {
-    return {
-        id: item.id,
-        txType: item.txType,
-        sender: item.sender,
-        receiver: item.receiver,
-        confirmedRound: item.confirmedRound,
-        roundTime: item.roundTime,
-        fee: item.fee,
-        groupId: item.groupId,
-        amount: item.amount,
-        closeTo: item.closeTo,
-        closeAmount: item.closeAmount,
-        applicationId: item.applicationId
-            ? new Decimal(item.applicationId)
-            : null,
-        innerTransactionCount: item.innerTransactionCount,
-        assetJson: item.asset ? JSON.stringify(item.asset) : null,
-        swapGroupDetailJson: item.swapGroupDetail
-            ? JSON.stringify(item.swapGroupDetail)
-            : null,
-        interpretedMeaningJson: item.interpretedMeaning
-            ? JSON.stringify(item.interpretedMeaning)
-            : null,
-        balanceImpactsJson: serializeBalanceImpacts(item.balanceImpacts),
-    }
-}
-
-function fromDb(row: {
-    id: string
-    txType: string
-    sender: string
-    receiver: Nullable<string>
-    confirmedRound: number
-    roundTime: number
-    fee: Decimal
-    groupId: Nullable<string>
-    amount: Nullable<Decimal>
-    closeTo: Nullable<string>
-    closeAmount: Nullable<Decimal>
-    applicationId: Nullable<Decimal>
-    innerTransactionCount: Nullable<number>
-    assetJson: Nullable<string>
-    swapGroupDetailJson: Nullable<string>
-    interpretedMeaningJson: Nullable<string>
-    balanceImpactsJson: Nullable<string>
-}): TransactionHistoryItem {
-    return {
-        id: row.id,
-        txType: row.txType as TransactionHistoryItem['txType'],
-        sender: row.sender,
-        receiver: row.receiver,
-        confirmedRound: row.confirmedRound,
-        roundTime: row.roundTime,
-        fee: row.fee,
-        groupId: row.groupId,
-        amount: row.amount,
-        closeTo: row.closeTo,
-        closeAmount: row.closeAmount,
-        applicationId: row.applicationId?.toString() ?? null,
-        innerTransactionCount: row.innerTransactionCount,
-        asset: deserializeAsset(row.assetJson),
-        swapGroupDetail: deserializeSwapGroupDetail(row.swapGroupDetailJson),
-        interpretedMeaning: row.interpretedMeaningJson
-            ? JSON.parse(row.interpretedMeaningJson)
-            : null,
-        balanceImpacts: deserializeBalanceImpacts(row.balanceImpactsJson),
-    }
-}
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Decimal } from 'decimal.js'
+import {
+    TransactionHistoryStatuses,
+    type TransactionHistoryItem,
+} from '../models/types'
+import { TransactionsSchema, AccountTransactionsSchema } from './schema'
+import {
+    assetFactsResolverFor,
+    chainDataCodecFor,
+    chainDataCodecOf,
+    summarizeHistoryItem,
+} from '../history-adapter'
+import { fromDb, toDb } from './mappers'
 
 type UpsertTransactionsParams = {
     db?: Database
     items: TransactionHistoryItem[]
     accountAddress: string
-    network: string
+    scope: ChainScope
+}
+
+/**
+ * A JSON column read that yields NULL instead of raising on a malformed value,
+ * so one bad cached row cannot fail the whole history query.
+ */
+const jsonPathAsText = (
+    column: SQLWrapper,
+    path: string,
+): SQL<Nullable<string>> =>
+    sql<
+        Nullable<string>
+    >`CASE WHEN json_valid(${column}) THEN CAST(json_extract(${column}, ${path}) AS TEXT) END`
+
+// json_extract, not jsonPathAsText: a sticky number must stay a number.
+const keepStickyChainData = (
+    incoming: string,
+    stickyPaths: readonly string[],
+    mergedObjectPaths: readonly string[],
+): SQL => {
+    const sticky = stickyPaths.reduce<SQL>(
+        (doc, path) =>
+            sql`json_set(${doc}, ${path}, COALESCE(json_extract(${incoming}, ${path}), CASE WHEN json_valid(${TransactionsSchema.chainData}) THEN json_extract(${TransactionsSchema.chainData}, ${path}) END))`,
+        sql`${incoming}`,
+    )
+    // json_patch, so the incoming keys win and the stored ones stay.
+    return mergedObjectPaths.reduce<SQL>(
+        (doc, path) =>
+            sql`json_set(${doc}, ${path}, json_patch(COALESCE(CASE WHEN json_valid(${TransactionsSchema.chainData}) THEN json_extract(${TransactionsSchema.chainData}, ${path}) END, '{}'), COALESCE(json_extract(${incoming}, ${path}), '{}')))`,
+        sticky,
+    )
 }
 
 export async function upsertTransactions({
     db = getDatabase(),
     items,
     accountAddress,
-    network,
+    scope,
 }: UpsertTransactionsParams): Promise<void> {
+    const scopeKey = toScopeKey(scope)
     if (items.length === 0) return
 
     const now = Date.now()
+    const codec = chainDataCodecFor(scope.chainId)
 
     for (const item of items) {
-        const row = toDb(item)
+        const row = toDb(item, codec)
 
         await db
             .insert(TransactionsSchema)
             .values({
                 ...row,
-                network,
+                scope: scopeKey,
                 updatedAt: now,
             })
             .onConflictDoUpdate({
-                target: TransactionsSchema.id,
+                target: [TransactionsSchema.scope, TransactionsSchema.id],
                 set: {
                     txType: row.txType,
                     sender: row.sender,
                     receiver: row.receiver,
-                    confirmedRound: row.confirmedRound,
-                    roundTime: row.roundTime,
+                    status: row.status,
                     fee: row.fee,
-                    groupId: row.groupId,
                     amount: row.amount,
-                    closeTo: row.closeTo,
-                    // The row is shared across wallet accounts and only some
-                    // perspectives can derive the sweep (see
-                    // deriveCloseAmount) — never let a sync that can't see
-                    // it erase one that could.
-                    // Raw sql bypasses decimalColumn's serializer, so bind
-                    // the TEXT representation directly.
-                    closeAmount: sql`COALESCE(${row.closeAmount?.toString() ?? null}, ${TransactionsSchema.closeAmount})`,
-                    applicationId: row.applicationId,
-                    innerTransactionCount: row.innerTransactionCount,
+                    // Shared row, per-account derivation (see the codec's
+                    // stickyPaths and deriveAssetSender): a perspective that
+                    // can't see the clawback must not erase one that could.
+                    assetSender: sql`COALESCE(${row.assetSender ?? null}, ${TransactionsSchema.assetSender})`,
                     assetJson: row.assetJson,
-                    swapGroupDetailJson: row.swapGroupDetailJson,
                     interpretedMeaningJson: row.interpretedMeaningJson,
                     balanceImpactsJson: row.balanceImpactsJson,
+                    chainData: keepStickyChainData(
+                        row.chainData,
+                        codec.stickyPaths,
+                        codec.mergedObjectPaths ?? [],
+                    ),
                     updatedAt: now,
                 },
             })
@@ -276,11 +150,20 @@ export async function upsertTransactions({
             .values({
                 accountAddress,
                 transactionId: item.id,
-                network,
-                assetId: assetId ? new Decimal(assetId) : null,
+                scope: scopeKey,
+                assetId: assetId || null,
                 roundTime: item.roundTime,
             })
-            .onConflictDoNothing()
+            // History sorts and pages on the link's time, so it follows a
+            // pending row to its confirmed time.
+            .onConflictDoUpdate({
+                target: [
+                    AccountTransactionsSchema.accountAddress,
+                    AccountTransactionsSchema.transactionId,
+                    AccountTransactionsSchema.scope,
+                ],
+                set: { roundTime: item.roundTime },
+            })
             .run()
     }
 }
@@ -288,7 +171,7 @@ export async function upsertTransactions({
 type GetTransactionHistoryParams = {
     db?: Database
     accountAddress: string
-    network: string
+    scope: ChainScope
     assetId?: string
     limit?: number
     /**
@@ -304,45 +187,50 @@ type GetTransactionHistoryParams = {
 }
 
 /**
- * A JSON column read that yields NULL instead of raising on a malformed value,
- * so one bad cached row cannot fail the whole history query.
- */
-const jsonPathAsText = (column: SQLWrapper, path: string): SQL =>
-    sql`CASE WHEN json_valid(${column}) THEN CAST(json_extract(${column}, ${path}) AS TEXT) END`
-
-/**
  * The backend sets a row's top-level `asset` only for pay/axfer, so swap and
- * app-call rows carry their assets in the balance impacts and swap detail.
+ * app-call rows carry their assets in the balance impacts and chain data.
  * Matching the indexed column alone hides every swap from an asset's history.
  */
-const involvesAsset = (assetId: string): SQL =>
-    sql`(${eq(AccountTransactionsSchema.assetId, new Decimal(assetId))}
+const involvesAsset = (
+    assetId: string,
+    chainDataAssetIdPaths: readonly string[],
+): SQL =>
+    sql`(${eq(AccountTransactionsSchema.assetId, assetId)}
         OR CASE WHEN json_valid(${TransactionsSchema.balanceImpactsJson})
             THEN EXISTS (
                 SELECT 1 FROM json_each(${TransactionsSchema.balanceImpactsJson})
                 WHERE CAST(json_extract(json_each.value, '$.assetId') AS TEXT) = ${assetId}
             )
-            ELSE 0 END
-        OR ${jsonPathAsText(TransactionsSchema.swapGroupDetailJson, '$.assetInId')} = ${assetId}
-        OR ${jsonPathAsText(TransactionsSchema.swapGroupDetailJson, '$.assetOutId')} = ${assetId})`
+            ELSE 0 END${sql.join(
+                chainDataAssetIdPaths.map(
+                    path =>
+                        sql` OR ${jsonPathAsText(TransactionsSchema.chainData, path)} = ${assetId}`,
+                ),
+            )})`
 
 export async function getTransactionHistory({
     db = getDatabase(),
     accountAddress,
-    network,
+    scope,
     assetId,
     limit = 25,
     atOrBeforeRoundTime,
     afterTime,
     beforeTime,
 }: GetTransactionHistoryParams): Promise<TransactionHistoryItem[]> {
+    const scopeKey = toScopeKey(scope)
     const conditions = [
         eq(AccountTransactionsSchema.accountAddress, accountAddress),
-        eq(AccountTransactionsSchema.network, network),
+        eq(AccountTransactionsSchema.scope, scopeKey),
     ]
 
     if (assetId !== undefined) {
-        conditions.push(involvesAsset(assetId))
+        conditions.push(
+            involvesAsset(
+                assetId,
+                chainDataCodecOf(scope.chainId)?.assetIdPaths ?? [],
+            ),
+        )
     }
 
     if (atOrBeforeRoundTime !== undefined) {
@@ -376,19 +264,14 @@ export async function getTransactionHistory({
             txType: TransactionsSchema.txType,
             sender: TransactionsSchema.sender,
             receiver: TransactionsSchema.receiver,
-            confirmedRound: TransactionsSchema.confirmedRound,
-            roundTime: TransactionsSchema.roundTime,
+            status: TransactionsSchema.status,
             fee: TransactionsSchema.fee,
-            groupId: TransactionsSchema.groupId,
             amount: TransactionsSchema.amount,
-            closeTo: TransactionsSchema.closeTo,
-            closeAmount: TransactionsSchema.closeAmount,
-            applicationId: TransactionsSchema.applicationId,
-            innerTransactionCount: TransactionsSchema.innerTransactionCount,
+            assetSender: TransactionsSchema.assetSender,
             assetJson: TransactionsSchema.assetJson,
-            swapGroupDetailJson: TransactionsSchema.swapGroupDetailJson,
             interpretedMeaningJson: TransactionsSchema.interpretedMeaningJson,
             balanceImpactsJson: TransactionsSchema.balanceImpactsJson,
+            chainData: TransactionsSchema.chainData,
         })
         .from(AccountTransactionsSchema)
         .innerJoin(
@@ -398,10 +281,7 @@ export async function getTransactionHistory({
                     AccountTransactionsSchema.transactionId,
                     TransactionsSchema.id,
                 ),
-                eq(
-                    AccountTransactionsSchema.network,
-                    TransactionsSchema.network,
-                ),
+                eq(AccountTransactionsSchema.scope, TransactionsSchema.scope),
             ),
         )
         .where(and(...conditions))
@@ -409,164 +289,163 @@ export async function getTransactionHistory({
         .limit(limit)
         .all()
 
-    return rows.map(fromDb)
+    if (rows.length === 0) return []
+    const resolveAssetFacts = assetFactsResolverFor(scope.chainId)
+    const codec = chainDataCodecFor(scope.chainId)
+    // Every writer goes through JSON.stringify or json_set, so this is a guard,
+    // not an expected path: one unparseable row must not fail the whole page.
+    return rows.flatMap(row => {
+        try {
+            return [fromDb(row, resolveAssetFacts, codec)]
+        } catch (error) {
+            logger.warn('history: skipped a cached row that would not parse', {
+                error,
+                id: row.id,
+            })
+            return []
+        }
+    })
 }
 
-type GetCloseRowsMissingCloseAmountParams = {
+type GetRowsByChainDataParams = {
     db?: Database
-    network: string
-    /** Bounded per pass — survivors keep matching and retry next sync. */
-    limit?: number
-}
-
-/**
- * Close-involving rows whose swept amount is unknown: rows cached before the
- * close_amount column existed, or fetched from a perspective that couldn't
- * derive it. These are the chain-backfill work list (see
- * sync/close-amount-backfill.ts).
- */
-export async function getCloseRowsMissingCloseAmount({
-    db = getDatabase(),
-    network,
-    limit = 20,
-}: GetCloseRowsMissingCloseAmountParams): Promise<Array<{ id: string }>> {
-    return db
-        .select({ id: TransactionsSchema.id })
-        .from(TransactionsSchema)
-        .where(
-            and(
-                eq(TransactionsSchema.network, network),
-                isNotNull(TransactionsSchema.closeTo),
-                isNull(TransactionsSchema.closeAmount),
-            ),
-        )
-        .limit(limit)
-        .all()
-}
-
-type GetSwapRowsMissingAssetFactsParams = {
-    db?: Database
-    network: string
+    scope: ChainScope
     accountAddress: string
+    /** JSON paths into chain_data that must hold a value. */
+    present?: readonly string[]
+    /** JSON paths into chain_data that must be unset or null. */
+    missing?: readonly string[]
+    /** JSON paths into chain_data whose text must be one of `values`. */
+    oneOf?: ReadonlyArray<{ path: string; values: readonly string[] }>
+    /** Bounded per pass: survivors keep matching and retry next sync. */
     limit?: number
 }
 
 /**
- * Swap rows cached before the per-side asset facts were read off the response,
- * for one account — the caller syncs per account, and an unscoped list would
- * have every account refetch every other account's stale rows.
+ * An account's cached rows matching a chain_data predicate, as the work list
+ * for a chain's repair. The predicate runs in SQL so `limit` bounds the
+ * matching rows; filtering afterwards would keep re-selecting the same healthy
+ * oldest rows and a repair would never finish. A row whose chain_data isn't
+ * valid JSON never matches, and neither does one with no time.
  *
- * The predicate lives in SQL rather than in a JS filter so `limit` actually
- * bounds the stale rows: filtering afterwards would keep re-selecting the same
- * healthy oldest rows and the backfill would never terminate. `json_extract`
- * raises on malformed input rather than returning null, so it is fed through
- * `json_valid` — one unparseable row would otherwise fail the whole query and
- * silently disable the backfill for good.
+ * Rows come back in random order, so rows a repair keeps failing on can't hold
+ * the first `limit` slots on every pass.
  */
-export async function getSwapRowsMissingAssetFacts({
+export async function getRowsByChainData({
     db = getDatabase(),
-    network,
+    scope,
     accountAddress,
+    present = [],
+    missing = [],
+    oneOf = [],
     limit = 20,
-}: GetSwapRowsMissingAssetFactsParams): Promise<
+}: GetRowsByChainDataParams): Promise<
     Array<{ id: string; roundTime: number }>
 > {
-    return db
+    const scopeKey = toScopeKey(scope)
+    return (
+        db
+            .select({
+                id: TransactionsSchema.id,
+                // The NOT NULL filter below makes the narrowed type true.
+                roundTime: sql<number>`${AccountTransactionsSchema.roundTime}`,
+            })
+            .from(TransactionsSchema)
+            .innerJoin(
+                AccountTransactionsSchema,
+                and(
+                    eq(
+                        AccountTransactionsSchema.transactionId,
+                        TransactionsSchema.id,
+                    ),
+                    eq(
+                        AccountTransactionsSchema.scope,
+                        TransactionsSchema.scope,
+                    ),
+                ),
+            )
+            .where(
+                and(
+                    eq(TransactionsSchema.scope, scopeKey),
+                    eq(
+                        AccountTransactionsSchema.accountAddress,
+                        accountAddress,
+                    ),
+                    isNotNull(AccountTransactionsSchema.roundTime),
+                    sql`json_valid(${TransactionsSchema.chainData})`,
+                    ...present.map(path =>
+                        isNotNull(
+                            jsonPathAsText(TransactionsSchema.chainData, path),
+                        ),
+                    ),
+                    ...missing.map(path =>
+                        isNull(
+                            jsonPathAsText(TransactionsSchema.chainData, path),
+                        ),
+                    ),
+                    ...oneOf.map(({ path, values }) =>
+                        inArray(
+                            jsonPathAsText(TransactionsSchema.chainData, path),
+                            [...values],
+                        ),
+                    ),
+                ),
+            )
+            // ponytail: random rotation, not backoff; a persistently failing row
+            // still costs one request each time it's drawn. Add a per-row attempt
+            // count if those requests start to matter.
+            .orderBy(sql`random()`)
+            .limit(limit)
+            .all()
+    )
+}
+
+type ChainDataValueParams = {
+    db?: Database
+    scope: ChainScope
+    id: string
+    /** A JSON path into chain_data. */
+    path: string
+}
+
+/** The value at `path` as text (JSON text for an object); null when unset or the document is malformed. */
+export async function getChainDataValue({
+    db = getDatabase(),
+    scope,
+    id,
+    path,
+}: ChainDataValueParams): Promise<Nullable<string>> {
+    const [row] = await db
         .select({
-            id: TransactionsSchema.id,
-            roundTime: TransactionsSchema.roundTime,
+            value: jsonPathAsText(TransactionsSchema.chainData, path),
         })
         .from(TransactionsSchema)
-        .innerJoin(
-            AccountTransactionsSchema,
-            and(
-                eq(
-                    AccountTransactionsSchema.transactionId,
-                    TransactionsSchema.id,
-                ),
-                eq(
-                    AccountTransactionsSchema.network,
-                    TransactionsSchema.network,
-                ),
-            ),
-        )
-        .where(
-            and(
-                eq(TransactionsSchema.network, network),
-                eq(AccountTransactionsSchema.accountAddress, accountAddress),
-                isNotNull(TransactionsSchema.swapGroupDetailJson),
-                sql`json_extract(CASE WHEN json_valid(${TransactionsSchema.swapGroupDetailJson}) THEN ${TransactionsSchema.swapGroupDetailJson} END, '$.assetInDecimals') IS NULL`,
-            ),
-        )
-        .limit(limit)
-        .all()
-}
-
-type PersistResolvedSwapAssetFactsParams = {
-    db?: Database
-    network: string
-    ids: string[]
-}
-
-/**
- * Writes the read path's resolved swap facts into the rows themselves, so a
- * row the backend could not re-serve stops being re-queried on every sync. The
- * stored value becomes what {@link getTransactionHistory} was already
- * returning for it, so nothing renders differently.
- */
-export async function persistResolvedSwapAssetFacts({
-    db = getDatabase(),
-    network,
-    ids,
-}: PersistResolvedSwapAssetFactsParams): Promise<void> {
-    for (const id of ids) {
-        const [row] = await db
-            .select({ json: TransactionsSchema.swapGroupDetailJson })
-            .from(TransactionsSchema)
-            .where(
-                and(
-                    eq(TransactionsSchema.id, id),
-                    eq(TransactionsSchema.network, network),
-                ),
-            )
-            .all()
-
-        const resolved = deserializeSwapGroupDetail(row?.json ?? null)
-        if (!resolved) continue
-
-        await db
-            .update(TransactionsSchema)
-            .set({ swapGroupDetailJson: JSON.stringify(resolved) })
-            .where(
-                and(
-                    eq(TransactionsSchema.id, id),
-                    eq(TransactionsSchema.network, network),
-                ),
-            )
-            .run()
-    }
-}
-
-type UpdateTransactionCloseAmountParams = {
-    db?: Database
-    id: string
-    network: string
-    closeAmount: Decimal
-}
-
-export async function updateTransactionCloseAmount({
-    db = getDatabase(),
-    id,
-    network,
-    closeAmount,
-}: UpdateTransactionCloseAmountParams): Promise<void> {
-    await db
-        .update(TransactionsSchema)
-        .set({ closeAmount })
         .where(
             and(
                 eq(TransactionsSchema.id, id),
-                eq(TransactionsSchema.network, network),
+                eq(TransactionsSchema.scope, toScopeKey(scope)),
+            ),
+        )
+        .all()
+    return row?.value ?? null
+}
+
+export async function setChainDataValue({
+    db = getDatabase(),
+    scope,
+    id,
+    path,
+    value,
+}: ChainDataValueParams & { value: unknown }): Promise<void> {
+    await db
+        .update(TransactionsSchema)
+        .set({
+            chainData: sql`json_set(${TransactionsSchema.chainData}, ${path}, json(${JSON.stringify(value)}))`,
+        })
+        .where(
+            and(
+                eq(TransactionsSchema.id, id),
+                eq(TransactionsSchema.scope, toScopeKey(scope)),
             ),
         )
         .run()
@@ -575,14 +454,15 @@ export async function updateTransactionCloseAmount({
 type GetLatestTransactionRoundTimeParams = {
     db?: Database
     accountAddress: string
-    network: string
+    scope: ChainScope
 }
 
 export async function getLatestTransactionRoundTime({
     db = getDatabase(),
     accountAddress,
-    network,
+    scope,
 }: GetLatestTransactionRoundTimeParams): Promise<Nullable<number>> {
+    const scopeKey = toScopeKey(scope)
     const rows = await db
         .select({
             maxRoundTime: sql<number>`MAX(${AccountTransactionsSchema.roundTime})`,
@@ -591,12 +471,140 @@ export async function getLatestTransactionRoundTime({
         .where(
             and(
                 eq(AccountTransactionsSchema.accountAddress, accountAddress),
-                eq(AccountTransactionsSchema.network, network),
+                eq(AccountTransactionsSchema.scope, scopeKey),
             ),
         )
         .all()
 
     return rows[0]?.maxRoundTime ?? null
+}
+
+// A failed or replaced send never reached the receiver, so it isn't history
+// between the two addresses.
+const SETTLED_OR_IN_FLIGHT = [
+    TransactionHistoryStatuses.CONFIRMED,
+    TransactionHistoryStatuses.PENDING,
+]
+
+type GetSentToAddressesParams = {
+    db?: Database
+    scope: ChainScope
+    senders: readonly string[]
+}
+
+/** Every receiver any of `senders` has paid in `scope`, as far as the cache reaches. */
+export async function getSentToAddresses({
+    db = getDatabase(),
+    scope,
+    senders,
+}: GetSentToAddressesParams): Promise<string[]> {
+    if (senders.length === 0) return []
+
+    const rows = await db
+        .selectDistinct({ receiver: TransactionsSchema.receiver })
+        .from(TransactionsSchema)
+        .where(
+            and(
+                eq(TransactionsSchema.scope, toScopeKey(scope)),
+                inArray(TransactionsSchema.sender, [...senders]),
+                isNotNull(TransactionsSchema.receiver),
+                inArray(TransactionsSchema.status, SETTLED_OR_IN_FLIGHT),
+            ),
+        )
+        .all()
+
+    return rows.flatMap(row => (row.receiver ? [row.receiver] : []))
+}
+
+export type CounterpartyTransfer = {
+    direction: 'incoming' | 'outgoing'
+    /** Null when the transfer moves no amount. */
+    assetId: Nullable<string>
+    /** Base units the own account sent or received, as the chain reads the row from its side; null when it moves no amount. */
+    amount: Nullable<Decimal>
+}
+
+type GetCounterpartyTransfersParams = {
+    db?: Database
+    scope: ChainScope
+    ownAddresses: readonly string[]
+    counterparty: string
+}
+
+/** The cached transfers between any of `ownAddresses` and `counterparty`, in either direction. */
+export async function getCounterpartyTransfers({
+    db = getDatabase(),
+    scope,
+    ownAddresses,
+    counterparty,
+}: GetCounterpartyTransfersParams): Promise<CounterpartyTransfer[]> {
+    if (ownAddresses.length === 0) return []
+
+    const own = [...ownAddresses]
+    const incoming = and(
+        eq(TransactionsSchema.sender, counterparty),
+        inArray(TransactionsSchema.receiver, own),
+    )
+    const outgoing = and(
+        inArray(TransactionsSchema.sender, own),
+        eq(TransactionsSchema.receiver, counterparty),
+    )
+    const rows = await db
+        .select({
+            isIncoming: sql<number>`CASE WHEN ${incoming} THEN 1 ELSE 0 END`,
+            id: TransactionsSchema.id,
+            txType: TransactionsSchema.txType,
+            sender: TransactionsSchema.sender,
+            receiver: TransactionsSchema.receiver,
+            status: TransactionsSchema.status,
+            fee: TransactionsSchema.fee,
+            amount: TransactionsSchema.amount,
+            assetSender: TransactionsSchema.assetSender,
+            assetJson: TransactionsSchema.assetJson,
+            interpretedMeaningJson: TransactionsSchema.interpretedMeaningJson,
+            balanceImpactsJson: TransactionsSchema.balanceImpactsJson,
+            chainData: TransactionsSchema.chainData,
+        })
+        .from(TransactionsSchema)
+        .where(
+            and(
+                eq(TransactionsSchema.scope, toScopeKey(scope)),
+                inArray(TransactionsSchema.status, SETTLED_OR_IN_FLIGHT),
+                or(incoming, outgoing),
+            ),
+        )
+        .all()
+
+    if (rows.length === 0) return []
+    const resolveAssetFacts = assetFactsResolverFor(scope.chainId)
+    const codec = chainDataCodecFor(scope.chainId)
+    return rows.flatMap(({ isIncoming, ...row }): CounterpartyTransfer[] => {
+        const isIn = isIncoming === 1
+        const ownSide = isIn ? row.receiver : row.sender
+        if (!ownSide) return []
+        try {
+            // The row's own amount misses what a chain moves besides it, such
+            // as the balance an Algorand close-out sweeps into the account.
+            const moved = summarizeHistoryItem(
+                fromDb(row, resolveAssetFacts, codec),
+                ownSide,
+                scope.chainId,
+            ).amount
+            return [
+                {
+                    direction: isIn ? 'incoming' : 'outgoing',
+                    assetId: moved?.assetRef.assetId ?? null,
+                    amount: moved?.value ?? null,
+                },
+            ]
+        } catch (error) {
+            logger.warn('history: skipped a cached row that would not parse', {
+                error,
+                id: row.id,
+            })
+            return []
+        }
+    })
 }
 
 type DeleteTransactionsForAccountParams = {
@@ -630,10 +638,7 @@ export async function deleteTransactionsForAccount({
                     AccountTransactionsSchema.transactionId,
                     TransactionsSchema.id,
                 ),
-                eq(
-                    AccountTransactionsSchema.network,
-                    TransactionsSchema.network,
-                ),
+                eq(AccountTransactionsSchema.scope, TransactionsSchema.scope),
             ),
         )
 

@@ -23,53 +23,34 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 
-import { PWIcon } from '@components/core'
 import { NavigationHeader } from '@components/NavigationHeader'
-import {
-    isCollectible,
-    isPureNft,
-    useAssetsQuery,
-} from '@perawallet/wallet-core-assets'
-import { useSendFunds } from '@modules/transactions/hooks'
+import { AddContactScreen } from '@modules/contacts/routes'
 import { AssetSelectionScreen } from '../../screens/send-funds/AssetSelectionScreen/AssetSelectionScreen'
+import { SendChainSelectionScreen } from '../../screens/send-funds/SendChainSelectionScreen'
 import { InputScreen } from '../../screens/send-funds/InputScreen/InputScreen'
 import { SelectDestinationScreen } from '../../screens/send-funds/SelectDestinationScreen/SelectDestinationScreen'
 import { TransactionConfirmationScreen } from '../../screens/send-funds/TransactionConfirmationScreen/TransactionConfirmationScreen'
 import { ExpressSendScreen } from '../../screens/send-funds/ExpressSendScreen'
-import { ARC59SendSummaryScreen } from '../../screens/send-funds/ARC59SendSummaryScreen'
+import { AssetInboxSendSummaryScreen } from '../../screens/send-funds/AssetInboxSendSummaryScreen'
 import { InsufficientBalanceScreen } from '../../screens/send-funds/InsufficientBalanceScreen'
 import { TransactionProcessingScreen } from '../../screens/send-funds/TransactionProcessingScreen'
 import { TransactionSuccessScreen } from '../../screens/send-funds/TransactionSuccessScreen'
 import { useStyles } from './styles'
 import type { SendFundsStackParamList } from './types'
+import { sendFlowHeaderOptions } from './sendFlowHeaderOptions'
+import { useSendFundsRoutes } from './useSendFundsRoutes'
 
 const Stack = createNativeStackNavigator<SendFundsStackParamList>()
 
 export const SendFundsRoutes = () => {
-    const { canSelectAsset, selectedAssetId, onFinished } = useSendFunds()
+    const { initialRouteName } = useSendFundsRoutes()
     const styles = useStyles()
-
-    const { data: assets } = useAssetsQuery(
-        selectedAssetId ? [selectedAssetId] : [],
-    )
-    const selectedAsset = selectedAssetId
-        ? assets.get(selectedAssetId)
-        : undefined
-    const isPureCollectible = selectedAsset
-        ? isCollectible(selectedAsset) && isPureNft(selectedAsset)
-        : false
-
-    const initialRouteName = canSelectAsset
-        ? 'AssetSelection'
-        : isPureCollectible
-          ? 'SelectDestination'
-          : 'InputAmount'
 
     return (
         <Stack.Navigator
             initialRouteName={initialRouteName}
-            screenOptions={{
-                headerShown: true,
+            screenOptions={({ route }) => ({
+                ...sendFlowHeaderOptions(route.name, initialRouteName),
                 header: (props: NativeStackHeaderProps) => (
                     <NavigationHeader
                         {...props}
@@ -78,19 +59,21 @@ export const SendFundsRoutes = () => {
                     />
                 ),
                 contentStyle: [styles.screenContent, styles.tabItem],
-            }}
+            })}
         >
+            <Stack.Screen
+                name='ChainSelection'
+                component={SendChainSelectionScreen}
+                options={{
+                    title: 'chain_selection.title',
+                }}
+            />
+
             <Stack.Screen
                 name='AssetSelection'
                 component={AssetSelectionScreen}
                 options={{
                     title: 'send_funds.asset_selection.title',
-                    headerLeft: () => (
-                        <PWIcon
-                            name='cross'
-                            onPress={onFinished}
-                        />
-                    ),
                 }}
             />
 
@@ -113,6 +96,15 @@ export const SendFundsRoutes = () => {
             />
 
             <Stack.Screen
+                name='AddContact'
+                options={{
+                    title: 'screens.add_contact',
+                }}
+            >
+                {() => <AddContactScreen submitPlacement='header' />}
+            </Stack.Screen>
+
+            <Stack.Screen
                 name='ExpressSend'
                 component={ExpressSendScreen}
                 options={{
@@ -121,10 +113,10 @@ export const SendFundsRoutes = () => {
             />
 
             <Stack.Screen
-                name='ARC59SendSummary'
-                component={ARC59SendSummaryScreen}
+                name='AssetInboxSendSummary'
+                component={AssetInboxSendSummaryScreen}
                 options={{
-                    headerShown: false,
+                    title: 'send_funds.asset_inbox_summary.title',
                 }}
             />
 

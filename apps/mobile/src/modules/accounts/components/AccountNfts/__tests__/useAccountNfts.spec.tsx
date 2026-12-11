@@ -15,6 +15,11 @@ import type { MutableRefObject } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import type { PWFlatListRef } from '@components/core'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import { registerEthereumChain } from '@test-utils/chain-fixtures'
+import { registerEthereumAccountsAdapter } from '@test-utils/ethereumAccountsAdapter'
+import { useAssetListViewStore } from '../../../hooks/useAssetListViewStore'
 import { useAccountNfts } from '../useAccountNfts'
 
 const mockNavigate = vi.fn()
@@ -40,26 +45,38 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
-const mockRefreshAccounts = vi.fn(() => Promise.resolve())
+const mockRefreshAccounts = vi.fn((_addresses: string[], _scope: unknown) =>
+    Promise.resolve(),
+)
 const mockInvalidateQueries = vi.fn()
+const mockRefreshOptions = vi.fn()
 
 vi.mock('@perawallet/wallet-core-background', () => ({
     getSyncService: () => ({
         refreshAccounts: mockRefreshAccounts,
+        refreshSources: (
+            sources: { addresses: string[]; scope: unknown }[],
+            options: unknown,
+        ) => {
+            mockRefreshOptions(options)
+            return Promise.all(
+                sources.map(({ addresses, scope }) =>
+                    mockRefreshAccounts(addresses, scope),
+                ),
+            )
+        },
         invalidateQueries: mockInvalidateQueries,
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', async importOriginal => {
-    const actual =
-        await importOriginal<
-            typeof import('@perawallet/wallet-core-blockchain')
-        >()
-    return {
-        ...actual,
-        useNetwork: () => ({ network: 'mainnet' }),
-    }
-})
+vi.mock(
+    '@perawallet/wallet-core-chain-algorand/blockchain',
+    async importOriginal => ({
+        ...(await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-algorand/blockchain')
+        >()),
+    }),
+)
 
 vi.mock('@perawallet/wallet-core-shared', async () => {
     const actual = await vi.importActual<object>(
@@ -74,7 +91,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
 const mockUseSelectedAccount = vi.fn()
 const mockUseAccountCollectiblesQuery = vi.fn()
 const mockUseCanSignWith = vi.fn()
-const mockUseAccountOptInRoundsQuery = vi.fn()
+const mockUseHoldingAcquisitionOrderQuery = vi.fn()
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -85,11 +102,13 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         ...actual,
         useSelectedAccount: (...args: unknown[]) =>
             mockUseSelectedAccount(...args),
-        useAccountCollectiblesQuery: (...args: unknown[]) =>
-            mockUseAccountCollectiblesQuery(...args),
+        useAccountCollectiblesQuery: (...args: unknown[]) => ({
+            unrefreshedChainIds: new Set(),
+            ...mockUseAccountCollectiblesQuery(...args),
+        }),
         useCanSignWith: (...args: unknown[]) => mockUseCanSignWith(...args),
-        useAccountOptInRoundsQuery: (...args: unknown[]) =>
-            mockUseAccountOptInRoundsQuery(...args),
+        useHoldingAcquisitionOrderQuery: (...args: unknown[]) =>
+            mockUseHoldingAcquisitionOrderQuery(...args),
     }
 })
 
@@ -99,6 +118,8 @@ const mockSetShowOptedIn = vi.fn()
 let mockSortMode = 'titleAsc'
 let mockGalleryLayout = 'grid'
 let mockShowOptedIn = false
+let mockShowSuspicious = false
+let mockShowHidden = false
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
     const actual =
@@ -112,6 +133,8 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
                 collectibleSortMode: mockSortMode,
                 galleryLayout: mockGalleryLayout,
                 showOptedIn: mockShowOptedIn,
+                showSuspicious: mockShowSuspicious,
+                showHidden: mockShowHidden,
                 setCollectibleSortMode: mockSetCollectibleSortMode,
                 setGalleryLayout: mockSetGalleryLayout,
                 setShowOptedIn: mockSetShowOptedIn,
@@ -119,14 +142,18 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
     }
 })
 
-// Filtering, searching and ordering now happen in SQL — see the
+// Search, the opted-in filter and ordering happen in SQL — see the
 // `getAccountCollectiblesLite` suite in the accounts package for those. These
-// tests cover what the hook still owns: query wiring and the opt-in-round sort.
-const makeRow = (assetId: string, title: string) => ({
+// tests cover what the hook still owns: query wiring, the network chip, the
+// hidden and suspicious filters, and the acquisition-order sort.
+const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' }
+const ETHEREUM_MAINNET = { chainId: 'ethereum', networkId: 'mainnet' }
+
+const makeRow = (assetId: string, title: string, scope = ALGORAND_MAINNET) => ({
     assetId,
     amount: new Decimal(1),
     decimals: 0,
-    creatorAddress: 'CREATOR',
+    chainData: null,
     totalSupply: '1',
     name: `Asset ${title}`,
     unitName: 'NFT',
@@ -135,6 +162,9 @@ const makeRow = (assetId: string, title: string) => ({
     peraMetadataJson: null,
     title,
     collectionName: null,
+    verificationTier: 'unverified',
+    isHidden: false,
+    scope,
 })
 
 const createDeferred = () => {
@@ -163,21 +193,29 @@ const flushFrame = async () => {
 }
 
 describe('useAccountNfts', () => {
+    const ACCOUNT_ADDRESS =
+        'ACCOUNT_ADDRESS_58_CHARS_LONG_AAAAAAAAAAAAAAAAAAAAAAAAAAA'
     const mockAccount = {
-        address: 'ACCOUNT_ADDRESS_58_CHARS_LONG_AAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        id: 'account',
+        custody: { kind: 'watch' },
+        chains: { algorand: { address: ACCOUNT_ADDRESS } },
     }
 
     beforeEach(() => {
         vi.clearAllMocks()
+        useRemoteConfigStore.getState().resetState()
         mockNavigate.mockReset()
         mockRefreshAccounts.mockResolvedValue(undefined)
         mockSortMode = 'titleAsc'
         mockGalleryLayout = 'grid'
         mockShowOptedIn = false
+        mockShowSuspicious = false
+        mockShowHidden = false
         mockUseSelectedAccount.mockReturnValue(mockAccount)
+        useAssetListViewStore.setState({ selectedChainId: null })
         mockUseCanSignWith.mockReturnValue(true)
-        mockUseAccountOptInRoundsQuery.mockReturnValue({
-            optInRounds: new Map<string, number>(),
+        mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+            acquisitionOrder: new Map<string, number>(),
             isPending: false,
         })
         mockUseAccountCollectiblesQuery.mockReturnValue({
@@ -191,10 +229,15 @@ describe('useAccountNfts', () => {
             renderHook(() => useAccountNfts())
 
             expect(mockUseAccountCollectiblesQuery).toHaveBeenCalledWith(
-                mockAccount.address,
+                [
+                    {
+                        address: ACCOUNT_ADDRESS,
+                        scope: expect.objectContaining({ chainId: 'algorand' }),
+                    },
+                ],
                 expect.objectContaining({
                     sortMode: 'titleAsc',
-                    includeOptedInOnly: false,
+                    includeZeroBalance: false,
                 }),
             )
         })
@@ -204,8 +247,13 @@ describe('useAccountNfts', () => {
             renderHook(() => useAccountNfts())
 
             expect(mockUseAccountCollectiblesQuery).toHaveBeenCalledWith(
-                mockAccount.address,
-                expect.objectContaining({ includeOptedInOnly: true }),
+                [
+                    {
+                        address: ACCOUNT_ADDRESS,
+                        scope: expect.objectContaining({ chainId: 'algorand' }),
+                    },
+                ],
+                expect.objectContaining({ includeZeroBalance: true }),
             )
         })
 
@@ -217,7 +265,12 @@ describe('useAccountNfts', () => {
             })
 
             expect(mockUseAccountCollectiblesQuery).toHaveBeenLastCalledWith(
-                mockAccount.address,
+                [
+                    {
+                        address: ACCOUNT_ADDRESS,
+                        scope: expect.objectContaining({ chainId: 'algorand' }),
+                    },
+                ],
                 expect.objectContaining({ search: 'cool' }),
             )
         })
@@ -228,22 +281,31 @@ describe('useAccountNfts', () => {
             renderHook(() => useAccountNfts())
 
             expect(mockUseAccountCollectiblesQuery).toHaveBeenCalledWith(
-                mockAccount.address,
+                [
+                    {
+                        address: ACCOUNT_ADDRESS,
+                        scope: expect.objectContaining({ chainId: 'algorand' }),
+                    },
+                ],
                 expect.objectContaining({ sortMode: undefined }),
             )
         })
 
-        it('enables the opt-in rounds query only for the recentlyAdded mode', () => {
+        it('enables the acquisition order query only for the recentlyAdded mode', () => {
             renderHook(() => useAccountNfts())
-            expect(mockUseAccountOptInRoundsQuery).toHaveBeenCalledWith(
-                mockAccount.address,
+            expect(mockUseHoldingAcquisitionOrderQuery).toHaveBeenCalledWith(
+                ACCOUNT_ADDRESS,
+                expect.objectContaining({ chainId: 'algorand' }),
                 false,
             )
 
             mockSortMode = 'recentlyAdded'
             renderHook(() => useAccountNfts())
-            expect(mockUseAccountOptInRoundsQuery).toHaveBeenLastCalledWith(
-                mockAccount.address,
+            expect(
+                mockUseHoldingAcquisitionOrderQuery,
+            ).toHaveBeenLastCalledWith(
+                ACCOUNT_ADDRESS,
+                expect.objectContaining({ chainId: 'algorand' }),
                 true,
             )
         })
@@ -264,9 +326,9 @@ describe('useAccountNfts', () => {
             mockSortMode = 'recentlyAdded'
         })
 
-        it('puts the most recently opted-in collectible first', () => {
-            mockUseAccountOptInRoundsQuery.mockReturnValue({
-                optInRounds: new Map([
+        it('puts the most recently acquired collectible first', () => {
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map([
                     ['100', 10],
                     ['200', 99],
                 ]),
@@ -281,9 +343,41 @@ describe('useAccountNfts', () => {
             ])
         })
 
-        it('floats collectibles with no known opt-in round above the rest', () => {
-            mockUseAccountOptInRoundsQuery.mockReturnValue({
-                optInRounds: new Map([['200', 5]]),
+        it("applies the own chain's acquisition order only to that chain's rows", () => {
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map([
+                    ['100', 10],
+                    ['200', 99],
+                    ['300', 50],
+                ]),
+                isPending: false,
+            })
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [
+                    makeRow('100', 'Cool NFT'),
+                    makeRow('200', 'Zed'),
+                    {
+                        ...makeRow('300', 'Other chain'),
+                        scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                    },
+                ],
+                isPending: false,
+            })
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            // '300' sits on another chain, so the own chain's map says nothing
+            // about it and it floats with the unknowns.
+            expect(result.current.collectibles.map(c => c.assetId)).toEqual([
+                '300',
+                '200',
+                '100',
+            ])
+        })
+
+        it('floats collectibles with no known acquisition order above the rest', () => {
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map([['200', 5]]),
                 isPending: false,
             })
 
@@ -298,7 +392,7 @@ describe('useAccountNfts', () => {
         // QA regression: an NFT opted into seconds ago is already a
         // holding row (SQLite mirrors algod) but the lagging indexer has no
         // round for it yet. It must lead the list instantly, not sink.
-        it('puts a fresh opt-in the indexer does not know yet on top', () => {
+        it('puts a fresh acquisition the chain does not know yet on top', () => {
             mockUseAccountCollectiblesQuery.mockReturnValue({
                 collectibles: [
                     makeRow('900', 'Fresh Mint'),
@@ -307,8 +401,8 @@ describe('useAccountNfts', () => {
                 ],
                 isPending: false,
             })
-            mockUseAccountOptInRoundsQuery.mockReturnValue({
-                optInRounds: new Map([
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map([
                     ['100', 50],
                     ['200', 99],
                 ]),
@@ -325,8 +419,8 @@ describe('useAccountNfts', () => {
         })
 
         it('keeps the SQL order for collectibles that tie', () => {
-            mockUseAccountOptInRoundsQuery.mockReturnValue({
-                optInRounds: new Map<string, number>(),
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map<string, number>(),
                 isPending: false,
             })
 
@@ -341,9 +435,9 @@ describe('useAccountNfts', () => {
 
     // QA regression: sorting a freshly imported account left the user
     // in the middle of the list. A new sort is a new query key, so the rows go
-    // through a gap before the reordered ones land, and the reset used to be
-    // driven off the rows themselves — so it read that gap as "nothing changed"
-    // and never fired, leaving FlashList to re-anchor on the old top row.
+    // through a gap before the reordered ones land; a reset driven off the rows
+    // themselves reads that gap as "nothing changed" and never fires, leaving
+    // FlashList to re-anchor on the old top row.
     describe('scroll reset when the requested view changes', () => {
         const rows = [makeRow('100', 'Cool NFT'), makeRow('200', 'Zed')]
         const reorderedRows = [
@@ -474,13 +568,13 @@ describe('useAccountNfts', () => {
 
         // recentlyAdded is ordered by a separate indexer query, so its rows land
         // before the rounds that order them: the map arriving is a reorder too.
-        it('scrolls to the top once the opt-in rounds reorder recentlyAdded', async () => {
+        it('scrolls to the top once the acquisition order reorders recentlyAdded', async () => {
             mockSortMode = 'recentlyAdded'
             const { result, rerender } = renderHook(() => useAccountNfts())
             const scrollToOffset = attachListRef(result.current.flatListRef)
 
-            mockUseAccountOptInRoundsQuery.mockReturnValue({
-                optInRounds: new Map([
+            mockUseHoldingAcquisitionOrderQuery.mockReturnValue({
+                acquisitionOrder: new Map([
                     ['100', 10],
                     ['200', 99],
                 ]),
@@ -589,7 +683,19 @@ describe('useAccountNfts', () => {
 
         expect(mockNavigate).toHaveBeenCalledWith('CollectibleDetails', {
             assetId: '100',
+            chainId: 'algorand',
         })
+    })
+
+    it('reads nothing when nft is overridden off on the account chain', () => {
+        act(() => setCapabilityOverrides({ nft: false }))
+
+        renderHook(() => useAccountNfts())
+
+        expect(mockUseAccountCollectiblesQuery).toHaveBeenLastCalledWith(
+            [],
+            expect.anything(),
+        )
     })
 
     describe('pull to refresh', () => {
@@ -601,10 +707,22 @@ describe('useAccountNfts', () => {
             })
 
             expect(mockRefreshAccounts).toHaveBeenCalledWith(
-                [mockAccount.address],
-                'mainnet',
+                [ACCOUNT_ADDRESS],
+                { chainId: 'algorand', networkId: 'mainnet' },
             )
             expect(mockInvalidateQueries).not.toHaveBeenCalled()
+        })
+
+        it('asks the backend to skip its NFT cache', async () => {
+            const { result } = renderHook(() => useAccountNfts())
+
+            await act(async () => {
+                result.current.handleRefresh()
+            })
+
+            expect(mockRefreshOptions).toHaveBeenCalledWith({
+                isUserRefresh: true,
+            })
         })
 
         it('reports isRefreshing while the sync refresh is in flight', async () => {
@@ -627,6 +745,14 @@ describe('useAccountNfts', () => {
     })
 
     describe('canOptIn', () => {
+        it('returns false for a signing account while manageAssets is off', () => {
+            mockUseCanSignWith.mockReturnValue(true)
+            setCapabilityOverrides({ manageAssets: false })
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.canOptIn).toBe(false)
+        })
+
         it('returns true for signing accounts', () => {
             mockUseCanSignWith.mockReturnValue(true)
             const { result } = renderHook(() => useAccountNfts())
@@ -639,6 +765,394 @@ describe('useAccountNfts', () => {
             const { result } = renderHook(() => useAccountNfts())
 
             expect(result.current.canOptIn).toBe(false)
+        })
+
+        it('returns false, and names the networks, when none of them shows NFTs', () => {
+            mockUseCanSignWith.mockReturnValue(true)
+            setCapabilityOverrides({ nft: false })
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.canOptIn).toBe(false)
+            expect(result.current.unsupportedNetworkNames).toBe('Algorand')
+        })
+    })
+
+    describe('networks', () => {
+        const ETH_ADDRESS = `0x${'a'.repeat(40)}`
+        const twoChainAccount = {
+            ...mockAccount,
+            chains: {
+                algorand: { address: ACCOUNT_ADDRESS },
+                ethereum: { address: ETH_ADDRESS },
+            },
+        }
+        const algorandRow = makeRow('100', 'Algo NFT')
+        const ethereumRow = makeRow('0xabc:1', 'Eth NFT', ETHEREUM_MAINNET)
+
+        beforeEach(() => {
+            registerEthereumChain()
+            registerEthereumAccountsAdapter()
+            mockUseSelectedAccount.mockReturnValue(twoChainAccount)
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [algorandRow, ethereumRow],
+                isPending: false,
+            })
+        })
+
+        it('names only registered networks, in registry order, when none shows NFTs', () => {
+            setCapabilityOverrides({ nft: false })
+            setCapabilityOverrides({ nft: false }, 'ethereum')
+            mockUseSelectedAccount.mockReturnValue({
+                ...mockAccount,
+                chains: {
+                    unregistered: { address: ETH_ADDRESS },
+                    ethereum: { address: ETH_ADDRESS },
+                    algorand: { address: ACCOUNT_ADDRESS },
+                },
+            })
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.unsupportedNetworkNames).toBe(
+                'Algorand, Ethereum',
+            )
+        })
+
+        it('names no networks for an account on none', () => {
+            mockUseSelectedAccount.mockReturnValue({
+                ...mockAccount,
+                chains: {},
+            })
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.unsupportedNetworkNames).toBeUndefined()
+        })
+
+        it('refreshes every network the gallery shows in one pull', async () => {
+            const { result } = renderHook(() => useAccountNfts())
+
+            await act(async () => {
+                result.current.handleRefresh()
+            })
+
+            expect(mockRefreshAccounts).toHaveBeenCalledWith(
+                [ACCOUNT_ADDRESS],
+                expect.objectContaining({ chainId: 'algorand' }),
+            )
+            expect(mockRefreshAccounts).toHaveBeenCalledWith(
+                [ETH_ADDRESS],
+                expect.objectContaining({ chainId: 'ethereum' }),
+            )
+        })
+
+        it('keeps the Algorand-only gallery for an account on one network', () => {
+            mockUseSelectedAccount.mockReturnValue(mockAccount)
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.isMultiChain).toBe(false)
+            expect(result.current.chainFilterOptions).toEqual([])
+            expect(result.current.shouldShowNetwork).toBe(false)
+        })
+
+        it('offers a chip per network and names each NFT network on All', () => {
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.isMultiChain).toBe(true)
+            expect(
+                result.current.chainFilterOptions.map(option => option.value),
+            ).toEqual([null, 'algorand', 'ethereum'])
+            expect(result.current.collectibles).toEqual([
+                algorandRow,
+                ethereumRow,
+            ])
+            expect(result.current.shouldShowNetwork).toBe(true)
+        })
+
+        it('narrows the gallery to the picked network and drops the badge', () => {
+            const { result } = renderHook(() => useAccountNfts())
+
+            act(() => result.current.setSelectedChainId('ethereum'))
+
+            expect(result.current.selectedChainId).toBe('ethereum')
+            expect(result.current.collectibles).toEqual([ethereumRow])
+            expect(result.current.shouldShowNetwork).toBe(false)
+        })
+
+        it('keeps the chips up on a picked network with no NFTs', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [algorandRow],
+                isPending: false,
+            })
+            const { result } = renderHook(() => useAccountNfts())
+
+            act(() => result.current.setSelectedChainId('ethereum'))
+
+            expect(result.current.collectibles).toEqual([])
+            expect(result.current.showEmptyState).toBe(false)
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.network_empty_title',
+            )
+        })
+
+        it('shows the welcome state when no network holds an NFT, whatever chip is picked', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [],
+                isPending: false,
+            })
+            const { result } = renderHook(() => useAccountNfts())
+
+            act(() => result.current.setSelectedChainId('ethereum'))
+
+            expect(result.current.showEmptyState).toBe(true)
+        })
+
+        it('reads a chip picked for a network without NFTs as All', () => {
+            mockUseSelectedAccount.mockReturnValue(mockAccount)
+            useAssetListViewStore.setState({ selectedChainId: 'ethereum' })
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.selectedChainId).toBeNull()
+        })
+
+        it('reads a search miss as a search miss, not an empty network', () => {
+            const { result } = renderHook(() => useAccountNfts())
+
+            act(() => {
+                result.current.setSelectedChainId('ethereum')
+                result.current.setSearchFilter('nothing')
+            })
+
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.nomatch_title',
+            )
+        })
+    })
+
+    describe('suspicious NFTs', () => {
+        const cleanRow = makeRow('100', 'Clean NFT')
+        const suspiciousRow = {
+            ...makeRow('200', 'Spam NFT'),
+            verificationTier: 'suspicious',
+        }
+
+        it('hides suspicious NFTs unless the preference shows them', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [cleanRow, suspiciousRow],
+                isPending: false,
+            })
+
+            const { result, rerender } = renderHook(() => useAccountNfts())
+            expect(result.current.collectibles).toEqual([cleanRow])
+
+            mockShowSuspicious = true
+            rerender()
+            expect(result.current.collectibles).toEqual([
+                cleanRow,
+                suspiciousRow,
+            ])
+        })
+
+        it('keeps the header and points to the filter when every NFT is suspicious', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [suspiciousRow],
+                isPending: false,
+            })
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.collectibles).toEqual([])
+            expect(result.current.showEmptyState).toBe(false)
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.suspicious_hidden_title',
+            )
+            expect(result.current.listEmptyBody).toBe(
+                'account_details.nfts.suspicious_hidden_body',
+            )
+        })
+
+        it('points to the filter when the picked network holds only suspicious NFTs', () => {
+            registerEthereumChain()
+            registerEthereumAccountsAdapter()
+            mockUseSelectedAccount.mockReturnValue({
+                ...mockAccount,
+                chains: {
+                    algorand: { address: ACCOUNT_ADDRESS },
+                    ethereum: { address: `0x${'a'.repeat(40)}` },
+                },
+            })
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [
+                    cleanRow,
+                    {
+                        ...makeRow('0xabc:1', 'Eth spam', ETHEREUM_MAINNET),
+                        verificationTier: 'suspicious',
+                    },
+                ],
+                isPending: false,
+            })
+            const { result } = renderHook(() => useAccountNfts())
+
+            act(() => result.current.setSelectedChainId('ethereum'))
+
+            expect(result.current.collectibles).toEqual([])
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.suspicious_hidden_title',
+            )
+        })
+    })
+
+    describe('hidden NFTs', () => {
+        const shownRow = makeRow('100', 'Kept NFT')
+        const hiddenRow = { ...makeRow('200', 'Airdrop'), isHidden: true }
+
+        it('leaves hidden NFTs out of the gallery and count unless the preference shows them', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [shownRow, hiddenRow],
+                isPending: false,
+            })
+
+            const { result, rerender } = renderHook(() => useAccountNfts())
+            expect(result.current.collectibles).toEqual([shownRow])
+            expect(result.current.collectibleCount).toBe(1)
+
+            mockShowHidden = true
+            rerender()
+            expect(result.current.collectibles).toEqual([shownRow, hiddenRow])
+            expect(result.current.collectibleCount).toBe(2)
+        })
+
+        it('points to the filter when every NFT is hidden', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [hiddenRow],
+                isPending: false,
+            })
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.collectibles).toEqual([])
+            expect(result.current.showEmptyState).toBe(false)
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.user_hidden_title',
+            )
+            expect(result.current.listEmptyBody).toBe(
+                'account_details.nfts.user_hidden_body',
+            )
+        })
+
+        it('names the suspicious filter when the NFTs left after hiding are suspicious', () => {
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles: [
+                    hiddenRow,
+                    {
+                        ...makeRow('300', 'Spam NFT'),
+                        verificationTier: 'suspicious',
+                    },
+                ],
+                isPending: false,
+            })
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.suspicious_hidden_title',
+            )
+        })
+    })
+
+    describe('a failed NFT refresh', () => {
+        const ETH_ADDRESS = `0x${'a'.repeat(40)}`
+        const twoChainAccount = {
+            ...mockAccount,
+            chains: {
+                algorand: { address: ACCOUNT_ADDRESS },
+                ethereum: { address: ETH_ADDRESS },
+            },
+        }
+        const algorandRow = makeRow('100', 'Algo NFT')
+        const ethereumRow = makeRow('0xabc:1', 'Eth NFT', ETHEREUM_MAINNET)
+        const failedOn = (
+            collectibles: ReturnType<typeof makeRow>[],
+            ...chainIds: string[]
+        ) =>
+            mockUseAccountCollectiblesQuery.mockReturnValue({
+                collectibles,
+                isPending: false,
+                unrefreshedChainIds: new Set(chainIds),
+            })
+
+        beforeEach(() => {
+            registerEthereumChain()
+            registerEthereumAccountsAdapter()
+            mockUseSelectedAccount.mockReturnValue(twoChainAccount)
+        })
+
+        it('names the failed network on All and keeps the NFTs that loaded', () => {
+            failedOn([algorandRow, ethereumRow], 'ethereum')
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.refreshNoticeChainNames).toBe('Ethereum')
+            expect(result.current.isLoadFailed).toBe(false)
+            expect(result.current.showEmptyState).toBe(false)
+            expect(result.current.collectibles).toHaveLength(2)
+        })
+
+        it("shows nothing on another network's chip", () => {
+            failedOn([algorandRow, ethereumRow], 'ethereum')
+
+            const { result } = renderHook(() => useAccountNfts())
+            act(() => result.current.setSelectedChainId('algorand'))
+
+            expect(result.current.refreshNoticeChainNames).toBeUndefined()
+            expect(result.current.isLoadFailed).toBe(false)
+        })
+
+        it('reads a load error with Retry, never "No NFTs", on the failed network with nothing stored', () => {
+            failedOn([algorandRow], 'ethereum')
+
+            const { result } = renderHook(() => useAccountNfts())
+            act(() => result.current.setSelectedChainId('ethereum'))
+
+            expect(result.current.isLoadFailed).toBe(true)
+            expect(result.current.refreshNoticeChainNames).toBeUndefined()
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.load_error_title',
+            )
+            expect(result.current.listEmptyBody).toBe(
+                'account_details.nfts.load_error_body',
+            )
+        })
+
+        it('reads the load error, not the welcome empty state, when nothing was ever stored', () => {
+            failedOn([], 'ethereum')
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.showEmptyState).toBe(false)
+            expect(result.current.isLoadFailed).toBe(true)
+        })
+
+        it('reads a search that matches nothing as no match, and keeps the notice', () => {
+            failedOn([], 'ethereum')
+
+            const { result } = renderHook(() => useAccountNfts())
+            act(() => {
+                result.current.setSearchFilter('nothing')
+            })
+
+            expect(result.current.isLoadFailed).toBe(false)
+            expect(result.current.refreshNoticeChainNames).toBe('Ethereum')
+            expect(result.current.listEmptyTitle).toBe(
+                'account_details.nfts.nomatch_title',
+            )
+        })
+
+        it('shows no notice when every network refreshed', () => {
+            failedOn([algorandRow, ethereumRow])
+
+            const { result } = renderHook(() => useAccountNfts())
+
+            expect(result.current.refreshNoticeChainNames).toBeUndefined()
+            expect(result.current.isLoadFailed).toBe(false)
         })
     })
 })

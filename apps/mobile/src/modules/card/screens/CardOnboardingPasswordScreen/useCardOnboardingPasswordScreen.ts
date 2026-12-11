@@ -20,15 +20,19 @@ import {
     useVerifyEmailMutation,
     type PasswordSetFormValues,
 } from '@perawallet/wallet-core-card'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingPasswordScreenResult = {
     control: Control<PasswordSetFormValues>
     errors: FieldErrors<PasswordSetFormValues>
+    /** The account's email, for password managers to save with the password. */
+    email: string
     /** Current password value, used to drive the live requirements checklist. */
     password: string
     isValid: boolean
@@ -44,11 +48,12 @@ export type UseCardOnboardingPasswordScreenResult = {
 
 export const useCardOnboardingPasswordScreen =
     (): UseCardOnboardingPasswordScreenResult => {
+        const scope = useCardScope()
         const { t } = useLanguage()
         const { errorToast, infoToast } = useToast()
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.create_account.error_title',
-            bodyKey: 'peraCard.create_account.error_body',
+            titleKey: i18nKey('peraCard.create_account.error_title'),
+            bodyKey: i18nKey('peraCard.create_account.error_body'),
         })
         const navigation = useAppNavigation()
         const email = useCardStore(state => state.email)
@@ -66,7 +71,7 @@ export const useCardOnboardingPasswordScreen =
         const allowSms = useCardStore(state => state.allowSms)
         const setAllowMarketing = useCardStore(state => state.setAllowMarketing)
         const setAllowSms = useCardStore(state => state.setAllowSms)
-        const verifyEmail = useVerifyEmailMutation()
+        const verifyEmail = useVerifyEmailMutation(scope)
 
         const {
             control,
@@ -191,6 +196,7 @@ export const useCardOnboardingPasswordScreen =
         return {
             control,
             errors,
+            email: email ?? '',
             password,
             // Baanx requires SMS consent to register, so it gates submission
             // (marketing stays optional) — mirrors the address step's T&C gating.

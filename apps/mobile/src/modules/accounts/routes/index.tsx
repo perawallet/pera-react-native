@@ -16,12 +16,16 @@ import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
 import { screenListeners } from '@routes/listeners'
 import { AccountScreen } from '@modules/accounts/screens/AccountScreen'
-import { AssetDetailsScreen } from '@modules/assets/screens/AssetDetailsScreen'
-import { CollectibleDetailScreen } from '@modules/assets/screens/CollectibleDetailScreen'
+import {
+    AssetDetailsScreen,
+    CollectibleDetailScreen,
+} from '@modules/assets/routes'
+import { HideTokensScreen } from '@modules/accounts/screens/HideTokensScreen'
 import { RemoveAssetsScreen } from '@modules/accounts/screens/RemoveAssetsScreen'
-import { peraCardAccountScreens } from '@modules/card/routes/screen-descriptors'
+import { TokenApprovalsScreen } from '@modules/accounts/screens/TokenApprovalsScreen'
+import { peraCardAccountScreens } from '@modules/card'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
-import { routeCapabilities } from '@routes/capabilities'
+import { useCapability } from '@hooks/useCapability'
 import { fullScreenLayout } from '@layouts/index'
 
 import type { AccountStackParamsList } from './types'
@@ -33,8 +37,8 @@ export const AccountStackNavigator = () => {
     // Same gate the root stack puts on the rest of the card surface, so the
     // remote kill-switch removes the dashboard route too, not just its entry
     // point in the account switcher.
-    const isPeraCardEnabled = useIsPeraCardEnabled()
-    const isCardEnabled = routeCapabilities.peraCard && isPeraCardEnabled
+    const isCardEnabled = useIsPeraCardEnabled()
+    const canManageAssets = useCapability({ anyChain: 'manageAssets' })
 
     return (
         <AccountStack.Navigator
@@ -67,10 +71,22 @@ export const AccountStackNavigator = () => {
                 }}
             />
             <AccountStack.Screen
-                name='RemoveAssets'
-                component={RemoveAssetsScreen}
-                options={{ title: 'remove_assets.title' }}
+                name='HideTokens'
+                component={HideTokensScreen}
+                options={{ title: 'hide_tokens.title' }}
             />
+            <AccountStack.Screen
+                name='TokenApprovals'
+                component={TokenApprovalsScreen}
+                options={{ title: 'token_approvals.title' }}
+            />
+            {canManageAssets && (
+                <AccountStack.Screen
+                    name='RemoveAssets'
+                    component={RemoveAssetsScreen}
+                    options={{ title: 'remove_assets.title' }}
+                />
+            )}
             {/* Deeplinking straight to a card screen must pass `initial: false`,
                 or this stack is seeded without AccountDetails to go back to. */}
             {isCardEnabled &&

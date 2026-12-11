@@ -15,12 +15,17 @@ import {
     AppError,
     ErrorCategory,
     ErrorSeverity,
+    isExpectedError,
 } from '@perawallet/wallet-core-shared'
 import {
     TransactionError,
     InvalidSendParamsError,
     AssetFrozenError,
-    RekeyError,
+    DelegationError,
+    AlreadyOptedInError,
+    InsufficientBalanceForOptInError,
+    NonZeroBalanceError,
+    CreatorCannotOptOutError,
 } from '../errors'
 
 describe('TransactionError', () => {
@@ -154,39 +159,99 @@ describe('AssetFrozenError', () => {
         const { titleKey, messageKey, params } = new AssetFrozenError('123')
             .metadata
 
-        expect(titleKey).toBe('errors.algod.asset_frozen.title')
-        expect(messageKey).toBe('errors.algod.asset_frozen.body')
+        expect(titleKey).toBe('errors.transaction.asset_frozen.title')
+        expect(messageKey).toBe('errors.transaction.asset_frozen.body')
         expect(params).toEqual({ assetId: '123' })
     })
 })
 
-describe('RekeyError', () => {
+describe('asset holding errors', () => {
+    it.each([
+        [
+            'AlreadyOptedInError',
+            new AlreadyOptedInError(),
+            'errors.transaction.already_opted_in',
+        ],
+        [
+            'InsufficientBalanceForOptInError',
+            new InsufficientBalanceForOptInError('0.1'),
+            'errors.transaction.insufficient_balance_for_opt_in',
+        ],
+        [
+            'NonZeroBalanceError',
+            new NonZeroBalanceError(),
+            'errors.transaction.non_zero_balance_opt_out',
+        ],
+        [
+            'CreatorCannotOptOutError',
+            new CreatorCannotOptOutError(),
+            'errors.transaction.creator_cannot_opt_out',
+        ],
+    ])('%s declares its own user-facing copy', (_, error, base) => {
+        expect(error.metadata.titleKey).toBe(`${base}.title`)
+        expect(error.metadata.messageKey).toBe(`${base}.body`)
+    })
+
+    it.each([
+        new InsufficientBalanceForOptInError('0.1'),
+        new CreatorCannotOptOutError(),
+    ])('$name is an expected, user-caused outcome', error => {
+        expect(isExpectedError(error)).toBe(true)
+    })
+
+    it('carries the ALGO shortfall for interpolation', () => {
+        const error = new InsufficientBalanceForOptInError('0.101')
+
+        expect(error.metadata.params).toEqual({ shortfall: '0.101' })
+    })
+})
+
+describe('DelegationError', () => {
     it('tags the failed stage as the reason', () => {
-        const error = new RekeyError('submission_failed')
+        const error = new DelegationError('submission_failed')
 
         expect(error).toBeInstanceOf(Error)
-        expect(error.name).toBe('RekeyError')
+        expect(error.name).toBe('DelegationError')
         expect(error.reason).toBe('submission_failed')
     })
 
     it('preserves the original cause for downstream translation', () => {
         const cause = new Error('algod unreachable')
-        const error = new RekeyError('submission_failed', cause)
+        const error = new DelegationError('submission_failed', cause)
 
         expect(error.originalError).toBe(cause)
     })
 
     it('leaves originalError undefined when no cause is given', () => {
-        const error = new RekeyError('user_rejected')
+        const error = new DelegationError('user_rejected')
 
         expect(error.originalError).toBeUndefined()
     })
 
     it('normalizes a non-Error cause to an Error', () => {
         // Caught values are not guaranteed to be Error instances.
-        const error = new RekeyError('build_failed', 'something broke')
+        const error = new DelegationError('build_failed', 'something broke')
 
         expect(error.originalError).toBeInstanceOf(Error)
         expect(error.originalError?.message).toBe('something broke')
+    })
+
+    it('is an AppError with no user-facing key, so callers keep owning the copy', () => {
+        const error = new DelegationError('submission_failed')
+
+        expect(error).toBeInstanceOf(AppError)
+        expect(error.message).toBe('Delegation failed: submission_failed')
+        expect(error.metadata).toMatchObject({
+            category: ErrorCategory.TRANSACTIONS,
+            severity: ErrorSeverity.MEDIUM,
+            retryable: false,
+        })
+        expect(error.metadata.messageKey).toBeUndefined()
+    })
+
+    it('treats a user rejection as low severity', () => {
+        expect(new DelegationError('user_rejected').metadata.severity).toBe(
+            ErrorSeverity.LOW,
+        )
     })
 })

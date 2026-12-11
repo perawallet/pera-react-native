@@ -24,6 +24,7 @@ import {
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
+import { isPendingAction } from '../isPendingAction'
 import { InboxItemShell } from '../InboxItemShell'
 import { useStyles } from './styles'
 
@@ -34,11 +35,13 @@ type MultisigInvitationItem = Extract<
 
 export type MultisigInvitationInboxItemProps = {
     item: MultisigInvitationItem
+    chainBadgeName?: string
     onPress?: () => void
 }
 
 export const MultisigInvitationInboxItem = ({
     item,
+    chainBadgeName,
     onPress,
 }: MultisigInvitationInboxItemProps) => {
     const styles = useStyles()
@@ -54,7 +57,8 @@ export const MultisigInvitationInboxItem = ({
 
     return (
         <InboxItemShell
-            item={item}
+            isUnread={isPendingAction(item)}
+            chainBadgeName={chainBadgeName}
             align='top'
             onPress={onPress}
             testID='multisig_invitation_inbox_item'

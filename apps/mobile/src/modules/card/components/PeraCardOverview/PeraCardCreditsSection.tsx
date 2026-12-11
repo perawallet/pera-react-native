@@ -10,21 +10,17 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
-import { PWIcon, PWListItemLayout, PWText, PWView } from '@components/core'
-import { CurrencyAmount } from '@components/CurrencyAmount'
+import { CardWalletKind } from '@perawallet/wallet-core-card'
+import { PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import type { PeraCardCredits } from './usePeraCardOverview'
 import { useStyles } from './styles'
-
-type PeraCardCredits = {
-    cashbacks: Decimal
-    refunds: Decimal
-}
+import { CreditRow } from './CreditRow'
 
 type PeraCardCreditsSectionProps = {
     credits: PeraCardCredits
     currency: string
-    onCreditPress: () => void
+    onCreditPress: (kind: CardWalletKind) => void
 }
 
 export const PeraCardCreditsSection = ({
@@ -46,13 +42,15 @@ export const PeraCardCreditsSection = ({
             </PWText>
             <PWView style={styles.rowGroup}>
                 <CreditRow
-                    label={t('peraCard.account.cashbacks')}
-                    amount={credits.cashbacks}
+                    kind={CardWalletKind.Reward}
+                    label={t('peraCard.account.rewards')}
+                    amount={credits.rewards}
                     currency={currency}
                     onPress={onCreditPress}
-                    testID='pera_card_cashbacks_row'
+                    testID='pera_card_rewards_row'
                 />
                 <CreditRow
+                    kind={CardWalletKind.Credit}
                     label={t('peraCard.account.refunds')}
                     amount={credits.refunds}
                     currency={currency}
@@ -61,57 +59,5 @@ export const PeraCardCreditsSection = ({
                 />
             </PWView>
         </PWView>
-    )
-}
-
-type CreditRowProps = {
-    label: string
-    amount: Decimal
-    currency: string
-    onPress: () => void
-    testID: string
-}
-
-const CreditRow = ({
-    label,
-    amount,
-    currency,
-    onPress,
-    testID,
-}: CreditRowProps) => {
-    const styles = useStyles()
-
-    return (
-        <PWListItemLayout
-            style={styles.cardRow}
-            onPress={onPress}
-            testID={testID}
-            right={
-                <PWView style={styles.rowRight}>
-                    <CurrencyAmount
-                        value={amount}
-                        currency={currency}
-                        assetId={null}
-                        precision='compact'
-                        symbolPosition='end'
-                        variant='bodyLarge'
-                        weight={500}
-                        style={styles.rowValue}
-                    />
-                    <PWIcon
-                        name='chevron-right'
-                        size='sm'
-                        variant='secondary'
-                    />
-                </PWView>
-            }
-        >
-            <PWText
-                variant='bodyLarge'
-                weight={400}
-            >
-                {label}
-            </PWText>
-        </PWListItemLayout>
     )
 }

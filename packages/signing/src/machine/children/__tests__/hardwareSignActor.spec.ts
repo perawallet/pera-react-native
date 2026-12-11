@@ -11,15 +11,55 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import '../../../__tests__/registerAlgorandAccounts'
 import { createActor, setup } from 'xstate'
-import { LedgerBluetoothDisabledError } from '@perawallet/wallet-core-ledger'
+import {
+    LedgerBlindSigningRequiredError,
+    LedgerBluetoothDisabledError,
+} from '@perawallet/wallet-core-ledger'
 
 const mocks = vi.hoisted(() => ({
     sign: vi.fn(),
+    createHardwareStrategy: vi.fn(),
+    strategySign: vi.fn(),
+    signPlannedGroupOnDevice: vi.fn(),
+    signMessageGroupOnDevice: vi.fn(),
 }))
 
+// Both legs answer through `mocks.sign`, so the callback translation is
+// pinned once; the per-leg spies pin which leg a group reaches.
 vi.mock('../../../pipeline/signing/createHardwareStrategy', () => ({
-    createHardwareStrategy: () => ({ sign: mocks.sign }),
+    createHardwareStrategy: (options: unknown) => {
+        mocks.createHardwareStrategy(options)
+        return {
+            sign: (...args: unknown[]) => {
+                mocks.strategySign(...args)
+                return mocks.sign(...args)
+            },
+        }
+    },
+}))
+
+vi.mock('../../actors/signers/signPlannedGroupOnDevice', () => ({
+    signPlannedGroupOnDevice: (input: {
+        group: unknown
+        account: unknown
+        callbacks: unknown
+    }) => {
+        mocks.signPlannedGroupOnDevice(input)
+        return mocks.sign(input.group, input.account, input.callbacks)
+    },
+}))
+
+vi.mock('../../actors/signers/signMessageGroupOnDevice', () => ({
+    signMessageGroupOnDevice: (input: {
+        group: unknown
+        account: unknown
+        callbacks: unknown
+    }) => {
+        mocks.signMessageGroupOnDevice(input)
+        return mocks.sign(input.group, input.account, input.callbacks)
+    },
 }))
 
 import { hardwareSignActor } from '../hardwareSignActor'
@@ -32,10 +72,9 @@ import type {
     SigningCallbacks,
     SigningResult,
 } from '../../../pipeline/types'
-import type {
-    HardwareWalletAccount,
-    WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { algo25Account, ledgerAccount } from '../../../__tests__/accounts'
+import { asUnsignedAlgorandTransaction } from '../../../__tests__/transactions'
 
 const HARDWARE_ADDRESS =
     'HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH'
@@ -43,23 +82,14 @@ const HARDWARE_ADDRESS =
 const OTHER_ADDRESS =
     'OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO'
 
-const hardwareAccount = {
-    type: 'hardware',
-    address: HARDWARE_ADDRESS,
-    hardwareDetails: {
-        manufacturer: 'ledger',
-        deviceId: 'device-1',
-        deviceName: 'Nano X',
-        accountIndex: 0,
-        transportType: 'ble',
-    },
-} as unknown as HardwareWalletAccount
+const hardwareAccount = ledgerAccount(HARDWARE_ADDRESS)
 
-const nonHardwareAccount = {
-    type: 'algo25',
-    address: OTHER_ADDRESS,
-    keyPairId: 'key-1',
-} as unknown as WalletAccount
+const nonHardwareAccount = algo25Account(OTHER_ADDRESS)
+
+const senderOnlyTransaction = (sender: string) =>
+    asUnsignedAlgorandTransaction({
+        sender: { toString: () => sender },
+    } as never)
 
 const makeGroup = (
     signerAddress: string = HARDWARE_ADDRESS,
@@ -67,17 +97,14 @@ const makeGroup = (
     ({
         data: {
             type: 'transactions',
-            transactions: [
-                { sender: { toString: () => signerAddress } } as never,
-            ],
-            indicesToSign: [0],
+            transactions: [senderOnlyTransaction(signerAddress)],
+            chainData: { algorand: { indicesToSign: [0] } },
         },
         source: { type: 'local' },
         signerAddress,
         originalIndices: [0],
         analysis: {
             totalFees: 0n,
-            transactionSummaries: [],
             warnings: [],
             signableAddresses: [],
             riskLevel: 'low',
@@ -95,9 +122,9 @@ const makeInput = (
     overrides: Partial<HardwareSigningInput> = {},
 ): HardwareSigningInput => ({
     groups: [makeGroup()],
-    allAccounts: [hardwareAccount as unknown as WalletAccount],
+    allAccounts: [hardwareAccount],
     hardwareWalletRegistry: {} as never,
-    encodeTransaction: vi.fn() as never,
+    scope: { chainId: 'algorand', networkId: 'mainnet' },
     totalTxs: 1,
     deviceName: 'Nano X',
     operation: 'transaction',
@@ -148,6 +175,9 @@ const runActor = async (
 
 beforeEach(() => {
     mocks.sign.mockReset()
+    mocks.strategySign.mockReset()
+    mocks.signPlannedGroupOnDevice.mockReset()
+    mocks.signMessageGroupOnDevice.mockReset()
 })
 
 describe('hardwareSignActor', () => {
@@ -265,7 +295,7 @@ describe('hardwareSignActor', () => {
     })
 
     it('Non-Ledger plain Error → NON_LEDGER_ERROR (bypasses BLE-class gate)', async () => {
-        const plainError = new Error('arc60 validation failed')
+        const plainError = new Error('auth-data validation failed')
         mocks.sign.mockImplementation(
             async (_g, _a, callbacks: SigningCallbacks) => {
                 callbacks.onError?.(plainError)
@@ -295,13 +325,13 @@ describe('hardwareSignActor', () => {
         const twoTxGroup = (): AnalyzedSignableGroup => {
             const group = makeGroup()
             group.data = {
-                ...group.data,
+                type: 'transactions',
                 transactions: [
-                    { sender: { toString: () => HARDWARE_ADDRESS } } as never,
-                    { sender: { toString: () => HARDWARE_ADDRESS } } as never,
+                    senderOnlyTransaction(HARDWARE_ADDRESS),
+                    senderOnlyTransaction(HARDWARE_ADDRESS),
                 ],
-                indicesToSign: [0, 1],
-            } as never
+                chainData: { algorand: { indicesToSign: [0, 1] } },
+            }
             return group
         }
         mocks.sign.mockImplementation(
@@ -345,6 +375,153 @@ describe('hardwareSignActor', () => {
         expect(types.lastIndexOf('GROUP_SIGNED')).toBeLessThan(
             types.indexOf('ALL_DONE'),
         )
+    })
+
+    it("signs a transaction group through its planner on the signer's device, never the strategy", async () => {
+        mocks.sign.mockResolvedValue(makeResult())
+        const registry = { getProvider: vi.fn() } as never
+        const input = makeInput({ hardwareWalletRegistry: registry })
+
+        const { stop } = await runActor(input)
+        stop()
+
+        expect(mocks.signPlannedGroupOnDevice).toHaveBeenCalledWith(
+            expect.objectContaining({
+                group: input.groups[0],
+                account: hardwareAccount,
+                scope: input.scope,
+                registry,
+            }),
+        )
+        expect(mocks.strategySign).not.toHaveBeenCalled()
+    })
+
+    it('signs a group its planner keys by signer on that signer, without following a rekey', async () => {
+        mocks.sign.mockResolvedValue(makeResult())
+        const plannerKeyed = {
+            ...makeGroup(),
+            data: {
+                type: 'transactions',
+                transactions: [senderOnlyTransaction(HARDWARE_ADDRESS)],
+            },
+        } as AnalyzedSignableGroup
+
+        const { events, stop } = await runActor(
+            makeInput({ groups: [plannerKeyed] }),
+        )
+        stop()
+
+        expect(mocks.signPlannedGroupOnDevice).toHaveBeenCalledWith(
+            expect.objectContaining({ account: hardwareAccount }),
+        )
+        expect(events.some(e => e.type === 'ALL_DONE')).toBe(true)
+    })
+
+    it('routes auth data to the device message leg', async () => {
+        mocks.sign.mockResolvedValue(makeResult())
+        const authData = {
+            ...makeGroup(),
+            data: {
+                type: 'auth-data',
+                authData: {
+                    data: '',
+                    signer: HARDWARE_ADDRESS,
+                    domain: 'example.io',
+                    authenticatorData: new Uint8Array(37),
+                },
+                metadata: { scope: 1, encoding: 'base64' },
+            },
+        } as AnalyzedSignableGroup
+
+        const { stop } = await runActor(makeInput({ groups: [authData] }))
+        stop()
+
+        expect(mocks.signMessageGroupOnDevice).toHaveBeenCalledWith(
+            expect.objectContaining({
+                group: authData,
+                allAccounts: expect.any(Array),
+            }),
+        )
+        expect(mocks.strategySign).not.toHaveBeenCalled()
+        expect(mocks.signPlannedGroupOnDevice).not.toHaveBeenCalled()
+    })
+
+    it('routes a chain-neutral message to the device message leg', async () => {
+        mocks.sign.mockResolvedValue(makeResult())
+        const message = {
+            ...makeGroup(),
+            data: {
+                type: 'message',
+                request: {
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                    method: 'personal_sign',
+                    signer: HARDWARE_ADDRESS,
+                    payload: {},
+                },
+            },
+        } as AnalyzedSignableGroup
+
+        const { stop } = await runActor(makeInput({ groups: [message] }))
+        stop()
+
+        expect(mocks.signMessageGroupOnDevice).toHaveBeenCalledTimes(1)
+        expect(mocks.strategySign).not.toHaveBeenCalled()
+    })
+
+    it('fails an unknown group type instead of reporting it as GROUP_SIGNED', async () => {
+        mocks.sign.mockResolvedValue(makeResult())
+        const unknown = {
+            ...makeGroup(),
+            data: { type: 'future-type' } as never,
+        } as AnalyzedSignableGroup
+
+        const { events, stop } = await runActor(
+            makeInput({ groups: [unknown] }),
+        )
+        stop()
+
+        expect(events.some(e => e.type === 'GROUP_SIGNED')).toBe(false)
+        expect(events.some(e => e.type === 'ALL_DONE')).toBe(false)
+        const failure = events.find(e => e.type === 'NON_LEDGER_ERROR')
+        expect(failure).toMatchObject({
+            error: { cause: { reason: 'unsupported_data_type' } },
+        })
+        expect(mocks.sign).not.toHaveBeenCalled()
+    })
+
+    it("surfaces the device app's blind-signing refusal as its own retryable kind", async () => {
+        const refusal = new LedgerBlindSigningRequiredError({
+            appName: 'Ethereum',
+        })
+        mocks.sign.mockImplementation(
+            async (_g, _a, callbacks: SigningCallbacks) => {
+                callbacks.onError?.(refusal)
+                throw refusal
+            },
+        )
+
+        const { events, stop } = await runActor(makeInput())
+        stop()
+
+        expect(events).toContainEqual({
+            type: 'STRATEGY_ERROR',
+            error: { kind: 'blind_signing_required', cause: refusal },
+        })
+    })
+
+    it("builds the strategy and resolves the signer on the input scope's chain", async () => {
+        const { events, stop } = await runActor(
+            makeInput({ scope: { chainId: 'ethereum', networkId: 'sepolia' } }),
+        )
+        stop()
+
+        expect(mocks.createHardwareStrategy).toHaveBeenCalledWith(
+            expect.objectContaining({ chainId: 'ethereum' }),
+        )
+        // No Ethereum accounts adapter is registered, so the rekey lookup
+        // fails instead of quietly following Algorand's rules.
+        expect(mocks.sign).not.toHaveBeenCalled()
+        expect(events.some(e => e.type === 'NON_LEDGER_ERROR')).toBe(true)
     })
 
     it('signer not in allAccounts → throws HardwareWalletError(signer_not_found) → NON_LEDGER_ERROR', async () => {

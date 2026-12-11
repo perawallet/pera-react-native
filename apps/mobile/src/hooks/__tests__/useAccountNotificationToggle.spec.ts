@@ -16,6 +16,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
 import { assertOnline, NoConnectionError } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { algorandDescriptor } from '@perawallet/wallet-core-chain-algorand/descriptor'
+import { deviceChainAdapters } from '@perawallet/wallet-core-device'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import {
+    registerAlgorandAccountsAdapter,
+    registerAlgorandDeviceAdapter,
+} from '@test-utils/algorandAccountsAdapter'
+import { allCapabilities } from '@test-utils/chain-fixtures'
 
 const mocks = vi.hoisted(() => ({
     setAccountEnabled: vi.fn(),
@@ -36,8 +45,7 @@ vi.mock('@perawallet/wallet-core-messages', () => ({
 // The mobile-wide vitest setup mocks `@perawallet/wallet-core-accounts` with a
 // fixed empty-store double. This hook reads the real account list to build
 // the registration payload, so restore the actual implementation and only
-// override `useAllAccounts` — the rest (types, `buildDeviceAccountRegistrations`)
-// runs for real.
+// override `useAllAccounts`.
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
         await importOriginal<
@@ -46,9 +54,8 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return { ...actual, useAllAccounts: () => mocks.accounts }
 })
 
-// Partial mock: `buildDeviceAccountRegistrations` (pulled in via the real
-// `@perawallet/wallet-core-accounts` above) needs the real `DeviceAccountTypes`
-// map, so only `useDevice` itself is overridden.
+// Partial mock: only `useDevice` itself is overridden, so
+// `buildDeviceAccountRegistrations` runs for real.
 vi.mock('@perawallet/wallet-core-device', async importOriginal => {
     const actual =
         await importOriginal<typeof import('@perawallet/wallet-core-device')>()
@@ -69,9 +76,7 @@ vi.mock('@hooks/useToast', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 // The real useErrorToast runs here (see above), and it appends a `Debug: …`
 // suffix to the body when config.debugEnabled is true. That flag comes from
@@ -80,6 +85,7 @@ vi.mock('@hooks/useLanguage', () => ({
 // deterministic regardless of local env.
 vi.mock('@perawallet/wallet-core-config', () => ({
     config: { debugEnabled: false },
+    registerCustomNetworkSource: vi.fn(() => () => undefined),
 }))
 
 import {
@@ -87,16 +93,34 @@ import {
     clearAccountNotificationToggleGuardForTests,
 } from '../useAccountNotificationToggle'
 
-type SeedAccount = Pick<WalletAccount, 'id' | 'address' | 'type'> &
-    Partial<WalletAccount>
+type SeedAccount = Pick<WalletAccount, 'id' | 'custody'> & {
+    address: string
+    keyPairId?: string
+}
+
+const toWalletAccount = ({
+    address,
+    keyPairId,
+    ...account
+}: SeedAccount): WalletAccount => ({
+    ...account,
+    name: '',
+    chains: { algorand: { address, ...(keyPairId ? { keyPairId } : {}) } },
+})
 
 const seedAccounts = (accounts: SeedAccount[]): void => {
-    mocks.accounts = accounts as WalletAccount[]
+    mocks.accounts = accounts.map(toWalletAccount)
 }
 
 describe('useAccountNotificationToggle', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        registerAlgorandAccountsAdapter()
+        registerAlgorandDeviceAdapter()
+        const { chains } = getProvider()
+        if (!chains.has(ALGORAND_CHAIN_ID)) {
+            chains.register(algorandDescriptor, allCapabilities(true))
+        }
         mocks.registerDevice.mockResolvedValue({ createdNew: false })
         mocks.accounts = []
         mocks.disabledAccounts = []
@@ -110,7 +134,12 @@ describe('useAccountNotificationToggle', () => {
 
     it('applies the optimistic write and re-registers the device on success', async () => {
         seedAccounts([
-            { id: '1', address: 'ADDR1', type: 'algo25', keyPairId: 'kp' },
+            {
+                id: '1',
+                address: 'ADDR1',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp',
+            },
         ])
 
         const { result } = renderHook(() => useAccountNotificationToggle())
@@ -128,8 +157,10 @@ describe('useAccountNotificationToggle', () => {
         expect(mocks.setAccountEnabled).toHaveBeenCalledWith('ADDR1', true)
         expect(mocks.registerDevice).toHaveBeenCalledWith([
             {
+                chainId: 'algorand',
                 address: 'ADDR1',
                 accountType: 'algo25',
+                rank: 3,
                 receiveNotifications: true,
             },
         ])
@@ -451,8 +482,18 @@ describe('useAccountNotificationToggle', () => {
     // with every account's flag inline, not just the one that changed.
     it('re-registers the device with the toggled flag applied', async () => {
         seedAccounts([
-            { id: '1', address: 'ADDR_A', type: 'algo25', keyPairId: 'kp' },
-            { id: '2', address: 'ADDR_B', type: 'quantum', keyPairId: 'kp' },
+            {
+                id: '1',
+                address: 'ADDR_A',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp',
+            },
+            {
+                id: '2',
+                address: 'ADDR_B',
+                custody: { kind: 'local', seed: 'quantum' },
+                keyPairId: 'kp',
+            },
         ])
 
         const { result } = renderHook(() => useAccountNotificationToggle())
@@ -463,13 +504,17 @@ describe('useAccountNotificationToggle', () => {
 
         expect(mocks.registerDevice).toHaveBeenCalledWith([
             {
+                chainId: 'algorand',
                 address: 'ADDR_A',
                 accountType: 'algo25',
+                rank: 3,
                 receiveNotifications: false,
             },
             {
+                chainId: 'algorand',
                 address: 'ADDR_B',
                 accountType: 'quantum',
+                rank: 6,
                 receiveNotifications: true,
             },
         ])
@@ -477,7 +522,12 @@ describe('useAccountNotificationToggle', () => {
 
     it('rolls the local preference back and shows an error when re-registration fails', async () => {
         seedAccounts([
-            { id: '1', address: 'ADDR_A', type: 'algo25', keyPairId: 'kp' },
+            {
+                id: '1',
+                address: 'ADDR_A',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp',
+            },
         ])
         mocks.registerDevice.mockRejectedValueOnce(new Error('boom'))
 
@@ -502,7 +552,12 @@ describe('useAccountNotificationToggle', () => {
     // pre-muted account so the filter has something to actually remove.
     it('removes the address from the disabled set when re-enabling a muted account', async () => {
         seedAccounts([
-            { id: '1', address: 'ADDR_A', type: 'algo25', keyPairId: 'kp' },
+            {
+                id: '1',
+                address: 'ADDR_A',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp',
+            },
         ])
         mocks.disabledAccounts = ['ADDR_A']
 
@@ -514,8 +569,10 @@ describe('useAccountNotificationToggle', () => {
 
         expect(mocks.registerDevice).toHaveBeenCalledWith([
             {
+                chainId: 'algorand',
                 address: 'ADDR_A',
                 accountType: 'algo25',
+                rank: 3,
                 receiveNotifications: true,
             },
         ])
@@ -531,8 +588,18 @@ describe('useAccountNotificationToggle', () => {
     // "muted", receives pushes anyway, and the divergence survives a restart.
     it('preserves already-muted accounts when muting another one', async () => {
         seedAccounts([
-            { id: '1', address: 'ADDR_A', type: 'algo25', keyPairId: 'kp' },
-            { id: '2', address: 'ADDR_B', type: 'algo25', keyPairId: 'kp2' },
+            {
+                id: '1',
+                address: 'ADDR_A',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp',
+            },
+            {
+                id: '2',
+                address: 'ADDR_B',
+                custody: { kind: 'local', seed: null },
+                keyPairId: 'kp2',
+            },
         ])
         mocks.disabledAccounts = ['ADDR_B']
 
@@ -544,15 +611,180 @@ describe('useAccountNotificationToggle', () => {
 
         expect(mocks.registerDevice).toHaveBeenCalledWith([
             {
+                chainId: 'algorand',
                 address: 'ADDR_A',
                 accountType: 'algo25',
+                rank: 3,
                 receiveNotifications: false,
             },
             {
+                chainId: 'algorand',
                 address: 'ADDR_B',
                 accountType: 'algo25',
+                rank: 3,
                 receiveNotifications: false,
             },
         ])
+    })
+
+    describe('an account with an Ethereum address', () => {
+        beforeEach(() => {
+            deviceChainAdapters.register({
+                chainId: 'ethereum',
+                accountTypeOf: () => 'watch',
+                rankOf: () => 0,
+            })
+        })
+
+        it('mutes and unmutes an account held only on Ethereum through its address', async () => {
+            mocks.accounts = [
+                {
+                    id: 'eth-only',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: { ethereum: { address: '0xabc' } },
+                },
+            ]
+            const { result } = renderHook(() => useAccountNotificationToggle())
+
+            await act(async () => {
+                await result.current.toggleAccountNotification('0xabc', false)
+            })
+            mocks.disabledAccounts = ['0xabc']
+            await act(async () => {
+                await result.current.toggleAccountNotification('0xabc', true)
+            })
+
+            expect(mocks.setAccountEnabled.mock.calls).toEqual([
+                ['0xabc', false],
+                ['0xabc', true],
+            ])
+            expect(
+                mocks.registerDevice.mock.calls.map(
+                    ([registrations]) => registrations[0].receiveNotifications,
+                ),
+            ).toEqual([false, true])
+        })
+
+        it('early-returns a concurrent toggle of the same account through its other address', async () => {
+            mocks.accounts = [
+                {
+                    id: 'both',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: {
+                        algorand: { address: 'ALGO_ADDR' },
+                        ethereum: { address: '0xabc' },
+                    },
+                },
+            ]
+            let resolveFirst: ((value: unknown) => void) | undefined
+            mocks.registerDevice.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        resolveFirst = resolve
+                    }),
+            )
+            const { result } = renderHook(() => useAccountNotificationToggle())
+
+            let firstTap: Promise<boolean> | undefined
+            await act(async () => {
+                firstTap = result.current.toggleAccountNotification(
+                    'ALGO_ADDR',
+                    false,
+                )
+            })
+            let secondTap: boolean | undefined
+            await act(async () => {
+                secondTap = await result.current.toggleAccountNotification(
+                    '0xabc',
+                    true,
+                )
+            })
+
+            expect(secondTap).toBe(false)
+            expect(result.current.isTogglePending('0xabc')).toBe(true)
+            expect(mocks.registerDevice).toHaveBeenCalledTimes(1)
+
+            await act(async () => {
+                resolveFirst?.({})
+                await firstTap
+            })
+            expect(result.current.isTogglePending('0xabc')).toBe(false)
+        })
+
+        it('unmutes every account holding the address, not only the first', async () => {
+            mocks.accounts = [
+                {
+                    id: 'watch',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: { algorand: { address: 'SHARED' } },
+                },
+                {
+                    id: 'hd',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: {
+                        algorand: { address: 'SHARED' },
+                        ethereum: { address: '0xabc' },
+                    },
+                },
+            ]
+            mocks.disabledAccounts = ['SHARED', '0xabc']
+            const { result } = renderHook(() => useAccountNotificationToggle())
+
+            await act(async () => {
+                await result.current.toggleAccountNotification('SHARED', true)
+            })
+
+            expect(mocks.setAccountEnabled.mock.calls).toEqual([
+                ['SHARED', true],
+                ['0xabc', true],
+            ])
+            expect(mocks.registerDevice).toHaveBeenCalledWith(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        address: '0xabc',
+                        receiveNotifications: true,
+                    }),
+                ]),
+            )
+        })
+
+        it('unmutes every address of the account, whichever one it was muted through', async () => {
+            mocks.accounts = [
+                {
+                    id: 'both',
+                    name: '',
+                    custody: { kind: 'watch' },
+                    chains: {
+                        algorand: { address: 'ALGO_ADDR' },
+                        ethereum: { address: '0xabc' },
+                    },
+                },
+            ]
+            mocks.disabledAccounts = ['ALGO_ADDR', '0xabc']
+            const { result } = renderHook(() => useAccountNotificationToggle())
+
+            await act(async () => {
+                await result.current.toggleAccountNotification('0xabc', true)
+            })
+
+            expect(mocks.setAccountEnabled.mock.calls).toEqual([
+                ['ALGO_ADDR', true],
+                ['0xabc', true],
+            ])
+            expect(mocks.registerDevice).toHaveBeenCalledWith([
+                expect.objectContaining({
+                    address: 'ALGO_ADDR',
+                    receiveNotifications: true,
+                }),
+                expect.objectContaining({
+                    address: '0xabc',
+                    receiveNotifications: true,
+                }),
+            ])
+        })
     })
 })

@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import { usePreferences } from '@perawallet/wallet-core-settings'
+import {
+    useAnalyticsConsent,
+    usePreferences,
+} from '@perawallet/wallet-core-settings'
 import { usePinCode } from '@perawallet/wallet-core-security'
 import { useIsLockOverlayVisible } from '@modules/security'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
@@ -24,13 +27,14 @@ import {
 import { PinSecurityPrompt } from '../PinSecurityPrompt/PinSecurityPrompt'
 import type { PromptViewProps } from '@modules/prompts/models'
 import { useHasAccounts } from '@perawallet/wallet-core-accounts'
-import type { Optional } from '@perawallet/wallet-core-shared'
-import { useTermsAcceptance } from '@modules/onboarding/hooks/useTermsAcceptance'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import {
+    useTermsAcceptance,
     TermsAcceptancePrompt,
     TERMS_ACCEPTANCE_PROMPT_ID,
-} from '@modules/onboarding/components/TermsAndConditionsSheet'
+} from '@modules/onboarding'
 import { UserPreferences } from '@constants/user-preferences'
+import { routeCapabilities } from '@routes/capabilities'
 import { LONG_PROMPT_DISPLAY_DELAY } from '@constants/ui'
 import { PromptPriority } from '@modules/prompts/constants'
 import { usePromptStore } from '@modules/prompts/store'
@@ -46,6 +50,12 @@ import {
     BiometricsDisabledPrompt,
     BIOMETRICS_DISABLED_PROMPT_ID,
 } from '@modules/prompts/components/BiometricsDisabledPrompt'
+import {
+    AnalyticsConsentPrompt,
+    ANALYTICS_CONSENT_PROMPT_ID,
+} from '@modules/prompts/components/AnalyticsConsentPrompt'
+import { usePasskeyUnlockOfferPrompt } from '@modules/prompts/hooks/usePasskeyUnlockOfferPrompt'
+import { PasskeyUnlockOfferPrompt } from '@modules/prompts/components/PasskeyUnlockOfferPrompt'
 
 export type Prompt = {
     id: string
@@ -70,10 +80,12 @@ export type Prompt = {
      * a full-bleed prompt insets whatever chrome it needs itself.
      */
     isFullBleed?: boolean
+    /** Content-sized and anchored to the bottom, like a bottom sheet. */
+    isSheet?: boolean
     // Nullable: a prompt's own data can empty underneath it (a banner refetch
     // dropping the banner it was showing), and rendering nothing for that frame
     // while it asks to be dismissed beats asserting it cannot happen.
-    component: (props: PromptViewProps) => ReactElement | null
+    component: (props: PromptViewProps) => Nullable<ReactElement>
 }
 
 /** A registry entry plus the condition that makes it due right now. */
@@ -94,9 +106,14 @@ export const usePromptContainer = (): UsePromptContainerResult => {
     const setPresentationHeld = useBottomSheetStore(
         state => state.setPresentationHeld,
     )
+    const isSheetOpen = useBottomSheetStore(state =>
+        state.requests.some(request => request.isVisible),
+    )
     const bannerPrompt = useBannerPrompt()
     const legacyQuantumPrompt = useLegacyQuantumPrompt()
     const biometricsDisabledPrompt = useBiometricsDisabledPrompt()
+    const passkeyUnlockOffer = usePasskeyUnlockOfferPrompt()
+    const { consent: analyticsConsent } = useAnalyticsConsent()
     const [nextPrompt, setNextPrompt] = useState<Optional<Prompt>>(undefined)
     const dismissedIds = usePromptStore(state => state.dismissedIds)
     const dismiss = usePromptStore(state => state.dismiss)
@@ -117,6 +134,18 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 isDue: needsTermsAcceptance,
             },
             {
+                // A gate so it is answered rather than worked around; until it
+                // is, analytics stays off.
+                id: ANALYTICS_CONSENT_PROMPT_ID,
+                priority: PromptPriority.analyticsConsent,
+                isGate: true,
+                isSheet: true,
+                component: AnalyticsConsentPrompt,
+                isDue:
+                    routeCapabilities.analyticsConsent &&
+                    analyticsConsent === null,
+            },
+            {
                 // One entry, not one per auto-open mode: `force` and `select`
                 // are the same surface under different rules, so the rank and
                 // the gate flag follow the data rather than splitting the
@@ -135,7 +164,20 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 priority: PromptPriority.securityPinSetup,
                 isGate: false,
                 component: PinSecurityPrompt,
-                isDue: !getPreference(UserPreferences._securityPinSetupPrompt),
+                isDue:
+                    routeCapabilities.pin &&
+                    !getPreference(UserPreferences._securityPinSetupPrompt),
+            },
+            {
+                id: UserPreferences._passkeyUnlockOfferPrompt,
+                priority: PromptPriority.passkeyUnlockOffer,
+                isGate: false,
+                isSheet: true,
+                component: PasskeyUnlockOfferPrompt,
+                isDue:
+                    routeCapabilities.vaultSecuritySettings &&
+                    passkeyUnlockOffer.isDue &&
+                    !getPreference(UserPreferences._passkeyUnlockOfferPrompt),
             },
             {
                 id: UserPreferences._legacyQuantumNoticePrompt,
@@ -154,17 +196,21 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 id: BIOMETRICS_DISABLED_PROMPT_ID,
                 priority: PromptPriority.biometricsDisabled,
                 isGate: false,
+                // Its PIN step's numpad clears the bottom inset itself.
+                isFullBleed: true,
                 component: BiometricsDisabledPrompt,
                 isDue: biometricsDisabledPrompt.isDue,
             },
         ],
         [
             needsTermsAcceptance,
+            analyticsConsent,
             getPreference,
             bannerPrompt.isDue,
             bannerPrompt.isForced,
             legacyQuantumPrompt.isDue,
             biometricsDisabledPrompt.isDue,
+            passkeyUnlockOffer.isDue,
         ],
     )
 
@@ -231,6 +277,19 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 return
             }
 
+            // The overlay paints beneath gorhom's portal, so a nudge shown over an
+            // open sheet (a deep-linked Send) sits hidden under it while its hold
+            // swallows the sheets that sheet asks for, such as the discard
+            // confirmation. It waits for the sheet to close instead. A held sheet
+            // counts as open too, so an answered prompt must still leave: its hold
+            // would otherwise keep that sheet from ever presenting.
+            if (isSheetOpen) {
+                setNextPrompt(current =>
+                    current?.id === prompt.id ? current : undefined,
+                )
+                return
+            }
+
             if (hasPaidEntryDelay) {
                 showPrompt(prompt)
                 return
@@ -260,6 +319,7 @@ export const usePromptContainer = (): UsePromptContainerResult => {
         hasPaidEntryDelay,
         markEntryDelayPaid,
         showPrompt,
+        isSheetOpen,
     ])
 
     // The prompt overlay is in-tree, so gorhom's portal (and the sheets every
@@ -283,10 +343,9 @@ export const usePromptContainer = (): UsePromptContainerResult => {
         [setPresentationHeld],
     )
 
-    // Hides only the prompt that was answered. This used to hide every prompt,
-    // which meant answering one silently suppressed the rest for the session —
-    // and, because that state was the container's own, a remount brought them
-    // all back. The queue now advances to the next by priority instead.
+    // Hides only the prompt that was answered: hiding every prompt would
+    // silently suppress the rest for the session. The queue advances to the
+    // next by priority instead.
     const hidePrompt = (id: string) => {
         dismiss(id)
     }

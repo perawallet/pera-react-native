@@ -10,11 +10,11 @@
  limitations under the License
  */
 
-import { PWIcon, PWImage, PWText, PWView } from '@components/core'
 import type { SignRequestSource } from '@perawallet/wallet-core-signing'
-import { useStyles } from './styles'
+import { PWIcon, PWImage, PWText, PWView } from '@components/core'
+import { ProjectVerificationIcon } from '@modules/projects'
 import { useSourceMetadataBadge } from './useSourceMetadataBadge'
-import { ProjectVerificationIcon } from '@modules/projects/components/ProjectVerificationIcon'
+import { useStyles } from './styles'
 
 export type SourceMetadataBadgeProps = {
     metadata: SignRequestSource
@@ -22,58 +22,66 @@ export type SourceMetadataBadgeProps = {
     verifiedOrigin?: string
 }
 
+/** The requesting site by its domain; the name a site gives itself is never shown beside it. */
 export const SourceMetadataBadge = ({
     metadata,
     verifiedOrigin,
 }: SourceMetadataBadgeProps) => {
     const styles = useStyles()
-    const { displayIcon, displayName, url, verificationTier } =
-        useSourceMetadataBadge(metadata, verifiedOrigin)
+    const {
+        displayIcon,
+        displayName,
+        url,
+        verificationTier,
+        requestOriginLabel,
+    } = useSourceMetadataBadge(metadata, verifiedOrigin)
+    const label = url || displayName
 
     return (
-        <PWView style={styles.container}>
-            {displayIcon ? (
-                <PWImage
-                    source={{ uri: displayIcon }}
-                    style={styles.icon}
-                />
-            ) : (
-                <PWView style={styles.iconFallback}>
-                    <PWIcon
-                        name='wallet-connect'
-                        variant='secondary'
+        <PWView style={styles.wrapper}>
+            <PWView
+                style={styles.container}
+                testID='source_metadata_badge'
+            >
+                {displayIcon ? (
+                    // Clipped by a round frame: sites ship square icons, and the image's own radius doesn't always clip.
+                    <PWView style={styles.iconFrame}>
+                        <PWImage
+                            source={{ uri: displayIcon }}
+                            style={styles.icon}
+                        />
+                    </PWView>
+                ) : (
+                    <PWView style={styles.iconFallback}>
+                        <PWIcon
+                            name='globe'
+                            variant='secondary'
+                            size='xs'
+                        />
+                    </PWView>
+                )}
+                {!!label && (
+                    <PWText
+                        variant='footnoteMedium'
+                        style={styles.url}
+                        numberOfLines={1}
+                    >
+                        {label}
+                    </PWText>
+                )}
+                {!!verificationTier && (
+                    <ProjectVerificationIcon
+                        tier={verificationTier}
                         size='sm'
                     />
-                </PWView>
-            )}
-            {!!displayName && (
+                )}
+            </PWView>
+            {!!requestOriginLabel && (
                 <PWText
                     variant='caption'
-                    style={styles.name}
+                    style={styles.requestOrigin}
                 >
-                    {displayName}
-                </PWText>
-            )}
-            {!!displayName && !!metadata.url && (
-                <PWText
-                    variant='caption'
-                    style={styles.separator}
-                >
-                    &middot;
-                </PWText>
-            )}
-            {!!verificationTier && (
-                <ProjectVerificationIcon
-                    tier={verificationTier}
-                    size='sm'
-                />
-            )}
-            {!!url && (
-                <PWText
-                    variant='caption'
-                    style={styles.url}
-                >
-                    {url}
+                    {requestOriginLabel}
                 </PWText>
             )}
         </PWView>

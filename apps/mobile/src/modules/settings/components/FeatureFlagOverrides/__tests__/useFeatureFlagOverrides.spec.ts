@@ -24,30 +24,31 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import { useFeatureFlagOverrides } from '../useFeatureFlagOverrides'
 
 const mockSetConfigOverride = vi.fn()
-const mockConfigOverrides: Record<string, Optional<boolean>> = {}
+const mockConfigOverrides: Record<string, string | boolean | number> = {}
+const mockEffectiveValues: Record<string, boolean> = {}
 
+// A chain's overrides key reaches the registry through the composition root's
+// declaration, next to the platform's own keys.
 vi.mock('@perawallet/wallet-core-remote-config', () => ({
     useRemoteConfigOverrides: () => ({
-        configOverrides: mockConfigOverrides,
+        configOverrides: { ...mockConfigOverrides },
         setConfigOverride: mockSetConfigOverride,
     }),
-    RemoteConfigKeys: {
-        enable_pera_card: 'enable_pera_card',
-        enable_motion_lock: 'enable_motion_lock',
-        terms_version: 'terms_version',
-        active_locales: 'active_locales',
-        fee_warning_standard_fee: 'fee_warning_standard_fee',
-    },
-    RemoteConfigDefaults: {
-        enable_pera_card: false, // boolean
-        enable_motion_lock: true, // boolean
-        terms_version: '1', // string
-        active_locales: '', // string
-        fee_warning_standard_fee: 0.001, // number
+    readBooleanFlagWithoutOverride: (key: string) =>
+        mockEffectiveValues[key] ?? false,
+    remoteConfigDefaultsRegistry: {
+        all: () => ({
+            enable_pera_card: false, // boolean
+            enable_motion_lock: true, // boolean
+            terms_version: '1', // string
+            active_locales: '', // string
+            fee_warning_standard_fee: 0.001, // number
+            chain_algorand_overrides: '', // declared string
+            enable_quantum_swap: false, // declared boolean
+        }),
     },
 }))
 
@@ -57,21 +58,28 @@ describe('useFeatureFlagOverrides', () => {
         Object.keys(mockConfigOverrides).forEach(key => {
             delete mockConfigOverrides[key]
         })
+        Object.keys(mockEffectiveValues).forEach(key => {
+            delete mockEffectiveValues[key]
+        })
     })
 
     describe('toggleExpand', () => {
-        it('sets override to false when key is not expanded', () => {
-            const { result } = renderHook(() => useFeatureFlagOverrides())
+        it.each([true, false])(
+            'starts a new override from the effective value %s',
+            effective => {
+                mockEffectiveValues['test_flag'] = effective
+                const { result } = renderHook(() => useFeatureFlagOverrides())
 
-            act(() => {
-                result.current.toggleExpand('test_flag')
-            })
+                act(() => {
+                    result.current.toggleExpand('test_flag')
+                })
 
-            expect(mockSetConfigOverride).toHaveBeenCalledWith(
-                'test_flag',
-                false,
-            )
-        })
+                expect(mockSetConfigOverride).toHaveBeenCalledWith(
+                    'test_flag',
+                    effective,
+                )
+            },
+        )
 
         it('clears override when key is already expanded', () => {
             mockConfigOverrides['test_flag'] = false
@@ -153,7 +161,71 @@ describe('useFeatureFlagOverrides', () => {
             expect(result.current.booleanFlagKeys).toEqual([
                 'enable_pera_card',
                 'enable_motion_lock',
+                'enable_quantum_swap',
             ])
+        })
+    })
+
+    describe('booleanFlagValues', () => {
+        it('shows true for a flag with no override that reads true', () => {
+            mockEffectiveValues['enable_pera_card'] = true
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            expect(result.current.booleanFlagValues['enable_pera_card']).toBe(
+                true,
+            )
+        })
+
+        it('shows false for a flag with no override that reads false', () => {
+            mockEffectiveValues['enable_motion_lock'] = false
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            expect(result.current.booleanFlagValues['enable_motion_lock']).toBe(
+                false,
+            )
+        })
+
+        it('has a value for every boolean flag key', () => {
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            expect(Object.keys(result.current.booleanFlagValues)).toEqual(
+                result.current.booleanFlagKeys,
+            )
+        })
+
+        it('shows the override over the effective value', () => {
+            mockEffectiveValues['enable_pera_card'] = true
+            mockConfigOverrides['enable_pera_card'] = false
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            expect(result.current.booleanFlagValues['enable_pera_card']).toBe(
+                false,
+            )
+        })
+
+        it('returns to the effective value once the override is cleared', () => {
+            mockEffectiveValues['enable_pera_card'] = true
+            mockConfigOverrides['enable_pera_card'] = false
+            const { result, rerender } = renderHook(() =>
+                useFeatureFlagOverrides(),
+            )
+
+            delete mockConfigOverrides['enable_pera_card']
+            rerender()
+
+            expect(result.current.booleanFlagValues['enable_pera_card']).toBe(
+                true,
+            )
+        })
+
+        it('ignores a non-boolean override, as the app does', () => {
+            mockEffectiveValues['enable_pera_card'] = true
+            mockConfigOverrides['enable_pera_card'] = 'false'
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            expect(result.current.booleanFlagValues['enable_pera_card']).toBe(
+                true,
+            )
         })
     })
 
@@ -166,6 +238,7 @@ describe('useFeatureFlagOverrides', () => {
             expect(result.current.stringFlagKeys).toEqual([
                 'terms_version',
                 'active_locales',
+                'chain_algorand_overrides',
             ])
         })
     })
@@ -181,6 +254,19 @@ describe('useFeatureFlagOverrides', () => {
             expect(mockSetConfigOverride).toHaveBeenCalledWith(
                 'active_locales',
                 'de,fr',
+            )
+        })
+
+        it('hands a chain override back to remote config when the field is emptied', () => {
+            const { result } = renderHook(() => useFeatureFlagOverrides())
+
+            act(() => {
+                result.current.setStringOverride('chain_algorand_overrides', '')
+            })
+
+            expect(mockSetConfigOverride).toHaveBeenCalledWith(
+                'chain_algorand_overrides',
+                null,
             )
         })
 

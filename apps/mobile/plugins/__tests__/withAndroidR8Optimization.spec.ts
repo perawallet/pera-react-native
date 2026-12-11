@@ -11,51 +11,37 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { useOptimizedProguardFile } from '../withAndroidR8Optimization'
+import {
+    STRICT_FULL_MODE_KEY,
+    setR8Properties,
+} from '../withAndroidR8Optimization'
 
-const buildGradle = (proguardFile: string) => `
-android {
-    buildTypes {
-        release {
-            shrinkResources enableShrinkResources.toBoolean()
-            minifyEnabled enableMinifyInReleaseBuilds
-            proguardFiles getDefaultProguardFile("${proguardFile}"), "proguard-rules.pro"
-        }
-    }
-}
-`
+type GradleProperty = { type: string; key: string; value?: string }
 
-describe('useOptimizedProguardFile', () => {
-    it('swaps the default proguard file for the optimizing one', () => {
-        const result: string = useOptimizedProguardFile(
-            buildGradle('proguard-android.txt'),
-        )
+const valueOf = (items: GradleProperty[], key: string) =>
+    items.find(item => item.key === key)?.value
 
-        expect(result).toContain(
-            'getDefaultProguardFile("proguard-android-optimize.txt")',
-        )
-        expect(result).not.toContain(
-            'getDefaultProguardFile("proguard-android.txt")',
-        )
+describe('setR8Properties', () => {
+    it('turns off strict keep rules', () => {
+        const result: GradleProperty[] = setR8Properties([])
+
+        expect(valueOf(result, STRICT_FULL_MODE_KEY)).toBe('false')
     })
 
-    it('leaves the project proguard-rules.pro entry alone', () => {
-        const result: string = useOptimizedProguardFile(
-            buildGradle('proguard-android.txt'),
-        )
+    it('overrides a strict keep-rules value the template already set', () => {
+        const items: GradleProperty[] = [
+            { type: 'property', key: STRICT_FULL_MODE_KEY, value: 'true' },
+        ]
 
-        expect(result).toContain('"proguard-rules.pro"')
+        const result: GradleProperty[] = setR8Properties(items)
+
+        expect(valueOf(result, STRICT_FULL_MODE_KEY)).toBe('false')
     })
 
-    it('is a no-op when already optimized', () => {
-        const already = buildGradle('proguard-android-optimize.txt')
+    it('is idempotent across repeated prebuilds', () => {
+        const once: GradleProperty[] = setR8Properties([])
+        const twice: GradleProperty[] = setR8Properties(once)
 
-        expect(useOptimizedProguardFile(already)).toBe(already)
-    })
-
-    it('throws when the anchor is missing rather than silently skipping', () => {
-        expect(() => useOptimizedProguardFile('android { }')).toThrow(
-            /could not find getDefaultProguardFile/,
-        )
+        expect(twice).toHaveLength(1)
     })
 })

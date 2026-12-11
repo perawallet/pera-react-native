@@ -11,21 +11,18 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
-import { useTheme } from '@rneui/themed'
 import { useLanguage } from '@hooks/useLanguage'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { Networks } from '@perawallet/wallet-core-config'
-import { PWView } from '@components/core'
+import { useCapability } from '@hooks/useCapability'
+import { PWLoadingIndicator, PWView } from '@components/core'
 import { EmptyView } from '@components/EmptyView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
-import { AccountSelection } from '@modules/accounts/components/AccountSelection'
 import {
+    AccountSelection,
     AccountDrawerPager,
     useAccountDrawerPickerKind,
-    useSigningPicker,
-} from '@modules/accounts/components/AccountDrawer'
+    useFundPicker,
+} from '@modules/accounts'
 import {
     OnrampCountryChip,
     OnrampForm,
@@ -43,15 +40,16 @@ const TAB_PAGES: OnrampTab[] = ['fund', 'history']
 export const OnrampScreen = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { theme } = useTheme()
-    const { network } = useNetwork()
     const {
         isReady,
         pairsState,
+        isPairsIntegrityBlocked,
         sourceToken,
         destinationToken,
         selectedPair,
         region,
+        scope,
+        canFundSelectedAccount,
         activeTab,
         handleTabChange,
         handleRegionInfoPress,
@@ -60,13 +58,14 @@ export const OnrampScreen = () => {
 
     const hasPendingHistory = useHasPendingRampOrders()
     // The screen stays mounted in the navigator after navigating away, so tab
-    // state alone would keep the history poll alive off-screen.
+    // state alone would keep the history poll and the quote refresh alive
+    // off-screen.
     const isFocused = useIsFocused()
 
-    // Above the mainnet gate below: these are hooks, so they must run on every
-    // render. One definition behind the drawer and the sheet fallback alike.
-    const accountPicker = useSigningPicker()
-    useAccountDrawerPickerKind('select')
+    // One definition behind the drawer and the sheet fallback alike.
+    const accountPicker = useFundPicker()
+    useAccountDrawerPickerKind('fund')
+    const isOnrampOffered = useCapability({ anyChain: 'onramp' })
 
     // The pager is controlled off the active tab, so the header and a swipe are
     // two ways of setting the same value rather than two sources of truth.
@@ -80,9 +79,7 @@ export const OnrampScreen = () => {
         [handleTabChange],
     )
 
-    // Ramp is a mainnet-only feature (you're buying real crypto → ALGO), so on
-    // testnet show an informational placeholder instead of the buy flow.
-    if (network !== Networks.mainnet) {
+    if (!isOnrampOffered) {
         return (
             <PWView style={styles.screen}>
                 <EmptyView
@@ -108,52 +105,64 @@ export const OnrampScreen = () => {
                     />
                 </PWView>
 
-                <OnrampHeaderTabs
-                    activeTab={activeTab}
-                    onTabChange={handleTabChange}
-                    badges={{ history: hasPendingHistory }}
-                />
+                {canFundSelectedAccount && (
+                    <OnrampHeaderTabs
+                        activeTab={activeTab}
+                        onTabChange={handleTabChange}
+                        badges={{ history: hasPendingHistory }}
+                    />
+                )}
             </PWView>
 
-            <AccountDrawerPager
-                index={TAB_PAGES.indexOf(activeTab)}
-                onIndexChange={handleIndexChange}
-            >
-                <PWView
-                    key='fund'
-                    style={styles.page}
+            {canFundSelectedAccount ? (
+                <AccountDrawerPager
+                    index={TAB_PAGES.indexOf(activeTab)}
+                    onIndexChange={handleIndexChange}
                 >
-                    {isReady ? (
-                        <OnrampForm
-                            sourceToken={sourceToken}
-                            destinationToken={destinationToken}
-                            selectedPair={selectedPair}
-                            onNavigateToHistory={handleNavigateToHistory}
+                    <PWView
+                        key='fund'
+                        style={styles.page}
+                    >
+                        {isReady ? (
+                            // The chain's receive preparation runs as hooks
+                            // inside the form, so a new chain remounts it.
+                            <OnrampForm
+                                key={scope?.chainId}
+                                sourceToken={sourceToken}
+                                destinationToken={destinationToken}
+                                selectedPair={selectedPair}
+                                onNavigateToHistory={handleNavigateToHistory}
+                                isActive={activeTab === 'fund' && isFocused}
+                            />
+                        ) : (
+                            <OfflineTolerantView
+                                isOffline={pairsState === 'offline'}
+                                isIntegrityBlocked={isPairsIntegrityBlocked}
+                                isError={pairsState === 'error'}
+                                onRetry={handleRetryPairs}
+                            >
+                                <PWView style={styles.loadingWrapper}>
+                                    <PWLoadingIndicator size='lg' />
+                                </PWView>
+                            </OfflineTolerantView>
+                        )}
+                    </PWView>
+                    <PWView
+                        key='history'
+                        style={styles.page}
+                    >
+                        <OnrampHistoryContent
+                            isActive={activeTab === 'history' && isFocused}
                         />
-                    ) : (
-                        <OfflineTolerantView
-                            isOffline={pairsState === 'offline'}
-                            isError={pairsState === 'error'}
-                            onRetry={handleRetryPairs}
-                        >
-                            <PWView style={styles.loadingWrapper}>
-                                <ActivityIndicator
-                                    size='large'
-                                    color={theme.colors.textMain}
-                                />
-                            </PWView>
-                        </OfflineTolerantView>
-                    )}
-                </PWView>
-                <PWView
-                    key='history'
-                    style={styles.page}
-                >
-                    <OnrampHistoryContent
-                        isActive={activeTab === 'history' && isFocused}
-                    />
-                </PWView>
-            </AccountDrawerPager>
+                    </PWView>
+                </AccountDrawerPager>
+            ) : (
+                <EmptyView
+                    icon='info'
+                    title={t('onramp.account_unsupported.title')}
+                    body={t('onramp.account_unsupported.body')}
+                />
+            )}
         </PWView>
     )
 }

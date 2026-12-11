@@ -26,14 +26,18 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     }
 })
 
+import { clearAllStores } from '@perawallet/wallet-core-shared'
 import {
     useDraftSignRequestStore,
+    deleteDraftSignRequest,
     isDraftSignRequestId,
     DRAFT_SIGN_REQUEST_ID_PREFIX,
 } from '../useDraftSignRequestStore'
 
+const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
+
 const baseInput = () => ({
-    network: 'testnet' as const,
+    scope: ALGORAND_TESTNET,
     multisigAddress: 'MSIG_ADDRESS',
     multisigDetails: {
         threshold: 2,
@@ -73,6 +77,14 @@ describe('useDraftSignRequestStore', () => {
         expect(draft?.createdAt).toBeInstanceOf(Date)
     })
 
+    it('is emptied by a wipe', () => {
+        useDraftSignRequestStore.getState().createDraft(baseInput())
+
+        clearAllStores()
+
+        expect(useDraftSignRequestStore.getState().drafts).toEqual({})
+    })
+
     it('createDraft returns a unique id per call', () => {
         const a = useDraftSignRequestStore.getState().createDraft(baseInput())
         const b = useDraftSignRequestStore.getState().createDraft(baseInput())
@@ -105,6 +117,21 @@ describe('useDraftSignRequestStore', () => {
     it('deleteDraft is a no-op for unknown id (no state churn)', () => {
         const before = useDraftSignRequestStore.getState().drafts
         useDraftSignRequestStore.getState().deleteDraft('draft-nope')
+        expect(useDraftSignRequestStore.getState().drafts).toBe(before)
+    })
+
+    it('deleteDraftSignRequest removes the draft, and an unknown id is a no-op', () => {
+        const localId = useDraftSignRequestStore
+            .getState()
+            .createDraft(baseInput())
+
+        deleteDraftSignRequest(localId)
+        const before = useDraftSignRequestStore.getState().drafts
+        deleteDraftSignRequest(localId)
+
+        expect(
+            useDraftSignRequestStore.getState().getDraft(localId),
+        ).toBeUndefined()
         expect(useDraftSignRequestStore.getState().drafts).toBe(before)
     })
 

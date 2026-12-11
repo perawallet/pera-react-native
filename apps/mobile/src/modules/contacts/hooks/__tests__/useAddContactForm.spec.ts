@@ -12,15 +12,24 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import {
-    type Contact,
-    DuplicateAddressError,
-} from '@perawallet/wallet-core-contacts'
 import { useAddContactForm } from '../useAddContactForm'
 
 const addContactMock = vi.fn()
 const setSelectedContactMock = vi.fn()
 const goBackMock = vi.fn()
+const successToastMock = vi.fn()
+const sheetNotifier = vi.hoisted(() => ({ current: null as unknown }))
+
+vi.mock('@hooks/useToast', () => ({
+    useToast: () => ({ successToast: successToastMock }),
+}))
+
+vi.mock('@components/core', async () => ({
+    ...(await vi.importActual<typeof import('@components/core')>(
+        '@components/core',
+    )),
+    bottomSheetNotifier: sheetNotifier,
+}))
 
 vi.mock('@perawallet/wallet-core-contacts', async () => {
     const actual = await vi.importActual<
@@ -38,7 +47,9 @@ vi.mock('@perawallet/wallet-core-contacts', async () => {
     }
 })
 
-const routeParamsRef: { params: { address?: string; label?: string } } = {
+const routeParamsRef: {
+    params: { address?: string; label?: string; chainId?: string }
+} = {
     params: {},
 }
 
@@ -47,23 +58,9 @@ vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({ params: routeParamsRef.params }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
-
-vi.mock('@hooks/useImagePicker', () => ({
-    useImagePicker: () => ({
-        pickFromGallery: vi.fn().mockResolvedValue(null),
-    }),
-}))
-
-vi.mock('@hooks/useNfdResolve', () => ({
-    useNfdResolve: () => ({
-        resolvedAddress: '',
-        isNfdResolved: false,
-        isNfdResolving: false,
-        nfdName: undefined,
-    }),
+vi.mock('../../utils/contactFamily', () => ({
+    contactFamilyOf: (chainId?: string) =>
+        chainId === 'ethereum' ? 'evm' : 'algorand',
 }))
 
 // Stub useContactForm so tests can control `isValid` / observe `setError`
@@ -82,11 +79,11 @@ const useContactFormMock = vi.fn((_initialContact: unknown) => ({
     },
     rawAddressInput: '',
     imageUri: undefined,
-    nfd: {
+    nameResolution: {
         resolvedAddress: '',
-        isNfdResolved: false,
-        isNfdResolving: false,
-        nfdName: undefined,
+        isNameResolved: false,
+        isNameResolving: false,
+        resolvedName: undefined,
     },
     onAddressInputChange: vi.fn(),
     onPickImage: vi.fn(),
@@ -110,8 +107,23 @@ describe('useAddContactForm', () => {
         renderHook(() => useAddContactForm())
 
         expect(useContactFormMock).toHaveBeenCalledWith({
-            address: 'PREFILLED',
+            addresses: { algorand: 'PREFILLED' },
             name: 'Alice',
+        })
+    })
+
+    it("prefills the entry of the link's chain family", () => {
+        routeParamsRef.params = {
+            address: '0xABC',
+            label: 'Vitalik',
+            chainId: 'ethereum',
+        }
+
+        renderHook(() => useAddContactForm())
+
+        expect(useContactFormMock).toHaveBeenCalledWith({
+            addresses: { evm: '0xABC' },
+            name: 'Vitalik',
         })
     })
 
@@ -125,64 +137,64 @@ describe('useAddContactForm', () => {
         const { result } = renderHook(() => useAddContactForm())
 
         act(() => {
-            result.current.save({ name: '', address: '' })
+            result.current.save({ name: '', addresses: {} })
         })
 
         expect(addContactMock).not.toHaveBeenCalled()
         expect(goBackMock).not.toHaveBeenCalled()
         expect(setErrorMock).not.toHaveBeenCalled()
+        expect(successToastMock).not.toHaveBeenCalled()
     })
 
-    it('surfaces a duplicate-address error when addContact throws DuplicateAddressError', () => {
-        addContactMock.mockImplementation(() => {
-            throw new DuplicateAddressError('ALICE123')
-        })
+    it('confirms the save with a toast on the root notifier when no sheet is up', () => {
         formState.isValid = true
-
+        sheetNotifier.current = null
         const { result } = renderHook(() => useAddContactForm())
-        const newContact: Contact = { name: 'Bob', address: 'ALICE123' }
 
         act(() => {
-            result.current.save(newContact)
+            result.current.save({ name: 'Bob', addresses: { algorand: 'B' } })
         })
 
-        expect(goBackMock).not.toHaveBeenCalled()
-        expect(setErrorMock).toHaveBeenCalledWith(
-            'address',
-            expect.objectContaining({
-                message: 'contacts.add_contact.duplicate_address_error',
-            }),
+        expect(successToastMock).toHaveBeenCalledWith(
+            'contacts.add_contact.added_title',
+            'contacts.add_contact.added_body',
+            { notifier: undefined },
         )
     })
 
-    it('rethrows non-DuplicateAddressError errors', () => {
-        addContactMock.mockImplementation(() => {
-            throw new Error('unexpected failure')
-        })
+    it('shows the toast over the sheet when saved from inside one', () => {
         formState.isValid = true
-
+        const notifier = { showNotification: vi.fn() }
+        sheetNotifier.current = notifier
         const { result } = renderHook(() => useAddContactForm())
-        const newContact: Contact = { name: 'Bob', address: 'BOB999' }
-
-        expect(() => {
-            act(() => {
-                result.current.save(newContact)
-            })
-        }).toThrow('unexpected failure')
-        expect(goBackMock).not.toHaveBeenCalled()
-    })
-
-    it('saves and navigates back when form is valid and save succeeds', () => {
-        formState.isValid = true
-
-        const { result } = renderHook(() => useAddContactForm())
-        const newContact: Contact = { name: 'Bob', address: 'BOB999' }
 
         act(() => {
-            result.current.save(newContact)
+            result.current.save({ name: 'Bob', addresses: { algorand: 'B' } })
         })
 
-        expect(addContactMock).toHaveBeenCalledWith(newContact)
+        expect(successToastMock).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.any(String),
+            { notifier },
+        )
+    })
+
+    it('saves every family the form holds and navigates back', () => {
+        formState.isValid = true
+
+        const { result } = renderHook(() => useAddContactForm())
+
+        act(() => {
+            result.current.save({
+                name: 'Bob',
+                addresses: { algorand: 'BOB999', evm: '0xB0B' },
+            })
+        })
+
+        expect(addContactMock).toHaveBeenCalledWith({
+            name: 'Bob',
+            addresses: { algorand: 'BOB999', evm: '0xB0B' },
+        })
         expect(setSelectedContactMock).toHaveBeenCalledWith(null)
         expect(goBackMock).toHaveBeenCalled()
     })

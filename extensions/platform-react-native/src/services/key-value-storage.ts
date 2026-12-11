@@ -11,12 +11,30 @@
  */
 
 import type { KeyValueStorageService } from '@perawallet/wallet-extension-platform'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { createMMKV, type MMKV } from 'react-native-mmkv'
+import {
+    checkKeyValueFile,
+    DEFAULT_MMKV_ID,
+    reportKeyValueFileIntegrity,
+} from './key-value-file-integrity'
 
 export class RNKeyValueStorageService implements KeyValueStorageService {
-    mmkv: MMKV = createMMKV()
+    mmkv: MMKV
 
-    getItem(key: string): string | null {
+    constructor() {
+        // The check copies a damaged file aside before MMKV opens it, since
+        // recovery rewrites the file in place. Recovery keeps every pair that
+        // still decodes; MMKV's default discards the lot and reads as empty.
+        const integrity = checkKeyValueFile(DEFAULT_MMKV_ID)
+        this.mmkv = createMMKV({
+            id: DEFAULT_MMKV_ID,
+            recoveryStrategy: 'recover-on-error',
+        })
+        reportKeyValueFileIntegrity(DEFAULT_MMKV_ID, integrity)
+    }
+
+    getItem(key: string): Nullable<string> {
         return this.mmkv.getString(key) ?? null
     }
 
@@ -32,7 +50,7 @@ export class RNKeyValueStorageService implements KeyValueStorageService {
         this.mmkv.set(key, JSON.stringify(value))
     }
 
-    getJSON<T>(key: string): T | null {
+    getJSON<T>(key: string): Nullable<T> {
         const v = this.mmkv.getString(key)
         if (!v) return null
         try {

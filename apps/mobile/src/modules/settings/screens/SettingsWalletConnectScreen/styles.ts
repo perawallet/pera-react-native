@@ -16,13 +16,6 @@ export const useStyles = makeStyles(theme => {
     return {
         listContainer: {
             flexGrow: 1,
-            paddingVertical: theme.spacing.xl,
-        },
-        emptyView: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            backgroundColor: theme.colors.background,
         },
         listFooter: {
             flex: 1,

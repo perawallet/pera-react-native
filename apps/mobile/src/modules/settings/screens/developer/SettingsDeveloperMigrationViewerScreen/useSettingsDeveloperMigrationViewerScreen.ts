@@ -13,20 +13,25 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { toError, type Nullable } from '@perawallet/wallet-core-shared'
+
+type MigrationViewerRenderState =
+    | { kind: 'loading' }
+    | { kind: 'error'; message: string }
+    | { kind: 'empty' }
+    | { kind: 'content'; data: LegacyMigrationData }
 
 export type UseSettingsDeveloperMigrationViewerScreenResult = {
-    data: LegacyMigrationData | null
-    isLoading: boolean
-    error: Error | null
+    renderState: MigrationViewerRenderState
     isMigrationComplete: boolean
     refresh: () => void
 }
 
 export const useSettingsDeveloperMigrationViewerScreen =
     (): UseSettingsDeveloperMigrationViewerScreenResult => {
-        const [data, setData] = useState<LegacyMigrationData | null>(null)
+        const [data, setData] = useState<Nullable<LegacyMigrationData>>(null)
         const [isLoading, setIsLoading] = useState(true)
-        const [error, setError] = useState<Error | null>(null)
+        const [error, setError] = useState<Nullable<Error>>(null)
         const [isMigrationComplete, setIsMigrationComplete] = useState(false)
 
         const load = useCallback(async () => {
@@ -41,7 +46,7 @@ export const useSettingsDeveloperMigrationViewerScreen =
                 setData(payload)
                 setIsMigrationComplete(complete)
             } catch (e) {
-                setError(e instanceof Error ? e : new Error(String(e)))
+                setError(toError(e))
             } finally {
                 setIsLoading(false)
             }
@@ -51,10 +56,15 @@ export const useSettingsDeveloperMigrationViewerScreen =
             void load()
         }, [load])
 
+        const getRenderState = (): MigrationViewerRenderState => {
+            if (isLoading) return { kind: 'loading' }
+            if (error) return { kind: 'error', message: error.message }
+            if (!data) return { kind: 'empty' }
+            return { kind: 'content', data }
+        }
+
         return {
-            data,
-            isLoading,
-            error,
+            renderState: getRenderState(),
             isMigrationComplete,
             refresh: () => void load(),
         }

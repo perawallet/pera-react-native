@@ -11,6 +11,7 @@
  */
 
 import {
+    PWBadge,
     PWDivider,
     PWIcon,
     PWText,
@@ -21,18 +22,10 @@ import {
 import { useStyles } from './styles'
 import { useLanguage } from '@hooks/useLanguage'
 
-import { AssetAmount } from '@components/AssetAmount'
-import { PreferredAmount } from '@components/PreferredAmount'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
 import { WealthChart } from '@components/WealthChart'
-import {
-    formatDatetime,
-    type HistoryPeriod,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
-import { percentChange } from '@perawallet/wallet-core-blockchain'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { trackEvent, HomeEvent } from '@analytics'
-import { useCallback, useMemo } from 'react'
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import {
     EXPANDABLE_PANEL_ANIMATION_DURATION,
@@ -41,99 +34,64 @@ import {
 import { useChartInteraction } from '@hooks/useChartInteraction'
 import { ChartPeriodSelection } from '@components/ChartPeriodSelection'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import {
-    type AccountBalanceHistoryItem,
-    useAccountValueTotalsQuery,
-    useAccountBalancesHistoryQuery,
-    useSigningAccounts,
-} from '@perawallet/wallet-core-accounts'
-import { Decimal } from 'decimal.js'
+import type { PortfolioValueHistoryItem } from '@perawallet/wallet-core-accounts'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { UserPreferences } from '@constants/user-preferences'
 import { InfoButton } from '@components/InfoButton'
+import { usePortfolioChange } from './usePortfolioChange'
+import { usePortfolioView } from './usePortfolioView'
+import { usePortfolioChart } from './usePortfolioChart'
 import { ExpandablePanel } from '@components/ExpandablePanel'
-import { TrendIndicator } from '@components/TrendIndicator'
+import { ValueChangeLine } from '@components/ValueChangeLine'
 
 export type PortfolioViewProps = {
-    onDataSelected?: (selected: Nullable<AccountBalanceHistoryItem>) => void
+    onDataSelected?: (selected: Nullable<PortfolioValueHistoryItem>) => void
 } & PWViewProps
 
 export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
+    const {
+        scope,
+        portfolioPreferredValue,
+        chartEndValue,
+        portfolioUsdValue,
+        isPreferredValuePartial,
+        hasFiatTotal,
+        chartSources,
+        hasBalanceHistory,
+        isPending,
+        isDrawerOpen,
+    } = usePortfolioView()
     const styles = useStyles()
-    const { preferredCurrency, usdToPreferred } = useCurrency()
+    const { preferredCurrency } = useCurrency(scope)
     const { t } = useLanguage()
-
-    const accounts = useSigningAccounts()
-    const { portfolioAlgoValue, portfolioUsdValue, isPending } =
-        useAccountValueTotalsQuery(accounts)
-    const portfolioPreferredValue = useMemo(() => {
-        return usdToPreferred(portfolioUsdValue)
-    }, [portfolioUsdValue, usdToPreferred])
     const { period, setPeriod, selectedPoint, setSelectedPoint } =
-        useChartInteraction<AccountBalanceHistoryItem>()
+        useChartInteraction<PortfolioValueHistoryItem>()
     const { getPreference, setPreference } = usePreferences()
 
-    const isChartShown = !!getPreference(UserPreferences.chartVisible)
+    const isChartShown =
+        hasBalanceHistory && !!getPreference(UserPreferences.chartVisible)
     const toggleChartVisible = () => {
         trackEvent(HomeEvent.Chart)
         setPreference(UserPreferences.chartVisible, !isChartShown)
     }
 
-    const addresses = useMemo(() => accounts.map(a => a.address), [accounts])
-
-    const { data: historyData } = useAccountBalancesHistoryQuery(
-        addresses,
-        period,
+    const { changeAbsolute, changePercentage, hasChange } = usePortfolioChange({
+        chartSources,
+        scope,
+        chartPeriod: period,
         isChartShown,
-    )
+        isEnabled: hasFiatTotal && hasBalanceHistory && isDrawerOpen,
+        selectedValue: selectedPoint?.preferredValue,
+        currentValue: chartEndValue,
+    })
 
-    // Points with no preferred value have no rate behind them; keeping them
-    // would let a `?? 0` fallback below invent a cliff from (or to) zero and
-    // report a swing that never happened.
-    const historyDataPoints = useMemo(
-        () =>
-            historyData?.flatMap(p =>
-                p.preferredValue ? [p.preferredValue] : [],
-            ) ?? [],
-        [historyData],
-    )
+    const { chartSelectionChanged } = usePortfolioChart({
+        setSelectedPoint,
+        onDataSelected: props.onDataSelected,
+    })
 
-    const [trendAbsolute, trendPercentage] = useMemo(() => {
-        const firstDp = historyDataPoints.at(0) ?? new Decimal(0)
-        const lastDp = historyDataPoints.at(-1) ?? new Decimal(0)
-
-        return [lastDp.minus(firstDp), percentChange(firstDp, lastDp)]
-    }, [historyDataPoints])
-
-    const trendPeriodLabel = useMemo<Record<HistoryPeriod, string>>(
-        () => ({
-            'one-day': t('portfolio.last_24_hours'),
-            'one-week': t('portfolio.last_7_days'),
-            'one-month': t('portfolio.last_30_days'),
-            'one-year': t('portfolio.last_year'),
-        }),
-        [t],
-    )
-
-    const chartSelectionChanged = useCallback(
-        (selected: Nullable<AccountBalanceHistoryItem>) => {
-            setSelectedPoint(selected)
-            props.onDataSelected?.(selected)
-        },
-        [setSelectedPoint, props],
-    )
-
-    // Timed to the ExpandablePanel below so the trend column and the toggle
-    // chevron move together with the chart instead of popping instantly.
-    const trendColumnStyle = useAnimatedStyle(
-        () => ({
-            opacity: withTiming(isChartShown ? 1 : 0, {
-                duration: EXPANDABLE_PANEL_ANIMATION_DURATION,
-                easing: EXPANDABLE_PANEL_ANIMATION_EASING,
-            }),
-        }),
-        [isChartShown],
-    )
+    // Timed to the ExpandablePanel below so the toggle chevron moves together
+    // with the chart instead of popping instantly.
     const chevronStyle = useAnimatedStyle(
         () => ({
             transform: [
@@ -161,6 +119,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                                 style={styles.valueTitle}
                                 variant='h4'
                                 truncate
+                                numberOfLines={2}
                             >
                                 {t('portfolio.title')}
                             </PWText>
@@ -174,126 +133,91 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                             </InfoButton>
                         </PWView>
                     </PWView>
-                    <AssetAmount
-                        variant='h2'
-                        value={
-                            selectedPoint
-                                ? selectedPoint.algoValue
-                                : portfolioAlgoValue
-                        }
-                        asset={ALGO_ASSET}
-                        density='compact'
-                        style={styles.primaryCurrency}
-                        isLoading={isPending}
-                    />
-                    <PreferredAmount
-                        variant='h4'
-                        style={styles.valueTitle}
-                        value={
-                            selectedPoint
-                                ? selectedPoint.preferredValue
-                                : portfolioPreferredValue
-                        }
-                        prefix='≈ '
-                        density='compact'
-                        isLoading={isPending}
-                    />
-                </PWView>
-
-                {/* Stays mounted while the chart is hidden so it can fade in
-                    sync with the panel collapse rather than unmount abruptly. */}
-                {!selectedPoint && (
-                    <Animated.View
-                        style={[styles.rightColumn, trendColumnStyle]}
-                        accessibilityElementsHidden={!isChartShown}
-                        importantForAccessibility={
-                            isChartShown ? 'auto' : 'no-hide-descendants'
-                        }
-                    >
-                        <PWText
-                            variant='h4'
-                            style={styles.trendTitle}
-                            truncate
-                        >
-                            {trendPeriodLabel[period]}
-                        </PWText>
-
-                        <TrendIndicator
-                            percentage={trendPercentage}
-                            variant='h2'
-                            hasNeutralText
-                            shouldHideIconWhenZero
-                            absolute={{
-                                amount: trendAbsolute,
-                                currency: preferredCurrency,
-                            }}
+                    {hasFiatTotal ? (
+                        <>
+                            <TotalWithSecondaryCrypto
+                                testID='portfolio_total_value'
+                                variant='h2'
+                                usdValue={portfolioUsdValue}
+                                preferredValue={portfolioPreferredValue}
+                                selectedValue={selectedPoint?.preferredValue}
+                                isLoading={isPending}
+                            />
+                            {isPreferredValuePartial && !selectedPoint && (
+                                <PWText
+                                    testID='portfolio_total_partial_notice'
+                                    variant='caption'
+                                    style={styles.partialNotice}
+                                >
+                                    {t('portfolio.partial_total')}
+                                </PWText>
+                            )}
+                        </>
+                    ) : (
+                        // Test-network value never counts as money, so a fiat
+                        // total here would read as an empty wallet.
+                        <PWBadge
+                            variant='testnet'
+                            value={t('common.network_label.testnet')}
                         />
-                    </Animated.View>
-                )}
-
-                {selectedPoint && (
-                    <PWView style={styles.dateTimeColumn}>
-                        <PWText
-                            variant='h4'
-                            style={styles.dateDisplay}
-                        >
-                            {formatDatetime(
-                                selectedPoint.datetime,
-                                undefined,
-                                'long',
-                                'date',
+                    )}
+                    {hasChange && (
+                        <ValueChangeLine
+                            testID='portfolio_change_line'
+                            absolute={changeAbsolute}
+                            percentage={changePercentage}
+                            currency={preferredCurrency}
+                            label={t(
+                                'common.wealth_chart.balance_change_label',
                             )}
-                        </PWText>
-                        <PWText
-                            variant='h4'
-                            style={styles.dateDisplay}
-                        >
-                            {formatDatetime(
-                                selectedPoint.datetime,
-                                undefined,
-                                'long',
-                                'time',
-                            )}
-                        </PWText>
-                    </PWView>
-                )}
+                        />
+                    )}
+                </PWView>
             </PWView>
 
-            <PWDivider style={styles.divider} />
+            {hasBalanceHistory && (
+                <>
+                    <ExpandablePanel isExpanded={isChartShown}>
+                        <PWView style={styles.chartContainer}>
+                            <WealthChart
+                                sources={chartSources}
+                                currencyScope={scope}
+                                period={period}
+                                enabled={isChartShown && isDrawerOpen}
+                                currentValue={chartEndValue}
+                                onSelectionChanged={chartSelectionChanged}
+                            />
+                            <ChartPeriodSelection
+                                value={period}
+                                onChange={setPeriod}
+                            />
+                        </PWView>
+                    </ExpandablePanel>
 
-            <PWTouchableOpacity
-                style={styles.chartToggle}
-                onPress={toggleChartVisible}
-            >
-                <PWText
-                    style={styles.chartToggleText}
-                    truncate
-                >
-                    {isChartShown
-                        ? t('portfolio.hide_chart')
-                        : t('portfolio.show_chart')}
-                </PWText>
-                <Animated.View style={chevronStyle}>
-                    <PWIcon
-                        name='chevron-down'
-                        variant='secondary'
-                        size='xs'
-                    />
-                </Animated.View>
-            </PWTouchableOpacity>
+                    <PWDivider style={styles.divider} />
 
-            <ExpandablePanel isExpanded={isChartShown}>
-                <PWView style={styles.chartContainer}>
-                    <WealthChart
-                        period={period}
-                        onSelectionChanged={chartSelectionChanged}
-                    />
-                    <ChartPeriodSelection
-                        value={period}
-                        onChange={setPeriod}
-                    />
-                </PWView>
-            </ExpandablePanel>
+                    <PWTouchableOpacity
+                        style={styles.chartToggle}
+                        onPress={toggleChartVisible}
+                    >
+                        <PWText
+                            style={styles.chartToggleText}
+                            truncate
+                        >
+                            {isChartShown
+                                ? t('portfolio.hide_chart')
+                                : t('portfolio.show_chart')}
+                        </PWText>
+                        <Animated.View style={chevronStyle}>
+                            <PWIcon
+                                name='chevron-down'
+                                variant='secondary'
+                                size='xs'
+                            />
+                        </Animated.View>
+                    </PWTouchableOpacity>
+                </>
+            )}
         </PWView>
     )
 }

@@ -10,17 +10,17 @@
  limitations under the License
  */
 
-import { ALGO_ASSET_NAME } from '@perawallet/wallet-core-shared'
-
-/** Destination token IDs supported by the onramp (ALGO and USDC on Algorand). */
-export const ONRAMP_DESTINATION_TOKEN_IDS = [
-    ALGO_ASSET_NAME,
-    'USDC_ALGORAND',
-] as const
+import { Decimal } from 'decimal.js'
 
 export const ANDROID_EXCLUDED_PAYMENT_METHODS = ['APPLE_PAY'] as const
 
 export const IOS_EXCLUDED_PAYMENT_METHODS = ['GOOGLE_PAY'] as const
+
+/**
+ * Display units of the source. Quoting this much asks the router for its
+ * maximum: a refusal carries the limit, and acceptance means there is none.
+ */
+export const RAMP_MAX_LIMIT_PROBE_AMOUNT = new Decimal('1000000000')
 
 /** Meld provider metadata — name and support link for each provider. */
 export const MELD_PROVIDERS = {
@@ -249,3 +249,23 @@ export const MELD_PROVIDERS = {
         link: 'https://www.yodlee.com/company/contact',
     },
 } as const
+
+/** The router names a Meld payment method by id only; these are the names the sheets show. */
+export const MELD_PAYMENT_METHOD_NAMES: Readonly<Record<string, string>> = {
+    CREDIT_DEBIT_CARD: 'Credit/Debit Card',
+    APPLE_PAY: 'Apple Pay',
+    GOOGLE_PAY: 'Google Pay',
+    SEPA: 'SEPA',
+    ACH: 'ACH',
+    PIX: 'PIX',
+    BANK_TRANSFER: 'Bank Transfer',
+}
+
+/** The mapped name, else the id in title case (`ONLINE_BANKING` -> `Online Banking`). */
+export const formatMeldPaymentMethodName = (id: string): string =>
+    MELD_PAYMENT_METHOD_NAMES[id] ??
+    id
+        .split('_')
+        .filter(word => word !== '')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+        .join(' ')

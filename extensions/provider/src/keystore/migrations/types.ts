@@ -11,7 +11,12 @@
  */
 
 import type { KeychainStorage } from '@algorandfoundation/react-native-keystore'
+import type { Key } from '@algorandfoundation/keystore-core'
 import type { DeclinedRegister } from './declined'
+
+export type PasskeyAnchorSeedResolver = (
+    keys: readonly Key[],
+) => Promise<ReadonlySet<string>>
 
 /**
  * The context Pera's own keystore revisions run against, mirroring upstream's
@@ -42,10 +47,21 @@ export type PeraMigrationContext = {
      */
     masterKeyForRead: () => Promise<Uint8Array>
     /**
+     * Confirms which seeds the hydrated wallet actually uses. Rejects when the
+     * accounts could not be read; an empty set means no account uses a seed.
+     */
+    getPasskeyAnchorSeedIds?: PasskeyAnchorSeedResolver
+    /**
      * Durable note of records a revision deliberately left alone. Backed by the
      * **migrations ledger's** MMKV instance — writing it to the keystore's would
      * leave that store non-empty and permanently block a fresh install from
      * minting its master key.
      */
     declined: DeclinedRegister
+    /**
+     * The device platform, when the provider knows it. Optional because the
+     * preflight module and off-device fixtures build contexts without one; a
+     * revision must treat `undefined` as "not Android".
+     */
+    platform?: 'ios' | 'android' | 'web'
 }

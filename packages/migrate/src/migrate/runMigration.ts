@@ -10,13 +10,24 @@
  limitations under the License
  */
 
-import { Platform } from 'react-native'
-import { logger } from '@perawallet/wallet-core-shared'
-import type {
-    LegacyMigrationData,
-    MigrationService,
-    MigrationStepName,
+import {
+    logger,
+    migrationId,
+    reportMigrationOutcome,
+    toError,
+    type MigrationAccountCounts,
+    type MigrationCounts,
+    type MigrationOutcomeResult,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import {
+    LegacyStoreReadError,
+    type LegacyMigrationData,
+    type MigrationService,
+    type MigrationStepName,
+    type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     runExtrasMigration,
     type ExtrasMigrationResult,
@@ -26,11 +37,11 @@ import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
     getPendingSteps,
+    getStepTargetVersions,
     pendingStepsFromVersions,
     resolveCompletedStepVersions,
-    MIGRATION_STEP_TARGET_VERSIONS,
 } from './stepVersions'
-import type { MigrationDeps, MigrationResult } from './types'
+import type { MigrationResult, MigrationRunOptions } from './types'
 
 export type MigrationRunIncompleteReason =
     | 'no-legacy-data'
@@ -44,10 +55,10 @@ export type MigrationRunIncompleteReason =
 
 export type MigrationRunResult = {
     completed: boolean
-    incompleteReason: MigrationRunIncompleteReason | null
-    accounts: MigrationResult | null
-    extras: ExtrasMigrationResult | null
-    error: Error | null
+    incompleteReason: Nullable<MigrationRunIncompleteReason>
+    accounts: Nullable<MigrationResult>
+    extras: Nullable<ExtrasMigrationResult>
+    error: Nullable<Error>
 }
 
 /**
@@ -65,7 +76,7 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
         const pending = await getPendingSteps(migration)
         logger.info('[Migration] step versions', {
             completed,
-            targets: MIGRATION_STEP_TARGET_VERSIONS,
+            targets: getStepTargetVersions(),
             pending,
         })
     } catch (err) {
@@ -75,9 +86,60 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
     }
 }
 
+const reportAccountsStep = (
+    result: MigrationOutcomeResult,
+    counts?: Partial<MigrationCounts>,
+    accounts?: MigrationAccountCounts,
+): void => {
+    try {
+        reportMigrationOutcome({
+            mechanism: 'legacy-import',
+            migrationId: migrationId(
+                `legacy-import/accounts/v${getStepTargetVersions().accounts}`,
+            ),
+            operation: 'run',
+            counts,
+            accounts,
+            ...result,
+        })
+    } catch {
+        // Reporting never changes how the migration ends.
+    }
+}
+
+const reportAccountsLoopResult = (
+    seen: number,
+    result: MigrationResult,
+): void => {
+    const counts = {
+        seen,
+        changed: result.imported,
+        downgraded: result.downgraded,
+        failed: result.failed.length,
+    }
+    if (result.failed.length > 0) {
+        reportAccountsStep(
+            { outcome: 'failed', reason: 'threw' },
+            counts,
+            result.importedByKind,
+        )
+    } else if (result.imported > 0) {
+        reportAccountsStep(
+            { outcome: 'applied' },
+            counts,
+            result.importedByKind,
+        )
+    } else {
+        reportAccountsStep(
+            { outcome: 'skipped', reason: 'nothing-to-do' },
+            counts,
+        )
+    }
+}
+
 export const runMigration = async (
     migration: MigrationService,
-    deps: MigrationDeps,
+    options: MigrationRunOptions,
 ): Promise<MigrationRunResult> => {
     let hasData: boolean
     try {
@@ -85,6 +147,7 @@ export const runMigration = async (
     } catch (err) {
         const error = toError(err)
         logger.error('[Migration] hasLegacyData threw', { error })
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
         await logStepVersions(migration)
         return {
             completed: false,
@@ -107,7 +170,13 @@ export const runMigration = async (
         }
     }
 
-    const resolved = await resolveCompletedStepVersions(migration)
+    let resolved: MigrationStepVersions
+    try {
+        resolved = await resolveCompletedStepVersions(migration)
+    } catch (err) {
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        throw err
+    }
     const pending = pendingStepsFromVersions(resolved)
     if (pending.length === 0) {
         await logStepVersions(migration)
@@ -119,10 +188,6 @@ export const runMigration = async (
             error: null,
         }
     }
-    // The accounts step has already run at least once when its recorded version
-    // is >= 1; the loop must then skip re-applying the legacy account order.
-    const isRerun = (resolved.accounts ?? 0) >= 1
-
     let data: LegacyMigrationData
     try {
         data = await migration.getLegacyData()
@@ -132,6 +197,15 @@ export const runMigration = async (
             '[Migration] getLegacyData threw; sentinel not set, will retry next launch',
             { error },
         )
+        if (pending.includes('accounts')) {
+            reportAccountsStep({
+                outcome: 'deferred',
+                reason:
+                    err instanceof LegacyStoreReadError
+                        ? err.reason
+                        : 'unknown',
+            })
+        }
         await logStepVersions(migration)
         return {
             completed: false,
@@ -145,10 +219,10 @@ export const runMigration = async (
     try {
         return await runMigrationWithLegacyData(
             migration,
-            deps,
+            options,
             data,
             pending,
-            isRerun,
+            resolved,
         )
     } finally {
         scrubLegacyPayloadSecrets(data)
@@ -157,11 +231,16 @@ export const runMigration = async (
 
 const runMigrationWithLegacyData = async (
     migration: MigrationService,
-    deps: MigrationDeps,
+    options: MigrationRunOptions,
     data: LegacyMigrationData,
     pending: MigrationStepName[],
-    isRerun: boolean,
+    resolved: MigrationStepVersions,
 ): Promise<MigrationRunResult> => {
+    // A step whose recorded version is >= 1 has run before on this wallet.
+    const hasRun = (step: MigrationStepName) => (resolved[step] ?? 0) >= 1
+    // The accounts loop must then skip re-applying the legacy account order.
+    const isRerun = hasRun('accounts')
+    const { walletConnectSessionKeys, ...accountOptions } = options
     const accountsPending = pending.includes('accounts')
     // Sound by construction: ExtrasMigrationStepName is defined as
     // Exclude<MigrationStepName, 'accounts'>.
@@ -169,15 +248,22 @@ const runMigrationWithLegacyData = async (
         (step): step is ExtrasMigrationStepName => step !== 'accounts',
     )
 
-    let accountResult: MigrationResult = { imported: 0, skipped: 0, failed: [] }
+    let accountResult: MigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: [],
+        downgraded: 0,
+        importedByKind: {},
+    }
+    const seen = data.accounts.length + data.undecodableAccounts.length
     if (accountsPending) {
         try {
             accountResult = await runMigrationLoop({
                 accounts: data.accounts,
                 undecodableAccounts: data.undecodableAccounts,
-                hdWallets: data.hdWallets,
+                hdSeeds: data.hdSeeds,
                 isRerun,
-                ...deps,
+                ...accountOptions,
             })
         } catch (err) {
             const error = toError(err)
@@ -185,6 +271,7 @@ const runMigrationWithLegacyData = async (
                 '[Migration] runMigrationLoop threw; sentinel not set, will retry next launch',
                 { error },
             )
+            reportAccountsStep({ outcome: 'failed', reason: 'threw' }, { seen })
             await logStepVersions(migration)
             return {
                 completed: false,
@@ -194,11 +281,18 @@ const runMigrationWithLegacyData = async (
                 error,
             }
         }
+        // Before the extras run, so an extras failure never changes this event.
+        reportAccountsLoopResult(seen, accountResult)
     }
 
     let extrasResult: ExtrasMigrationResult
     try {
-        extrasResult = await runExtrasMigration(data, pendingExtras)
+        extrasResult = await runExtrasMigration(data, {
+            chainId: options.chainId,
+            steps: pendingExtras,
+            rerunSteps: pendingExtras.filter(hasRun),
+            walletConnectSessionKeys,
+        })
     } catch (err) {
         const error = toError(err)
         logger.error(
@@ -261,7 +355,10 @@ const runMigrationWithLegacyData = async (
         }
     }
 
-    const sourcePlatform = Platform.OS === 'ios' ? 'ios' : 'android'
+    const sourcePlatform =
+        getProvider().deviceInfo.getDevicePlatform() === 'ios'
+            ? 'ios'
+            : 'android'
     try {
         await migration.markMigrationComplete(sourcePlatform)
     } catch (err) {
@@ -299,7 +396,7 @@ const recordSucceededSteps = async (
     migration: MigrationService,
     args: {
         accountsSucceeded: boolean
-        extras: ExtrasMigrationResult | null
+        extras: Nullable<ExtrasMigrationResult>
         pendingExtras: ExtrasMigrationStepName[]
     },
 ): Promise<void> => {
@@ -314,9 +411,10 @@ const recordSucceededSteps = async (
     if (succeeded.length === 0) return
     try {
         const current = await resolveCompletedStepVersions(migration)
+        const targets = getStepTargetVersions()
         const next = { ...current }
         for (const step of succeeded) {
-            next[step] = MIGRATION_STEP_TARGET_VERSIONS[step]
+            next[step] = targets[step]
         }
         await migration.setCompletedStepVersions(next)
     } catch (err) {
@@ -325,6 +423,3 @@ const recordSucceededSteps = async (
         })
     }
 }
-
-const toError = (err: unknown): Error =>
-    err instanceof Error ? err : new Error(String(err))

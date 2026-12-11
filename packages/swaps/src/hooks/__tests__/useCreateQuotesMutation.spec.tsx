@@ -10,44 +10,19 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Decimal } from 'decimal.js'
 import React from 'react'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { useCreateQuotesMutation } from '../useCreateQuotesMutation'
-import { createQuotes, fetchProviders } from '../../api'
+import { createSwapQuotes } from '../../api'
+import { makeSwapQuote } from '../../__tests__/swapQuoteFixture'
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'mainnet' }),
-}))
+vi.mock('../../api', () => ({ createSwapQuotes: vi.fn() }))
 
-vi.mock('../../api', () => ({
-    createQuotes: vi.fn(),
-    fetchProviders: vi.fn(),
-}))
-
-const mockAsset = { assetId: 0, verificationTier: 'verified' as const }
-const mockProviders = [
-    { name: 'deflex', displayName: 'Deflex', iconUrl: 'https://x/deflex.png' },
-]
-const mockQuote = {
-    id: 1,
-    provider: 'deflex',
-    providerDisplayName: 'Deflex',
-    assetIn: mockAsset,
-    assetOut: mockAsset,
-    amountIn: new Decimal('1000000'),
-    amountOut: new Decimal('2000000'),
-}
-
-const mockRequest = {
-    swapper_address: 'ALGO_ADDRESS',
-    swap_type: 'fixed-input' as const,
-    asset_in_id: 0,
-    asset_out_id: 31566704,
-    amount: '1000000',
-}
+const quote = makeSwapQuote()
 
 function createWrapper() {
     const queryClient = new QueryClient()
@@ -61,41 +36,72 @@ function createWrapper() {
 
 describe('swaps/useCreateQuotesMutation', () => {
     beforeEach(() => {
-        vi.mocked(createQuotes).mockResolvedValue([mockQuote])
-        vi.mocked(fetchProviders).mockResolvedValue(mockProviders)
+        vi.mocked(createSwapQuotes).mockResolvedValue([quote])
     })
 
-    test('calls createQuotes with correct args and returns data', async () => {
+    test('quotes the request and returns the offers', async () => {
         const { result } = renderHook(() => useCreateQuotesMutation(), {
             wrapper: createWrapper(),
         })
 
         act(() => {
-            result.current.mutate(mockRequest)
+            result.current.mutate(quote.request)
         })
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
-
-        expect(fetchProviders).toHaveBeenCalledWith('mainnet')
-        expect(createQuotes).toHaveBeenCalledWith(
-            mockRequest,
-            'mainnet',
-            mockProviders,
-        )
-        expect(result.current.data).toEqual([mockQuote])
+        expect(createSwapQuotes).toHaveBeenCalledWith(quote.request)
+        expect(result.current.data).toEqual([quote])
     })
 
     test('sets isError on failure', async () => {
-        vi.mocked(createQuotes).mockRejectedValue(new Error('Network error'))
+        vi.mocked(createSwapQuotes).mockRejectedValue(
+            new Error('Network error'),
+        )
 
         const { result } = renderHook(() => useCreateQuotesMutation(), {
             wrapper: createWrapper(),
         })
 
         act(() => {
-            result.current.mutate(mockRequest)
+            result.current.mutate(quote.request)
         })
 
         await waitFor(() => expect(result.current.isError).toBe(true))
+    })
+
+    // Router refusal codes reach the cache already marked expected; only a
+    // missing route needs the mutation to say so.
+    test('marks only a missing route as an expected failure', async () => {
+        const queryClient = new QueryClient()
+        const wrapper = ({ children }: { children: React.ReactNode }) =>
+            React.createElement(
+                QueryClientProvider,
+                { client: queryClient },
+                children,
+            )
+        const { result } = renderHook(() => useCreateQuotesMutation(), {
+            wrapper,
+        })
+
+        act(() => {
+            result.current.mutate(quote.request)
+        })
+        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+        const [mutation] = queryClient.getMutationCache().getAll()
+        const isExpectedFailure = mutation.meta?.isExpectedFailure as (
+            error: unknown,
+        ) => boolean
+        expect(
+            isExpectedFailure(new PeraNetworkError('client', { status: 404 })),
+        ).toBe(true)
+        expect(
+            isExpectedFailure(
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'invalid_asset_id',
+                }),
+            ),
+        ).toBe(false)
     })
 })

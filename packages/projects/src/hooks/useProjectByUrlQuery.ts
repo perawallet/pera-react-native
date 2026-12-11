@@ -11,12 +11,13 @@
  */
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { fetchProjectByUrl } from '../api/projects'
 import { projectQueryKeys } from './querykeys'
 import type { PeraProject } from '../models/types'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
 
 export type UseProjectByUrlQueryParams = {
+    scope: ChainScope
     url?: string
     isEnabled?: boolean
 }
@@ -26,15 +27,14 @@ export type UseProjectByUrlQueryResult = UseQueryResult<PeraProject>
 export const useProjectByUrlQuery = (
     params: UseProjectByUrlQueryParams,
 ): UseProjectByUrlQueryResult => {
-    const { url, isEnabled = true } = params
-    const { network } = useNetwork()
+    const { scope, url, isEnabled = true } = params
 
     return useQuery({
-        queryKey: projectQueryKeys.byUrl(url ?? '', network),
-        queryFn: async ({ signal }) => {
+        queryKey: projectQueryKeys.byUrl(url ?? '', scope),
+        queryFn: async ({ signal }): Promise<PeraProject> => {
             const projects = await fetchProjectByUrl({
                 sourceUrl: url!,
-                network,
+                scope,
                 signal,
             })
             return projects[0] ?? null

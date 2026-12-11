@@ -1,6 +1,18 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
 import { Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { ADULT_AGE } from '@perawallet/wallet-extension-platform'
 import type {
     AgeGateDeviceCapability,
@@ -10,14 +22,14 @@ import type {
 
 export type RawIosAgeResult = {
     status: 'sharing' | 'declined' | 'unknown'
-    lowerBound?: number | null
-    upperBound?: number | null
+    lowerBound?: Nullable<number>
+    upperBound?: Nullable<number>
 }
 
 export type RawAndroidAgeResult = {
-    userStatus?: string | null
-    ageLower?: number | null
-    ageUpper?: number | null
+    userStatus?: Nullable<string>
+    ageLower?: Nullable<number>
+    ageUpper?: Nullable<number>
 }
 
 export type RawNativeAgeResult = RawIosAgeResult | RawAndroidAgeResult
@@ -65,7 +77,7 @@ interface NativePeraAgeGate {
     getDeviceCapability(): Promise<AgeGateDeviceCapability>
 }
 
-const getNativeModule = (): NativePeraAgeGate | null =>
+const getNativeModule = (): Nullable<NativePeraAgeGate> =>
     requireOptionalNativeModule<NativePeraAgeGate>('PeraAgeGate')
 
 export class RNAgeGateService implements AgeGateService {

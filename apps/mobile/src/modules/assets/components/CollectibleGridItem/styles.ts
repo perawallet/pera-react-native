@@ -50,6 +50,11 @@ export const useStyles = makeStyles(theme => ({
     collectionName: {
         color: theme.colors.textGray,
     },
+    hiddenBadge: {
+        position: 'absolute',
+        top: theme.spacing.sm,
+        left: theme.spacing.sm,
+    },
     amountBadge: {
         position: 'absolute',
         top: theme.spacing.sm,
@@ -57,6 +62,16 @@ export const useStyles = makeStyles(theme => ({
         backgroundColor: theme.colors.nftIconBg,
         borderRadius: theme.borderRadius.xs,
         paddingHorizontal: theme.spacing.sm,
+    },
+    // The ring is the badge's own background-coloured border, which lifts it off the artwork.
+    networkBadge: {
+        position: 'absolute',
+        bottom: theme.spacing.sm,
+        left: theme.spacing.sm,
+        backgroundColor: theme.colors.background,
+        borderRadius: theme.borderRadius.full,
+        borderWidth: theme.borders.md,
+        borderColor: theme.colors.background,
     },
     amountBadgeText: {
         color: theme.colors.textWhite,

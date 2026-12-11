@@ -10,22 +10,75 @@
  limitations under the License
  */
 
-import type { Network, Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type {
-    PeraTransaction,
-    PeraSignedTransaction,
-    PeraTransactionType,
-} from '@perawallet/wallet-core-blockchain'
-import type { PeraArbitraryDataMessage } from '../models'
+    ChainScope,
+    MessageRequest,
+    ReviewedTransaction,
+    SignedMessage,
+    ReviewWarning,
+    SignedTransaction,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
+import type { PeraArbitraryDataMessage, SignRequestTransport } from '../models'
+import type { SubmissionHistoryEntry } from '../db/types'
 
-export interface TransactionSignableData {
-    type: 'transactions'
-    transactions: PeraTransaction[]
+/** A chain-neutral group as the chain's own signers read it; never signable data itself. */
+export interface ChainSignerTransactions {
+    transactions: UnsignedTransaction[]
     /** Populated only when decoding external requests. */
     rawTransactionsBase64?: string[]
     indicesToSign: number[]
 }
+
+/** Chain-neutral transactions: each names its scope, and only its chain reads the payload. */
+export interface UnsignedTransactionsSignableData {
+    type: 'transactions'
+    transactions: UnsignedTransaction[]
+    /**
+     * Set only for a group keyed by the account it signs for, by its planner's
+     * `signableGroupChainData`; only that chain reads it.
+     */
+    chainData?: unknown
+    /**
+     * A group with chain data whose `signerAddress` is the key the request
+     * names to sign, not an account it signs for (`SignedFor.isSigner`).
+     */
+    isKeyedBySigner?: true
+}
+
+/**
+ * Keyed by the signer its planner names, so a rekey isn't followed again. A
+ * group the chain keys by the account it signs for, whose rekey is followed
+ * once, carries that chain's data.
+ */
+export const isKeyedByPlanner = (data: SignableData): boolean =>
+    data.type === 'transactions' && data.chainData === undefined
+
+/** The group's `signerAddress` holds the key that signs, so its rekey is not followed. */
+export const isKeyedBySigner = (data: SignableData): boolean =>
+    isKeyedByPlanner(data) ||
+    (data.type === 'transactions' && data.isKeyedBySigner === true)
+
+/**
+ * The key of a group's signer in `GroupSignerMap`. An address can sign for
+ * itself through its rekey and, in the same request, be named as the signer
+ * of another account's transaction, which takes its own key.
+ */
+export const groupSignerKeyOf = ({
+    signerAddress,
+    data,
+}: Pick<SignableGroup, 'signerAddress' | 'data'>): string =>
+    signerKeyOf(
+        signerAddress,
+        data.type === 'transactions' && data.isKeyedBySigner === true,
+    )
+
+export const signerKeyOf = (
+    signerAddress: string,
+    isKeyedBySigner: boolean,
+): string => (isKeyedBySigner ? `${signerAddress}#signer` : signerAddress)
 
 export interface ArbitraryDataSignableData {
     type: 'arbitrary-data'
@@ -33,14 +86,14 @@ export interface ArbitraryDataSignableData {
 }
 
 /**
- * Per ARC-60, `data` is opaque to the signing primitive (decoded for user
- * review only). The wallet must verify
- * `authenticatorData[0:32] === sha256(utf8(domain))` before signing.
+ * `data` is opaque to the signing primitive (decoded for user review only).
+ * The chain's validator checks that `authenticatorData` binds `domain` before
+ * anything is signed.
  */
-export interface Arc60StdSigData {
+export interface AuthData {
     /** Encoded payload — decoded for display, hashed for signing. */
     data: string
-    /** Algorand address / Ed25519 public key of the signer. */
+    /** Address / public key of the signer. */
     signer: string
     /** Origin requesting the signature (URL / DID / identifier). */
     domain: string
@@ -52,34 +105,48 @@ export interface Arc60StdSigData {
     hdPath?: string
 }
 
-export interface Arc60Metadata {
-    /** ARC-60 scope; only `1` (AUTH) is defined today. */
+export interface AuthDataMetadata {
+    /** Auth scope; only `1` (AUTH) is defined today. */
     scope: number
     /** Encoding of `data` (e.g. 'base64'). */
     encoding: string
 }
 
-export interface Arc60SignableData {
-    type: 'arc60'
-    stdSigData: Arc60StdSigData
-    metadata: Arc60Metadata
+export type AuthDataPayload = {
+    authData: AuthData
+    /** Supplied by the dApp. */
+    metadata: AuthDataMetadata
+}
+
+export interface AuthDataSignableData extends AuthDataPayload {
+    type: 'auth-data'
+}
+
+/** A chain-neutral message; its chain's message signer plans and signs it. */
+export interface MessageSignableData {
+    type: 'message'
+    request: MessageRequest
 }
 
 export type SignableData =
-    | TransactionSignableData
+    | UnsignedTransactionsSignableData
     | ArbitraryDataSignableData
-    | Arc60SignableData
+    | AuthDataSignableData
+    | MessageSignableData
 
 /** Shared by SourceMetadata (pipeline) and SignRequest (models). */
 export type SourceType =
     | 'local'
+    | 'local-fee-review'
     | 'walletconnect'
     | 'webview'
     | 'deeplink'
     | 'multisig-cosign'
-    | 'arc60'
+    | 'card'
     | 'gift-card'
-    | 'injected' // browser-extension injected ARC-0027 dapp provider (M4b)
+    | 'injected' // injected page provider (browser extension, in-app browser)
+    | 'replacement' // the wallet re-pricing one of its own pending transactions
+    | 'approval-revoke' // the wallet withdrawing a token approval the account gave
 
 /**
  * Sources that pause at `awaiting_user` for the in-app review flow. Everything
@@ -88,17 +155,20 @@ export type SourceType =
  * auto-resumes the machine. A new external source generally belongs here too.
  */
 export const INTERACTIVE_SOURCES = [
+    'local-fee-review',
     'walletconnect',
     'webview',
     'deeplink',
     'multisig-cosign',
-    'arc60',
+    'card',
     'gift-card',
     'injected',
+    'replacement',
+    'approval-revoke',
 ] as const satisfies readonly SourceType[]
 
 export const isInteractiveSource = (
-    sourceType: SourceType | undefined,
+    sourceType: Optional<SourceType>,
 ): boolean =>
     sourceType !== undefined &&
     (INTERACTIVE_SOURCES as readonly SourceType[]).includes(sourceType)
@@ -107,7 +177,7 @@ export const isInteractiveSource = (
  * Sources whose signed result goes back to an out-of-app caller via
  * {@link SourceCallbacks} rather than to algod. A strict subset of
  * {@link INTERACTIVE_SOURCES} — excludes `multisig-cosign` (own transport) and
- * `arc60` / `gift-card`.
+ * `card` / `gift-card`.
  */
 export const EXTERNAL_CALLBACK_SOURCES = [
     'walletconnect',
@@ -117,7 +187,7 @@ export const EXTERNAL_CALLBACK_SOURCES = [
 ] as const satisfies readonly SourceType[]
 
 export const isExternalCallbackSource = (
-    sourceType: SourceType | undefined,
+    sourceType: Optional<SourceType>,
 ): boolean =>
     sourceType !== undefined &&
     (EXTERNAL_CALLBACK_SOURCES as readonly SourceType[]).includes(sourceType)
@@ -143,12 +213,11 @@ export interface SourceMetadata {
     type: SourceType
 
     /**
-     * `'algod'` (implicit default for local requests) submits to the network;
-     * `'callback'` hands signed bytes back via `callbacks.approve`. External
-     * sources always deliver via their own transport regardless — the selector
-     * dispatches on `type` first.
+     * See {@link SignRequestTransport}; `'network'` is the implicit default for
+     * local requests. External sources always deliver via their own transport
+     * regardless — the selector dispatches on `type` first.
      */
-    transport?: 'algod' | 'callback'
+    transport?: SignRequestTransport
 
     peerMetadata?: { name?: string; url?: string; icons?: string[] }
 
@@ -156,7 +225,7 @@ export interface SourceMetadata {
      * Origin the platform itself observed (the in-app webview's loaded host).
      * Trusted for origin-binding checks because, unlike {@link peerMetadata},
      * it is not dApp-asserted. Unset for transports with no verifiable origin
-     * (e.g. WalletConnect). See {@link isArc60OriginMismatch}.
+     * (e.g. WalletConnect). See {@link isAuthDataOriginMismatch}.
      */
     verifiedOrigin?: string
 
@@ -170,6 +239,9 @@ export interface SourceMetadata {
 
     callbacks?: SourceCallbacks
 
+    /** Id of the pending transaction a `'replacement'` request re-prices at its sequence number. */
+    replacesTxId?: string
+
     /**
      * Serializable WalletConnect sync-flow delivery context, set only for
      * WalletConnect requests (identified by a JSON-RPC `payloadId`). Carried to
@@ -182,6 +254,8 @@ export interface SourceMetadata {
         payloadId: number
         indicesToSign: number[]
         totalLength: number
+        /** Index → the dApp's own `stxn`, returned as is in that slot. */
+        passthrough?: Record<number, string>
     }
 }
 
@@ -195,13 +269,21 @@ export type RejectReason =
     | { kind: 'user' }
     | { kind: 'softReject'; error: Error }
 
+export interface SubmissionReceipt {
+    txIds: string[]
+}
+
 export interface SourceCallbacks {
-    approve?: (result: SigningResult) => Promise<void>
+    /** `submission` is set only when the transport broadcast the group before answering. */
+    approve?: (
+        result: SigningResult,
+        submission?: SubmissionReceipt,
+    ) => Promise<void>
     reject?: (reason?: RejectReason) => Promise<void>
     error?: (error: Error) => Promise<void>
     /**
      * Delivers pre-encoded canonical msgpack SignedTransaction bytes, skipping
-     * algosdk's decode + re-encode round-trip. Required for the multisig
+     * the SDK decode + re-encode round-trip. Required for the multisig
      * sync-flow handoff: canonical-msgpack rules differ across SDKs, so
      * re-encoding can produce bytes whose signatures algod won't verify.
      * Length and order MUST match the original request.
@@ -225,7 +307,10 @@ export interface SignableGroup {
 
     source: SourceMetadata
 
-    /** Resolved from transaction senders or the data signer field. */
+    /**
+     * The authorizer: the signer the dApp named when the request carries one,
+     * else the transaction sender or data signer field.
+     */
     signerAddress: string
 
     /**
@@ -235,48 +320,42 @@ export interface SignableGroup {
      * `[1, 3]`.
      */
     originalIndices?: number[]
+
+    /**
+     * Set when the request's groups sign in different ways, which have no
+     * common signed shape, so this group goes to the chain's own signer rather
+     * than the planner.
+     */
+    shouldUseChainSigner?: boolean
 }
 
-export interface DataSource<TParams = unknown> {
-    getSignableData(params: TParams): Promise<SignableGroup>
-}
-
-export interface TransactionSummary {
-    type: PeraTransactionType
-    sender: string
-    receiver?: string
-    amount?: bigint
-    assetId?: bigint
-    note?: string
-}
-
-export interface AnalysisWarning {
-    type:
-        | 'high-fee'
-        | 'unknown-contract'
-        | 'large-amount'
-        | 'close-account'
-        | 'rekey'
-        | 'suspicious'
-    severity: 'info' | 'warning' | 'danger'
-    message: string
-}
+export type AnalysisWarning = ReviewWarning
 
 export interface SignableAnalysis {
     totalFees: bigint
 
-    transactionSummaries: TransactionSummary[]
+    /** Set by a chain-neutral reviewer; Algorand's UI reads its transactions from the request. */
+    transactions?: ReviewedTransaction[]
 
     warnings: AnalysisWarning[]
 
-    /** Addresses that need to provide signatures. */
+    /**
+     * The wallet's addresses that sign. A chain-neutral transaction is signed
+     * only with these keys, so this is what the user approves.
+     */
     signableAddresses: string[]
 
     riskLevel: 'low' | 'medium' | 'high'
 }
 
+/** What a group does, before any warning or risk is attached. */
+export type DecodedGroup = Pick<
+    SignableAnalysis,
+    'totalFees' | 'transactions' | 'signableAddresses'
+>
+
 export interface AnalysisContext {
-    network: Network
+    scope: ChainScope
     /** All user accounts, for detecting internal transfers. */
     accounts: WalletAccount[]
     /** Known contracts/apps, for risk assessment. */
@@ -291,13 +370,6 @@ export interface ContractInfo {
 
 export interface AnalyzedSignableGroup extends SignableGroup {
     analysis: SignableAnalysis
-}
-
-export interface DataAnalyzer {
-    analyze(
-        group: SignableGroup,
-        context: AnalysisContext,
-    ): Promise<SignableAnalysis>
 }
 
 /** The UI layer maps these to i18n keys and appropriate UI treatment. */
@@ -336,14 +408,21 @@ export interface SignerInfo {
 }
 
 /**
- * `signed` is uniformly `PeraSignedTransaction[]`: a quantum signature is that
- * same type with `pqsig` set instead of `sig`, produced by the very same
- * `createLocalKeyStrategy` as Algo25/HD accounts, so there is no carrier type
- * to distinguish at consumption sites.
+ * Signed by the chain's own strategies (local key, hardware, multisig), whose
+ * results carry no history entries. A quantum signature is the same type, so
+ * there is no carrier to tell apart at consumption sites.
  */
 export interface SignedTransactionData {
     type: 'transactions'
-    signed: PeraSignedTransaction[]
+    signed: SignedTransaction[]
+}
+
+/** Chain-neutral transactions as their chain's planner assembled them. */
+export interface SignedChainTransactionsData {
+    type: 'signed-transactions'
+    signed: SignedTransaction[]
+    /** Index-aligned with `signed`; carries no fee, which only the signed bytes give. */
+    historyEntries: SubmissionHistoryEntry[]
 }
 
 export interface SignedArbitraryData {
@@ -351,15 +430,22 @@ export interface SignedArbitraryData {
     signatures: Uint8Array[]
 }
 
-export interface SignedArc60Data {
-    type: 'arc60'
+export interface SignedAuthData {
+    type: 'auth-data'
     signature: Uint8Array
+}
+
+export interface SignedMessageData {
+    type: 'message'
+    signed: SignedMessage
 }
 
 export type SignedData =
     | SignedTransactionData
+    | SignedChainTransactionsData
     | SignedArbitraryData
-    | SignedArc60Data
+    | SignedAuthData
+    | SignedMessageData
 
 export interface SigningResult {
     signedData: SignedData
@@ -382,6 +468,12 @@ export interface SigningStrategy {
 
 export interface SubmittedTransportResult {
     type: 'submitted'
+    txIds: string[]
+}
+
+/** Broadcast, then the source's `approve` callback accepted the submitted ids. */
+export interface SubmittedAndAnsweredTransportResult {
+    type: 'submitted-and-answered'
     txIds: string[]
 }
 
@@ -424,6 +516,7 @@ export type SignRequestStatus =
 
 export type TransportResult =
     | SubmittedTransportResult
+    | SubmittedAndAnsweredTransportResult
     | CallbackTransportResult
     | ProposedTransportResult
     | SignaturesAddedTransportResult
@@ -435,51 +528,4 @@ export interface DataTransport {
         /** For multisig: the multisig account address. */
         multisigAddress?: string,
     ): Promise<TransportResult>
-}
-
-export interface PipelineCallbacks extends SigningCallbacks {
-    /** Called after analysis, before signing — show confirmation UI. */
-    onConfirmationRequired?: (group: AnalyzedSignableGroup) => Promise<boolean>
-
-    onWarnings?: (warnings: AnalysisWarning[]) => void
-}
-
-export interface PipelineConfig<TSourceParams> {
-    source: DataSource<TSourceParams>
-
-    /** Defaults to the standard analyzer. */
-    analyzer?: DataAnalyzer
-
-    /** Overrides transport selection. */
-    transport?: DataTransport
-
-    callbacks?: PipelineCallbacks
-}
-
-export interface DataPipeline<TSourceParams> {
-    /** Runs source -> analyze -> sign -> transport. */
-    execute(
-        params: TSourceParams,
-        account: WalletAccount,
-    ): Promise<TransportResult>
-}
-
-export type QueuedRequestStatus =
-    | 'pending'
-    | 'analyzing'
-    | 'awaiting-confirmation'
-    | 'signing'
-    | 'transporting'
-    | 'complete'
-    | 'failed'
-
-export interface QueuedRequest<TParams = unknown> {
-    id: string
-    params: TParams
-    account: WalletAccount
-    source: SourceMetadata
-    status: QueuedRequestStatus
-    analyzedGroup?: AnalyzedSignableGroup
-    error?: Error
-    createdAt: number
 }

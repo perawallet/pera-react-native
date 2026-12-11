@@ -11,7 +11,10 @@
  */
 
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getPasskeyAnchorSeedIds } from '@perawallet/wallet-core-accounts'
+import { APPROVAL_SUCCESS_CLOSE_DELAY_MS } from '@constants/ui'
+import { useApprovalConfirmedStore } from '@hooks/useApprovalConfirmedStore.web'
 
 const mocks = vi.hoisted(() => {
     class SecurityError extends Error {
@@ -33,8 +36,13 @@ const mocks = vi.hoisted(() => {
         resolvePasskey: vi.fn(),
         rejectPasskey: vi.fn(),
         requireVaultPassword: vi.fn(),
+        useApprovalArming: vi.fn(),
     }
 })
+
+vi.mock('@hooks/useApprovalArming.web', () => ({
+    useApprovalArming: mocks.useApprovalArming,
+}))
 
 vi.mock('../../../hooks/useDappRequest.web', () => ({
     useDappRequest: mocks.useDappRequest,
@@ -48,7 +56,7 @@ vi.mock('@perawallet/wallet-core-passkeys', () => ({
     SecurityError: mocks.SecurityError,
 }))
 
-vi.mock('@perawallet/wallet-extension-keystore-chrome', () => ({
+vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     createKeystoreSigner: mocks.createKeystoreSigner,
 }))
 
@@ -57,7 +65,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: mocks.getKeystoreStore,
 }))
 
-vi.mock('@perawallet/wallet-extension-platform-chrome', () => ({
+vi.mock('@perawallet/wallet-core-browser-runtime', () => ({
     resolvePasskey: mocks.resolvePasskey,
     rejectPasskey: mocks.rejectPasskey,
 }))
@@ -73,9 +81,7 @@ vi.mock('@modules/vault', () => ({
     }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { usePasskeyApproval } from '../usePasskeyApproval.web'
 
@@ -116,6 +122,7 @@ describe('usePasskeyApproval', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         vi.spyOn(window, 'close').mockImplementation(() => {})
+        mocks.useApprovalArming.mockReturnValue(true)
         mocks.getKeystore.mockReturnValue(FAKE_KEYSTORE)
         mocks.getKeystoreStore.mockReturnValue(FAKE_STORE)
         mocks.createKeystoreSigner.mockReturnValue(FAKE_SIGNER)
@@ -125,6 +132,56 @@ describe('usePasskeyApproval', () => {
         mocks.assertCredential.mockResolvedValue(SERIALIZED_CREDENTIAL)
         mocks.resolvePasskey.mockResolvedValue(undefined)
         mocks.rejectPasskey.mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+        useApprovalConfirmedStore.getState().resetState()
+    })
+
+    it('approve() shows the confirmed state after resolving and closes only after the delay', async () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: CREATE_APPROVAL,
+            isLoading: false,
+        })
+        vi.useFakeTimers()
+        const { result } = renderHook(() => usePasskeyApproval())
+        let approving: Promise<void> = Promise.resolve()
+
+        await act(async () => {
+            approving = result.current.approve()
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        expect(mocks.resolvePasskey).toHaveBeenCalledWith(
+            'pk1',
+            SERIALIZED_CREDENTIAL,
+        )
+        expect(result.current.isConfirmed).toBe(true)
+        expect(result.current.isBusy).toBe(false)
+        expect(window.close).not.toHaveBeenCalled()
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(APPROVAL_SUCCESS_CLOSE_DELAY_MS)
+            await approving
+        })
+        expect(window.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('approve() does nothing once the approval is confirmed', async () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: CREATE_APPROVAL,
+            isLoading: false,
+        })
+        act(() => useApprovalConfirmedStore.getState().setConfirmed())
+        const { result } = renderHook(() => usePasskeyApproval())
+
+        await act(async () => result.current.approve())
+
+        expect(mocks.createCredential).not.toHaveBeenCalled()
+        expect(mocks.resolvePasskey).not.toHaveBeenCalled()
     })
 
     it('exposes rpId, userName and origin from the pending passkey-create approval', () => {
@@ -138,6 +195,21 @@ describe('usePasskeyApproval', () => {
         expect(result.current.userName).toBe('alice@example.com')
         expect(result.current.origin).toBe('https://webauthn.io')
         expect(result.current.isCreate).toBe(true)
+    })
+
+    it('cleans a page-asserted rpId and userName of bidi controls before display', () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: {
+                ...CREATE_APPROVAL,
+                rpId: 'webauthn\u202E.io',
+                userName: '\u2066alice@example.com\u2069',
+            },
+            isLoading: false,
+        })
+        const { result } = renderHook(() => usePasskeyApproval())
+        expect(result.current.rpId).toBe('webauthn.io')
+        expect(result.current.userName).toBe('alice@example.com')
     })
 
     it('approve() on a passkey-create approval deserializes options, builds the signer from the unlocked keystore, runs createCredential with the browser-stamped origin, and resolves', async () => {
@@ -158,6 +230,7 @@ describe('usePasskeyApproval', () => {
         expect(mocks.createKeystoreSigner).toHaveBeenCalledWith(
             FAKE_KEYSTORE,
             FAKE_STORE,
+            getPasskeyAnchorSeedIds,
         )
         expect(mocks.createCredential).toHaveBeenCalledWith(
             DESERIALIZED_CREATE,
@@ -250,6 +323,56 @@ describe('usePasskeyApproval', () => {
     // A button press is user PRESENCE. When the RP demands user verification
     // we must actually check a factor before setting the UV bit — mobile gets
     // that from the OS credential-provider ceremony; the extension asks.
+    describe('before the window is armed', () => {
+        beforeEach(() => {
+            mocks.useApprovalArming.mockReturnValue(false)
+            mocks.useDappRequest.mockReturnValue({
+                requestId: 'pk1',
+                approval: CREATE_APPROVAL,
+                isLoading: false,
+            })
+        })
+
+        it('reports that approving is not possible yet', () => {
+            const { result } = renderHook(() => usePasskeyApproval())
+
+            expect(result.current.canApprove).toBe(false)
+        })
+
+        it('approve() runs no ceremony', async () => {
+            const { result } = renderHook(() => usePasskeyApproval())
+
+            await act(async () => {
+                await result.current.approve()
+            })
+
+            expect(mocks.createCredential).not.toHaveBeenCalled()
+            expect(mocks.resolvePasskey).not.toHaveBeenCalled()
+        })
+
+        it('decline() still works', async () => {
+            const { result } = renderHook(() => usePasskeyApproval())
+
+            await act(async () => {
+                await result.current.decline()
+            })
+
+            expect(mocks.rejectPasskey).toHaveBeenCalledWith('pk1', 'declined')
+        })
+    })
+
+    it('can approve once armed', () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: CREATE_APPROVAL,
+            isLoading: false,
+        })
+
+        const { result } = renderHook(() => usePasskeyApproval())
+
+        expect(result.current.canApprove).toBe(true)
+    })
+
     describe('when the relying party requires user verification', () => {
         beforeEach(() => {
             mocks.useDappRequest.mockReturnValue({

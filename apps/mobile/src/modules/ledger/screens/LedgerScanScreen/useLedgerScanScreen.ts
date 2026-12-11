@@ -10,49 +10,54 @@
  limitations under the License
  */
 
-import { useEffect, useCallback, useRef, useState } from 'react'
-import { Platform } from 'react-native'
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import type {
-    HardwareWalletAdapterState,
-    HardwareWalletDevice,
-    LedgerTransportType,
+import {
+    ledgerAppNameFor,
+    type HardwareWalletAdapterState,
+    type HardwareWalletDevice,
+    type LedgerTransportType,
 } from '@perawallet/wallet-core-hardware-wallet'
 import {
     LedgerLocationServicesDisabledError,
     LedgerScanTimeoutError,
 } from '@perawallet/wallet-core-ledger'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { isAndroid, isIOS } from '@utils/platform'
 
 import {
     useBlePermissions,
     useBluetoothState,
     useLedgerConnection,
     useLedgerExpandedTabHandoff,
+    useLedgerFlowChainId,
 } from '../../hooks'
 import { sanitizeDeviceName } from '../../utils'
+import { isBraveBrowser } from '../../utils/braveBrowser'
+import { isScanGestureRequired } from '../../utils/scanGesture'
 
 /**
  * Per-state copy for the Bluetooth warning toast, mirroring iOS's
  * `CBManagerState` → banner mapping on the device-list screen.
  */
 const BLUETOOTH_TOAST_COPY: Partial<
-    Record<HardwareWalletAdapterState, { titleKey: string; bodyKey: string }>
+    Record<HardwareWalletAdapterState, { titleKey: I18nKey; bodyKey: I18nKey }>
 > = {
     poweredOff: {
-        titleKey: 'ledger.scan.bluetooth.off_title',
-        bodyKey: 'ledger.scan.bluetooth.off',
+        titleKey: i18nKey('ledger.scan.bluetooth.off_title'),
+        bodyKey: i18nKey('ledger.scan.bluetooth.off'),
     },
     unauthorized: {
-        titleKey: 'ledger.scan.bluetooth.unauthorized_title',
-        bodyKey: 'ledger.scan.bluetooth.unauthorized',
+        titleKey: i18nKey('ledger.scan.bluetooth.unauthorized_title'),
+        bodyKey: i18nKey('ledger.scan.bluetooth.unauthorized'),
     },
     unsupported: {
-        titleKey: 'ledger.scan.bluetooth.unsupported_title',
-        bodyKey: 'ledger.scan.bluetooth.unsupported',
+        titleKey: i18nKey('ledger.scan.bluetooth.unsupported_title'),
+        bodyKey: i18nKey('ledger.scan.bluetooth.unsupported'),
     },
 }
 
@@ -87,6 +92,19 @@ type UseLedgerScanScreenResult = {
      */
     isUsbOnly: boolean
     /**
+     * True when the Bluetooth entry point was chosen in a browser without Web
+     * Bluetooth (Brave by default, Firefox, Safari). The screen offers the USB
+     * flow instead of a scan that can only time out.
+     */
+    isBleUnsupported: boolean
+    /**
+     * True when a Bluetooth scan failed in Brave. Brave keeps the Web
+     * Bluetooth API but ships it switched off behind a flag, so the picker is
+     * rejected before it opens and "make sure Bluetooth is enabled" is wrong
+     * advice for a user whose Bluetooth is on.
+     */
+    isBraveBluetoothScanError: boolean
+    /**
      * True on web until the user taps "Search for Ledger" at least once.
      * WebHID/Web Bluetooth's device-picker prompt (`requestDevice()`) is only
      * allowed by the browser inside a genuine click — the screen mounting
@@ -101,16 +119,28 @@ type UseLedgerScanScreenResult = {
      * the CTA actually triggers the device picker). Always false on native.
      */
     isPopupSurface: boolean
+    /** The device app the timeout copy tells the user to open. */
+    appName: string
     handleDevicePress: (device: HardwareWalletDevice) => void
     handleStartScan: () => void
     handleRetry: () => void
     handleRequestPermissions: () => void
     handleOpenLocationSettings: () => void
     handleTroubleshoot: () => void
+    handleUseUsb: () => void
     t: (key: string, options?: Record<string, unknown>) => string
 }
 
 const USB_ONLY_TRANSPORTS: LedgerTransportType[] = ['usb']
+const BLE_ONLY_TRANSPORTS: LedgerTransportType[] = ['ble']
+
+const connectionOptionsOf = (
+    canScanBle: boolean,
+    isBleOnly: boolean,
+): Optional<{ transportTypes: LedgerTransportType[] }> => {
+    if (!canScanBle) return { transportTypes: USB_ONLY_TRANSPORTS }
+    return isBleOnly ? { transportTypes: BLE_ONLY_TRANSPORTS } : undefined
+}
 
 type LedgerScanRouteParams = {
     LedgerScan: Optional<{ transportType?: LedgerTransportType }>
@@ -121,6 +151,8 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     const navigation = useAppNavigation()
     const { errorToast } = useToast()
     const route = useRoute<RouteProp<LedgerScanRouteParams, 'LedgerScan'>>()
+    const chainId = useLedgerFlowChainId()
+    const appName = useMemo(() => ledgerAppNameFor(chainId), [chainId])
     // A user who explicitly chose the USB pairing entry point doesn't care
     // about BLE state at all — scanning stays USB-only and the BLE
     // permission/adapter-state warnings below are suppressed, so e.g.
@@ -129,6 +161,12 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     // warning. Absent (reached via the general "Pair Ledger" BLE entry
     // point) this is undefined and behavior is unchanged.
     const isUsbOnly = route.params?.transportType === 'usb'
+    // The browser shows one device picker at a time: scanning both transports
+    // from one tap lets the WebHID picker replace the Web Bluetooth one, which
+    // rejects the BLE scan and fails it. Native scans have no picker and keep
+    // listing USB devices from the Bluetooth entry point.
+    const isBleOnly =
+        isScanGestureRequired && route.params?.transportType === 'ble'
     const {
         hasPermissions,
         isChecking: isCheckingPermissions,
@@ -145,19 +183,24 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     // iOS has no runtime BLE permission request (useBlePermissions reports
     // granted) — a denial surfaces as the adapter's `unauthorized` state and
     // only OS Settings can change it.
-    const isIosBluetoothDenied =
-        Platform.OS === 'ios' && adapterState === 'unauthorized'
+    const isIosBluetoothDenied = isIOS() && adapterState === 'unauthorized'
     const canScanBle = !isUsbOnly && hasPermissions && !isIosBluetoothDenied
 
     // USB HID needs no Bluetooth permission, so a denied BLE permission must
     // not block it: fall back to a USB-only scan when the platform supports
     // one.
-    const { devices, startScan, stopScan, error, supportedTransportTypes } =
-        useLedgerConnection(
-            canScanBle ? undefined : { transportTypes: USB_ONLY_TRANSPORTS },
-        )
+    const {
+        devices,
+        startScan,
+        stopScan,
+        error,
+        isReady,
+        supportedTransportTypes,
+    } = useLedgerConnection(connectionOptionsOf(canScanBle, isBleOnly))
     const isUsbFallbackScan =
         !canScanBle && supportedTransportTypes.includes('usb')
+    const isBleUnsupported =
+        isBleOnly && isReady && !supportedTransportTypes.includes('ble')
 
     const [hasRequestedPermissions, setHasRequestedPermissions] =
         useState(false)
@@ -172,7 +215,7 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     // again on the same flip would immediately cancel that in-flight
     // `requestDevice()` prompt. The effect only needs the ref's current
     // value for its OTHER triggers (e.g. Bluetooth-recovery restarts).
-    const hasStartedOnWebRef = useRef(Platform.OS !== 'web')
+    const hasStartedOnWebRef = useRef(!isScanGestureRequired)
     const [hasStartedOnWeb, setHasStartedOnWeb] = useState(
         hasStartedOnWebRef.current,
     )
@@ -236,6 +279,8 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
         // An explicit USB-only choice never warns about BLE state — that
         // state is irrelevant to a USB pairing attempt.
         if (isUsbOnly) return
+        // The unsupported-browser state owns its own messaging.
+        if (isBleUnsupported) return
         // Permission denial owns its own messaging; don't double up.
         if (isCheckingPermissions || !hasPermissions) return
 
@@ -257,6 +302,7 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
         }
     }, [
         isUsbOnly,
+        isBleUnsupported,
         adapterState,
         isBluetoothReady,
         hasPermissions,
@@ -270,12 +316,13 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
         (device: HardwareWalletDevice) => {
             stopScan()
             navigation.navigate('LedgerFetchAccounts', {
+                chainId,
                 deviceId: device.id,
                 deviceName: sanitizeDeviceName(device.name),
                 transportType: device.transportType,
             })
         },
-        [navigation, stopScan],
+        [navigation, stopScan, chainId],
     )
 
     // Calls `startScan()` synchronously inside the click so the device-picker
@@ -286,23 +333,23 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     // auto-close the popup or silently resolve the picker empty.
     const handleStartScan = useCallback(() => {
         if (isPopupSurface) {
-            void openLedgerExpandedTab(isUsbOnly ? 'usb' : 'ble')
+            void openLedgerExpandedTab(isUsbOnly ? 'usb' : 'ble', chainId)
             return
         }
         hasStartedOnWebRef.current = true
         setHasStartedOnWeb(true)
         startScan()
-    }, [startScan, isPopupSurface, openLedgerExpandedTab, isUsbOnly])
+    }, [startScan, isPopupSurface, openLedgerExpandedTab, isUsbOnly, chainId])
 
     const handleRetry = useCallback(() => {
         if (isPopupSurface) {
-            void openLedgerExpandedTab(isUsbOnly ? 'usb' : 'ble')
+            void openLedgerExpandedTab(isUsbOnly ? 'usb' : 'ble', chainId)
             return
         }
         hasStartedOnWebRef.current = true
         setHasStartedOnWeb(true)
         startScan()
-    }, [startScan, isPopupSurface, openLedgerExpandedTab, isUsbOnly])
+    }, [startScan, isPopupSurface, openLedgerExpandedTab, isUsbOnly, chainId])
 
     const handleRequestPermissions = useCallback(() => {
         // After the OS marks the permission as NEVER_ASK_AGAIN the system
@@ -325,8 +372,12 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     }, [openLocationSettings])
 
     const handleTroubleshoot = useCallback(() => {
-        navigation.navigate('LedgerTroubleshooting')
-    }, [navigation])
+        navigation.navigate('LedgerTroubleshooting', { chainId })
+    }, [navigation, chainId])
+
+    const handleUseUsb = useCallback(() => {
+        navigation.push('LedgerInstructions', { transportType: 'usb', chainId })
+    }, [navigation, chainId])
 
     // The blocking denied state only renders when no scan can run at all —
     // a USB fallback scan keeps the device list usable while BLE is denied.
@@ -342,16 +393,19 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
     // this actionable state Android-scoped (the error can't originate on iOS
     // anyway — this is defensive).
     const isLocationServicesDisabled =
-        Platform.OS === 'android' &&
-        error instanceof LedgerLocationServicesDisabledError
+        isAndroid() && error instanceof LedgerLocationServicesDisabledError
 
     const isScanTimeout = error instanceof LedgerScanTimeoutError
 
+    const isBraveBluetoothScanError =
+        isBraveBrowser && !isUsbOnly && error !== null && !isScanTimeout
+
     const needsManualStart =
-        Platform.OS === 'web' &&
+        isScanGestureRequired &&
         !hasStartedOnWeb &&
         !isCheckingPermissions &&
-        !isPermissionDenied
+        !isPermissionDenied &&
+        !isBleUnsupported
 
     return {
         devices,
@@ -363,14 +417,18 @@ export const useLedgerScanScreen = (): UseLedgerScanScreenResult => {
         isLocationServicesDisabled,
         isScanTimeout,
         isUsbOnly,
+        isBleUnsupported,
+        isBraveBluetoothScanError,
         needsManualStart,
         isPopupSurface,
+        appName,
         handleDevicePress,
         handleStartScan,
         handleRetry,
         handleRequestPermissions,
         handleOpenLocationSettings,
         handleTroubleshoot,
+        handleUseUsb,
         t,
     }
 }

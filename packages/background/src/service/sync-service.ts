@@ -10,60 +10,66 @@
  limitations under the License
  */
 
-import { isHTTPError } from 'ky'
+import { onlineManager } from '@tanstack/react-query'
 import {
-    useAccountsStore,
-    getAllHeldAssetIdsForNetwork,
+    accountsChainAdapters,
+    invalidateAccountChartsForAddresses,
     invalidateAccountQueries,
     invalidateAccountQueriesForAddresses,
-    fetchAndPersistAccount,
+    invalidateAccountQueriesForScope,
 } from '@perawallet/wallet-core-accounts'
 import {
-    sendShouldRefreshRequest,
-    usePollingStore,
-} from '@perawallet/wallet-core-polling'
-import {
+    assetsChainAdapters,
     invalidateAssetQueries,
-    fetchAndPersistAssets,
-    fetchAndPersistPrices,
 } from '@perawallet/wallet-core-assets'
 import {
+    hasCachedHistoryRows,
+    invalidateSpendableBalanceQueries,
     invalidateTransactionQueries,
     invalidateTransactionQueriesForAddresses,
-    fetchAndPersistTransactions,
+    invalidateTransactionQueriesForChain,
+    invalidateTransactionQueriesForScope,
 } from '@perawallet/wallet-core-transactions'
 import {
     logger,
     calculateBackoff,
+    deferToNextCycle,
+    isBackoffDue,
     mapWithConcurrency,
-    type Network,
+    isPeraNetworkError,
+    nextBackoff,
+    type Backoff,
     type Nullable,
-    type Optional,
 } from '@perawallet/wallet-core-shared'
-import { useNetworkStore } from '@perawallet/wallet-core-blockchain'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { reconcileOpenSubmissions } from '@perawallet/wallet-core-signing'
-import { onlineManager } from '@tanstack/react-query'
+import {
+    parseScopeKey,
+    toScopeKey,
+    type ChainScope,
+    type ChainScopeKey,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    broadcasterChainAdapters,
+    reconcileOpenSubmissions,
+    resetSubmissionBackoff,
+    subscribeToSubmissionLedger,
+} from '@perawallet/wallet-core-signing'
+import type { AssetSyncKind } from '../polling'
 import type { SyncServiceDeps } from '../models'
+import { useSyncCatchUpStore } from './catch-up-store'
+import { groupAddressesByScope, type ScopeAddresses } from './scope-groups'
+import {
+    isRateLimitError,
+    resolveCheckpointRound,
+    syncAccountsPhase,
+    syncAssetsPhase,
+    syncTransactionsPhase,
+    type RefreshOptions,
+    type SyncPhaseResult,
+} from './sync-phases'
 
 const POLL_INTERVAL = 3000
 const MAX_BACKOFF_INTERVAL = 30_000
 const BACKOFF_MULTIPLIER = 2
-
-/**
- * Max concurrent per-account requests within one sync phase.
- *
- * Each phase issues one request per account, so an unbounded fan-out scales the
- * burst with the size of the user's wallet and trips the backend's rate limiter
- * on large ones. That is self-sustaining rather than self-correcting: a 429
- * freezes the round checkpoint (see advanceLastRefreshedRound), so the next
- * tick re-syncs the whole network and bursts again.
- *
- * Capping costs wall-clock on large wallets, which is the right trade — the
- * tick is background work, and a slower complete pass beats a fast rejected
- * one.
- */
-const ACCOUNT_FETCH_CONCURRENCY = 6
 
 /** How often a paused tick re-checks. Only a counter read, so keep it snappy. */
 const PAUSE_RECHECK_MS = 400
@@ -91,21 +97,57 @@ const ASSET_RESYNC_INTERVAL_MS = 10 * 60 * 1000
 // Must stay above PRICE_CACHE_TTL_MS in packages/assets price-syncer, or the
 // TTL gate would classify every periodic pass as fresh and stop re-pricing.
 const PRICE_RESYNC_INTERVAL_MS = 60 * 1000
+// A change signal can miss activity, and every "unchanged" answer would keep
+// the balance as it is indefinitely. A scope not read for this long is read anyway.
+export const MAX_UNREAD_SCOPE_MS = 5 * 60 * 1000
+// A forced pass (launch, return from background, MAX_UNREAD_SCOPE_MS) reads
+// every scope, and each scope's asset, price and history writes land on the
+// JS thread. All of them together starve touch handling; two leaves one slot
+// free when a scope hangs on its endpoint.
+const MAX_CONCURRENT_SCOPE_SYNCS = 2
+const CHART_REFRESH_INTERVAL_MS = 5 * 60 * 1000
+const CHANGED_CHART_REFRESH_INTERVAL_MS = 60 * 1000
+
+type ScopeSyncOutcome = {
+    hadTotalFailure: boolean
+    hadAccountFailure: boolean
+    isRateLimited: boolean
+}
+
+const CLEAN_OUTCOME: ScopeSyncOutcome = {
+    hadTotalFailure: false,
+    hadAccountFailure: false,
+    isRateLimited: false,
+}
+
+const isFailedOutcome = (outcome: ScopeSyncOutcome): boolean =>
+    outcome.hadTotalFailure ||
+    outcome.hadAccountFailure ||
+    outcome.isRateLimited
+
+/** Addresses on one network, refreshed together. */
+export type RefreshSource = { addresses: string[]; scope: ChainScope }
+
+type ChangeDecision = { changed: boolean; cursor: Nullable<number> }
+
+const isRefusedCredential = (error: unknown): boolean =>
+    isPeraNetworkError(error) && (error.status === 401 || error.status === 403)
 
 export class SyncService {
     private timer: Nullable<ReturnType<typeof setTimeout>> = null
     private running = false
-    private hasCompletedInitialSync = false
-    // Set once should-refresh gets a 401/403: the key is wrong/missing, a
+    // When each scope's accounts were last read (epoch ms); a scope absent
+    // here is read without asking its change signal.
+    private scopeReadAt = new Map<ChainScopeKey, number>()
+    // A scope whose change signal got a 401/403: the key is wrong/missing, a
     // config-level problem retrying every tick can't fix. Reset on
     // start()/restart() so a rebuilt or reconfigured session recovers.
-    private hasAuthError = false
+    private authRefusedScopes = new Set<ChainScopeKey>()
+    // Pacing for a scope that failed its last pass, so one unhealthy endpoint
+    // costs only its own scope. Cleared on restart() and on reconnect, and an
+    // entry goes once its scope stops syncing (network switched).
+    private scopeBackoffs = new Map<ChainScopeKey, Backoff>()
     private currentInterval: number
-    // Per-network timestamps of the last asset-metadata / price passes, so the
-    // expensive whole-portfolio reads only run when holdings changed or the
-    // coarse interval elapsed — not on every poll tick.
-    private lastAssetSyncAt = new Map<Network, number>()
-    private lastPriceSyncAt = new Map<Network, number>()
     // Coalesce query invalidations. invalidateAccountQueries fans out to every
     // mounted balance/summary/list query (a wide read each), so firing it
     // repeatedly in quick succession (back-to-back phases, rapid ticks) stacks
@@ -120,6 +162,9 @@ export class SyncService {
     // could otherwise start a second syncAll while a long fresh-import sync is
     // still running — stacking concurrent work on the DB.
     private syncInProgress = false
+    // Bumped by stop(), so a pass still running from before it knows to stop
+    // starting networks.
+    private generation = 0
     // Ref-counted pause depth, and the ceiling timer that recovers from a
     // pause whose resume() never arrived. See pause().
     private pauseCount = 0
@@ -128,11 +173,63 @@ export class SyncService {
     // while running so an offline→online transition can trigger an immediate
     // tick. Cleared on stop() so the subscription lifecycle tracks running.
     private onlineUnsubscribe: Nullable<() => void> = null
+    private ledgerUnsubscribe: Nullable<() => void> = null
     private readonly baseInterval: number
 
     constructor(private readonly deps: SyncServiceDeps) {
         this.baseInterval = deps.pollIntervalMs ?? POLL_INTERVAL
         this.currentInterval = this.baseInterval
+    }
+
+    // A network's charts reload with its prices at most every
+    // CHART_REFRESH_INTERVAL_MS: on an EVM chain one chart is dozens of backend
+    // reads, and a price pass runs every minute per network. A chart still
+    // reloads on mount once stale, and on a pull to refresh.
+    private chartsRefreshedAt = new Map<ChainScopeKey, number>()
+
+    // True when this pass should reload the charts, recording that it did.
+    // The first pass after start only starts the clock: charts just loaded.
+    private claimChartRefresh(scopeKey: ChainScopeKey, nowMs: number): boolean {
+        const last = this.chartsRefreshedAt.get(scopeKey)
+        if (last !== undefined && nowMs - last < CHART_REFRESH_INTERVAL_MS) {
+            return false
+        }
+        this.chartsRefreshedAt.set(scopeKey, nowMs)
+        return last !== undefined
+    }
+
+    // A changed account's charts reload at most every
+    // CHANGED_CHART_REFRESH_INTERVAL_MS per network: an account that changes
+    // every block would otherwise reload them each tick. A change is held, not
+    // dropped, so its charts catch up within the interval.
+    private heldChartAddresses = new Map<ChainScopeKey, Set<string>>()
+    private changedChartsRefreshedAt = new Map<ChainScopeKey, number>()
+
+    private refreshChangedCharts(
+        scopeKey: ChainScopeKey,
+        changedAddresses: readonly string[],
+        nowMs: number,
+    ): void {
+        const held = this.heldChartAddresses.get(scopeKey) ?? new Set<string>()
+        changedAddresses.forEach(address => held.add(address))
+        this.heldChartAddresses.set(scopeKey, held)
+        const last = this.changedChartsRefreshedAt.get(scopeKey)
+        if (
+            held.size === 0 ||
+            (last !== undefined &&
+                nowMs - last < CHANGED_CHART_REFRESH_INTERVAL_MS)
+        ) {
+            return
+        }
+        const addresses = [...held]
+        held.clear()
+        this.changedChartsRefreshedAt.set(scopeKey, nowMs)
+        this.debouncedInvalidate(`account-charts:${scopeKey}`, () =>
+            invalidateAccountChartsForAddresses(
+                this.deps.queryClient,
+                addresses,
+            ),
+        )
     }
 
     private debouncedInvalidate(
@@ -160,7 +257,15 @@ export class SyncService {
         this.onlineUnsubscribe ??= onlineManager.subscribe(isOnline => {
             if (isOnline) this.handleReconnect()
         })
-        this.hasAuthError = false
+        // The spendable balance reads the ledger's open attempts, so a
+        // broadcast must drop MAX and a settle bring it back. Debounced, since
+        // a reconcile pass settles its rows in parallel.
+        this.ledgerUnsubscribe ??= subscribeToSubmissionLedger(() =>
+            this.debouncedInvalidate('spendable-balance', () =>
+                invalidateSpendableBalanceQueries(this.deps.queryClient),
+            ),
+        )
+        this.authRefusedScopes.clear()
         void this.tick()
     }
 
@@ -169,6 +274,10 @@ export class SyncService {
         if (this.onlineUnsubscribe !== null) {
             this.onlineUnsubscribe()
             this.onlineUnsubscribe = null
+        }
+        if (this.ledgerUnsubscribe !== null) {
+            this.ledgerUnsubscribe()
+            this.ledgerUnsubscribe = null
         }
         if (this.timer !== null) {
             clearTimeout(this.timer)
@@ -188,6 +297,7 @@ export class SyncService {
         // ticks, with no caller left to resume.
         this.clearPauseDeadline()
         this.pauseCount = 0
+        this.generation += 1
     }
 
     /**
@@ -197,17 +307,40 @@ export class SyncService {
      * offline-scheduled timer so the reconnect tick isn't duplicated.
      */
     private handleReconnect(): void {
-        if (!this.running || this.syncInProgress) return
+        if (!this.running) return
+        // Ahead of the in-progress guard, so a reconnect mid-tick still has
+        // the next tick read past the signal.
+        this.scopeReadAt.clear()
+        if (this.syncInProgress) return
         if (this.timer !== null) {
             clearTimeout(this.timer)
             this.timer = null
         }
+        this.clearBackoffs()
         void this.tick()
+    }
+
+    // Pending sends too, or their rows would wait out a backoff from before
+    // the reconnect while balances refresh at once.
+    private clearBackoffs(): void {
+        this.scopeBackoffs.clear()
+        for (const { id } of this.deps.chains.list()) {
+            if (broadcasterChainAdapters.has(id)) resetSubmissionBackoff(id)
+        }
+    }
+
+    /**
+     * Has the next tick read every scope without asking its change signal, for
+     * a return from the background: balances may have moved while it was away.
+     */
+    markAllScopesStale(): void {
+        this.scopeReadAt.clear()
     }
 
     restart(): void {
         this.stop()
-        this.hasCompletedInitialSync = false
+        this.scopeReadAt.clear()
+        this.clearBackoffs()
         this.currentInterval = this.baseInterval
         this.start()
     }
@@ -276,9 +409,9 @@ export class SyncService {
         if (this.syncInProgress) return
 
         // Connectivity gate: while offline, perform zero network work — no
-        // should-refresh POST, no syncAll. The loop stays cheaply scheduled so
+        // change signal, no reads. The loop stays cheaply scheduled so
         // it resumes on its own, and the online-transition listener (subscribed
-        // in start) triggers an immediate tick on reconnect (Part A / Part D).
+        // in start) triggers an immediate tick on reconnect.
         if (!onlineManager.isOnline()) {
             this.scheduleNextTick()
             return
@@ -302,68 +435,153 @@ export class SyncService {
         // network probes, and a reconnect landing mid-pass would otherwise
         // pass handleReconnect's guard and start a second overlapping tick.
         this.syncInProgress = true
+        const generation = this.generation
 
         try {
-            // Settle open submission-attempt rows before the sync
-            // phases. Piggybacks the tick's online gate and cadence — the pass
-            // is bounded, a no-op when nothing is open, and never throws.
-            const reconcileSummary = await reconcileOpenSubmissions()
-            if (reconcileSummary.confirmed + reconcileSummary.failed > 0) {
-                // A settled row changes the "pending — verifying" badge set and
-                // must drop the pending history entry (history queries are
-                // DB-cached with staleTime: Infinity, so a settle on a no-work
-                // tick would otherwise leave a resolved row showing).
-                // Covers the badge set too — its key sits under the same
-                // module prefix.
-                invalidateTransactionQueries(this.deps.queryClient)
+            await this.reconcileSubmissions()
+
+            const { stores } = this.deps
+            const groups = groupAddressesByScope(
+                stores.getAccountChainAddresses(),
+                stores.getSelectedScope,
+            ).filter(({ scope }) => accountsChainAdapters.has(scope.chainId))
+
+            const groupKeys = new Set(
+                groups.map(({ scope }) => toScopeKey(scope)),
+            )
+            for (const key of this.scopeBackoffs.keys()) {
+                if (!groupKeys.has(key)) this.scopeBackoffs.delete(key)
             }
 
-            const activeNetwork = useNetworkStore.getState().network
-            let networksToSync: Network[]
-            let shouldRefreshRound: Nullable<number> = null
+            const nowMs = Date.now()
+            const due = groups.filter(({ scope }) =>
+                isBackoffDue(this.scopeBackoffs.get(toScopeKey(scope)), nowMs),
+            )
+            // Only a scope with no read since it was last marked stale: launch,
+            // a return from the background, a reconnect, or a send settling on
+            // its chain. The periodic re-read of a scope already shown as
+            // current is not worth a spinner.
+            const catchingUp = new Set(
+                due
+                    .map(({ scope }) => toScopeKey(scope))
+                    .filter(key => !this.scopeReadAt.has(key)),
+            )
+            const publishCatchUp = () =>
+                useSyncCatchUpStore
+                    .getState()
+                    .setPendingScopeKeys([...catchingUp])
+            if (catchingUp.size > 0) publishCatchUp()
+            const results = await mapWithConcurrency(
+                due,
+                MAX_CONCURRENT_SCOPE_SYNCS,
+                async group => {
+                    // A pass over every scope outlasts the tick-start check,
+                    // so a scroll begun mid-pass holds the scopes still to
+                    // start. stop() and MAX_PAUSE_MS both end the wait.
+                    while (this.isPaused()) {
+                        await deferToNextCycle(PAUSE_RECHECK_MS)
+                    }
+                    // Stopped or restarted since the pass began: the rest
+                    // would read with the old selected scopes, and a restarted
+                    // loop waits for this pass before its own first read.
+                    if (generation !== this.generation) return CLEAN_OUTCOME
+                    try {
+                        return await this.syncScope(group)
+                    } finally {
+                        if (catchingUp.delete(toScopeKey(group.scope))) {
+                            publishCatchUp()
+                        }
+                    }
+                },
+            )
+            // restart() has already reset what these would update.
+            if (generation !== this.generation) return
+            let failedCount = 0
+            results.forEach((result, index) => {
+                if (this.recordScopeResult(due[index].scope, result, nowMs)) {
+                    failedCount++
+                }
+            })
 
-            if (!this.hasCompletedInitialSync) {
-                // First tick: force-sync the active network to ensure DB is populated
-                networksToSync = [activeNetwork]
-                this.hasCompletedInitialSync = true
-            } else {
-                const check = await this.checkShouldRefresh(activeNetwork)
-                networksToSync = check.networks
-                shouldRefreshRound = check.round
-            }
-
-            if (networksToSync.length > 0) {
-                const { hadTotalFailure, hadAccountFailure } =
-                    await this.syncAll(networksToSync, shouldRefreshRound)
-                // Back off when the tick made no progress at all, or when an
-                // account fetch failed — the frozen checkpoint means the next
-                // tick re-syncs the whole network, so pace those retries.
-                // A clean tick, or one with no work to do, resets to base.
+            // The loop backs off only when every scope that ran failed; a
+            // scope that failed alone is paced by its own backoff. A tick that
+            // finds every scope still waiting ran nothing, so it leaves the
+            // interval as it is (a timer firing slightly early must not
+            // reset the loop mid-outage).
+            const isEveryScopeWaiting = groups.length > 0 && due.length === 0
+            if (!isEveryScopeWaiting) {
                 this.currentInterval =
-                    hadTotalFailure || hadAccountFailure
+                    due.length > 0 && failedCount === due.length
                         ? calculateBackoff(
                               this.currentInterval,
                               BACKOFF_MULTIPLIER,
                               MAX_BACKOFF_INTERVAL,
                           )
                         : this.baseInterval
-            } else {
-                // No networks needed syncing (should-refresh reported no work,
-                // or there are no accounts) — a successful, cheap tick.
-                this.currentInterval = this.baseInterval
             }
         } catch (error) {
             logger.warn('Sync tick failed', { error })
-            // Back off on errors to avoid hammering a rate-limited API
             this.currentInterval = calculateBackoff(
                 this.currentInterval,
                 BACKOFF_MULTIPLIER,
                 MAX_BACKOFF_INTERVAL,
             )
         } finally {
+            // A tick that threw part-way must not leave the spinner on.
+            if (useSyncCatchUpStore.getState().pendingScopeKeys.length > 0) {
+                useSyncCatchUpStore.getState().setPendingScopeKeys([])
+            }
             this.syncInProgress = false
-            this.scheduleNextTick()
+            // A restart mid-pass found the loop busy and left the restarted
+            // session's first read to this tick.
+            this.scheduleNextTick(
+                generation === this.generation ? undefined : 0,
+            )
         }
+    }
+
+    /** Returns true when the scope failed. */
+    private recordScopeResult(
+        scope: ChainScope,
+        result: PromiseSettledResult<ScopeSyncOutcome>,
+        tickStartedAtMs: number,
+    ): boolean {
+        const key = toScopeKey(scope)
+        let isFailed: boolean
+        if (result.status === 'rejected') {
+            isFailed = true
+            if (isRateLimitError(result.reason)) {
+                logger.warn('Sync scope rate limited', { scope })
+            } else {
+                logger.warn('Sync scope failed', {
+                    scope,
+                    error: result.reason,
+                })
+            }
+        } else {
+            if (result.value.isRateLimited) {
+                logger.warn('Sync scope rate limited', { scope })
+            }
+            isFailed = isFailedOutcome(result.value)
+        }
+
+        if (!isFailed) {
+            this.scopeBackoffs.delete(key)
+            return false
+        }
+        this.scopeBackoffs.set(
+            key,
+            nextBackoff(this.scopeBackoffs.get(key), tickStartedAtMs, {
+                firstIntervalMs: calculateBackoff(
+                    this.baseInterval,
+                    BACKOFF_MULTIPLIER,
+                    MAX_BACKOFF_INTERVAL,
+                ),
+                multiplier: BACKOFF_MULTIPLIER,
+                maxIntervalMs: MAX_BACKOFF_INTERVAL,
+            }),
+        )
+        return true
     }
 
     /** `delayMs` overrides the current interval without disturbing backoff. */
@@ -376,355 +594,265 @@ export class SyncService {
     }
 
     /**
-     * Ask the backend whether any watched address has activity newer than the
-     * checkpoint. Deliberately does NOT advance the checkpoint here — that
-     * happens in {@link advanceLastRefreshedRound} only after the sync pass
-     * actually observed the new state. Advancing up front loses updates: if
-     * the data source still lags the backend-reported round when we read it,
-     * every subsequent tick asks "anything since round R?" and is told no,
-     * so the stale balances stick until unrelated on-chain activity.
+     * Settles open submission-attempt rows of every chain that broadcasts.
+     * Per chain rather than per account group, so rows still settle once no
+     * account is left on the chain. Bounded, a no-op when
+     * nothing is open, and never throws.
      */
-    private async checkShouldRefresh(
-        activeNetwork: Network,
-    ): Promise<{ networks: Network[]; round: Nullable<number> }> {
-        const accounts = useAccountsStore.getState().accounts
-        const addresses = accounts.map(a => a.address)
-
-        if (addresses.length === 0) return { networks: [], round: null }
-
-        const { lastRefreshedRound } = usePollingStore.getState()
-
-        // `?? null` treats a network absent from the (partial) persisted map
-        // the same as one explicitly recorded as never-synced — both must
-        // force-sync below, rather than an absent key silently reading as
-        // "already synced" (undefined !== null).
-        const neverSynced = (lastRefreshedRound[activeNetwork] ?? null) === null
-
-        // Networks with no Pera deployment (betanet, custom) have no should-refresh
-        // endpoint to consult — the request throws PeraServiceUnavailableError every
-        // tick. Returning the active network here keeps chain sync alive: algod and
-        // indexer need no Pera service and are the only sources these networks have.
-        // Checked BEFORE the request so the tick never pays for a throw that cannot
-        // succeed, and never reaches the rethrow below that engages backoff.
-        if (!isPeraBackedNetwork(activeNetwork)) {
-            return { networks: [activeNetwork], round: null }
-        }
-
-        // A prior tick's should-refresh request got 401/403 (BACKEND_API_KEY
-        // is wrong/missing) — skip re-issuing that request until
-        // start()/restart(). This backs off the should-refresh REQUEST only:
-        // algod/indexer use separate credentials (ALGOD_API_KEY/
-        // INDEXER_API_KEY), so a never-synced network still needs its
-        // force-sync fallback below — including a network the user switches
-        // to after the flag is already set.
-        if (this.hasAuthError) {
-            return neverSynced
-                ? { networks: [activeNetwork], round: null }
-                : { networks: [], round: null }
-        }
-
-        try {
-            const result = await sendShouldRefreshRequest(
-                activeNetwork,
-                addresses,
-                lastRefreshedRound[activeNetwork] ?? null,
-            )
-
-            if (result.refresh || neverSynced) {
-                return {
-                    networks: [activeNetwork],
-                    round: result.round ?? null,
+    private async reconcileSubmissions(): Promise<void> {
+        for (const { id } of this.deps.chains.list()) {
+            if (!broadcasterChainAdapters.has(id)) continue
+            const summary = await reconcileOpenSubmissions(id)
+            if (summary.confirmed + summary.failed + summary.progressed > 0) {
+                // A settled or progressed row changes the pending history row's status, and
+                // history queries are DB-cached with staleTime: Infinity, so a
+                // settle on a no-work tick would otherwise leave a stale row.
+                // Only the settled chain's: another chain's backend-read
+                // History would refetch for nothing.
+                invalidateTransactionQueriesForChain(this.deps.queryClient, id)
+                for (const key of this.scopeReadAt.keys()) {
+                    if (parseScopeKey(key).chainId === id) {
+                        this.scopeReadAt.delete(key)
+                    }
                 }
             }
-        } catch (error) {
-            const status = isHTTPError(error) ? error.response?.status : null
-            const isAuthError = status === 401 || status === 403
-            if (isAuthError) {
-                this.hasAuthError = true
-                logger.warn(
-                    'Should-refresh rejected as unauthorized — check BACKEND_API_KEY is set (see apps/browser/README.md)',
-                    { status },
-                )
-            }
-            // Check neverSynced before the auth branch: a never-synced
-            // network must force-sync regardless of the backend 401 — see
-            // the hasAuthError guard's comment above.
-            if (neverSynced) {
-                return { networks: [activeNetwork], round: null }
-            }
-            if (isAuthError) {
-                return { networks: [], round: null }
-            }
-            // Rethrow so the tick's catch engages backoff — swallowing here
-            // kept a persistently failing should-refresh retrying at the base
-            // 3 s interval forever.
-            throw error
+        }
+    }
+
+    private async syncScope(group: ScopeAddresses): Promise<ScopeSyncOutcome> {
+        const { scope, addresses } = group
+        const key = toScopeKey(scope)
+
+        const nowMs = Date.now()
+        const lastReadAt = this.scopeReadAt.get(key)
+        const unreadMs =
+            lastReadAt === undefined ? Infinity : nowMs - lastReadAt
+        // Negative when the device clock moved back; read rather than stall.
+        if (unreadMs < 0 || unreadMs >= MAX_UNREAD_SCOPE_MS) {
+            this.scopeReadAt.set(key, nowMs)
+            return this.syncScopeState(scope, addresses, null)
         }
 
-        return { networks: [], round: null }
+        const cursor = this.deps.stores.getChangeCursor(scope)
+        const signal = await this.readChangeSignal(scope, addresses, cursor)
+        if (!signal.changed) {
+            // Forward only: a signal source behind the reads' node would
+            // otherwise rewind the cursor and re-sync what was already read.
+            if (
+                typeof signal.cursor === 'number' &&
+                Number.isFinite(signal.cursor) &&
+                (cursor === null || signal.cursor > cursor)
+            ) {
+                this.deps.stores.setChangeCursor(scope, signal.cursor)
+            }
+            // Nothing new to read, but a change held earlier may now be due.
+            this.refreshChangedCharts(key, [], nowMs)
+            return CLEAN_OUTCOME
+        }
+        this.scopeReadAt.set(key, nowMs)
+        return this.syncScopeState(scope, addresses, signal.cursor ?? null)
     }
 
     /**
-     * Move the should-refresh checkpoint forward after an account pass.
-     *
-     * Only advances when every account fetch succeeded: the checkpoint is
-     * per-network, so advancing past a failed account's unfetched rounds
-     * would leave it stale until its next on-chain activity. The retry storm
-     * this used to cause is bounded elsewhere — a partial failure now feeds
-     * the tick backoff (see syncAll/tick) instead of freezing at the base
-     * poll cadence. On a clean pass, advances to the minimum round the
-     * fetches observed (state at round X covers all activity ≤ X), falling
-     * back to the backend-reported round only when no fetch reported one.
-     * If the observed round still trails the backend's, the next tick's
-     * should-refresh answers yes again and the sync retries until the data
-     * source catches up.
+     * Whether `scope` has anything to read. Deliberately does NOT advance the
+     * cursor on a change — that happens in syncScopeState (see
+     * resolveCheckpointRound) only after the pass actually observed the new
+     * state. Advancing up front loses updates: if the data source still lags
+     * the signal's source when we read it, every subsequent tick asks
+     * "anything since R?" and is told no, so the stale balances stick until
+     * unrelated on-chain activity.
      */
-    private advanceLastRefreshedRound(
-        network: Network,
-        accountResults: PromiseSettledResult<
-            Awaited<ReturnType<typeof fetchAndPersistAccount>>
-        >[],
-        fallbackRound: Nullable<number>,
-    ): void {
-        if (accountResults.length === 0) return
-
-        const observedRounds = accountResults
-            .map(r =>
-                r.status === 'fulfilled'
-                    ? (r.value?.observedRound ?? null)
-                    : null,
-            )
-            .filter((round): round is number => round !== null)
-
-        // A rejected fetch freezes the checkpoint: its account's state was
-        // not persisted, so moving forward would skip that account's rounds.
-        // The bounded retry lives in the tick backoff, not here.
-        const anyRejected = accountResults.some(r => r.status === 'rejected')
-        if (anyRejected) return
-
-        const round =
-            observedRounds.length > 0
-                ? Math.min(...observedRounds)
-                : fallbackRound
-        if (round === null) return
-
-        usePollingStore.getState().setLastRefreshedRound(network, round)
-    }
-
-    private async syncAll(
-        networks: Network[],
-        shouldRefreshRound: Nullable<number> = null,
-    ): Promise<{ hadTotalFailure: boolean; hadAccountFailure: boolean }> {
-        const accounts = useAccountsStore.getState().accounts
-        let hasRateLimitError = false
-        // Rejections freeze the checkpoint (see advanceLastRefreshedRound), so
-        // the caller must back off or it re-syncs the whole network every tick.
-        let hadAccountFailure = false
-        // Tracked across all phases because allSettled absorbs non-429 failures,
-        // so syncAll can make zero progress without ever throwing.
-        let hadAnySuccess = false
-        let hadAnyFailure = false
-        const recordOutcomes = (results: PromiseSettledResult<unknown>[]) => {
-            if (results.some(r => r.status === 'fulfilled'))
-                hadAnySuccess = true
-            if (results.some(r => r.status === 'rejected')) hadAnyFailure = true
+    private async readChangeSignal(
+        scope: ChainScope,
+        addresses: string[],
+        cursor: Nullable<number>,
+    ): Promise<ChangeDecision> {
+        const adapter = accountsChainAdapters.get(scope.chainId)
+        if (!adapter.fetchChangeSignal) {
+            return { changed: true, cursor: null }
         }
 
-        for (const network of networks) {
-            // 1. Sync all accounts, capped in flight (each failure isolated)
-            const accountResults = await mapWithConcurrency(
-                accounts,
-                ACCOUNT_FETCH_CONCURRENCY,
-                a => fetchAndPersistAccount(a.address, network),
-            )
-            recordOutcomes(accountResults)
-            if (accountResults.some(r => r.status === 'rejected')) {
-                hadAccountFailure = true
-            }
-            this.logFailures(
-                'account',
-                accountResults,
-                network,
-                i => accounts[i]?.address,
-            )
-            if (this.hasRateLimitFailure(accountResults)) {
-                hasRateLimitError = true
-            }
+        const key = toScopeKey(scope)
+        // This backs off the signal REQUEST only: the account reads use other
+        // credentials, so a never-synced scope still needs its force-sync.
+        if (this.authRefusedScopes.has(key)) {
+            return { changed: cursor === null, cursor: null }
+        }
 
-            // Only moves once this pass has demonstrably persisted state
-            // covering it — see advanceLastRefreshedRound.
-            this.advanceLastRefreshedRound(
-                network,
-                accountResults,
-                shouldRefreshRound,
-            )
+        try {
+            return await adapter.fetchChangeSignal(addresses, scope, cursor)
+        } catch (error) {
+            const isRefused = isRefusedCredential(error)
+            if (isRefused) {
+                this.authRefusedScopes.add(key)
+                logger.warn(
+                    'Change signal refused (401/403); not asked again until restart',
+                    {
+                        scope,
+                        status: isPeraNetworkError(error)
+                            ? error.status
+                            : undefined,
+                    },
+                )
+            }
+            // A never-synced scope must sync regardless of the refusal — see
+            // the authRefusedScopes guard above.
+            if (cursor === null) return { changed: true, cursor: null }
+            if (isRefused) return { changed: false, cursor: null }
+            // Rethrown so the scope backs off — swallowing here kept a
+            // persistently failing signal retrying at the base interval.
+            throw error
+        }
+    }
 
-            // Invalidation forces a wide DB re-read per account, so skip the
-            // unchanged ones — which is the common tick.
-            const changedAddresses = accounts
-                .map((a, i) => {
-                    const r = accountResults[i]
-                    return r.status === 'fulfilled' && r.value?.changed
-                        ? a.address
-                        : null
-                })
-                .filter((address): address is string => address !== null)
-            const anyHoldingsChanged = accountResults.some(
-                r => r.status === 'fulfilled' && r.value?.holdingsChanged,
+    // Phase order matters: the cursor advances off the account pass, and the
+    // asset gate reads that pass's holdings change.
+    private async syncScopeState(
+        scope: ChainScope,
+        addresses: string[],
+        fallbackCursor: Nullable<number>,
+    ): Promise<ScopeSyncOutcome> {
+        let isRateLimited = false
+        // Tracked across all phases because allSettled absorbs non-429 failures,
+        // so a pass can make zero progress without ever throwing.
+        let hadAnySuccess = false
+        let hadAnyFailure = false
+        const recordOutcome = (phase: SyncPhaseResult<unknown>) => {
+            if (phase.hasSuccess) hadAnySuccess = true
+            if (phase.hasFailure) hadAnyFailure = true
+            if (phase.isRateLimited) isRateLimited = true
+        }
+
+        const accountPass = await syncAccountsPhase(addresses, scope, 'account')
+        recordOutcome(accountPass)
+
+        const round = resolveCheckpointRound(
+            accountPass.results,
+            fallbackCursor,
+        )
+        if (round !== null) {
+            this.deps.stores.setChangeCursor(scope, round)
+        }
+
+        // Invalidation forces a wide DB re-read per account, so skip the
+        // unchanged ones — which is the common tick.
+        const { changedAddresses } = accountPass
+        // Keyed per scope: the debounce keeps only the latest run per key, so
+        // a shared key would drop the earlier scope's addresses.
+        if (changedAddresses.length > 0) {
+            this.debouncedInvalidate(`accounts:${toScopeKey(scope)}`, () =>
+                invalidateAccountQueriesForAddresses(
+                    this.deps.queryClient,
+                    changedAddresses,
+                    { includeCharts: false },
+                ),
             )
-            if (changedAddresses.length > 0) {
-                this.debouncedInvalidate('accounts', () =>
-                    invalidateAccountQueriesForAddresses(
+        }
+
+        const nowMs = Date.now()
+        this.refreshChangedCharts(toScopeKey(scope), changedAddresses, nowMs)
+        const dueKinds = this.dueAssetKinds(
+            scope,
+            nowMs,
+            accountPass.hasHoldingsChanged,
+        )
+        if (dueKinds.length > 0) {
+            const assetPass = await syncAssetsPhase(
+                scope,
+                dueKinds,
+                'asset-metadata-or-prices',
+            )
+            recordOutcome(assetPass)
+            // Only on success, so a failed pass retries next tick instead of
+            // waiting out the interval.
+            for (const kind of assetPass.succeededKinds) {
+                this.deps.stores.setLastSyncAt(scope, kind, nowMs)
+            }
+            // Skipped when every batch was rejected. Account queries go too:
+            // the balance/holdings read joins in metadata + price, but only
+            // this network's assets changed.
+            if (assetPass.hasSuccess) {
+                this.debouncedInvalidate('assets', () =>
+                    invalidateAssetQueries(this.deps.queryClient),
+                )
+                const scopeKey = toScopeKey(scope)
+                const includeCharts = this.claimChartRefresh(scopeKey, nowMs)
+                this.debouncedInvalidate(`accounts-assets:${scopeKey}`, () =>
+                    invalidateAccountQueriesForScope(
                         this.deps.queryClient,
-                        changedAddresses,
+                        scope,
+                        { includeCharts },
                     ),
                 )
             }
-
-            // 2. Asset metadata + prices. The whole-portfolio reads are
-            // expensive, so gate them on a holdings change or the coarse
-            // interval rather than running every tick.
-            const nowMs = Date.now()
-            const syncAssets =
-                anyHoldingsChanged ||
-                nowMs - (this.lastAssetSyncAt.get(network) ?? 0) >=
-                    ASSET_RESYNC_INTERVAL_MS
-            const syncPrices =
-                anyHoldingsChanged ||
-                nowMs - (this.lastPriceSyncAt.get(network) ?? 0) >=
-                    PRICE_RESYNC_INTERVAL_MS
-
-            if (syncAssets || syncPrices) {
-                // Fetched and stored under the active network so DB JOINs line up.
-                const assetIds = await getAllHeldAssetIdsForNetwork({ network })
-                const tasks: Array<{
-                    kind: 'assets' | 'prices'
-                    run: () => Promise<void>
-                }> = []
-                if (syncAssets) {
-                    tasks.push({
-                        kind: 'assets',
-                        run: () => fetchAndPersistAssets(assetIds, network),
-                    })
-                }
-                if (syncPrices) {
-                    tasks.push({
-                        kind: 'prices',
-                        run: () => fetchAndPersistPrices(assetIds, network),
-                    })
-                }
-
-                const assetResults = await Promise.allSettled(
-                    tasks.map(t => t.run()),
-                )
-                recordOutcomes(assetResults)
-                this.logFailures(
-                    'asset-metadata-or-prices',
-                    assetResults,
-                    network,
-                    i => tasks[i]?.kind,
-                )
-                if (this.hasRateLimitFailure(assetResults)) {
-                    hasRateLimitError = true
-                }
-                // Only on success, so a failed pass retries next tick instead of
-                // waiting out the interval.
-                assetResults.forEach((r, i) => {
-                    if (r.status !== 'fulfilled') return
-                    if (tasks[i].kind === 'assets') {
-                        this.lastAssetSyncAt.set(network, nowMs)
-                    } else {
-                        this.lastPriceSyncAt.set(network, nowMs)
-                    }
-                })
-                // Skipped when every batch was rejected. Account queries go too:
-                // the balance/holdings read joins in metadata + price, and any
-                // account may hold the new assets, so this one is necessarily
-                // broad.
-                if (assetResults.some(r => r.status === 'fulfilled')) {
-                    this.debouncedInvalidate('assets', () =>
-                        invalidateAssetQueries(this.deps.queryClient),
-                    )
-                    this.debouncedInvalidate('accounts-assets', () =>
-                        invalidateAccountQueries(this.deps.queryClient),
-                    )
-                }
-            }
-
-            // 4. Sync recent transactions for each account
-            const txResults = await mapWithConcurrency(
-                accounts,
-                ACCOUNT_FETCH_CONCURRENCY,
-                a => fetchAndPersistTransactions(a.address, network),
-            )
-            recordOutcomes(txResults)
-            this.logFailures(
-                'transactions',
-                txResults,
-                network,
-                i => accounts[i]?.address,
-            )
-            if (this.hasRateLimitFailure(txResults)) {
-                hasRateLimitError = true
-            }
-            // Skipped when every fetch was rejected — invalidation forces a DB
-            // re-read with no new data to surface.
-            if (txResults.some(r => r.status === 'fulfilled')) {
-                this.debouncedInvalidate('transactions', () =>
-                    invalidateTransactionQueries(this.deps.queryClient),
-                )
-            }
         }
 
-        if (hasRateLimitError) {
-            throw new Error('Rate limited by API')
+        const txPass = await syncTransactionsPhase(
+            addresses,
+            scope,
+            'transactions',
+        )
+        recordOutcome(txPass)
+        // Per scope, like the accounts key above.
+        const transactionsKey = `transactions:${toScopeKey(scope)}`
+        if (!hasCachedHistoryRows(scope.chainId)) {
+            // No cached rows, so History reads the backend: refetch it only
+            // for the accounts whose state changed, not on every pass.
+            if (changedAddresses.length > 0) {
+                this.debouncedInvalidate(transactionsKey, () =>
+                    invalidateTransactionQueriesForAddresses(
+                        this.deps.queryClient,
+                        changedAddresses,
+                        scope,
+                    ),
+                )
+            }
+        } else if (txPass.hasSuccess) {
+            // Skipped when every fetch was rejected — invalidation forces a DB
+            // re-read with no new data to surface.
+            this.debouncedInvalidate(transactionsKey, () =>
+                invalidateTransactionQueriesForScope(
+                    this.deps.queryClient,
+                    scope,
+                ),
+            )
         }
 
         return {
             hadTotalFailure: hadAnyFailure && !hadAnySuccess,
-            hadAccountFailure,
+            // Rejections freeze the cursor (see resolveCheckpointRound), so
+            // the caller must back off or it re-syncs the scope every tick.
+            hadAccountFailure: accountPass.hasFailure,
+            isRateLimited,
         }
     }
 
-    private logFailures(
-        phase: string,
-        results: PromiseSettledResult<unknown>[],
-        network: Network,
-        subject: (index: number) => Optional<string>,
-    ): void {
-        results.forEach((result, index) => {
-            if (result.status !== 'rejected') return
-            // Rate limits are handled separately via backoff — skip noise.
-            if (
-                result.reason instanceof Error &&
-                result.reason.message.includes('429')
-            ) {
-                return
-            }
-            logger.warn('Sync step failed', {
-                phase,
-                network,
-                subject: subject(index),
-                error:
-                    result.reason instanceof Error
-                        ? {
-                              message: result.reason.message,
-                              stack: result.reason.stack,
-                          }
-                        : result.reason,
-            })
-        })
-    }
-
-    private hasRateLimitFailure(
-        results: PromiseSettledResult<unknown>[],
-    ): boolean {
-        return results.some(
-            r =>
-                r.status === 'rejected' &&
-                r.reason instanceof Error &&
-                r.reason.message.includes('429'),
-        )
+    // The whole-portfolio asset reads are expensive, so each kind runs on a
+    // holdings change or once its coarse interval has elapsed, not every tick.
+    // The timestamps are persisted per scope, so a relaunch or a network
+    // switch back resumes the interval rather than re-pricing straight away.
+    private dueAssetKinds(
+        scope: ChainScope,
+        nowMs: number,
+        hasHoldingsChanged: boolean,
+    ): AssetSyncKind[] {
+        const isDue = (kind: AssetSyncKind, intervalMs: number): boolean => {
+            if (hasHoldingsChanged) return true
+            const elapsedMs =
+                nowMs - (this.deps.stores.getLastSyncAt(scope, kind) ?? 0)
+            // Negative when the device clock moved back past a persisted
+            // timestamp; without this the pass stalls until the clock catches up.
+            return elapsedMs < 0 || elapsedMs >= intervalMs
+        }
+        const kinds: AssetSyncKind[] = []
+        if (isDue('assets', ASSET_RESYNC_INTERVAL_MS)) kinds.push('assets')
+        if (
+            assetsChainAdapters.has(scope.chainId) &&
+            isDue('prices', PRICE_RESYNC_INTERVAL_MS)
+        ) {
+            kinds.push('prices')
+        }
+        return kinds
     }
 
     invalidateQueries(): void {
@@ -747,87 +875,108 @@ export class SyncService {
      */
     async refreshAccounts(
         addresses: string[],
-        network: Network,
+        scope: ChainScope,
+        options?: RefreshOptions,
     ): Promise<void> {
-        if (addresses.length === 0) return
+        return this.refreshSources([{ addresses, scope }], options)
+    }
 
-        const accountResults = await mapWithConcurrency(
-            addresses,
-            ACCOUNT_FETCH_CONCURRENCY,
-            a => fetchAndPersistAccount(a, network),
-        )
-        const txResults = await mapWithConcurrency(
-            addresses,
-            ACCOUNT_FETCH_CONCURRENCY,
-            a => fetchAndPersistTransactions(a, network),
-        )
+    /**
+     * `refreshAccounts` over several networks at once, as one pull on an
+     * account holding several chains. Each network reads on its own, so a
+     * failing one never holds back the rest; the app-wide invalidations fire
+     * once for the lot. Rejects with the first failure after the others land.
+     */
+    async refreshSources(
+        sources: readonly RefreshSource[],
+        options?: RefreshOptions,
+    ): Promise<void> {
+        const targets = sources.filter(({ addresses }) => addresses.length > 0)
+        if (targets.length === 0) return
 
-        this.logFailures(
-            'refresh-accounts',
-            accountResults,
-            network,
-            i => addresses[i],
+        const reads = await Promise.allSettled(
+            targets.map(({ addresses, scope }) =>
+                this.readRefreshSource(addresses, scope, options),
+            ),
         )
-        this.logFailures(
-            'refresh-transactions',
-            txResults,
-            network,
-            i => addresses[i],
-        )
+        const landed = targets.flatMap((target, index) => {
+            const read = reads[index]!
+            return read.status === 'fulfilled'
+                ? [{ ...target, ...read.value }]
+                : []
+        })
 
-        // New holdings land here with no metadata or price, so the asset row
-        // renders a skeleton. Enrich immediately rather than waiting for the
-        // coarse tick, which by then sees the holding already persisted
-        // (holdingsChanged === false) and won't fetch until the interval elapses.
-        const anyHoldingsChanged = accountResults.some(
-            r => r.status === 'fulfilled' && r.value?.holdingsChanged,
-        )
-        if (anyHoldingsChanged) {
-            // Self-contained so a read failure here can't skip the invalidations
-            // below. refreshAccounts logs but never throws.
-            try {
-                const assetIds = await getAllHeldAssetIdsForNetwork({ network })
-                const assetResults = await Promise.allSettled([
-                    fetchAndPersistAssets(assetIds, network),
-                    fetchAndPersistPrices(assetIds, network),
-                ])
-                this.logFailures(
-                    'refresh-asset-metadata-or-prices',
-                    assetResults,
-                    network,
-                    i => (i === 0 ? 'assets' : 'prices'),
-                )
-                if (assetResults.some(r => r.status === 'fulfilled')) {
-                    invalidateAssetQueries(this.deps.queryClient)
-                }
-            } catch (error) {
-                logger.warn('Refresh asset enrichment failed', {
-                    network,
-                    error:
-                        error instanceof Error
-                            ? { message: error.message, stack: error.stack }
-                            : error,
-                })
-            }
+        if (landed.some(read => read.hasAssetsRefreshed)) {
+            invalidateAssetQueries(this.deps.queryClient)
         }
-
         // A holdings change ripples beyond the refreshed addresses (any
         // mounted account read joins in the just-fetched asset metadata and
         // prices), so match the tick's broad accounts pass in that case.
         // Otherwise scope to the refreshed addresses — including the
         // multi-account wealth chart, which must reflect the send immediately.
-        if (anyHoldingsChanged) {
+        if (landed.some(read => read.hasHoldingsChanged)) {
             invalidateAccountQueries(this.deps.queryClient)
-        } else {
+        } else if (landed.length > 0) {
             invalidateAccountQueriesForAddresses(
                 this.deps.queryClient,
-                addresses,
+                landed.flatMap(({ addresses }) => addresses),
                 { includeMultiAccountKeys: true },
             )
         }
-        invalidateTransactionQueriesForAddresses(
-            this.deps.queryClient,
-            addresses,
+        landed.forEach(({ addresses, scope }) =>
+            invalidateTransactionQueriesForAddresses(
+                this.deps.queryClient,
+                addresses,
+                scope,
+                { shouldRefetchAllPages: true },
+            ),
         )
+
+        const failed = reads.find(read => read.status === 'rejected')
+        if (failed) throw failed.reason
+    }
+
+    private async readRefreshSource(
+        addresses: string[],
+        scope: ChainScope,
+        options?: RefreshOptions,
+    ): Promise<{ hasHoldingsChanged: boolean; hasAssetsRefreshed: boolean }> {
+        const accountPass = await syncAccountsPhase(
+            addresses,
+            scope,
+            'refresh-accounts',
+            options,
+        )
+        await syncTransactionsPhase(addresses, scope, 'refresh-transactions')
+
+        // New holdings land here with no metadata or price, so the asset row
+        // renders a skeleton. Enrich immediately rather than waiting for the
+        // coarse tick, which by then sees the holding already persisted
+        // (holdingsChanged === false) and won't fetch until the interval elapses.
+        const { hasHoldingsChanged } = accountPass
+        if (!hasHoldingsChanged) {
+            return { hasHoldingsChanged, hasAssetsRefreshed: false }
+        }
+        // Self-contained so a read failure here can't skip the invalidations.
+        try {
+            const assetPass = await syncAssetsPhase(
+                scope,
+                ['assets', 'prices'],
+                'refresh-asset-metadata-or-prices',
+            )
+            return {
+                hasHoldingsChanged,
+                hasAssetsRefreshed: assetPass.hasSuccess,
+            }
+        } catch (error) {
+            logger.warn('Refresh asset enrichment failed', {
+                scope,
+                error:
+                    error instanceof Error
+                        ? { message: error.message, stack: error.stack }
+                        : error,
+            })
+            return { hasHoldingsChanged, hasAssetsRefreshed: false }
+        }
     }
 }

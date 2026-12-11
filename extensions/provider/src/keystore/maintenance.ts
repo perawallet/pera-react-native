@@ -12,15 +12,43 @@
 
 import type { Key } from '@algorandfoundation/keystore-core'
 import {
+    MATERIAL_PREFIX,
     METADATA_PREFIX,
+    MasterKeyNotFoundError,
     decode,
+    destroyMasterKey,
+    readMasterKey,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
+import {
+    logger,
+    readAbsent,
+    readFailed,
+    readValue,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import {
     repairQuantumMaterial,
     type QuantumMaterialRepairResult,
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
+import {
+    masterKeyCopyFaults,
+    masterKeyReadReason,
+    type MasterKeyFault,
+} from './migrations/keychainFault'
+import { subtle } from './subtle'
+import {
+    splitFlatPasskeyCredentials,
+    type PasskeySplitResult,
+} from './passkeyCredentials/splitFlatPasskeyCredentials'
+import {
+    splitProviderCredential,
+    type FlatProviderCredential,
+} from './passkeyCredentials/splitProviderCredential'
+import { writeSplitProviderCredential } from './passkeyCredentials/splitCredentialStorage'
+
+export type { MasterKeyFault } from './migrations/keychainFault'
 
 /**
  * One-off repairs of the on-disk keystore, and the only place in the provider
@@ -85,3 +113,106 @@ export const runMaterialRepair = (deps: {
         storage: keystoreStorage,
         regenerate: deps.regenerate,
     })
+
+/** Binds {@link splitFlatPasskeyCredentials} to the live keystore storage. */
+export const runPasskeyCredentialSplit = (): Promise<PasskeySplitResult> =>
+    splitFlatPasskeyCredentials({
+        storage: keystoreStorage,
+        subtle,
+        masterKeyForRead: () => readMasterKey(),
+    })
+
+export type MasterKeyStatus = {
+    readonly result: ReadResult<true>
+    /** The fault of each copy the read gave up on, in read order. */
+    readonly copyFaults: readonly MasterKeyFault[]
+}
+
+/** Whether any sealed `m/` record is in keystore storage. */
+export const hasSealedMaterial = (): boolean =>
+    keystoreStorage.getAllKeys().some(key => key.startsWith(MATERIAL_PREFIX))
+
+/**
+ * Reads the master key only to learn whether it can be read, and zeroes it
+ * before returning. Never mints one: it calls `readMasterKey` and nothing else.
+ */
+export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
+    let masterKey: Uint8Array
+    try {
+        masterKey = await readMasterKey()
+    } catch (error) {
+        if (error instanceof MasterKeyNotFoundError) {
+            return { result: readAbsent(), copyFaults: ['missing'] }
+        }
+        const copyFaults = masterKeyCopyFaults(error)
+        return {
+            result: readFailed(masterKeyReadReason(copyFaults)),
+            copyFaults,
+        }
+    }
+    masterKey.fill(0)
+    return { result: readValue(true), copyFaults: [] }
+}
+
+/** Whether `id` has sealed material of its own under `m/<id>`. */
+export const hasKeyMaterial = (id: string): boolean =>
+    keystoreStorage.getString(MATERIAL_PREFIX + id) !== undefined
+
+/**
+ * Writes a passkey credential in the split layout the Android provider reads.
+ * Throws, leaving nothing behind, when the record could never be listed from
+ * `k/` or does not read back.
+ */
+export const writePasskeyCredential = async (
+    masterKey: Uint8Array,
+    id: string,
+    record: FlatProviderCredential,
+): Promise<void> => {
+    const split = splitProviderCredential(id, record)
+    if (split === undefined) {
+        throw new Error(
+            `passkey credential ${id} cannot be stored in the split layout`,
+        )
+    }
+    await writeSplitProviderCredential(
+        { storage: keystoreStorage, subtle },
+        masterKey,
+        id,
+        split,
+    )
+}
+
+/**
+ * Removes every keystore record straight from storage, for when the engine's
+ * own `clear()` cannot run. Returns whether none remain.
+ */
+export const clearKeystoreStorage = (): boolean => {
+    keystoreStorage.clearAll()
+    // MMKV appends rather than overwrites; compacting drops the old bytes.
+    keystoreStorage.trim()
+    return keystoreStorage.getAllKeys().length === 0
+}
+
+/**
+ * Empties the keystore's MMKV instance and deletes every copy of its master key, so
+ * nothing sealed before a wipe can be opened after it. The engine's own
+ * `clear()` removes only `m/` and `k/` records and keeps the key, leaving
+ * flat records a layout migration declined to adopt readable.
+ *
+ * Records go first: the engine mints a new master key only while this MMKV is
+ * empty, so a deleted key over a surviving record would fail every later
+ * write. A key that outlives its records seals nothing, so failing to delete
+ * it is logged rather than failing the wipe for good.
+ */
+export const wipeKeystoreStorage = async (): Promise<void> => {
+    if (!clearKeystoreStorage()) {
+        throw new Error('Keystore records remain after clearing storage')
+    }
+    try {
+        await destroyMasterKey()
+    } catch (error) {
+        logger.warn('Keystore master key outlived the wipe', { error })
+    }
+    // A write that landed during the await is sealed by the destroyed key.
+    if (keystoreStorage.getAllKeys().length > 0) clearKeystoreStorage()
+}

@@ -11,10 +11,12 @@
  */
 
 import { useState } from 'react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { useAgeGateStore } from '@perawallet/wallet-core-age-gate'
-import { getSyncService } from '@perawallet/wallet-core-background'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { expireAllAssets } from '@perawallet/wallet-core-assets'
+import { useAgeGateStore } from '@perawallet/wallet-core-device'
+import {
+    getSyncService,
+    resetSyncCursors,
+} from '@perawallet/wallet-core-background'
 import { useBannersStore } from '@perawallet/wallet-core-banners'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 
@@ -27,9 +29,7 @@ import { useStyles } from './styles'
 export const SettingsDeveloperManageCacheScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { showToast } = useToast()
-    const accounts = useAllAccounts()
-    const { network } = useNetwork()
+    const { showToast, errorToast } = useToast()
     const resetBanners = useBannersStore(state => state.resetState)
     const resetAgeGate = useAgeGateStore(state => state.resetState)
     const { deletePreference } = usePreferences()
@@ -37,23 +37,20 @@ export const SettingsDeveloperManageCacheScreen = () => {
 
     const handleRefreshCache = async () => {
         setIsRefreshing(true)
-        const addresses = accounts?.map(account => account.address) ?? []
         try {
-            const syncService = getSyncService()
-            await syncService.refreshAccounts(addresses, network)
-            syncService.invalidateQueries()
+            await expireAllAssets()
+            resetSyncCursors()
+            getSyncService().restart()
             showToast({
                 title: t('settings.developer.refresh_cache_success_title'),
                 body: t('settings.developer.refresh_cache_success_body'),
                 type: 'success',
             })
         } catch {
-            // lanekeep-ignore-next-line pera/no-error-toast-in-catch reason: refresh_cache_error_* names this dev action; showError would fall through to the generic errors.general.* copy
-            showToast({
-                title: t('settings.developer.refresh_cache_error_title'),
-                body: t('settings.developer.refresh_cache_error_body'),
-                type: 'error',
-            })
+            errorToast(
+                t('settings.developer.refresh_cache_error_title'),
+                t('settings.developer.refresh_cache_error_body'),
+            )
         } finally {
             setIsRefreshing(false)
         }

@@ -16,9 +16,9 @@ import {
     useRampHistoryInfiniteQuery,
     type RampHistoryItem,
 } from '@perawallet/wallet-core-onramp'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useSelectedAccountAddress } from '@perawallet/wallet-core-accounts'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 
 import { useOnrampHistory } from '../useOnrampHistory'
 
@@ -27,16 +27,28 @@ vi.mock('@perawallet/wallet-core-onramp', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: vi.fn(),
+    useDeploymentDeviceID: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: vi.fn(),
+vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
+    useOnrampAccount: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccountAddress: vi.fn(),
+const mockRequestBottomSheet = vi.hoisted(() => vi.fn())
+
+vi.mock('@modules/bottom-sheet', () => ({
+    useBottomSheet: () => ({ request: mockRequestBottomSheet }),
 }))
+
+const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
+const onrampAccountAt = (
+    address: Nullable<string>,
+): ReturnType<typeof useOnrampAccount> => ({
+    account: null,
+    scope: address === null ? null : SCOPE,
+    address,
+})
 
 const makeItem = (id: string): RampHistoryItem =>
     ({
@@ -64,6 +76,7 @@ const makeQueryResult = (
     isLoading: false,
     isFetchingNextPage: false,
     isError: false,
+    isAccountNotOnDevice: false,
     error: null,
     hasNextPage: false,
     fetchNextPage: mockFetchNextPage,
@@ -74,14 +87,8 @@ const makeQueryResult = (
 describe('useOnrampHistory', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        vi.mocked(useNetwork).mockReturnValue({
-            network: 'mainnet',
-        } as never)
-        vi.mocked(useDeviceID).mockReturnValue('device-123')
-        vi.mocked(useSelectedAccountAddress).mockReturnValue({
-            selectedAccountAddress: 'ADDR',
-            setSelectedAccountAddress: vi.fn(),
-        })
+        vi.mocked(useDeploymentDeviceID).mockReturnValue('device-123')
+        vi.mocked(useOnrampAccount).mockReturnValue(onrampAccountAt('ADDR'))
         vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
             makeQueryResult(),
         )
@@ -97,6 +104,7 @@ describe('useOnrampHistory', () => {
         renderHook(() => useOnrampHistory())
 
         expect(useRampHistoryInfiniteQuery).toHaveBeenCalledWith({
+            scope: SCOPE,
             deviceId: 'device-123',
             accountAddress: 'ADDR',
             status: undefined,
@@ -115,11 +123,22 @@ describe('useOnrampHistory', () => {
 
         expect(result.current.statusFilter).toBe('completed')
         expect(useRampHistoryInfiniteQuery).toHaveBeenLastCalledWith({
+            scope: SCOPE,
             deviceId: 'device-123',
             accountAddress: 'ADDR',
             status: 'completed',
             isActive: true,
         })
+    })
+
+    it('passes through that the device does not hold the account', () => {
+        vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
+            makeQueryResult({ isError: true, isAccountNotOnDevice: true }),
+        )
+
+        const { result } = renderHook(() => useOnrampHistory())
+
+        expect(result.current.isAccountNotOnDevice).toBe(true)
     })
 
     it('passes hasNextPage and fetchNextPage through from the query', () => {
@@ -135,8 +154,8 @@ describe('useOnrampHistory', () => {
         expect(mockFetchNextPage).toHaveBeenCalledTimes(1)
     })
 
-    it('falls back to empty deviceId when useDeviceID returns null', () => {
-        vi.mocked(useDeviceID).mockReturnValue(null)
+    it('falls back to empty deviceId when useDeploymentDeviceID returns null', () => {
+        vi.mocked(useDeploymentDeviceID).mockReturnValue(null)
 
         renderHook(() => useOnrampHistory())
 
@@ -145,11 +164,8 @@ describe('useOnrampHistory', () => {
         )
     })
 
-    it('falls back to empty accountAddress when selectedAccountAddress is null', () => {
-        vi.mocked(useSelectedAccountAddress).mockReturnValue({
-            selectedAccountAddress: null,
-            setSelectedAccountAddress: vi.fn(),
-        })
+    it('falls back to empty accountAddress when no account is selected', () => {
+        vi.mocked(useOnrampAccount).mockReturnValue(onrampAccountAt(null))
 
         renderHook(() => useOnrampHistory())
 
@@ -179,5 +195,15 @@ describe('useOnrampHistory', () => {
 
         result.current.refetch()
         expect(mockRefetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the order details sheet when a row is pressed', () => {
+        const { result } = renderHook(() => useOnrampHistory())
+
+        act(() => result.current.handleItemPress(makeItem('order-1')))
+
+        expect(mockRequestBottomSheet).toHaveBeenCalledWith(
+            expect.objectContaining({ contents: expect.anything() }),
+        )
     })
 })

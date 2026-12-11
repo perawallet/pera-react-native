@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { eq, sql } from 'drizzle-orm'
 import { Decimal } from 'decimal.js'
 import {
     runMigrations,
@@ -24,12 +24,29 @@ import {
     upsertTransactions,
     getTransactionHistory,
     getLatestTransactionRoundTime,
-    getCloseRowsMissingCloseAmount,
-    getSwapRowsMissingAssetFacts,
-    persistResolvedSwapAssetFacts,
-    updateTransactionCloseAmount,
+    getRowsByChainData,
+    getChainDataValue,
+    setChainDataValue,
+    getSentToAddresses,
+    getCounterpartyTransfers,
 } from '../repository'
-import { TransactionsSchema } from '../schema'
+import { AccountTransactionsSchema, TransactionsSchema } from '../schema'
+import {
+    historyChainAdapters,
+    TransactionHistoryRowsUnsupportedError,
+} from '../../history-adapter'
+import {
+    FIXTURE_PATHS,
+    fixtureChainDataOf,
+    fixtureDataOf,
+    fixtureHistoryAdapter,
+    type FixtureChainData,
+} from '../../__tests__/fixture-chain-data'
+import {
+    i18nKey,
+    type ChainScope,
+    type TransactionSummary,
+} from '@perawallet/wallet-core-chain-contract'
 
 describe('transaction repository', () => {
     let db: Database
@@ -40,15 +57,44 @@ describe('transaction repository', () => {
         db = result.db
         teardown = result.teardown
         await runMigrations(db, migrations)
+        historyChainAdapters.register(fixtureHistoryAdapter())
     })
 
     afterEach(() => {
         teardown()
+        historyChainAdapters.reset()
     })
 
-    const makeTx = (
-        overrides: Partial<TransactionHistoryItem> = {},
-    ): TransactionHistoryItem => ({
+    // Stands in for the chain's own repair (chain-algorand's
+    // resolveAlgorandAssetFacts); the repository only has to apply it.
+    const registerPlaceholderRepair = () => {
+        historyChainAdapters.reset()
+        historyChainAdapters.register(
+            fixtureHistoryAdapter({
+                resolveAssetFacts: (assetId, facts) =>
+                    String(assetId) === '0'
+                        ? { unitName: 'ALGO', decimals: 6 }
+                        : facts,
+            }),
+        )
+    }
+
+    const closeRowsMissingAmount = () =>
+        getRowsByChainData({
+            db,
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            accountAddress: 'ACCT1',
+            present: [FIXTURE_PATHS.closeTo],
+            missing: [FIXTURE_PATHS.closeAmount],
+        })
+
+    const makeTx = ({
+        closeTo,
+        closeAmount,
+        swapGroupDetail,
+        ...overrides
+    }: Partial<TransactionHistoryItem> &
+        Partial<FixtureChainData> = {}): TransactionHistoryItem => ({
         id: 'TX001',
         txType: 'pay',
         sender: 'SENDER_ADDR',
@@ -56,22 +102,41 @@ describe('transaction repository', () => {
         confirmedRound: 12345,
         roundTime: 1700000000,
         fee: new Decimal(1000),
-        groupId: null,
         amount: new Decimal(5000000),
-        closeTo: null,
-        applicationId: null,
-        innerTransactionCount: null,
         asset: null,
-        swapGroupDetail: null,
         interpretedMeaning: null,
         balanceImpacts: [],
+        chainData: fixtureChainDataOf({
+            closeTo,
+            closeAmount,
+            swapGroupDetail,
+        }),
         ...overrides,
+    })
+
+    // Every other test writes and reads through the same encoder, so only a raw
+    // read catches a writer that stops storing what existing installs hold.
+    it('stores the scope key in both tables', async () => {
+        await upsertTransactions({
+            db,
+            items: [makeTx()],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+        })
+
+        for (const table of ['transactions', 'account_transactions']) {
+            const rows = (await db.all(
+                sql.raw(`select scope from ${table}`),
+            )) as Array<[string]>
+            expect(rows.map(([scope]) => scope)).toEqual(['algorand/testnet'])
+        }
     })
 
     // The syncer only fetches transactions newer than the newest cached one,
     // so a row that captured the backend's `asset(0)` placeholder is never
     // refetched — the read path is the only place it can be repaired.
     it('overrides a cached ALGO balance-impact placeholder on read', async () => {
+        registerPlaceholderRepair()
         await upsertTransactions({
             db,
             items: [
@@ -88,13 +153,13 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result[0].balanceImpacts[0]).toEqual({
@@ -106,6 +171,7 @@ describe('transaction repository', () => {
     })
 
     it('overrides a cached ALGO asset-summary placeholder on read', async () => {
+        registerPlaceholderRepair()
         await upsertTransactions({
             db,
             items: [
@@ -119,52 +185,17 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result[0].asset?.unitName).toBe('ALGO')
         expect(result[0].asset?.decimals).toBe(6)
-    })
-
-    // A cached swap row can carry no ids, no unit names and no decimals.
-    // Nothing can recover the names, but decimals must default to 6: 0 would
-    // inflate the amounts by six orders of magnitude.
-    it('defaults swap decimals for rows cached without them', async () => {
-        const legacyDetail = {
-            assetInId: null,
-            assetInUnitName: '',
-            assetOutId: null,
-            assetOutUnitName: '',
-            amountIn: new Decimal(1000000),
-            amountOut: new Decimal(5000000),
-        }
-
-        await upsertTransactions({
-            db,
-            items: [
-                makeTx({
-                    swapGroupDetail:
-                        legacyDetail as TransactionHistoryItem['swapGroupDetail'],
-                }),
-            ],
-            accountAddress: 'ACCT1',
-            network: 'mainnet',
-        })
-
-        const result = await getTransactionHistory({
-            db,
-            accountAddress: 'ACCT1',
-            network: 'mainnet',
-        })
-
-        expect(result[0].swapGroupDetail?.assetInDecimals).toBe(6)
-        expect(result[0].swapGroupDetail?.assetOutDecimals).toBe(6)
     })
 
     it('inserts and retrieves transactions', async () => {
@@ -172,13 +203,13 @@ describe('transaction repository', () => {
             db,
             items: [makeTx()],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result).toHaveLength(1)
@@ -198,17 +229,31 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
-        expect(result[0].closeTo).toBe('CLOSE_ADDR')
-        expect(result[0].closeAmount).toEqual(new Decimal('50854132929'))
+        expect(fixtureDataOf(result[0]).closeTo).toBe('CLOSE_ADDR')
+        expect(fixtureDataOf(result[0]).closeAmount).toEqual(
+            new Decimal('50854132929'),
+        )
+    })
+
+    it('never lists a row whose chain_data is not valid JSON', async () => {
+        await upsertTransactions({
+            db,
+            items: [makeTx({ closeTo: 'CLOSE_ADDR', closeAmount: null })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        await db.run(sql`update transactions set chain_data = '{not json'`)
+
+        expect(await closeRowsMissingAmount()).toEqual([])
     })
 
     it('keeps a known closeAmount when another account re-upserts the shared row without one', async () => {
@@ -225,25 +270,71 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'SENDER_ACCT',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await upsertTransactions({
             db,
             items: [makeTx({ closeTo: 'CLOSE_ADDR', closeAmount: null })],
             accountAddress: 'RECEIVER_ACCT',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'SENDER_ACCT',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
-        expect(result[0].closeAmount).toEqual(new Decimal('50854132929'))
+        expect(fixtureDataOf(result[0]).closeAmount).toEqual(
+            new Decimal('50854132929'),
+        )
     })
 
-    it('lists close rows missing their closeAmount for backfill', async () => {
+    it('merges the keys of a merged object path, replacing only the keys an upsert carries', async () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        historyChainAdapters.reset()
+        historyChainAdapters.register(
+            fixtureHistoryAdapter({
+                chainData: {
+                    encode: ({ chainData }) => JSON.stringify(chainData),
+                    decode: json => ({
+                        roundTime: 0,
+                        chainData: JSON.parse(json),
+                    }),
+                    assetIdPaths: [],
+                    stickyPaths: [],
+                    mergedObjectPaths: ['$.byAccount'],
+                },
+            }),
+        )
+        const reading = (byAccount: Record<string, number[]>) =>
+            ({
+                ...makeTx(),
+                chainData: { byAccount },
+            }) as unknown as TransactionHistoryItem
+        await upsertTransactions({
+            db,
+            items: [reading({ A: [1], B: [2] })],
+            accountAddress: 'A',
+            scope,
+        })
+        await upsertTransactions({
+            db,
+            items: [reading({ B: [3], C: [4] })],
+            accountAddress: 'B',
+            scope,
+        })
+
+        const [row] = await getTransactionHistory({
+            db,
+            accountAddress: 'A',
+            scope,
+        })
+
+        expect(row.chainData).toEqual({ byAccount: { A: [1], B: [3], C: [4] } })
+    })
+
+    it('lists the rows holding every present path and none of the missing ones', async () => {
         await upsertTransactions({
             db,
             items: [
@@ -260,18 +351,15 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
-        const rows = await getCloseRowsMissingCloseAmount({
-            db,
-            network: 'mainnet',
-        })
+        const rows = await closeRowsMissingAmount()
 
         expect(rows.map(row => row.id)).toEqual(['TXSTALE'])
     })
 
-    it('updates a single transaction closeAmount in place', async () => {
+    it('sets a chain_data value in place', async () => {
         await upsertTransactions({
             db,
             items: [
@@ -282,22 +370,25 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
-        await updateTransactionCloseAmount({
+        await setChainDataValue({
             db,
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             id: 'TXSTALE',
-            network: 'mainnet',
-            closeAmount: new Decimal('50854132929'),
+            path: FIXTURE_PATHS.closeAmount,
+            value: '50854132929',
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
-        expect(result[0].closeAmount).toEqual(new Decimal('50854132929'))
+        expect(fixtureDataOf(result[0]).closeAmount).toEqual(
+            new Decimal('50854132929'),
+        )
     })
 
     it('upserts duplicate transaction IDs without duplicating', async () => {
@@ -305,23 +396,140 @@ describe('transaction repository', () => {
             db,
             items: [makeTx({ amount: new Decimal(100) })],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await upsertTransactions({
             db,
             items: [makeTx({ amount: new Decimal(200) })],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result).toHaveLength(1)
         expect(result[0].amount).toEqual(new Decimal(200))
+    })
+
+    it('keeps one row per scope for the same transaction id', async () => {
+        await upsertTransactions({
+            db,
+            items: [makeTx({ amount: new Decimal(100) })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        await upsertTransactions({
+            db,
+            items: [makeTx({ amount: new Decimal(200) })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+        })
+        await upsertTransactions({
+            db,
+            items: [makeTx({ amount: new Decimal(300) })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+        })
+
+        const mainnet = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        const testnet = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
+        })
+
+        expect(mainnet.map(tx => [tx.id, tx.amount])).toEqual([
+            ['TX001', new Decimal(100)],
+        ])
+        expect(testnet.map(tx => [tx.id, tx.amount])).toEqual([
+            ['TX001', new Decimal(300)],
+        ])
+    })
+
+    it('stores a pending transaction that has no round yet', async () => {
+        await upsertTransactions({
+            db,
+            items: [makeTx({ status: 'pending', confirmedRound: undefined })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        const [pending] = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        expect(pending.status).toBe('pending')
+        expect(pending.confirmedRound).toBeUndefined()
+    })
+
+    it('confirms a pending row when the transaction is synced with its round', async () => {
+        await upsertTransactions({
+            db,
+            items: [makeTx({ status: 'pending', confirmedRound: undefined })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        await upsertTransactions({
+            db,
+            items: [makeTx({ confirmedRound: 777 })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        const [confirmed] = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        expect(confirmed.status).toBe('confirmed')
+        expect(confirmed.confirmedRound).toBe(777)
+    })
+
+    it('moves the account link to the confirmed round time', async () => {
+        await upsertTransactions({
+            db,
+            items: [
+                makeTx({
+                    status: 'pending',
+                    confirmedRound: undefined,
+                    roundTime: 1700000000,
+                }),
+            ],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        await upsertTransactions({
+            db,
+            items: [makeTx({ confirmedRound: 777, roundTime: 1700000042 })],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        const latest = await getLatestTransactionRoundTime({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        const beforeConfirmation = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+            atOrBeforeRoundTime: 1700000041,
+        })
+
+        expect(latest).toBe(1700000042)
+        expect(beforeConfirmation).toEqual([])
     })
 
     it('filters by assetId', async () => {
@@ -339,20 +547,20 @@ describe('transaction repository', () => {
                 makeTx({ id: 'TX_NO_ASSET' }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const withAsset = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             assetId: '31566704',
         })
 
         const all = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(withAsset).toHaveLength(1)
@@ -398,7 +606,7 @@ describe('transaction repository', () => {
                     txType: 'appl',
                     roundTime: 1_700_000_200,
                     swapGroupDetail:
-                        swapDetail as TransactionHistoryItem['swapGroupDetail'],
+                        swapDetail as FixtureChainData['swapGroupDetail'],
                 }),
                 makeTx({
                     id: 'TX_OTHER_ASSET',
@@ -408,19 +616,19 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const usdc = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             assetId: '31566704',
         })
         const algo = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             assetId: '0',
         })
 
@@ -432,6 +640,31 @@ describe('transaction repository', () => {
             'TX_SWAP_APPL',
             'TX_SWAP_DETAIL_ONLY',
         ])
+    })
+
+    it('skips a row that will not parse and serves the rest of the page', async () => {
+        await upsertTransactions({
+            db,
+            items: [
+                makeTx({ id: 'TX_GOOD', roundTime: 1_700_000_100 }),
+                makeTx({ id: 'TX_BROKEN', roundTime: 1_700_000_000 }),
+            ],
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+        await db
+            .update(TransactionsSchema)
+            .set({ chainData: '{not json' })
+            .where(eq(TransactionsSchema.id, 'TX_BROKEN'))
+            .run()
+
+        const result = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
+        })
+
+        expect(result.map(tx => tx.id)).toEqual(['TX_GOOD'])
     })
 
     it('keeps the asset filter working when a cached row holds malformed JSON', async () => {
@@ -451,13 +684,13 @@ describe('transaction repository', () => {
                 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await db
             .update(TransactionsSchema)
             .set({
                 balanceImpactsJson: '{not json',
-                swapGroupDetailJson: '{not json',
+                chainData: '{not json',
             })
             .where(eq(TransactionsSchema.id, 'TX_BROKEN'))
             .run()
@@ -465,7 +698,7 @@ describe('transaction repository', () => {
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             assetId: '31566704',
         })
 
@@ -481,13 +714,13 @@ describe('transaction repository', () => {
             db,
             items,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             limit: 3,
         })
 
@@ -503,13 +736,13 @@ describe('transaction repository', () => {
                 makeTx({ id: 'TX_MID', roundTime: 1700000500 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result.map(r => r.id)).toEqual(['TX_NEW', 'TX_MID', 'TX_OLD'])
@@ -520,24 +753,24 @@ describe('transaction repository', () => {
             db,
             items: [makeTx({ id: 'TX_MAIN' })],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         await upsertTransactions({
             db,
             items: [makeTx({ id: 'TX_TEST' })],
             accountAddress: 'ACCT1',
-            network: 'testnet',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
         })
 
         const mainnet = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
         const testnet = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'testnet',
+            scope: { chainId: 'algorand', networkId: 'testnet' } as const,
         })
 
         expect(mainnet).toHaveLength(1)
@@ -572,17 +805,19 @@ describe('transaction repository', () => {
             db,
             items: [makeTx({ asset, swapGroupDetail, interpretedMeaning })],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result[0].asset).toEqual(asset)
-        expect(result[0].swapGroupDetail).toEqual(swapGroupDetail)
+        expect(fixtureDataOf(result[0]).swapGroupDetail).toEqual(
+            swapGroupDetail,
+        )
         expect(result[0].interpretedMeaning).toEqual(interpretedMeaning)
     })
 
@@ -606,13 +841,13 @@ describe('transaction repository', () => {
             db,
             items: [makeTx({ txType: 'appl', balanceImpacts })],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result[0].balanceImpacts).toEqual(balanceImpacts)
@@ -623,13 +858,13 @@ describe('transaction repository', () => {
             db,
             items: [makeTx()],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result[0].balanceImpacts).toEqual([])
@@ -644,13 +879,13 @@ describe('transaction repository', () => {
                 makeTx({ id: 'TX3', roundTime: 3000 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             atOrBeforeRoundTime: 2500,
         })
 
@@ -668,13 +903,13 @@ describe('transaction repository', () => {
                 makeTx({ id: 'TX3', roundTime: 2000 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getTransactionHistory({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
             atOrBeforeRoundTime: 2000,
         })
 
@@ -696,7 +931,10 @@ describe('transaction repository', () => {
                     makeTx({ id: 'TX_JAN03', roundTime: JAN_03 + 100 }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
         })
 
@@ -704,7 +942,10 @@ describe('transaction repository', () => {
             const result = await getTransactionHistory({
                 db,
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
                 afterTime: '2024-01-02',
             })
 
@@ -715,7 +956,10 @@ describe('transaction repository', () => {
             const result = await getTransactionHistory({
                 db,
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
                 beforeTime: '2024-01-02',
             })
 
@@ -726,7 +970,10 @@ describe('transaction repository', () => {
             const result = await getTransactionHistory({
                 db,
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
                 afterTime: '2024-01-02',
                 beforeTime: '2024-01-02',
             })
@@ -738,7 +985,10 @@ describe('transaction repository', () => {
             const result = await getTransactionHistory({
                 db,
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
                 afterTime: 'not-a-date',
             })
 
@@ -755,13 +1005,13 @@ describe('transaction repository', () => {
                 makeTx({ id: 'TX3', roundTime: 2000 }),
             ],
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         const result = await getLatestTransactionRoundTime({
             db,
             accountAddress: 'ACCT1',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result).toBe(3000)
@@ -771,13 +1021,13 @@ describe('transaction repository', () => {
         const result = await getLatestTransactionRoundTime({
             db,
             accountAddress: 'UNKNOWN',
-            network: 'mainnet',
+            scope: { chainId: 'algorand', networkId: 'mainnet' } as const,
         })
 
         expect(result).toBeNull()
     })
 
-    describe('getSwapRowsMissingAssetFacts', () => {
+    describe('getRowsByChainData', () => {
         const legacySwapDetail = {
             assetInId: null,
             assetInUnitName: '',
@@ -785,7 +1035,19 @@ describe('transaction repository', () => {
             assetOutUnitName: '',
             amountIn: new Decimal(1000000),
             amountOut: new Decimal(5000000),
-        } as unknown as TransactionHistoryItem['swapGroupDetail']
+        } as unknown as FixtureChainData['swapGroupDetail']
+
+        const swapRowsMissingFacts = (accountAddress = 'ACCT1') =>
+            getRowsByChainData({
+                db,
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
+                accountAddress,
+                present: [FIXTURE_PATHS.swapGroupDetail],
+                missing: [FIXTURE_PATHS.swapAssetInDecimals],
+            })
 
         const healedSwapDetail = {
             assetInId: '0',
@@ -805,16 +1067,41 @@ describe('transaction repository', () => {
                     makeTx({ id: 'STALE', swapGroupDetail: legacySwapDetail }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
 
-            const rows = await getSwapRowsMissingAssetFacts({
-                db,
-                network: 'mainnet',
-                accountAddress: 'ACCT1',
-            })
+            const rows = await swapRowsMissingFacts()
 
             expect(rows).toEqual([{ id: 'STALE', roundTime: 1700000000 }])
+        })
+
+        it('skips rows with no round time, which a time-windowed refetch cannot reach', async () => {
+            await upsertTransactions({
+                db,
+                items: [
+                    makeTx({
+                        id: 'UNTIMED',
+                        swapGroupDetail: legacySwapDetail,
+                    }),
+                ],
+                accountAddress: 'ACCT1',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
+            })
+            await db
+                .update(AccountTransactionsSchema)
+                .set({ roundTime: null })
+                .where(eq(AccountTransactionsSchema.transactionId, 'UNTIMED'))
+                .run()
+
+            const rows = await swapRowsMissingFacts()
+
+            expect(rows).toEqual([])
         })
 
         it('ignores rows that already carry decimals', async () => {
@@ -824,14 +1111,13 @@ describe('transaction repository', () => {
                     makeTx({ id: 'HEALED', swapGroupDetail: healedSwapDetail }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
 
-            const rows = await getSwapRowsMissingAssetFacts({
-                db,
-                network: 'mainnet',
-                accountAddress: 'ACCT1',
-            })
+            const rows = await swapRowsMissingFacts()
 
             expect(rows).toEqual([])
         })
@@ -843,7 +1129,10 @@ describe('transaction repository', () => {
                     makeTx({ id: 'MINE', swapGroupDetail: legacySwapDetail }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
             await upsertTransactions({
                 db,
@@ -851,19 +1140,18 @@ describe('transaction repository', () => {
                     makeTx({ id: 'THEIRS', swapGroupDetail: legacySwapDetail }),
                 ],
                 accountAddress: 'ACCT2',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
 
-            const rows = await getSwapRowsMissingAssetFacts({
-                db,
-                network: 'mainnet',
-                accountAddress: 'ACCT1',
-            })
+            const rows = await swapRowsMissingFacts()
 
             expect(rows.map(row => row.id)).toEqual(['MINE'])
         })
 
-        it('survives a row whose stored detail is not valid JSON', async () => {
+        it('skips a row whose chain_data is not valid JSON', async () => {
             await upsertTransactions({
                 db,
                 items: [
@@ -871,53 +1159,122 @@ describe('transaction repository', () => {
                     makeTx({ id: 'STALE', swapGroupDetail: legacySwapDetail }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
             await db
                 .update(TransactionsSchema)
-                .set({ swapGroupDetailJson: 'not json at all' })
+                .set({ chainData: 'not json at all' })
                 .where(eq(TransactionsSchema.id, 'BROKEN'))
                 .run()
 
-            const rows = await getSwapRowsMissingAssetFacts({
-                db,
-                network: 'mainnet',
-                accountAddress: 'ACCT1',
-            })
+            const rows = await swapRowsMissingFacts()
 
-            expect(rows.map(row => row.id).sort()).toEqual(['BROKEN', 'STALE'])
+            expect(rows.map(row => row.id)).toEqual(['STALE'])
         })
 
-        it('stops listing a row once its resolved facts are persisted', async () => {
+        it('lists only rows whose path holds one of the given values', async () => {
+            const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+            await upsertTransactions({
+                db,
+                items: [
+                    makeTx({ id: 'OPEN', closeTo: 'pending' }),
+                    makeTx({ id: 'RUNNING', closeTo: 'in_progress' }),
+                    makeTx({ id: 'DONE', closeTo: 'completed' }),
+                    makeTx({ id: 'NONE', closeTo: null }),
+                ],
+                accountAddress: 'ACCT1',
+                scope,
+            })
+
+            const rows = await getRowsByChainData({
+                db,
+                scope,
+                accountAddress: 'ACCT1',
+                oneOf: [
+                    {
+                        path: FIXTURE_PATHS.closeTo,
+                        values: ['pending', 'in_progress'],
+                    },
+                ],
+            })
+
+            expect(rows.map(row => row.id).sort()).toEqual(['OPEN', 'RUNNING'])
+        })
+
+        it('stops listing a row once the missing path is set', async () => {
             await upsertTransactions({
                 db,
                 items: [
                     makeTx({ id: 'STALE', swapGroupDetail: legacySwapDetail }),
                 ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
 
-            await persistResolvedSwapAssetFacts({
+            await setChainDataValue({
                 db,
-                network: 'mainnet',
-                ids: ['STALE'],
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
+                id: 'STALE',
+                path: FIXTURE_PATHS.swapAssetInDecimals,
+                value: 6,
             })
 
+            expect(await swapRowsMissingFacts()).toEqual([])
             expect(
-                await getSwapRowsMissingAssetFacts({
+                await getChainDataValue({
                     db,
-                    network: 'mainnet',
-                    accountAddress: 'ACCT1',
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'mainnet',
+                    } as const,
+                    id: 'STALE',
+                    path: FIXTURE_PATHS.swapAssetInDecimals,
                 }),
-            ).toEqual([])
+            ).toBe('6')
+        })
 
-            const [row] = await getTransactionHistory({
+        // One draw of `limit` rows from a fixed order would serve the same
+        // rows on every pass, so failures there would starve the rest.
+        it('rotates which matching rows a bounded pass returns', async () => {
+            await upsertTransactions({
                 db,
+                items: [
+                    makeTx({ id: 'A', swapGroupDetail: legacySwapDetail }),
+                    makeTx({ id: 'B', swapGroupDetail: legacySwapDetail }),
+                ],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
-            expect(row.swapGroupDetail?.assetInDecimals).toBe(6)
+
+            const seen = new Set<string>()
+            for (let pass = 0; pass < 50 && seen.size < 2; pass++) {
+                const [row] = await getRowsByChainData({
+                    db,
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'mainnet',
+                    } as const,
+                    accountAddress: 'ACCT1',
+                    present: [FIXTURE_PATHS.swapGroupDetail],
+                    missing: [FIXTURE_PATHS.swapAssetInDecimals],
+                    limit: 1,
+                })
+                seen.add(row.id)
+            }
+
+            expect(seen).toEqual(new Set(['A', 'B']))
         })
 
         it('ignores non-swap rows', async () => {
@@ -925,16 +1282,279 @@ describe('transaction repository', () => {
                 db,
                 items: [makeTx({ id: 'PLAIN' })],
                 accountAddress: 'ACCT1',
-                network: 'mainnet',
+                scope: {
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                } as const,
             })
 
-            const rows = await getSwapRowsMissingAssetFacts({
-                db,
-                network: 'mainnet',
-                accountAddress: 'ACCT1',
-            })
+            const rows = await swapRowsMissingFacts()
 
             expect(rows).toEqual([])
+        })
+    })
+
+    describe('on a chain with no codec', () => {
+        const ethereum = { chainId: 'ethereum', networkId: 'mainnet' } as const
+
+        beforeEach(() => {
+            historyChainAdapters.register({
+                chainId: 'ethereum',
+                getTransactionHistory: vi.fn(),
+            })
+        })
+
+        it('refuses to store a row', async () => {
+            await expect(
+                upsertTransactions({
+                    db,
+                    items: [makeTx()],
+                    accountAddress: 'ACCT1',
+                    scope: ethereum,
+                }),
+            ).rejects.toThrow(TransactionHistoryRowsUnsupportedError)
+        })
+
+        it('reads an empty history', async () => {
+            await expect(
+                getTransactionHistory({
+                    db,
+                    accountAddress: 'ACCT1',
+                    scope: ethereum,
+                    assetId: '0',
+                }),
+            ).resolves.toEqual([])
+        })
+    })
+
+    describe('counterparty reads', () => {
+        const SCOPE = {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        } as const
+
+        const store = (
+            items: TransactionHistoryItem[],
+            scope: ChainScope = SCOPE,
+        ) => upsertTransactions({ db, items, accountAddress: 'OWN1', scope })
+
+        // Mirrors a chain summary: a close-out sweeps closeAmount to closeTo
+        // on top of the paid amount, and a row that moves nothing has none.
+        const summarize = (
+            item: TransactionHistoryItem,
+            address: string,
+        ): TransactionSummary => {
+            const { closeTo, closeAmount } = fixtureDataOf(item)
+            const swept =
+                closeTo === address ? (closeAmount ?? new Decimal(0)) : null
+            const value =
+                item.amount === null && swept === null
+                    ? null
+                    : (item.amount ?? new Decimal(0)).add(swept ?? 0)
+            return {
+                kind: 'transfer',
+                title: { key: i18nKey('common.ok.label') },
+                direction: 'in',
+                icon: 'receive',
+                ...(value
+                    ? {
+                          amount: {
+                              assetRef: {
+                                  chainId: 'algorand',
+                                  assetId: item.asset?.assetId ?? '0',
+                              },
+                              value,
+                          },
+                      }
+                    : {}),
+            }
+        }
+
+        beforeEach(() => {
+            historyChainAdapters.reset()
+            historyChainAdapters.register(fixtureHistoryAdapter({ summarize }))
+        })
+
+        it('lists the distinct receivers the given senders paid', async () => {
+            await store([
+                makeTx({ id: 'A', sender: 'OWN1', receiver: 'FRIEND' }),
+                makeTx({ id: 'B', sender: 'OWN2', receiver: 'FRIEND' }),
+                makeTx({ id: 'C', sender: 'OWN1', receiver: 'SHOP' }),
+                makeTx({ id: 'D', sender: 'STRANGER', receiver: 'OWN1' }),
+                makeTx({ id: 'E', sender: 'OWN1', receiver: null }),
+            ])
+
+            const receivers = await getSentToAddresses({
+                db,
+                scope: SCOPE,
+                senders: ['OWN1', 'OWN2'],
+            })
+
+            expect([...receivers].sort()).toEqual(['FRIEND', 'SHOP'])
+        })
+
+        it('leaves out failed and replaced sends', async () => {
+            await store([
+                makeTx({
+                    id: 'A',
+                    sender: 'OWN1',
+                    receiver: 'FAILED',
+                    status: 'failed',
+                }),
+                makeTx({
+                    id: 'B',
+                    sender: 'OWN1',
+                    receiver: 'REPLACED',
+                    status: 'replaced',
+                }),
+                makeTx({
+                    id: 'C',
+                    sender: 'OWN1',
+                    receiver: 'PENDING',
+                    status: 'pending',
+                    confirmedRound: undefined,
+                }),
+            ])
+
+            const receivers = await getSentToAddresses({
+                db,
+                scope: SCOPE,
+                senders: ['OWN1'],
+            })
+
+            expect(receivers).toEqual(['PENDING'])
+        })
+
+        it('reads only the given scope', async () => {
+            await store(
+                [makeTx({ id: 'A', sender: 'OWN1', receiver: 'FRIEND' })],
+                { chainId: 'algorand', networkId: 'testnet' } as const,
+            )
+
+            await expect(
+                getSentToAddresses({ db, scope: SCOPE, senders: ['OWN1'] }),
+            ).resolves.toEqual([])
+            await expect(
+                getCounterpartyTransfers({
+                    db,
+                    scope: SCOPE,
+                    ownAddresses: ['OWN1'],
+                    counterparty: 'FRIEND',
+                }),
+            ).resolves.toEqual([])
+        })
+
+        it('reads transfers both ways between own addresses and a counterparty', async () => {
+            await store([
+                makeTx({
+                    id: 'IN',
+                    sender: 'DUSTER',
+                    receiver: 'OWN1',
+                    amount: new Decimal(1),
+                }),
+                makeTx({
+                    id: 'OUT',
+                    sender: 'OWN2',
+                    receiver: 'DUSTER',
+                    amount: new Decimal(7),
+                    asset: {
+                        assetId: '31566704',
+                        name: 'USDC',
+                        unitName: 'USDC',
+                        decimals: 6,
+                    },
+                }),
+                makeTx({ id: 'OTHER', sender: 'OWN1', receiver: 'FRIEND' }),
+                makeTx({
+                    id: 'FAILED',
+                    sender: 'DUSTER',
+                    receiver: 'OWN1',
+                    status: 'failed',
+                }),
+            ])
+
+            const transfers = await getCounterpartyTransfers({
+                db,
+                scope: SCOPE,
+                ownAddresses: ['OWN1', 'OWN2'],
+                counterparty: 'DUSTER',
+            })
+
+            expect(transfers).toHaveLength(2)
+            expect(transfers).toEqual(
+                expect.arrayContaining([
+                    {
+                        direction: 'incoming',
+                        assetId: '0',
+                        amount: new Decimal(1),
+                    },
+                    {
+                        direction: 'outgoing',
+                        assetId: '31566704',
+                        amount: new Decimal(7),
+                    },
+                ]),
+            )
+        })
+
+        it('reads a close-out into an own account at the amount it swept in', async () => {
+            await store([
+                makeTx({
+                    id: 'CLOSE',
+                    sender: 'CLOSER',
+                    receiver: 'OWN1',
+                    amount: new Decimal(0),
+                    closeTo: 'OWN1',
+                    closeAmount: new Decimal(5_000_000),
+                }),
+            ])
+
+            const transfers = await getCounterpartyTransfers({
+                db,
+                scope: SCOPE,
+                ownAddresses: ['OWN1'],
+                counterparty: 'CLOSER',
+            })
+
+            expect(transfers).toEqual([
+                {
+                    direction: 'incoming',
+                    assetId: '0',
+                    amount: new Decimal(5_000_000),
+                },
+            ])
+        })
+
+        it('reads a row that moves nothing as having no amount', async () => {
+            await store([
+                makeTx({
+                    id: 'CALL',
+                    sender: 'CALLER',
+                    receiver: 'OWN1',
+                    amount: null,
+                }),
+            ])
+
+            const transfers = await getCounterpartyTransfers({
+                db,
+                scope: SCOPE,
+                ownAddresses: ['OWN1'],
+                counterparty: 'CALLER',
+            })
+
+            expect(transfers).toEqual([
+                { direction: 'incoming', assetId: null, amount: null },
+            ])
+        })
+
+        it('reads nothing for no own addresses', async () => {
+            await store([
+                makeTx({ id: 'A', sender: 'OWN1', receiver: 'FRIEND' }),
+            ])
+
+            await expect(
+                getSentToAddresses({ db, scope: SCOPE, senders: [] }),
+            ).resolves.toEqual([])
         })
     })
 })

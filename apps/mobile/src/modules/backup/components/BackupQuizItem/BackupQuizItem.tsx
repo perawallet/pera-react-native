@@ -12,12 +12,13 @@
 
 import { PWText, PWTouchableOpacity, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useStyles } from './styles'
 
 type BackupQuizItemProps = {
     position: number
     options: string[]
-    selectedWord: string | null
+    selectedWord: Nullable<string>
     onSelect: (word: string) => void
     testID?: string
 }
@@ -43,7 +44,7 @@ export const BackupQuizItem = ({
                 })}
             </PWText>
             <PWView style={styles.optionGroup}>
-                {options.map(word => {
+                {options.map((word, index) => {
                     const isSelected = word === selectedWord
                     return (
                         <PWTouchableOpacity
@@ -53,7 +54,7 @@ export const BackupQuizItem = ({
                                 isSelected && styles.optionSelected,
                             ]}
                             onPress={() => onSelect(word)}
-                            testID={`${testID}_option_${word}`}
+                            testID={`${testID}_option_${index}`}
                         >
                             <PWText
                                 style={[

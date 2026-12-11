@@ -10,18 +10,16 @@
  limitations under the License
  */
 
-import {
-    useMutation,
-    useQueryClient,
-    type UseMutationResult,
-} from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { useCallback } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { addSignature } from '../api/endpoints'
 import type { ProposeSignRequestResponse } from '../api/schema'
 import { getSignRequestDetailQueryKey } from './querykeys'
 
 type UseDeclineSignRequestMutationParams = {
-    network: Network
+    scope: ChainScope
     signRequestId: string
 }
 
@@ -30,29 +28,69 @@ type DeclineSignRequestInput = {
     deviceId: string
 }
 
+// TanStack swaps a pending mutation's options on every render, so the scope
+// travels in the variables to post and invalidate on the same scope.
+type DeclineSignRequestVariables = DeclineSignRequestInput & {
+    scope: ChainScope
+}
+
+export type UseDeclineSignRequestMutationResult = {
+    data: Optional<ProposeSignRequestResponse>
+    error: Nullable<Error>
+    isError: boolean
+    isIdle: boolean
+    isPending: boolean
+    isSuccess: boolean
+    mutate: (params: DeclineSignRequestInput) => void
+    mutateAsync: (
+        params: DeclineSignRequestInput,
+    ) => Promise<ProposeSignRequestResponse>
+}
+
 export const useDeclineSignRequestMutation = ({
-    network,
+    scope,
     signRequestId,
-}: UseDeclineSignRequestMutationParams): UseMutationResult<
-    ProposeSignRequestResponse,
-    Error,
-    DeclineSignRequestInput
-> => {
+}: UseDeclineSignRequestMutationParams): UseDeclineSignRequestMutationResult => {
     const rqClient = useQueryClient()
 
-    return useMutation({
-        mutationFn: ({ address, deviceId }: DeclineSignRequestInput) =>
-            addSignature(network, signRequestId, [
+    const mutation = useMutation({
+        mutationFn: ({
+            address,
+            deviceId,
+            scope,
+        }: DeclineSignRequestVariables) =>
+            addSignature(scope, signRequestId, [
                 {
                     address,
                     response: 'declined',
                     device_id: deviceId,
                 },
             ]),
-        onSuccess: () => {
+        onSuccess: (_data, { scope }) => {
             void rqClient.invalidateQueries({
-                queryKey: getSignRequestDetailQueryKey(network, signRequestId),
+                queryKey: getSignRequestDetailQueryKey(scope, signRequestId),
             })
         },
     })
+
+    const { mutate, mutateAsync } = mutation
+    const mutateOnScope = useCallback(
+        (input: DeclineSignRequestInput) => mutate({ ...input, scope }),
+        [mutate, scope],
+    )
+    const mutateAsyncOnScope = useCallback(
+        (input: DeclineSignRequestInput) => mutateAsync({ ...input, scope }),
+        [mutateAsync, scope],
+    )
+
+    return {
+        data: mutation.data,
+        error: mutation.error,
+        isError: mutation.isError,
+        isIdle: mutation.isIdle,
+        isPending: mutation.isPending,
+        isSuccess: mutation.isSuccess,
+        mutate: mutateOnScope,
+        mutateAsync: mutateAsyncOnScope,
+    }
 }

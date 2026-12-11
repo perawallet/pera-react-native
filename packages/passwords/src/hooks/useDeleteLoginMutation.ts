@@ -12,7 +12,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePasskeyAutofillService } from '@perawallet/wallet-core-passkeys'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { publishLoginIdentities } from '../identities/publishIdentities'
 import { deleteLogin } from '../storage/loginStore'
 import { loginsQueryKeyRoot } from './useLoginsQuery'
@@ -21,7 +21,7 @@ export type UseDeleteLoginMutationResult = {
     deleteLogin: (id: string) => Promise<void>
     isPending: boolean
     isError: boolean
-    error: Error | null
+    error: Nullable<Error>
 }
 
 export const useDeleteLoginMutation = (): UseDeleteLoginMutationResult => {
@@ -52,6 +52,6 @@ export const useDeleteLoginMutation = (): UseDeleteLoginMutationResult => {
         deleteLogin: mutation.mutateAsync,
         isPending: mutation.isPending,
         isError: mutation.isError,
-        error: mutation.error as Error | null,
+        error: mutation.error as Nullable<Error>,
     }
 }

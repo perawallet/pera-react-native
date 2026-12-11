@@ -12,10 +12,10 @@
 
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { RekeyTargetNotFoundError } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { config } from '@perawallet/wallet-core-config'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { DelegationTargetNotFoundError } from '@perawallet/wallet-core-accounts'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
+import { config, deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import {
     getSignRequestDetailQueryKey,
     useSignRequestDetailQuery,
@@ -23,12 +23,14 @@ import {
 } from '@perawallet/wallet-core-multisig'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
+    SignerKeyMissingError,
     SubmissionError,
     type SignRequest,
 } from '@perawallet/wallet-core-signing'
-import { useAlgodErrorMessage } from '@hooks/useAlgodErrorMessage'
+import { useNodeErrorMessage } from '@hooks/useNodeErrorMessage'
 import { useLanguage } from '@hooks/useLanguage'
 import { resolveErrorCopy } from '@i18n/resolveErrorCopy'
+import { useSignRequestScope } from '../../hooks/useSignRequestScope'
 
 export type UseSignRequestFailureResult = {
     /**
@@ -50,19 +52,19 @@ export type UseSignRequestFailureResult = {
  * first", so it keeps the generic copy.
  */
 const ALREADY_RESOLVED_COPY: Partial<
-    Record<SignRequestStatus, { title: string; body: string }>
+    Record<SignRequestStatus, { title: I18nKey; body: I18nKey }>
 > = {
     confirmed: {
-        title: 'multisig.already_resolved.confirmed.title',
-        body: 'multisig.already_resolved.confirmed.body',
+        title: i18nKey('multisig.already_resolved.confirmed.title'),
+        body: i18nKey('multisig.already_resolved.confirmed.body'),
     },
     declined: {
-        title: 'multisig.already_resolved.declined.title',
-        body: 'multisig.already_resolved.declined.body',
+        title: i18nKey('multisig.already_resolved.declined.title'),
+        body: i18nKey('multisig.already_resolved.declined.body'),
     },
     expired: {
-        title: 'multisig.already_resolved.expired.title',
-        body: 'multisig.already_resolved.expired.body',
+        title: i18nKey('multisig.already_resolved.expired.title'),
+        body: i18nKey('multisig.already_resolved.expired.body'),
     },
 }
 
@@ -86,9 +88,9 @@ export const useSignRequestFailure = (
     error: Nullable<Error>,
 ): UseSignRequestFailureResult => {
     const { t } = useLanguage()
-    const { getMessage } = useAlgodErrorMessage()
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network) ?? ''
+    const { getMessage } = useNodeErrorMessage()
+    const scope = useSignRequestScope(request)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
     const queryClient = useQueryClient()
 
     const cosignSignRequestId =
@@ -108,7 +110,7 @@ export const useSignRequestFailure = (
         void queryClient
             .invalidateQueries({
                 queryKey: getSignRequestDetailQueryKey(
-                    network,
+                    scope,
                     cosignSignRequestId,
                 ),
             })
@@ -120,10 +122,10 @@ export const useSignRequestFailure = (
         return () => {
             isCancelled = true
         }
-    }, [cosignSignRequestId, network, queryClient])
+    }, [cosignSignRequestId, scope, queryClient])
 
     const { data: signRequest } = useSignRequestDetailQuery({
-        network,
+        scope,
         deviceId,
         signRequestId: cosignSignRequestId ?? '',
         enabled: cosignSignRequestId !== null && deviceId !== '',
@@ -181,9 +183,14 @@ const resolveFailureBody = (
     // Backstop for a rekeyed-to-external sender that slipped past the up-front
     // gate (useSigningActionButtons) and failed at machine init — explain the
     // rekey state instead of the generic failure copy.
-    if (error instanceof RekeyTargetNotFoundError) {
+    if (error instanceof DelegationTargetNotFoundError) {
         return t('signing.cannot_sign.rekeyed_auth_missing_body', {
-            authAddress: String(error.metadata.params?.rekeyAddress ?? ''),
+            authAddress: String(error.metadata.params?.authorityAddress ?? ''),
+        })
+    }
+    if (error instanceof SignerKeyMissingError) {
+        return t('signing.cannot_sign.signer_key_missing_body', {
+            authAddress: String(error.metadata.params?.address ?? ''),
         })
     }
 

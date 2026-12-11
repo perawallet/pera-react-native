@@ -13,19 +13,27 @@
 import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
-    isEligibleLedgerRekeyTarget,
-    useAllAccounts,
+    AuthorityTargetCategories,
+    useAuthorityTargets,
     useFindAccountByAddress,
     type WalletAccount,
+    addressOn,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccountFlow } from '@modules/onboarding'
 
-import type { RekeyToLedgerStackParamList } from '../../../routes/rekey-to-ledger/types'
+import type { RekeyToLedgerStackParamList } from '@modules/rekey/routes/rekey-to-ledger/types'
 
 export type UseRekeyToLedgerSelectTargetScreenResult = {
     sourceAddress: string
     targets: WalletAccount[]
+    /** The chain the new authority's address is on, so target rows show that address and balance. */
+    chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleImportLedgerAccount: () => void
 }
 
 export const useRekeyToLedgerSelectTargetScreen =
@@ -39,36 +47,51 @@ export const useRekeyToLedgerSelectTargetScreen =
                 >
             >()
         const sourceAddress = route.params.sourceAddress
-        const accounts = useAllAccounts()
-        const source = useFindAccountByAddress(sourceAddress)
+        const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const source = useFindAccountByAddress(sourceAddress, scope)
+        const { openAddAccountFlow } = useOpenAddAccountFlow()
+        // Finishing any path in Add Account returns here, where the new account is a target.
+        const returnTo = useMemo(
+            () => ({
+                name: 'RekeyToLedger',
+                params: {
+                    screen: 'RekeyToLedgerSelectTarget',
+                    params: { sourceAddress },
+                },
+            }),
+            [sourceAddress],
+        )
 
-        const targets = useMemo(
-            () =>
-                accounts.filter(account =>
-                    isEligibleLedgerRekeyTarget(
-                        account,
-                        source ?? { address: sourceAddress },
-                    ),
-                ),
-            [accounts, source, sourceAddress],
+        const targets = useAuthorityTargets(
+            source,
+            AuthorityTargetCategories.hardware,
+            scope,
         )
 
         const handleSelect = useCallback(
             (target: WalletAccount) => {
+                const targetAddress = addressOn(target, scope)
+                if (!targetAddress) return
                 navigation.navigate('RekeyToLedger', {
                     screen: 'RekeyToLedgerConfirm',
                     params: {
                         sourceAddress,
-                        targetAddress: target.address,
+                        targetAddress,
                     },
                 })
             },
-            [navigation, sourceAddress],
+            [navigation, scope, sourceAddress],
         )
+
+        const handleImportLedgerAccount = useCallback(() => {
+            openAddAccountFlow({ screen: 'ImportAccountOptions' }, returnTo)
+        }, [openAddAccountFlow, returnTo])
 
         return {
             sourceAddress,
             targets,
+            chainId: scope.chainId,
             handleSelect,
+            handleImportLedgerAccount,
         }
     }

@@ -10,21 +10,22 @@
  limitations under the License
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback } from 'react'
+import {
+    useAllAccounts,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import {
     buildDeviceAccountRegistrations,
-    useAllAccounts,
-} from '@perawallet/wallet-core-accounts'
+    useDevice,
+} from '@perawallet/wallet-core-device'
 import { useNotificationPreferences } from '@perawallet/wallet-core-messages'
-import { useDevice } from '@perawallet/wallet-core-device'
-import { assertOnline } from '@perawallet/wallet-core-shared'
-import { useErrorToast } from './useErrorToast'
-import { useLanguage } from './useLanguage'
+import { useGuardedToggle } from './useGuardedToggle'
 
 export type UseAccountNotificationToggleResult = {
     /**
      * Writes the store optimistically so the switch moves at once, then
-     * re-registers the device with the flag applied inline (v3 has no
+     * re-registers the device with the flag applied inline (the API has no
      * per-account route), reverting on rejection. Resolves `true` only when the
      * backend accepted.
      *
@@ -70,84 +71,88 @@ export const clearAccountNotificationToggleGuardForTests = (): void => {
     inFlightAddresses.clear()
 }
 
+// Registration mutes an account on every chain once any of its addresses is
+// muted, so the stored preference moves all of them together; otherwise an
+// account muted through one address could only be unmuted through that one.
+// Every account holding the address counts: a watch account can share one
+// with a signing account that also holds addresses on other chains.
+const addressesOfAccountsHolding = (
+    accounts: readonly WalletAccount[],
+    address: string,
+): string[] => {
+    const holders = accounts.filter(candidate =>
+        Object.values(candidate.chains).some(
+            entry => entry?.address === address,
+        ),
+    )
+    const addresses = holders.flatMap(holder =>
+        Object.values(holder.chains).flatMap(entry =>
+            entry === undefined ? [] : [entry.address],
+        ),
+    )
+    return addresses.length === 0 ? [address] : [...new Set(addresses)]
+}
+
 export const useAccountNotificationToggle =
     (): UseAccountNotificationToggleResult => {
         const { disabledAccounts, setAccountEnabled } =
             useNotificationPreferences()
         const accounts = useAllAccounts()
         const { registerDevice } = useDevice()
-        const { showError } = useErrorToast()
-        const { t } = useLanguage()
-
-        // `inFlightAddresses` is module-scoped so two taps in the same tick,
-        // from any instance, both see the first one.
-        //
-        // The local refs track only what THIS instance added, never the shared
-        // set's full contents: mirroring it wholesale would make one instance
-        // report another's address as pending, and that stale `true` would
-        // never clear, since only the owner removes it.
-        const ownPendingAddressesRef = useRef<Set<string>>(new Set())
-        const [pendingAddresses, setPendingAddresses] = useState<
-            readonly string[]
-        >([])
+        const { runToggle, isTogglePending } =
+            useGuardedToggle(inFlightAddresses)
 
         const toggleAccountNotification = useCallback(
-            async (address: string, enabled: boolean): Promise<boolean> => {
-                if (inFlightAddresses.has(address)) {
-                    return false
-                }
+            (address: string, enabled: boolean): Promise<boolean> => {
+                // Guarded per account: the write moves every address it
+                // holds, whichever one the caller toggled through.
+                const accountAddresses = addressesOfAccountsHolding(
+                    accounts,
+                    address,
+                )
+                return runToggle(accountAddresses, {
+                    write: () =>
+                        accountAddresses.forEach(each =>
+                            setAccountEnabled(each, enabled),
+                        ),
+                    commit: async () => {
+                        // The API has no per-account route: notification flags
+                        // ride inline on the full accounts array. Compute the
+                        // post-toggle disabled set explicitly rather than
+                        // re-reading the store, which has not re-rendered this
+                        // closure yet.
+                        const nextDisabled = enabled
+                            ? disabledAccounts.filter(
+                                  disabled =>
+                                      !accountAddresses.includes(disabled),
+                              )
+                            : [
+                                  ...new Set([
+                                      ...disabledAccounts,
+                                      ...accountAddresses,
+                                  ]),
+                              ]
 
-                inFlightAddresses.add(address)
-                ownPendingAddressesRef.current.add(address)
-                setPendingAddresses([...ownPendingAddressesRef.current])
-                setAccountEnabled(address, enabled)
-
-                try {
-                    // Fail fast offline instead of trusting the native
-                    // transport to reject. Registration runs under
-                    // networkMode 'always', and iOS rejects promptly while
-                    // Android in airplane mode does not — so without this the
-                    // rollback below never ran and the persisted store diverged
-                    // from the backend.
-                    assertOnline()
-
-                    // v3 has no per-account route: notification flags ride
-                    // inline on the full accounts array. Compute the post-
-                    // toggle disabled set explicitly rather than re-reading
-                    // the store, which has not re-rendered this closure yet.
-                    const nextDisabled = enabled
-                        ? disabledAccounts.filter(
-                              disabled => disabled !== address,
-                          )
-                        : [...new Set([...disabledAccounts, address])]
-
-                    await registerDevice(
-                        buildDeviceAccountRegistrations(accounts, nextDisabled),
-                    )
-                    return true
-                } catch (error) {
-                    setAccountEnabled(address, !enabled)
-                    showError(error, t('common.error.title'))
-                    return false
-                } finally {
-                    inFlightAddresses.delete(address)
-                    ownPendingAddressesRef.current.delete(address)
-                    setPendingAddresses([...ownPendingAddressesRef.current])
-                }
+                        await registerDevice(
+                            buildDeviceAccountRegistrations(
+                                accounts,
+                                nextDisabled,
+                            ),
+                        )
+                    },
+                    rollback: () =>
+                        accountAddresses.forEach(each =>
+                            setAccountEnabled(each, !enabled),
+                        ),
+                })
             },
             [
+                runToggle,
                 setAccountEnabled,
                 disabledAccounts,
                 accounts,
                 registerDevice,
-                showError,
-                t,
             ],
-        )
-
-        const isTogglePending = useCallback(
-            (address: string): boolean => pendingAddresses.includes(address),
-            [pendingAddresses],
         )
 
         return { toggleAccountNotification, isTogglePending }

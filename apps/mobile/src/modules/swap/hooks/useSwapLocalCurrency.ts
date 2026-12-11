@@ -11,7 +11,7 @@
  */
 
 import { useCallback } from 'react'
-import { useSwaps } from '@perawallet/wallet-core-swaps'
+import { useSwapSettings } from '@perawallet/wallet-core-swaps'
 import {
     areRatesUsable,
     assetToFiatAmount,
@@ -21,6 +21,7 @@ import {
 import { useAssetUsdRate } from '@perawallet/wallet-core-assets'
 
 import type { Decimal } from 'decimal.js'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type UseSwapLocalCurrencyResult = {
@@ -38,11 +39,13 @@ type UseSwapLocalCurrencyResult = {
  * flag. Conversions return null until both rates are loaded (`isReady`).
  */
 export const useSwapLocalCurrency = (
+    scope: ChainScope,
     assetId: string,
 ): UseSwapLocalCurrencyResult => {
-    const { isLocalCurrencyInput } = useSwaps()
-    const { localCurrency, localCurrencySymbol, localRate } = useLocalCurrency()
-    const { assetUsdPrice, assetDecimals } = useAssetUsdRate(assetId)
+    const { isLocalCurrencyInput } = useSwapSettings()
+    const { localCurrency, localCurrencySymbol, localRate } =
+        useLocalCurrency(scope)
+    const { assetUsdPrice, assetDecimals } = useAssetUsdRate(scope, assetId)
 
     const isReady = areRatesUsable(assetUsdPrice, localRate, assetDecimals)
 

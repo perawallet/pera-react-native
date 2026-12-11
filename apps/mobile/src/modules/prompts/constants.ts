@@ -23,10 +23,20 @@
 export const PromptPriority = {
     /** Legally mandatory — must be answered before anything else. */
     termsAcceptance: 400,
+    /**
+     * Must be answered for analytics to run at all, and is better asked right
+     * after the terms than behind a banner or nudge.
+     */
+    analyticsConsent: 350,
     /** May carry a forced update notice, so it outranks every nudge. */
     forcedBanner: 300,
     /** A nudge; the user can carry on without answering. */
     securityPinSetup: 200,
+    /**
+     * A security setup nudge like the PIN one, offered once on the extension:
+     * under PIN setup, above the biometrics notice.
+     */
+    passkeyUnlockOffer: 190,
     /**
      * A nudge, but about protection the user already had and just lost, so it
      * outranks the purely informational notices below it.
@@ -38,6 +48,6 @@ export const PromptPriority = {
      * softest banner, less urgent than the PIN setup nudge.
      */
     legacyQuantumNotice: 150,
-    /** Banners marked autoOpenMode: 'select' — the softest interruption. */
+    /** Banners marked autoOpenMode: 'select'. */
     autoOpenBanner: 100,
 } as const

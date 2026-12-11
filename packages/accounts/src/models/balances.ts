@@ -11,25 +11,45 @@
  */
 
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { type Nullable } from '@perawallet/wallet-core-shared'
 import type { Decimal } from 'decimal.js'
+
+/** What a chain restricts about a holding, in terms every chain shares. */
+export const HoldingRestrictions = {
+    /** The holding can neither send nor receive. */
+    transferBlocked: 'transferBlocked',
+} as const
+
+export type HoldingRestriction =
+    (typeof HoldingRestrictions)[keyof typeof HoldingRestrictions]
 
 export type AssetWithAccountBalance = {
     assetId: string
     asset?: PeraAsset
     /** Asset amount in display units (divided by 10^decimals) */
     amount: Decimal
-    /** Value of this holding in ALGOs (display units) */
-    algoValue: Decimal
+    /**
+     * Value of this holding in the chain's native asset (display units);
+     * `null` when it can't be priced against the native asset, so it is
+     * unknown, not 0. The native holding itself is always its amount.
+     */
+    nativeValue: Nullable<Decimal>
     /** USD price per whole unit of the asset, joined from the DB read. */
     usdPrice?: Decimal
-    /** Holding-level freeze from algod — frozen assets can't be transferred. */
-    isFrozen: boolean
+    /**
+     * Holding value in USD (display units); `null` when the asset has no known
+     * USD price or its decimals haven't synced, so it is unknown, not 0.
+     */
+    fiatValue: Nullable<Decimal>
+    /** `null` when the chain places no restriction on the holding. */
+    restriction: Nullable<HoldingRestriction>
 }
 
 export type AccountBalancesWithTotals = {
     accountBalances: AccountBalances
-    portfolioAlgoValue: Decimal
+    /** `null` when any account's `nativeValue` is. */
+    portfolioNativeValue: Nullable<Decimal>
     isPending: boolean
     isFetched: boolean
     isRefetching: boolean
@@ -39,9 +59,19 @@ export type AccountBalancesWithTotals = {
 
 export type AccountBalance = {
     assetBalances: AssetWithAccountBalance[]
-    algoValue: Decimal
+    /**
+     * Total in the native asset (display units); `null` once a second chain is
+     * registered and priced holdings can't be converted for want of a native
+     * price — see `valueAccountTotals`.
+     */
+    nativeValue: Nullable<Decimal>
     /** Total value of the account's holdings in USD (display units). */
     usdValue: Decimal
+    /**
+     * Account value in USD (display units); `null` when the native asset is
+     * held but unpriced. A non-native holding without a price adds nothing.
+     */
+    fiatValue: Nullable<Decimal>
     isPending: boolean
     isFetched: boolean
     isRefetching: boolean
@@ -51,41 +81,38 @@ export type AccountBalance = {
 export type AccountBalances = Map<string, AccountBalance>
 
 /**
- * Per-address ALGO-denominated values — the minimal shape balance-ranking
- * consumers (e.g. `useSortedAccounts`) need. Structural on purpose: both the
- * full `AccountBalances` map and `useAccountValueTotalsQuery`'s cheap totals
- * map satisfy it.
+ * One account's totals on one chain. Chain-qualified because EVM chains derive
+ * the same address, so an address alone would let one chain's entry overwrite
+ * another's. Branded so a key can only come from `accountValueKey`.
  */
-export type AccountAlgoValues = Map<string, Pick<AccountBalance, 'algoValue'>>
-
-export type AccountBalanceResponse = {
-    results: AccountAssetBalanceResponse[]
+export type AccountValueKey = `${ChainId}|${string}` & {
+    readonly __accountValueKey: unique symbol
 }
 
-export type AccountAssetBalanceResponse = {
-    asset_id: string
-    amount: string
-    fraction_decimals: number
-    balance_usd_value: string
-}
+export const accountValueKey = (
+    chainId: ChainId,
+    address: string,
+): AccountValueKey => `${chainId}|${address}` as AccountValueKey
 
-export type AccountBalanceHistoryItem = {
+/**
+ * Per-chain values for ranking accounts: the native value within one chain,
+ * the fiat value across chains. Structural on purpose: any map of this shape
+ * satisfies it, such as `useAccountValueTotalsQuery`'s totals map.
+ */
+export type AccountValues = Map<
+    AccountValueKey,
+    Pick<AccountBalance, 'nativeValue' | 'fiatValue'>
+>
+
+export type PortfolioValueHistoryItem = {
     datetime: Date
     /** `null` when the preferred-currency rate is unresolved — not 0. */
     preferredValue: Nullable<Decimal>
-    algoValue: Decimal
-    round: number
 }
 
-export type AccountBalanceHistoryResponseItem = {
-    datetime: string
-    usd_value: string
-    algo_value: string
-    round: number
-}
-
-export type AccountBalanceHistoryResponse = {
-    results: AccountBalanceHistoryResponseItem[]
+export type AccountBalanceHistoryItem = PortfolioValueHistoryItem & {
+    /** Display units of the chain's native asset. */
+    nativeValue: Decimal
 }
 
 export type AccountAssetBalanceHistoryItem = {
@@ -94,19 +121,4 @@ export type AccountAssetBalanceHistoryItem = {
     amount: Decimal
     /** `null` when the preferred-currency rate is unresolved — not 0. */
     preferredValue: Nullable<Decimal>
-    round: number
-}
-
-export type AccountAssetsBalanceHistory = AccountAssetBalanceHistoryItem[]
-
-export type AccountAssetBalanceHistoryResponseItem = {
-    datetime: string
-    /** Asset amount in display units — this endpoint has no algo_value field */
-    amount: string
-    usd_value: string
-    round: number
-}
-
-export type AccountAssetBalanceHistoryResponse = {
-    results: AccountAssetBalanceHistoryResponseItem[]
 }

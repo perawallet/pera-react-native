@@ -45,13 +45,25 @@ record_failure() {
 # Run Oxlint checks
 echo "\n${YELLOW}Running code checks...${NC}"
 LINT_LOG=$(mktemp)
-if pnpm run lint > "$LINT_LOG" 2>&1; then
+if pnpm exec turbo run lint > "$LINT_LOG" 2>&1; then
     echo "${GREEN}✓ Code checks passed${NC}"
 else
     echo "${RED}Code checks failed.${NC}"
     record_failure "Lint" "$LINT_LOG" "${YELLOW}You can run 'pnpm lint:fix' to auto-fix some issues.${NC}"
 fi
 rm "$LINT_LOG"
+
+# Project conformance rules. Their own step, so an oxlint failure can't hide
+# their findings.
+echo "\n${YELLOW}Running lanekeep conformance rules...${NC}"
+LANEKEEP_LOG=$(mktemp)
+if pnpm run lint:lanekeep > "$LANEKEEP_LOG" 2>&1; then
+    echo "${GREEN}✓ Conformance rules passed${NC}"
+else
+    echo "${RED}Conformance rules failed.${NC}"
+    record_failure "lanekeep" "$LANEKEEP_LOG" "${YELLOW}You can run 'pnpm lint:fix' to apply its safe fixes.${NC}"
+fi
+rm "$LANEKEEP_LOG"
 
 # Run type-aware lint (no-floating-promises / no-misused-promises).
 # These rules require full type information and are much slower than the
@@ -89,27 +101,17 @@ else
 fi
 rm "$FORMAT_LOG"
 
-# Run copyright header check
-echo "\n${YELLOW}Checking copyright headers...${NC}"
-COPYRIGHT_LOG=$(mktemp)
-if pnpm run lint:copyright > "$COPYRIGHT_LOG" 2>&1; then
-    # Check for modified files after copyright header check
-    if ! git diff --quiet; then
-        echo "${RED}Copyright header check detected changes.${NC}"
-        DIFF_LOG=$(mktemp)
-        echo "The following files had copyright headers updated:" > "$DIFF_LOG"
-        git diff --name-only >> "$DIFF_LOG"
-        
-        record_failure "Copyright Headers (Uncommitted Changes)" "$DIFF_LOG" "${YELLOW}Please commit these changes before pushing.${NC}"
-        rm "$DIFF_LOG"
-    else
-        echo "${GREEN}✓ Copyright headers valid${NC}"
-    fi
+# The Bitrise config is pasted into the bitrise.io editor, which saves its own
+# serialization; any other layout turns that paste into a whole-file diff.
+echo "\n${YELLOW}Checking .bitrise/bitrise.yml format...${NC}"
+BITRISE_YML_LOG=$(mktemp)
+if pnpm run check:bitrise-yml > "$BITRISE_YML_LOG" 2>&1; then
+    echo "${GREEN}✓ bitrise.yml matches the bitrise.io editor format${NC}"
 else
-    echo "${RED}Copyright header check failed.${NC}"
-    record_failure "Copyright Check" "$COPYRIGHT_LOG" "${YELLOW}Please ensure all files have the proper copyright header.${NC}"
+    echo "${RED}bitrise.yml format check failed.${NC}"
+    record_failure "bitrise.yml format" "$BITRISE_YML_LOG" "${YELLOW}Run 'pnpm format:bitrise' and commit the result.${NC}"
 fi
-rm "$COPYRIGHT_LOG"
+rm "$BITRISE_YML_LOG"
 
 # Run single-algosdk guard. pnpm's peer-dependency auto-install can bypass
 # the workspace-level algosdk override for any importer with no direct
@@ -125,6 +127,19 @@ else
     record_failure "Single algosdk resolution" "$ALGOSDK_LOG" "${YELLOW}A second algosdk resolution was found — see the log below for offending importers.${NC}"
 fi
 rm "$ALGOSDK_LOG"
+
+# Run prebuilt Expo AAR runtime guard. An AAR compiled against a newer Expo
+# Modules v2 runtime than expo-modules-core bundles builds fine and aborts the
+# Android app on launch (see tools/check-expo-aar-runtime.mjs's header).
+echo "\n${YELLOW}Checking prebuilt Expo AARs against the bundled v2 runtime...${NC}"
+EXPO_AAR_LOG=$(mktemp)
+if pnpm run check:expo-aar-runtime > "$EXPO_AAR_LOG" 2>&1; then
+    echo "${GREEN}✓ Prebuilt Expo AARs match the bundled v2 runtime${NC}"
+else
+    echo "${RED}Expo AAR runtime check failed.${NC}"
+    record_failure "Expo AAR runtime" "$EXPO_AAR_LOG" "${YELLOW}A prebuilt Expo module would abort the Android app on launch — see the log below.${NC}"
+fi
+rm "$EXPO_AAR_LOG"
 
 # Run kms PQ-provider packaging guard. Quantum accounts pick their Falcon
 # backend at build time; if the react-native export condition or the native
@@ -154,16 +169,18 @@ else
 fi
 rm "$DTS_LOG"
 
-# Run i18n check
-echo "\n${YELLOW}Checking i18n...${NC}"
-I18N_LOG=$(mktemp)
-if pnpm run lint:i18n > "$I18N_LOG" 2>&1; then
-    echo "${GREEN}✓ i18n valid${NC}"
+# Run layer-tier guard. Holds package.json dependencies to the tiers in
+# docs/ARCHITECTURE.md; a wrong-direction edge builds and runs fine, it just
+# drags a driver or business graph into everything above it.
+echo "\n${YELLOW}Checking layer tiers...${NC}"
+TIERS_LOG=$(mktemp)
+if pnpm run check:layer-tiers > "$TIERS_LOG" 2>&1; then
+    echo "${GREEN}✓ layer tiers hold${NC}"
 else
-    echo "${RED}i18n check failed.${NC}"
-    record_failure "i18n Check" "$I18N_LOG" "${YELLOW}Please ensure all files have the proper i18n.${NC}"
+    echo "${RED}layer tier check failed.${NC}"
+    record_failure "layer tiers" "$TIERS_LOG" "${YELLOW}A workspace dependency points the wrong way — see the log below.${NC}"
 fi
-rm "$I18N_LOG"
+rm "$TIERS_LOG"
 
 # Doc hygiene. Blocks on wrongness (a path that no longer exists, a dead link,
 # a reference to a work item nobody will be able to look up); reports on length

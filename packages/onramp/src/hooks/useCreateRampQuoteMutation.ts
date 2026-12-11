@@ -10,26 +10,36 @@
  limitations under the License
  */
 
-import { useMutation, type UseMutationResult } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useMutation } from '@tanstack/react-query'
 
 import { createRampQuote, type CreateRampQuoteParams } from '../api'
 import type { RampQuote } from '../models'
+import type { WithRampScope } from './withRampScope'
 
-export const useCreateRampQuoteMutation = (): UseMutationResult<
-    RampQuote[],
-    Error,
-    CreateRampQuoteParams
-> => {
-    const { network } = useNetwork()
-
-    return useMutation({
-        mutationFn: (params: CreateRampQuoteParams) =>
-            createRampQuote(params, network),
-        // Quote errors (e.g. SourceAmountIsTooLow) are expected and handled
-        // inline by the form. Mirrors `mutationDefaults`
-        // (@perawallet/wallet-core-shared), which already sets throwOnError:
-        // false.
-        throwOnError: false,
-    })
+export type UseCreateRampQuoteMutationResult = {
+    mutateAsync: (
+        params: WithRampScope<CreateRampQuoteParams>,
+    ) => Promise<RampQuote[]>
+    isSuccess: boolean
 }
+
+export const useCreateRampQuoteMutation =
+    (): UseCreateRampQuoteMutationResult => {
+        const mutation = useMutation({
+            mutationFn: ({
+                scope,
+                ...params
+            }: WithRampScope<CreateRampQuoteParams>) =>
+                createRampQuote(params, scope),
+            // Quote errors (e.g. an amount outside the limits) are expected and handled
+            // inline by the form. Mirrors `mutationDefaults`
+            // (@perawallet/wallet-core-shared), which already sets throwOnError:
+            // false.
+            throwOnError: false,
+        })
+
+        return {
+            mutateAsync: mutation.mutateAsync,
+            isSuccess: mutation.isSuccess,
+        }
+    }

@@ -10,127 +10,24 @@
  limitations under the License
  */
 
-import { useCallback, useLayoutEffect } from 'react'
-import { ActivityIndicator, SectionList } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
-import {
-    PWButton,
-    PWIcon,
-    PWScreen,
-    PWTouchableOpacity,
-    PWView,
-} from '@components/core'
-import { EmptyView } from '@components/EmptyView'
-import { LoadingView } from '@components/LoadingView'
-import { TransactionDateHeader } from '@modules/transactions/components/TransactionDateHeader'
-import { useLanguage } from '@hooks/useLanguage'
-import type { CardTransaction } from '@perawallet/wallet-core-card'
-import { CardTransactionListItem } from '../../components/CardTransactionListItem'
-import type { CardTransactionSection } from '../../utils/cardTransactions'
+import { SectionList } from 'react-native'
+import { PWScreen } from '@components/core'
 import { useCardTransactions } from './useCardTransactions'
 import { useStyles } from './styles'
 
 export const CardTransactionsScreen = () => {
     const styles = useStyles()
-    const { t } = useLanguage()
-    const navigation = useNavigation()
     const {
         sections,
         isLoading,
-        isFetchingNextPage,
-        isError,
         isEmpty,
         handleLoadMore,
-        handleRetry,
-        onExport,
-        onPressTransaction,
+        renderItem,
+        renderSectionHeader,
+        keyExtractor,
+        renderFooter,
+        renderEmptyComponent,
     } = useCardTransactions()
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            headerRight: () => (
-                <PWTouchableOpacity
-                    onPress={onExport}
-                    testID='card_transactions_export'
-                    accessibilityLabel={t(
-                        'peraCard.transactions.export_accessibility_label',
-                    )}
-                >
-                    <PWIcon name='download' />
-                </PWTouchableOpacity>
-            ),
-        })
-    }, [navigation, onExport, t])
-
-    const renderItem = useCallback(
-        ({ item }: { item: CardTransaction }) => (
-            <CardTransactionListItem
-                transaction={item}
-                onPress={onPressTransaction}
-            />
-        ),
-        [onPressTransaction],
-    )
-
-    const renderSectionHeader = useCallback(
-        ({ section }: { section: CardTransactionSection }) => (
-            <TransactionDateHeader title={section.title} />
-        ),
-        [],
-    )
-
-    const keyExtractor = useCallback((item: CardTransaction) => item.id, [])
-
-    const renderFooter = useCallback(() => {
-        if (!isFetchingNextPage) return null
-        return (
-            <PWView style={styles.loadingFooter}>
-                <ActivityIndicator size='small' />
-            </PWView>
-        )
-    }, [isFetchingNextPage, styles.loadingFooter])
-
-    const renderEmptyComponent = useCallback(() => {
-        if (isLoading) {
-            return (
-                <LoadingView
-                    variant='circle'
-                    size='lg'
-                    style={styles.loadingContainer}
-                />
-            )
-        }
-        if (isError) {
-            return (
-                <EmptyView
-                    title={t('peraCard.transactions.error_title')}
-                    body={t('peraCard.transactions.error_body')}
-                    button={
-                        <PWButton
-                            variant='secondary'
-                            title={t('peraCard.transactions.retry')}
-                            onPress={handleRetry}
-                            testID='card_transactions_retry'
-                        />
-                    }
-                    style={styles.emptyView}
-                />
-            )
-        }
-        return (
-            <EmptyView
-                body={t('peraCard.account.transactions_empty')}
-                style={styles.emptyView}
-            />
-        )
-    }, [
-        isLoading,
-        isError,
-        handleRetry,
-        styles.loadingContainer,
-        styles.emptyView,
-        t,
-    ])
 
     return (
         <PWScreen

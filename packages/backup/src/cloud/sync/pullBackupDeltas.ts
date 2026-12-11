@@ -10,39 +10,83 @@
  limitations under the License
  */
 
-import { fetchDelta, readItems } from '../api'
+import { logger } from '@perawallet/wallet-core-shared'
+import { readItems } from '../api'
 import { decryptItemPayload } from '../crypto/itemPayload'
-import type { SyncState } from '../models'
+import { isLegacyItemKey, type SyncState } from '../models'
 import { applyDeltas } from './applyDeltas'
+import { fetchDeltaOrRebuild, fetchManifestOrNull } from './rebuildFromManifest'
+import { reconcileLocalSettings } from './reconcileSettings'
+import { BackupSyncAbortedError } from './types'
 import type { SyncEngineDeps } from './types'
 
 /** WebSocket-triggered lightweight pull: fetch deltas from the local cursor and
  *  apply them (download/decrypt/import remote changes). No reconcile, no push —
- *  that's `syncBackup`'s job on the periodic/foreground cycle. */
+ *  that's `syncBackup`'s job on the periodic/foreground cycle. `now` is injected
+ *  for deterministic tests. */
 export const pullBackupDeltas = async (
     deps: Pick<
         SyncEngineDeps,
-        'network' | 'backupId' | 'deviceId' | 'encryptionKey' | 'importAccounts'
+        | 'backupId'
+        | 'deviceId'
+        | 'encryptionKey'
+        | 'importAccounts'
+        | 'importContacts'
+        | 'isAborted'
+        | 'importPasskeys'
+        | 'getSettings'
+        | 'importSettings'
+        | 'hashAddress'
     >,
     state: SyncState,
+    now: number = Date.now(),
 ): Promise<SyncState> => {
-    const deltas = await fetchDelta(
-        deps.network,
-        deps.backupId,
-        deps.deviceId,
-        state.lastSyncedSeq,
-    )
-    return applyDeltas({
+    // Fetched up front: it is the only bound on the seqs the deltas carry.
+    const manifest = await fetchManifestOrNull(deps)
+    const { deltas, state: fetchedState } = await fetchDeltaOrRebuild(
+        deps,
         state,
+        manifest,
+    )
+
+    /* The socket has to refuse what `syncBackup` refuses, or an `itemsUpdated`
+     * event imports a legacy backup behind that refusal. */
+    const legacyKeyCount = deltas.filter(delta =>
+        isLegacyItemKey(delta.key),
+    ).length
+    if (legacyKeyCount > 0) {
+        logger.warn(
+            'pullBackupDeltas: backup uses legacy address keys, refusing to apply',
+            { legacyKeyCount },
+        )
+        return { ...state, lastSyncResult: 'FAILED' }
+    }
+
+    if (deps.isAborted()) throw new BackupSyncAbortedError()
+    const applied = await applyDeltas({
+        state: fetchedState,
         deltas,
         deps: {
-            network: deps.network,
             backupId: deps.backupId,
             deviceId: deps.deviceId,
             encryptionKey: deps.encryptionKey,
             importAccounts: deps.importAccounts,
+            importContacts: deps.importContacts,
+            importPasskeys: deps.importPasskeys,
+            importSettings: deps.importSettings,
             readItems,
             decrypt: decryptItemPayload,
         },
     })
+
+    // Baselines what the import just wrote, so it is not pushed back as an edit.
+    const next = reconcileLocalSettings(applied, deps, now)
+
+    // A device that only ever receives over the socket never runs `syncBackup`,
+    // so without this it reads as never-synced with a full account list.
+    return {
+        ...next,
+        lastSyncedAt: now,
+        lastSyncResult: 'SUCCESS',
+    }
 }

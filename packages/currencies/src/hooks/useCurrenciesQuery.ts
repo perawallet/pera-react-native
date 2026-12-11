@@ -11,34 +11,17 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { ALGO_ASSET_NAME } from '@perawallet/wallet-core-shared'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { fetchCurrenciesList } from '../api/currencies'
+import type { Currency } from '../models'
 import { getCurrenciesQueryKey } from './querykeys'
 
+/** The wallet deployment's fiat currencies. */
 export const useCurrenciesQuery = () => {
-    const { network } = useNetwork()
-    const results = useQuery({
-        queryKey: getCurrenciesQueryKey(network),
-        queryFn: ({ signal }) => fetchCurrenciesList({ network, signal }),
+    const deployment = useWalletDeployment()
+    return useQuery({
+        queryKey: getCurrenciesQueryKey(deployment),
+        queryFn: ({ signal }): Promise<Currency[]> =>
+            fetchCurrenciesList({ deployment, signal }),
     })
-
-    const dataWithAlgo = useMemo(() => {
-        return results.data
-            ? [
-                  {
-                      id: ALGO_ASSET_NAME,
-                      name: 'Algorand',
-                      symbol: ALGO_ASSET_NAME,
-                  },
-                  ...results.data,
-              ]
-            : undefined
-    }, [results.data])
-
-    return {
-        ...results,
-        data: dataWithAlgo,
-    }
 }

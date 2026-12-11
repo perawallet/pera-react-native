@@ -46,6 +46,9 @@ opencode.json
 # fallow incremental analysis cache
 .fallow/
 
+# vitest typecheck mode writes this next to a package's tsconfig while it runs
+tsconfig.vitest-temp.json
+
 # Drizzle Kit snapshots
 **/migrations/meta/*_snapshot.json
 
@@ -62,3 +65,7 @@ docs/audits/
 
 # lanekeep result cache and precompiled rule components (~33 MiB)
 .lanekeep/
+
+# lanekeep test scratch dirs an interrupted run leaves behind. lanekeep/__tests__/.ignore
+# un-ignores them for lanekeep, which skips gitignored files.
+lanekeep/__tests__/scratch-*/

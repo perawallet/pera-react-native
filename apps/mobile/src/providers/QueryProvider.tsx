@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import React, { useEffect, type PropsWithChildren } from 'react'
+import React, { useEffect, useMemo, type PropsWithChildren } from 'react'
 import { AppState } from 'react-native'
 import {
     PersistQueryClientProvider,
@@ -19,24 +19,20 @@ import {
 import { type OmitKeyof, focusManager } from '@tanstack/react-query'
 import { config } from '@perawallet/wallet-core-config'
 import { isActiveAppState } from '@utils/app-state'
-import { shouldDehydrateQuery } from './query-persistence'
+import {
+    PERSISTED_CACHE_BUSTER,
+    shouldDehydrateQuery,
+    withLegacyNameQueryKeys,
+} from './query-persistence'
 import { queryClient } from './queryClient'
-import { usePeraServiceUnavailableToast } from '@hooks/usePeraServiceUnavailableToast'
+import { PeraServiceUnavailableToast } from './PeraServiceUnavailableToast'
+import { PeraServedChainsSync } from './PeraServedChainsSync'
 
 export type QueryProviderProps = OmitKeyof<
     PersistQueryClientRootOptions,
     'queryClient'
 > &
     PropsWithChildren
-
-// Mounted as a `null` host (not called from the provider body) so the toast
-// hook's UI subscriptions — safe-area insets via useToast, i18n via
-// useLanguage — re-render this leaf, never QueryProvider itself, whose
-// `persistOptions` would otherwise be re-allocated on every render.
-const PeraServiceUnavailableToast = (): null => {
-    usePeraServiceUnavailableToast()
-    return null
-}
 
 export function QueryProvider({ persister, children }: QueryProviderProps) {
     // Drive React Query's focusManager from AppState: on React Native the
@@ -50,16 +46,23 @@ export function QueryProvider({ persister, children }: QueryProviderProps) {
         return () => subscription.remove()
     }, [])
 
+    const legacyAwarePersister = useMemo(
+        () => withLegacyNameQueryKeys(persister),
+        [persister],
+    )
+
     return (
         <PersistQueryClientProvider
             client={queryClient}
             persistOptions={{
-                persister,
+                persister: legacyAwarePersister,
                 maxAge: config.reactQueryPersistenceAge,
+                buster: PERSISTED_CACHE_BUSTER,
                 dehydrateOptions: { shouldDehydrateQuery },
             }}
         >
             <PeraServiceUnavailableToast />
+            <PeraServedChainsSync />
             {children}
         </PersistQueryClientProvider>
     )

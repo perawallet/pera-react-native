@@ -22,7 +22,7 @@ import type { LedgerSelectableAccount } from '@perawallet/wallet-core-accounts'
 
 export type SerializedLedgerAccount = {
     address: string
-    /** Raw 32-byte Ed25519 public key, hex-encoded. */
+    /** The public key in the chain's signing-scheme encoding (32-byte Ed25519 on Algorand, 65-byte secp256k1 on Ethereum), hex-encoded. */
     publicKeyHex: string
     accountIndex: number
 }
@@ -30,7 +30,7 @@ export type SerializedLedgerAccount = {
 export type SerializedLedgerSelectableAccount =
     | { kind: 'derived'; account: SerializedLedgerAccount }
     | {
-          kind: 'rekeyed'
+          kind: 'delegated'
           address: string
           authAccount: SerializedLedgerAccount
       }
@@ -60,7 +60,7 @@ export const serializeSelectableAccount = (
               account: serializeLedgerAccount(selectable.account),
           }
         : {
-              kind: 'rekeyed',
+              kind: 'delegated',
               address: selectable.address,
               authAccount: serializeLedgerAccount(selectable.authAccount),
           }
@@ -74,7 +74,7 @@ export const deserializeSelectableAccount = (
               account: deserializeLedgerAccount(serialized.account),
           }
         : {
-              kind: 'rekeyed',
+              kind: 'delegated',
               address: serialized.address,
               authAccount: deserializeLedgerAccount(serialized.authAccount),
           }

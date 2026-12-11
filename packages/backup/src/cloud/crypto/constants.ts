@@ -28,18 +28,21 @@ export const ARGON2ID_CONFIG: Argon2idConfig = {
     outputLength: 32,
 }
 
+/**
+ * Length in bytes of a backup salt (the "encryption key"). A typed key must
+ * be exactly this long, so raising it locks every existing backup out of
+ * typed restore unless the check also accepts the old length.
+ */
+export const BACKUP_SALT_LENGTH = 16
+
 /** HKDF `info` label for the symmetric payload-encryption key (`K_enc`). */
 export const HKDF_INFO_ENCRYPTION = 'backup-encryption-key'
 
 /** HKDF `info` label for the authentication seed (`K_auth_seed`). */
 export const HKDF_INFO_AUTH_SEED = 'backup-auth-seed'
 
+/** HKDF `info` label for the item-key hashing key (`K_item`). */
+export const HKDF_INFO_ITEM_KEY = 'backup-item-key'
+
 /** DID prefix for the backup identifier: `did:pera:<base64 auth public key>`. */
 export const BACKUP_ID_PREFIX = 'did:pera:'
-
-/**
- * AEAD cipher for backup item payloads. MUST stay fixed and identical across
- * encrypt/decrypt and platforms — changing it breaks decryption of existing
- * backups.
- */
-export const BACKUP_CIPHER_ALGORITHM = 'aes-256-gcm'

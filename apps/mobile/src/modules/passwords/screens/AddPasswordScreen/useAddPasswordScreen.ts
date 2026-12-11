@@ -16,6 +16,7 @@ import {
     generatePassword,
     useSaveLoginMutation,
 } from '@perawallet/wallet-core-passwords'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type UseAddPasswordScreenResult = {
     domain: string
@@ -28,7 +29,7 @@ export type UseAddPasswordScreenResult = {
     setNote: (value: string) => void
     canSave: boolean
     isSaving: boolean
-    error: string | null
+    error: Nullable<string>
     handleSave: () => Promise<void>
     handleGeneratePassword: () => void
 }

@@ -12,26 +12,39 @@
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    useAllAccounts,
+    usesNonPrimaryScheme,
+} from '@perawallet/wallet-core-accounts'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { QuantumDappWarningSheet } from '@components/QuantumDappWarningSheet'
 import { useIsQuantumDappWarningEnabled } from '../useIsQuantumDappWarningEnabled'
 import { useQuantumDappWarning } from '../useQuantumDappWarning'
 
-type TestAccount = { address: string; type: string; rekeyAddress?: string }
+type TestAccount = {
+    custody: { kind: string; seed?: string | null }
+    chains: { algorand: { address: string } }
+    authority?: string
+}
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(),
-    isQuantumAccount: (account: { type: string }) => account.type === 'quantum',
+    // Stands in for the fee path's scheme predicate, which reads the chain
+    // descriptor and keystore this spec doesn't set up.
+    usesNonPrimaryScheme: vi.fn(
+        (account: TestAccount) => account.custody.seed === 'quantum',
+    ),
     getSignerFor: (address: string, accounts: TestAccount[]) => {
-        const account = accounts.find(a => a.address === address)
+        const holder = (held: string) =>
+            accounts.find(a => a.chains.algorand.address === held)
+        const account = holder(address)
         if (!account) return null
-        if (!account.rekeyAddress) return account
-        const auth = accounts.find(a => a.address === account.rekeyAddress)
+        if (!account.authority) return account
+        const auth = holder(account.authority)
         // Mirrors resolveSignerForAccount: an unresolvable or watch-only auth
         // account yields no signer.
-        return auth && auth.type !== 'watch' ? auth : null
+        return auth && auth.custody.kind !== 'watch' ? auth : null
     },
 }))
 
@@ -64,12 +77,18 @@ describe('useQuantumDappWarning', () => {
         vi.clearAllMocks()
         ;(useIsQuantumDappWarningEnabled as Mock).mockReturnValue(true)
         ;(useAllAccounts as Mock).mockReturnValue([
-            { address: QUANTUM_ADDRESS, type: 'quantum' },
-            { address: STANDARD_ADDRESS, type: 'algo25' },
             {
-                address: REKEYED_TO_QUANTUM_ADDRESS,
-                type: 'algo25',
-                rekeyAddress: QUANTUM_ADDRESS,
+                chains: { algorand: { address: QUANTUM_ADDRESS } },
+                custody: { kind: 'local', seed: 'quantum' },
+            },
+            {
+                chains: { algorand: { address: STANDARD_ADDRESS } },
+                custody: { kind: 'local', seed: null },
+            },
+            {
+                chains: { algorand: { address: REKEYED_TO_QUANTUM_ADDRESS } },
+                custody: { kind: 'local', seed: null },
+                authority: QUANTUM_ADDRESS,
             },
         ])
         mockGetPreference.mockReturnValue(null)
@@ -84,9 +103,10 @@ describe('useQuantumDappWarning', () => {
     it('shows the sheet when an unacknowledged quantum account is involved', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            QUANTUM_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [QUANTUM_ADDRESS],
+            'algorand',
+        )
 
         expect(mockRequest).toHaveBeenCalledTimes(1)
         expect(mockRequest).toHaveBeenCalledWith(
@@ -106,9 +126,44 @@ describe('useQuantumDappWarning', () => {
     it('shows the sheet for an ed25519 account rekeyed to a quantum auth', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            REKEYED_TO_QUANTUM_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [REKEYED_TO_QUANTUM_ADDRESS],
+            'algorand',
+        )
+
+        expect(mockRequest).toHaveBeenCalledTimes(1)
+        expect(decision).toBe('continue')
+        expect(usesNonPrimaryScheme).toHaveBeenCalledWith(
+            expect.objectContaining({
+                chains: { algorand: { address: QUANTUM_ADDRESS } },
+            }),
+            'algorand',
+        )
+    })
+
+    // A dApp-named signer signs with its own key, so the caller passes that
+    // account and its rekey to a quantum auth must not raise the sheet.
+    it('takes resolved signers as they are, never following their rekey', async () => {
+        const { result } = renderHook(() => useQuantumDappWarning())
+        const accounts = (useAllAccounts as Mock).mock.results[0].value
+
+        const decision = await result.current.confirmQuantumDappSigners(
+            [accounts[2]],
+            'algorand',
+        )
+
+        expect(mockRequest).not.toHaveBeenCalled()
+        expect(decision).toBe('continue')
+    })
+
+    it('shows the sheet for a resolved quantum signer', async () => {
+        const { result } = renderHook(() => useQuantumDappWarning())
+        const accounts = (useAllAccounts as Mock).mock.results[0].value
+
+        const decision = await result.current.confirmQuantumDappSigners(
+            [accounts[0]],
+            'algorand',
+        )
 
         expect(mockRequest).toHaveBeenCalledTimes(1)
         expect(decision).toBe('continue')
@@ -117,9 +172,10 @@ describe('useQuantumDappWarning', () => {
     it('continues without a sheet when no address is a quantum account', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            STANDARD_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [STANDARD_ADDRESS],
+            'algorand',
+        )
 
         expect(mockRequest).not.toHaveBeenCalled()
         expect(decision).toBe('continue')
@@ -129,9 +185,10 @@ describe('useQuantumDappWarning', () => {
         mockGetPreference.mockReturnValue(true)
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            QUANTUM_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [QUANTUM_ADDRESS],
+            'algorand',
+        )
 
         expect(mockRequest).not.toHaveBeenCalled()
         expect(decision).toBe('continue')
@@ -142,9 +199,10 @@ describe('useQuantumDappWarning', () => {
         ;(useIsQuantumDappWarningEnabled as Mock).mockReturnValue(false)
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            QUANTUM_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [QUANTUM_ADDRESS],
+            'algorand',
+        )
 
         expect(mockRequest).not.toHaveBeenCalled()
         expect(decision).toBe('continue')
@@ -154,7 +212,10 @@ describe('useQuantumDappWarning', () => {
     it('continues without a sheet when there are no addresses', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [],
+            'algorand',
+        )
 
         expect(mockRequest).not.toHaveBeenCalled()
         expect(decision).toBe('continue')
@@ -163,7 +224,10 @@ describe('useQuantumDappWarning', () => {
     it('persists the acknowledgement when the user continues', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        await result.current.confirmQuantumDappUsage([QUANTUM_ADDRESS])
+        await result.current.confirmQuantumDappUsage(
+            [QUANTUM_ADDRESS],
+            'algorand',
+        )
 
         expect(mockSetPreference).toHaveBeenCalledWith(
             'quantum-dapp-warning-acknowledged',
@@ -175,9 +239,10 @@ describe('useQuantumDappWarning', () => {
         mockRequest.mockResolvedValue(undefined)
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            QUANTUM_ADDRESS,
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            [QUANTUM_ADDRESS],
+            'algorand',
+        )
 
         expect(decision).toBe('cancel')
         expect(mockSetPreference).not.toHaveBeenCalled()
@@ -186,9 +251,10 @@ describe('useQuantumDappWarning', () => {
     it('ignores addresses that match no known account', async () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
-        const decision = await result.current.confirmQuantumDappUsage([
-            'UNKNOWN',
-        ])
+        const decision = await result.current.confirmQuantumDappUsage(
+            ['UNKNOWN'],
+            'algorand',
+        )
 
         expect(mockRequest).not.toHaveBeenCalled()
         expect(decision).toBe('continue')
@@ -199,7 +265,10 @@ describe('useQuantumDappWarning', () => {
         const { result } = renderHook(() => useQuantumDappWarning())
 
         await expect(
-            result.current.confirmQuantumDappUsage([QUANTUM_ADDRESS]),
+            result.current.confirmQuantumDappUsage(
+                [QUANTUM_ADDRESS],
+                'algorand',
+            ),
         ).rejects.toThrow('no host')
 
         expect(mockSetPreference).not.toHaveBeenCalled()

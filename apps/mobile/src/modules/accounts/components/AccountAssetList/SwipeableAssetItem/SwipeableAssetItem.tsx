@@ -10,68 +10,64 @@
  limitations under the License
  */
 
-import React, { useCallback, useRef } from 'react'
-import type { GestureResponderEvent } from 'react-native'
+import React from 'react'
 import {
-    PWIcon,
     PWSwipeable,
     PWSWIPEABLE_IGNORE_DIRECTION,
     usePWPagerGesture,
-    type PWSwipeableRef,
     PWView,
 } from '@components/core'
 import type { AccountHoldingsLiteRow } from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { AssetListItemView } from '../AssetListItemView'
-import type { AssetFiatConverter } from '../useAssetListFiat'
+import type { AssetGroupMemberIdentity } from '../ExpandableAssetGroup'
+import type { AssetFiatConverter } from '@modules/assets'
 import { useStyles } from './styles'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    useSwipeableAssetItem,
+    type AssetRowSwipeAction,
+} from './useSwipeableAssetItem'
 
 export type SwipeableAssetItemProps = {
     item: AccountHoldingsLiteRow
-    isSwipeEnabled: boolean
+    chainId: ChainId
+    /** Null leaves the row unswipeable. */
+    swipeAction: Nullable<AssetRowSwipeAction>
+    /** Listed under its group: shows as the group, naming its own network in the subtitle. */
+    group?: AssetGroupMemberIdentity
+    shouldShowChainBadge?: boolean
     convertFiat: AssetFiatConverter
     onPress: (item: AccountHoldingsLiteRow) => void
-    onOptOut: (item: AccountHoldingsLiteRow) => void
+    onSwipeAction: (
+        item: AccountHoldingsLiteRow,
+        action: AssetRowSwipeAction,
+    ) => void
 }
 
 const SwipeableAssetItemInner = ({
     item,
-    isSwipeEnabled,
+    chainId,
+    swipeAction,
+    group,
+    shouldShowChainBadge = false,
     convertFiat,
     onPress,
-    onOptOut,
+    onSwipeAction,
 }: SwipeableAssetItemProps) => {
     const styles = useStyles()
-    const swipeableRef = useRef<PWSwipeableRef>(null)
     const pagerGesture = usePWPagerGesture()
 
-    const handleSwipeOpen = useCallback(() => {
-        swipeableRef.current?.close()
-        onOptOut(item)
-    }, [item, onOptOut])
+    const { swipeableRef, handleSwipeOpen, handlePress, renderRightActions } =
+        useSwipeableAssetItem({ item, swipeAction, onPress, onSwipeAction })
 
-    const handlePress = useCallback(
-        (event: GestureResponderEvent) => {
-            event.stopPropagation()
-            onPress(item)
-        },
-        [item, onPress],
-    )
-
-    const renderRightActions = useCallback(() => {
-        return (
-            <PWView style={styles.swipeAction}>
-                <PWIcon
-                    name='trash'
-                    variant='white'
-                />
-            </PWView>
-        )
-    }, [styles.swipeAction])
-
-    if (!isSwipeEnabled) {
+    if (!swipeAction) {
         return (
             <AssetListItemView
                 holding={item}
+                chainId={chainId}
+                group={group}
+                shouldShowChainBadge={shouldShowChainBadge}
                 convertFiat={convertFiat}
                 style={styles.itemContainer}
                 onPress={handlePress}
@@ -91,7 +87,7 @@ const SwipeableAssetItemInner = ({
             // its leftward pan is exposed, so a rightward swipe still reaches
             // the drawer.
             block={pagerGesture ?? undefined}
-            // Rightward reveals nothing here: opening runs the opt-out and
+            // Rightward reveals nothing here: opening runs the action and
             // closes immediately, so there is never a row to swipe shut. Left
             // unset it would still capture that drag at the default 10 and
             // silently swallow it, which is what stopped the drawer opening from
@@ -101,6 +97,9 @@ const SwipeableAssetItemInner = ({
             <PWView style={styles.swipeableContent}>
                 <AssetListItemView
                     holding={item}
+                    chainId={chainId}
+                    group={group}
+                    shouldShowChainBadge={shouldShowChainBadge}
                     convertFiat={convertFiat}
                     style={styles.itemContainer}
                     onPress={handlePress}

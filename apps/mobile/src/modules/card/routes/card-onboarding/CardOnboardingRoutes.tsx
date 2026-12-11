@@ -23,16 +23,22 @@ import { CardOnboardingPasswordScreen } from '../../screens/CardOnboardingPasswo
 import { CardOnboardingPhoneScreen } from '../../screens/CardOnboardingPhoneScreen'
 import { CardOnboardingPhoneVerifyScreen } from '../../screens/CardOnboardingPhoneVerifyScreen'
 import { CardOnboardingPersonalDetailsScreen } from '../../screens/CardOnboardingPersonalDetailsScreen'
+import { CardOnboardingAdditionalDetailsScreen } from '../../screens/CardOnboardingAdditionalDetailsScreen'
 import { CardOnboardingAddressScreen } from '../../screens/CardOnboardingAddressScreen'
+import { CardOnboardingMailingAddressScreen } from '../../screens/CardOnboardingMailingAddressScreen'
 import { CardOnboardingVerificationScreen } from '../../screens/CardOnboardingVerificationScreen'
 import { CardOnboardingStatusScreen } from '../../screens/CardOnboardingStatusScreen'
+import { CardOnOtherAccountScreen } from '../../screens/CardOnOtherAccountScreen'
 import { CardCreateSigningScreen } from '../../screens/CardCreateSigningScreen'
 import { CardAutoFundingSigningScreen } from '../../screens/CardAutoFundingSigningScreen'
 import type { CardOnboardingStackParamList } from './types'
+import { useClearPasswordOnExit } from '../../hooks/useClearPasswordOnExit'
 
 const Stack = createNativeStackNavigator<CardOnboardingStackParamList>()
 
 export const CardOnboardingStackNavigator = () => {
+    useClearPasswordOnExit()
+
     return (
         <Stack.Navigator
             initialRouteName='CardOnboardingEmail'
@@ -82,6 +88,11 @@ export const CardOnboardingStackNavigator = () => {
                 options={{ title: '' }}
             />
             <Stack.Screen
+                name='CardOnOtherAccount'
+                component={CardOnOtherAccountScreen}
+                options={{ title: '' }}
+            />
+            <Stack.Screen
                 name='CardOnboardingPersonalDetails'
                 component={CardOnboardingPersonalDetailsScreen}
                 options={{
@@ -89,9 +100,23 @@ export const CardOnboardingStackNavigator = () => {
                 }}
             />
             <Stack.Screen
+                name='CardOnboardingAdditionalDetails'
+                component={CardOnboardingAdditionalDetailsScreen}
+                options={{
+                    title: 'peraCard.additional_details.navigation_title',
+                }}
+            />
+            <Stack.Screen
                 name='CardOnboardingAddress'
                 component={CardOnboardingAddressScreen}
                 options={{ title: 'peraCard.address.navigation_title' }}
+            />
+            <Stack.Screen
+                name='CardOnboardingMailingAddress'
+                component={CardOnboardingMailingAddressScreen}
+                options={{
+                    title: 'peraCard.mailing_address.navigation_title',
+                }}
             />
             <Stack.Screen
                 name='CardOnboardingSigning'
@@ -115,7 +140,7 @@ export const CardOnboardingStackNavigator = () => {
             <Stack.Screen
                 name='CardOnboardingAutoFundingSigning'
                 component={CardAutoFundingSigningScreen}
-                // Same in-flight treatment as CardOnboardingSigning — the
+                // Same in-flight treatment as CardOnboardingSigning: the
                 // card already exists at this point; only Cancel (which
                 // degrades to Manual) can leave, not a swipe/back-chevron.
                 options={{ headerShown: false, gestureEnabled: false }}

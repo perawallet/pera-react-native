@@ -12,11 +12,12 @@
 
 import { Decimal } from 'decimal.js'
 
-import type { Algo25Account } from '@perawallet/wallet-core-accounts'
+import type { LocalAccount } from '@perawallet/wallet-core-accounts'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { Contact } from '@perawallet/wallet-core-contacts'
 import type { ASAInbox } from '@perawallet/wallet-core-messages'
 import type { TransactionHistoryItem } from '@perawallet/wallet-core-transactions'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export const MOCK_ADDRESS =
     'RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A'
@@ -27,11 +28,12 @@ export const MOCK_GROUP_ID = 'mockGroupId000000000000000000000000000000000'
 export const MOCK_TX_ID =
     'MOCKTXID0000000000000000000000000000000000000000000000'
 
-export const mockAlgo25Account: Algo25Account = {
+export const mockAlgo25Account: LocalAccount = {
     id: 'mock-algo25',
-    type: 'algo25',
-    address: MOCK_ADDRESS,
-    keyPairId: 'mock-keypair-algo25',
+    custody: { kind: 'local', seed: null },
+    chains: {
+        algorand: { address: MOCK_ADDRESS, keyPairId: 'mock-keypair-algo25' },
+    },
     name: 'Mock Algo25 account',
 }
 
@@ -75,8 +77,9 @@ const MOCK_CONTACT_SPECS: Array<{ name: string; nfd?: string }> = [
 
 export const mockContacts: Contact[] = MOCK_CONTACT_SPECS.map(
     (spec, index) => ({
+        id: `mock-contact-${index}`,
         name: spec.name,
-        address: mockContactAddress(index),
+        addresses: { algorand: mockContactAddress(index) },
         ...(spec.nfd ? { nfd: spec.nfd } : {}),
     }),
 )
@@ -109,13 +112,13 @@ export type MockNotification = {
     url: string
     creation_datetime: string
     is_unread?: boolean
-    icon?: { logo: string; shape: 'circle' | 'rectangle' } | null
+    icon?: Nullable<{ logo: string; shape: 'circle' | 'rectangle' }>
 }
 
 export type MockNotificationsResponse = {
     results: MockNotification[]
-    next: string | null
-    previous: string | null
+    next: Nullable<string>
+    previous: Nullable<string>
 }
 
 const NOTIFICATION_MESSAGES: string[] = [
@@ -235,21 +238,17 @@ export const mockTransaction: TransactionHistoryItem = {
     id: MOCK_TX_ID,
     txType: 'pay',
     sender: MOCK_ADDRESS,
+    assetSender: null,
     receiver: MOCK_ADDRESS_2,
     confirmedRound: 40_000_000,
     roundTime: Math.floor(Date.now() / 1000) - 300,
-    swapGroupDetail: null,
     interpretedMeaning: {
         title: 'Sent ALGO',
         description: `Sent 1.5 ALGO to ${MOCK_ADDRESS_2}`,
     },
     fee: new Decimal('1000'),
-    groupId: null,
     amount: new Decimal('1500000'),
-    closeTo: null,
-    closeAmount: null,
     asset: null,
-    applicationId: null,
-    innerTransactionCount: null,
     balanceImpacts: [],
+    chainData: null,
 }

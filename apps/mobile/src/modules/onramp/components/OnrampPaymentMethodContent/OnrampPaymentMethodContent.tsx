@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
 import {
     PWRadioButton,
     PWSheetLayout,
@@ -18,34 +17,16 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
-import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { RampQuote } from '@perawallet/wallet-core-onramp'
+import { SheetHeader } from '@modules/bottom-sheet'
 import { useStyles } from './styles'
+import {
+    useOnrampPaymentMethodContent,
+    type OnrampPaymentMethodContentProps,
+} from './useOnrampPaymentMethodContent'
 
-export type OnrampPaymentMethodContentProps = {
-    quotes: RampQuote[]
-    selectedPaymentMethodId: Nullable<string>
-}
-
-type PaymentMethodOption = {
-    id: string
-    name: string
-}
-
-// Quotes can repeat payment methods across providers; show each method once.
-const distinctPaymentMethods = (quotes: RampQuote[]): PaymentMethodOption[] => {
-    const seen = new Set<string>()
-    const methods: PaymentMethodOption[] = []
-    for (const quote of quotes) {
-        const { id, name } = quote.paymentMethod
-        if (seen.has(id)) continue
-        seen.add(id)
-        methods.push({ id, name })
-    }
-    return methods
-}
+export type { OnrampPaymentMethodContentProps }
 
 export const OnrampPaymentMethodContent = ({
     quotes,
@@ -53,22 +34,14 @@ export const OnrampPaymentMethodContent = ({
 }: OnrampPaymentMethodContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { resolve } = useBottomSheetResult<string>()
 
-    const paymentMethods = useMemo(
-        () => distinctPaymentMethods(quotes),
-        [quotes],
-    )
-
-    const [highlightedId, setHighlightedId] = useState<Nullable<string>>(
-        selectedPaymentMethodId ?? paymentMethods[0]?.id ?? null,
-    )
-
-    const handleApply = useCallback(() => {
-        if (highlightedId) {
-            resolve(highlightedId)
-        }
-    }, [highlightedId, resolve])
+    const {
+        paymentMethods,
+        isEmpty,
+        highlightedId,
+        selectPaymentMethod,
+        handleApply,
+    } = useOnrampPaymentMethodContent({ quotes, selectedPaymentMethodId })
 
     return (
         <PWSheetLayout
@@ -76,40 +49,52 @@ export const OnrampPaymentMethodContent = ({
                 <SheetHeader
                     title={t('onramp.payment_method.title')}
                     rightAction={
-                        <PWTouchableOpacity
-                            onPress={handleApply}
-                            testID='onramp-payment-method-apply'
-                        >
-                            <PWText
-                                variant='body'
-                                style={styles.apply}
+                        isEmpty ? undefined : (
+                            <PWTouchableOpacity
+                                onPress={handleApply}
+                                testID='onramp-payment-method-apply'
                             >
-                                {t('onramp.payment_method.apply')}
-                            </PWText>
-                        </PWTouchableOpacity>
+                                <PWText
+                                    variant='body'
+                                    style={styles.apply}
+                                >
+                                    {t('onramp.payment_method.apply')}
+                                </PWText>
+                            </PWTouchableOpacity>
+                        )
                     }
                 />
             }
         >
-            <PWView style={styles.list}>
-                {paymentMethods.map(method => (
-                    <PWRadioButton
-                        key={method.id}
-                        isSelected={method.id === highlightedId}
-                        onPress={() => setHighlightedId(method.id)}
-                        containerStyle={styles.item}
-                        testID={`onramp-payment-method-option-${method.id}`}
-                    >
-                        <PWText
-                            variant='body'
-                            style={styles.itemLabel}
-                            truncate
+            {isEmpty ? (
+                <EmptyState
+                    visual='purchases'
+                    placement='sheet'
+                    title={t('onramp.no_offers.title')}
+                    body={t('onramp.no_offers.body')}
+                    testID='onramp-payment-method-empty'
+                />
+            ) : (
+                <PWView style={styles.list}>
+                    {paymentMethods.map(method => (
+                        <PWRadioButton
+                            key={method.id}
+                            isSelected={method.id === highlightedId}
+                            onPress={() => selectPaymentMethod(method.id)}
+                            containerStyle={styles.item}
+                            testID={`onramp-payment-method-option-${method.id}`}
                         >
-                            {method.name}
-                        </PWText>
-                    </PWRadioButton>
-                ))}
-            </PWView>
+                            <PWText
+                                variant='body'
+                                style={styles.itemLabel}
+                                truncate
+                            >
+                                {method.name}
+                            </PWText>
+                        </PWRadioButton>
+                    ))}
+                </PWView>
+            )}
         </PWSheetLayout>
     )
 }

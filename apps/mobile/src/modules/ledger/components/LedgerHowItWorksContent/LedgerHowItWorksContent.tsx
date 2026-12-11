@@ -10,19 +10,27 @@
  limitations under the License
  */
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon, PWSheetLayout, PWText, PWView } from '@components/core'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
 const STEP_KEYS = [
-    'ledger.how_does_it_work.step_1',
-    'ledger.how_does_it_work.step_2',
-    'ledger.how_does_it_work.step_3',
-    'ledger.how_does_it_work.step_4',
+    i18nKey('ledger.how_does_it_work.step_1'),
+    i18nKey('ledger.how_does_it_work.step_2'),
+    i18nKey('ledger.how_does_it_work.step_3'),
+    i18nKey('ledger.how_does_it_work.step_4'),
 ] as const
 
-export const LedgerHowItWorksContent = () => {
+export type LedgerHowItWorksContentProps = {
+    /** The device app the steps tell the user to install and open. */
+    appName: string
+}
+
+export const LedgerHowItWorksContent = ({
+    appName,
+}: LedgerHowItWorksContentProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
 
@@ -47,7 +55,7 @@ export const LedgerHowItWorksContent = () => {
                             variant='body'
                             style={styles.itemText}
                         >
-                            {t(key)}
+                            {t(key, { appName })}
                         </PWText>
                     </PWView>
                 ))}

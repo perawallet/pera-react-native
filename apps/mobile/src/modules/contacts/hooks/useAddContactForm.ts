@@ -18,60 +18,63 @@ import {
     type RouteProp,
 } from '@react-navigation/native'
 import {
-    DuplicateAddressError,
+    contactFromFormValues,
     useContacts,
-    type Contact,
+    type ContactFormValues,
+    type NewContact,
 } from '@perawallet/wallet-core-contacts'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
-import { useLanguage } from '@hooks/useLanguage'
 import { trackEvent, ContactsEvent } from '@analytics'
+import { bottomSheetNotifier } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
+import { useToast } from '@hooks/useToast'
+import { contactFamilyOf } from '../utils/contactFamily'
 import { useContactForm, type UseContactFormResult } from './useContactForm'
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { ContactsStackParamsList } from '@modules/contacts/routes'
 
 export type UseAddContactFormResult = UseContactFormResult & {
-    save: (data: Contact) => void
+    save: (data: ContactFormValues) => void
 }
 
 export const useAddContactForm = (): UseAddContactFormResult => {
+    const { t } = useLanguage()
+    const { successToast } = useToast()
     const { addContact, setSelectedContact } = useContacts()
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
-    const { t } = useLanguage()
     // Forwarded by ADD_CONTACT deeplinks and the AccountActions sheet so the
     // form opens with the address (and optional label → name) prefilled.
     const route = useRoute<RouteProp<ContactsStackParamsList, 'AddContact'>>()
     const prefillAddress = route.params?.address ?? ''
     const prefillName = route.params?.label ?? ''
-    const initialContact = useMemo<Contact | null>(() => {
+    const family = contactFamilyOf(route.params?.chainId)
+    const initialContact = useMemo<Nullable<NewContact>>(() => {
         if (!prefillAddress && !prefillName) return null
-        return { address: prefillAddress, name: prefillName }
-    }, [prefillAddress, prefillName])
+        return { addresses: { [family]: prefillAddress }, name: prefillName }
+    }, [family, prefillAddress, prefillName])
     const form = useContactForm(initialContact)
 
     const save = useCallback(
-        (data: Contact) => {
+        (data: ContactFormValues) => {
             if (!form.isValid) return
 
-            try {
-                addContact(data)
-                trackEvent(ContactsEvent.Add)
-            } catch (e) {
-                if (e instanceof DuplicateAddressError) {
-                    form.setError('address', {
-                        message: t(
-                            'contacts.add_contact.duplicate_address_error',
-                        ),
-                    })
-                    return
-                }
-                throw e
-            }
+            const contact = contactFromFormValues(data)
+            addContact(contact)
+            trackEvent(ContactsEvent.Add)
+            // From the Send flow this runs inside a sheet, which covers the
+            // root notifier; the sheet's own one is null when no sheet is up.
+            successToast(
+                t('contacts.add_contact.added_title'),
+                t('contacts.add_contact.added_body', { name: contact.name }),
+                { notifier: bottomSheetNotifier.current ?? undefined },
+            )
 
             setSelectedContact(null)
             navigation.goBack()
         },
-        [form, t, addContact, setSelectedContact, navigation],
+        [form, addContact, setSelectedContact, navigation, successToast, t],
     )
 
     return useMemo(() => ({ ...form, save }), [form, save])

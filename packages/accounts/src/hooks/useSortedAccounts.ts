@@ -12,13 +12,22 @@
 
 import { useMemo } from 'react'
 import { Decimal } from 'decimal.js'
-import type {
-    AccountAlgoValues,
-    AccountSortMode,
-    WalletAccount,
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    accountValueKey,
+    type AccountSortMode,
+    type AccountValues,
+    type WalletAccount,
 } from '../models'
 import { getAccountDisplayName } from '../utils'
 import { useAccountsStore } from '../store'
+import { accountValueOf } from './useAccountChain'
+import { useAccountValueBasis } from './useAccountValueBasis'
+import {
+    accountChainEntries,
+    useOtherRegisteredChainIds,
+} from './accountChainEntries'
 
 type UseSortedAccountsResult = {
     sortedAccounts: WalletAccount[]
@@ -28,10 +37,30 @@ type UseSortedAccountsResult = {
     setManualAccountOrder: (order: string[]) => void
 }
 
+/** Nulls last in either direction: an unpriced account ranks below every priced one. */
+const compareNullable = (
+    a: Nullable<Decimal>,
+    b: Nullable<Decimal>,
+    direction: 1 | -1,
+): number => {
+    if (a === null || b === null) {
+        return (a === null ? 1 : 0) - (b === null ? 1 : 0)
+    }
+    return a.comparedTo(b) * direction
+}
+
+/**
+ * `accountBalances` has one entry per chain an account is on;
+ * the address on `chainId` also names unnamed accounts. See
+ * `AccountValueBasis` for which value ranks.
+ */
 export const useSortedAccounts = (
     accounts: WalletAccount[],
-    accountBalances: AccountAlgoValues,
+    accountBalances: AccountValues,
+    chainId: ChainId,
 ): UseSortedAccountsResult => {
+    const basis = useAccountValueBasis(chainId)
+    const otherChainIds = useOtherRegisteredChainIds(chainId)
     const sortMode = useAccountsStore(state => state.sortMode)
     const manualAccountOrder = useAccountsStore(
         state => state.manualAccountOrder,
@@ -43,55 +72,58 @@ export const useSortedAccounts = (
 
     const sortedAccounts = useMemo(() => {
         const sorted = [...accounts]
+        const nameOf = (account: WalletAccount) =>
+            getAccountDisplayName(account, chainId)
+        // Summed over every chain the account is on; unknown if any part is.
+        const fiatOf = (account: WalletAccount): Nullable<Decimal> => {
+            const entries = accountChainEntries(account, chainId, otherChainIds)
+            if (entries.length === 0) return null
+            return entries.reduce<Nullable<Decimal>>((sum, entry) => {
+                const fiatValue = accountBalances.get(
+                    accountValueKey(entry.chainId, entry.address),
+                )?.fiatValue
+                return sum === null || !fiatValue ? null : sum.plus(fiatValue)
+            }, new Decimal(0))
+        }
+        const nativeOf = (account: WalletAccount): Nullable<Decimal> => {
+            const values = accountValueOf(account, chainId, accountBalances)
+            // -1 only marks totals that haven't loaded, which keeps the
+            // single-chain order as it was; `null` is a known unknown.
+            return values ? values.nativeValue : new Decimal(-1)
+        }
+        const compareByValue = (
+            a: WalletAccount,
+            b: WalletAccount,
+            direction: 1 | -1,
+        ) => {
+            const valueOf = basis === 'fiat' ? fiatOf : nativeOf
+            return compareNullable(valueOf(a), valueOf(b), direction)
+        }
 
         switch (sortMode) {
             case 'alphabeticalAsc': {
-                sorted.sort((a, b) =>
-                    getAccountDisplayName(a).localeCompare(
-                        getAccountDisplayName(b),
-                    ),
-                )
+                sorted.sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
                 break
             }
             case 'alphabeticalDesc': {
-                sorted.sort((a, b) =>
-                    getAccountDisplayName(b).localeCompare(
-                        getAccountDisplayName(a),
-                    ),
-                )
+                sorted.sort((a, b) => nameOf(b).localeCompare(nameOf(a)))
                 break
             }
             case 'balanceAsc': {
-                sorted.sort((a, b) => {
-                    const aVal =
-                        accountBalances.get(a.address)?.algoValue ??
-                        new Decimal(-1)
-                    const bVal =
-                        accountBalances.get(b.address)?.algoValue ??
-                        new Decimal(-1)
-                    return aVal.minus(bVal).toNumber()
-                })
+                sorted.sort((a, b) => compareByValue(a, b, 1))
                 break
             }
             case 'balanceDesc': {
-                sorted.sort((a, b) => {
-                    const aVal =
-                        accountBalances.get(a.address)?.algoValue ??
-                        new Decimal(-1)
-                    const bVal =
-                        accountBalances.get(b.address)?.algoValue ??
-                        new Decimal(-1)
-                    return bVal.minus(aVal).toNumber()
-                })
+                sorted.sort((a, b) => compareByValue(a, b, -1))
                 break
             }
             case 'manual': {
                 const orderMap = new Map(
-                    manualAccountOrder.map((addr, i) => [addr, i]),
+                    manualAccountOrder.map((id, i) => [id, i]),
                 )
                 sorted.sort((a, b) => {
-                    const aIdx = orderMap.get(a.address) ?? Infinity
-                    const bIdx = orderMap.get(b.address) ?? Infinity
+                    const aIdx = orderMap.get(a.id) ?? Infinity
+                    const bIdx = orderMap.get(b.id) ?? Infinity
                     return aIdx - bIdx
                 })
                 break
@@ -99,7 +131,15 @@ export const useSortedAccounts = (
         }
 
         return sorted
-    }, [accounts, sortMode, accountBalances, manualAccountOrder])
+    }, [
+        accounts,
+        sortMode,
+        accountBalances,
+        manualAccountOrder,
+        chainId,
+        basis,
+        otherChainIds,
+    ])
 
     return {
         sortedAccounts,

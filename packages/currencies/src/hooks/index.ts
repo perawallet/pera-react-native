@@ -11,8 +11,10 @@
  */
 
 export * from './querykeys'
-export * from './useAlgoUsdPriceQuery'
+export * from './useNativeUsdPriceQuery'
 export * from './useCurrenciesQuery'
 export * from './useCurrency'
+export * from './useCurrencyHistoryQuery'
+export * from './useHistoricUsdToPreferred'
 export * from './useLocalCurrency'
 export * from './usePreferredCurrencyPriceQuery'

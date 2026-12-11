@@ -10,11 +10,22 @@
  limitations under the License
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
+// @vitest-environment jsdom
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    describe,
+    expect,
+    test,
+    vi,
+} from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import React from 'react'
+import { logger } from '@perawallet/wallet-core-shared'
 
 import { mockRampRegion } from '../../test-handlers'
 import { useRampRegionQuery } from '../useRampRegionQuery'
@@ -25,10 +36,11 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
-function createWrapper() {
-    const queryClient = new QueryClient({
+function createWrapper(
+    queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
-    })
+    }),
+) {
     return ({ children }: { children: React.ReactNode }) =>
         React.createElement(
             QueryClientProvider,
@@ -45,15 +57,54 @@ describe('onramp/useRampRegionQuery', () => {
             }),
         )
 
-        const { result } = renderHook(() => useRampRegionQuery(), {
-            wrapper: createWrapper(),
+        const { result } = renderHook(
+            () =>
+                useRampRegionQuery({
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                }),
+            {
+                wrapper: createWrapper(),
+            },
+        )
+
+        await waitFor(() =>
+            expect(result.current.data).toEqual({
+                countryCode: 'US',
+                countryName: 'United States',
+            }),
+        )
+    })
+
+    test('marks the region refusal as an expected failure', async () => {
+        const errorSpy = vi.spyOn(logger, 'error')
+        server.use(
+            http.get('*/v1/ramp/regions/', () =>
+                HttpResponse.json(
+                    { detail: 'Not available in your region.' },
+                    { status: 403 },
+                ),
+            ),
+        )
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
         })
 
-        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+        renderHook(
+            () =>
+                useRampRegionQuery({
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                }),
+            { wrapper: createWrapper(queryClient) },
+        )
 
-        expect(result.current.data).toEqual({
-            countryCode: 'US',
-            countryName: 'United States',
-        })
+        const query = queryClient.getQueryCache().getAll()[0]
+        await waitFor(() => expect(query.state.status).toBe('error'))
+        const isExpectedFailure = query.meta?.isExpectedFailure as (
+            error: unknown,
+        ) => boolean
+        expect(isExpectedFailure(query.state.error)).toBe(true)
+        // The request layer's own error hook sees it first.
+        expect(errorSpy).not.toHaveBeenCalled()
+        errorSpy.mockRestore()
     })
 })

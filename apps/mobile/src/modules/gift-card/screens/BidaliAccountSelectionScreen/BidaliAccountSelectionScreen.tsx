@@ -12,15 +12,14 @@
 
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
-import {
-    useAllAccounts,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { PWView } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
+import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
+import { AccountPicker } from '@components/AccountPicker'
 import { useBidali } from '../../hooks/useBidali'
+import { useGiftCardAccounts } from '../../hooks/useGiftCardAccounts'
 import { useStyles } from './styles'
 
 import type { StackNavigationProp } from '@react-navigation/stack'
@@ -29,7 +28,8 @@ import type { BidaliStackParamList } from '../../routes/types'
 export const BidaliAccountSelectionScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const accounts = useAllAccounts()
+    const accounts = useGiftCardAccounts()
+    const giftCardChainId = useCapableChainId('giftCards')
     const { setSelectedAccount } = useBidali()
     const navigation =
         useNavigation<StackNavigationProp<BidaliStackParamList>>()
@@ -52,6 +52,7 @@ export const BidaliAccountSelectionScreen = () => {
             <AccountPicker
                 accounts={accounts}
                 onSelect={handleSelected}
+                chainId={giftCardChainId}
             />
         </PWView>
     )

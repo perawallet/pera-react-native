@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import type { Nullable } from '@perawallet/wallet-core-shared'
+
 export type BackupId = string
 
 export type DeviceId = string
@@ -24,6 +26,7 @@ export const BackupItemType = {
     ACCOUNT: 'ACCOUNT',
     CONTACT: 'CONTACT',
     PASSKEY: 'PASSKEY',
+    SETTINGS: 'SETTINGS',
 } as const
 export type BackupItemType =
     (typeof BackupItemType)[keyof typeof BackupItemType]
@@ -68,7 +71,7 @@ export type DeltaEntry = {
     ver: number
     status: BackupItemStatus
     op: DeltaOperation
-    hash: ItemHash | null
+    hash: Nullable<ItemHash>
 }
 
 export type FetchedItem = {

@@ -10,61 +10,61 @@
  limitations under the License
  */
 
-import { renderHook, waitFor } from '@test-utils/render'
+import { act, renderHook, waitFor } from '@test-utils/render'
 import { vi } from 'vitest'
-import { AccountTypes } from '@perawallet/wallet-core-accounts'
 import { useSearchAccountsScreen } from '../useSearchAccountsScreen'
 import type { SearchAccountsParams } from '../../../routes/types'
 
 const {
     mockShowToast,
+    mockErrorToast,
     mockGoBack,
     mockReplace,
-    mockDiscoverAccounts,
-    mockDiscoverRekeyedAccounts,
+    mockRescanHdWallet,
+    mockDiscoverDelegatedAccounts,
     mockDiscoverImportAccounts,
     mockCancelImport,
     mockExitAccountFlow,
     mockSetShouldPlayConfetti,
-    mockSetSelectedAccountAddress,
-    mockBuildHdWalletAccount,
-    mockAllAccounts,
+    mockSetSelectedAccountId,
+    mockBeforeRemoveListeners,
     mockRouteParams,
 } = vi.hoisted(() => ({
     mockShowToast: vi.fn(),
+    mockErrorToast: vi.fn(),
     mockGoBack: vi.fn(),
     mockReplace: vi.fn(),
-    mockDiscoverAccounts: vi.fn(),
-    mockDiscoverRekeyedAccounts: vi.fn(),
+    mockRescanHdWallet: vi.fn(),
+    mockDiscoverDelegatedAccounts: vi.fn(),
     mockDiscoverImportAccounts: vi.fn(),
     mockCancelImport: vi.fn(),
     mockExitAccountFlow: vi.fn(),
     mockSetShouldPlayConfetti: vi.fn(),
-    mockSetSelectedAccountAddress: vi.fn(),
-    mockBuildHdWalletAccount: vi.fn(),
-    mockAllAccounts: { current: [] as unknown[] },
+    mockSetSelectedAccountId: vi.fn(),
+    mockBeforeRemoveListeners: { current: [] as (() => void)[] },
     mockRouteParams: {
         current: {
             account: {
                 id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
+                chains: {
+                    algorand: {
+                        address: 'MOCK_ADDRESS',
+                        keyPairId: 'wallet-1',
+                    },
+                },
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 0, keyIndex: 0 },
                 },
             },
-            createIfEmpty: undefined as boolean | undefined,
-            notifyOnEmpty: undefined as boolean | undefined,
         } as SearchAccountsParams,
     },
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
+vi.mock('@hooks/useLanguage')
+vi.mock('@modules/chain-ui', () => ({
+    networkListOf: (chainIds: string[]) => chainIds.join(' & '),
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -77,16 +77,7 @@ vi.mock('@hooks/useAppNavigation', () => ({
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
         showToast: mockShowToast,
-    }),
-}))
-
-vi.mock('@perawallet/wallet-core-kms', () => ({
-    // useSearchAccountsScreen walks child→seed via seedIdOf to derive the
-    // walletKeyId it hands to the discovery API. Tests pre-stamp accounts
-    // with `keyPairId = 'wallet-1'` (used as a seed id directly) so map
-    // identity → identity for this test surface.
-    useKMS: () => ({
-        seedIdOf: (childId?: string) => childId,
+        errorToast: mockErrorToast,
     }),
 }))
 
@@ -95,8 +86,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
         typeof import('@perawallet/wallet-core-accounts')
     >()),
     useAccountDiscovery: () => ({
-        discoverAccounts: mockDiscoverAccounts,
-        discoverRekeyedAccounts: mockDiscoverRekeyedAccounts,
+        discoverDelegatedAccounts: mockDiscoverDelegatedAccounts,
     }),
     useHDImportSession: () => ({
         prepareImport: vi.fn(),
@@ -104,13 +94,13 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
         commitImport: vi.fn(),
         cancelImport: mockCancelImport,
     }),
-    useSelectedAccountAddress: () => ({
-        setSelectedAccountAddress: mockSetSelectedAccountAddress,
+    useSelectedAccountId: () => ({
+        setSelectedAccountId: mockSetSelectedAccountId,
     }),
-    useCreateAccount: () => ({
-        buildHdWalletAccount: mockBuildHdWalletAccount,
-    }),
-    useAllAccounts: () => mockAllAccounts.current,
+}))
+
+vi.mock('../useHdWalletRescan', () => ({
+    useHdWalletRescan: () => ({ rescanHdWallet: mockRescanHdWallet }),
 }))
 
 vi.mock('../../../hooks', () => ({
@@ -120,12 +110,12 @@ vi.mock('../../../hooks', () => ({
     useShouldPlayConfetti: () => ({
         setShouldPlayConfetti: mockSetShouldPlayConfetti,
     }),
-    // Mirrors the real useRekeyScanNotice: swallow discoverRekeyedAccounts
+    // Mirrors the real useDelegationScanNoticeResult: swallow discoverDelegatedAccounts
     // failures into the sentinel instead of letting them throw.
-    useRekeyScanNotice: () => ({
+    useDelegationScanNoticeResult: () => ({
         scanRekeyed: async (accountAddresses: string[]) => {
             try {
-                return await mockDiscoverRekeyedAccounts({ accountAddresses })
+                return await mockDiscoverDelegatedAccounts({ accountAddresses })
             } catch {
                 mockShowToast({
                     type: 'info',
@@ -139,12 +129,7 @@ vi.mock('../../../hooks', () => ({
     REKEY_SCAN_UNAVAILABLE: 'rekey-scan-unavailable',
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    // The accounts barrel subscribes to the network store at load.
-    useNetworkStore: {
-        getState: () => ({ network: 'mainnet' }),
-        subscribe: () => () => {},
-    },
+vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', () => ({
     useAlgorandClient: () => ({
         client: {
             algod: {
@@ -154,7 +139,24 @@ vi.mock('@perawallet/wallet-core-blockchain', () => ({
     }),
 }))
 
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    // The accounts barrel subscribes to the network store at load.
+    useNetworkStore: {
+        getState: () => ({ network: 'mainnet' }),
+        subscribe: () => () => {},
+    },
+}))
+
 vi.mock('@react-navigation/native', () => ({
+    useNavigation: () => ({
+        addListener: (_event: string, listener: () => void) => {
+            mockBeforeRemoveListeners.current.push(listener)
+            return () => undefined
+        },
+    }),
     useRoute: () => ({
         params: mockRouteParams.current,
     }),
@@ -163,295 +165,139 @@ vi.mock('@react-navigation/native', () => ({
 describe('useSearchAccountsScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockBeforeRemoveListeners.current = []
         // Default success mocks
-        mockDiscoverAccounts.mockResolvedValue([])
-        mockDiscoverRekeyedAccounts.mockResolvedValue([])
-        mockAllAccounts.current = []
+        mockDiscoverDelegatedAccounts.mockResolvedValue([])
         mockRouteParams.current = {
             account: {
                 id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
+                chains: {
+                    algorand: {
+                        address: 'MOCK_ADDRESS',
+                        keyPairId: 'wallet-1',
+                    },
+                },
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 0, keyIndex: 0 },
                 },
             },
-            createIfEmpty: undefined,
-            notifyOnEmpty: undefined,
         } as SearchAccountsParams
     })
 
-    it('navigates back and shows toast on error', async () => {
-        mockDiscoverAccounts.mockRejectedValue(new Error('Search failed'))
+    it('hands an HD account to the wallet rescan and does nothing else', async () => {
+        const account = (mockRouteParams.current as { account: unknown })
+            .account
 
         renderHook(() => useSearchAccountsScreen())
 
         await waitFor(() => {
-            expect(mockShowToast).toHaveBeenCalledWith({
-                type: 'error',
-                title: 'onboarding.import_account.failed_title',
-                body: 'onboarding.import_account.failed_body',
-            })
-            expect(mockGoBack).toHaveBeenCalled()
-        })
-    })
-
-    it('navigates to ImportSelectAddresses on success', async () => {
-        mockDiscoverAccounts.mockResolvedValue([])
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockReplace).toHaveBeenCalledWith('ImportSelectAddresses', {
-                accounts: expect.any(Array),
-            })
-        })
-    })
-
-    it('selects the imported account, scans for rekeyed accounts, and exits when only one HD account is discovered with no rekeys', async () => {
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockDiscoverRekeyedAccounts.mockResolvedValue([])
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockSetSelectedAccountAddress).toHaveBeenCalledWith(
-                'MOCK_ADDRESS',
+            expect(mockRescanHdWallet).toHaveBeenCalledExactlyOnceWith(
+                account,
+                expect.objectContaining({ chainIds: undefined }),
             )
-            expect(mockExitAccountFlow).toHaveBeenCalled()
         })
+        expect(mockDiscoverDelegatedAccounts).not.toHaveBeenCalled()
+        expect(mockReplace).not.toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
-    it('navigates to ImportRekeyedAddresses when single HD account has rekeyed accounts', async () => {
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        const rekeyedAccounts = [
-            {
-                id: 'rekeyed-1',
-                address: 'REKEYED_ADDRESS',
-                type: AccountTypes.watch,
-                rekeyAddress: 'MOCK_ADDRESS',
-            },
-        ]
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockDiscoverRekeyedAccounts.mockResolvedValue(rekeyedAccounts)
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockReplace).toHaveBeenCalledWith('ImportRekeyedAddresses', {
-                accounts: rekeyedAccounts,
-            })
-        })
-    })
-
-    it('creates next derivation and navigates to NameAccount when createIfEmpty without scanning for rekeys', async () => {
+    it("passes a retry's chains on to the wallet rescan", async () => {
         mockRouteParams.current = {
-            account: {
-                id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
-                },
-            },
-            createIfEmpty: true,
+            ...(mockRouteParams.current as object),
+            chainIds: ['base', 'bsc'],
         } as SearchAccountsParams
-        mockAllAccounts.current = [
-            {
-                id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
-                },
-            },
-        ]
-
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-
-        const newAccount = {
-            id: 'new-id',
-            address: 'NEW_ADDRESS',
-            type: 'hdWallet' as const,
-        }
-        mockBuildHdWalletAccount.mockResolvedValue(newAccount)
+        const account = (mockRouteParams.current as { account: unknown })
+            .account
 
         renderHook(() => useSearchAccountsScreen())
 
         await waitFor(() => {
-            expect(mockBuildHdWalletAccount).toHaveBeenCalledWith({
-                walletId: 'wallet-1',
-                account: 0,
-                keyIndex: 1,
-            })
-            expect(mockDiscoverRekeyedAccounts).not.toHaveBeenCalled()
-            expect(mockReplace).toHaveBeenCalledWith('NameAccount', {
-                account: newAccount,
-            })
-        })
-
-        expect(mockExitAccountFlow).not.toHaveBeenCalled()
-    })
-
-    it('shows "no new addresses" toast and exits when notifyOnEmpty is true and only the master HD account is discovered with no rekeys', async () => {
-        ;(
-            mockRouteParams.current as Extract<
-                SearchAccountsParams,
-                { account: unknown }
-            >
-        ).notifyOnEmpty = true
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockDiscoverRekeyedAccounts.mockResolvedValue([])
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockShowToast).toHaveBeenCalledWith({
-                type: 'info',
-                title: 'onboarding.searching_accounts.no_new_addresses_title',
-                body: 'onboarding.searching_accounts.no_new_addresses_body',
-            })
-            expect(mockExitAccountFlow).toHaveBeenCalled()
-            expect(mockBuildHdWalletAccount).not.toHaveBeenCalled()
-            expect(mockReplace).not.toHaveBeenCalled()
-        })
-    })
-
-    it('does not show "no new addresses" toast when notifyOnEmpty is true but rekeyed accounts are found', async () => {
-        ;(
-            mockRouteParams.current as Extract<
-                SearchAccountsParams,
-                { account: unknown }
-            >
-        ).notifyOnEmpty = true
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        const rekeyedAccounts = [
-            {
-                id: 'rekeyed-1',
-                address: 'REKEYED_ADDRESS',
-                type: AccountTypes.watch,
-                rekeyAddress: 'MOCK_ADDRESS',
-            },
-        ]
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockDiscoverRekeyedAccounts.mockResolvedValue(rekeyedAccounts)
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockReplace).toHaveBeenCalledWith('ImportRekeyedAddresses', {
-                accounts: rekeyedAccounts,
-            })
-        })
-        expect(mockShowToast).not.toHaveBeenCalled()
-        expect(mockExitAccountFlow).not.toHaveBeenCalled()
-    })
-
-    it('shows error toast and goes back when createIfEmpty account creation fails', async () => {
-        mockRouteParams.current = {
-            account: {
-                id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
-                },
-            },
-            createIfEmpty: true,
-        } as SearchAccountsParams
-        mockAllAccounts.current = [
-            {
-                id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
-                },
-            },
-        ]
-
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockBuildHdWalletAccount.mockRejectedValue(new Error('Creation failed'))
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(mockRescanHdWallet).toHaveBeenCalledExactlyOnceWith(
+                account,
+                expect.objectContaining({ chainIds: ['base', 'bsc'] }),
             )
-            expect(mockGoBack).toHaveBeenCalled()
         })
+    })
+
+    const rescanOptions = () =>
+        mockRescanHdWallet.mock.calls[0]![1] as {
+            signal: AbortSignal
+            onProgress: (progress: unknown) => void
+            hasLeft: () => boolean
+        }
+
+    it('shows each network and the account being checked once a rescan reports', async () => {
+        const { result } = renderHook(() => useSearchAccountsScreen())
+        await waitFor(() => expect(mockRescanHdWallet).toHaveBeenCalled())
+        expect(result.current.canCancel).toBe(false)
+
+        act(() =>
+            rescanOptions().onProgress({
+                chainIds: ['algorand', 'base', 'bsc'],
+                failedChainIds: ['base'],
+                refusedChainIds: ['bsc'],
+                checkedAccountCount: 3,
+                foundCount: 1,
+            }),
+        )
+
+        expect(result.current.canCancel).toBe(true)
+        expect(result.current.networks).toEqual([
+            expect.objectContaining({
+                chainId: 'algorand',
+                status: 'checking',
+            }),
+            expect.objectContaining({ chainId: 'base', status: 'failed' }),
+            expect.objectContaining({ chainId: 'bsc', status: 'unavailable' }),
+        ])
+        expect(result.current.progressLabel).toBe(
+            'onboarding.searching_accounts.checked_accounts · onboarding.searching_accounts.new_found',
+        )
+    })
+
+    it('Cancel aborts the rescan and shows it stopping', async () => {
+        const { result } = renderHook(() => useSearchAccountsScreen())
+        await waitFor(() => expect(mockRescanHdWallet).toHaveBeenCalled())
+
+        act(() => result.current.handleCancel())
+
+        expect(rescanOptions().signal.aborted).toBe(true)
+        expect(result.current.isCancelling).toBe(true)
+        expect(rescanOptions().hasLeft()).toBe(false)
+    })
+
+    it('leaving mid-rescan aborts it and marks the screen as left', async () => {
+        renderHook(() => useSearchAccountsScreen())
+        await waitFor(() => expect(mockRescanHdWallet).toHaveBeenCalled())
+
+        mockBeforeRemoveListeners.current.at(-1)!()
+
+        expect(rescanOptions().signal.aborted).toBe(true)
+        expect(rescanOptions().hasLeft()).toBe(true)
     })
 
     it('in import mode, always navigates to ImportSelectAddresses with the discovered accounts', async () => {
         mockRouteParams.current = {
             mode: 'import',
             walletKeyId: 'w-1',
-            derivationType: 9,
         } as SearchAccountsParams
         const discovered = [
             {
                 id: '1',
-                address: 'CBLW...',
-                type: AccountTypes.hdWallet,
-                keyPairId: 'w-1',
-                hdWalletDetails: {
-                    account: 1,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
+                chains: { algorand: { address: 'CBLW...', keyPairId: 'w-1' } },
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 1, keyIndex: 0 },
                 },
             },
         ]
-        mockDiscoverImportAccounts.mockResolvedValue(discovered)
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: discovered,
+            failedChainIds: ['base'],
+        })
 
         renderHook(() => useSearchAccountsScreen())
 
@@ -460,31 +306,201 @@ describe('useSearchAccountsScreen', () => {
                 mode: 'import',
                 walletKeyId: 'w-1',
                 accounts: discovered,
+                failedChainIds: ['base'],
+                reachedLimits: undefined,
             })
-            expect(mockSetSelectedAccountAddress).not.toHaveBeenCalled()
+            expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
             expect(mockCancelImport).not.toHaveBeenCalled()
         })
+    })
+
+    it('in import mode, tells the selection when its one account is only the fallback for no activity', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+        } as SearchAccountsParams
+        const origin = { id: '0', chains: {}, custody: { kind: 'local' } }
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: [origin],
+            failedChainIds: ['ethereum'],
+            isOriginFallback: true,
+        })
+
+        renderHook(() => useSearchAccountsScreen())
+
+        await waitFor(() =>
+            expect(mockReplace).toHaveBeenCalledWith(
+                'ImportSelectAddresses',
+                expect.objectContaining({ isOriginFallback: true }),
+            ),
+        )
+    })
+
+    it('in import mode, hands a retry the earlier search so the new one adds to it', async () => {
+        const previous = { accounts: [], failedChainIds: ['ethereum'] }
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+            previous,
+        } as unknown as SearchAccountsParams
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: [{ id: '1', chains: {}, custody: { kind: 'local' } }],
+            failedChainIds: [],
+        })
+
+        renderHook(() => useSearchAccountsScreen())
+
+        await waitFor(() =>
+            expect(mockDiscoverImportAccounts).toHaveBeenCalledWith(
+                expect.objectContaining({ walletKeyId: 'w-1', previous }),
+            ),
+        )
+    })
+
+    it('in import mode, scans further when asked and tells the selection the search stopped at its limits', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+            previous: { accounts: [], failedChainIds: [] },
+            extendLimits: ['key'],
+        } as unknown as SearchAccountsParams
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: [{ id: '1', chains: {}, custody: { kind: 'local' } }],
+            failedChainIds: [],
+            reachedLimits: ['key'],
+        })
+
+        renderHook(() => useSearchAccountsScreen())
+
+        await waitFor(() =>
+            expect(mockReplace).toHaveBeenCalledWith(
+                'ImportSelectAddresses',
+                expect.objectContaining({ reachedLimits: ['key'] }),
+            ),
+        )
+        expect(mockDiscoverImportAccounts).toHaveBeenCalledWith(
+            expect.objectContaining({ extendLimits: ['key'] }),
+        )
+    })
+
+    it('passes a further scan on to the wallet rescan', async () => {
+        mockRouteParams.current = {
+            ...(mockRouteParams.current as object),
+            extendLimits: ['key'],
+        } as SearchAccountsParams
+
+        renderHook(() => useSearchAccountsScreen())
+
+        await waitFor(() => {
+            expect(mockRescanHdWallet).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({ extendLimits: ['key'] }),
+            )
+        })
+    })
+
+    it('in import mode, shows each network as the walk reports, with no Cancel button', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+        } as SearchAccountsParams
+        mockDiscoverImportAccounts.mockReturnValue(new Promise(() => undefined))
+
+        const { result } = renderHook(() => useSearchAccountsScreen())
+        await waitFor(() =>
+            expect(mockDiscoverImportAccounts).toHaveBeenCalled(),
+        )
+        const { onProgress } = mockDiscoverImportAccounts.mock.calls[0]![0] as {
+            onProgress: (progress: unknown) => void
+        }
+
+        act(() =>
+            onProgress({
+                chainIds: ['algorand', 'base'],
+                failedChainIds: ['base'],
+                refusedChainIds: [],
+                checkedAccountCount: 5,
+                foundCount: 2,
+            }),
+        )
+
+        expect(result.current.networks).toEqual([
+            expect.objectContaining({
+                chainId: 'algorand',
+                status: 'checking',
+            }),
+            expect.objectContaining({ chainId: 'base', status: 'failed' }),
+        ])
+        expect(result.current.progressLabel).toBe(
+            'onboarding.searching_accounts.checked_accounts · onboarding.searching_accounts.new_found',
+        )
+        expect(result.current.canCancel).toBe(false)
+    })
+
+    it('in import mode, leaving mid-search aborts the walk through the signal it was given', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+        } as SearchAccountsParams
+        mockDiscoverImportAccounts.mockReturnValue(new Promise(() => undefined))
+
+        renderHook(() => useSearchAccountsScreen())
+        await waitFor(() => {
+            expect(mockBeforeRemoveListeners.current.length).toBeGreaterThan(0)
+            expect(mockDiscoverImportAccounts).toHaveBeenCalled()
+        })
+        const { signal } = mockDiscoverImportAccounts.mock.calls[0]![0] as {
+            signal: AbortSignal
+        }
+        expect(signal.aborted).toBe(false)
+
+        mockBeforeRemoveListeners.current.at(-1)!()
+
+        expect(signal.aborted).toBe(true)
     })
 
     it('in import mode, on empty discovery cancels the import session and goes back', async () => {
         mockRouteParams.current = {
             mode: 'import',
             walletKeyId: 'w-1',
-            derivationType: 9,
         } as SearchAccountsParams
-        mockDiscoverImportAccounts.mockResolvedValue([])
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: [],
+            failedChainIds: [],
+        })
 
         renderHook(() => useSearchAccountsScreen())
 
         await waitFor(() => {
             expect(mockCancelImport).toHaveBeenCalled()
-            expect(mockShowToast).toHaveBeenCalledWith({
-                type: 'error',
-                title: 'onboarding.import_account.failed_title',
-                body: 'onboarding.import_account.failed_body',
-            })
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'onboarding.import_account.failed_title',
+                'onboarding.import_account.failed_body',
+            )
             expect(mockGoBack).toHaveBeenCalled()
             expect(mockReplace).not.toHaveBeenCalled()
+        })
+    })
+
+    it('in import mode, on empty discovery names the networks that could not be checked', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+        } as SearchAccountsParams
+        mockDiscoverImportAccounts.mockResolvedValue({
+            accounts: [],
+            failedChainIds: ['algorand', 'ethereum'],
+        })
+
+        renderHook(() => useSearchAccountsScreen())
+
+        await waitFor(() => {
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'onboarding.import_account.failed_title',
+                'onboarding.import_account.failed_networks_body',
+            )
+            expect(mockCancelImport).toHaveBeenCalled()
+            expect(mockGoBack).toHaveBeenCalled()
         })
     })
 
@@ -492,7 +508,6 @@ describe('useSearchAccountsScreen', () => {
         mockRouteParams.current = {
             mode: 'import',
             walletKeyId: 'w-1',
-            derivationType: 9,
         } as SearchAccountsParams
         mockDiscoverImportAccounts.mockRejectedValue(new Error('boom'))
 
@@ -500,27 +515,52 @@ describe('useSearchAccountsScreen', () => {
 
         await waitFor(() => {
             expect(mockCancelImport).toHaveBeenCalled()
-            expect(mockShowToast).toHaveBeenCalledWith({
-                type: 'error',
-                title: 'onboarding.import_account.failed_title',
-                body: 'onboarding.import_account.failed_body',
-            })
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'onboarding.import_account.failed_title',
+                'onboarding.import_account.failed_body',
+            )
             expect(mockGoBack).toHaveBeenCalled()
         })
+    })
+
+    it('in import mode, leaving mid-search cancels the session and ignores the late result', async () => {
+        mockRouteParams.current = {
+            mode: 'import',
+            walletKeyId: 'w-1',
+        } as SearchAccountsParams
+        let finishDiscovery: (walked: unknown) => void = () => undefined
+        mockDiscoverImportAccounts.mockReturnValue(
+            new Promise(resolve => {
+                finishDiscovery = resolve
+            }),
+        )
+
+        renderHook(() => useSearchAccountsScreen())
+        await waitFor(() => {
+            expect(mockBeforeRemoveListeners.current.length).toBeGreaterThan(0)
+            expect(mockDiscoverImportAccounts).toHaveBeenCalled()
+        })
+        mockBeforeRemoveListeners.current.at(-1)!()
+        finishDiscovery({ accounts: [{ id: '1' }], failedChainIds: [] })
+        await new Promise(resolve => setTimeout(resolve, 0))
+
+        expect(mockCancelImport).toHaveBeenCalledOnce()
+        expect(mockReplace).not.toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
     it('algo25 account with no rekeyed: navigates to NameAccount to let the user name the import', async () => {
         const algo25Account = {
             id: '1',
-            address: 'PARENT_ADDRESS',
-            type: AccountTypes.algo25,
-            keyPairId: 'wallet-1',
+            chains: {
+                algorand: { address: 'PARENT_ADDRESS', keyPairId: 'wallet-1' },
+            },
+            custody: { kind: 'local', seed: null },
         }
         mockRouteParams.current = {
             account: algo25Account,
-            createIfEmpty: undefined,
         } as SearchAccountsParams
-        mockDiscoverRekeyedAccounts.mockResolvedValue([])
+        mockDiscoverDelegatedAccounts.mockResolvedValue([])
 
         renderHook(() => useSearchAccountsScreen())
 
@@ -537,32 +577,30 @@ describe('useSearchAccountsScreen', () => {
     it('algo25 account with rekeyed: selects the parent before navigating to ImportRekeyedAddresses', async () => {
         const algo25Account = {
             id: '1',
-            address: 'PARENT_ADDRESS',
-            type: AccountTypes.algo25,
-            keyPairId: 'wallet-1',
+            chains: {
+                algorand: { address: 'PARENT_ADDRESS', keyPairId: 'wallet-1' },
+            },
+            custody: { kind: 'local', seed: null },
         }
         const rekeyedAccounts = [
             {
                 id: 'rekeyed-1',
-                address: 'REKEYED_1',
-                type: AccountTypes.algo25,
-                rekeyAddress: 'PARENT_ADDRESS',
+                chains: { algorand: { address: 'REKEYED_1' } },
+                custody: { kind: 'local', seed: null },
             },
         ]
         mockRouteParams.current = {
             account: algo25Account,
-            createIfEmpty: undefined,
         } as SearchAccountsParams
-        mockDiscoverRekeyedAccounts.mockResolvedValue(rekeyedAccounts)
+        mockDiscoverDelegatedAccounts.mockResolvedValue(rekeyedAccounts)
 
         renderHook(() => useSearchAccountsScreen())
 
         await waitFor(() => {
-            expect(mockSetSelectedAccountAddress).toHaveBeenCalledWith(
-                'PARENT_ADDRESS',
-            )
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith('1')
             expect(mockReplace).toHaveBeenCalledWith('ImportRekeyedAddresses', {
                 accounts: rekeyedAccounts,
+                hasImportedAccounts: true,
             })
             expect(mockExitAccountFlow).not.toHaveBeenCalled()
         })
@@ -571,15 +609,15 @@ describe('useSearchAccountsScreen', () => {
     it('quantum account with no rekeyed: moves on to NameAccount instead of hanging on the search step', async () => {
         const quantumAccount = {
             id: '1',
-            address: 'PARENT_ADDRESS',
-            type: AccountTypes.quantum,
-            keyPairId: 'wallet-1',
+            chains: {
+                algorand: { address: 'PARENT_ADDRESS', keyPairId: 'wallet-1' },
+            },
+            custody: { kind: 'local', seed: 'quantum' },
         }
         mockRouteParams.current = {
             account: quantumAccount,
-            createIfEmpty: undefined,
         } as SearchAccountsParams
-        mockDiscoverRekeyedAccounts.mockResolvedValue([])
+        mockDiscoverDelegatedAccounts.mockResolvedValue([])
 
         renderHook(() => useSearchAccountsScreen())
 
@@ -595,32 +633,30 @@ describe('useSearchAccountsScreen', () => {
     it('quantum account with rekeyed: selects the parent before navigating to ImportRekeyedAddresses', async () => {
         const quantumAccount = {
             id: '1',
-            address: 'PARENT_ADDRESS',
-            type: AccountTypes.quantum,
-            keyPairId: 'wallet-1',
+            chains: {
+                algorand: { address: 'PARENT_ADDRESS', keyPairId: 'wallet-1' },
+            },
+            custody: { kind: 'local', seed: 'quantum' },
         }
         const rekeyedAccounts = [
             {
                 id: 'rekeyed-1',
-                address: 'REKEYED_1',
-                type: AccountTypes.algo25,
-                rekeyAddress: 'PARENT_ADDRESS',
+                chains: { algorand: { address: 'REKEYED_1' } },
+                custody: { kind: 'local', seed: null },
             },
         ]
         mockRouteParams.current = {
             account: quantumAccount,
-            createIfEmpty: undefined,
         } as SearchAccountsParams
-        mockDiscoverRekeyedAccounts.mockResolvedValue(rekeyedAccounts)
+        mockDiscoverDelegatedAccounts.mockResolvedValue(rekeyedAccounts)
 
         renderHook(() => useSearchAccountsScreen())
 
         await waitFor(() => {
-            expect(mockSetSelectedAccountAddress).toHaveBeenCalledWith(
-                'PARENT_ADDRESS',
-            )
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith('1')
             expect(mockReplace).toHaveBeenCalledWith('ImportRekeyedAddresses', {
                 accounts: rekeyedAccounts,
+                hasImportedAccounts: true,
             })
             expect(mockExitAccountFlow).not.toHaveBeenCalled()
         })
@@ -629,15 +665,17 @@ describe('useSearchAccountsScreen', () => {
     it('algo25 account with a failed rekey scan: continues to NameAccount instead of reporting an import failure', async () => {
         const algo25Account = {
             id: '1',
-            address: 'PARENT_ADDRESS',
-            type: AccountTypes.algo25,
-            keyPairId: 'wallet-1',
+            chains: {
+                algorand: { address: 'PARENT_ADDRESS', keyPairId: 'wallet-1' },
+            },
+            custody: { kind: 'local', seed: null },
         }
         mockRouteParams.current = {
             account: algo25Account,
-            createIfEmpty: undefined,
         } as SearchAccountsParams
-        mockDiscoverRekeyedAccounts.mockRejectedValue(new Error('indexer 500'))
+        mockDiscoverDelegatedAccounts.mockRejectedValue(
+            new Error('indexer 500'),
+        )
 
         renderHook(() => useSearchAccountsScreen())
 
@@ -646,49 +684,7 @@ describe('useSearchAccountsScreen', () => {
                 account: algo25Account,
             })
         })
-        expect(mockShowToast).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-                title: 'onboarding.import_account.failed_title',
-            }),
-        )
-        expect(mockGoBack).not.toHaveBeenCalled()
-    })
-
-    it('HD account with a failed rekey scan: exits the flow without claiming no new addresses were found', async () => {
-        mockRouteParams.current = {
-            account: {
-                id: '1',
-                address: 'MOCK_ADDRESS',
-                type: 'hdWallet' as const,
-                keyPairId: 'wallet-1',
-                hdWalletDetails: {
-                    account: 0,
-                    change: 0,
-                    keyIndex: 0,
-                    derivationType: 9,
-                },
-            },
-            createIfEmpty: false,
-            notifyOnEmpty: true,
-        } as SearchAccountsParams
-        const singleAccount = {
-            id: '1',
-            address: 'MOCK_ADDRESS',
-            type: AccountTypes.hdWallet,
-        }
-        mockDiscoverAccounts.mockResolvedValue([singleAccount])
-        mockDiscoverRekeyedAccounts.mockRejectedValue(new Error('indexer 500'))
-
-        renderHook(() => useSearchAccountsScreen())
-
-        await waitFor(() => {
-            expect(mockExitAccountFlow).toHaveBeenCalled()
-        })
-        expect(mockShowToast).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-                title: 'onboarding.searching_accounts.no_new_addresses_title',
-            }),
-        )
+        expect(mockErrorToast).not.toHaveBeenCalled()
         expect(mockGoBack).not.toHaveBeenCalled()
     })
 })

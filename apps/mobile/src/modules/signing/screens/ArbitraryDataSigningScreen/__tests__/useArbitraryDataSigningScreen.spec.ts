@@ -11,7 +11,14 @@
  */
 
 import { renderHook, act } from '@testing-library/react'
+import type {
+    LayoutChangeEvent,
+    NativeScrollEvent,
+    NativeSyntheticEvent,
+} from 'react-native'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { registerAlgorandReviewerAdapter } from '@test-utils/reviewerChainAdapter'
+import { measureFittingReview } from '@test-utils/review-scroll'
 import { useArbitraryDataSigningScreen } from '../useArbitraryDataSigningScreen'
 
 const mockNavigate = vi.fn()
@@ -51,9 +58,15 @@ vi.mock('@hooks/useQuantumDappWarning', () => ({
 }))
 
 const mockIsQuantumDataSigningBlocked = vi.fn()
-vi.mock('@hooks/useIsQuantumDataSigningBlocked', () => ({
-    useIsQuantumDataSigningBlocked: (request: unknown) =>
+vi.mock('@hooks/useIsDataSigningBlocked', () => ({
+    useIsDataSigningBlocked: (request: unknown) =>
         mockIsQuantumDataSigningBlocked(request),
+}))
+
+const mockHaptics = vi.hoisted(() => ({ medium: vi.fn(), light: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
 }))
 
 const buildRequest = (sourceType: string) => ({
@@ -63,8 +76,15 @@ const buildRequest = (sourceType: string) => ({
     data: [{ signer: 'ADDR', data: 'ZGF0YQ==' }],
 })
 
+const renderScreen = () => {
+    const hook = renderHook(() => useArbitraryDataSigningScreen())
+    measureFittingReview(hook.result.current.scrollHint)
+    return hook
+}
+
 describe('useArbitraryDataSigningScreen', () => {
     beforeEach(() => {
+        registerAlgorandReviewerAdapter()
         vi.clearAllMocks()
         mockPipeline.currentRequest = buildRequest('walletconnect')
         mockPipeline.isLoading = false
@@ -74,17 +94,17 @@ describe('useArbitraryDataSigningScreen', () => {
 
     it('exposes the quantum block state for the current request', () => {
         mockIsQuantumDataSigningBlocked.mockReturnValue(true)
-        const { result } = renderHook(() => useArbitraryDataSigningScreen())
+        const { result } = renderScreen()
 
         expect(mockIsQuantumDataSigningBlocked).toHaveBeenCalledWith(
             mockPipeline.currentRequest,
         )
-        expect(result.current.isQuantumBlocked).toBe(true)
+        expect(result.current.isSigningBlocked).toBe(true)
     })
 
     it('never advances the pipeline from handleApprove when quantum-blocked', async () => {
         mockIsQuantumDataSigningBlocked.mockReturnValue(true)
-        const { result } = renderHook(() => useArbitraryDataSigningScreen())
+        const { result } = renderScreen()
 
         await act(async () => {
             result.current.handleApprove()
@@ -95,19 +115,63 @@ describe('useArbitraryDataSigningScreen', () => {
     })
 
     it('advances the pipeline when the quantum dApp warning continues', async () => {
-        const { result } = renderHook(() => useArbitraryDataSigningScreen())
+        const { result } = renderScreen()
 
         await act(async () => {
             result.current.handleApprove()
         })
 
-        expect(mockConfirmQuantumDappUsage).toHaveBeenCalledWith(['ADDR'])
+        expect(mockConfirmQuantumDappUsage).toHaveBeenCalledWith(
+            ['ADDR'],
+            'algorand',
+        )
         expect(mockPipeline.next).toHaveBeenCalledTimes(1)
+        expect(mockHaptics.medium).toHaveBeenCalledTimes(1)
+    })
+
+    it('holds approval on data taller than its body until it is scrolled to the end', async () => {
+        const { result } = renderScreen()
+        act(() => {
+            result.current.scrollHint.handleBodyLayout({
+                nativeEvent: { layout: { height: 400 } },
+            } as LayoutChangeEvent)
+            result.current.scrollHint.handleContentSizeChange(0, 1000)
+        })
+
+        await act(async () => {
+            result.current.handleApprove()
+        })
+
+        expect(result.current.isConfirmBlocked).toBe(true)
+        expect(mockPipeline.next).not.toHaveBeenCalled()
+
+        act(() =>
+            result.current.scrollHint.handleScroll({
+                nativeEvent: { contentOffset: { y: 600 } },
+            } as NativeSyntheticEvent<NativeScrollEvent>),
+        )
+        await act(async () => {
+            result.current.handleApprove()
+        })
+
+        expect(result.current.isConfirmBlocked).toBe(false)
+        expect(mockPipeline.next).toHaveBeenCalledOnce()
+    })
+
+    it('plays the light haptic when the request is rejected', () => {
+        const { result } = renderScreen()
+
+        act(() => {
+            result.current.handleReject()
+        })
+
+        expect(mockPipeline.fail).toHaveBeenCalledTimes(1)
+        expect(mockHaptics.light).toHaveBeenCalledTimes(1)
     })
 
     it('rejects the request when the quantum dApp warning is cancelled', async () => {
         mockConfirmQuantumDappUsage.mockResolvedValue('cancel')
-        const { result } = renderHook(() => useArbitraryDataSigningScreen())
+        const { result } = renderScreen()
 
         await act(async () => {
             result.current.handleApprove()
@@ -115,11 +179,13 @@ describe('useArbitraryDataSigningScreen', () => {
 
         expect(mockPipeline.fail).toHaveBeenCalledTimes(1)
         expect(mockPipeline.next).not.toHaveBeenCalled()
+        expect(mockHaptics.medium).not.toHaveBeenCalled()
+        expect(mockHaptics.light).toHaveBeenCalledTimes(1)
     })
 
     it('does not consult the quantum dApp warning for non-dApp requests', async () => {
         mockPipeline.currentRequest = buildRequest('local')
-        const { result } = renderHook(() => useArbitraryDataSigningScreen())
+        const { result } = renderScreen()
 
         await act(async () => {
             result.current.handleApprove()

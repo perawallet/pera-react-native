@@ -15,6 +15,12 @@ import { getFontWeightVariant } from '@theme/typography'
 
 export const useStyles = makeStyles(theme => {
     return {
+        badgeHitSlop: {
+            top: theme.spacing.sm,
+            bottom: theme.spacing.sm,
+            left: theme.spacing.sm,
+            right: theme.spacing.sm,
+        },
         amountContainer: {
             alignItems: 'flex-end',
         },
@@ -34,8 +40,10 @@ export const useStyles = makeStyles(theme => {
             alignItems: 'center',
             gap: theme.spacing.lg,
         },
+        // Text gives way to the right slot, never the other way round.
         infoContainer: {
             flex: 1,
+            minWidth: 0,
         },
         titleRow: {
             flexDirection: 'row',
@@ -57,6 +65,14 @@ export const useStyles = makeStyles(theme => {
         },
         rightSlot: {
             marginLeft: theme.spacing.md,
+            flexShrink: 0,
+        },
+        // So a long token symbol on the amount can't squeeze the name out.
+        rightSlotCapped: {
+            maxWidth: '55%',
+        },
+        rightSlotTop: {
+            alignSelf: 'flex-start',
         },
     }
 })

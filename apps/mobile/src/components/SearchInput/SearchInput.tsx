@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { forwardRef, useCallback, useState } from 'react'
+import { forwardRef } from 'react'
 import { useTheme } from '@rneui/themed'
 
 import {
@@ -18,9 +18,10 @@ import {
     PWTouchableIcon,
     type PWInputProps,
     type PWInputRef,
+    PWIcon,
 } from '@components/core'
-import { PWIcon } from '@components/core/PWIcon'
 import { useStyles } from './styles'
+import { useSearchInput } from './useSearchInput'
 
 export type SearchInputProps = Omit<PWInputProps, 'leftIcon' | 'rightIcon'>
 
@@ -31,22 +32,8 @@ export const SearchInput = forwardRef<SearchInputRef, SearchInputProps>(
         const styles = useStyles()
         const { theme } = useTheme()
         const { onChangeText, value } = props
-        const [internalValue, setInternalValue] = useState('')
-        const currentValue = value ?? internalValue
-        const hasValue = !!currentValue && String(currentValue).length > 0
-
-        const handleChangeText = useCallback(
-            (text: string) => {
-                setInternalValue(text)
-                onChangeText?.(text)
-            },
-            [onChangeText],
-        )
-
-        const handleClear = useCallback(() => {
-            setInternalValue('')
-            onChangeText?.('')
-        }, [onChangeText])
+        const { currentValue, hasValue, handleChangeText, handleClear } =
+            useSearchInput({ value, onChangeText })
 
         return (
             <PWInput
@@ -58,7 +45,7 @@ export const SearchInput = forwardRef<SearchInputRef, SearchInputProps>(
                 inputContainerStyle={[styles.search, props.inputContainerStyle]}
                 inputStyle={styles.input}
                 placeholder={props.placeholder ?? 'Search'}
-                placeholderTextColor={theme.colors.textGray}
+                placeholderTextColor={theme.colors.textGrayLighter}
                 renderErrorMessage={false}
                 leftIcon={
                     <PWIcon

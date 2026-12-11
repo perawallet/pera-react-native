@@ -11,11 +11,13 @@
  */
 
 import { zeroBytes } from '@perawallet/wallet-core-kms'
-import { decodeBoundedBase64 } from '@perawallet/wallet-core-shared'
 import {
-    decodePrivateKeyBytes,
-    secretboxOpenWithPrependedNonce,
-} from '../../shared'
+    decodeBoundedBase64,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { backupAdapterFor } from '../../chain-adapter'
+import { secretboxOpenWithPrependedNonce } from '../../shared'
 import { PeraWebImportError, PeraWebImportErrorReason } from '../errors'
 import type {
     PeraWebBackupAccount,
@@ -34,13 +36,19 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 const isNonEmptyString = (value: unknown): value is string =>
     typeof value === 'string' && value.length > 0
 
+const firstNonEmptyString = (...values: unknown[]): Nullable<string> =>
+    values.find(isNonEmptyString) ?? null
+
 /**
  * Normalise a raw account row from the decrypted JSON. Returns null when the
  * shape is missing required fields — the caller silently drops bad rows so
  * one malformed account doesn't block recovery of the rest. Mirrors the same
- * tolerant policy as ASB's `parseAccount`.
+ * tolerant policy as the secure-backup parser.
  */
-const parseAccount = (raw: unknown): PeraWebBackupAccount | null => {
+const parseAccount = (
+    raw: unknown,
+    chainId: ChainId,
+): Nullable<PeraWebBackupAccount> => {
     if (!isPlainObject(raw)) return null
     const {
         address,
@@ -56,23 +64,16 @@ const parseAccount = (raw: unknown): PeraWebBackupAccount | null => {
 
     // Field naming differs between legacy clients (camelCase vs snake_case).
     // Accept both so a backup from any producer round-trips.
-    const accountTypeValue = isNonEmptyString(accountType)
-        ? accountType
-        : isNonEmptyString(account_type)
-          ? account_type
-          : null
+    const accountTypeValue = firstNonEmptyString(accountType, account_type)
 
-    const privateKeyValue = isNonEmptyString(privateKey)
-        ? privateKey
-        : isNonEmptyString(private_key)
-          ? private_key
-          : null
+    const privateKeyValue = firstNonEmptyString(privateKey, private_key)
 
-    let decodedPrivateKey: Uint8Array | null = null
+    let decodedPrivateKey: Nullable<Uint8Array> = null
     if (privateKeyValue) {
-        decodedPrivateKey = decodePrivateKeyBytes(privateKeyValue, {
-            allowCommaSeparated: true,
-        })
+        decodedPrivateKey = backupAdapterFor(chainId).decodePrivateKey(
+            privateKeyValue,
+            { allowCommaSeparated: true },
+        )
         // If the field is present but undecodable, treat the row as malformed
         // rather than silently downgrading to a watch-style import.
         if (!decodedPrivateKey) return null
@@ -107,12 +108,13 @@ const parseAccount = (raw: unknown): PeraWebBackupAccount | null => {
 export const decryptPeraWebBackupPayload = (
     response: PeraWebBackupResponse,
     encryptionKey: Uint8Array,
+    chainId: ChainId,
 ): PeraWebBackupPayload => {
     if (!isNonEmptyString(response.encrypted_content)) {
         throw new PeraWebImportError(PeraWebImportErrorReason.EmptyContent)
     }
 
-    let plaintext: Uint8Array | null = null
+    let plaintext: Nullable<Uint8Array> = null
     try {
         let ciphertext: Uint8Array
         try {
@@ -159,7 +161,7 @@ export const decryptPeraWebBackupPayload = (
 
         const accounts: PeraWebBackupAccount[] = []
         for (const row of rows) {
-            const account = parseAccount(row)
+            const account = parseAccount(row, chainId)
             if (account) accounts.push(account)
         }
 

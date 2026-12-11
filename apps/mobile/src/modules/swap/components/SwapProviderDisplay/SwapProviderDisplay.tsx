@@ -9,36 +9,34 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-
 import { useTheme } from '@rneui/themed'
-import { useProvidersQuery } from '@perawallet/wallet-core-swaps'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { PWImage, PWText, PWView } from '@components/core'
+import { swapProviderDisplayName } from '../../utils/swapProviderDisplayName'
 import { useStyles } from './styles'
 
 export type SwapProviderDisplayProps = {
-    providerName: Optional<string>
-    providerDisplayName: Optional<string>
+    /** The router's id for the offer's provider. */
+    provider: Optional<string>
+    displayName?: Nullable<string>
+    iconUrl?: Nullable<string>
     testID?: string
 }
 
 export const SwapProviderDisplay = ({
-    providerName,
-    providerDisplayName,
+    provider,
+    displayName,
+    iconUrl,
     testID,
 }: SwapProviderDisplayProps) => {
     const styles = useStyles()
     const { theme } = useTheme()
-    const { data: providers } = useProvidersQuery()
-
-    const provider = providers?.find(item => item.name === providerName)
-    const label = providerDisplayName ?? providerName ?? '-'
 
     return (
         <PWView style={styles.container}>
-            {provider?.iconUrl && (
+            {iconUrl && (
                 <PWImage
-                    source={{ uri: provider.iconUrl }}
+                    source={{ uri: iconUrl }}
                     width={theme.spacing.lg}
                     height={theme.spacing.lg}
                     containerStyle={styles.logo}
@@ -48,7 +46,9 @@ export const SwapProviderDisplay = ({
                 style={styles.label}
                 testID={testID}
             >
-                {label}
+                {provider == null
+                    ? '-'
+                    : swapProviderDisplayName(provider, displayName)}
             </PWText>
         </PWView>
     )

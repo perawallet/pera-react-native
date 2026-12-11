@@ -10,8 +10,9 @@
  limitations under the License
  */
 
-import { useMutation, type UseMutationResult } from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { useMutation } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { proposeSignRequest } from '../api/endpoints'
 import type {
     ProposeSignRequest,
@@ -19,18 +20,36 @@ import type {
 } from '../api/schema'
 
 type UseProposeSignRequestMutationParams = {
-    network: Network
+    scope: ChainScope
+}
+
+export type UseProposeSignRequestMutationResult = {
+    data: Optional<ProposeSignRequestResponse>
+    error: Nullable<Error>
+    isError: boolean
+    isIdle: boolean
+    isSuccess: boolean
+    mutate: (params: ProposeSignRequest) => void
+    mutateAsync: (
+        params: ProposeSignRequest,
+    ) => Promise<ProposeSignRequestResponse>
 }
 
 export const useProposeSignRequestMutation = ({
-    network,
-}: UseProposeSignRequestMutationParams): UseMutationResult<
-    ProposeSignRequestResponse,
-    Error,
-    ProposeSignRequest
-> => {
-    return useMutation({
+    scope,
+}: UseProposeSignRequestMutationParams): UseProposeSignRequestMutationResult => {
+    const mutation = useMutation({
         mutationFn: (params: ProposeSignRequest) =>
-            proposeSignRequest(network, params),
+            proposeSignRequest(scope, params),
     })
+
+    return {
+        data: mutation.data,
+        error: mutation.error,
+        isError: mutation.isError,
+        isIdle: mutation.isIdle,
+        isSuccess: mutation.isSuccess,
+        mutate: mutation.mutate,
+        mutateAsync: mutation.mutateAsync,
+    }
 }

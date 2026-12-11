@@ -10,83 +10,132 @@
  limitations under the License
  */
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
-    AccountTypes,
+    chainAccountOf,
+    isMultisigAccount,
+    multisigParametersOf,
     useAllAccounts,
-    type MultiSigAccount,
 } from '@perawallet/wallet-core-accounts'
+import type {
+    ChainId,
+    ChainScope,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
 import {
-    useNetwork,
-    useOnNetworkSwitch,
-} from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+    selectChainNetworkId,
+    useNetworkStore,
+    useOnDeploymentSwitch,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import {
+    deviceIdForDeployment,
+    useDeviceStore,
+} from '@perawallet/wallet-core-device'
 import { createMultisigAccount } from '@perawallet/wallet-core-multisig'
-import {
-    logger,
-    type Network,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { useCapableChainIds } from '@hooks/useCapableChainIds'
+
+type SyncTarget = { scope: ChainScope; deviceId: string }
 
 /**
- * Re-registers every local multisig account on the new network's Pera backend
- * after a switch. The backend is per-network, so an account created on one
- * network 404s on the other; `createMultisigAccount` is idempotent for a
- * (deterministic) address, so re-issuing it closes the gap. Best-effort:
- * failures are logged, the next switch retries. Ports Android's
- * `SyncJointAccountsOnNetworkSwitchUseCase`.
+ * Re-registers every local multisig account on the new deployment's Pera
+ * backend after a switch, on each chain with multisig. The backend is
+ * per-deployment, so an account created on one 404s on the other;
+ * `createMultisigAccount` is idempotent for a (deterministic) address, so
+ * re-issuing it closes the gap. Best-effort: failures are logged, the next
+ * switch retries. Ports Android's `SyncJointAccountsOnNetworkSwitchUseCase`.
  */
 export const useSyncMultisigAccountsOnNetworkSwitch = (): void => {
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network)
+    const deployment = useWalletDeployment()
+    const chainIds = useCapableChainIds('multisig')
+    // Primitive keys, so the effect below re-runs only when a multisig chain's
+    // network or device id changes, never on unrelated store writes.
+    const networksKey = useNetworkStore(state =>
+        chainIds.map(chainId => selectChainNetworkId(state, chainId)).join(),
+    )
+    const scopes = useMemo(() => {
+        const networkIds = networksKey.split(',')
+        return chainIds.map((chainId: ChainId, index): ChainScope => ({
+            chainId,
+            networkId: networkIds[index] ?? '',
+        }))
+    }, [chainIds, networksKey])
+    const deviceIdsKey = useDeviceStore(state =>
+        scopes
+            .map(scope => {
+                const deployment = deploymentOf(scope)
+                return deployment === null
+                    ? ''
+                    : (deviceIdForDeployment(state, deployment) ?? '')
+            })
+            .join(),
+    )
+    const targets = useMemo(() => {
+        const deviceIds = deviceIdsKey.split(',')
+        return scopes.flatMap((scope, index): SyncTarget[] => {
+            const deviceId = deviceIds[index]
+            return deviceId ? [{ scope, deviceId }] : []
+        })
+    }, [scopes, deviceIdsKey])
     const accounts = useAllAccounts()
 
     // The accounts array gets a fresh reference on every store write (incl.
     // background sync ticks). Keep it in a ref so the sync effect can depend
-    // solely on `network`/`deviceId` and not re-fire on every tick.
+    // solely on `deployment`/`targets` and not re-fire on every tick.
     const accountsRef = useRef(accounts)
     useEffect(() => {
         accountsRef.current = accounts
     }, [accounts])
 
-    // Flag a pending sync on a real switch; the run waits for the new network's
-    // device id, which `useSwitchNetwork` registers just before the switch.
-    const pendingNetworkRef = useRef<Nullable<Network>>(null)
-    useOnNetworkSwitch((_from, to) => {
-        pendingNetworkRef.current = to
+    // Flag a pending sync on a real switch; the run waits for the new
+    // deployment's device id, which registration mints after the switch. A
+    // scope with no Pera backend (BetaNet, custom) has none, so it waits for a
+    // Pera-backed one.
+    const pendingDeploymentRef = useRef<Nullable<WalletMode>>(null)
+    useOnDeploymentSwitch((_from, to) => {
+        pendingDeploymentRef.current = to
     })
 
     useEffect(() => {
         // Bail until the flagged switch's device id lands; this effect re-runs
-        // once `deviceId` updates.
-        if (pendingNetworkRef.current !== network || !deviceId) return
+        // once a target's device id updates.
+        if (pendingDeploymentRef.current !== deployment || targets.length === 0)
+            return
 
-        pendingNetworkRef.current = null
+        pendingDeploymentRef.current = null
 
-        const multisigAccounts = accountsRef.current.filter(
-            (account): account is MultiSigAccount =>
-                account.type === AccountTypes.multisig,
+        const jobs = targets.flatMap(({ scope, deviceId }) =>
+            accountsRef.current.filter(isMultisigAccount).flatMap(account => {
+                const parameters = multisigParametersOf(account, scope.chainId)
+                return parameters
+                    ? [{ account, parameters, scope, deviceId }]
+                    : []
+            }),
         )
-        if (multisigAccounts.length === 0) return
+        if (jobs.length === 0) return
 
         const run = async () => {
             const results = await Promise.allSettled(
-                multisigAccounts.map(account =>
-                    createMultisigAccount(network, {
-                        version: account.multisigDetails.version,
-                        threshold: account.multisigDetails.threshold,
-                        participant_addresses:
-                            account.multisigDetails.addresses,
+                jobs.map(({ parameters, scope, deviceId }) =>
+                    createMultisigAccount(scope, {
+                        version: parameters.version,
+                        threshold: parameters.threshold,
+                        participant_addresses: parameters.addresses,
                         device_id: deviceId,
                     }),
                 ),
             )
             results.forEach((result, index) => {
                 if (result.status === 'rejected') {
+                    const { account, scope } = jobs[index]
                     logger.warn('Multisig network-switch sync failed', {
                         source: 'useSyncMultisigAccountsOnNetworkSwitch',
-                        address: multisigAccounts[index].address,
-                        network,
+                        address: chainAccountOf(account, scope.chainId)
+                            ?.address,
+                        chainId: scope.chainId,
+                        deployment,
                         error: result.reason,
                     })
                 }
@@ -99,5 +148,5 @@ export const useSyncMultisigAccountsOnNetworkSwitch = (): void => {
                 error,
             })
         })
-    }, [network, deviceId])
+    }, [deployment, targets])
 }

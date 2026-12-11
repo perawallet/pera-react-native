@@ -30,10 +30,6 @@ const TransportWebHIDMock = vi.hoisted(() =>
         return { close: transportCloseMock }
     }),
 )
-const algorandGetAddressMock = vi.hoisted(() => vi.fn())
-const algorandSignMock = vi.hoisted(() => vi.fn())
-const algorandGetVersionMock = vi.hoisted(() => vi.fn())
-const algorandSignDataMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@ledgerhq/hw-transport-webhid', () => {
     Object.assign(TransportWebHIDMock, {
@@ -46,24 +42,32 @@ vi.mock('@ledgerhq/hw-transport-webhid', () => {
     return { default: TransportWebHIDMock }
 })
 
-vi.mock('@algorandfoundation/ledger-algorand-js', () => ({
-    AlgorandApp: class {
-        getAddressAndPubKey = algorandGetAddressMock
-        sign = algorandSignMock
-        getVersion = algorandGetVersionMock
-        signData = algorandSignDataMock
-    },
-}))
-
-import { LedgerWebUsbService } from '../LedgerWebUsbService'
 import {
-    LedgerSigningError,
-    LedgerUserRejectedError,
-} from '@perawallet/wallet-extension-ledger-shared'
+    LedgerAppDriverNotRegisteredError,
+    ledgerAppDriverRegistry,
+    type HardwareWalletTransport,
+    type LedgerAppDriver,
+} from '@perawallet/wallet-extension-hardware-wallet'
+import { LedgerDevicePickerUnavailableError } from '@perawallet/wallet-extension-ledger-shared'
+import { LedgerWebUsbService } from '../LedgerWebUsbService'
+
+const openedTransport: HardwareWalletTransport = {
+    getAddress: vi.fn(),
+    signTransaction: vi.fn(),
+    signMessage: vi.fn(),
+    getAppVersion: vi.fn(),
+    disconnect: vi.fn(),
+}
+const driverOpenMock = vi.fn<LedgerAppDriver['open']>(() => openedTransport)
+const fakeDriver: LedgerAppDriver = {
+    chainId: 'test',
+    appName: 'Test',
+    open: driverOpenMock,
+}
 
 const NANO_S_PLUS_DEVICE = {
     vendorId: 0x2c_97,
-    productId: 0x40_11,
+    productId: 0x50_11,
     productName: 'Nano S Plus',
 }
 
@@ -85,16 +89,20 @@ const emitScannedDevice = (
 
 const scanAndConnect = async (
     device: typeof NANO_S_PLUS_DEVICE = NANO_S_PLUS_DEVICE,
+    chainId = 'test',
 ) => {
     emitScannedDevice(device)
     const provider = new LedgerWebUsbService().createTransportProvider()
     const discovered: { id: string }[] = []
     provider.scan(d => discovered.push(d))
-    return provider.connect(discovered[0].id)
+    return provider.connect(discovered[0].id, chainId)
 }
 
 describe('LedgerWebUsbService', () => {
     beforeEach(() => {
+        driverOpenMock.mockClear()
+        ledgerAppDriverRegistry.reset()
+        ledgerAppDriverRegistry.register(fakeDriver)
         transportListenMock.mockReset()
         transportListMock.mockReset()
         transportOpenMock.mockReset()
@@ -102,10 +110,6 @@ describe('LedgerWebUsbService', () => {
         transportIsSupportedMock.mockReset()
         transportCloseMock.mockReset()
         TransportWebHIDMock.mockClear()
-        algorandGetAddressMock.mockReset()
-        algorandSignMock.mockReset()
-        algorandGetVersionMock.mockReset()
-        algorandSignDataMock.mockReset()
         transportOpenMock.mockResolvedValue({ close: transportCloseMock })
         transportRequestMock.mockResolvedValue({ close: transportCloseMock })
         transportListMock.mockResolvedValue([])
@@ -134,6 +138,16 @@ describe('LedgerWebUsbService', () => {
         })
 
         stop()
+    })
+
+    test('scan names a device by its model when the browser gives no product name', () => {
+        emitScannedDevice({ ...NANO_S_PLUS_DEVICE, productName: '' })
+        const onDevice = vi.fn()
+        new LedgerWebUsbService().createTransportProvider().scan(onDevice)
+
+        expect(onDevice).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Ledger Nano S Plus' }),
+        )
     })
 
     test('scan ignores non-"add" events', () => {
@@ -208,6 +222,7 @@ describe('LedgerWebUsbService', () => {
 
         const transport = await provider.connect(
             `${NANO_S_PLUS_DEVICE.vendorId}:${NANO_S_PLUS_DEVICE.productId}`,
+            'test',
         )
 
         expect(transportOpenMock).toHaveBeenCalledWith(NANO_S_PLUS_DEVICE)
@@ -222,6 +237,7 @@ describe('LedgerWebUsbService', () => {
 
         await provider.connect(
             `${NANO_S_PLUS_DEVICE.vendorId}:${NANO_S_PLUS_DEVICE.productId}`,
+            'test',
         )
 
         expect(TransportWebHIDMock).toHaveBeenCalledWith(alreadyOpenDevice)
@@ -232,10 +248,36 @@ describe('LedgerWebUsbService', () => {
         const provider = new LedgerWebUsbService().createTransportProvider()
         transportListMock.mockResolvedValue([NANO_S_PLUS_DEVICE])
 
-        await provider.connect('9999:9999')
+        await provider.connect('9999:9999', 'test')
 
         expect(transportRequestMock).toHaveBeenCalled()
         expect(transportOpenMock).not.toHaveBeenCalled()
+    })
+
+    test('connect refuses the request() fallback in a window that cannot host a picker', async () => {
+        const provider = new LedgerWebUsbService({
+            canShowDevicePicker: () => false,
+        }).createTransportProvider()
+        transportListMock.mockResolvedValue([NANO_S_PLUS_DEVICE])
+
+        await expect(
+            provider.connect('9999:9999', 'test'),
+        ).rejects.toBeInstanceOf(LedgerDevicePickerUnavailableError)
+        expect(transportRequestMock).not.toHaveBeenCalled()
+    })
+
+    test('connect still opens an already-permitted device when no picker can be shown', async () => {
+        const provider = new LedgerWebUsbService({
+            canShowDevicePicker: () => false,
+        }).createTransportProvider()
+        transportListMock.mockResolvedValue([NANO_S_PLUS_DEVICE])
+
+        await provider.connect(
+            `${NANO_S_PLUS_DEVICE.vendorId}:${NANO_S_PLUS_DEVICE.productId}`,
+            'test',
+        )
+
+        expect(transportOpenMock).toHaveBeenCalledWith(NANO_S_PLUS_DEVICE)
     })
 
     test('connect still falls back to request() when list() is unavailable', async () => {
@@ -244,136 +286,47 @@ describe('LedgerWebUsbService', () => {
             new Error('navigator.hid is not supported'),
         )
 
-        await provider.connect('unknown-id')
+        await provider.connect('unknown-id', 'test')
 
         expect(transportRequestMock).toHaveBeenCalled()
     })
 
-    test('wrapped transport.getAddress delegates to AlgorandApp and returns public-key bytes', async () => {
-        algorandGetAddressMock.mockResolvedValue({
-            address: Buffer.from('ALGO_ADDR'),
-            publicKey: Buffer.from(
-                'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
-                'hex',
-            ),
+    test('opens the app through the registered driver', async () => {
+        const rawTransport = { close: transportCloseMock }
+        transportOpenMock.mockResolvedValue(rawTransport)
+
+        const transport = await scanAndConnect()
+
+        expect(driverOpenMock).toHaveBeenCalledWith(rawTransport)
+        expect(transport).toBe(openedTransport)
+    })
+
+    test('opens only the driver of the chain it connects for', async () => {
+        const otherOpen = vi.fn<LedgerAppDriver['open']>(() => openedTransport)
+        ledgerAppDriverRegistry.register({
+            chainId: 'other',
+            appName: 'Other',
+            open: otherOpen,
         })
 
-        const transport = await scanAndConnect()
-        const account = await transport.getAddress(0)
+        await scanAndConnect(undefined, 'other')
+        expect(otherOpen).toHaveBeenCalledTimes(1)
+        expect(driverOpenMock).not.toHaveBeenCalled()
 
-        expect(algorandGetAddressMock).toHaveBeenCalledWith(0, false)
-        expect(account.address).toBe('ALGO_ADDR')
-        expect(account.publicKey).toBeInstanceOf(Uint8Array)
-        expect(account.publicKey).toHaveLength(32)
-        expect(account.accountIndex).toBe(0)
+        await scanAndConnect(undefined, 'test')
+        expect(driverOpenMock).toHaveBeenCalledTimes(1)
+        expect(otherOpen).toHaveBeenCalledTimes(1)
     })
 
-    test('wrapped transport.signTransaction returns clean signature bytes', async () => {
-        algorandSignMock.mockResolvedValue({
-            signature: Buffer.from([1, 2, 3]),
-        })
+    test('throws before touching the device when no app driver is registered', async () => {
+        ledgerAppDriverRegistry.reset()
 
-        const transport = await scanAndConnect()
-        const sig = await transport.signTransaction(0, new Uint8Array([10]))
-
-        expect(algorandSignMock).toHaveBeenCalledWith(0, Buffer.from([10]))
-        expect(Array.from(sig)).toEqual([1, 2, 3])
-    })
-
-    test('signTransaction throws LedgerSigningError on empty signature', async () => {
-        algorandSignMock.mockResolvedValue({ signature: Buffer.alloc(0) })
-        const transport = await scanAndConnect()
-
-        await expect(
-            transport.signTransaction(0, new Uint8Array([1])),
-        ).rejects.toBeInstanceOf(LedgerSigningError)
-    })
-
-    test('signTransaction translates app errors through classifyLedgerError', async () => {
-        algorandSignMock.mockRejectedValue({ returnCode: 0x69_86 })
-        const transport = await scanAndConnect()
-
-        await expect(
-            transport.signTransaction(0, new Uint8Array([1])),
-        ).rejects.toBeInstanceOf(LedgerUserRejectedError)
-    })
-
-    test('wrapped transport.disconnect closes the underlying WebHID transport', async () => {
-        transportCloseMock.mockResolvedValue(undefined)
-        const transport = await scanAndConnect()
-        await transport.disconnect()
-
-        expect(transportCloseMock).toHaveBeenCalled()
-    })
-
-    test('getAppVersion delegates to the app and returns the version triple', async () => {
-        algorandGetVersionMock.mockResolvedValue({
-            major: 2,
-            minor: 1,
-            patch: 3,
-        })
-        const transport = await scanAndConnect()
-
-        const version = await transport.getAppVersion()
-        expect(version).toEqual({ major: 2, minor: 1, patch: 3 })
-    })
-
-    test('signData maps the request onto the app and returns signature bytes', async () => {
-        algorandSignDataMock.mockResolvedValue({
-            signature: Uint8Array.from([9, 8, 7]),
-        })
-        const transport = await scanAndConnect()
-
-        const sig = await transport.signData({
-            accountIndex: 0,
-            data: 'e30=',
-            signerPublicKey: new Uint8Array(32),
-            domain: 'example.com',
-            authenticatorData: new Uint8Array(37),
-            requestId: undefined,
-            scope: 1,
-            encoding: 'base64',
-        })
-
-        expect(algorandSignDataMock).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: 'e30=',
-                domain: 'example.com',
-                hdPath: "m/44'/283'/0'/0/0",
-                authenticationData: expect.any(Uint8Array),
-                signer: expect.any(Uint8Array),
-            }),
-            { scope: 1, encoding: 'base64' },
+        await expect(scanAndConnect()).rejects.toBeInstanceOf(
+            LedgerAppDriverNotRegisteredError,
         )
-        expect(Array.from(sig)).toEqual([9, 8, 7])
-    })
-
-    test('signData throws LedgerSigningError on empty signature', async () => {
-        algorandSignDataMock.mockResolvedValue({
-            signature: new Uint8Array(0),
-        })
-        const transport = await scanAndConnect()
-
-        await expect(
-            transport.signData({
-                accountIndex: 0,
-                data: 'e30=',
-                signerPublicKey: new Uint8Array(32),
-                domain: 'example.com',
-                authenticatorData: new Uint8Array(37),
-                scope: 1,
-                encoding: 'base64',
-            }),
-        ).rejects.toBeInstanceOf(LedgerSigningError)
-    })
-
-    test('getAppVersion translates app errors through classifyLedgerError', async () => {
-        algorandGetVersionMock.mockRejectedValue({ returnCode: 0x69_86 })
-        const transport = await scanAndConnect()
-
-        await expect(transport.getAppVersion()).rejects.toBeInstanceOf(
-            LedgerUserRejectedError,
-        )
+        expect(transportListMock).not.toHaveBeenCalled()
+        expect(transportOpenMock).not.toHaveBeenCalled()
+        expect(transportRequestMock).not.toHaveBeenCalled()
     })
 
     test('isSupported delegates to TransportWebHID.isSupported', async () => {

@@ -10,16 +10,30 @@
  limitations under the License
  */
 
-import { Platform } from 'react-native'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    signingKeyOn,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import {
     entropyChildIdOf,
-    entropyToMnemonic,
+    entropyToIndices,
+    handOffSecret,
+    indicesToUtf8Bytes,
     withSecret,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
-import { bytesEqual, bytesToHex, logger } from '@perawallet/wallet-core-shared'
-import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
+import {
+    bytesEqual,
+    bytesToHex,
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import {
+    getKeystoreStore,
+    getProvider,
+} from '@perawallet/wallet-extension-provider'
 import type { LegacyPasskey } from '@perawallet/wallet-extension-platform'
 import {
     credentialIdBytesToStandardBase64,
@@ -33,7 +47,8 @@ import {
     createNativePasskeyWriter,
     nativePasskeyEntryExists,
     type NativePasskeyWriter,
-} from './passkeys/writeNativePasskeyEntry'
+} from '@perawallet/wallet-core-passkeys'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 
 export type PasskeysMigrationResult = {
     imported: number
@@ -68,7 +83,7 @@ const toWebAuthnOrigin = (siteUrl: string): string =>
 
 /**
  * Per-platform legacy derivation convention. Migration always reads the
- * same-platform legacy DB (in-place upgrade), so `Platform.OS` selects it; a
+ * same-platform legacy DB (in-place upgrade), so the device platform selects it; a
  * wrong guess only causes a safe skip (credentialId is verified before write).
  */
 type PlatformPasskeyConvention = {
@@ -77,7 +92,7 @@ type PlatformPasskeyConvention = {
 }
 
 const resolvePlatformConvention = (): PlatformPasskeyConvention =>
-    Platform.OS === 'ios'
+    getProvider().deviceInfo.getDevicePlatform() === 'ios'
         ? { resolveOrigin: siteUrl => siteUrl, credentialIdBasis: 'raw-point' }
         : { resolveOrigin: toWebAuthnOrigin, credentialIdBasis: 'spki-der' }
 
@@ -92,7 +107,7 @@ const resolvePlatformConvention = (): PlatformPasskeyConvention =>
 const resolveDerivationInputs = (
     passkey: LegacyPasskey,
     resolveOrigin: (siteUrl: string) => string,
-): DerivationInputs | null => {
+): Nullable<DerivationInputs> => {
     const origin = passkey.siteUrl ? resolveOrigin(passkey.siteUrl) : ''
     const userName = passkey.userName
     if (!passkey.credentialId || !origin || !userName) return null
@@ -117,11 +132,13 @@ type MigrationContext = {
     /** Whether the passkey's owning account migrated (is present in the store). */
     hasAccount: (address: string) => boolean
     /** Walk address → account → derived key → the HD seed that owns it. */
-    resolveSeedKeyId: (address: string) => string | undefined
-    /** Recover a seed's BIP39 mnemonic from its entropy `secret-key` child (found by metadata). */
-    resolveMnemonic: (seedKeyId: string) => Promise<string | undefined>
-    /** Derived main key per seed; PBKDF2 (210k) runs once and is reused. */
-    getMainKey: (seedKeyId: string, mnemonic: string) => Promise<Uint8Array>
+    resolveSeedKeyId: (address: string) => Optional<string>
+    /**
+     * Derived main key per seed, from the BIP39 phrase rebuilt out of its entropy
+     * `secret-key` child (found by metadata); `undefined` when the seed has none.
+     * PBKDF2 (210k) runs once and is reused.
+     */
+    getMainKey: (seedKeyId: string) => Promise<Optional<Uint8Array>>
     /** Native passkey writer; the keystore master key is fetched once and reused. */
     writePasskey: NativePasskeyWriter
     /** Per-platform legacy derivation convention (origin shape + id basis). */
@@ -130,46 +147,63 @@ type MigrationContext = {
     dispose: () => Promise<void>
 }
 
-const createMigrationContext = (): MigrationContext => {
+// The phrase exists only as zeroable bytes for the KDF, never as a string.
+const deriveMainKeyFromEntropy = async (
+    seedKeyId: string,
+): Promise<Optional<Uint8Array>> => {
+    const entropyId = entropyChildIdOf(seedKeyId, getKeystoreStore().state.keys)
+    if (!entropyId) return undefined
+    const mainKey = await withSecret(entropyId, async entropy => {
+        const indices = entropyToIndices(entropy)
+        const phrase = indicesToUtf8Bytes(indices)
+        try {
+            return handOffSecret(await deriveMainKey(phrase))
+        } finally {
+            zeroBytes(indices, phrase)
+        }
+    })
+    return mainKey ?? undefined
+}
+
+const createMigrationContext = (chainId: ChainId): MigrationContext => {
     const keyById = new Map(
         getKeystoreStore().state.keys.map(key => [key.id, key]),
     )
     const accountByAddress = new Map(
-        useAccountsStore.getState().accounts.map(acc => [acc.address, acc]),
+        useAccountsStore.getState().accounts.flatMap(acc => {
+            const address = chainAccountOf(acc, chainId)?.address
+            return address === undefined ? [] : [[address, acc] as const]
+        }),
     )
-    const mainKeyBySeed = new Map<string, Promise<Uint8Array>>()
+    const mainKeyBySeed = new Map<string, Promise<Optional<Uint8Array>>>()
     const writePasskey = createNativePasskeyWriter()
 
     return {
         hasAccount: address => accountByAddress.has(address),
         resolveSeedKeyId: address => {
-            const keyPairId = accountByAddress.get(address)?.keyPairId
+            const account = accountByAddress.get(address)
+            const keyPairId = account
+                ? signingKeyOn(account, chainId)
+                : undefined
             if (!keyPairId) return undefined
             const parentKeyId = (
-                keyById.get(keyPairId)?.metadata as
-                    | Record<string, unknown>
-                    | undefined
+                keyById.get(keyPairId)?.metadata as Optional<
+                    Record<string, unknown>
+                >
             )?.parentKeyId
             return typeof parentKeyId === 'string' ? parentKeyId : undefined
         },
-        resolveMnemonic: async seedKeyId => {
-            const entropyId = entropyChildIdOf(
-                seedKeyId,
-                getKeystoreStore().state.keys,
-            )
-            if (!entropyId) return undefined
-            return (
-                (await withSecret(entropyId, entropy =>
-                    entropyToMnemonic(entropy),
-                )) ?? undefined
-            )
-        },
-        getMainKey: (seedKeyId, mnemonic) => {
-            let pending = mainKeyBySeed.get(seedKeyId)
-            if (!pending) {
-                pending = deriveMainKey(mnemonic)
-                mainKeyBySeed.set(seedKeyId, pending)
-            }
+        getMainKey: seedKeyId => {
+            const cached = mainKeyBySeed.get(seedKeyId)
+            if (cached) return cached
+            const pending = deriveMainKeyFromEntropy(seedKeyId)
+            mainKeyBySeed.set(seedKeyId, pending)
+            // A failed keystore read would otherwise skip every passkey on this seed.
+            pending.catch(() => {
+                if (mainKeyBySeed.get(seedKeyId) === pending) {
+                    mainKeyBySeed.delete(seedKeyId)
+                }
+            })
             return pending
         },
         writePasskey,
@@ -272,8 +306,8 @@ const migrateSinglePasskey = async (
         return 'skipped'
     }
 
-    const mnemonic = await ctx.resolveMnemonic(seedKeyId)
-    if (!mnemonic) {
+    const derivedMainKey = await ctx.getMainKey(seedKeyId)
+    if (!derivedMainKey) {
         logger.warn('[Migration] passkey skipped: seed has no entropy', {
             credentialId: inputs.credentialId,
             address: passkey.address,
@@ -281,7 +315,6 @@ const migrateSinglePasskey = async (
         return 'skipped'
     }
 
-    const derivedMainKey = await ctx.getMainKey(seedKeyId, mnemonic)
     const derived = await deriveLegacyPasskeyCredentialFromMainKey({
         derivedMainKey,
         origin: inputs.origin,
@@ -318,11 +351,12 @@ const migrateSinglePasskey = async (
  */
 export const migratePasskeys = async (
     passkeys: LegacyPasskey[],
+    chainId: ChainId,
 ): Promise<PasskeysMigrationResult> => {
     const result: PasskeysMigrationResult = { imported: 0, skipped: 0 }
     if (passkeys.length === 0) return result
 
-    const ctx = createMigrationContext()
+    const ctx = createMigrationContext(chainId)
     const writtenIds = new Set<string>()
 
     try {

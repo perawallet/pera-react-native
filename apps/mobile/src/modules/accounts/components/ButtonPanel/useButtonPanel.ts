@@ -10,12 +10,28 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { trackEvent, HomeEvent } from '@analytics'
+import { useCallback, useMemo } from 'react'
+import {
+    useSwapScope,
+    useSwapSourceScope,
+    useSwapsStore,
+} from '@perawallet/wallet-core-swaps'
+import {
+    useAccountCapabilityScope,
+    useAccountChainOptionsResolver,
+    useAccountHoldingSources,
+    useCanSignWithCheck,
+} from '@perawallet/wallet-core-accounts'
+import { nativeAssetFor } from '@perawallet/wallet-core-assets'
+import { trackEvent, HomeEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useSelectedNetworkSource } from '../../hooks/useSelectedNetworkSource'
 import { useAccountOverviewModal } from '../AccountOverview/AccountOverviewModalContext'
 
 export type UseButtonPanelResult = {
+    canSwap: boolean
+    canSend: boolean
+    canReceive: boolean
     handleSwap: () => void
     handleSend: () => void
     handleReceive: () => void
@@ -24,15 +40,67 @@ export type UseButtonPanelResult = {
 
 export const useButtonPanel = (): UseButtonPanelResult => {
     const navigation = useAppNavigation()
-    const { openSendFunds, openReceiveFunds, openAccountOptions } =
+    const { account, openSendFunds, openReceiveFunds, openAccountOptions } =
         useAccountOverviewModal()
+    // Each button shows when any chain the account holds serves it (and, for
+    // a signing flow, something held signs for it there); the flow it opens
+    // asks which chain when more than one does.
+    const canSignOn = useCanSignWithCheck()
+    // A network chip pins Swap to that network, with no fallback: opening an
+    // Algorand pair from the Ethereum tab is the wrong network.
+    const filterChainId = useSelectedNetworkSource(
+        useAccountHoldingSources(account),
+    )?.scope.chainId
+    const swapChainId = useSwapScope(account, filterChainId)?.chainId
+    const setSwapAccountId = useSwapsStore(state => state.setAccountId)
+    // The stored id rather than useSwapAccount, which would re-render Home on
+    // every chain-state write. Unset, Swap is on Home's account.
+    const swapAccountId = useSwapsStore(state => state.accountId)
+    const isSwapOnAccount =
+        swapAccountId === null || swapAccountId === account.id
+    // Swap already opens on its current chain, so only a move to another chain
+    // needs a starting asset; moving Swap to this account resets its pair, so
+    // that move needs one too.
+    const openSwapChainId = useSwapSourceScope(account)?.chainId
+    const startChainId =
+        filterChainId && (!isSwapOnAccount || filterChainId !== openSwapChainId)
+            ? filterChainId
+            : undefined
+    const canSwap = swapChainId !== undefined && canSignOn(account, swapChainId)
+    const sendOptionsOf = useAccountChainOptionsResolver('send')
+    const canSend = useMemo(
+        () =>
+            sendOptionsOf(account).some(
+                option =>
+                    option.isEnabled && canSignOn(account, option.chainId),
+            ),
+        [sendOptionsOf, canSignOn, account],
+    )
+    const canReceive = useAccountCapabilityScope(account, 'receive') !== null
 
     const handleSwap = useCallback(() => {
-        trackEvent(HomeEvent.Swap)
-        navigation.replace('TabBar', { screen: 'Swap' })
-    }, [navigation])
+        if (!swapChainId) return
+        trackEvent(HomeEvent.Swap, {
+            [AnalyticsMetadataKey.ChainId]: swapChainId,
+        })
+        setSwapAccountId(account.id)
+        navigation.replace('TabBar', {
+            screen: 'Swap',
+            params: startChainId
+                ? {
+                      assetIn: {
+                          chainId: startChainId,
+                          assetId: nativeAssetFor(startChainId).assetId,
+                      },
+                  }
+                : undefined,
+        })
+    }, [swapChainId, startChainId, setSwapAccountId, account.id, navigation])
 
     return {
+        canSwap,
+        canSend,
+        canReceive,
         handleSwap,
         handleSend: openSendFunds,
         handleReceive: openReceiveFunds,

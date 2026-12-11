@@ -12,10 +12,11 @@
 
 import { create } from 'zustand'
 import type {
-    AsbBackupEnvelope,
-    AsbBackupPayload,
+    SecureBackupEnvelope,
+    SecureBackupPayload,
 } from '@perawallet/wallet-core-backup'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { registerStore, type Nullable } from '@perawallet/wallet-core-shared'
 
 // Transient state for the ASB recovery wizard: holds the parsed envelope
 // (from the file-pick step), the decrypted payload (from the key-entry step),
@@ -26,14 +27,14 @@ import { zeroBytes } from '@perawallet/wallet-core-kms'
 // state, not domain state. Screens reset it on entry to the flow.
 
 type State = {
-    envelope: AsbBackupEnvelope | null
-    payload: AsbBackupPayload | null
+    envelope: Nullable<SecureBackupEnvelope>
+    payload: Nullable<SecureBackupPayload>
     selectedAddresses: string[]
 }
 
 type Actions = {
-    setEnvelope: (envelope: AsbBackupEnvelope) => void
-    setPayload: (payload: AsbBackupPayload) => void
+    setEnvelope: (envelope: SecureBackupEnvelope) => void
+    setPayload: (payload: SecureBackupPayload) => void
     toggleSelection: (address: string) => void
     setSelection: (addresses: string[]) => void
     reset: () => void
@@ -78,3 +79,9 @@ export const useAsbImportFlowStore = create<State & Actions>((set, get) => ({
         set(initialState)
     },
 }))
+
+registerStore({
+    name: 'asb-import-flow-store',
+    clearStorage: () => {},
+    resetState: () => useAsbImportFlowStore.getState().reset(),
+})

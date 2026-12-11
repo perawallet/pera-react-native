@@ -12,28 +12,50 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Decimal } from 'decimal.js'
-import { useAssetsQuery, type PeraAsset } from '@perawallet/wallet-core-assets'
+import {
+    useAssetPricesQuery,
+    useAssetsQuery,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { FIAT_DECIMAL_PLACES } from '@perawallet/wallet-core-currencies'
 import {
+    quoteForAssetOut,
+    quoteOutUsdPrice,
+    withSwapAssetLogo,
+    type SwapQuote,
+} from '@perawallet/wallet-core-swaps'
+import {
     formatCurrency,
+    resolveAssetDisplayPrecision,
+    roundAssetAmountForDisplay,
+    ZERO_DECIMAL,
+    type Maybe,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { trackEvent, SwapEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 
 type UseSwapAmountSectionParams = {
+    scope: ChainScope
     variant: 'pay' | 'receive'
     assetId: string
     amount: Nullable<Decimal>
     onAmountChange?: (amount: Nullable<Decimal>) => void
+    /** Called when the pay amount gains focus. */
+    onAmountFocus?: () => void
     isLocalCurrencyInput?: boolean
     fiatToAsset?: (fiat: Nullable<Decimal>) => Nullable<Decimal>
     assetToFiat?: (asset: Nullable<Decimal>) => Nullable<Decimal>
+    quote?: Maybe<SwapQuote>
 }
 
 type UseSwapAmountSectionResult = {
     asset: Optional<PeraAsset>
+    /** USD per display unit for the receive fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves the price to PreferredAmount's own lookup (always for pay). */
+    fiatUsdPrice: Optional<Decimal>
+    /** False until the asset resolves, so a balance never sits beside an empty selector. */
+    isBalanceShown: boolean
     isPay: boolean
     isFiatInput: boolean
     displayValue: string
@@ -65,38 +87,99 @@ const normalizeDecimalInput = (text: string): string => {
     return `${integerPart}.${fractionPart}`
 }
 
+// The field already holds this amount as the user typed it; reseeding would
+// replace their text with a rounded copy.
+const isTypedAmount = (text: string, amount: Decimal): boolean => {
+    try {
+        return new Decimal(text).equals(amount)
+    } catch {
+        return false
+    }
+}
+
 const constrainDecimals = (text: string, maxDecimals: number): string => {
     const dotIndex = text.indexOf('.')
     if (dotIndex === -1) return text
     return text.slice(0, dotIndex + 1 + maxDecimals)
 }
 
+const formatAssetAmountForDisplay = (
+    amount: Decimal,
+    decimals: Optional<number>,
+    locale: string,
+): string => {
+    if (decimals === undefined) {
+        return formatCurrency(amount, 0, '', locale, false, 0)
+    }
+    const rounded = roundAssetAmountForDisplay(amount, decimals)
+    return formatCurrency(
+        rounded,
+        resolveAssetDisplayPrecision(rounded, decimals),
+        '',
+        locale,
+        false,
+        0,
+    )
+}
+
 export const useSwapAmountSection = ({
+    scope,
     variant,
     assetId,
     amount,
     onAmountChange,
+    onAmountFocus,
     isLocalCurrencyInput = false,
     fiatToAsset,
     assetToFiat,
+    quote,
 }: UseSwapAmountSectionParams): UseSwapAmountSectionResult => {
-    const { data: assets } = useAssetsQuery([assetId])
-    const asset = useMemo(() => assets?.get(assetId), [assets, assetId])
+    const isPay = variant === 'pay'
+    // Same cache entry as the section's AssetSelector, which may show an
+    // asset the account doesn't hold.
+    const { data: assets } = useAssetsQuery(scope, [assetId], {
+        fetchMissing: true,
+    })
+    // The background sync prices only held assets, and the receive asset
+    // often isn't one.
+    const { data: prices } = useAssetPricesQuery(scope, [assetId], !isPay, {
+        fetchMissing: true,
+    })
+    // The receive quote stands in for the logo and price the store lacks.
+    const assetQuote = useMemo(
+        () => (isPay ? null : quoteForAssetOut(quote, scope, assetId)),
+        [isPay, quote, scope, assetId],
+    )
+    const asset = useMemo(() => {
+        const stored = assets?.get(assetId)
+        return stored && assetQuote
+            ? withSwapAssetLogo(stored, assetQuote.assetOut)
+            : stored
+    }, [assets, assetId, assetQuote])
+    const fiatUsdPrice = useMemo(() => {
+        // Pay stays on PreferredAmount's own lookup: any price passed here switches that lookup off.
+        if (isPay) return undefined
+        if (amount === null || amount.isZero()) return ZERO_DECIMAL
+        const stored = prices?.get(assetId)?.usdPrice
+        return stored ?? (assetQuote ? quoteOutUsdPrice(assetQuote) : undefined)
+    }, [amount, isPay, prices, assetId, assetQuote])
     // Passed explicitly rather than left to formatCurrency's getActiveLocale()
     // default so a mid-session language switch actually invalidates the memo.
     const { currentLanguage } = useLanguage()
 
-    const isPay = variant === 'pay'
     const isFiatInput = isPay && isLocalCurrencyInput
 
     const [rawText, setRawText] = useState(amount ? amount.toString() : '')
     const [isFocused, setIsFocused] = useState(false)
     const lastTypedAssetRef = useRef<Nullable<Decimal>>(null)
+    const typedTextRef = useRef<Nullable<string>>(null)
+    const decimals = asset?.decimals
 
     useEffect(() => {
         if (amount === null) {
             setRawText('')
             lastTypedAssetRef.current = null
+            typedTextRef.current = null
             return
         }
         if (isFocused) return
@@ -105,35 +188,35 @@ export const useSwapAmountSection = ({
                 lastTypedAssetRef.current !== null &&
                 amount.equals(lastTypedAssetRef.current)
             if (isUserTyped) return
+            typedTextRef.current = null
             const fiat = assetToFiat?.(amount)
             setRawText(fiat ? fiat.toFixed(FIAT_DECIMAL_PLACES) : '')
         } else {
-            setRawText(amount.toString())
+            const typed = typedTextRef.current
+            if (typed !== null && isTypedAmount(typed, amount)) return
+            typedTextRef.current = null
+            setRawText(
+                decimals === undefined
+                    ? amount.toString()
+                    : roundAssetAmountForDisplay(amount, decimals).toFixed(),
+            )
         }
-    }, [amount, isFocused, isFiatInput, assetToFiat])
+    }, [amount, isFocused, isFiatInput, assetToFiat, decimals])
 
     const displayValue = useMemo(() => {
         if (!isPay) {
             if (!amount) return ''
-            return formatCurrency(
+            return formatAssetAmountForDisplay(
                 amount,
-                asset?.decimals ?? 0,
-                asset?.unitName ?? '',
+                asset?.decimals,
                 currentLanguage,
-                false,
-                false,
-                0,
             )
         }
         if (isFocused || !amount || isFiatInput) return rawText
-        return formatCurrency(
+        return formatAssetAmountForDisplay(
             amount,
-            asset?.decimals ?? 0,
-            asset?.unitName ?? '',
+            asset?.decimals,
             currentLanguage,
-            false,
-            false,
-            0,
         )
     }, [isPay, isFiatInput, isFocused, rawText, amount, asset, currentLanguage])
 
@@ -141,10 +224,10 @@ export const useSwapAmountSection = ({
 
     const handleFocus = useCallback(() => {
         if (isPay) {
-            trackEvent(SwapEvent.EnterNumbers)
+            onAmountFocus?.()
         }
         setIsFocused(true)
-    }, [isPay])
+    }, [isPay, onAmountFocus])
     const handleBlur = useCallback(() => setIsFocused(false), [])
 
     const handleTextChange = useCallback(
@@ -158,6 +241,7 @@ export const useSwapAmountSection = ({
                   )
                 : normalizeDecimalInput(text)
             setRawText(normalized)
+            typedTextRef.current = isFiatInput ? null : normalized
 
             if (normalized === '' || normalized === '.') {
                 onAmountChange(null)
@@ -180,6 +264,8 @@ export const useSwapAmountSection = ({
 
     return {
         asset,
+        fiatUsdPrice,
+        isBalanceShown: asset !== undefined,
         isPay,
         isFiatInput,
         displayValue,

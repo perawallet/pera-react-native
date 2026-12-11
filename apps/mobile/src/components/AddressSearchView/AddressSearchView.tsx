@@ -10,191 +10,109 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
-import type { AccountType } from '@perawallet/wallet-core-accounts'
-import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
-import { AddressDisplay } from '@components/AddressDisplay'
+import { type ReactNode } from 'react'
+import { type WalletAccount } from '@perawallet/wallet-core-accounts'
+import type {
+    ChainScope,
+    I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import { PWLoadingIndicator, PWView } from '@components/core'
 import { SearchableList } from '@components/SearchableList'
-import { useLanguage } from '@hooks/useLanguage'
-import { AccountResultRow } from './AccountResultRow'
-import { AddressSearchInput } from './AddressSearchInput'
-import { PasteFromClipboardRow } from './PasteFromClipboardRow'
 import { useStyles } from './styles'
-import {
-    useAddressSearchView,
-    type AddressSearchItem,
-} from './useAddressSearchView'
+import { useAddressSearchView } from './useAddressSearchView'
+import { useAddressSearchList } from './useAddressSearchList'
 
 export type AddressSearchViewProps = {
-    onSelected: (address: string, nfdName?: string) => void
+    onSelected: (address: string, name?: string) => void
+    /** See {@link UseAddressSearchViewProps.scope}. */
+    scope: ChainScope
     excludeAddress?: string
-    excludeTypes?: AccountType[]
+    /** Only accounts passing this predicate are offered. */
+    accountFilter?: (account: WalletAccount) => boolean
+    /** Overrides the chain family's search hint for this picker. */
+    searchPlaceholderKey?: I18nKey
     showAllContactsWhenEmpty?: boolean
     inBottomSheet?: boolean
     showAccountBalance?: boolean
+    hideBackupBadge?: boolean
     showAddIcon?: boolean
     /** See {@link UseAddressSearchViewProps.showClipboardPaste}. */
     showClipboardPaste?: boolean
+    /** See {@link UseAddressSearchViewProps.sendingAssetLabel}. */
+    sendingAssetLabel?: string
+    /** See {@link UseAddressSearchViewProps.isSendingMultiChainAsset}. */
+    isSendingMultiChainAsset?: boolean
 }
 
 export const AddressSearchView = ({
     onSelected,
+    scope,
     excludeAddress,
-    excludeTypes,
+    accountFilter,
+    searchPlaceholderKey,
     showAllContactsWhenEmpty,
     inBottomSheet,
     showAccountBalance = false,
+    hideBackupBadge = false,
     showAddIcon = false,
     showClipboardPaste = false,
+    sendingAssetLabel,
+    isSendingMultiChainAsset,
 }: AddressSearchViewProps) => {
     const styles = useStyles()
-    const { t } = useLanguage()
-    const { value, setValue, matchingItems, hasResults, isNfdLoading } =
-        useAddressSearchView({
-            excludeAddress,
-            excludeTypes,
-            showAllContactsWhenEmpty,
-            showClipboardPaste,
-        })
+    const {
+        value,
+        setValue,
+        matchingItems,
+        hasResults,
+        isNameSearchLoading,
+        emptyStateMessage,
+        searchNotice,
+        searchPlaceholder,
+        chainBadgeName,
+    } = useAddressSearchView({
+        scope,
+        excludeAddress,
+        accountFilter,
+        searchPlaceholderKey,
+        showAllContactsWhenEmpty,
+        showClipboardPaste,
+        sendingAssetLabel,
+        isSendingMultiChainAsset,
+    })
 
-    const renderItem = useCallback(
-        ({ item }: { item: AddressSearchItem }) => {
-            switch (item.type) {
-                case 'section_header': {
-                    return <PWText variant='h4'>{t(item.title)}</PWText>
-                }
-                case 'paste': {
-                    // Fills the field instead of selecting outright, matching
-                    // native: the user still confirms the pasted address.
-                    return (
-                        <PasteFromClipboardRow
-                            address={item.address}
-                            onPress={setValue}
-                        />
-                    )
-                }
-                case 'contact': {
-                    return (
-                        <PWTouchableOpacity
-                            onPress={() => onSelected(item.contact.address)}
-                        >
-                            <AddressDisplay
-                                address={item.contact.address}
-                                showCopy={false}
-                                style={styles.accountDisplay}
-                            />
-                        </PWTouchableOpacity>
-                    )
-                }
-                case 'account': {
-                    return (
-                        <PWTouchableOpacity
-                            onPress={() => onSelected(item.account.address)}
-                            testID={`account_result_row_${item.account.address}`}
-                        >
-                            <AccountResultRow
-                                account={item.account}
-                                showBalance={showAccountBalance}
-                            />
-                        </PWTouchableOpacity>
-                    )
-                }
-                case 'address': {
-                    return (
-                        <PWTouchableOpacity
-                            onPress={() => onSelected(item.address)}
-                            style={showAddIcon ? styles.foreignRow : undefined}
-                        >
-                            <AddressDisplay
-                                address={item.address}
-                                showCopy={false}
-                                forceShowIcon
-                                style={
-                                    showAddIcon
-                                        ? styles.accountDisplayInRow
-                                        : styles.accountDisplay
-                                }
-                            />
-                            {showAddIcon && (
-                                <PWView
-                                    style={styles.addIconButton}
-                                    testID='address-search-add-icon'
-                                >
-                                    <PWIcon
-                                        name='plus'
-                                        variant='helper'
-                                        size='sm'
-                                    />
-                                </PWView>
-                            )}
-                        </PWTouchableOpacity>
-                    )
-                }
-                case 'nfd': {
-                    return (
-                        <PWTouchableOpacity
-                            onPress={() =>
-                                onSelected(item.nfd.address, item.nfd.name)
-                            }
-                            style={
-                                showAddIcon ? styles.foreignRow : styles.nfdItem
-                            }
-                        >
-                            <AddressDisplay
-                                address={item.nfd.address}
-                                showCopy={false}
-                                style={
-                                    showAddIcon
-                                        ? styles.accountDisplayInRow
-                                        : styles.accountDisplay
-                                }
-                            />
-                            {showAddIcon && (
-                                <PWView
-                                    style={styles.addIconButton}
-                                    testID='address-search-add-icon'
-                                >
-                                    <PWIcon
-                                        name='plus'
-                                        variant='helper'
-                                        size='sm'
-                                    />
-                                </PWView>
-                            )}
-                        </PWTouchableOpacity>
-                    )
-                }
-            }
-        },
-        [onSelected, setValue, styles, t, showAccountBalance, showAddIcon],
-    )
+    const {
+        renderItem,
+        SearchInput,
+        renderSeparator,
+        keyExtractor,
+        emptyComponent,
+        searchAccessory,
+    } = useAddressSearchList({
+        scope,
+        onSelected,
+        setValue,
+        chainBadgeName,
+        showAccountBalance,
+        hideBackupBadge,
+        showAddIcon,
+        emptyStateMessage,
+        searchNotice,
+        inBottomSheet,
+    })
 
-    const renderSeparator = useCallback(
-        () => <PWView style={styles.listSeparator} />,
-        [styles],
-    )
-
-    const keyExtractor = useCallback((item: AddressSearchItem) => item.key, [])
-
-    const emptyComponent = useCallback(
-        () => (
-            <EmptyView
-                title={t('address_entry.no_accounts_found')}
-                body={t('address_entry.no_accounts_body')}
-            />
-        ),
-        [t],
-    )
-
-    const listEmptyComponent = isNfdLoading ? (
-        <PWView style={styles.loadingContainer}>
-            <ActivityIndicator />
-        </PWView>
-    ) : (
-        emptyComponent()
-    )
+    // An excluded address (the send's own account) can leave nothing to list
+    // before any query, which isn't a miss to report; other pickers keep it.
+    let listEmptyComponent: ReactNode = null
+    if (isNameSearchLoading) {
+        listEmptyComponent = (
+            <PWView style={styles.loadingContainer}>
+                <PWLoadingIndicator />
+            </PWView>
+        )
+    } else if (value.length > 0 || !excludeAddress) {
+        listEmptyComponent = emptyComponent()
+    }
 
     return (
         <PWView style={styles.container}>
@@ -204,10 +122,11 @@ export const AddressSearchView = ({
                 renderItem={renderItem}
                 keyExtractor={keyExtractor}
                 searchValue={value}
-                searchPlaceholder={t('address_entry.search_placeholder')}
+                searchPlaceholder={searchPlaceholder}
                 onSearchChange={setValue}
-                SearchInputComponent={AddressSearchInput}
+                SearchInputComponent={SearchInput}
                 ListEmptyComponent={listEmptyComponent}
+                searchAccessory={searchAccessory}
                 ItemSeparatorComponent={renderSeparator}
                 style={styles.list}
             />

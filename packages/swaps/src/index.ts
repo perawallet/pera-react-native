@@ -16,4 +16,22 @@ export * from './hooks'
 export * from './models'
 export * from './api'
 export * from './utils'
-export { useSwapsStore, useSwapHandoffStore } from './store'
+export * from './execution'
+export {
+    isSwapChain,
+    swapAdapterFor,
+    swapChainAdapters,
+    SwapAccountUnsupportedError,
+    SwapCosignUnsupportedError,
+    type EnsureSwapReceivable,
+    type SwapChainAdapter,
+    type SwapSourceCost,
+} from './chain-adapter'
+export { SwapDestinationChainError, SwapQuoteMismatchError } from './errors'
+export {
+    useSwapsStore,
+    useSwapHandoffStore,
+    useSwapTrackingStore,
+    markSwapQuoteOrdered,
+    isSwapQuoteOrdered,
+} from './store'

@@ -10,22 +10,28 @@
  limitations under the License
  */
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-
 import { PWScreen, PWText, PWTouchableIcon, PWView } from '@components/core'
-import { AddressDisplay } from '@components/AddressDisplay'
 import { ContactAvatar } from '@components/ContactAvatar'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
+import { ContactAddressName } from '@modules/contacts/components/ContactAddressName'
+import { ContactAddressRow } from '@modules/contacts/components/ContactAddressRow'
 import { useViewContactScreen } from './useViewContactScreen'
 import { useStyles } from './styles'
 
 export const ViewContactScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { selectedContact, nfdName, openQR, goToEdit, handleShare } =
-        useViewContactScreen()
+    const {
+        selectedContact,
+        addressRows,
+        openQR,
+        copyAddress,
+        openExplorer,
+        goToEdit,
+        handleShare,
+    } = useViewContactScreen()
 
     useNavigationHeader({
         enabled: true,
@@ -71,12 +77,6 @@ export const ViewContactScreen = () => {
                     >
                         {selectedContact.name}
                     </PWText>
-                    <PWText
-                        variant='body'
-                        style={styles.shortAddress}
-                    >
-                        {truncateAlgorandAddress(selectedContact.address)}
-                    </PWText>
                 </PWView>
                 <PWView style={styles.divider} />
                 <PWView style={styles.addressSection}>
@@ -84,43 +84,64 @@ export const ViewContactScreen = () => {
                         variant='h4'
                         style={styles.addressLabel}
                     >
-                        {t('contacts.view_contact.account_address')}
+                        {t('contacts.edit_contact.addresses_label')}
                     </PWText>
-                    <PWView style={styles.addressRow}>
-                        <AddressDisplay
-                            address={selectedContact.address}
-                            addressFormat='full'
-                            displayType='address-only'
-                            showCopy={false}
-                            textProps={{
-                                variant: 'body',
-                                style: styles.fullAddress,
-                            }}
-                            style={styles.addressTextWrapper}
+                    {addressRows.map(({ family, address, hasExplorer }) => (
+                        <ContactAddressRow
+                            key={family}
+                            family={family}
+                            address={address}
+                            testID={`view_contact_address_row_${family}`}
+                            right={
+                                <PWView style={styles.rowActions}>
+                                    <PWTouchableIcon
+                                        name='copy'
+                                        variant='secondary'
+                                        onPress={() => copyAddress(address)}
+                                        accessibilityLabel={t(
+                                            'contacts.view_contact.copy',
+                                        )}
+                                        testID={`view_contact_copy_${family}`}
+                                    />
+                                    <PWTouchableIcon
+                                        name='qr'
+                                        variant='secondary'
+                                        onPress={() => openQR(family)}
+                                        accessibilityLabel={t(
+                                            'contacts.view_contact.show_qr',
+                                        )}
+                                        testID={`view_contact_qr_${family}`}
+                                    />
+                                    {hasExplorer ? (
+                                        <PWTouchableIcon
+                                            name='arrow-up-right'
+                                            variant='secondary'
+                                            onPress={() =>
+                                                void openExplorer(
+                                                    family,
+                                                    address,
+                                                )
+                                            }
+                                            accessibilityLabel={t(
+                                                'contacts.view_contact.view_in_explorer',
+                                            )}
+                                            testID={`view_contact_explorer_${family}`}
+                                        />
+                                    ) : null}
+                                </PWView>
+                            }
                         />
-                        <PWTouchableIcon
-                            name='qr'
-                            variant='primary'
-                            onPress={openQR}
-                            testID='view_contact_qr_button'
-                        />
-                    </PWView>
+                    ))}
                 </PWView>
-                {nfdName && (
-                    <PWView style={[styles.addressSection, styles.nfdSection]}>
-                        <PWText
-                            variant='h4'
-                            style={styles.addressLabel}
-                        >
-                            {t('contacts.view_contact.nfd_label')}
-                        </PWText>
-                        <PWText
-                            variant='body'
-                            style={styles.fullAddress}
-                        >
-                            {nfdName}
-                        </PWText>
-                    </PWView>
+                {addressRows.map(({ family, address, nameChainId }) =>
+                    nameChainId ? (
+                        <ContactAddressName
+                            key={family}
+                            address={address}
+                            chainId={nameChainId}
+                            testID={`view_contact_name_${family}`}
+                        />
+                    ) : null,
                 )}
             </PWView>
         </PWScreen>

@@ -10,14 +10,32 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { Linking } from 'react-native'
 import { useWebViewNavigationGuard } from '../useWebViewNavigationGuard'
+import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import { deeplinkAdapters } from '@perawallet/wallet-core-deeplinks'
+import {
+    registerEthereumChain,
+    registerLegacyAddressCodec,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
+import { registerDeeplinkAdapters } from '@test-utils/deeplink-adapters'
 
 const handleDeepLink = vi.fn()
 
-vi.mock('@hooks/useDeepLink', () => ({
+beforeEach(() => {
+    registerLegacyAddressCodec()
+    registerDeeplinkAdapters()
+})
+
+afterEach(() => {
+    addressCodecs.reset()
+    deeplinkAdapters.reset()
+})
+
+vi.mock('@modules/deeplink/hooks/useDeepLink', () => ({
     useDeepLink: () => ({ handleDeepLink }),
 }))
 
@@ -59,6 +77,9 @@ const renderSocialGuard = async (
 }
 
 const RECEIVER = '5CYNWZY5JO7RWAPEQLWOTDULMDSSKJ55PHXNRTGZXUR62B7PR7JIDJGHEA'
+// Hardhat accounts #1 and the USDC contract, both checksummed.
+const ETHEREUM_RECEIVER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+const ETHEREUM_TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 
 describe('useWebViewNavigationGuard', () => {
     beforeEach(() => {
@@ -213,7 +234,7 @@ describe('useWebViewNavigationGuard', () => {
     })
     it('blocks receiver-account-selection, which pre-fills Send via openSendFunds', () => {
         // Regression: the gate was a 5-type denylist, so this sibling of
-        // ALGO_TRANSFER reached `openSendFunds({ destination })` from any page.
+        // TRANSFER reached `openSendFunds({ destination })` from any page.
         const { result } = renderGuard(false)
 
         expect(
@@ -261,6 +282,76 @@ describe('useWebViewNavigationGuard', () => {
             ),
         ).toBe(false)
         expect(handleDeepLink).not.toHaveBeenCalled()
+    })
+
+    describe('ethereum: links', () => {
+        const transfer = `ethereum:${ETHEREUM_RECEIVER}@1?value=1`
+
+        beforeEach(() => {
+            registerEthereumChain()
+        })
+
+        afterEach(() => {
+            restoreAlgorandOnlyChains()
+        })
+
+        it('blocks an untrusted page firing an ether transfer', () => {
+            const { result } = renderGuard(false)
+
+            expect(
+                result.current.onShouldStartLoadWithRequest(request(transfer)),
+            ).toBe(false)
+            expect(handleDeepLink).not.toHaveBeenCalled()
+        })
+
+        it('routes the same transfer from the trusted Discover origin', () => {
+            const { result } = renderGuard(true)
+
+            expect(
+                result.current.onShouldStartLoadWithRequest(request(transfer)),
+            ).toBe(false)
+            expect(handleDeepLink).toHaveBeenCalledWith(
+                transfer,
+                false,
+                'in-app',
+            )
+        })
+
+        it('blocks a transfer fired from a subframe of the trusted origin', () => {
+            const { result } = renderGuard(true)
+
+            expect(
+                result.current.onShouldStartLoadWithRequest(
+                    request(transfer, false),
+                ),
+            ).toBe(false)
+            expect(handleDeepLink).not.toHaveBeenCalled()
+        })
+
+        it('hands an approve link to the dispatcher from any origin so it can say why it is refused', () => {
+            const { result } = renderGuard(false)
+            const approve = `ethereum:${ETHEREUM_TOKEN}@1/approve?address=${ETHEREUM_RECEIVER}&uint256=1`
+
+            expect(
+                result.current.onShouldStartLoadWithRequest(request(approve)),
+            ).toBe(false)
+            expect(handleDeepLink).toHaveBeenCalledWith(
+                approve,
+                false,
+                'in-app',
+            )
+        })
+
+        it('refuses a malformed ethereum: link without dispatching it', () => {
+            const { result } = renderGuard(true)
+
+            expect(
+                result.current.onShouldStartLoadWithRequest(
+                    request('ethereum:not-an-address'),
+                ),
+            ).toBe(false)
+            expect(handleDeepLink).not.toHaveBeenCalled()
+        })
     })
 
     describe('social media handoff', () => {
@@ -338,6 +429,24 @@ describe('useWebViewNavigationGuard', () => {
             expect(injectJavaScript).toHaveBeenCalledWith(
                 expect.stringContaining('https://x.com/perawallet'),
             )
+        })
+
+        it('hands the exact url to location.assign when it holds & and quotes', async () => {
+            vi.mocked(Linking.canOpenURL).mockResolvedValue(true)
+            vi.mocked(Linking.openURL).mockRejectedValue(new Error('no app'))
+            const injectJavaScript = vi.fn()
+            const { result } = await renderSocialGuard({
+                current: { injectJavaScript },
+            })
+            const url = `https://x.com/perawallet?a=1&b='2'&c="3"</script>`
+
+            result.current.onShouldStartLoadWithRequest(request(url))
+            await act(async () => {})
+
+            const assign = vi.fn()
+            const script = injectJavaScript.mock.calls[0][0] as string
+            new Function('window', script)({ location: { assign } })
+            expect(assign).toHaveBeenCalledExactlyOnceWith(url)
         })
 
         it('treats a failing install check as not installed', async () => {

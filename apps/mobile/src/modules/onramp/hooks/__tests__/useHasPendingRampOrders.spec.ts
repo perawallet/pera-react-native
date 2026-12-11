@@ -17,9 +17,9 @@ import {
     type OnrampStatus,
     type RampHistoryItem,
 } from '@perawallet/wallet-core-onramp'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useSelectedAccountAddress } from '@perawallet/wallet-core-accounts'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 
 import { useHasPendingRampOrders } from '../useHasPendingRampOrders'
 
@@ -38,16 +38,22 @@ vi.mock('@perawallet/wallet-core-onramp', async importOriginal => ({
 }))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: vi.fn(),
+    useDeploymentDeviceID: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: vi.fn(),
+vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
+    useOnrampAccount: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccountAddress: vi.fn(),
-}))
+const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+
+const onrampAccountAt = (
+    address: Nullable<string>,
+): ReturnType<typeof useOnrampAccount> => ({
+    account: null,
+    scope: address === null ? null : SCOPE,
+    address,
+})
 
 const makeItem = (id: string, status: OnrampStatus): RampHistoryItem =>
     ({ id, status }) as unknown as RampHistoryItem
@@ -68,12 +74,8 @@ describe('useHasPendingRampOrders', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockIsFocused = true
-        vi.mocked(useNetwork).mockReturnValue({ network: 'mainnet' } as never)
-        vi.mocked(useDeviceID).mockReturnValue('device-123')
-        vi.mocked(useSelectedAccountAddress).mockReturnValue({
-            selectedAccountAddress: 'ADDR',
-            setSelectedAccountAddress: vi.fn(),
-        })
+        vi.mocked(useDeploymentDeviceID).mockReturnValue('device-123')
+        vi.mocked(useOnrampAccount).mockReturnValue(onrampAccountAt('ADDR'))
         vi.mocked(useRampHistoryInfiniteQuery).mockReturnValue(
             makeQueryResult([]),
         )
@@ -83,6 +85,7 @@ describe('useHasPendingRampOrders', () => {
         renderHook(() => useHasPendingRampOrders())
 
         expect(useRampHistoryInfiniteQuery).toHaveBeenCalledWith({
+            scope: SCOPE,
             deviceId: 'device-123',
             accountAddress: 'ADDR',
             isActive: true,

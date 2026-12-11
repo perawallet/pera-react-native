@@ -11,34 +11,62 @@
  */
 
 import { useCallback } from 'react'
-import { ALGO_ASSET_ID } from '@perawallet/wallet-core-shared'
-import { ActivityIndicator } from 'react-native'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
-import { PWView, PWText, PWButton, PWFlatList } from '@components/core'
+import { useNativeAsset } from '@perawallet/wallet-core-assets'
+import {
+    PWView,
+    PWText,
+    PWButton,
+    PWFlatList,
+    PWLoadingIndicator,
+} from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader } from '@modules/bottom-sheet'
-import { AccountTypes } from '@perawallet/wallet-core-accounts'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { AccountAssetItemView } from '@modules/assets/components/AssetItem'
+import type { HardwareWalletAccount } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { AccountAssetItemView } from '@modules/assets'
 import {
     useLedgerAccountInfoContent,
     type LedgerInfoListItem,
 } from './useLedgerAccountInfoContent'
 import { useStyles } from './styles'
 
+// This sheet is always about one connected Ledger, so a forced rekeyed state
+// is a rekey to hardware; the auth account isn't in the store to look up.
+const LEDGER_AUTH_ACCOUNT: HardwareWalletAccount = {
+    id: 'ledger-auth',
+    name: '',
+    custody: {
+        kind: 'hardware',
+        device: {
+            manufacturer: 'ledger',
+            deviceId: '',
+            deviceName: '',
+            transportType: 'ble',
+        },
+        accountIndex: 0,
+    },
+    chains: {},
+}
+
 export type LedgerAccountInfoContentProps = {
     address: string
     accountIndex: number
+    chainId: ChainId
     title?: string
 }
 
 export const LedgerAccountInfoContent = ({
     address,
     accountIndex,
+    chainId,
     title,
 }: LedgerAccountInfoContentProps) => {
+    const scope = useSelectedScope(chainId)
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles()
     const { t } = useLanguage()
     const {
@@ -47,7 +75,7 @@ export const LedgerAccountInfoContent = ({
         isLoading,
         isError,
         refetch,
-    } = useLedgerAccountInfoContent(address, accountIndex, title)
+    } = useLedgerAccountInfoContent(address, accountIndex, chainId, title)
 
     const renderItem = useCallback(
         ({ item }: { item: LedgerInfoListItem }) => {
@@ -72,25 +100,21 @@ export const LedgerAccountInfoContent = ({
                                 showAccountType
                                 iconProps={{
                                     displayState: item.displayStateOverride,
-                                    // This sheet is always about one connected
-                                    // Ledger, so a forced rekeyedSignable state
-                                    // is a rekey to hardware — say so, since the
-                                    // auth account isn't in the store to be
-                                    // looked up.
-                                    authType: AccountTypes.hardware,
+                                    authAccount: LEDGER_AUTH_ACCOUNT,
                                 }}
                             />
                             <PWView style={styles.balanceContainer}>
                                 <AssetAmount
-                                    asset={ALGO_ASSET}
-                                    value={item.algoBalance}
+                                    chainId={scope.chainId}
+                                    asset={nativeAsset}
+                                    value={item.nativeBalance}
                                     density='compact'
                                     variant='bodyCompact'
                                 />
                                 <PreferredAmount
-                                    sourceAssetId={ALGO_ASSET_ID}
-                                    sourceAmount={item.algoBalance}
-                                    usdPrice={item.algoUsdPrice}
+                                    sourceAssetId={nativeAsset.assetId}
+                                    sourceAmount={item.nativeBalance}
+                                    usdPrice={item.nativeUsdPrice}
                                     density='compact'
                                     variant='bodyCompact'
                                     style={styles.fiatBalance}
@@ -108,6 +132,7 @@ export const LedgerAccountInfoContent = ({
                             <PWView style={styles.unknownAssetRow}>
                                 <AccountAssetItemView
                                     accountBalance={item.accountBalance}
+                                    scope={scope}
                                     showBalance={false}
                                     style={styles.unknownAssetInfo}
                                 />
@@ -124,12 +149,13 @@ export const LedgerAccountInfoContent = ({
                     return (
                         <AccountAssetItemView
                             accountBalance={item.accountBalance}
+                            scope={scope}
                             usdPrice={item.usdPrice}
                         />
                     )
                 }
 
-                case 'rekeyAddress': {
+                case 'authorityAccount': {
                     return (
                         <AccountDisplay
                             account={item.account}
@@ -138,14 +164,14 @@ export const LedgerAccountInfoContent = ({
                             style={styles.rekeyRow}
                             iconProps={{
                                 displayState: item.displayStateOverride,
-                                authType: AccountTypes.hardware,
+                                authAccount: LEDGER_AUTH_ACCOUNT,
                             }}
                         />
                     )
                 }
             }
         },
-        [styles],
+        [styles, nativeAsset, scope],
     )
 
     return (
@@ -157,7 +183,7 @@ export const LedgerAccountInfoContent = ({
                     style={styles.centerState}
                     testID='ledger_account_info_loading'
                 >
-                    <ActivityIndicator />
+                    <PWLoadingIndicator />
                 </PWView>
             )}
 

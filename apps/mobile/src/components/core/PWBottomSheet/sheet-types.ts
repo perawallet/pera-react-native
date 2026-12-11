@@ -25,6 +25,11 @@ export type PWBottomSheetProps = {
     enablePanDownToClose?: boolean
     enableContentPanningGesture?: boolean
     size?: PWBottomSheetSize
+    /**
+     * Wraps an `auto` sheet's content in gorhom's measured container. Set false
+     * when the body must scroll within a bound or pin a footer. Fixed-height
+     * sizes always fill the sheet and ignore it.
+     */
     autoCreateContainer?: boolean
     testID?: string
     enableCloseOnBackdropPress?: boolean
@@ -34,4 +39,10 @@ export type PWBottomSheetProps = {
      * a WebView does, and avoiding on top of that shifts the page twice.
      */
     avoidKeyboard?: boolean
+    /**
+     * Draws the drag handle over the content instead of above it, so content
+     * such as a banner can reach the sheet's top edge. The content must leave
+     * the handle's strip free of anything to tap.
+     */
+    handleOverlaysContent?: boolean
 } & PropsWithChildren

@@ -22,7 +22,9 @@ import {
     PWText,
 } from '@components/core'
 import { ListItemDivider } from '@components/ListItemDivider'
+import { EmptyState } from '@components/EmptyState'
 import { InfoCallout } from '@components/InfoCallout'
+import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { SearchInput } from '@components/SearchInput'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSettingsCurrencyScreen } from './useSettingsCurrencyScreen'
@@ -33,12 +35,15 @@ export const SettingsCurrencyScreen = () => {
     const { t } = useLanguage()
     const {
         preferredCurrency,
-        fallbackCurrency,
         setCurrency,
         search,
         setSearch,
         filteredData,
         isRateUnavailableOffline,
+        isOffline,
+        isIntegrityBlocked,
+        isError,
+        refetch,
     } = useSettingsCurrencyScreen()
 
     const keyExtractor = (item: Currency) => item.id
@@ -73,19 +78,13 @@ export const SettingsCurrencyScreen = () => {
         >
             <PWView style={styles.container}>
                 <PWText
-                    variant='bodyLarge'
-                    weight={500}
-                >
-                    {t('settings.currency.title')}
-                </PWText>
-                <PWText
                     variant='footnoteMedium'
                     weight={400}
                     style={styles.description}
                 >
                     <Trans
-                        i18nKey='settings.currency.description'
-                        values={{ preferredCurrency, fallbackCurrency }}
+                        i18nKey='settings.currency.main_description'
+                        values={{ preferredCurrency }}
                         components={[
                             <PWText
                                 key='emphasis'
@@ -117,6 +116,30 @@ export const SettingsCurrencyScreen = () => {
                     keyExtractor={keyExtractor}
                     extraData={preferredCurrency}
                     ItemSeparatorComponent={ListItemDivider}
+                    ListEmptyComponent={
+                        <OfflineTolerantView
+                            isOffline={isOffline}
+                            isIntegrityBlocked={isIntegrityBlocked}
+                            isError={isError}
+                            onRetry={refetch}
+                            offlineTestID='settings_currency_offline'
+                            errorTestID='settings_currency_error'
+                        >
+                            {search ? (
+                                <EmptyState
+                                    visual='search'
+                                    placement='screen'
+                                    title={t(
+                                        'settings.currency.no_results_title',
+                                    )}
+                                    body={t(
+                                        'settings.currency.no_results_body',
+                                    )}
+                                    testID='settings_currency_empty'
+                                />
+                            ) : null}
+                        </OfflineTolerantView>
+                    }
                     testID='settings_currency_list'
                 />
             </PWView>

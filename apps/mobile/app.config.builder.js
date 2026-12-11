@@ -35,16 +35,20 @@ function resolveMarketingVersion(env) {
   return env.APP_VERSION || packageVersion.split('-')[0];
 }
 
+const appVariantByEnv = { staging: 'staging', production: 'production' };
+
 // Determine app variant based on environment
 function getAppVariant(env) {
-  switch (env.APP_ENV) {
-    case 'staging': { return 'staging';
+  // Opt-in like E2E_FIXTURES: the on-device benchmark app wipes and reseeds its
+  // own storage, so it must never share an identity with a shipped build.
+  if (env.BENCH === '1') {
+    if (env.APP_ENV === 'production') {
+      throw new Error('BENCH=1 is refused for a production bundle');
     }
-    case 'production': { return 'production';
-    }
-    default: { return 'dev';
-    }
+    return 'bench';
   }
+  // Object.hasOwn, not a bare index: APP_ENV=constructor would resolve Object.prototype's.
+  return Object.hasOwn(appVariantByEnv, env.APP_ENV) ? appVariantByEnv[env.APP_ENV] : 'dev';
 }
 
 // Bundle/Package identifiers per environment
@@ -52,6 +56,12 @@ const bundleIdentifiers = {
   dev: {
     ios: 'com.algorandllc.perarn.staging',
     android: 'com.algorand.perarn.staging',
+  },
+  // The Android id is the one placeholder google-services.json client nothing
+  // else uses, so processGoogleServices passes without a new Firebase app.
+  bench: {
+    ios: 'com.algorandllc.perarn.bench',
+    android: 'com.algorand.perarn',
   },
   staging: {
     ios: 'com.algorandllc.perarn.staging',
@@ -66,6 +76,7 @@ const bundleIdentifiers = {
 // App names per environment
 const appNames = {
   dev: 'Pera 7 Dev',
+  bench: 'Pera Bench',
   staging: 'Pera 7 Staging',
   production: 'Pera Algo Wallet',
 };
@@ -73,9 +84,34 @@ const appNames = {
 // Expo project slugs
 const slugs = {
   dev: 'pera-dev',
+  bench: 'pera-bench',
   staging: 'pera-staging',
   production: 'pera',
 };
+
+// The bench app uses none of the capabilities that need provisioning on a new
+// App ID, and the passkey-autofill extension target needs its own. The iCloud
+// plugin writes its entitlements through a mod that runs after
+// ios.entitlements is cleared, so it has to be left out rather than cleared.
+const BENCH_EXCLUDED_PLUGINS = [
+  'react-native-cloud-storage',
+  '@react-native-google-signin/google-signin',
+  '@algorandfoundation/react-native-passkey-autofill',
+  './plugins/withAutofillExtensionBundleId',
+  './plugins/withPasskeyAutofillFixes',
+  './plugins/withProductionAssociatedDomains',
+];
+
+function withBenchOverrides(config) {
+  return {
+    ...config,
+    ios: { ...config.ios, entitlements: {} },
+    plugins: config.plugins.filter(
+      (plugin) =>
+        !BENCH_EXCLUDED_PLUGINS.includes(Array.isArray(plugin) ? plugin[0] : plugin),
+    ),
+  };
+}
 
 function buildAppConfig(env) {
   const variant = getAppVariant(env);
@@ -113,13 +149,32 @@ function buildAppConfig(env) {
     }
   })();
 
-  return {
+  // Added only when the container is set: the plugin writes iCloud entitlements
+  // that an archive signed with a profile lacking the iCloud capability cannot
+  // sign.
+  const iCloudContainerId = env.IOS_ICLOUD_CONTAINER_ID?.trim();
+  const credentialStoragePlugins = [
+    ...(iCloudContainerId
+      ? [
+          [
+            'react-native-cloud-storage',
+            {
+              iCloudContainerIdentifier: iCloudContainerId,
+              iCloudContainerEnvironment:
+                variant === 'dev' ? 'Development' : 'Production',
+            },
+          ],
+        ]
+      : []),
+  ];
+
+  const config = {
     name: appNames[variant],
     slug: slugs[variant],
     version: resolveMarketingVersion(env),
     orientation: 'portrait',
     icon: appIconIos,
-    scheme: ['perawallet', 'algorand', 'wc', 'perawallet-wc', 'algorand-wc', 'liquid'],
+    scheme: ['perawallet', 'algorand', 'wc', 'perawallet-wc', 'algorand-wc', 'liquid', 'ethereum'],
     userInterfaceStyle: 'automatic',
 
     // iOS-specific configuration
@@ -265,6 +320,9 @@ function buildAppConfig(env) {
             // on Android too so there's a single source of truth.
             { scheme: 'algorand-wc' },
             { scheme: 'liquid' },
+            // EIP-681 payment links. Other installed wallets claim it too and
+            // the OS picks one; Pera's own surfaces issue perawallet:// with chain=.
+            { scheme: 'ethereum' },
           ],
           category: ['DEFAULT', 'BROWSABLE'],
         },
@@ -362,18 +420,28 @@ function buildAppConfig(env) {
         {
           ios: {
             deploymentTarget: '16.4',
+            // Firebase Apple 13 ships only as Swift packages, which RNFB links
+            // into each of its pods; static pods collide on those copies.
+            useFrameworks: 'dynamic',
+            // The passkey AutoFill extension sits outside the Podfile and links
+            // `libMMKVCore.a` and its public headers directly; as a framework
+            // neither exists.
+            forceStaticLinking: ['MMKVCore'],
             flipper: false,
             // The dev-build network inspector swizzles NSURLSession and
             // bypasses TrustKit, silently disabling SSL pinning
             // (react-native-ssl-public-key-pinning requirement). Debug-only
             // tooling — release builds never include it.
             networkInspector: false,
+            // Set by ci/jobs/lib/toolchain.sh only when the host has ccache,
+            // so a local prebuild keeps compiling without it.
+            ccacheEnabled: env.USE_CCACHE === '1',
           },
           android: {
             minSdkVersion: 29,
             targetSdkVersion: 36,
-            compileSdkVersion: 36,
-            buildToolsVersion: '36.0.0',
+            compileSdkVersion: 37,
+            buildToolsVersion: '37.0.0',
             // R8 minification + resource shrinking for release builds.
             // Obfuscates native (Java/Kotlin) symbols and strips unused code/resources,
             // reducing APK/AAB size and hardening the native layer. `enableProguardInReleaseBuilds`
@@ -393,11 +461,24 @@ function buildAppConfig(env) {
               '-dontwarn okio.**',
               '-dontwarn javax.annotation.**',
               '-dontwarn org.conscrypt.**',
+              // JNA's Native reaches into desktop-Java AWT for window handles, which
+              // Android has no classes for, so R8 fails the release minify outright.
+              '-dontwarn com.sun.jna.**',
+              '-dontwarn java.awt.**',
+              // Suppressing those warnings is not enough: JNA resolves its own Java
+              // members from native code by name (Native.initIDs looks up Pointer.peer
+              // over JNI) and maps Structure subclasses field-by-field in declaration
+              // order, so letting R8 rename or reorder them turns the build error into
+              // an UnsatisfiedLinkError at launch instead. uniffi generates the
+              // Structure subclasses the WalletConnect Pay module passes across.
+              '-keep class com.sun.jna.** { *; }',
+              '-keepclassmembers class * extends com.sun.jna.** { *; }',
+              '-keep class uniffi.** { *; }',
               '-keep class org.bouncycastle.** { *; }',
               '-keepnames class org.bouncycastle.** { *; }',
               '-dontwarn org.bouncycastle.**',
             ].join('\n'),
-            kotlinVersion: '2.1.20',
+            kotlinVersion: '2.2.10',
             // Package-visibility (API 30+) declarations so Linking.canOpenURL
             // can see the social apps the in-app browser hands off to
             // (PWWebView navigation guard).
@@ -442,9 +523,6 @@ function buildAppConfig(env) {
       // - react-native-screens
       // - react-native-safe-area-context
 
-      // Custom plugin for Notifee local Maven repository (pnpm/monorepo fix)
-      './plugins/withNotifeeMavenRepo',
-
       // Custom plugin for Ledger USB intent-filter (Android USB host)
       './plugins/withLedgerUsbAndroidManifest',
 
@@ -475,8 +553,7 @@ function buildAppConfig(env) {
       // builds don't compile all four ABIs. Release keeps every ABI.
       './plugins/withAndroidAbiFilters',
 
-      // Let R8 optimize (the template's proguard-android.txt sets -dontoptimize)
-      // and let the resource shrinker remove rather than stub. Must run after
+      // Let the resource shrinker remove rather than stub. Must run after
       // expo-build-properties, which owns minify/shrinkResources.
       './plugins/withAndroidR8Optimization',
 
@@ -494,12 +571,6 @@ function buildAppConfig(env) {
 
       // Custom plugin for Podfile modifications (RCT-Folly fix for webassembly)
       './plugins/withPodfileModifications.js',
-
-      // Custom plugin: drop device-only GoogleMLKit from the iOS *simulator*
-      // build so Apple Silicon arm64 simulators (iOS 26+) can build. MUST run
-      // after withPodfileModifications so its post_install edits land in the
-      // same generated Podfile.
-      './plugins/withMLKitSimulatorExclusion.js',
 
       // Custom plugin for Xcode 26+ Swift 6.2 import access levels (SE-0409)
       './plugins/withPublicSwiftImports.js',
@@ -567,6 +638,8 @@ function buildAppConfig(env) {
       // manifest-merge time. Pera does no ad attribution, so AD_ID collection is
       // an unnecessary privacy exposure for a wallet (security finding AND-02).
       './plugins/withAndroidRemoveAdIdPermissions',
+
+      ...credentialStoragePlugins,
     ],
 
     // Experiments (for bleeding edge features)
@@ -574,6 +647,8 @@ function buildAppConfig(env) {
       typedRoutes: false,
     },
   };
+
+  return variant === 'bench' ? withBenchOverrides(config) : config;
 }
 
 module.exports = { buildAppConfig };

@@ -12,39 +12,53 @@
 
 import { useCallback } from 'react'
 
-import type { Decimal } from 'decimal.js'
-import { fetchAndPersistAssets } from '@perawallet/wallet-core-assets'
-import type { PeraAsset } from '@perawallet/wallet-core-assets'
-import type { Arc59SendSummaryResponse } from '@perawallet/wallet-core-asa-inbox'
+import { Decimal } from 'decimal.js'
+import type {
+    ChainScope,
+    FeePreset,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import {
-    useArc59SendTransaction,
-    useArc59ClaimTransaction,
-} from '@perawallet/wallet-core-asa-inbox'
-import {
-    displayUnitsToBaseUnits,
-    useAlgorandClient,
-    useFetchSuggestedMinFee,
-    useMinimumFeeConfig,
-    useNetwork,
-} from '@perawallet/wallet-core-blockchain'
-import type { PeraTransaction } from '@perawallet/wallet-core-blockchain'
+    fetchAndPersistAssets,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
 import {
     resolveMinFeeForSender,
+    useFeeConfig,
+    useFetchSuggestedMinFee,
     useSignAndSubmitGroup,
 } from '@perawallet/wallet-core-signing'
 import {
+    addressOn,
     addToAssetHolding,
-    isAssetFrozen,
+    fetchOnChainAccountState,
+    getHoldingRestriction,
     useAccountBalancesInvalidator,
     useAllAccounts,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    displayUnitsToBaseUnits,
+    displayUnitsToBaseUnitsBigInt,
+    logger,
+    type Nullable,
+    toBigInt,
+} from '@perawallet/wallet-core-shared'
+import {
+    sendFlowChainAdapters,
+    sendFlowFeatureFor,
+    type AssetInboxQuote,
+} from '../chain-adapter'
+import { holdingReserveOf, transferChainAdapters } from '../transfer-adapter'
 import { AssetFrozenError, InvalidSendParamsError } from '../errors'
-import { isAlgoAssetId, logger } from '@perawallet/wallet-core-shared'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type BaseSendParams = {
-    sendMode: 'normal' | 'express' | 'sendArc59' | 'claimArc59' | 'rejectArc59'
+    sendMode:
+        | 'normal'
+        | 'express'
+        | 'sendAssetInbox'
+        | 'claimAssetInbox'
+        | 'rejectAssetInbox'
     sender?: WalletAccount
     receiver?: string
     asset?: PeraAsset
@@ -53,17 +67,22 @@ type BaseSendParams = {
 }
 
 type SendTransactionParams = BaseSendParams & {
-    sendMode: 'normal' | 'express' | 'sendArc59'
+    sendMode: 'normal' | 'express' | 'sendAssetInbox'
     note?: string
     isCloseAccount?: boolean
-    arc59Summary?: Arc59SendSummaryResponse
+    /** The speed a gas-priced chain builds at; a flat-fee chain ignores it. */
+    feePreset?: FeePreset
+    /** Base units of the native asset: the most the sender confirmed paying. */
+    maxFee?: Decimal
+    /** The inbox quote the send was confirmed against; the chain adapter validates it. */
+    assetInboxQuote?: AssetInboxQuote
 }
 
 type SendClaimParams = BaseSendParams & {
-    sendMode: 'claimArc59' | 'rejectArc59'
+    sendMode: 'claimAssetInbox' | 'rejectAssetInbox'
     shouldClaimAlgo: boolean
     /**
-     * Base units. When set on a `claimArc59` send, the flow credits it locally
+     * Base units. When set on a `claimAssetInbox` send, the flow credits it locally
      * right after submission. Omit to rely on the post-confirmation refresh.
      */
     amount?: Decimal
@@ -89,29 +108,32 @@ export const SEND_TRANSACTION_SOURCE = {
     description: 'Send transaction',
 }
 
+const senderAddressOn = (sender: WalletAccount, scope: ChainScope): string => {
+    const address = addressOn(sender, scope)
+    if (!address) throw new InvalidSendParamsError()
+    return address
+}
+
 type UseTransactionSendFlowResult = {
     execute: (args: UseTransactionSendFlowParams) => Promise<string>
 }
 
-export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
-    const algokit = useAlgorandClient()
+export const useTransactionSendFlow = (
+    scope: ChainScope,
+): UseTransactionSendFlowResult => {
     const { submit } = useSignAndSubmitGroup()
-    const { network } = useNetwork()
     const { invalidate: invalidateBalances } = useAccountBalancesInvalidator()
-    const { buildSendViaInboxTxs } = useArc59SendTransaction()
-    const { buildClaimAssetTxs, buildRejectAssetTxs } =
-        useArc59ClaimTransaction()
     const accounts = useAllAccounts()
-    const { minTxnFee, pqMultiplier, assetMbr } = useMinimumFeeConfig()
-    const fetchSuggestedMinFee = useFetchSuggestedMinFee()
+    const { minTxnFee, pqMultiplier } = useFeeConfig(scope.chainId)
+    const fetchSuggestedMinFee = useFetchSuggestedMinFee(scope.chainId)
 
     /**
      * Express send has two signers with independent PQ-aware rates: the sender
      * signs the funding/transfer legs, the receiver the opt-in.
      * `resolveMinFeeForSender` resolves the effective signer per address, so a
      * rekeyed party pays its auth account's rate, and owns the congestion guard.
-     * `staticFee` only overrides AlgoKit's auto-sizing when the resolved fee
-     * exceeds the suggested minimum, so a non-quantum party is unchanged.
+     * A fee is passed on only when the resolved fee exceeds the suggested
+     * minimum, so a non-quantum party is unchanged.
      */
     const buildExpressTxs = useCallback(
         async (params: {
@@ -119,22 +141,28 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
             receiver: string
             assetId: bigint
             amount: bigint
-        }): Promise<PeraTransaction[]> => {
+        }): Promise<UnsignedTransaction[]> => {
             const { sender, receiver, assetId, amount } = params
 
             // Look up receiver's current balance to determine funding needed
-            const { amount: currentBalance, minBalance: currentMbr } =
-                await algokit.client.algod.accountInformation(receiver).do()
+            const receiverState = await fetchOnChainAccountState(
+                receiver,
+                scope,
+            )
+            const currentBalance = toBigInt(
+                receiverState.nativeBalanceBaseUnits,
+            )
+            const currentReserve = toBigInt(receiverState.reserveBalance)
 
             const suggestedMinFee = await fetchSuggestedMinFee()
-            const senderFee = resolveMinFeeForSender({
+            const senderFee = resolveMinFeeForSender(scope.chainId, {
                 senderAddress: sender,
                 accounts,
                 suggestedMinFee,
                 configMinTxnFee: minTxnFee,
                 pqMultiplier,
             })
-            const receiverFee = resolveMinFeeForSender({
+            const receiverFee = resolveMinFeeForSender(scope.chainId, {
                 senderAddress: receiver,
                 accounts,
                 suggestedMinFee,
@@ -142,71 +170,43 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 pqMultiplier,
             })
 
-            // After opt-in the receiver's MBR increases by assetMbr. The
+            // Opting in raises the receiver's reserve by one holding. The
             // opt-in tx fee is paid from the receiver's balance at the
             // receiver's own (PQ-aware) rate, so reserve exactly that
             // instead of the flat network minimum.
-            const mbrAfterOptIn = currentMbr + assetMbr
-            const balanceNeeded = mbrAfterOptIn + receiverFee
-            const fundingNeeded =
+            const reserveAfterOptIn =
+                currentReserve + toBigInt(holdingReserveOf(scope))
+            const balanceNeeded = reserveAfterOptIn + receiverFee
+            const funding =
                 balanceNeeded > currentBalance
                     ? balanceNeeded - currentBalance
                     : 0n
 
-            const composer = algokit.newGroup()
-
-            // Only add payment if the receiver needs funding
-            if (fundingNeeded > 0n) {
-                composer.addPayment({
-                    sender,
-                    receiver,
-                    amount: fundingNeeded.microAlgo(),
-                    ...(senderFee > suggestedMinFee
-                        ? { staticFee: senderFee.microAlgo() }
-                        : {}),
-                })
-            }
-
-            composer
-                .addAssetOptIn({
-                    sender: receiver,
-                    assetId,
-                    ...(receiverFee > suggestedMinFee
-                        ? { staticFee: receiverFee.microAlgo() }
-                        : {}),
-                })
-                .addAssetTransfer({
-                    sender,
-                    receiver,
-                    amount,
-                    assetId,
-                    ...(senderFee > suggestedMinFee
-                        ? { staticFee: senderFee.microAlgo() }
-                        : {}),
-                })
-
-            const { transactions } = await composer.build()
-            return transactions.map(t => t.txn)
+            return sendFlowFeatureFor(scope, 'express').buildTxs({
+                scope,
+                sender,
+                receiver,
+                assetId,
+                amount,
+                funding,
+                senderFee: senderFee > suggestedMinFee ? senderFee : undefined,
+                receiverFee:
+                    receiverFee > suggestedMinFee ? receiverFee : undefined,
+            })
         },
-        [
-            algokit,
-            accounts,
-            fetchSuggestedMinFee,
-            minTxnFee,
-            pqMultiplier,
-            assetMbr,
-        ],
+        [accounts, fetchSuggestedMinFee, minTxnFee, pqMultiplier, scope],
     )
 
     /**
      * `resolveMinFeeForSender` resolves the effective signer, so a sender
      * rekeyed to a quantum auth pays the PQ rate even though `params.sender`
-     * still names the rekeyed account. `staticFee` only overrides AlgoKit's
-     * auto-sizing when the resolved fee exceeds the suggested minimum, so a
-     * non-quantum sender is unchanged.
+     * still names the rekeyed account. A fee is passed on only when the resolved
+     * fee exceeds the suggested minimum, so a non-quantum sender is unchanged.
      */
     const buildNormalTxs = useCallback(
-        async (params: SendTransactionParams): Promise<PeraTransaction[]> => {
+        async (
+            params: SendTransactionParams,
+        ): Promise<UnsignedTransaction[]> => {
             if (
                 !params.asset ||
                 params.asset.assetId === '' ||
@@ -217,55 +217,56 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 throw new InvalidSendParamsError()
             }
 
-            const assetDecimals = params.asset?.decimals ?? 0
-            const amountInBaseUnits = BigInt(
-                displayUnitsToBaseUnits(
-                    params.amount,
-                    assetDecimals,
-                ).toString(),
+            const amountInBaseUnits = displayUnitsToBaseUnits(
+                params.amount,
+                params.asset.decimals ?? 0,
             )
+            const senderAddress = senderAddressOn(params.sender, scope)
+
+            // A chain with no send-flow adapter has no close-out or per-signer
+            // fee, so its transfer adapter builds and prices the whole send.
+            if (!sendFlowChainAdapters.has(scope.chainId)) {
+                return transferChainAdapters.get(scope.chainId).build(
+                    {
+                        kind: 'transfer',
+                        from: senderAddress,
+                        to: params.receiver,
+                        assetRef: {
+                            chainId: scope.chainId,
+                            assetId: params.asset.assetId,
+                        },
+                        amount: amountInBaseUnits,
+                        note: params.note,
+                    },
+                    {
+                        scope,
+                        feePreset: params.feePreset,
+                        maxFee: params.maxFee,
+                    },
+                )
+            }
 
             const suggestedMinFee = await fetchSuggestedMinFee()
-            const resolvedFee = resolveMinFeeForSender({
-                senderAddress: params.sender.address,
+            const resolvedFee = resolveMinFeeForSender(scope.chainId, {
+                senderAddress,
                 accounts,
                 suggestedMinFee,
                 configMinTxnFee: minTxnFee,
                 pqMultiplier,
             })
-            const feeOverride =
-                resolvedFee > suggestedMinFee
-                    ? { staticFee: resolvedFee.microAlgo() }
-                    : {}
-
-            const composer = algokit.newGroup()
-            if (isAlgoAssetId(params.asset.assetId)) {
-                composer.addPayment({
-                    sender: params.sender.address,
-                    receiver: params.receiver,
-                    amount: params.isCloseAccount
-                        ? BigInt(0).microAlgo()
-                        : amountInBaseUnits.microAlgo(),
-                    ...(params.isCloseAccount && {
-                        closeRemainderTo: params.receiver,
-                    }),
-                    note: params.note,
-                    ...feeOverride,
-                })
-            } else {
-                composer.addAssetTransfer({
-                    sender: params.sender.address,
-                    receiver: params.receiver,
-                    amount: amountInBaseUnits,
-                    assetId: BigInt(params.asset.assetId),
-                    note: params.note,
-                    ...feeOverride,
-                })
-            }
-            const { transactions } = await composer.build()
-            return transactions.map(t => t.txn)
+            return sendFlowChainAdapters.get(scope.chainId).buildTransferTxs({
+                scope,
+                sender: senderAddress,
+                receiver: params.receiver,
+                assetId: params.asset.assetId,
+                amount: toBigInt(amountInBaseUnits),
+                note: params.note,
+                isCloseAccount: params.isCloseAccount,
+                fee: resolvedFee > suggestedMinFee ? resolvedFee : undefined,
+                allowFeeReview: true,
+            })
         },
-        [algokit, accounts, fetchSuggestedMinFee, minTxnFee, pqMultiplier],
+        [accounts, fetchSuggestedMinFee, minTxnFee, pqMultiplier, scope],
     )
 
     const executeSend = useCallback(
@@ -280,63 +281,71 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 throw new InvalidSendParamsError()
             }
 
+            const senderAddress = senderAddressOn(params.sender, scope)
+
             // Read at submit time rather than taking the caller's word: a
             // deeplink, a stale screen or a freeze that landed mid-flow would
             // all miss a flag passed in from the UI.
-            const frozen = await isAssetFrozen({
-                accountAddress: params.sender.address,
+            const restriction = await getHoldingRestriction({
+                accountAddress: senderAddress,
                 assetId: params.asset.assetId,
-                network,
+                scope,
             })
 
-            if (frozen) {
+            if (restriction !== null) {
                 throw new AssetFrozenError(params.asset.assetId)
             }
 
-            const assetDecimals = params.asset?.decimals ?? 0
-            const amountInBaseUnits = BigInt(
-                displayUnitsToBaseUnits(
-                    params.amount,
-                    assetDecimals,
-                ).toString(),
-            )
-            const assetId = BigInt(params.asset.assetId)
+            const assetDecimals = params.asset.decimals ?? 0
 
             switch (params.sendMode) {
                 case 'express': {
                     const unsignedTxs = await buildExpressTxs({
-                        sender: params.sender.address,
+                        sender: senderAddress,
                         receiver: params.receiver,
-                        assetId,
-                        amount: amountInBaseUnits,
+                        assetId: BigInt(params.asset.assetId),
+                        amount: displayUnitsToBaseUnitsBigInt(
+                            params.amount,
+                            assetDecimals,
+                        ),
                     })
                     const result = await submit({
+                        scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        // The send screen quotes a single fee. Review the full
+                        // group, including the receiver's opt-in and funding.
+                        reviewFee: true,
                     })
                     return result.txIds[result.txIds.length - 1]
                 }
-                case 'sendArc59': {
-                    if (!params.arc59Summary) {
+                case 'sendAssetInbox': {
+                    if (!params.assetInboxQuote) {
                         throw new InvalidSendParamsError()
                     }
+                    const assetInbox = sendFlowFeatureFor(scope, 'assetInbox')
                     const suggestedMinFee = await fetchSuggestedMinFee()
-                    const senderMinFee = resolveMinFeeForSender({
-                        senderAddress: params.sender.address,
+                    const senderMinFee = resolveMinFeeForSender(scope.chainId, {
+                        senderAddress: senderAddress,
                         accounts,
                         suggestedMinFee,
                         configMinTxnFee: minTxnFee,
                         pqMultiplier,
                     })
-                    const unsignedTxs = await buildSendViaInboxTxs({
-                        sender: params.sender.address,
+                    const unsignedTxs = await assetInbox.buildSendTxs({
+                        scope: scope,
+                        sender: senderAddress,
                         receiver: params.receiver,
-                        assetId,
-                        amount: amountInBaseUnits,
-                        summary: params.arc59Summary,
+                        assetId: BigInt(params.asset.assetId),
+                        amount: displayUnitsToBaseUnitsBigInt(
+                            params.amount,
+                            assetDecimals,
+                        ),
+                        quote: params.assetInboxQuote,
                         senderMinFee,
                     })
                     const result = await submit({
+                        scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
                     })
@@ -344,9 +353,26 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 }
                 case 'normal': {
                     const unsignedTxs = await buildNormalTxs(params)
+                    let reviewFee = false
+                    if (sendFlowChainAdapters.has(scope.chainId)) {
+                        const { transactionFee } = sendFlowChainAdapters.get(
+                            scope.chainId,
+                        )
+                        reviewFee =
+                            !params.maxFee?.isFinite() ||
+                            unsignedTxs
+                                .reduce(
+                                    (total, tx) =>
+                                        total.plus(transactionFee(tx)),
+                                    new Decimal(0),
+                                )
+                                .gt(params.maxFee)
+                    }
                     const result = await submit({
+                        scope,
                         unsignedTxs,
                         source: SEND_TRANSACTION_SOURCE,
+                        ...(reviewFee ? { reviewFee } : {}),
                     })
                     return result.txIds[0]
                 }
@@ -358,41 +384,44 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
         },
         [
             buildExpressTxs,
-            buildSendViaInboxTxs,
             buildNormalTxs,
             submit,
             accounts,
             fetchSuggestedMinFee,
             minTxnFee,
             pqMultiplier,
-            network,
+            scope,
         ],
     )
 
-    const executeArc59 = useCallback(
+    const executeAssetInboxResolution = useCallback(
         async (params: SendClaimParams): Promise<string> => {
             if (!params.asset || !params.sender) {
                 throw new InvalidSendParamsError()
             }
+            const senderAddress = senderAddressOn(params.sender, scope)
 
+            const assetInbox = sendFlowFeatureFor(scope, 'assetInbox')
             const suggestedMinFee = await fetchSuggestedMinFee()
-            const senderMinFee = resolveMinFeeForSender({
-                senderAddress: params.sender.address,
+            const senderMinFee = resolveMinFeeForSender(scope.chainId, {
+                senderAddress: senderAddress,
                 accounts,
                 suggestedMinFee,
                 configMinTxnFee: minTxnFee,
                 pqMultiplier,
             })
 
-            if (params.sendMode === 'claimArc59') {
-                const unsignedTxs = await buildClaimAssetTxs({
-                    sender: params.sender.address,
+            if (params.sendMode === 'claimAssetInbox') {
+                const unsignedTxs = await assetInbox.buildClaimTxs({
+                    scope: scope,
+                    sender: senderAddress,
                     assetId: BigInt(params.asset.assetId),
                     shouldClaimAlgo: params.shouldClaimAlgo,
                     inboxAddress: params.inboxAddress ?? null,
                     senderMinFee,
                 })
                 const result = await submit({
+                    scope,
                     unsignedTxs,
                     source: SEND_TRANSACTION_SOURCE,
                 })
@@ -403,14 +432,14 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 if (params.amount) {
                     try {
                         await addToAssetHolding({
-                            accountAddress: params.sender.address,
+                            accountAddress: senderAddress,
                             assetId: String(params.asset.assetId),
-                            network,
+                            scope: scope,
                             amount: params.amount,
                         })
                         await fetchAndPersistAssets(
                             [String(params.asset.assetId)],
-                            network,
+                            scope,
                         )
                     } catch (error) {
                         // Cosmetic-only failure — the post-confirmation
@@ -424,8 +453,9 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
 
                 return result.txIds[result.txIds.length - 1]
             } else {
-                const unsignedTxs = await buildRejectAssetTxs({
-                    sender: params.sender.address,
+                const unsignedTxs = await assetInbox.buildRejectTxs({
+                    scope: scope,
+                    sender: senderAddress,
                     assetId: BigInt(params.asset.assetId),
                     shouldClaimAlgo: params.shouldClaimAlgo,
                     inboxAddress: params.inboxAddress ?? null,
@@ -433,6 +463,7 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                     senderMinFee,
                 })
                 const result = await submit({
+                    scope,
                     unsignedTxs,
                     source: SEND_TRANSACTION_SOURCE,
                 })
@@ -440,10 +471,8 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
             }
         },
         [
-            buildClaimAssetTxs,
-            buildRejectAssetTxs,
             submit,
-            network,
+            scope,
             invalidateBalances,
             accounts,
             fetchSuggestedMinFee,
@@ -458,14 +487,14 @@ export const useTransactionSendFlow = (): UseTransactionSendFlowResult => {
                 throw new InvalidSendParamsError()
             }
             if (
-                params.sendMode === 'claimArc59' ||
-                params.sendMode === 'rejectArc59'
+                params.sendMode === 'claimAssetInbox' ||
+                params.sendMode === 'rejectAssetInbox'
             ) {
-                return await executeArc59(params)
+                return await executeAssetInboxResolution(params)
             }
             return await executeSend(params as SendTransactionParams)
         },
-        [executeArc59, executeSend],
+        [executeAssetInboxResolution, executeSend],
     )
 
     return { execute }

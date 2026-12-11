@@ -13,7 +13,10 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    ownAddressOf,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { RootStackParamList } from '@routes/types'
 
 export type UseBackupFlowLauncherResult = (account: WalletAccount) => void
@@ -25,7 +28,10 @@ export const useBackupFlowLauncher = (): UseBackupFlowLauncherResult => {
         (account: WalletAccount) => {
             navigation.navigate('BackupWallet', {
                 screen: 'BackupInfo',
-                params: { address: account.address },
+                params: {
+                    address: ownAddressOf(account) ?? '',
+                    accountId: account.id,
+                },
             })
         },
         [navigation],

@@ -12,8 +12,10 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { KeyStoreExtension } from '@algorandfoundation/keystore-core'
 import type { Passkey } from '../models/passkey'
+import { notifyPasskeyChanged } from '../native/passkeyChanges'
 import { usePasskeyAutofillService } from './usePasskeyAutofillService'
 import { passkeysQueryKeyRoot } from './usePasskeysQuery'
 
@@ -21,7 +23,7 @@ export type UseRemovePasskeyMutationResult = {
     removePasskey: (passkey: Passkey) => Promise<void>
     isPending: boolean
     isError: boolean
-    error: Error | null
+    error: Nullable<Error>
 }
 
 /**
@@ -30,6 +32,8 @@ export type UseRemovePasskeyMutationResult = {
  *  2. Remove the corresponding keystore key (when keystore-backed).
  *  3. Trigger a native identity refresh so iOS Autofill drops the row.
  *  4. Invalidate every passkey query so the UI reflects the new state.
+ *  5. Announce the change, even on failure: the native delete may already
+ *     have landed.
  */
 export const useRemovePasskeyMutation = (): UseRemovePasskeyMutationResult => {
     const service = usePasskeyAutofillService()
@@ -51,12 +55,13 @@ export const useRemovePasskeyMutation = (): UseRemovePasskeyMutationResult => {
                 queryKey: passkeysQueryKeyRoot,
             })
         },
+        onSettled: () => notifyPasskeyChanged(),
     })
 
     return {
         removePasskey: mutation.mutateAsync,
         isPending: mutation.isPending,
         isError: mutation.isError,
-        error: mutation.error as Error | null,
+        error: mutation.error as Nullable<Error>,
     }
 }

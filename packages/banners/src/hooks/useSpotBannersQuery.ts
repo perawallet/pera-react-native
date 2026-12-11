@@ -12,8 +12,8 @@
 
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { config } from '@perawallet/wallet-core-config'
 import {
     fetchSpotBanners,
@@ -31,12 +31,13 @@ export type UseSpotBannersQueryResult = {
 }
 
 export const useSpotBannersQuery = (): UseSpotBannersQueryResult => {
-    const { network } = useNetwork()
-    const deviceID = useDeviceID(network)
+    const deployment = useWalletDeployment()
+    const deviceID = useDeploymentDeviceID(deployment)
 
     const query = useQuery({
-        queryKey: getSpotBannersQueryKey(network, deviceID ?? ''),
-        queryFn: () => fetchSpotBanners(network, deviceID ?? ''),
+        queryKey: getSpotBannersQueryKey(deployment, deviceID ?? ''),
+        queryFn: (): Promise<SpotBannerListResponse> =>
+            fetchSpotBanners(deployment, deviceID ?? ''),
         enabled: !!deviceID?.length,
         staleTime: config.reactQueryShortLivedStaleTime,
         select: useCallback(

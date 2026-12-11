@@ -11,26 +11,28 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
+    getStoredIntegrityToken,
     useAppIntegrityRegistration,
     verifyIntegrityToken,
     useAppIntegrityStore,
     type IntegrityVerification,
 } from '@perawallet/wallet-core-app-integrity'
+import { toError, type Nullable } from '@perawallet/wallet-core-shared'
 
 export type UseSettingsDeveloperAppIntegrityResult = {
     status: string
-    integrityToken: string | null
-    expiresAt: string | null
-    lastError: string | null
+    integrityToken: Nullable<string>
+    expiresAt: Nullable<string>
+    lastError: Nullable<string>
     appEnvironment: string
     platform: string
     isSupported: boolean
     isBusy: boolean
-    verifyResult: IntegrityVerification | null
-    verifyError: string | null
+    verifyResult: Nullable<IntegrityVerification>
+    verifyError: Nullable<string>
     onRunHandshake: () => Promise<void>
     onVerifyToken: () => Promise<void>
     onClear: () => void
@@ -38,7 +40,7 @@ export type UseSettingsDeveloperAppIntegrityResult = {
 
 export const useSettingsDeveloperAppIntegrity =
     (): UseSettingsDeveloperAppIntegrityResult => {
-        const { network } = useNetwork()
+        const deployment = useWalletDeployment()
         const { deviceInfo, appIntegrity } = getProvider()
         const { register, isRegistering } = useAppIntegrityRegistration()
 
@@ -53,8 +55,8 @@ export const useSettingsDeveloperAppIntegrity =
         const [isSupported, setIsSupported] = useState(false)
         const [isVerifying, setIsVerifying] = useState(false)
         const [verifyResult, setVerifyResult] =
-            useState<IntegrityVerification | null>(null)
-        const [verifyError, setVerifyError] = useState<string | null>(null)
+            useState<Nullable<IntegrityVerification>>(null)
+        const [verifyError, setVerifyError] = useState<Nullable<string>>(null)
 
         useEffect(() => {
             let active = true
@@ -73,7 +75,7 @@ export const useSettingsDeveloperAppIntegrity =
         const onVerifyToken = useCallback(async () => {
             setVerifyError(null)
             setVerifyResult(null)
-            const token = useAppIntegrityStore.getState().integrityToken
+            const token = getStoredIntegrityToken()
             if (!token) {
                 setVerifyError('No stored integrity token')
                 return
@@ -83,17 +85,15 @@ export const useSettingsDeveloperAppIntegrity =
                 setVerifyResult(
                     await verifyIntegrityToken({
                         integrityToken: token,
-                        network,
+                        deployment,
                     }),
                 )
             } catch (error) {
-                setVerifyError(
-                    error instanceof Error ? error.message : String(error),
-                )
+                setVerifyError(toError(error).message)
             } finally {
                 setIsVerifying(false)
             }
-        }, [network])
+        }, [deployment])
 
         const onClear = useCallback(() => {
             setVerifyResult(null)

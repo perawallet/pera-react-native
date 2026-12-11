@@ -1,5 +1,5 @@
 /*
- Copyright 2022-2025 Pera Wallet, LDA
+ Copyright 2022-2026 Pera Wallet, LDA
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
  You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -10,18 +10,12 @@
  limitations under the License
  */
 
-// Offscreen documents expose ONLY chrome.runtime — chrome.storage is not
-// available there (developer.chrome.com/docs/extensions/reference/api/offscreen).
-// But the offscreen surface needs the same KV state as every other context:
-// zustand persist reads accounts/network/polling through
-// ChromeKeyValueStorageService, which is backed by chrome.storage.local. So
-// the service worker (full API access) proxies storage over runtime
-// messaging: startStorageProxyHost() serves get/set/remove and relays
-// onChanged broadcasts; installOffscreenStorageShim() installs a promise-only
-// chrome.storage.local lookalike backed by that host. Only the `local` area
-// and the ops the offscreen boot path uses are proxied — vault/session code
-// never runs in the offscreen document.
+// Offscreen documents expose only chrome.runtime, yet zustand persist there reads
+// through ChromeKeyValueStorageService (chrome.storage.local), so the service
+// worker proxies storage over runtime messaging. Only the `local` area and the ops
+// the offscreen boot path uses are proxied: vault/session code never runs offscreen.
 
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { isTrustedExtensionPageSender } from './trusted-sender'
 
 export const STORAGE_PROXY_SCOPE = 'pera-storage-proxy'
@@ -44,16 +38,13 @@ type StorageChanges = Record<string, { oldValue?: unknown; newValue?: unknown }>
 
 export type StorageChangedBroadcast = {
     scope: typeof STORAGE_EVENT_SCOPE
-    changes: StorageChanges
-    areaName: string
+    keys: string[]
 }
 
 type ChangeListener = (changes: StorageChanges, areaName: string) => void
 
 /**
- * Service-worker side: answers storage proxy messages against the real
- * chrome.storage.local and relays every onChanged event to the offscreen
- * document. Must be registered at the SW's top level so message delivery
+ * Must be registered at the service worker's top level so message delivery
  * wakes a sleeping worker with the listener already in place.
  */
 export const startStorageProxyHost = (
@@ -61,13 +52,10 @@ export const startStorageProxyHost = (
 ): void => {
     chromeLike.runtime.onMessage.addListener(
         (message, sender, sendResponse) => {
-            const msg = message as StorageProxyMessage | undefined
+            const msg = message as Optional<StorageProxyMessage>
             if (msg?.scope !== STORAGE_PROXY_SCOPE) return undefined
-            // The storage proxy has exactly one legitimate client: the
-            // offscreen document (the only context without native
-            // chrome.storage). Content scripts will eventually share this
-            // onMessage listener with every extension page — refuse anyone
-            // else before touching chrome.storage.local on their behalf.
+            // The only legitimate client is the offscreen document; content
+            // scripts share this onMessage listener, so refuse everyone else.
             if (
                 !isTrustedExtensionPageSender(sender, chromeLike) ||
                 sender?.url !== chromeLike.runtime.getURL('offscreen.html')
@@ -117,8 +105,9 @@ export const startStorageProxyHost = (
         if (areaName !== 'local') return
         const broadcast: StorageChangedBroadcast = {
             scope: STORAGE_EVENT_SCOPE,
-            changes: changes as StorageChanges,
-            areaName,
+            // Values are requested only by the offscreen document, through
+            // the targeted proxy response. Broadcasts reach every open page.
+            keys: Object.keys(changes),
         }
         // No receiver (offscreen not yet created / already closed) is normal.
         chromeLike.runtime.sendMessage(broadcast).catch(() => undefined)
@@ -126,11 +115,8 @@ export const startStorageProxyHost = (
 }
 
 /**
- * Offscreen-document side: installs a chrome.storage lookalike (promise-only
- * `local` area + `onChanged`) proxied through the service worker. No-op when
- * chrome.storage already exists (every non-offscreen context). MUST run
- * before anything reads chrome.storage — the web bootstrap installs it before
- * hydratePlatform()/hydrateKeystoreStorage().
+ * No-op when chrome.storage already exists (every non-offscreen context).
+ * MUST run before anything reads chrome.storage.
  */
 export const installOffscreenStorageShim = (
     chromeLike: typeof chrome = chrome,
@@ -143,7 +129,7 @@ export const installOffscreenStorageShim = (
         const response = (await chromeLike.runtime.sendMessage({
             scope: STORAGE_PROXY_SCOPE,
             ...message,
-        })) as StorageProxyResponse | undefined
+        })) as Optional<StorageProxyResponse>
         if (!response?.ok) {
             throw new Error(
                 `storage proxy ${message.kind} failed: ${
@@ -155,11 +141,38 @@ export const installOffscreenStorageShim = (
     }
 
     const listeners = new Set<ChangeListener>()
+    let refresh = Promise.resolve()
     chromeLike.runtime.onMessage.addListener((message: unknown, sender) => {
-        const msg = message as StorageChangedBroadcast | undefined
+        const msg = message as Optional<StorageChangedBroadcast>
         if (msg?.scope !== STORAGE_EVENT_SCOPE) return undefined
         if (!isTrustedExtensionPageSender(sender, chromeLike)) return undefined
-        listeners.forEach(listener => listener(msg.changes, msg.areaName))
+        if (
+            !Array.isArray(msg.keys) ||
+            !msg.keys.length ||
+            !msg.keys.every(key => typeof key === 'string')
+        ) {
+            return undefined
+        }
+        const { keys } = msg
+        // Fetch in arrival order so a slow reply cannot bring an older value
+        // back after a newer change. Missing keys represent deletions.
+        refresh = refresh
+            .then(async () => {
+                if (!listeners.size) return
+                const values = await call({ kind: 'get', keys })
+                const changes: StorageChanges = Object.fromEntries(
+                    keys.map(key => [
+                        key,
+                        Object.hasOwn(values, key)
+                            ? { newValue: values[key] }
+                            : {},
+                    ]),
+                )
+                listeners.forEach(listener => listener(changes, 'local'))
+            })
+            .catch((error: unknown) => {
+                logger.warn('Offscreen storage refresh failed', { error })
+            })
         return undefined
     })
 

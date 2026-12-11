@@ -11,92 +11,154 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
 import type { DeviceIdOrigin, DeviceState } from '../models'
 import {
+    networkTierForMode,
+    scopeFromNetworkColumn,
+    scopeKeyLegacyNetworkRecord,
+    toScopeKey,
+    type ChainId,
+    type ChainScopeKey,
+    type WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    guardedPersist,
     registerStore,
-    type Network,
     type WithPersist,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 const STORE_NAME = 'device-store'
 
 const objectToDeviceIDs = (
-    object: Record<string, Nullable<string>>,
-): Map<Network, Nullable<string>> => {
-    const map = new Map<Network, Nullable<string>>()
-    Object.entries(object).forEach(([key, value]) => {
-        map.set(key as Network, value)
-    })
-    return map
+    object: Optional<Partial<Record<string, Nullable<string>>>>,
+): Map<ChainScopeKey, Nullable<string>> =>
+    new Map(Object.entries(object ?? {}) as [ChainScopeKey, Nullable<string>][])
+
+type PersistedDeviceState = {
+    deviceIDs?: Partial<Record<string, Nullable<string>>>
+    pushToken?: Nullable<string>
+    deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
+    mutedChainIds?: ChainId[]
 }
 
-// Rehydration function to convert persisted object back to Map
-const rehydrateDeviceSlice = (
-    //eslint-disable-next-line @typescript-eslint/no-explicit-any
-    persistedState: any,
-): Partial<DeviceState> => {
-    if (persistedState) {
-        return {
-            ...persistedState,
-            deviceIDs: objectToDeviceIDs(persistedState.deviceIDs),
+/**
+ * v1 keyed `deviceIDs` and `deviceIdOrigins` by the bare network; v2 keys them
+ * by ChainScopeKey. Ids are carried over unchanged: losing one makes the next
+ * registration mint a new backend device and orphans the old one's push
+ * token and device-keyed server state.
+ */
+export const migrateDeviceState = (
+    persistedState: unknown,
+    version: number,
+): PersistedDeviceState => {
+    let state = (persistedState ?? {}) as PersistedDeviceState
+    if (version < 2) {
+        state = {
+            ...state,
+            deviceIDs: scopeKeyLegacyNetworkRecord(state.deviceIDs),
+            deviceIdOrigins: scopeKeyLegacyNetworkRecord(state.deviceIdOrigins),
         }
     }
-    return persistedState
+    return state
 }
 
+// Ids keep the key the v2 migration gave them: the deployment's legacy-chain scope key.
+const deviceStorageKey = (deployment: WalletMode): ChainScopeKey =>
+    toScopeKey(scopeFromNetworkColumn(networkTierForMode(deployment)))
+
+/** A device id belongs to a Pera deployment, never a chain. */
+export const deviceIdForDeployment = (
+    state: Pick<DeviceState, 'deviceIDs'>,
+    deployment: WalletMode,
+): Nullable<string> =>
+    state.deviceIDs?.get(deviceStorageKey(deployment)) ?? null
+
+export const deviceIdOriginFor = (
+    state: Pick<DeviceState, 'deviceIdOrigins'>,
+    deployment: WalletMode,
+): Optional<DeviceIdOrigin> =>
+    state.deviceIdOrigins[deviceStorageKey(deployment)]
+
 const initialState = {
-    deviceIDs: new Map<Network, Nullable<string>>(),
+    deviceIDs: new Map<ChainScopeKey, Nullable<string>>(),
     pushToken: null as Nullable<string>,
-    pendingRegistrationNetworks: [] as Network[],
-    deviceIdOrigins: {} as Partial<Record<Network, DeviceIdOrigin>>,
+    pendingRegistrationDeployments: [] as WalletMode[],
+    deviceIdOrigins: {} as Partial<Record<ChainScopeKey, DeviceIdOrigin>>,
+    mutedChainIds: [] as ChainId[],
+    registeredAccounts: {} as DeviceState['registeredAccounts'],
 }
 
 export const useDeviceStore: UseBoundStore<
     WithPersist<StoreApi<DeviceState>, unknown>
 > = create<DeviceState>()(
-    persist(
+    guardedPersist(
         (set, get) => ({
             ...initialState,
             setPushToken: (token: Nullable<string>) => {
                 set({ pushToken: token })
             },
-            setDeviceID: (network: Network, id: Nullable<string>) => {
+            setDeviceID: (deployment: WalletMode, id: Nullable<string>) => {
                 const deviceIDs = new Map(get().deviceIDs)
-                deviceIDs.set(network, id)
+                deviceIDs.set(deviceStorageKey(deployment), id)
                 set({ deviceIDs })
             },
-            setRegistrationPending: (network: Network, isPending: boolean) => {
-                const current = get().pendingRegistrationNetworks
-                if (isPending === current.includes(network)) return
+            setRegistrationPending: (
+                deployment: WalletMode,
+                isPending: boolean,
+            ) => {
+                const current = get().pendingRegistrationDeployments
+                if (isPending === current.includes(deployment)) return
                 set({
-                    pendingRegistrationNetworks: isPending
-                        ? [...current, network]
-                        : current.filter(pending => pending !== network),
+                    pendingRegistrationDeployments: isPending
+                        ? [...current, deployment]
+                        : current.filter(pending => pending !== deployment),
                 })
             },
-            setDeviceIdOrigin: (network: Network, origin: DeviceIdOrigin) => {
+            setDeviceIdOrigin: (
+                deployment: WalletMode,
+                origin: DeviceIdOrigin,
+            ) => {
                 set({
                     deviceIdOrigins: {
                         ...get().deviceIdOrigins,
-                        [network]: origin,
+                        [deviceStorageKey(deployment)]: origin,
                     },
                 })
             },
+            setChainMuted: (chainId: ChainId, isMuted: boolean) => {
+                const current = get().mutedChainIds
+                if (isMuted === current.includes(chainId)) return
+                set({
+                    mutedChainIds: isMuted
+                        ? [...current, chainId]
+                        : current.filter(muted => muted !== chainId),
+                })
+            },
+            setRegisteredAccounts: (deployment, accounts) =>
+                set({
+                    registeredAccounts: {
+                        ...get().registeredAccounts,
+                        [deployment]: accounts,
+                    },
+                }),
             resetState: () =>
                 set({
                     ...initialState,
                     deviceIDs: new Map(),
                     deviceIdOrigins: {},
+                    mutedChainIds: [],
+                    registeredAccounts: {},
                 }),
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
-            version: 1,
-            // pendingRegistrationNetworks is deliberately not persisted: the
+            storage: () => getProvider().keyValueStorage,
+            version: 2,
+            migrate: migrateDeviceState,
+            // pendingRegistrationDeployments is deliberately not persisted: the
             // mount effect re-registers on every cold start anyway, and a
             // rehydrated pending flag would arm the retry subscriptions before
             // that first attempt resolves.
@@ -104,12 +166,20 @@ export const useDeviceStore: UseBoundStore<
                 deviceIDs: Object.fromEntries(state.deviceIDs),
                 pushToken: state.pushToken,
                 deviceIdOrigins: state.deviceIdOrigins,
+                mutedChainIds: state.mutedChainIds,
             }),
-            onRehydrateStorage: () => state => {
-                if (state) {
-                    // Rehydrate device slice to convert deviceIDs back to Map
-                    const deviceState = rehydrateDeviceSlice(state)
-                    Object.assign(state, deviceState)
+            // The Map is rebuilt here, not in onRehydrateStorage: after a
+            // migration zustand writes the merged state back through
+            // partialize before that callback runs, and partialize needs a Map.
+            merge: (persistedState, currentState) => {
+                if (!persistedState) return currentState
+                const persisted = persistedState as PersistedDeviceState
+                return {
+                    ...currentState,
+                    ...persisted,
+                    deviceIDs: objectToDeviceIDs(persisted.deviceIDs),
+                    deviceIdOrigins: persisted.deviceIdOrigins ?? {},
+                    mutedChainIds: persisted.mutedChainIds ?? [],
                 }
             },
         },

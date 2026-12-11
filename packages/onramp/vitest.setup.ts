@@ -11,8 +11,10 @@
  */
 
 import { vi } from 'vitest'
+import { createChainRegistry } from '@perawallet/wallet-core-chain-contract'
 
 const store = new Map<string, string>()
+const chains = createChainRegistry()
 
 vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
     WithPlatformExtension: () => ({
@@ -35,6 +37,12 @@ vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
     }),
 }))
 
+// Router calls attach app-integrity headers, which need the device keystore.
+vi.mock('@perawallet/wallet-core-app-integrity', () => ({
+    buildIntegrityHeadersWhenReady: async () => ({}),
+    hasIntegrityRegistrationFailed: () => false,
+}))
+
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({
         keyValueStorage: {
@@ -44,5 +52,6 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
                 store.delete(key)
             },
         },
+        chains,
     }),
 }))

@@ -11,21 +11,23 @@
  */
 
 import { useCallback } from 'react'
-import {
-    compactSignedResults,
-    useAlgorandClient,
-    useTransactionEncoder,
-} from '@perawallet/wallet-core-blockchain'
 import type {
-    PeraSignedTransaction,
-    PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
+    ChainScope,
+    SignedTransaction,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
+
 import {
+    AppError,
+    ErrorCategory,
+    ErrorSeverity,
     generateOrderedUniqueId,
     type Nullable,
+    toError,
 } from '@perawallet/wallet-core-shared'
-import { submitAndAutoRefresh } from '../pipeline/submission/submitAndAutoRefresh'
-import type { TransactionSignRequest } from '../models'
+import { submitAndAutoRefresh } from '../broadcaster'
+import { plannerChainAdapters } from '../chain-adapter'
+import type { UnsignedTransactionSignRequest } from '../models'
 import { useSigningRequest } from './useSigningRequest'
 
 /**
@@ -33,9 +35,12 @@ import { useSigningRequest } from './useSigningRequest'
  * signing sheet for a headless request. Callers should treat this
  * as a non-fatal cancellation rather than a backend failure.
  */
-export class UserRejectedSigningError extends Error {
+export class UserRejectedSigningError extends AppError {
     constructor() {
-        super('User rejected signing')
+        super('User rejected signing', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.TRANSACTIONS,
+        })
         this.name = 'UserRejectedSigningError'
     }
 }
@@ -48,10 +53,13 @@ export type SignAndSubmitGroupSource = {
 }
 
 export type SignAndSubmitGroupParams = {
+    scope: ChainScope
     /** Unsigned transactions, already grouped by the caller. */
-    unsignedTxs: PeraTransaction[]
+    unsignedTxs: UnsignedTransaction[]
     /** Display metadata threaded through the pipeline. */
     source: SignAndSubmitGroupSource
+    /** Ask for approval of the assembled group before signing. */
+    reviewFee?: boolean
 }
 
 export type SignAndSubmitGroupResult = {
@@ -59,59 +67,79 @@ export type SignAndSubmitGroupResult = {
 }
 
 /**
- * Push a pre-built unsigned transaction group through the XState signing
- * pipeline as a headless, `transport: 'callback'` request (the pipeline's
- * default — no `sourceType` is set, so it falls outside
- * `INTERACTIVE_SOURCES` and no review or completion sheet is surfaced).
- * Resolves with the algod txIds once signing and submission succeed.
- *
- * Local-key accounts run validating → signing → completed without showing
- * any sheet (headless skips the review state). Hardware-wallet accounts
- * render the LedgerSigningContent sheet automatically because the pipeline
- * binds its phase callbacks for every actor.
+ * Submits a pre-built group through the signing pipeline. The originating
+ * flow owns initial confirmation. Set `reviewFee` to show the assembled
+ * transactions and wait for a new approval. Hardware wallet requests still
+ * surface their device prompt. Algorand returns the signed bytes for this
+ * hook to submit, and other chains submit through their own broadcaster.
  */
 export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
     const { addSignRequest } = useSigningRequest()
-    const algokit = useAlgorandClient()
-    const { encodeSignedTransactions } = useTransactionEncoder()
 
     const submit = useCallback(
         ({
+            scope,
             unsignedTxs,
             source,
+            reviewFee = false,
         }: SignAndSubmitGroupParams): Promise<{ txIds: string[] }> => {
             if (unsignedTxs.length === 0) {
                 return Promise.resolve({ txIds: [] })
             }
+            const sourceType = reviewFee ? 'local-fee-review' : 'local'
             return new Promise((resolve, reject) => {
-                const request: TransactionSignRequest = {
+                const callbacks = {
+                    reject: async () => {
+                        reject(new UserRejectedSigningError())
+                    },
+                    error: async (err: Error) => {
+                        reject(err)
+                    },
+                }
+
+                // A chain without Algorand's signing planner submits through
+                // its own broadcaster's transport, which records the send on
+                // the submission ledger with its history entry.
+                if (!plannerChainAdapters.has(scope.chainId)) {
+                    const selfSubmitted: UnsignedTransactionSignRequest = {
+                        id: generateOrderedUniqueId(),
+                        type: 'transactions',
+                        transport: 'submit-and-answer',
+                        sourceType,
+                        txs: unsignedTxs,
+                        sourceMetadata: source,
+                        approve: async (_signed, submission) => {
+                            resolve({ txIds: submission?.txIds ?? [] })
+                        },
+                        ...callbacks,
+                    }
+                    addSignRequest(selfSubmitted)
+                    return
+                }
+
+                const request: UnsignedTransactionSignRequest = {
                     id: generateOrderedUniqueId(),
                     type: 'transactions',
                     transport: 'callback',
-                    sourceType: 'local',
+                    sourceType,
                     txs: unsignedTxs,
                     sourceMetadata: source,
-                    approve: async (
-                        signed: Nullable<PeraSignedTransaction>[],
-                    ) => {
+                    approve: async (signed: Nullable<SignedTransaction>[]) => {
                         try {
-                            // This headless local-submit request never
-                            // filters slots (unlike the ARC-0001 enqueue
+                            // This local-submit request never filters slots (unlike the dApp enqueue
                             // path), so every entry is expected to be
                             // present — the null guard is defensive only.
-                            const signedTxns = compactSignedResults(signed)
+                            const signedTxns = signed.filter(
+                                (tx): tx is SignedTransaction => tx !== null,
+                            )
                             const txIds = await submitAndAutoRefresh(
-                                algokit,
-                                encodeSignedTransactions,
+                                scope,
                                 signedTxns,
                                 { flow: 'sign-and-submit' },
                             )
                             resolve({ txIds })
                         } catch (err) {
-                            const error =
-                                err instanceof Error
-                                    ? err
-                                    : new Error(String(err))
+                            const error = toError(err)
                             reject(error)
                             // Rethrow so the callback transport rejects too —
                             // otherwise the machine reaches `completed` and
@@ -122,17 +150,12 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                             throw error
                         }
                     },
-                    reject: async () => {
-                        reject(new UserRejectedSigningError())
-                    },
-                    error: async (err: Error) => {
-                        reject(err)
-                    },
+                    ...callbacks,
                 }
                 addSignRequest(request)
             })
         },
-        [addSignRequest, algokit, encodeSignedTransactions],
+        [addSignRequest],
     )
 
     return { submit }

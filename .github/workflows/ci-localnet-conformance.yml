@@ -1,6 +1,6 @@
 name: CI / LocalNet Conformance
 
-# Runs conformance/ (30 files, 117 tests) against a real LocalNet node instead
+# Runs conformance/ against a real LocalNet node instead
 # of mocks — see conformance/README.md. Nightly because it needs Docker
 # + a booted chain (too slow/flaky for every push); also gated on PR to the
 # packages this suite actually exercises, so a regression is caught before
@@ -9,6 +9,8 @@ name: CI / LocalNet Conformance
 # Keep the `paths` filter below in step with what the suite imports. A package
 # the suite exercises but does not list here is the bad case: it regresses on a
 # PR that never runs this workflow, and only the next nightly catches it.
+# lanekeep's pera/conformance-workflow-paths fails when a workspace dependency
+# in conformance/package.json is missing; transitive ones are listed by hand.
 
 on:
     schedule:
@@ -19,20 +21,33 @@ on:
     pull_request:
         paths:
             - 'conformance/**'
-            - 'packages/blockchain/**'
             - 'packages/signing/**'
             - 'packages/kms/**'
-            # `api/history/indexer/*` — the transformers and balance-impact
-            # arithmetic pinned by suites/history against real indexer output.
+            # The send-flow and history param types and page constants the
+            # chain-algorand builders and fetchers are written against.
             - 'packages/transactions/**'
-            # `hooks/endpoints`, `hooks/mappers`, `bip44`, `models/accounts` —
-            # every balance and auth-addr assertion in the suite reads the chain
-            # through this package's transformer.
+            # `models/accounts` and `signer-resolution`: the account shapes the
+            # harness mints and the effective-signer rule the app's signer and
+            # PQ fee resolver read.
             - 'packages/accounts/**'
-            # Aspirational: ARC-59 is out of scope today, so the suite doesn't
-            # import this one yet. Left in so the filter is ready once that
-            # coverage lands, rather than a mistake to prune.
-            - 'packages/asa-inbox/**'
+            # The send-flow builders, the history fetchers and transformers,
+            # and the account, bip44 and multisig code the harness derives with.
+            - 'packages/chain-algorand/**'
+            # getChainConfig: how every builder and fetcher in the suite
+            # resolves its node.
+            - 'packages/config/**'
+            # The network store harness/scope.ts saves LocalNet into as the
+            # custom network.
+            - 'packages/chain-shared/**'
+            # ChainScope, which every builder and fetcher takes.
+            - 'packages/chain-contract/**'
+            # The schema and migrations the store-migration suite hydrates
+            # account chain state from.
+            - 'packages/database/**'
+            - 'packages/shared/**'
+            - 'extensions/provider/**'
+            # A catalog bump of viem, keystore-core or algosdk changes the code under test.
+            - 'pnpm-workspace.yaml'
 
 # Least-privilege default, matching ci-pre-merge.yml.
 permissions:
@@ -56,13 +71,30 @@ jobs:
             - name: Install pnpm
               uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
 
+            # No `cache: pnpm`, as in ci-pre-merge.yml's Setup: node_modules
+            # comes from the copy ci-cache-warm.yml keeps on main.
             - name: Setup Node
-              uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: '.tool-versions'
-                  cache: 'pnpm'
+
+            # Path list and key match ci-cache-warm.yml's save exactly; a
+            # mismatch is a miss on every run.
+            - name: Restore node_modules
+              id: node-modules
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: |
+                      node_modules
+                      apps/*/node_modules
+                      packages/*/node_modules
+                      extensions/*/node_modules
+                      conformance/node_modules
+                      conformance-evm/node_modules
+                  key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
             - name: Install dependencies
+              if: steps.node-modules.outputs.cache-hit != 'true'
               run: pnpm install --frozen-lockfile
 
             # ubuntu-24.04 runners ship pipx and a running Docker daemon; algokit
@@ -98,7 +130,7 @@ jobs:
 
             - name: Upload failure diff
               if: failure()
-              uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: conformance-diff
                   path: conformance/reports/

@@ -18,6 +18,76 @@ export const name = '@perawallet/wallet-core-transactions'
 
 export * from './models'
 export * from './hooks'
+export * from './address-safety'
+export {
+    sendFlowChainAdapters,
+    sendFlowFeatureFor,
+    toAssetInboxQuote,
+    type SendFlowChainAdapter,
+    type AssetInboxQuote,
+    type AssetInboxRequest,
+    type AssetInboxSendFlow,
+    type AssetInboxSendSummary,
+    type InboxSendTxsParams,
+    type InboxClaimTxsParams,
+    type InboxRejectTxsParams,
+    type TransferTxsParams,
+    type ExpressTransferTxsParams,
+    type AssetOptInTxsParams,
+    type AssetOptOutTxsParams,
+    type DelegationTxParams,
+    type KeyRegistrationTxParams,
+} from './chain-adapter'
+export {
+    transferChainAdapters,
+    holdingReserveOf,
+    type TransferChainAdapter,
+    type ChainNotice,
+    type ReserveNotice,
+    type EmptyAccountOffer,
+    type SpendableBalance,
+    type SpendableBalanceInput,
+    type InFlightSpend,
+    type RecipientWarningInput,
+    type TransactionReplacementKind,
+    type TransactionReplacementRequest,
+    type TransactionGapRequest,
+    type TransactionGapFillRequest,
+    type AddressPoisoningRules,
+} from './transfer-adapter'
+export {
+    diffAddressCharacters,
+    type AddressPoisoningInput,
+    type AddressPoisoningRisk,
+    type AddressSegment,
+} from './address-poisoning'
+export { getInFlightSpends } from './in-flight'
+export {
+    historyChainAdapters,
+    fetchTransactionHistory,
+    fetchMoreTransactions,
+    fetchTransactionDetail,
+    hasCachedHistoryRows,
+    mapHistoryItemToTransactionNative,
+    summarizeHistoryItem,
+    historyItemGroupToOpen,
+    assetFactsResolverFor,
+    TransactionHistoryRowsUnsupportedError,
+    type AssetDisplayFacts,
+    type AssetFactsResolver,
+    type HistoryChainAdapter,
+    type HistoryReadOptions,
+    type HistoryChainDataCodec,
+    type TransactionHistoryChainFields,
+    type FetchTransactionHistoryParams,
+    type FetchMoreTransactionsParams,
+} from './history-adapter'
+export {
+    getMinedTransactionHistory,
+    getPendingTransactionRecords,
+    mergePendingRecords,
+    type GetPendingTransactionRecordsParams,
+} from './pending-history'
 export * from './utils'
 
 // Export DB functions for sync service and other consumers
@@ -26,15 +96,10 @@ export {
     getTransactionHistory,
     getLatestTransactionRoundTime,
     deleteTransactionsForAccount,
+    getRowsByChainData,
+    getChainDataValue,
+    setChainDataValue,
 } from './db'
-
-// Export API functions for advanced usage
-export {
-    fetchTransactionHistory,
-    fetchMoreTransactions,
-    type FetchTransactionHistoryParams,
-    type FetchMoreTransactionsParams,
-} from './api/history'
 
 // Export syncer for sync service
 export { fetchAndPersistTransactions } from './sync/transaction-syncer'
@@ -42,6 +107,9 @@ export { fetchAndPersistTransactions } from './sync/transaction-syncer'
 // Export CSV export functionality
 export {
     fetchTransactionsCsv,
+    buildCsvQueryParams,
+    countCsvRows,
+    generateFilename,
     CsvExportError,
     CSV_MIME_TYPE,
     DEFAULT_CSV_FILENAME,
@@ -54,11 +122,16 @@ export {
 export {
     TransactionError,
     InvalidSendParamsError,
+    UnsupportedTransactionIntentError,
     AlreadyOptedInError,
     InsufficientBalanceForOptInError,
     NonZeroBalanceError,
     CreatorCannotOptOutError,
     AssetFrozenError,
-    RekeyError,
-    type RekeyErrorReason,
+    FeeAboveShownError,
+    TransactionNotReplaceableError,
+    NonceGapFilledError,
+    TransactionDetailNotFoundError,
+    DelegationError,
+    type DelegationErrorReason,
 } from './errors'

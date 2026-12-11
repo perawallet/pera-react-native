@@ -12,7 +12,15 @@
 
 import { DeterministicP256 } from '@algorandfoundation/dp256'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { concatBytes } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    ErrorCategory,
+    ErrorSeverity,
+    concatBytes,
+    logger,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     authenticatorData,
     attestationObjectNone,
@@ -30,7 +38,7 @@ import {
 
 /**
  * Platform-agnostic WebAuthn authenticator core. Must never depend on
- * keystore-chrome or any `chrome.*` API, so it can run (and be tested)
+ * vault-chrome or any `chrome.*` API, so it can run (and be tested)
  * outside the extension.
  *
  * Byte-for-byte port of the ceremony assembly in mobile's
@@ -64,6 +72,12 @@ export type KeystoreSigner = {
     }): Promise<{ keyId: string; publicKeyXY: Uint8Array }>
     /** Signs `data` with the P-256 key `keyId`; returns a RAW 64-byte (r‖s) signature — DER-encoding happens in this core. */
     signP256(keyId: string, data: Uint8Array): Promise<Uint8Array>
+    /**
+     * Stamps `metadata.lastUsedAt` (ms) and bumps `metadata.count` on the
+     * credential `keyId`. Must leave `metadata.counter` alone: that is the
+     * derivation index, and changing it changes the keypair.
+     */
+    recordP256Use(keyId: string): Promise<void>
     /**
      * `userHandle` here is the persisted `userHandleOriginalB64Url`, NOT the
      * derivation-input `userHandle` of {@link createP256Credential} — a
@@ -130,7 +144,7 @@ export type SigningContext = {
      */
     selectCredential?: (
         candidates: DiscoverableCredentialChoice[],
-    ) => Promise<string | null>
+    ) => Promise<Nullable<string>>
 }
 
 /** The subset of a stored credential a picker needs to label a row. */
@@ -141,11 +155,11 @@ export type DiscoverableCredentialChoice = {
 }
 
 /** WebAuthn §5.1.3: the RP ID must be a registrable suffix of the origin. */
-export class SecurityError extends Error {
+export class SecurityError extends AppError {
     constructor(
         message = 'The relying party ID is not a registrable domain suffix of, or equal to, the caller origin.',
     ) {
-        super(message)
+        super(message, { category: ErrorCategory.VALIDATION })
         this.name = 'SecurityError'
     }
 }
@@ -189,7 +203,7 @@ const isRegistrableSuffix = (rpId: string, hostname: string): boolean => {
  * `navigator.credentials` does.
  */
 export const resolveRpId = (
-    rpIdFromOptions: string | undefined,
+    rpIdFromOptions: Optional<string>,
     origin: string,
 ): string => {
     const hostname = extractHostname(origin)
@@ -205,21 +219,27 @@ export const resolveRpId = (
 }
 
 /** Thrown from `createCredential` when `excludeCredentials` names a credential this origin already has (WebAuthn `InvalidStateError`). */
-export class InvalidStateError extends Error {
+export class InvalidStateError extends AppError {
     constructor(
         message = 'The user attempted to register an authenticator that contains one of the credentials already registered with the relying party.',
     ) {
-        super(message)
+        super(message, {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+        })
         this.name = 'InvalidStateError'
     }
 }
 
 /** Thrown from `assertCredential` when no stored credential matches `allowCredentials` (or none exist at all) — WebAuthn `NotAllowedError`. */
-export class NotAllowedError extends Error {
+export class NotAllowedError extends AppError {
     constructor(
         message = 'The operation either timed out or was not allowed.',
     ) {
-        super(message)
+        super(message, {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+        })
         this.name = 'NotAllowedError'
     }
 }
@@ -266,9 +286,11 @@ export const deriveCredentialId = (publicKeyXY: Uint8Array): Uint8Array =>
 
 /**
  * Mirrors iOS `ASPasskeyCredentialIdentity.userHandleString.lowercased()`
- * (`String(data:encoding:.utf8) ?? base64URLEncodedString()`).
+ * (`String(data:encoding:.utf8) ?? base64URLEncodedString()`). Exported so
+ * `models/passkeyBackup.ts` can replay the exact same fallback when proving a
+ * credential is reproducible, instead of restating the two-branch logic.
  */
-const toDerivationUserHandle = (userId: Uint8Array): string => {
+export const toDerivationUserHandle = (userId: Uint8Array): string => {
     let decoded: string
     try {
         decoded = new TextDecoder('utf-8', { fatal: true }).decode(userId)
@@ -431,9 +453,19 @@ export const assertCredential = async (
         // `serializeCredential` re-encodes the RP's original `user.id`.
         userHandle: b64urlToBytes(resolved.userHandle),
     }
-    return serializeCredential({
+    const credential = serializeCredential({
         id: resolved.credentialId,
         type: 'public-key',
         response,
     })
+
+    // Awaited so the write lands before the caller closes the approval
+    // window; a failure here must not turn a signed assertion into a reject.
+    try {
+        await signer.recordP256Use(resolved.keyId)
+    } catch (err) {
+        logger.warn('Failed to record passkey use', { error: err })
+    }
+
+    return credential
 }

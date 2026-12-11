@@ -11,6 +11,16 @@
  */
 
 export { useSendFundsStore, useSendFunds } from './send-funds/useSendFunds'
+export { useSendScope } from './send-funds/useSendScope'
+export {
+    useRecipientSafety,
+    type UseRecipientSafetyResult,
+} from './send-funds/useRecipientSafety'
+export { useSendAccountResolver } from './send-funds/useSendAccountResolver'
+export {
+    resolveSendAccount,
+    type SendAccountResolution,
+} from './send-funds/resolveSendAccount'
 export {
     useClaimAssetsStore,
     useClaimAssets,
@@ -19,3 +29,26 @@ export {
     useReceiveFundsStore,
     useReceiveFunds,
 } from './receive-funds/useReceiveFunds'
+export { needsChainSelection } from './chain-selection/needsChainSelection'
+export {
+    useTransactionHistoryRows,
+    type UseTransactionHistoryRowsParams,
+    type UseTransactionHistoryRowsResult,
+} from './history/useTransactionHistoryRows'
+export { useResolvedSummaryTitle } from './history/useSummaryTitle'
+export {
+    useMergedTransactionHistoryRows,
+    type HistoryFeedProps,
+    type HistoryFeedSource,
+    type UseMergedTransactionHistoryRowsParams,
+    type UseMergedTransactionHistoryRowsResult,
+} from './history/useMergedTransactionHistoryRows'
+export {
+    useKnownAddresses,
+    type UseKnownAddressesParams,
+    type UseKnownAddressesResult,
+} from './address-safety/useKnownAddresses'
+export {
+    useSuspectedAddressReuseGuard,
+    type UseSuspectedAddressReuseGuardParams,
+} from './address-safety/useSuspectedAddressReuseGuard'

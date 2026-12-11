@@ -16,7 +16,18 @@ import { render, fireEvent, screen, act } from '@test-utils/render'
 import { PWTapToConfirm } from '../PWTapToConfirm'
 
 vi.mock('lottie-react-native', () => ({
-    default: ({ testID }: { testID?: string }) => <div data-testid={testID} />,
+    default: ({
+        testID,
+        autoPlay,
+    }: {
+        testID?: string
+        autoPlay?: boolean
+    }) => (
+        <div
+            data-testid={testID}
+            data-auto-play={String(autoPlay)}
+        />
+    ),
 }))
 
 vi.mock('@assets/animations/pera-transaction-loading.json', () => ({
@@ -115,6 +126,150 @@ describe('PWTapToConfirm', () => {
         expect(onConfirm).toHaveBeenCalledTimes(1)
     })
 
+    describe('with a minimum confirm delay', () => {
+        const MIN_DELAY_MS = 400
+
+        it('confirms a second tap that lands after the delay', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            act(() => {
+                vi.advanceTimersByTime(MIN_DELAY_MS)
+            })
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+
+            expect(onConfirm).toHaveBeenCalledTimes(1)
+        })
+
+        it('does not confirm an immediate double-click', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+
+            expect(onConfirm).not.toHaveBeenCalled()
+        })
+
+        it('keeps it armed when a tap lands during the wait', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            act(() => {
+                vi.advanceTimersByTime(200)
+            })
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            act(() => {
+                vi.advanceTimersByTime(MIN_DELAY_MS)
+            })
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+
+            expect(onConfirm).toHaveBeenCalledTimes(1)
+        })
+
+        it('restarts the wait from a tap that lands during it', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            act(() => {
+                vi.advanceTimersByTime(200)
+            })
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+            act(() => {
+                vi.advanceTimersByTime(MIN_DELAY_MS - 100)
+            })
+            fireEvent.click(screen.getByTestId('tap-confirm'))
+
+            expect(onConfirm).not.toHaveBeenCalled()
+        })
+
+        it('never confirms during a rapid burst', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+
+            for (let i = 0; i < 10; i++) {
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+                act(() => {
+                    vi.advanceTimersByTime(MIN_DELAY_MS - 150)
+                })
+            }
+
+            expect(onConfirm).not.toHaveBeenCalled()
+        })
+
+        it('reports busy to assistive tech while the wait runs', () => {
+            renderTapToConfirm({ minConfirmDelayMs: MIN_DELAY_MS })
+            const control = screen.getByTestId('tap-confirm')
+
+            fireEvent.click(control)
+            expect(control.getAttribute('aria-busy')).toBe('true')
+
+            act(() => {
+                vi.advanceTimersByTime(MIN_DELAY_MS)
+            })
+            expect(control.getAttribute('aria-busy')).not.toBe('true')
+        })
+
+        it('never confirms a burst that lands before React re-renders', () => {
+            const { onConfirm } = renderTapToConfirm({
+                minConfirmDelayMs: MIN_DELAY_MS,
+            })
+            const control = screen.getByTestId('tap-confirm')
+
+            act(() => {
+                for (let i = 0; i < 10; i++) fireEvent.click(control)
+            })
+
+            expect(onConfirm).not.toHaveBeenCalled()
+        })
+
+        describe('with a longer armed timeout', () => {
+            const ARMED_TIMEOUT_MS = 3000
+
+            it('counts the timeout from the last tap', () => {
+                const { onConfirm } = renderTapToConfirm({
+                    minConfirmDelayMs: MIN_DELAY_MS,
+                    armedTimeoutMs: ARMED_TIMEOUT_MS,
+                })
+
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+                act(() => {
+                    vi.advanceTimersByTime(300)
+                })
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+                act(() => {
+                    vi.advanceTimersByTime(ARMED_TIMEOUT_MS - 100)
+                })
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+
+                expect(onConfirm).toHaveBeenCalledTimes(1)
+            })
+
+            it('disarms once the timeout passes without a tap', () => {
+                const { onConfirm } = renderTapToConfirm({
+                    minConfirmDelayMs: MIN_DELAY_MS,
+                    armedTimeoutMs: ARMED_TIMEOUT_MS,
+                })
+
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+                act(() => {
+                    vi.advanceTimersByTime(ARMED_TIMEOUT_MS + 100)
+                })
+                fireEvent.click(screen.getByTestId('tap-confirm'))
+
+                expect(onConfirm).not.toHaveBeenCalled()
+            })
+        })
+    })
+
     it('ignores taps when disabled', () => {
         const { onConfirm } = renderTapToConfirm({ isDisabled: true })
 
@@ -142,10 +297,20 @@ describe('PWTapToConfirm', () => {
         expect(onConfirm).not.toHaveBeenCalled()
     })
 
-    it('mounts the Pera lottie animation when loading', () => {
+    it('plays the Pera lottie animation only while loading', () => {
         renderTapToConfirm({ isLoading: true })
 
-        expect(screen.getByTestId('pw-tap-to-confirm-lottie')).toBeTruthy()
+        expect(
+            screen.getByTestId('pw-tap-to-confirm-lottie').dataset.autoPlay,
+        ).toBe('true')
+    })
+
+    it('keeps the faded-out lottie animation paused while idle', () => {
+        renderTapToConfirm()
+
+        expect(
+            screen.getByTestId('pw-tap-to-confirm-lottie').dataset.autoPlay,
+        ).toBe('false')
     })
 
     it('mounts the check icon when confirmed', () => {

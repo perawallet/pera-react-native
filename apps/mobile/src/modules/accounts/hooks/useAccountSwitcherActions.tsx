@@ -11,13 +11,18 @@
  */
 
 import { useCallback } from 'react'
-import { hasCardSession, useCardStore } from '@perawallet/wallet-core-card'
+import {
+    hasCardSession,
+    isEscrowCardApproved,
+} from '@perawallet/wallet-core-card'
 import { trackEvent, HomeEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useCapability } from '@hooks/useCapability'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { AccountSortContent } from '@modules/accounts/components/AccountSortContent'
 
 export type UseAccountSwitcherActionsResult = {
+    canSearch: boolean
     goToAddAccount: () => void
     goToSearch: () => void
     goToPeraCardActivation: () => void
@@ -35,6 +40,7 @@ export const useAccountSwitcherActions =
     (): UseAccountSwitcherActionsResult => {
         const navigation = useAppNavigation()
         const { request: requestBottomSheet } = useBottomSheet()
+        const canSearch = useCapability({ anyChain: 'assetSearch' })
 
         const goToAddAccount = useCallback(() => {
             trackEvent(HomeEvent.AccountAdd)
@@ -59,9 +65,7 @@ export const useAccountSwitcherActions =
             // Baanx auth finishing doesn't mean the escrow card itself was
             // ever created/approved — send an authenticated-but-incomplete
             // user back into the setup checklist rather than the dashboard.
-            const { escrowCardAddress, escrowCardApproved } =
-                useCardStore.getState()
-            if (!escrowCardAddress || !escrowCardApproved) {
+            if (!isEscrowCardApproved()) {
                 navigation.navigate('PeraCard', {
                     screen: 'CardOnboarding',
                     params: { screen: 'CardOnboardingStatus', params: {} },
@@ -88,6 +92,7 @@ export const useAccountSwitcherActions =
         }, [requestBottomSheet])
 
         return {
+            canSearch,
             goToAddAccount,
             goToSearch,
             goToPeraCardActivation,

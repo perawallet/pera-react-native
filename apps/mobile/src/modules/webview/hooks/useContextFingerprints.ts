@@ -11,10 +11,14 @@
  */
 
 import { useMemo } from 'react'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useLanguage } from '@hooks/useLanguage'
 import type { ContextFingerprints } from './useNotifyWebViewOnContextChange'
 
@@ -24,16 +28,19 @@ import type { ContextFingerprints } from './useNotifyWebViewOnContextChange'
  * to notify webviews only when values actually change.
  */
 export function useContextFingerprints(): ContextFingerprints {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const isDarkMode = useIsDarkMode()
-    const { preferredCurrency } = useCurrency()
-    const { network } = useNetwork()
+    const { preferredCurrency } = useCurrency(scope)
+    const network = scope.networkId
     const { currentLanguage } = useLanguage()
     const accounts = useAllAccounts()
 
     return useMemo(
         () => ({
             settings: `${isDarkMode}-${preferredCurrency}-${network}-${currentLanguage}`,
-            accounts: accounts.map(a => a.address).join(','),
+            accounts: accounts
+                .map(a => chainAccountOf(a, ALGORAND_CHAIN_ID)?.address)
+                .join(','),
         }),
         [isDarkMode, preferredCurrency, network, currentLanguage, accounts],
     )

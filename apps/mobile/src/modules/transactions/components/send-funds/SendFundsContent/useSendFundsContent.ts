@@ -18,38 +18,67 @@ import {
     useState,
 } from 'react'
 import { Decimal } from 'decimal.js'
+import {
+    useNavigationContainerRef,
+    type NavigationContainerRefWithCurrent,
+} from '@react-navigation/native'
 import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import {
-    isCollectible,
-    isPureNft,
+    isUniqueCollectible,
     useAssetsQuery,
 } from '@perawallet/wallet-core-assets'
+import {
+    assetRefKey,
+    type AssetRef,
+} from '@perawallet/wallet-core-chain-contract'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
-import { useSendFunds } from '@modules/transactions/hooks'
+import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
+import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
+import { useSendFlowHardwareBack } from './useSendFlowHardwareBack'
 
 type UseSendFundsContentResult = {
     selectedAccount: ReturnType<typeof useSelectedAccount>
     isReady: boolean
     handleFinished: () => void
+    navigationRef: NavigationContainerRefWithCurrent<SendFundsStackParamList>
 }
 
 export const useSendFundsContent = (
-    assetId: Optional<string>,
+    prefilledAsset: Optional<AssetRef>,
 ): UseSendFundsContentResult => {
+    const assetId = prefilledAsset?.assetId
+    // The store takes the asset in a layout effect, so read it on the asset's
+    // own chain rather than whatever the send scope resolves to before then.
+    const sendScope = useSendScope()
+    const scope = useSelectedScope(prefilledAsset?.chainId ?? sendScope.chainId)
     const selectedAccount = useSelectedAccount()
     const {
         canSelectAsset,
-        selectedAssetId,
-        setSelectedAssetId,
+        selectedAsset,
+        setSelectedAsset,
         setCanSelectAsset,
         setAmount,
         setOnFinished,
+        snapshotPrefilledDestination,
         reset,
     } = useSendFunds()
     const { dismiss } = useBottomSheetResult<void>()
 
-    const { data: assets, isFetched } = useAssetsQuery(assetId ? [assetId] : [])
+    // Openers fill the recipient before the sheet mounts; remember it so the
+    // close prompt and going back can tell it from one the user picked.
+    useLayoutEffect(() => {
+        snapshotPrefilledDestination()
+    }, [snapshotPrefilledDestination])
+
+    const navigationRef = useNavigationContainerRef<SendFundsStackParamList>()
+    useSendFlowHardwareBack(navigationRef)
+
+    const { data: assets, isFetched } = useAssetsQuery(
+        scope,
+        assetId ? [assetId] : [],
+    )
     const asset = assetId ? assets.get(assetId) : undefined
 
     const [isReady, setIsReady] = useState(assetId == null)
@@ -69,8 +98,12 @@ export const useSendFundsContent = (
             setCanSelectAsset(false)
         }
 
-        if (selectedAssetId !== assetId) {
-            setSelectedAssetId(assetId)
+        if (
+            prefilledAsset &&
+            (!selectedAsset ||
+                assetRefKey(selectedAsset) !== assetRefKey(prefilledAsset))
+        ) {
+            setSelectedAsset(prefilledAsset)
         }
 
         // Hold the flow closed until the asset query settles. SendFundsRoutes
@@ -84,13 +117,12 @@ export const useSendFundsContent = (
         // ✕ close, so the sheet is never stranded).
         if (!isFetched) return
 
-        // Pure collectibles have a fixed quantity of 1, so prefill
+        // Unique collectibles have a fixed quantity of 1, so prefill
         // the amount and skip the input screen entirely.
         if (
             prefilledAssetIdRef.current !== assetId &&
             asset &&
-            isCollectible(asset) &&
-            isPureNft(asset)
+            isUniqueCollectible(asset)
         ) {
             setAmount(new Decimal(1))
             prefilledAssetIdRef.current = assetId
@@ -99,13 +131,14 @@ export const useSendFundsContent = (
         setIsReady(true)
     }, [
         assetId,
+        prefilledAsset,
         asset,
         isFetched,
         setCanSelectAsset,
-        setSelectedAssetId,
+        setSelectedAsset,
         setAmount,
         canSelectAsset,
-        selectedAssetId,
+        selectedAsset,
     ])
 
     const handleFinished = useCallback(() => {
@@ -135,5 +168,6 @@ export const useSendFundsContent = (
         selectedAccount,
         isReady,
         handleFinished,
+        navigationRef,
     }
 }

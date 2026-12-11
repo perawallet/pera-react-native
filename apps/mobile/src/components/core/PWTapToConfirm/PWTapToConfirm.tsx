@@ -12,10 +12,12 @@
 
 import type { StyleProp, ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
-import LottieView from 'lottie-react-native'
 import { PWIcon } from '@components/core/PWIcon'
+import { PWLottie } from '@components/core/PWLottie'
 import { PWText } from '@components/core/PWText'
 import { PWTouchableOpacity } from '@components/core/PWTouchableOpacity'
+import { TAP_TO_CONFIRM_ARMED_TIMEOUT } from '@constants/ui'
+import { HiddenContainerProvider } from '@hooks/useIsAnimationVisible'
 import peraTransactionLoading from '@assets/animations/pera-transaction-loading.json'
 import { useStyles } from './styles'
 import { usePWTapToConfirm } from './usePWTapToConfirm'
@@ -28,6 +30,13 @@ export type PWTapToConfirmProps = {
     isLoading?: boolean
     isConfirmed?: boolean
     isDisabled?: boolean
+    /**
+     * Wait after each tap before the next one can confirm. A tap inside the
+     * wait restarts it and keeps the button armed; the wait shows as a fill.
+     */
+    minConfirmDelayMs?: number
+    /** How long the armed state outlives the last tap. */
+    armedTimeoutMs?: number
     style?: StyleProp<ViewStyle>
     testID?: string
 }
@@ -39,6 +48,8 @@ export const PWTapToConfirm = ({
     isLoading = false,
     isConfirmed = false,
     isDisabled = false,
+    minConfirmDelayMs = 0,
+    armedTimeoutMs = TAP_TO_CONFIRM_ARMED_TIMEOUT,
     style,
     testID,
 }: PWTapToConfirmProps) => {
@@ -46,13 +57,22 @@ export const PWTapToConfirm = ({
 
     const {
         handlePress,
+        isWaiting,
         rootAnimatedStyle,
+        waitFillStyle,
         idleLabelStyle,
         armedLabelStyle,
         idleContentStyle,
         loadingContentStyle,
         confirmedContentStyle,
-    } = usePWTapToConfirm({ onConfirm, isLoading, isDisabled, isConfirmed })
+    } = usePWTapToConfirm({
+        onConfirm,
+        isLoading,
+        isDisabled,
+        isConfirmed,
+        minConfirmDelayMs,
+        armedTimeoutMs,
+    })
 
     return (
         <PWTouchableOpacity
@@ -62,12 +82,20 @@ export const PWTapToConfirm = ({
             // The second tap of a quick double-tap must land; the arm/confirm
             // steps provide their own accidental-tap protection.
             allowRapidPress
+            // Busy rather than disabled: a tap during the wait must still reach
+            // handlePress to restart it.
+            aria-busy={isWaiting}
             testID={testID}
         >
             <Animated.View
                 style={[styles.background, rootAnimatedStyle]}
                 pointerEvents='none'
-            />
+            >
+                <Animated.View
+                    style={[styles.waitFill, waitFillStyle]}
+                    pointerEvents='none'
+                />
+            </Animated.View>
             <Animated.View
                 style={[styles.fillLayer, idleContentStyle]}
                 pointerEvents='none'
@@ -102,13 +130,16 @@ export const PWTapToConfirm = ({
                 style={[styles.fillLayer, loadingContentStyle]}
                 pointerEvents='none'
             >
-                <LottieView
-                    autoPlay
-                    loop
-                    source={peraTransactionLoading}
-                    style={styles.lottie}
-                    testID='pw-tap-to-confirm-lottie'
-                />
+                {/* Mounted at all times and faded by opacity, so it must be told it is hidden. */}
+                <HiddenContainerProvider value={!isLoading}>
+                    <PWLottie
+                        autoPlay
+                        loop
+                        source={peraTransactionLoading}
+                        style={styles.lottie}
+                        testID='pw-tap-to-confirm-lottie'
+                    />
+                </HiddenContainerProvider>
             </Animated.View>
 
             <Animated.View

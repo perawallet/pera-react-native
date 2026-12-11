@@ -10,18 +10,23 @@
  limitations under the License
  */
 
-import { PWScreen, PWView } from '@components/core'
+import { PWScreen, PWSwitch, PWText, PWView } from '@components/core'
 import { InfoCallout } from '@components/InfoCallout'
 import { useLanguage } from '@hooks/useLanguage'
-import { NodeSettingsRow } from './NodeSettingsRow'
+import { NodeSettingsChainNetworks } from './NodeSettingsChainNetworks'
 import { useSettingsDeveloperNodeSettingsScreen } from './useSettingsDeveloperNodeSettingsScreen'
 import { useStyles } from './styles'
 
 export const SettingsDeveloperNodeSettingsScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { networks, selectNetwork, isNonMainnetWarningVisible } =
-        useSettingsDeveloperNodeSettingsScreen()
+    const {
+        isDeveloperMode,
+        setDeveloperMode,
+        chainSections,
+        selectNetwork,
+        openEndpointOverride,
+    } = useSettingsDeveloperNodeSettingsScreen()
 
     return (
         <PWScreen>
@@ -29,26 +34,51 @@ export const SettingsDeveloperNodeSettingsScreen = () => {
                 style={styles.container}
                 testID='node_settings_screen'
             >
-                {networks.map(row => (
-                    <NodeSettingsRow
-                        key={row.network}
-                        row={row}
-                        label={t(row.labelKey)}
-                        onSelect={() => void selectNetwork(row.network)}
+                <PWView
+                    style={styles.modeRow}
+                    testID='node_settings_developer_mode_row'
+                >
+                    <PWView style={styles.modeText}>
+                        <PWText variant='body'>
+                            {t(
+                                'settings.developer.node_settings.developer_mode_title',
+                            )}
+                        </PWText>
+                        <PWText variant='caption'>
+                            {t(
+                                'settings.developer.node_settings.developer_mode_body',
+                            )}
+                        </PWText>
+                    </PWView>
+                    <PWSwitch
+                        value={isDeveloperMode}
+                        onValueChange={setDeveloperMode}
+                        testID='node_settings_developer_mode_switch'
                     />
-                ))}
+                </PWView>
             </PWView>
-            {isNonMainnetWarningVisible && (
-                <InfoCallout
-                    title={t(
-                        'settings.developer.node_settings.non_mainnet_warning_title',
-                    )}
-                    body={t(
-                        'settings.developer.node_settings.non_mainnet_warning_body',
-                    )}
-                    style={styles.notice}
-                    testID='node_settings_non_mainnet_notice'
-                />
+            {isDeveloperMode && (
+                <>
+                    <NodeSettingsChainNetworks
+                        chainSections={chainSections}
+                        onSelect={(chainId, networkId) =>
+                            void selectNetwork(chainId, networkId)
+                        }
+                        onOverrideEndpoint={(chainId, networkId) =>
+                            void openEndpointOverride(chainId, networkId)
+                        }
+                    />
+                    <InfoCallout
+                        title={t(
+                            'settings.developer.node_settings.non_mainnet_warning_title',
+                        )}
+                        body={t(
+                            'settings.developer.node_settings.non_mainnet_warning_body',
+                        )}
+                        style={styles.notice}
+                        testID='node_settings_non_mainnet_notice'
+                    />
+                </>
             )}
         </PWScreen>
     )

@@ -10,12 +10,14 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
-import { createStubMigrationService } from '@perawallet/wallet-extension-platform'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { createStubMigrationService } from '@perawallet/wallet-extension-platform/test-utils'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     ALL_MIGRATION_STEPS,
     MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
+    getStepTargetVersions,
     resolveCompletedStepVersions,
 } from '../stepVersions'
 
@@ -34,12 +36,12 @@ describe('stepVersions', () => {
         for (const step of ALL_MIGRATION_STEPS) {
             expect(resolved[step]).toBe(1)
         }
-        // accounts (v2) and deviceIdentifiers (v3)
-        // are the only steps with a target above 1; a legacy sentinel user
-        // is synthesized at version 1 for every step, so those are the
-        // only ones left pending.
+        // A legacy sentinel user is synthesized at version 1 for every step, so
+        // only the steps with a target above 1 are left pending.
         await expect(getPendingSteps(service)).resolves.toEqual([
             'accounts',
+            'preferences',
+            'swaps',
             'deviceIdentifiers',
         ])
     })
@@ -68,4 +70,50 @@ describe('stepVersions', () => {
         const resolved = await resolveCompletedStepVersions(service)
         expect(resolved).toEqual({ accounts: 1 })
     })
+})
+
+describe('iOS-only target bumps', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    it('matches the table on iOS without handing out the table itself', () => {
+        const targets = getStepTargetVersions()
+
+        expect(targets).toEqual(MIGRATION_STEP_TARGET_VERSIONS)
+        expect(targets).not.toBe(MIGRATION_STEP_TARGET_VERSIONS)
+    })
+
+    it('keeps preferences and swaps at the version before the bump on Android', () => {
+        vi.spyOn(getProvider().deviceInfo, 'getDevicePlatform').mockReturnValue(
+            'android',
+        )
+
+        expect(getStepTargetVersions()).toEqual({
+            ...MIGRATION_STEP_TARGET_VERSIONS,
+            preferences: 1,
+            swaps: 1,
+        })
+    })
+
+    it.each([
+        ['ios', ['preferences', 'swaps']],
+        ['android', []],
+    ] as const)(
+        'on %s, a wallet that migrated before the bump has %j left to run',
+        async (platform, pending) => {
+            vi.spyOn(
+                getProvider().deviceInfo,
+                'getDevicePlatform',
+            ).mockReturnValue(platform)
+            const service = createStubMigrationService({ hasData: true })
+            await service.setCompletedStepVersions({
+                ...MIGRATION_STEP_TARGET_VERSIONS,
+                preferences: 1,
+                swaps: 1,
+            })
+
+            await expect(getPendingSteps(service)).resolves.toEqual(pending)
+        },
+    )
 })

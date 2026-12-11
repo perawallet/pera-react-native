@@ -11,14 +11,14 @@
  */
 
 import { PWView } from '@components/core'
-import { AssetIcon } from '@modules/assets/components/AssetIcon'
-import { dexSwapAssetToDisplayable } from '@modules/swap/utils/dexSwapAssetToDisplayable'
-import type { DexSwapAsset } from '@perawallet/wallet-core-swaps'
+import { AssetIcon } from '@components/AssetIcon'
+import { swapAssetToDisplayable } from '@modules/swap/utils/swapAssetToDisplayable'
+import type { SwapAsset } from '@perawallet/wallet-core-swaps'
 import { useStyles } from './styles'
 
 export type SwapAssetPairIconProps = {
-    assetIn: DexSwapAsset
-    assetOut: DexSwapAsset
+    assetIn: SwapAsset
+    assetOut: SwapAsset
     surfaceColor: string
 }
 
@@ -32,13 +32,15 @@ export const SwapAssetPairIcon = ({
     return (
         <PWView style={styles.container}>
             <AssetIcon
-                asset={dexSwapAssetToDisplayable(assetIn)}
+                chainId={assetIn.ref.chainId}
+                asset={swapAssetToDisplayable(assetIn)}
                 size='md'
                 style={styles.assetInIcon}
             />
             <PWView style={styles.assetOutIcon}>
                 <AssetIcon
-                    asset={dexSwapAssetToDisplayable(assetOut)}
+                    chainId={assetOut.ref.chainId}
+                    asset={swapAssetToDisplayable(assetOut)}
                     size='md'
                 />
             </PWView>

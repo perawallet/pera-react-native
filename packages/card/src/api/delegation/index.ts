@@ -12,13 +12,11 @@
 
 export {
     fetchDelegationToken,
-    fetchDelegationProgram,
     fetchExternalWallets,
-    postAlgorandDelegationApproval,
+    postDelegationApproval,
+    postCardDelegation,
+    postAutoDrawDelegation,
     type DelegationRequestParams,
-    type PostAlgorandDelegationApprovalParams,
+    type PostDelegationApprovalParams,
 } from './endpoints'
-export {
-    verifyDelegationProgram,
-    DelegationProgramUnverifiedError,
-} from './verify'
+export { AutoDrawDelegationRejectedError } from './errors'

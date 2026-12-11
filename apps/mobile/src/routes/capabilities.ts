@@ -10,9 +10,19 @@
  limitations under the License
  */
 
-import type { RouteCapabilities } from './capabilities-types'
+import { isAndroid } from '@utils/platform'
+import type {
+    RouteCapabilities,
+    RouteCapabilityRestrictions,
+} from './capabilities-types'
+import { isDeveloperGalleryIncluded } from './developer-gallery'
+import { isMigrationDevToolsIncluded } from './migration-dev-tools'
 
-export type { RouteCapabilities } from './capabilities-types'
+export type {
+    RouteCapabilities,
+    RouteCapability,
+    RouteCapabilityRestrictions,
+} from './capabilities-types'
 
 export const routeCapabilities: RouteCapabilities = {
     discoverTab: true,
@@ -23,6 +33,7 @@ export const routeCapabilities: RouteCapabilities = {
     giftCards: true,
     inAppWebView: true,
     qrScanner: true,
+    ledgerUsb: isAndroid(),
     // Native keeps the camera; paste has no reason to exist there.
     deepLinkPaste: false,
     pushNotificationSettings: true,
@@ -30,17 +41,19 @@ export const routeCapabilities: RouteCapabilities = {
     passkeysAutofillSettings: true,
     accountDrawer: true,
     storeRating: true,
+    deleteAllDataSuccessSheet: true,
     confirmationModeSetting: true,
+    analyticsConsent: true,
+    hapticFeedback: true,
     developerSettings: true,
+    developerGallery: isDeveloperGalleryIncluded,
+    migrationDevTools: isMigrationDevToolsIncluded,
     vaultSecuritySettings: false,
-    // Native's WalletConnect covers dapp connections; the ARC-0027 injected
-    // provider is browser-extension only.
-    dappConnections: false,
+    pin: true,
     quantum: true,
     rekeyFlows: true,
     sharedAccounts: true,
-    // Native keeps the two separate WalletConnect/Connected Sites menu
-    // entries (dappConnections is off there anyway).
+    // Native lists WalletConnect sessions under its own menu entry instead.
     connectionsSettings: false,
     // Platform gate only: native can host the password manager. The surface
     // itself stays dark behind useIsPasswordManagerEnabled, which needs the
@@ -48,3 +61,5 @@ export const routeCapabilities: RouteCapabilities = {
     // variant whose native credential provider is compiled out.
     passwordManager: true,
 }
+
+export const routeCapabilityRestrictions: RouteCapabilityRestrictions = {}

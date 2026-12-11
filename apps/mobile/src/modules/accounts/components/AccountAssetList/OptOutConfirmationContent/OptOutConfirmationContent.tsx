@@ -14,8 +14,14 @@ import { PWButton, PWSheetLayout, PWText, PWView } from '@components/core'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { AssetAmount } from '@components/AssetAmount'
 import { AddressDisplay } from '@components/AddressDisplay'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import { ALGO_ASSET, useAssetsQuery } from '@perawallet/wallet-core-assets'
+import {
+    getAccountDisplayName,
+    findAddressHolder,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { displayUnitsToBaseUnitsBigInt } from '@perawallet/wallet-core-shared'
+import { useNativeAsset, useAssetsQuery } from '@perawallet/wallet-core-assets'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useClipboard } from '@hooks/useClipboard'
@@ -25,24 +31,29 @@ import { useStyles } from './styles'
 export type OptOutConfirmationContentProps = {
     assetId: string
     accountAddress: string
+    scope: ChainScope
 }
 
 export const OptOutConfirmationContent = ({
     assetId,
     accountAddress,
+    scope,
 }: OptOutConfirmationContentProps) => {
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles()
     const { t } = useLanguage()
     const { copyToClipboard } = useClipboard()
-    const { resolve, dismiss } = useBottomSheetResult<'confirm'>()
-    const { fee } = useOptOutConfirmationContent()
+    const { resolve, dismiss } = useBottomSheetResult<bigint>()
+    const { fee } = useOptOutConfirmationContent(accountAddress, scope)
 
     const accountName = useAccountsStore(s => {
-        const account = s.accounts.find(a => a.address === accountAddress)
-        return account?.name ?? accountAddress
+        const account = findAddressHolder(s.accounts, scope, accountAddress)
+        return account
+            ? getAccountDisplayName(account, scope.chainId)
+            : accountAddress
     })
 
-    const { data: assets } = useAssetsQuery([assetId])
+    const { data: assets } = useAssetsQuery(scope, [assetId])
     const asset = assets?.get(assetId)
 
     const assetDisplayName = asset?.name ?? assetId
@@ -91,7 +102,6 @@ export const OptOutConfirmationContent = ({
                         paddingStyle='dense'
                         onPress={handleCopyId}
                         testID='opt_out_copy_id'
-                        rounded
                     />
                 </PWView>
 
@@ -121,7 +131,8 @@ export const OptOutConfirmationContent = ({
                         {t('asset_opt_out.fee_label')}
                     </PWText>
                     <AssetAmount
-                        asset={ALGO_ASSET}
+                        chainId={scope.chainId}
+                        asset={nativeAsset}
                         value={fee}
                         showSymbol
                         style={styles.rowValue}
@@ -141,7 +152,14 @@ export const OptOutConfirmationContent = ({
                 <PWView style={[styles.buttonContainer, CONFIRM_ACTION_LAYOUT]}>
                     <ConfirmAction
                         title={t('common.slide_to_confirm.label')}
-                        onConfirm={() => resolve('confirm')}
+                        onConfirm={() =>
+                            resolve(
+                                displayUnitsToBaseUnitsBigInt(
+                                    fee,
+                                    nativeAsset.decimals,
+                                ),
+                            )
+                        }
                         testID='opt_out_confirm'
                     />
                     <PWButton

@@ -20,6 +20,9 @@ export const useStyles = makeStyles(theme => ({
         paddingVertical: theme.spacing.xl,
         gap: theme.spacing.xs,
     },
+    imitatedCurrencyCallout: {
+        marginBottom: theme.spacing.md,
+    },
     assetPreview: {
         marginBottom: theme.spacing.sm,
     },
@@ -69,16 +72,23 @@ export const useStyles = makeStyles(theme => ({
     headerLabelText: {
         color: theme.colors.textGray,
     },
-    algoGainRow: {
+    insufficientCallout: {
+        marginBottom: theme.spacing.md,
+        gap: theme.spacing.sm,
+    },
+    addFundsButton: {
+        alignSelf: 'stretch',
+    },
+    nativeGainRow: {
         flexDirection: 'row',
         gap: theme.spacing.sm,
         paddingVertical: theme.spacing.lg,
     },
-    algoGainText: {
+    nativeGainText: {
         flexShrink: 1,
         flexWrap: 'wrap',
     },
-    algoGainIcon: {
+    nativeGainIcon: {
         marginTop: theme.spacing.xs,
     },
 }))

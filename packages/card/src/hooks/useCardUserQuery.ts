@@ -11,7 +11,7 @@
  */
 
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { fetchUser } from '../api/user'
 import type { CardUser } from '../models'
@@ -34,12 +34,13 @@ export type UseCardUserQueryOptions = {
 }
 
 /** `data` is the `CardUser` (or `null`); read `data?.verificationState` to gate KYC. */
-export const useCardUserQuery = (options?: UseCardUserQueryOptions) => {
-    const { network } = useNetwork()
-
+export const useCardUserQuery = (
+    scope: ChainScope,
+    options?: UseCardUserQueryOptions,
+) => {
     return useQuery({
-        queryKey: cardQueryKeys.user(network),
-        queryFn: ({ signal }) => fetchUser({ network, signal }),
+        queryKey: cardQueryKeys.user(scope),
+        queryFn: ({ signal }) => fetchUser({ scope, signal }),
         enabled: options?.enabled ?? true,
         refetchInterval: options?.refetchInterval,
     })

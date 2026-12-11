@@ -10,75 +10,115 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
-import type { RampPair } from '@perawallet/wallet-core-onramp'
-import { ALGO_ASSET_NAME } from '@perawallet/wallet-core-shared'
-import { resolveDestinationAssetId } from '../onrampFormHelpers'
+import { describe, expect, it } from 'vitest'
+import { Decimal } from 'decimal.js'
+import type { RampPair, RampToken } from '@perawallet/wallet-core-onramp'
+import {
+    buildPendingXoHistoryItem,
+    getExcludedPaymentMethodIds,
+    isMeldPair,
+    sourceNetworkLabelOf,
+} from '../onrampFormHelpers'
 
-const pairWithDestination = (id: string, symbol: string): RampPair =>
-    ({
-        id: `pair-${symbol}`,
-        sourceToken: {
-            id: 'USD',
-            symbol: 'USD',
-            name: 'US Dollar',
-            fractionDecimals: 2,
-            logo: null,
-            network: { id: 'fiat', name: 'Fiat', logo: null },
-            priceInUsd: null,
-        },
-        destinationToken: {
-            id,
-            symbol,
-            name: symbol,
-            fractionDecimals: 6,
-            logo: null,
-            network: { id: 'algorand', name: 'Algorand', logo: null },
-            priceInUsd: null,
-        },
-        provider: { id: 'meld', paymentTypes: ['CARD'], limits: null },
-    }) as RampPair
+const token = (kind: RampToken['kind'], id: string): RampToken => ({
+    id,
+    kind,
+    symbol: id,
+    name: id,
+    fractionDecimals: 6,
+    logo: null,
+    network: { name: '', logo: null },
+})
 
-describe('resolveDestinationAssetId', () => {
-    it('resolves the network-correct ASA id for a USDC destination', () => {
-        expect(
-            resolveDestinationAssetId(
-                pairWithDestination('USDC_ALGORAND', 'USDC'),
-                'mainnet',
-            ),
-        ).toBe(31_566_704n)
-        expect(
-            resolveDestinationAssetId(
-                pairWithDestination('USDC_ALGORAND', 'USDC'),
-                'testnet',
-            ),
-        ).toBe(10_458_941n)
+const pairOf = (kind: RampToken['kind']): RampPair => ({
+    id: `${kind}|dest`,
+    sourceToken: token(kind, kind),
+    destinationToken: token('token', 'dest'),
+})
+
+describe('isMeldPair', () => {
+    it('is true for a fiat source and false for a deposit source', () => {
+        expect(isMeldPair(pairOf('fiat'))).toBe(true)
+        expect(isMeldPair(pairOf('deposit'))).toBe(false)
     })
 
-    it('returns null where the network has no known USDC id', () => {
-        // There is no ASA to opt into off the Pera-backed lane. Returning
-        // TestNet's id here would aim an opt-in at an asset that does not
-        // exist on the active chain.
-        expect(
-            resolveDestinationAssetId(
-                pairWithDestination('USDC_ALGORAND', 'USDC'),
-                'betanet',
-            ),
-        ).toBeNull()
-        expect(
-            resolveDestinationAssetId(
-                pairWithDestination('USDC_ALGORAND', 'USDC'),
-                'custom',
-            ),
-        ).toBeNull()
+    it('is false without a pair', () => {
+        expect(isMeldPair(null)).toBe(false)
+    })
+})
+
+describe('getExcludedPaymentMethodIds', () => {
+    it('excludes the other platform wallet on each platform', () => {
+        expect(getExcludedPaymentMethodIds('ios')).toEqual(['GOOGLE_PAY'])
+        expect(getExcludedPaymentMethodIds('android')).toEqual(['APPLE_PAY'])
+        expect(getExcludedPaymentMethodIds('web')).toEqual([])
+    })
+})
+
+describe('buildPendingXoHistoryItem', () => {
+    it('shapes a placed deposit order as a pending XO history item with its pay-in details', () => {
+        const pair = pairOf('deposit')
+
+        const item = buildPendingXoHistoryItem(
+            {
+                kind: 'xo',
+                orderId: 'order-1',
+                deposit: { address: 'PAYIN', memo: '42' },
+                expiresAt: '2026-01-01T01:00:00.000Z',
+            },
+            pair,
+            new Decimal('0.5'),
+            new Decimal(950),
+            'RECEIVER',
+            '2026-01-01T00:00:00.000Z',
+        )
+
+        expect(item).toMatchObject({
+            id: 'order-1',
+            kind: 'xo',
+            status: 'pending',
+            pair,
+            toAddress: 'RECEIVER',
+            payInAddress: 'PAYIN',
+            payInAddressTag: '42',
+            expiresAt: '2026-01-01T01:00:00.000Z',
+        })
     })
 
-    it('needs no known id at all for an ALGO destination', () => {
-        expect(
-            resolveDestinationAssetId(
-                pairWithDestination('ALGO', 'ALGO'),
-                'betanet',
-            ),
-        ).toBe(ALGO_ASSET_NAME)
+    it('leaves the tag and expiry out when the deposit has neither', () => {
+        const item = buildPendingXoHistoryItem(
+            {
+                kind: 'xo',
+                orderId: 'order-1',
+                deposit: { address: 'PAYIN', memo: null },
+                expiresAt: null,
+            },
+            pairOf('deposit'),
+            new Decimal(1),
+            null,
+            'RECEIVER',
+            '2026-01-01T00:00:00.000Z',
+        )
+
+        expect(item.payInAddressTag).toBeUndefined()
+        expect(item.expiresAt).toBeUndefined()
+        expect(item.destinationAmount).toBeNull()
+    })
+})
+
+describe('sourceNetworkLabelOf', () => {
+    it("names the source's chain by its network", () => {
+        const source = {
+            ...token('deposit', 'USDC'),
+            network: { name: 'Solana', logo: null },
+        }
+
+        expect(sourceNetworkLabelOf(source)).toBe('Solana')
+    })
+
+    it("falls back to the token's name when the router gives no chain", () => {
+        expect(sourceNetworkLabelOf(token('deposit', 'Bitcoin'))).toBe(
+            'Bitcoin',
+        )
     })
 })

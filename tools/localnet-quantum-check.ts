@@ -26,14 +26,12 @@
      submit accepted but never
      confirmed within the bound)
 
- PASS needs two things together: the `algorand/algod:master` image, and a
- genesis whose consensus enables the scheme (AlgoKit's
- `algod_network_template.json` sets no `ConsensusProtocol`, so add
- `"ConsensusProtocol": "future"`). A stable or nightly algod, and every public
- network, reject `pqsig` with "no matching struct field found ... key pqsig"
- while accepting `sig`, so PENDING is the expected result there. Only the
- `sendRawTransaction` rejection reason gates PENDING vs FAIL, and only actual
- confirmation (not mere acceptance) gates PASS.
+ PASS needs a node that verifies `pqsig`, which the algod pinned in
+ tools/dev/localnet.compose.yml does. A node without it rejects `pqsig` with
+ "no matching struct field found ... key pqsig" while accepting `sig`, so
+ PENDING is the expected result there. Only the `sendRawTransaction` rejection
+ reason gates PENDING vs FAIL, and only actual confirmation (not mere
+ acceptance) gates PASS.
 
  Run with: pnpm localnet:quantum-check
  This is a dev tool, not a vitest test — it does not run in CI.
@@ -47,15 +45,15 @@ import {
     waitForConfirmation,
 } from 'algosdk'
 import { generateKey, signCompressed } from 'falcon-1024'
-import { calculateMinTxnFee } from '../packages/blockchain/src/fees/feeCalculator'
+import { calculateMinTxnFee } from '../packages/chain-algorand/src/blockchain/fees/feeCalculator'
 import {
     assemblePQSignedTransaction,
     deriveQuantumAddress,
     pqSigningDigest,
-} from '../packages/blockchain/src/pq/quantumAdapter'
+} from '../packages/chain-algorand/src/blockchain/pq/quantumAdapter'
 
 // Mirrors `FALLBACK_PQ_MULTIPLIER` in
-// `packages/blockchain/src/fees/useMinimumFeeConfig.ts` — that constant isn't
+// `packages/chain-algorand/src/blockchain/fees/useMinimumFeeConfig.ts` — that constant isn't
 // exported (it backs a React hook wired to remote config), so this script,
 // which has neither, keeps its own copy of the same default.
 const PQ_FEE_MULTIPLIER = 3n
@@ -69,7 +67,7 @@ const PQ_FEE_MULTIPLIER = 3n
 const PQSIG_UNSUPPORTED = /no matching struct field found.*pqsig/i
 
 // Mirrors `DEFAULT_ROUNDS_TO_WAIT` in
-// `packages/signing/src/pipeline/submission/submitAndAutoRefresh.ts` — that
+// `packages/chain-algorand/src/signing/submission/submitAndAutoRefresh.ts` — that
 // constant isn't exported, so this script keeps its own copy of the same
 // default and calls algosdk's `waitForConfirmation` the same way that file
 // does (client, txid, waitRounds).

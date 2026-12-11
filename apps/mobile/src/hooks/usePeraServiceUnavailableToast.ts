@@ -11,7 +11,10 @@
  */
 
 import { useEffect, useRef } from 'react'
-import type { Network } from '@perawallet/wallet-core-shared'
+import {
+    isPeraBackendSwitchedOff,
+    isPeraScopeRefused,
+} from '@perawallet/wallet-core-config'
 import { useLanguage } from '@hooks/useLanguage'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { setOnPeraBackendUnavailable } from '@providers/queryClient'
@@ -19,9 +22,16 @@ import { setOnPeraBackendUnavailable } from '@providers/queryClient'
 /**
  * Surfaces one "not available on this network" toast the first time a
  * `backend: 'pera'` request raises `PeraServiceUnavailableError` (a Pera
- * request made on BetaNet or a custom node) for a given network.
+ * request made on BetaNet or a custom node) for a given target: a scope, or a
+ * deployment for the chain-agnostic endpoints.
  *
- * Deduped per network because an ungated Pera query — the preferred-currency
+ * Silent for a chain's remote kill switch, and for a chain the backend doesn't
+ * serve: each is a backend pause, which the affected surfaces already show,
+ * and the wording here is about the network.
+ * Both are read here as well as off the error, since adapters raise this
+ * error themselves for a scope that lists no services.
+ *
+ * Deduped per target because an ungated Pera query — the preferred-currency
  * price query behind every fiat value — fires the error once per mount, which
  * would otherwise toast on every screen change.
  */
@@ -40,14 +50,24 @@ export const usePeraServiceUnavailableToast = (): void => {
         tRef.current = t
     })
 
-    const notifiedNetworksRef = useRef<Set<Network>>(new Set())
+    const notifiedTargetsRef = useRef<Set<string>>(new Set())
 
     useEffect(() => {
         return setOnPeraBackendUnavailable(error => {
-            if (notifiedNetworksRef.current.has(error.network)) {
+            const { targetKey, scope, isSwitchedOff, isChainRefused } = error
+            if (
+                isSwitchedOff ||
+                isChainRefused ||
+                (scope &&
+                    (isPeraBackendSwitchedOff(scope.chainId) ||
+                        isPeraScopeRefused(scope)))
+            ) {
                 return
             }
-            notifiedNetworksRef.current.add(error.network)
+            if (notifiedTargetsRef.current.has(targetKey)) {
+                return
+            }
+            notifiedTargetsRef.current.add(targetKey)
             showErrorRef.current(
                 error,
                 tRef.current('common.network_unavailable.title'),

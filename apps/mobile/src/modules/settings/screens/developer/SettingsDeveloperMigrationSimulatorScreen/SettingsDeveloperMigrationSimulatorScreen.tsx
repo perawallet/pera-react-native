@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { Alert, Platform } from 'react-native'
+import { Alert } from 'react-native'
 import {
     PWButton,
     PWCheckbox,
@@ -18,6 +18,8 @@ import {
     PWText,
     PWView,
 } from '@components/core'
+import { isAndroid, isIOS } from '@utils/platform'
+import { IosFixtureOptions } from './components/IosFixtureOptions'
 import { LegacyDatabaseCard } from './components/LegacyDatabaseCard'
 import { ResultLine } from './components/ResultLine'
 import { useStyles } from './styles'
@@ -35,10 +37,18 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
         setIncludeUnroutable,
         includeAuthState,
         setIncludeAuthState,
+        storeInAppSandbox,
+        setStoreInAppSandbox,
+        keyFault,
+        setKeyFault,
+        includeEmptyStoreBeside,
+        setIncludeEmptyStoreBeside,
         generatePreSixxAccounts,
+        generateOrphanedSecrets,
         lastGenerated,
         results,
         isWorking,
+        canSimulate,
         generate,
         reset,
     } = useMigrationSimulator()
@@ -92,6 +102,25 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                     style: 'destructive',
                     onPress: () => {
                         void generatePreSixxAccounts()
+                    },
+                },
+            ],
+        )
+    }
+
+    const handleGenerateOrphanedPressed = () => {
+        Alert.alert(
+            'Simulate uninstalled Pera 6?',
+            'Deletes the legacy store and writes legacy Keychain secrets ' +
+                'only, as iOS leaves them after Pera 6 is uninstalled. ' +
+                'Existing legacy data will be lost.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Generate',
+                    style: 'destructive',
+                    onPress: () => {
+                        void generateOrphanedSecrets()
                     },
                 },
             ],
@@ -154,20 +183,21 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
             )}
 
             <PWView style={styles.qaToggle}>
-                <PWView style={styles.qaToggleRow}>
-                    <PWCheckbox
-                        checked={includeUnroutable}
-                        onPress={() => setIncludeUnroutable(!includeUnroutable)}
-                        disabled={isWorking}
-                        containerStyle={styles.qaCheckboxContainer}
-                    />
-                    <PWText
-                        variant='body'
-                        style={styles.qaToggleLabel}
-                    >
-                        Include unroutable accounts (QA)
-                    </PWText>
-                </PWView>
+                <PWCheckbox
+                    label={
+                        <PWText
+                            variant='body'
+                            style={styles.qaToggleLabel}
+                        >
+                            Include unroutable accounts (QA)
+                        </PWText>
+                    }
+                    isChecked={includeUnroutable}
+                    onPress={() => setIncludeUnroutable(!includeUnroutable)}
+                    isDisabled={isWorking}
+                    style={styles.qaToggleRow}
+                    boxStyle={styles.qaCheckboxContainer}
+                />
                 <PWText
                     variant='caption'
                     style={styles.qaToggleHint}
@@ -177,20 +207,21 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                     complete. Leave off for a clean, fully-routable run.
                 </PWText>
 
-                <PWView style={styles.qaToggleRow}>
-                    <PWCheckbox
-                        checked={includeAuthState}
-                        onPress={() => setIncludeAuthState(!includeAuthState)}
-                        disabled={isWorking}
-                        containerStyle={styles.qaCheckboxContainer}
-                    />
-                    <PWText
-                        variant='body'
-                        style={styles.qaToggleLabel}
-                    >
-                        Include auth — PIN / biometric (QA)
-                    </PWText>
-                </PWView>
+                <PWCheckbox
+                    label={
+                        <PWText
+                            variant='body'
+                            style={styles.qaToggleLabel}
+                        >
+                            Include auth — PIN / biometric (QA)
+                        </PWText>
+                    }
+                    isChecked={includeAuthState}
+                    onPress={() => setIncludeAuthState(!includeAuthState)}
+                    isDisabled={isWorking}
+                    style={styles.qaToggleRow}
+                    boxStyle={styles.qaCheckboxContainer}
+                />
                 <PWText
                     variant='caption'
                     style={styles.qaToggleHint}
@@ -199,6 +230,20 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                     lockout, so the migrated app starts locked. Leave off to
                     open the app unlocked.
                 </PWText>
+
+                {isIOS() && (
+                    <IosFixtureOptions
+                        isDisabled={isWorking}
+                        storeInAppSandbox={storeInAppSandbox}
+                        onStoreInAppSandboxChange={setStoreInAppSandbox}
+                        includeEmptyStoreBeside={includeEmptyStoreBeside}
+                        onIncludeEmptyStoreBesideChange={
+                            setIncludeEmptyStoreBeside
+                        }
+                        keyFault={keyFault}
+                        onKeyFaultChange={setKeyFault}
+                    />
+                )}
             </PWView>
 
             <PWView style={styles.actionsRow}>
@@ -207,17 +252,35 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                         variant='primary'
                         title={isWorking ? 'Working…' : 'Generate DBs'}
                         onPress={handleGeneratePressed}
-                        isDisabled={isWorking || plans.length === 0}
+                        isDisabled={
+                            isWorking || !canSimulate || plans.length === 0
+                        }
                     />
                 </PWView>
             </PWView>
-            {Platform.OS === 'android' && (
+            {canSimulate && isAndroid() && (
                 <PWView style={styles.actionsRow}>
                     <PWView style={styles.actionButton}>
                         <PWButton
                             variant='primary'
                             title={isWorking ? 'Working…' : 'Generate pre-6.x'}
                             onPress={handleGeneratePreSixxPressed}
+                            isDisabled={isWorking}
+                        />
+                    </PWView>
+                </PWView>
+            )}
+            {canSimulate && isIOS() && (
+                <PWView style={styles.actionsRow}>
+                    <PWView style={styles.actionButton}>
+                        <PWButton
+                            variant='primary'
+                            title={
+                                isWorking
+                                    ? 'Working…'
+                                    : 'Generate orphaned Keychain'
+                            }
+                            onPress={handleGenerateOrphanedPressed}
                             isDisabled={isWorking}
                         />
                     </PWView>

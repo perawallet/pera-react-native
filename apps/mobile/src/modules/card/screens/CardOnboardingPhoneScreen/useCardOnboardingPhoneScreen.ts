@@ -23,6 +23,7 @@ import {
     type PhoneSendFormValues,
     type SupportedCountry,
 } from '@perawallet/wallet-core-card'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { CardCountryPickerContent } from '@modules/card/components/CardCountryPicker'
 import { useCardErrorToast } from '@modules/card/hooks'
@@ -31,6 +32,7 @@ import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingPhoneScreenResult = {
     control: Control<PhoneSendFormValues>
@@ -44,12 +46,13 @@ export type UseCardOnboardingPhoneScreenResult = {
 
 export const useCardOnboardingPhoneScreen =
     (): UseCardOnboardingPhoneScreenResult => {
+        const scope = useCardScope()
         const { t } = useLanguage()
         const navigation = useAppNavigation()
         const { errorToast } = useToast()
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.verify_phone.send_error_title',
-            bodyKey: 'peraCard.verify_phone.send_error_body',
+            titleKey: i18nKey('peraCard.verify_phone.send_error_title'),
+            bodyKey: i18nKey('peraCard.verify_phone.send_error_body'),
         })
         const { request } = useBottomSheet()
         const countryIso = useCardStore(state => state.countryIso)
@@ -57,8 +60,8 @@ export const useCardOnboardingPhoneScreen =
             state => state.contactVerificationId,
         )
         const setPhone = useCardStore(state => state.setPhone)
-        const sendPhoneVerification = useSendPhoneVerificationMutation()
-        const { data: settings } = useRegistrationSettingsQuery()
+        const sendPhoneVerification = useSendPhoneVerificationMutation(scope)
+        const { data: settings } = useRegistrationSettingsQuery(scope)
 
         const [selectedCallingCountry, setSelectedCallingCountry] =
             useState<Optional<SupportedCountry>>(undefined)

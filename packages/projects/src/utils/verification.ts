@@ -10,10 +10,11 @@
  limitations under the License
  */
 
+import type { Maybe, Optional } from '@perawallet/wallet-core-shared'
 import type { PeraProject, VerificationTier } from '../models/types'
 
 /** Lowercased host of a URL, tolerant of a missing scheme; undefined if unparseable. */
-const hostOf = (url: string | null | undefined): string | undefined => {
+const hostOf = (url: Maybe<string>): Optional<string> => {
     if (!url) return undefined
     const withoutScheme = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
     const authority = withoutScheme.split(/[/?#]/)[0] ?? ''
@@ -21,10 +22,7 @@ const hostOf = (url: string | null | undefined): string | undefined => {
     return host ? host.toLowerCase() : undefined
 }
 
-const hostMatches = (
-    a: string | null | undefined,
-    b: string | null | undefined,
-): boolean => {
+const hostMatches = (a: Maybe<string>, b: Maybe<string>): boolean => {
     const hostA = hostOf(a)
     return hostA !== undefined && hostA === hostOf(b)
 }
@@ -40,13 +38,18 @@ const hostMatches = (
  * for WalletConnect — is present and its host matches the matched record's URL.
  *
  * A `suspicious` tier is a warning and is always surfaced: fail-loud is safe,
- * and its absence must never be read as "clean". Returns the tier to render, or
+ * and its absence must never be read as "clean". `hasSiteWarning` (an on-device
+ * phishing list or look-alike hit) forces it over any registry tier; nothing
+ * outside the registry can mint `verified`. Returns the tier to render, or
  * `undefined` to render nothing.
  */
 export const resolveDisplayableVerificationTier = (
-    project: PeraProject | null | undefined,
-    verifiedOrigin: string | null | undefined,
-): VerificationTier | undefined => {
+    project: Maybe<PeraProject>,
+    verifiedOrigin: Maybe<string>,
+    hasSiteWarning = false,
+): Optional<VerificationTier> => {
+    if (hasSiteWarning) return 'suspicious'
+
     const tier = project?.verificationTier
 
     if (!tier || tier === 'unverified') return undefined

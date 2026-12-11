@@ -11,7 +11,9 @@
  */
 
 import { z } from 'zod'
-import { queryClient, type Network } from '@perawallet/wallet-core-shared'
+import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
+import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import { queryClient } from '@perawallet/wallet-core-shared'
 import {
     notificationStatusResponseSchema,
     notificationResponseSchema,
@@ -26,7 +28,7 @@ const getNotificationStatusEndpoint = (deviceID: string) =>
     `/v1/devices/${deviceID}/notification-status/`
 
 const getNotificationListEndpoint = (deviceID: string) =>
-    `/v2/devices/${deviceID}/notifications/`
+    `/api/v4/devices/${deviceID}/notifications/`
 
 // Pagination envelope parsed separately from the rows so a single malformed
 // notification can be dropped instead of failing the whole page — parity with
@@ -52,12 +54,12 @@ export const parseNotificationsListResponse = (
 }
 
 export const fetchNotificationStatus = async (
-    network: Network,
+    deployment: WalletMode,
     deviceID: string,
 ): Promise<NotificationStatusResponse> => {
     const response = await queryClient<NotificationStatusResponse>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'GET',
         url: getNotificationStatusEndpoint(deviceID),
     })
@@ -66,29 +68,30 @@ export const fetchNotificationStatus = async (
 }
 
 export const fetchNotificationList = async (
-    network: Network,
+    deployment: WalletMode,
     deviceID: string,
     cursor?: string,
 ): Promise<NotificationsListResponse> => {
     const response = await queryClient<NotificationsListResponse>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'GET',
         url: getNotificationListEndpoint(deviceID),
         params: { cursor },
+        headers: await buildIntegrityHeadersWhenReady(),
     })
 
     return parseNotificationsListResponse(response.data)
 }
 
 export const updateLastSeenNotification = async (
-    network: Network,
+    deployment: WalletMode,
     deviceID: string,
     lastSeenNotificationId: number,
 ): Promise<void> => {
     await queryClient({
         backend: 'pera',
-        network,
+        deployment,
         method: 'PUT',
         url: `/v1/devices/${deviceID}/update-last-seen-notification/`,
         data: { last_seen_notification_id: lastSeenNotificationId },
@@ -96,12 +99,12 @@ export const updateLastSeenNotification = async (
 }
 
 export const fetchMessageStatus = async (
-    network: Network,
+    deployment: WalletMode,
     deviceID: string,
 ): Promise<MessageStatusResponse> => {
     const response = await queryClient<MessageStatusResponse>({
         backend: 'pera',
-        network,
+        deployment,
         method: 'GET',
         url: `/api/v3/devices/${deviceID}/message-status`,
     })

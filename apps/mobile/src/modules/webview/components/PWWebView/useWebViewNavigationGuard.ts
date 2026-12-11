@@ -13,14 +13,21 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Linking } from 'react-native'
 
+import {
+    isUnsupportedChainLink,
+    unsupportedActionChainOf,
+} from '@perawallet/wallet-core-deeplinks'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import { PERAWALLET_UNIVERSAL_LINK_HOST } from '@hooks/deeplink/constants'
-import { isOriginGatedDeeplinkType } from '@hooks/deeplink/page-initiated-policy'
-import { parseDeeplink } from '@hooks/deeplink/parser'
-import { useDeepLink } from '@hooks/useDeepLink'
+import {
+    useDeepLink,
+    PERAWALLET_UNIVERSAL_LINK_HOST,
+    isOriginGatedDeeplinkType,
+    parseDeeplink,
+} from '@modules/deeplink'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { isTrustedWebviewOrigin } from '@modules/webview/hooks/handlers'
+import { webViewScript } from '@modules/webview/utils/webViewScript'
 import { getDisplayHost } from './getDisplayHost'
 import {
     SOCIAL_MEDIA_APP_PROBES,
@@ -85,8 +92,11 @@ const isPeraUniversalLink = (url: string): boolean =>
  *   The installed-app checks are pre-warmed on mount, because `canOpenURL` is
  *   async while this guard answers synchronously.
  * - Value-bearing deeplinks (transfers, keyreg, import, WC pairing) route only
- *   from the trusted Discover origin, and are blocked outright elsewhere.
+ *   from the trusted Discover origin, and are blocked outright elsewhere. Chain
+ *   URIs (`algorand://`, `ethereum:`) follow the same policy as Pera links.
  *   OS/QR-sourced deeplinks come through a different path and are unaffected.
+ * - A chain URI the chain refuses (an `ethereum:` approve) reaches the
+ *   dispatcher from any origin, which only shows why it was refused.
  * - WC wake links carry no actionable URI, so they don't parse as deeplinks and
  *   are swallowed to keep them off the OS chooser.
  * - blob: URLs backed by http(s), like Vestige's chart iframes, load in place
@@ -149,6 +159,7 @@ export const useWebViewNavigationGuard = ({
                 socialDeeplink &&
                 installedSocialApps.current[socialDeeplink.service]
             ) {
+                // oxlint-disable-next-line pera/no-unvalidated-open-url -- app-built social-app scheme
                 void Linking.openURL(socialDeeplink.url).catch(() => {
                     // The pre-warmed check said installed but the OS refused.
                     // This navigation was already blocked, so drive the web
@@ -156,7 +167,7 @@ export const useWebViewNavigationGuard = ({
                     installedSocialApps.current[socialDeeplink.service] = false
                     if (isWebUrl) {
                         webviewRef?.current?.injectJavaScript(
-                            `window.location.assign(${JSON.stringify(url)});true;`,
+                            webViewScript`window.location.assign(${url});true;`,
                         )
                     }
                 })
@@ -208,6 +219,18 @@ export const useWebViewNavigationGuard = ({
                 return false
             }
 
+            // A chain claimed the link but refuses it (an EIP-681 approve, a
+            // Pera link naming a chain this build lacks). Nothing runs, so any
+            // origin gets the dispatcher's refusal message rather than a tap
+            // that does nothing.
+            if (
+                isUnsupportedChainLink(url) ||
+                unsupportedActionChainOf(url) !== undefined
+            ) {
+                void handleDeepLink(url, false, 'in-app')
+                return false
+            }
+
             if (isWebUrl) {
                 if (isExternalToHost) {
                     externalNavigation?.onExternalNavigation(url)
@@ -222,6 +245,7 @@ export const useWebViewNavigationGuard = ({
             // OS schemes over explicitly, then refuse either way. WC wake links
             // are deliberately absent — we ARE the wallet.
             if (isOsHandledScheme(url)) {
+                // oxlint-disable-next-line pera/no-unvalidated-open-url -- isOsHandledScheme allowlist above
                 void Linking.openURL(url).catch(() => {
                     logger.warn('No OS handler for webview navigation', { url })
                 })

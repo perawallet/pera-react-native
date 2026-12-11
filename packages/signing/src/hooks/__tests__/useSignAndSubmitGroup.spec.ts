@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -18,10 +19,12 @@ import {
     UserRejectedSigningError,
 } from '../useSignAndSubmitGroup'
 import type {
-    PeraSignedTransaction,
-    PeraTransaction,
-} from '@perawallet/wallet-core-blockchain'
-import type { TransactionSignRequest } from '../../models'
+    ChainScope,
+    SignedTransaction,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
+import type { UnsignedTransactionSignRequest } from '../../models'
+import { registerFakeBroadcaster } from '../../__tests__/fakeBroadcaster'
 
 const mockAddSignRequest = vi.fn()
 const mockSubmitAndAutoRefresh = vi.fn()
@@ -32,52 +35,55 @@ vi.mock('../useSigningRequest', () => ({
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useAlgorandClient: () => ({ client: { algod: {} } }),
-    useTransactionEncoder: () => ({
-        encodeSignedTransactions: vi.fn(arr =>
-            arr.map(() => new Uint8Array([1])),
-        ),
-    }),
-    compactSignedResults: (signed: unknown[]) =>
-        signed.filter(tx => tx !== null),
-}))
+const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
 
-vi.mock('../../pipeline/submission/submitAndAutoRefresh', () => ({
-    submitAndAutoRefresh: (...args: unknown[]) =>
-        mockSubmitAndAutoRefresh(...args),
-}))
+const fakeTxn: UnsignedTransaction = {
+    scope: SCOPE,
+    payload: {},
+    summary: {
+        kind: 'transfer',
+        title: { key: 'send' },
+        direction: 'out',
+        icon: 'send',
+    },
+    chainData: { family: 'algorand' },
+}
 
-const fakeTxn = {
-    sender: { toString: () => 'A' },
-} as unknown as PeraTransaction
+const signedTxn = (byte: number): SignedTransaction => ({
+    scope: SCOPE,
+    id: `tx${byte}`,
+    bytes: new Uint8Array([byte]),
+})
 
 describe('useSignAndSubmitGroup', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        registerFakeBroadcaster({
+            submitAndAutoRefresh: mockSubmitAndAutoRefresh,
+        })
     })
 
     it('resolves with the algod txIds after the pipeline approves', async () => {
         mockSubmitAndAutoRefresh.mockResolvedValue(['tx1', 'tx2'])
-        let captured: Optional<TransactionSignRequest>
-        mockAddSignRequest.mockImplementation((r: TransactionSignRequest) => {
-            captured = r
-        })
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
 
         const { result } = renderHook(() => useSignAndSubmitGroup())
 
         const promise = act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [fakeTxn, fakeTxn],
                 source: { name: 'opt-in', description: 'test' },
             }),
         )
 
         // Drive the request: pretend the pipeline signed both txns.
-        const signed = [
-            { txn: fakeTxn, sig: new Uint8Array([1]) },
-            { txn: fakeTxn, sig: new Uint8Array([2]) },
-        ] as PeraSignedTransaction[]
+        const signed = [signedTxn(1), signedTxn(2)]
         await captured?.approve?.(signed)
 
         await expect(promise).resolves.toEqual({ txIds: ['tx1', 'tx2'] })
@@ -88,7 +94,55 @@ describe('useSignAndSubmitGroup', () => {
         expect(captured?.transport).toBe('callback')
         expect(captured?.sourceType).toBe('local')
         expect(captured?.txs).toEqual([fakeTxn, fakeTxn])
-        expect(mockSubmitAndAutoRefresh).toHaveBeenCalledTimes(1)
+        expect(captured).not.toHaveProperty('chainId')
+        expect(mockSubmitAndAutoRefresh).toHaveBeenCalledWith(SCOPE, signed, {
+            flow: 'sign-and-submit',
+        })
+    })
+
+    it('requires interactive approval of the exact repriced group', async () => {
+        mockSubmitAndAutoRefresh.mockResolvedValueOnce(['tx1'])
+        const { result } = renderHook(() => useSignAndSubmitGroup())
+        const pending = result.current.submit({
+            scope: SCOPE,
+            unsignedTxs: [fakeTxn],
+            source: { name: 'opt-in', description: 'test' },
+            reviewFee: true,
+        })
+        const [[request]] = mockAddSignRequest.mock.calls
+        expect(request).toMatchObject({
+            sourceType: 'local-fee-review',
+            transport: 'callback',
+            txs: [fakeTxn],
+        })
+        expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
+        await request.approve([signedTxn(1)])
+        await expect(pending).resolves.toEqual({ txIds: ['tx1'] })
+    })
+
+    it('submits only the signed slots when the pipeline pads with null', async () => {
+        mockSubmitAndAutoRefresh.mockResolvedValue(['tx1'])
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
+
+        const { result } = renderHook(() => useSignAndSubmitGroup())
+
+        const promise = act(async () =>
+            result.current.submit({
+                scope: SCOPE,
+                unsignedTxs: [fakeTxn, fakeTxn],
+                source: { name: 'opt-in', description: 'test' },
+            }),
+        )
+        const signed = signedTxn(1)
+        await captured?.approve?.([signed, null])
+
+        await promise
+        expect(mockSubmitAndAutoRefresh.mock.calls[0][1]).toEqual([signed])
     })
 
     it('rethrows a submit failure from approve so the transport fails the machine', async () => {
@@ -96,15 +150,18 @@ describe('useSignAndSubmitGroup', () => {
         // machine reaches `completed` — publishing success events for a
         // failed submission.
         mockSubmitAndAutoRefresh.mockRejectedValueOnce(new Error('overspend'))
-        let captured: Optional<TransactionSignRequest>
-        mockAddSignRequest.mockImplementation((r: TransactionSignRequest) => {
-            captured = r
-        })
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
 
         const { result } = renderHook(() => useSignAndSubmitGroup())
 
         const promise = act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [fakeTxn],
                 source: { name: 'opt-in', description: 'test' },
             }),
@@ -114,24 +171,25 @@ describe('useSignAndSubmitGroup', () => {
         // (act() returns a thenable without .catch.)
         void promise.then(undefined, () => {})
 
-        const signed = [
-            { txn: fakeTxn, sig: new Uint8Array([1]) },
-        ] as PeraSignedTransaction[]
+        const signed = [signedTxn(1)]
 
         await expect(captured?.approve?.(signed)).rejects.toThrow('overspend')
         await expect(promise).rejects.toThrow('overspend')
     })
 
     it('rejects with UserRejectedSigningError when reject() fires', async () => {
-        let captured: Optional<TransactionSignRequest>
-        mockAddSignRequest.mockImplementation((r: TransactionSignRequest) => {
-            captured = r
-        })
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
 
         const { result } = renderHook(() => useSignAndSubmitGroup())
 
         const promise = act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [fakeTxn],
                 source: { name: 'opt-out', description: 'test' },
             }),
@@ -144,16 +202,19 @@ describe('useSignAndSubmitGroup', () => {
     })
 
     it('rejects with the original error when error() fires', async () => {
-        let captured: Optional<TransactionSignRequest>
-        mockAddSignRequest.mockImplementation((r: TransactionSignRequest) => {
-            captured = r
-        })
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
         const upstream = new Error('LedgerDisconnected')
 
         const { result } = renderHook(() => useSignAndSubmitGroup())
 
         const promise = act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [fakeTxn],
                 source: { name: 'send', description: 'test' },
             }),
@@ -170,24 +231,25 @@ describe('useSignAndSubmitGroup', () => {
         // path — promises can reject with primitives, and the hook normalises
         // those into Error so downstream consumers can rely on Error.message.
         mockSubmitAndAutoRefresh.mockRejectedValue('plain-string-failure')
-        let captured: Optional<TransactionSignRequest>
-        mockAddSignRequest.mockImplementation((r: TransactionSignRequest) => {
-            captured = r
-        })
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
 
         const { result } = renderHook(() => useSignAndSubmitGroup())
 
         const promise = act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [fakeTxn],
                 source: { name: 'opt-in', description: 'test' },
             }),
         )
 
         await expect(
-            captured?.approve?.([
-                { txn: fakeTxn, sig: new Uint8Array([1]) },
-            ] as PeraSignedTransaction[]),
+            captured?.approve?.([signedTxn(1)]),
         ).rejects.toBeInstanceOf(Error)
 
         await expect(promise).rejects.toBeInstanceOf(Error)
@@ -201,6 +263,7 @@ describe('useSignAndSubmitGroup', () => {
 
         const res = await act(async () =>
             result.current.submit({
+                scope: SCOPE,
                 unsignedTxs: [],
                 source: { name: 'no-op', description: 'test' },
             }),
@@ -209,5 +272,56 @@ describe('useSignAndSubmitGroup', () => {
         expect(res).toEqual({ txIds: [] })
         expect(mockAddSignRequest).not.toHaveBeenCalled()
         expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
+    })
+
+    it("self-submits through the chain's transport on a chain without a signing planner", async () => {
+        const ethereumScope: ChainScope = {
+            chainId: 'ethereum',
+            networkId: 'mainnet',
+        }
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
+
+        const { result } = renderHook(() => useSignAndSubmitGroup())
+
+        const promise = act(async () =>
+            result.current.submit({
+                scope: ethereumScope,
+                unsignedTxs: [{ ...fakeTxn, scope: ethereumScope }],
+                source: { name: 'send', description: 'test' },
+            }),
+        )
+        await captured?.approve?.([], { txIds: ['0xhash'] })
+
+        await expect(promise).resolves.toEqual({ txIds: ['0xhash'] })
+        expect(captured?.transport).toBe('submit-and-answer')
+        expect(captured?.sourceType).toBe('local')
+        expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
+    })
+
+    it('rejects a self-submitted send the user declines', async () => {
+        let captured: Optional<UnsignedTransactionSignRequest>
+        mockAddSignRequest.mockImplementation(
+            (r: UnsignedTransactionSignRequest) => {
+                captured = r
+            },
+        )
+
+        const { result } = renderHook(() => useSignAndSubmitGroup())
+
+        const promise = act(async () =>
+            result.current.submit({
+                scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                unsignedTxs: [fakeTxn],
+                source: { name: 'send', description: 'test' },
+            }),
+        )
+        await captured?.reject?.()
+
+        await expect(promise).rejects.toBeInstanceOf(UserRejectedSigningError)
     })
 })

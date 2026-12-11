@@ -11,43 +11,61 @@
  */
 
 import { memo } from 'react'
-import { PWListItemLayout, PWText, PWView } from '@components/core'
+import {
+    PWIcon,
+    PWListItemLayout,
+    PWText,
+    PWTouchableOpacity,
+    PWView,
+} from '@components/core'
+import { ChainNotice } from '@components/ChainNotice'
 import { CurrencyAmount } from '@components/CurrencyAmount'
-import { TransactionIcon } from '@modules/transactions/components/TransactionIcon'
-import type { TransactionHistoryItem } from '@perawallet/wallet-core-transactions'
+import { PreferredAmount } from '@components/PreferredAmount'
+import { TransactionLeadingIcon } from '@components/TransactionLeadingIcon'
+import { TransactionStatusBadge } from '@components/TransactionStatusBadge'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
-import { useTransactionListItem } from './useTransactionListItem'
-import type { AmountDisplay } from './amounts'
+import { rowAmountPrecision } from './amounts'
+import {
+    useTransactionListItem,
+    type UseTransactionListItemParams,
+    type RowAmount,
+} from './useTransactionListItem'
 
-export type TransactionListItemProps = {
-    /** The transaction data to display */
-    transaction: TransactionHistoryItem
-    /** Optional callback when the item is pressed */
-    onPress?: (transaction: TransactionHistoryItem) => void
-}
+// A token's own unit has no length cap, so the amount column is capped and cuts off rather than squeezing the title.
+const AMOUNT_MAX_WIDTH_RATIO = 0.5
 
-const TransactionListItemView = ({
-    transaction,
-    onPress,
-}: TransactionListItemProps) => {
+export type TransactionListItemProps = UseTransactionListItemParams
+
+const TransactionListItemView = (props: TransactionListItemProps) => {
+    const { id } = 'record' in props ? props.record : props.transaction
     const styles = useStyles()
     const { t } = useLanguage()
     const {
-        iconType,
+        iconName,
         title,
         subtitle,
+        subtitleEllipsizeMode,
         amounts,
+        fiatValue,
         amountsOverflowCount,
-        isPendingVerifying,
+        fee,
+        feeLabel,
+        isPending,
+        notice,
         handlePress,
         handleLongPress,
-    } = useTransactionListItem({
-        transaction,
-        onPress,
-    })
+        isSuspicious,
+        suspicionTitle,
+        handleSuspiciousPress,
+        leadingChainIds,
+        leadingAssets,
+    } = useTransactionListItem(props)
 
-    const getAmountStyle = (amount: AmountDisplay) => {
+    // A scam airdrop isn't a credit: no green amount to make it look like one.
+    // Only its own leg: the real coin beside it in a swap keeps its colour.
+    const getAmountStyle = (amount: RowAmount) => {
+        if (amount.isMuted) return styles.amountMuted
         if (amount.prefix === '+') return styles.amountPositive
         if (amount.prefix === '-') return styles.amountNegative
         return styles.amount
@@ -55,26 +73,32 @@ const TransactionListItemView = ({
 
     return (
         <PWListItemLayout
-            testID={`transaction_row_${transaction.id}`}
-            style={styles.container}
-            align='top'
+            testID={`transaction_row_${id}`}
+            style={[styles.container, isSuspicious && styles.suspicious]}
+            // A title alone sits centred against its stacked amounts.
+            align={subtitle || notice || isPending ? 'top' : 'center'}
+            rightMaxWidthRatio={AMOUNT_MAX_WIDTH_RATIO}
             onPress={handlePress}
             onLongPress={handleLongPress}
             left={
-                <TransactionIcon
-                    type={iconType}
-                    size='md'
+                <TransactionLeadingIcon
+                    iconName={iconName}
+                    leadingAssets={leadingAssets}
+                    chainIds={leadingChainIds}
                 />
             }
             right={
                 <PWView style={styles.amountContainer}>
                     {amounts.map((amount, index) => (
                         <CurrencyAmount
+                            chainId={amount.chainId}
                             key={index}
                             value={amount.value}
                             currency={amount.currency}
                             assetId={amount.assetId}
-                            precision='compact'
+                            precision={rowAmountPrecision(amount.decimals)}
+                            abbreviateFrom='million'
+                            assetDecimals={amount.decimals}
                             prefix={amount.prefix}
                             showSymbol
                             symbolPosition='end'
@@ -82,6 +106,14 @@ const TransactionListItemView = ({
                             variant='h4'
                         />
                     ))}
+                    {fiatValue && (
+                        <PreferredAmount
+                            value={fiatValue}
+                            density='compact'
+                            showSymbol
+                            style={styles.fiatAmount}
+                        />
+                    )}
                     {amountsOverflowCount > 0 && (
                         <PWText style={styles.amountOverflow}>
                             {t('transactions.list_item.more_impacts', {
@@ -89,33 +121,71 @@ const TransactionListItemView = ({
                             })}
                         </PWText>
                     )}
+                    {fee && (
+                        <PWView style={styles.fee}>
+                            <PWText style={styles.feeText}>{feeLabel}</PWText>
+                            <CurrencyAmount
+                                chainId={fee.chainId}
+                                value={fee.value}
+                                currency={fee.currency}
+                                assetId={fee.assetId}
+                                precision='compact'
+                                assetDecimals={fee.decimals}
+                                showSymbol
+                                symbolPosition='end'
+                                style={styles.feeText}
+                            />
+                        </PWView>
+                    )}
                 </PWView>
             }
         >
             <PWView>
-                <PWText
-                    variant='h4'
-                    style={styles.title}
-                    truncate
-                >
-                    {title}
-                </PWText>
+                <PWView style={styles.titleRow}>
+                    <PWText
+                        variant='h4'
+                        style={isSuspicious ? styles.titleMuted : styles.title}
+                        truncate
+                    >
+                        {title}
+                    </PWText>
+                    {isSuspicious && (
+                        <PWTouchableOpacity
+                            onPress={handleSuspiciousPress}
+                            hitSlop={styles.badgeHitSlop}
+                            accessibilityRole='button'
+                            accessibilityLabel={suspicionTitle ?? undefined}
+                            testID={`transaction_row_suspicious_${id}`}
+                        >
+                            <PWIcon
+                                name='assets/suspicious'
+                                size='sm'
+                            />
+                        </PWTouchableOpacity>
+                    )}
+                </PWView>
                 {subtitle && (
                     <PWText
                         style={styles.subtitle}
                         truncate
-                        ellipsizeMode='middle'
+                        ellipsizeMode={subtitleEllipsizeMode}
                     >
                         {subtitle}
                     </PWText>
                 )}
-                {isPendingVerifying && (
-                    <PWText
-                        variant='caption'
-                        style={styles.pendingVerifying}
-                    >
-                        {t('transactions.common.pending_verifying')}
-                    </PWText>
+                {isPending && (
+                    <TransactionStatusBadge
+                        status='pending'
+                        style={styles.pendingBadge}
+                        testID={`transaction_row_pending_${id}`}
+                    />
+                )}
+                {notice && (
+                    <ChainNotice
+                        {...notice}
+                        style={styles.notice}
+                        testID={`transaction_row_notice_${id}`}
+                    />
                 )}
             </PWView>
         </PWListItemLayout>
@@ -123,9 +193,10 @@ const TransactionListItemView = ({
 }
 
 /**
- * Rows carry their own query observers (NFD reverse lookup, asset details), so
+ * Rows carry their own query observers (name reverse lookup, asset details), so
  * a parent re-render — pagination, a refetch, a store write — used to re-run
- * every mounted row's hooks. `transaction` comes straight from the query cache
- * and `onPress` from a `useCallback`, so the default shallow comparison holds.
+ * every mounted row's hooks. `transaction` / `record` come straight from the
+ * query cache and `onPress` from a `useCallback`, so the default shallow
+ * comparison holds.
  */
 export const TransactionListItem = memo(TransactionListItemView)

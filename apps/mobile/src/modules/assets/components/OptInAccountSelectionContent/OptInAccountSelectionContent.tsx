@@ -12,17 +12,20 @@
 
 import { useCallback } from 'react'
 import {
-    useSigningAccounts,
+    useSigningAccountsOn,
     type WalletAccount,
+    chainAccountOf,
 } from '@perawallet/wallet-core-accounts'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { PWSheetLayout } from '@components/core'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
-import { AccountPicker } from '@modules/accounts/components/AccountPicker'
+import { AccountPicker } from '@components/AccountPicker'
 import { useLanguage } from '@hooks/useLanguage'
 
 export type OptInAccountSelectionContentProps = {
     /** Pre-highlights an account in the list (e.g. the currently selected one). */
     highlightedAddress?: string
+    chainId: ChainId
 }
 
 /**
@@ -33,14 +36,18 @@ export type OptInAccountSelectionContentProps = {
  */
 export const OptInAccountSelectionContent = ({
     highlightedAddress,
+    chainId,
 }: OptInAccountSelectionContentProps) => {
     const { t } = useLanguage()
     const { resolve } = useBottomSheetResult<string>()
-    const signableAccounts = useSigningAccounts()
+    const signableAccounts = useSigningAccountsOn([chainId])
 
     const handleSelect = useCallback(
-        (account: WalletAccount) => resolve(account.address),
-        [resolve],
+        (account: WalletAccount) => {
+            const address = chainAccountOf(account, chainId)?.address
+            if (address) resolve(address)
+        },
+        [resolve, chainId],
     )
 
     return (
@@ -51,8 +58,14 @@ export const OptInAccountSelectionContent = ({
                 accounts={signableAccounts}
                 onSelect={handleSelect}
                 highlightedAddress={highlightedAddress}
-                emptyBody={t('add_asset.select_account.empty')}
+                emptyState={{
+                    visual: 'accounts',
+                    title: t('add_asset.select_account.empty_title'),
+                    body: t('add_asset.select_account.empty'),
+                }}
                 rowTestIDPrefix='opt_in_account'
+                chainId={chainId}
+                isEmbedded
             />
         </PWSheetLayout>
     )

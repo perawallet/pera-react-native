@@ -2,9 +2,14 @@
 
 Pera's offline story rests on one rule: SQLite is the source of truth.
 Account, asset, transaction, and price data is read from the local database
-(`pera.db`) and only refreshed from the network in the background. Because of
-that, those queries are deliberately excluded from AsyncStorage persistence in
-`apps/mobile/src/providers/QueryProvider.tsx`, because the DB _is_ the cache.
+(`pera.db`) and only refreshed from the network in the background, so the DB
+_is_ the cache for them. What the React Query cache itself persists to disk is
+decided separately, by the prefix allowlist in
+`apps/mobile/src/providers/query-persistence.ts`: an unlisted prefix is never
+persisted. Entries are key paths of any depth and the longest one matching a
+key's leading string segments wins, so a module whose keys are split between
+global catalog data and address-keyed data classifies the catalog half under a
+longer entry that overrides the module's own.
 
 Two things follow from that, and every data-backed surface has to get both right: how a DB-first
 query is configured so it actually serves SQLite while offline, and how consumers tell "offline"
@@ -66,22 +71,14 @@ so they must not reject the whole `queryFn`:
 > `onlineManager.isOnline` is a method. Call `onlineManager.isOnline()`, not
 > `onlineManager.isOnline`.
 
-### Persisting network-only chart snapshots (the exception to the exclusion rule)
+### Persisting network-only chart snapshots
 
-The intro rule excludes DB-backed queries from persistence because SQLite is
-already the cache. Chart-history queries are the opposite case: they are
-network-only (no SQLite table backs them) and carry no PII, so the last
-successful snapshot is exactly what lets a chart show last-known data on a
-cold, offline launch. `apps/mobile/src/providers/query-persistence.ts`
-allowlists two query-key predicates into `shouldDehydrateQuery`, dehydrated
-only when the query last resolved with `status === 'success'`:
-
-- `isAccountBalancesHistoryQuery` for `['accounts', 'balance-history', …]`
-- `isAssetPriceHistoryQuery` for `['assets', 'prices', 'history', …]`
-
-The per-account asset-history key (`['accounts', 'assets', 'balance-history',
-…]`, used by `AssetWealthChart`) is deliberately _not_ allowlisted. Persistence
-is scoped to exactly those two keys.
+Chart-history queries sit under prefixes the persistence policy marks `never`,
+yet the last successful snapshot is what lets a chart show last-known data on
+a cold, offline launch. The longer `accounts/balance-history` and
+`assets/prices/history` entries in `QUERY_PREFIX_POLICY`
+(`apps/mobile/src/providers/query-persistence.ts`) carry the rationale. The
+per-account asset history (`accounts/assets/balance-history`) stays `never`.
 
 ### `CHART_QUERY_TIMEOUT_MS` is 30 s on purpose
 
@@ -116,8 +113,13 @@ caller's hook, not by the component.** The honest signal is per-query
 (`isPaused || (isError && !hasInternet)`), not per-device, because a screen with cached data is not
 "offline" just because the radio is off.
 
+On the web build a refused Pera read (`IntegrityRequiredError`: no valid integrity token) gets its
+own arm between offline and error, `isIntegrityBlocked`, computed by the caller's hook the same way
+(`isError && isIntegrityRequiredError(error)`). Its copy and action follow the extension's access
+state (`docs/BROWSER_ARCHITECTURE.md` 3.4); native never sets it.
+
 `BalanceLineChart` predates the component and keeps its own five-arm `renderState` switch, rendering
-identical copy and icons.
+identical copy and icons, and the same integrity arm inside its error arm.
 
 ## Offline writes: fail fast, roll back, say why
 

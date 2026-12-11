@@ -10,15 +10,21 @@
  limitations under the License
  */
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { onlineManager, focusManager } from '@tanstack/react-query'
+import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import {
-    useNetwork,
-    useOnNetworkSwitch,
-} from '@perawallet/wallet-core-blockchain'
-import { logger, type Network } from '@perawallet/wallet-core-shared'
+    useOnDeploymentSwitch,
+    useWalletDeployment,
+} from '@perawallet/wallet-core-chain-shared'
+import {
+    logger,
+    useActiveLocale,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 
 import { useDevice } from './useDevice'
+import { useIsDeviceRegistrationV4Enabled } from './registrationApi'
 import { useDeviceStore } from '../store'
 import type { DeviceAccountRegistration } from '../models'
 
@@ -28,11 +34,23 @@ export type UseDeviceRegistrationOptions = {
      * backend device record was created from scratch (no local id, or a
      * recreate fallback), rather than a clean PUT against an existing one.
      */
-    onDeviceCreated?: (network: Network) => void
+    onDeviceCreated?: (deployment: WalletMode) => void
+    /**
+     * One more edge a pending registration retries on, beside reconnect and
+     * foreground: the extension retries once its integrity token lands, the
+     * request's only credential there. Returns an unsubscribe.
+     */
+    subscribeToRetryEdge?: (onEdge: () => void) => () => void
+    /**
+     * Asked before every attempt. False leaves the registration pending
+     * without a request: the extension's backend refuses one that carries no
+     * credential, so it waits for the retry edge instead of being refused.
+     */
+    canRegister?: () => Promise<boolean>
 }
 
 /**
- * Drives best-effort device registration off network and account changes.
+ * Drives best-effort device registration off deployment and account changes.
  * Mirrors Android's `DeviceRegistrationUseCase`; failures are logged, never
  * thrown — but marked pending so the reconnect/foreground recovery below
  * heals them.
@@ -41,13 +59,13 @@ export const useDeviceRegistration = (
     accounts: DeviceAccountRegistration[],
     options?: UseDeviceRegistrationOptions,
 ): void => {
-    const { network } = useNetwork()
+    const deployment = useWalletDeployment()
     const { registerDevice, clearDevicePushToken } = useDevice()
     const setRegistrationPending = useDeviceStore(
         state => state.setRegistrationPending,
     )
     const isRegistrationPending = useDeviceStore(state =>
-        state.pendingRegistrationNetworks.includes(network),
+        state.pendingRegistrationDeployments.includes(deployment),
     )
 
     // Kept live every render (not just in an effect) so the mount effect and
@@ -61,14 +79,26 @@ export const useDeviceRegistration = (
     // the effect on a stable serialization so it only refires when something
     // the backend actually receives changed — one store write or a reorder
     // must not mean one device registration. Account *names* are deliberately
-    // absent: v3 doesn't carry them, so renaming must not re-register.
+    // absent: the API doesn't carry them, so renaming must not re-register.
     const accountsKey = accounts
         .map(
             account =>
-                `${account.address}|${account.accountType}|${account.receiveNotifications ? '1' : '0'}`,
+                `${account.chainId}|${account.address}|${account.accountType}|${account.receiveNotifications ? '1' : '0'}`,
         )
         .sort()
         .join('\n')
+
+    // A mute change re-registers like an account change; sorted so reordering
+    // the same set doesn't.
+    const mutedChainsKey = useDeviceStore(state =>
+        [...state.mutedChainIds].sort().join(','),
+    )
+
+    // Switching API versions changes what the backend holds (v3 carries only
+    // the chains it always did), so a flip must re-register. Selected through
+    // the overrides store so a developer override re-renders too; a fetched
+    // remote value is re-read on the next render.
+    const isV4 = useIsDeviceRegistrationV4Enabled()
 
     // The key is a digest, not a payload — keep the real array in a ref so
     // the effect and the retry closure both send the current registrations
@@ -76,9 +106,13 @@ export const useDeviceRegistration = (
     const accountsRef = useRef(accounts)
     accountsRef.current = accounts
 
-    // Stop the server pushing to the network we just left.
-    useOnNetworkSwitch(previousNetwork => {
-        clearDevicePushToken(previousNetwork).catch(error => {
+    // The device record carries the app's language, so changing it in Settings
+    // must re-register or pushes keep arriving in the old one.
+    const locale = useActiveLocale()
+
+    // Stop the server pushing to the deployment we just left.
+    useOnDeploymentSwitch(previousDeployment => {
+        clearDevicePushToken(previousDeployment).catch(error => {
             logger.warn('Device push-token cleanup failed', {
                 source: 'useDeviceRegistration',
                 error,
@@ -94,22 +128,34 @@ export const useDeviceRegistration = (
     const inFlightRef = useRef(false)
     const attemptIdRef = useRef(0)
 
-    // (Re)register on mount, when the account set changes, and on the new
-    // network after a switch.
+    const registerIfAllowed = useCallback(
+        async (
+            register: typeof registerDevice,
+        ): Promise<Nullable<Awaited<ReturnType<typeof registerDevice>>>> => {
+            const canRegister = optionsRef.current?.canRegister
+            if (canRegister && !(await canRegister())) return null
+            return register(accountsRef.current)
+        },
+        [],
+    )
+
+    // (Re)register on mount, when the account set or app language changes, and
+    // on the new deployment after a switch.
     useEffect(() => {
         const attemptId = ++attemptIdRef.current
         const isCurrent = () => attemptIdRef.current === attemptId
         inFlightRef.current = true
-        registerDevice(accountsRef.current)
+        registerIfAllowed(registerDevice)
             .then(result => {
                 if (!isCurrent()) return
-                setRegistrationPending(network, false)
+                setRegistrationPending(deployment, result === null)
+                if (result === null) return
                 if (result.createdNew) {
-                    optionsRef.current?.onDeviceCreated?.(network)
+                    optionsRef.current?.onDeviceCreated?.(deployment)
                 }
             })
             .catch(error => {
-                if (isCurrent()) setRegistrationPending(network, true)
+                if (isCurrent()) setRegistrationPending(deployment, true)
                 logger.warn('Device registration failed', {
                     source: 'useDeviceRegistration',
                     error,
@@ -118,10 +164,19 @@ export const useDeviceRegistration = (
             .finally(() => {
                 if (isCurrent()) inFlightRef.current = false
             })
-    }, [accountsKey, network, registerDevice, setRegistrationPending])
+    }, [
+        accountsKey,
+        mutedChainsKey,
+        locale,
+        deployment,
+        isV4,
+        registerDevice,
+        registerIfAllowed,
+        setRegistrationPending,
+    ])
 
     // A failed registration used to stay silently unregistered (no push
-    // notifications) until the account set or network changed. While one is
+    // notifications) until the account set or deployment changed. While one is
     // pending, retry on the reconnect and foreground edges with the same
     // list the mount path registers. The app wires these managers in
     // QueryProvider (AppState -> focusManager) and the network module
@@ -138,14 +193,12 @@ export const useDeviceRegistration = (
             const attemptId = ++attemptIdRef.current
             const isCurrent = () => attemptIdRef.current === attemptId
             inFlightRef.current = true
-            const current = retryArgsRef.current
-            current
-                .registerDevice(accountsRef.current)
+            registerIfAllowed(retryArgsRef.current.registerDevice)
                 .then(result => {
-                    if (!isCurrent()) return
-                    setRegistrationPending(network, false)
+                    if (!isCurrent() || result === null) return
+                    setRegistrationPending(deployment, false)
                     if (result.createdNew) {
-                        optionsRef.current?.onDeviceCreated?.(network)
+                        optionsRef.current?.onDeviceCreated?.(deployment)
                     }
                 })
                 .catch(error => {
@@ -165,9 +218,17 @@ export const useDeviceRegistration = (
         const unsubscribeFocus = focusManager.subscribe(isFocused => {
             if (isFocused) retry()
         })
+        const unsubscribeEdge =
+            optionsRef.current?.subscribeToRetryEdge?.(retry)
         return () => {
             unsubscribeOnline()
             unsubscribeFocus()
+            unsubscribeEdge?.()
         }
-    }, [isRegistrationPending, network, setRegistrationPending])
+    }, [
+        isRegistrationPending,
+        deployment,
+        registerIfAllowed,
+        setRegistrationPending,
+    ])
 }

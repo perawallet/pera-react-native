@@ -19,8 +19,19 @@ enum MigrationSimulator {
         dbName: String,
         version: Int,
         includeUnroutable: Bool,
-        includeAuthState: Bool
+        includeAuthState: Bool,
+        storeInAppSandbox: Bool,
+        keyFault: KeychainFixture.KeyFault,
+        includeEmptyStoreBeside: Bool
     ) throws {
+        // Deletes the real legacy store and plants accounts whose keys derive
+        // from a public constant (FixtureCrypto) — never in the store app.
+        guard Bundle.main.bundleIdentifier != LegacyMigrationConstants.productionBundleId else {
+            throw LegacyMigrationError.simulator(
+                "refused: the migration simulator is disabled in the production app"
+            )
+        }
+
         guard dbName == LegacyMigrationConstants.simulatorStoreName else {
             throw LegacyMigrationError.simulator(
                 "unknown dbName '\(dbName)' (expected '\(LegacyMigrationConstants.simulatorStoreName)')"
@@ -35,23 +46,63 @@ enum MigrationSimulator {
             )
         }
 
-        deleteStoreFiles(at: container.coreDataStoreURL)
+        AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
+        let storeURL = storeInAppSandbox
+            ? AppGroupResolver.shared.sandboxStoreURL()
+            : container.coreDataStoreURL
+        guard let storeURL else {
+            throw LegacyMigrationError.simulator("app sandbox Application Support could not be resolved")
+        }
+        let emptyStoreURL = storeInAppSandbox
+            ? container.coreDataStoreURL
+            : AppGroupResolver.shared.sandboxStoreURL()
+        if includeEmptyStoreBeside && emptyStoreURL == nil {
+            throw LegacyMigrationError.simulator("app sandbox Application Support could not be resolved")
+        }
 
         do {
+            try FileManager.default.createDirectory(
+                at: storeURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
             try CoreDataStoreFixture.write(
-                to: container.coreDataStoreURL,
+                to: storeURL,
                 includeUnroutable: includeUnroutable
             )
-            try KeychainFixture.generate(includeAuthState: includeAuthState)
-            UserDefaultsFixture.generate(
-                suiteName: container.appGroupId,
-                includeAuthState: includeAuthState
-            )
+            if includeEmptyStoreBeside, let emptyStoreURL {
+                try FileManager.default.createDirectory(
+                    at: emptyStoreURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try CoreDataStoreFixture.writeEmpty(to: emptyStoreURL)
+            }
+            try KeychainFixture.generate(includeAuthState: includeAuthState, keyFault: keyFault)
+            UserDefaultsFixture.generate(includeAuthState: includeAuthState)
         } catch {
-            deleteStoreFiles(at: container.coreDataStoreURL)
+            AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
             throw error
         }
 
+        AppGroupResolver.shared.invalidateCache()
+    }
+
+    /// Pera 6's Keychain items with no store, as left behind when Pera 6 is uninstalled before Pera 7 is installed.
+    static func generateOrphanedSecrets() throws {
+        guard Bundle.main.bundleIdentifier != LegacyMigrationConstants.productionBundleId else {
+            throw LegacyMigrationError.simulator(
+                "refused: the migration simulator is disabled in the production app"
+            )
+        }
+        guard AppGroupResolver.shared.writableContainer() != nil else {
+            throw LegacyMigrationError.simulator(
+                "App Group container could not be resolved. Build with "
+                    + "PERA_BUNDLE_IDS=legacy so the legacy App Group + Keychain "
+                    + "entitlements are present."
+            )
+        }
+        AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
+        try KeychainFixture.generate(includeAuthState: true)
+        try KeychainFixture.generateBiometryGatedItem()
         AppGroupResolver.shared.invalidateCache()
     }
 

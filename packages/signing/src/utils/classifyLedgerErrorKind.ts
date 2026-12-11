@@ -14,12 +14,15 @@ import {
     LedgerAddressMismatchError,
     LedgerAppNotOpenError,
     LedgerAppOutdatedError,
+    LedgerBlindSigningRequiredError,
     LedgerBluetoothDisabledError,
     LedgerConnectionError,
     LedgerDeviceBusyError,
     LedgerDeviceLockedError,
     LedgerDeviceNotFoundError,
+    LedgerDevicePickerUnavailableError,
     LedgerDisconnectedError,
+    LedgerError,
     LedgerLocationServicesDisabledError,
     LedgerNetworkError,
     LedgerNoAccountsFoundError,
@@ -36,39 +39,8 @@ import {
     LedgerUsbNoDeviceError,
     LedgerUserRejectedError,
 } from '@perawallet/wallet-core-ledger'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { LedgerErrorPresetKind } from '../types/ledgerErrorPresetKind'
-
-/**
- * Every typed Ledger error class. Kept in one place so both the
- * UI-preset classifier ({@link classifyLedgerErrorKind}) and the
- * device-error predicate ({@link isLedgerError}) stay in sync.
- */
-const LEDGER_ERROR_CLASSES = [
-    LedgerBluetoothDisabledError,
-    LedgerPermissionDeniedError,
-    LedgerScanTimeoutError,
-    LedgerUserRejectedError,
-    LedgerAppNotOpenError,
-    LedgerAddressMismatchError,
-    LedgerSigningError,
-    LedgerSigningFailedError,
-    LedgerTransmissionError,
-    LedgerPublicKeyReadError,
-    LedgerNetworkError,
-    LedgerAppOutdatedError,
-    LedgerUnsupportedDeviceError,
-    LedgerDisconnectedError,
-    LedgerTimeoutError,
-    LedgerDeviceLockedError,
-    LedgerDeviceNotFoundError,
-    LedgerDeviceBusyError,
-    LedgerUsbNoDeviceError,
-    LedgerUsbMultipleDevicesError,
-    LedgerNoAccountsFoundError,
-    LedgerLocationServicesDisabledError,
-    LedgerProviderNotFoundError,
-    LedgerConnectionError,
-] as const
 
 /**
  * True only for genuine Ledger device/transport errors (the typed classes
@@ -76,12 +48,12 @@ const LEDGER_ERROR_CLASSES = [
  * should drive the hardware-signing overlay/troubleshooting surface
  * (`true`) or fall through to the generic inline error view (`false`).
  *
- * Non-device failures — ARC-60 validation errors, generic JS errors, or a
+ * Non-device failures — auth-data validation errors, generic JS errors, or a
  * `SigningError` wrapping one — return `false` so they surface inline in the
  * sign-request sheet rather than masquerading as a connection problem.
  */
-export const isLedgerError = (error: unknown): boolean =>
-    LEDGER_ERROR_CLASSES.some(LedgerError => error instanceof LedgerError)
+export const isLedgerError = (error: unknown): error is LedgerError =>
+    error instanceof LedgerError
 
 /**
  * Strategy-agnostic classifier that turns a thrown error into the
@@ -99,6 +71,8 @@ export const classifyLedgerErrorKind = (
     if (error instanceof LedgerScanTimeoutError) return 'scan_timeout'
     if (error instanceof LedgerUserRejectedError) return 'user_rejected'
     if (error instanceof LedgerAppNotOpenError) return 'app_not_open'
+    if (error instanceof LedgerBlindSigningRequiredError)
+        return 'blind_signing_required'
     if (error instanceof LedgerAddressMismatchError) return 'address_mismatch'
     if (error instanceof LedgerSigningError) return 'signing_failed'
     if (error instanceof LedgerSigningFailedError) return 'signing_failed'
@@ -113,6 +87,8 @@ export const classifyLedgerErrorKind = (
     if (error instanceof LedgerTimeoutError) return 'timeout'
     if (error instanceof LedgerDeviceLockedError) return 'device_locked'
     if (error instanceof LedgerDeviceNotFoundError) return 'device_not_found'
+    if (error instanceof LedgerDevicePickerUnavailableError)
+        return 'device_picker_unavailable'
     if (error instanceof LedgerDeviceBusyError) return 'device_busy'
     if (error instanceof LedgerUsbNoDeviceError) return 'usb_no_device'
     if (error instanceof LedgerUsbMultipleDevicesError)
@@ -125,3 +101,10 @@ export const classifyLedgerErrorKind = (
     if (error instanceof LedgerConnectionError) return 'connection_failed'
     return 'connection_failed'
 }
+
+/** The device app an app-level error names, so its copy can name it too. */
+export const ledgerAppNameOf = (error: unknown): Optional<string> =>
+    error instanceof LedgerAppNotOpenError ||
+    error instanceof LedgerBlindSigningRequiredError
+        ? error.appName
+        : undefined

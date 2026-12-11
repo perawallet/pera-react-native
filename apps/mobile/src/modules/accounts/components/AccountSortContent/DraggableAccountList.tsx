@@ -10,65 +10,35 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import DraggableFlatList, {
-    type RenderItemParams,
-    ScaleDecorator,
-} from 'react-native-draggable-flatlist'
+import DraggableFlatList from 'react-native-draggable-flatlist'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { PWIcon, PWTouchableOpacity, PWView } from '@components/core'
-import { AccountDisplay } from '../AccountDisplay'
+import {
+    type WalletAccount,
+    ownAddressOf,
+} from '@perawallet/wallet-core-accounts'
 import { useStyles } from './styles'
+import { useDraggableAccountList } from './useDraggableAccountList'
 
 type DraggableAccountListProps = {
     accounts: WalletAccount[]
-    onReorder: (orderedAddresses: string[]) => void
+    /** The finger lifted on a drag: its drop lands later, with `onReorder`. */
+    onDrop: () => void
+    onReorder: (orderedIds: string[]) => void
 }
 
 export const DraggableAccountList = ({
     accounts,
+    onDrop,
     onReorder,
 }: DraggableAccountListProps) => {
     const insets = useSafeAreaInsets()
     const styles = useStyles({ bottomInset: insets.bottom })
 
-    const renderItem = useCallback(
-        ({ item, drag, isActive }: RenderItemParams<WalletAccount>) => (
-            <ScaleDecorator activeScale={0.97}>
-                <PWView
-                    style={styles.draggableRow}
-                    testID={`draggable_account_${item.address}`}
-                >
-                    <PWView style={styles.accountDisplayContainer}>
-                        <AccountDisplay
-                            account={item}
-                            showChevron={false}
-                        />
-                    </PWView>
-                    <PWTouchableOpacity
-                        onPressIn={drag}
-                        disabled={isActive}
-                        style={styles.dragHandle}
-                    >
-                        <PWIcon
-                            name='horizontal-line-stack'
-                            variant='secondary'
-                        />
-                    </PWTouchableOpacity>
-                </PWView>
-            </ScaleDecorator>
-        ),
-        [styles],
-    )
-
-    const keyExtractor = useCallback((item: WalletAccount) => item.address, [])
-
-    const handleDragEnd = useCallback(
-        ({ data }: { data: WalletAccount[] }) => {
-            onReorder(data.map(a => a.address))
+    const { renderItem, keyExtractor, handleDragEnd } = useDraggableAccountList(
+        {
+            onReorder,
+            getAccountAddress: ownAddressOf,
         },
-        [onReorder],
     )
 
     return (
@@ -76,6 +46,7 @@ export const DraggableAccountList = ({
             data={accounts}
             renderItem={renderItem}
             keyExtractor={keyExtractor}
+            onRelease={onDrop}
             onDragEnd={handleDragEnd}
             activationDistance={10}
             showsVerticalScrollIndicator={false}

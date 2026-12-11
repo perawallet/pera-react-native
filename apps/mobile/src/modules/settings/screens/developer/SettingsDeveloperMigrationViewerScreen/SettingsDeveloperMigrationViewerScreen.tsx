@@ -36,10 +36,8 @@ import { PasskeysSection } from './sections/PasskeysSection'
 import { PreferencesSection } from './sections/PreferencesSection'
 import { RawFlagsSection } from './sections/RawFlagsSection'
 import { SchemaReplayResultsSection } from './sections/SchemaReplayResultsSection'
-import {
-    WalletConnectV1Section,
-    WalletConnectV2Section,
-} from './sections/WalletConnectSection'
+import { WalletConnectV1Section } from './sections/WalletConnectV1Section'
+import { WalletConnectV2Section } from './sections/WalletConnectV2Section'
 import { useStyles } from './styles'
 import { useSettingsDeveloperMigrationViewerScreen } from './useSettingsDeveloperMigrationViewerScreen'
 import { useRunMigration } from './useRunMigration'
@@ -48,7 +46,7 @@ import { useMigrationStepVersions } from './useMigrationStepVersions'
 
 export const SettingsDeveloperMigrationViewerScreen = () => {
     const styles = useStyles()
-    const { data, isLoading, error, isMigrationComplete, refresh } =
+    const { renderState, isMigrationComplete, refresh } =
         useSettingsDeveloperMigrationViewerScreen()
     const {
         run: runMigrationFlow,
@@ -69,7 +67,7 @@ export const SettingsDeveloperMigrationViewerScreen = () => {
 
     const isAnyMigrationRunning = isMigrating
 
-    if (isLoading) {
+    if (renderState.kind === 'loading') {
         return (
             <PWView style={styles.centered}>
                 <PWText>Loading…</PWText>
@@ -77,11 +75,11 @@ export const SettingsDeveloperMigrationViewerScreen = () => {
         )
     }
 
-    if (error) {
+    if (renderState.kind === 'error') {
         return (
             <PWView style={styles.centered}>
                 <PWText variant='h4'>Failed to read legacy data</PWText>
-                <PWText>{error.message}</PWText>
+                <PWText>{renderState.message}</PWText>
                 <PWButton
                     variant='secondary'
                     title='Refresh'
@@ -91,7 +89,9 @@ export const SettingsDeveloperMigrationViewerScreen = () => {
         )
     }
 
-    if (!data) return null
+    if (renderState.kind === 'empty') return null
+
+    const { data } = renderState
 
     return (
         <PWScrollView
@@ -197,7 +197,7 @@ export const SettingsDeveloperMigrationViewerScreen = () => {
                     accounts={data.accounts}
                     rn={rn}
                 />
-                <HDWalletsSection hdWallets={data.hdWallets} />
+                <HDWalletsSection hdSeeds={data.hdSeeds} />
                 <ContactsSection
                     contacts={data.contacts}
                     rn={rn}

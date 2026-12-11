@@ -19,15 +19,13 @@ import {
     PWView,
 } from '@components/core'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useAccountInfoCard } from './useAccountInfoCard'
-import { AccountIcon } from '../AccountIcon'
-import { AssetAmount } from '@components/AssetAmount'
+import { AccountIcon } from '@components/AccountIcon'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { AccountStructureTree } from './AccountStructureTree'
-import { InfoButton, useInfoButton } from '@components/InfoButton'
+import { useInfoButton } from '@components/InfoButton'
 import { AccountTypeInfoContent } from './AccountTypeInfoContent'
 import { RekeyedToRow } from './RekeyedToRow'
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
@@ -61,14 +59,15 @@ export const AccountInfoCard = ({
         isExpanded,
         handleToggleExpanded,
         accountType,
-        minBalanceAlgos,
-        isMinBalanceLoading,
-        showMinBalance,
         showStructure,
         structureLabel,
+        structureSubtitle,
+        isMultichain,
         structureIcon,
-        structureAccounts,
-        structureMainAddress,
+        structureRows,
+        expandedRowId,
+        handleToggleRow,
+        scanLabel,
         handleScanAddresses,
     } = useAccountInfoCard({ account, onClose })
 
@@ -84,6 +83,7 @@ export const AccountInfoCard = ({
                 <PWText
                     variant='h4'
                     style={styles.accountTypeText}
+                    testID='account_type_label'
                     truncate
                 >
                     {typeMain}
@@ -136,37 +136,6 @@ export const AccountInfoCard = ({
                 </PWView>
             </PWTouchableOpacity>
 
-            {/* Min balance row */}
-            {showMinBalance && (
-                <PWView style={styles.infoRow}>
-                    <PWText
-                        variant='footnoteMedium'
-                        style={styles.labelText}
-                        truncate
-                    >
-                        {t('account_info.min_balance')}
-                    </PWText>
-                    <InfoButton
-                        title={t('min_balance_info.title')}
-                        trigger={
-                            <AssetAmount
-                                asset={ALGO_ASSET}
-                                value={minBalanceAlgos}
-                                showSymbol
-                                symbolPosition='start'
-                                isLoading={isMinBalanceLoading}
-                                variant='bodyLarge'
-                                weight={500}
-                            />
-                        }
-                    >
-                        <PWText style={styles.minBalanceDescription}>
-                            {t('min_balance_info.description')}
-                        </PWText>
-                    </InfoButton>
-                </PWView>
-            )}
-
             {rekeyedTo && (
                 <>
                     <PWDivider />
@@ -192,9 +161,13 @@ export const AccountInfoCard = ({
                         {rekeyedTo && <PWDivider />}
                         <AccountStructureTree
                             label={structureLabel}
+                            subtitle={structureSubtitle}
                             icon={structureIcon}
-                            accounts={structureAccounts}
-                            mainAccountAddress={structureMainAddress}
+                            rows={structureRows}
+                            isMultichain={isMultichain}
+                            expandedRowId={expandedRowId}
+                            onToggleRow={handleToggleRow}
+                            scanLabel={scanLabel}
                             onScanAddresses={handleScanAddresses}
                         />
                     </ExpandablePanel>

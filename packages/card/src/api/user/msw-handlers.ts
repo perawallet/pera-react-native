@@ -50,3 +50,16 @@ export const mockGetVerificationSession = ({
         HttpResponse.json(response, { status }),
     )
 }
+
+export type MockSetUserTaxIdParams = {
+    status?: number
+    response?: Record<string, unknown>
+}
+
+export const mockSetUserTaxId = ({
+    status = 200,
+    response = { success: true },
+}: MockSetUserTaxIdParams = {}): HttpHandler =>
+    http.patch('*/v1/user/tax-id', () =>
+        HttpResponse.json(response, { status }),
+    )

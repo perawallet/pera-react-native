@@ -15,32 +15,49 @@ import {
     NavigationIndependentTree,
 } from '@react-navigation/native'
 
-import { EmptyView } from '@components/EmptyView'
+import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { TransactionErrorBoundary } from '@modules/transactions/components/TransactionErrorBoundary/TransactionErrorBoundary'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
+import { useNavigationDocumentTitle } from '@hooks/useNavigationDocumentTitle'
 import { getNavigationTheme } from '@theme/theme'
-import { SendFundsRoutes } from '../../../routes/send-funds'
+import { SendFundsRoutes } from '@modules/transactions/routes/send-funds'
 import { useSendFundsContent } from './useSendFundsContent'
 
+/**
+ * Stable request id for the send sheet. The store ignores a request whose id
+ * is already open, so a second tap on a Send button during the sheet's open
+ * animation (past the touchable's 500ms guard) can't stack a second sheet.
+ */
+export const SEND_FUNDS_SHEET_ID = 'send-funds'
+
 export type SendFundsContentProps = {
-    assetId?: string
+    /** The asset to send; the user picks one, on any of the account's chains, when unset. */
+    asset?: AssetRef
 }
 
-export const SendFundsContent = ({ assetId }: SendFundsContentProps) => {
+export const SendFundsContent = ({ asset }: SendFundsContentProps) => {
     const { t } = useLanguage()
     const isDarkMode = useIsDarkMode()
-    const { selectedAccount, isReady } = useSendFundsContent(assetId)
+    const documentTitle = useNavigationDocumentTitle()
+    const { selectedAccount, isReady, navigationRef } =
+        useSendFundsContent(asset)
 
-    return (
-        <TransactionErrorBoundary t={t}>
-            {!selectedAccount ? (
-                <EmptyView
+    const renderContent = () => {
+        if (!selectedAccount) {
+            return (
+                <EmptyState
+                    visual='accounts'
+                    placement='sheet'
                     title={t('send_funds.bottom_sheet.no_account_title')}
                     body={t('send_funds.bottom_sheet.no_account_body')}
                 />
-            ) : isReady ? (
+            )
+        }
+        if (isReady) {
+            return (
                 <NavigationIndependentTree>
                     {/* Theme the independent tree explicitly: without it React
                         Navigation falls back to DefaultTheme, whose grey
@@ -48,6 +65,8 @@ export const SendFundsContent = ({ assetId }: SendFundsContentProps) => {
                         scene container and shows through the transparent
                         header as a grey band. */}
                     <NavigationContainer
+                        documentTitle={documentTitle}
+                        ref={navigationRef}
                         theme={getNavigationTheme(
                             isDarkMode ? 'dark' : 'light',
                         )}
@@ -55,13 +74,18 @@ export const SendFundsContent = ({ assetId }: SendFundsContentProps) => {
                         <SendFundsRoutes />
                     </NavigationContainer>
                 </NavigationIndependentTree>
-            ) : (
-                // Asset-scoped entries hold here until the asset query settles
-                // so the initial route is computed from settled data (see
-                // useSendFundsContent). A DB read resolves fast; this keeps the
-                // sheet from flashing an empty scene while it does.
-                <LoadingView variant='circle' />
-            )}
+            )
+        }
+        // Asset-scoped entries hold here until the asset query settles
+        // so the initial route is computed from settled data (see
+        // useSendFundsContent). A DB read resolves fast; this keeps the
+        // sheet from flashing an empty scene while it does.
+        return <LoadingView variant='circle' />
+    }
+
+    return (
+        <TransactionErrorBoundary t={t}>
+            {renderContent()}
         </TransactionErrorBoundary>
     )
 }

@@ -18,21 +18,34 @@ export const useStyles = makeStyles(theme => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-    },
-    activeChip: {
-        ...getFontWeightVariant(theme, 'body', 500),
-        paddingVertical: theme.spacing.xs,
-        paddingHorizontal: theme.spacing.lg,
-        borderRadius: theme.borderRadius.full,
-        borderWidth: theme.borders.sm,
-        borderColor: theme.colors.layerGray,
-        backgroundColor: theme.colors.layerGrayLighter,
+        // A horizontal scroller clips its other axis, so a flush chip border is
+        // lost to the extension popup's fractional zoom. Any vertical padding
+        // also opts out of PWScrollView's tab-bar inset.
+        paddingVertical: theme.spacing.xxs,
     },
     chip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.xs,
         paddingVertical: theme.spacing.xs,
         paddingHorizontal: theme.spacing.lg,
         borderRadius: theme.borderRadius.full,
         borderWidth: theme.borders.sm,
         borderColor: theme.colors.layerGray,
+    },
+    activeChip: {
+        backgroundColor: theme.colors.layerGrayLighter,
+    },
+    emphasizedChip: {
+        borderColor: theme.colors.buttonPrimaryBg,
+        backgroundColor: theme.colors.buttonPrimaryBg,
+    },
+    label: {
+        ...getFontWeightVariant(theme, 'body', 500),
+        color: theme.colors.textGray,
+    },
+    activeLabel: getFontWeightVariant(theme, 'body', 500),
+    emphasizedLabel: {
+        color: theme.colors.buttonPrimaryText,
     },
 }))

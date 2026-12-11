@@ -12,6 +12,8 @@
 
 // @vitest-environment node
 
+// @vitest-environment node
+
 import { describe, it, expect } from 'vitest'
 import type { SupportedCountry } from '@perawallet/wallet-core-card'
 
@@ -23,6 +25,7 @@ const country = (iso3166alpha2: string, name: string): SupportedCountry => ({
     name,
     callingCode: '1',
     canSignUp: true,
+    cardProvider: null,
 })
 
 const COUNTRIES = [country('US', 'United States'), country('DE', 'Germany')]

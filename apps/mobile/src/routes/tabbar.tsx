@@ -10,21 +10,32 @@
  limitations under the License
  */
 
-import { Platform, useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { type IconName, PWIcon } from '@components/core'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useTheme } from '@rneui/themed'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent } from '@analytics'
+import { isAndroid } from '@utils/platform'
 import { screenListeners } from './listeners'
 import { TabLabel } from '@components/TabLabel'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BOTTOM_TAB_HEIGHT_ANDROID, BOTTOM_TAB_HEIGHT_IOS } from '@constants/ui'
 import { tabScreens } from './tab-screens'
-import { getWebTabTransition } from './tab-transitions'
-import { AccountDrawer } from '@modules/accounts/components/AccountDrawer'
+import { getTabTransition } from './tab-transitions'
+import { AccountDrawer } from '@modules/accounts'
+import { useCapabilityCheck } from '@hooks/useCapability'
 import type { TabBarStackParamList } from './tab-types'
 
 export type { TabBarStackParamList } from './tab-types'
+
+const TAB_LABEL_KEYS: Record<string, I18nKey> = {
+    Home: i18nKey('tabbar.home'),
+    Discover: i18nKey('tabbar.discover'),
+    Swap: i18nKey('tabbar.swap'),
+    Fund: i18nKey('tabbar.fund'),
+    Menu: i18nKey('tabbar.menu'),
+}
 
 const TabBarStack = createBottomTabNavigator<TabBarStackParamList>()
 
@@ -32,6 +43,7 @@ export const TabBarStackNavigator = () => {
     const insets = useSafeAreaInsets()
     const { theme } = useTheme()
     const { width } = useWindowDimensions()
+    const isAllowed = useCapabilityCheck()
     return (
         // The drawer wraps the whole shell, tab bar included, so its panel is
         // full-height and the bar slides aside with the content it belongs to.
@@ -39,9 +51,7 @@ export const TabBarStackNavigator = () => {
             <TabBarStack.Navigator
                 initialRouteName='Home'
                 screenOptions={({ route }) => ({
-                    ...(Platform.OS === 'web'
-                        ? getWebTabTransition(width)
-                        : null),
+                    ...getTabTransition(width),
                     headerShown: false,
                     // Left unset, BottomTabBar's shouldUseHorizontalLabels flips the
                     // label beside the icon whenever the tabs fit side by side —
@@ -54,7 +64,7 @@ export const TabBarStackNavigator = () => {
                         height:
                             insets.bottom +
                             theme.spacing.md +
-                            (Platform.OS === 'android'
+                            (isAndroid()
                                 ? BOTTOM_TAB_HEIGHT_ANDROID
                                 : BOTTOM_TAB_HEIGHT_IOS),
                         // Overriding `height` drops React Navigation's default
@@ -82,18 +92,11 @@ export const TabBarStackNavigator = () => {
                         )
                     },
                     tabBarLabel: ({ focused }) => {
-                        const labelMap: Record<string, string> = {
-                            Home: 'tabbar.home',
-                            Discover: 'tabbar.discover',
-                            Swap: 'tabbar.swap',
-                            Fund: 'tabbar.fund',
-                            Menu: 'tabbar.menu',
-                        }
-                        const i18nKey = labelMap[route.name]
-                        if (!i18nKey) return null
+                        const labelKey = TAB_LABEL_KEYS[route.name]
+                        if (!labelKey) return null
                         return (
                             <TabLabel
-                                i18nKey={i18nKey}
+                                labelKey={labelKey}
                                 active={focused}
                             />
                         )
@@ -101,18 +104,20 @@ export const TabBarStackNavigator = () => {
                 })}
                 screenListeners={screenListeners}
             >
-                {tabScreens.map(descriptor => (
-                    <TabBarStack.Screen
-                        key={descriptor.name}
-                        name={descriptor.name}
-                        component={descriptor.component}
-                        layout={descriptor.layout}
-                        options={descriptor.options}
-                        listeners={{
-                            tabPress: () => trackEvent(descriptor.event),
-                        }}
-                    />
-                ))}
+                {tabScreens
+                    .filter(({ requires }) => !requires || isAllowed(requires))
+                    .map(descriptor => (
+                        <TabBarStack.Screen
+                            key={descriptor.name}
+                            name={descriptor.name}
+                            component={descriptor.component}
+                            layout={descriptor.layout}
+                            options={descriptor.options}
+                            listeners={{
+                                tabPress: () => trackEvent(descriptor.event),
+                            }}
+                        />
+                    ))}
             </TabBarStack.Navigator>
         </AccountDrawer>
     )

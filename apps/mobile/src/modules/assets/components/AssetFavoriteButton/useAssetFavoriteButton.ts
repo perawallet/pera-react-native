@@ -12,8 +12,13 @@
 
 import { useCallback } from 'react'
 import { useAccountHoldingsInvalidator } from '@perawallet/wallet-core-accounts'
-import { useDeviceID } from '@perawallet/wallet-core-device'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    useChainCapability,
+    useIsCapabilityRestricted,
+} from '@perawallet/wallet-core-chain-shared'
 import { useToggleAssetFavoriteMutation } from '@perawallet/wallet-core-assets'
 import {
     PeraServiceUnavailableError,
@@ -24,19 +29,34 @@ import { useErrorToast } from '@hooks/useErrorToast'
 export const useAssetFavoriteButton = (
     assetId: string,
     isFavorite: Optional<boolean>,
+    scope: ChainScope,
 ) => {
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope))
     const { invalidate: invalidateHoldings } = useAccountHoldingsInvalidator()
     const { showError } = useErrorToast()
-    const { toggleAssetFavorite, isLoading, isUnavailableOnNetwork } =
-        useToggleAssetFavoriteMutation({ onLocalWrite: invalidateHoldings })
+    const hasFavorites = useChainCapability(scope.chainId, 'assetFavorites')
+    // Off for the chain outright hides the control; off only because of the
+    // chain's current network mode keeps it, to explain why.
+    const isRestricted = useIsCapabilityRestricted(
+        scope.chainId,
+        'assetFavorites',
+    )
+    const {
+        toggleAssetFavorite,
+        isLoading,
+        isUnavailableOnNetwork: isMutationUnavailable,
+    } = useToggleAssetFavoriteMutation({
+        scope,
+        onLocalWrite: invalidateHoldings,
+    })
+    const isUnavailableOnNetwork = isMutationUnavailable || !hasFavorites
+    const isVisible = !isUnavailableOnNetwork || isRestricted
 
     const handleToggleFavorite = useCallback(() => {
         // Stays reachable (not truly disabled) so the tap can explain why,
         // instead of the press being silently swallowed.
         if (isUnavailableOnNetwork) {
-            showError(new PeraServiceUnavailableError(network))
+            showError(new PeraServiceUnavailableError(scope))
             return
         }
         if (deviceId && isFavorite !== undefined) {
@@ -44,7 +64,6 @@ export const useAssetFavoriteButton = (
                 assetID: assetId,
                 deviceId: `${deviceId}`,
                 enabled: !isFavorite,
-                network,
             })
         }
     }, [
@@ -52,13 +71,14 @@ export const useAssetFavoriteButton = (
         deviceId,
         isFavorite,
         toggleAssetFavorite,
-        network,
+        scope,
         isUnavailableOnNetwork,
         showError,
     ])
 
     return {
         handleToggleFavorite,
+        isVisible,
         isDisabled: !deviceId || isFavorite === undefined || isLoading,
         isUnavailableOnNetwork,
     }

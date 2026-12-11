@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     verifyEmail,
     type VerifyEmailParams,
@@ -20,32 +20,29 @@ import {
 import { useCardStore } from '../store'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
-export type VerifyEmailVariables = Omit<VerifyEmailParams, 'network' | 'signal'>
+export type VerifyEmailVariables = Omit<VerifyEmailParams, 'scope' | 'signal'>
 
 export type UseVerifyEmailMutationResult = CardMutationResult<
     VerifyEmailVariables,
     VerifyEmailResult
 >
 
-export const useVerifyEmailMutation = (): UseVerifyEmailMutationResult => {
-    const { network } = useNetwork()
-
+export const useVerifyEmailMutation = (
+    scope: ChainScope,
+): UseVerifyEmailMutationResult => {
     const mutation = useMutation<
         VerifyEmailResult,
         Error,
         VerifyEmailVariables
     >({
-        mutationFn: variables => verifyEmail({ ...variables, network }),
-        // Store the onboarding id every later step requires. The step isn't
-        // advanced here — this runs on the password screen (right after email
-        // verification, before the phone steps); the phone/send and phone/verify
-        // that follow move the step forward. No id is issued when the email
-        // already has an account (`hasAccount`); guard on both so a
-        // contradictory { hasAccount, onboardingId } can't persist a stale id
-        // while the caller routes to sign-in.
-        onSuccess: ({ onboardingId, hasAccount }) => {
+        mutationFn: variables => verifyEmail({ ...variables, scope }),
+        // Guard on both: a contradictory { hasAccount, onboardingId } must not
+        // persist an id while the caller routes to sign-in. The password is
+        // held, memory only, for the login after KYC verifies.
+        onSuccess: ({ onboardingId, hasAccount }, { password }) => {
             if (onboardingId && !hasAccount) {
                 useCardStore.getState().setOnboardingId(onboardingId)
+                useCardStore.getState().setPassword(password)
             }
         },
         throwOnError: false,

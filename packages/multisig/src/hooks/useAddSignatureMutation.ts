@@ -10,19 +10,17 @@
  limitations under the License
  */
 
-import {
-    useMutation,
-    useQueryClient,
-    type UseMutationResult,
-} from '@tanstack/react-query'
-import type { Network } from '@perawallet/wallet-core-shared'
+import { useCallback } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { addSignature } from '../api/endpoints'
 import type { AddSignatureRequest } from '../api/schema'
 import type { ProposeSignRequestResponse } from '../api/schema'
 import { getSignRequestDetailQueryKey } from './querykeys'
 
 type UseAddSignatureMutationParams = {
-    network: Network
+    scope: ChainScope
     signRequestId: string
 }
 
@@ -30,23 +28,47 @@ type AddSignatureMutationInput = {
     responses: AddSignatureRequest[]
 }
 
+// TanStack swaps a pending mutation's options on every render, so the scope
+// travels in the variables to post and invalidate on the same scope.
+type AddSignatureVariables = AddSignatureMutationInput & { scope: ChainScope }
+
+export type UseAddSignatureMutationResult = {
+    data: Optional<ProposeSignRequestResponse>
+    error: Nullable<Error>
+    isError: boolean
+    isIdle: boolean
+    isSuccess: boolean
+    mutate: (params: AddSignatureMutationInput) => void
+}
+
 export const useAddSignatureMutation = ({
-    network,
+    scope,
     signRequestId,
-}: UseAddSignatureMutationParams): UseMutationResult<
-    ProposeSignRequestResponse,
-    Error,
-    AddSignatureMutationInput
-> => {
+}: UseAddSignatureMutationParams): UseAddSignatureMutationResult => {
     const rqClient = useQueryClient()
 
-    return useMutation({
-        mutationFn: ({ responses }: AddSignatureMutationInput) =>
-            addSignature(network, signRequestId, responses),
-        onSuccess: () => {
+    const mutation = useMutation({
+        mutationFn: ({ responses, scope }: AddSignatureVariables) =>
+            addSignature(scope, signRequestId, responses),
+        onSuccess: (_data, { scope }) => {
             void rqClient.invalidateQueries({
-                queryKey: getSignRequestDetailQueryKey(network, signRequestId),
+                queryKey: getSignRequestDetailQueryKey(scope, signRequestId),
             })
         },
     })
+
+    const { mutate } = mutation
+    const mutateOnScope = useCallback(
+        (input: AddSignatureMutationInput) => mutate({ ...input, scope }),
+        [mutate, scope],
+    )
+
+    return {
+        data: mutation.data,
+        error: mutation.error,
+        isError: mutation.isError,
+        isIdle: mutation.isIdle,
+        isSuccess: mutation.isSuccess,
+        mutate: mutateOnScope,
+    }
 }

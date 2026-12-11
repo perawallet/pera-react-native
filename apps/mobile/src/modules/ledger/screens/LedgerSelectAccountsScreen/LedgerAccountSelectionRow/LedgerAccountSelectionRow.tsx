@@ -11,15 +11,19 @@
  */
 
 import { useCallback } from 'react'
+import {
+    addressCodecs,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { PWChip, PWRoundIcon } from '@components/core'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import { SelectableAccountCheckboxRow } from '@modules/accounts/components/SelectableAccountCheckboxRow'
+import { SelectableAccountCheckboxRow } from '@modules/accounts'
 import { useLanguage } from '@hooks/useLanguage'
 
 export type LedgerAccountSelectionRowProps = {
     address: string
     accountIndex: number
-    variant?: 'derived' | 'rekeyed'
+    chainId: ChainId
+    variant?: 'derived' | 'delegated'
     isSelected: boolean
     isImported: boolean
     /** Address held as a watch account — selecting it upgrades the entry. */
@@ -32,6 +36,7 @@ export type LedgerAccountSelectionRowProps = {
 export const LedgerAccountSelectionRow = ({
     address,
     accountIndex,
+    chainId,
     variant = 'derived',
     isSelected,
     isImported,
@@ -42,12 +47,15 @@ export const LedgerAccountSelectionRow = ({
 }: LedgerAccountSelectionRowProps) => {
     const { t } = useLanguage()
 
-    const badgeTitle =
-        variant === 'rekeyed'
-            ? t('ledger.select_accounts.rekeyed_label')
-            : isUpgradeable
-              ? t('ledger.select_accounts.watch_account_label')
-              : null
+    const badgeTitleOf = () => {
+        if (variant === 'delegated') {
+            return t('ledger.select_accounts.rekeyed_label')
+        }
+        return isUpgradeable
+            ? t('ledger.select_accounts.watch_account_label')
+            : null
+    }
+    const badgeTitle = badgeTitleOf()
 
     const handleInfoPress = useCallback(() => {
         onInfoPress(address, accountIndex)
@@ -55,7 +63,7 @@ export const LedgerAccountSelectionRow = ({
 
     return (
         <SelectableAccountCheckboxRow
-            title={truncateAlgorandAddress(address)}
+            title={addressCodecs.get(chainId).truncate(address)}
             leadingIcon={
                 // Same glyph resolution as useAccountIcon's hardware entry —
                 // theme-aware, unlike the light-theme SVG this replaced.

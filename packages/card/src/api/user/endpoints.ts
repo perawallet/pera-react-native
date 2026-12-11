@@ -10,20 +10,17 @@
  limitations under the License
  */
 
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { HTTPError } from 'ky'
 import { ZodError } from 'zod'
-import {
-    logger,
-    type Network,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { getCardTransport } from '../transport'
-import type { CardUser, VeriffSession } from '../../models'
+import type { CardUser, KycSession, TaxIdInput } from '../../models'
 import { userResponseSchema, verificationSessionResponseSchema } from './schema'
 import { transformUser } from './transformers'
 
 export type FetchUserParams = {
-    network: Network
+    scope: ChainScope
     signal?: AbortSignal
 }
 
@@ -31,11 +28,11 @@ export type FetchUserParams = {
 export const fetchUser = async (
     params: FetchUserParams,
 ): Promise<Nullable<CardUser>> => {
-    const { network, signal } = params
+    const { scope, signal } = params
 
     try {
         const response = await getCardTransport().request({
-            network,
+            scope,
             method: 'GET',
             path: '/v1/user',
             authenticated: true,
@@ -57,20 +54,20 @@ export const fetchUser = async (
 }
 
 export type FetchVerificationSessionParams = {
-    network: Network
+    scope: ChainScope
     signal?: AbortSignal
 }
 
 /**
- * Starts/returns the Veriff KYC session via GET /v1/user/verification. The
+ * Starts/returns the KYC session via GET /v1/user/verification. The
  * caller opens the returned `sessionUrl`, then polls GET /v1/user for the
  * `verificationState` to transition.
  */
 export const fetchVerificationSession = async (
     params: FetchVerificationSessionParams,
-): Promise<VeriffSession> => {
+): Promise<KycSession> => {
     const response = await getCardTransport().request({
-        network: params.network,
+        scope: params.scope,
         method: 'GET',
         path: '/v1/user/verification',
         authenticated: true,
@@ -78,4 +75,25 @@ export const fetchVerificationSession = async (
     })
     const parsed = verificationSessionResponseSchema.parse(response.data)
     return { sessionUrl: parsed.sessionUrl }
+}
+
+export type SetUserTaxIdParams = {
+    scope: ChainScope
+    input: TaxIdInput
+}
+
+/**
+ * Stores the user's tax ID via PATCH /v1/user/tax-id. Baanx keeps the first
+ * value for good: a second call answers 400, and only its support can change it.
+ */
+export const setUserTaxId = async (
+    params: SetUserTaxIdParams,
+): Promise<void> => {
+    await getCardTransport().request({
+        scope: params.scope,
+        method: 'PATCH',
+        path: '/v1/user/tax-id',
+        authenticated: true,
+        data: params.input,
+    })
 }

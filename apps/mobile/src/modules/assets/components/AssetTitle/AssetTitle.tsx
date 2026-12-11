@@ -10,72 +10,68 @@
  limitations under the License
  */
 
+import type { ReactNode } from 'react'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
-import { isAlgoAssetId } from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { CopyableText } from '@components/CopyableText'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
-import { AssetIcon } from '../AssetIcon'
-import { useMemo } from 'react'
-import type { TypographyVariant } from '@theme/typography'
+import { useAssetTitle } from './useAssetTitle'
+import { AssetIcon } from '@components/AssetIcon'
+import type { FontWeight, TypographyVariant } from '@theme/typography'
 
 export type AssetTitleProps = {
     asset: PeraAsset
+    /** The asset's chain; decides whether it is that chain's native coin. */
+    chainId: ChainId
     showId?: boolean
     nameVariant?: TypographyVariant
+    nameWeight?: FontWeight
+    /** Rendered under the id, e.g. the network the asset is on. */
+    footer?: ReactNode
 }
 
 export const AssetTitle = ({
     asset,
+    chainId,
     showId = false,
     nameVariant = 'h4',
+    nameWeight,
+    footer,
 }: AssetTitleProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-
-    const isAlgo = useMemo(() => isAlgoAssetId(asset.assetId), [asset.assetId])
-
-    const isSuspicious = useMemo(
-        () => asset.peraMetadata?.verificationTier === 'suspicious',
-        [asset.peraMetadata?.verificationTier],
-    )
-
-    const isDeleted = asset.peraMetadata?.isDeleted === true
+    const {
+        displayName,
+        verificationIcon,
+        isSuspicious,
+        isDeleted,
+        isIdVisible,
+    } = useAssetTitle({ asset, chainId, showId })
 
     return (
         <PWView style={styles.container}>
             <AssetIcon
                 asset={asset}
+                chainId={chainId}
                 size='lg'
             />
             <PWView style={styles.textContainer}>
                 <PWView style={styles.nameContainer}>
                     <PWText
                         variant={nameVariant}
+                        weight={nameWeight}
                         style={
                             isSuspicious ? styles.suspiciousName : styles.name
                         }
                         truncate
                     >
-                        {isAlgo ? 'Algo' : asset.name}
+                        {displayName}
                     </PWText>
-                    {isAlgo && (
+                    {verificationIcon && (
                         <PWIcon
-                            name='assets/trusted'
-                            size={'sm'}
-                        />
-                    )}
-                    {!isAlgo &&
-                        asset.peraMetadata?.verificationTier === 'verified' && (
-                            <PWIcon
-                                name='assets/verified'
-                                size={'sm'}
-                            />
-                        )}
-                    {!isAlgo && isSuspicious && (
-                        <PWIcon
-                            name='assets/suspicious'
+                            name={verificationIcon}
                             size={'sm'}
                         />
                     )}
@@ -88,7 +84,7 @@ export const AssetTitle = ({
                         {t('asset.deleted_label')}
                     </PWText>
                 )}
-                {!isDeleted && showId && (
+                {isIdVisible && (
                     <CopyableText copyValue={String(asset.assetId)}>
                         <PWText
                             variant='caption'
@@ -98,6 +94,7 @@ export const AssetTitle = ({
                         </PWText>
                     </CopyableText>
                 )}
+                {footer}
             </PWView>
         </PWView>
     )

@@ -11,12 +11,13 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import { useOnrampSigningAccounts } from '@perawallet/wallet-core-onramp'
 import {
-    canSignWith,
-    useAllAccounts,
     type WalletAccount,
+    useSigningAccountsOnAnyChain,
 } from '@perawallet/wallet-core-accounts'
 
+import { useAppNavigation } from '@hooks/useAppNavigation'
 import { AccountDrawerSelectHeader } from './AccountDrawerSelectHeader'
 import type { AccountDrawerPickerProps } from './types'
 
@@ -25,21 +26,19 @@ import type { AccountDrawerPickerProps } from './types'
  * than the props themselves: the props include a header element rebuilt on every
  * render, and pushing that through context state would re-render on a loop.
  */
-export type AccountPickerKind = 'portfolio' | 'select'
+export type AccountPickerKind = 'portfolio' | 'select' | 'card' | 'fund'
 
 /** Browsing: portfolio value on top, search, and the Pera Card row. */
 export const usePortfolioPicker = (): AccountDrawerPickerProps =>
     useMemo(() => ({ showSearch: true, showPeraCardActivation: true }), [])
 
-/**
- * Picking an account to act with — only accounts this wallet can sign for, and
- * a prompt in place of the portfolio.
- */
-export const useSigningPicker = (): AccountDrawerPickerProps => {
-    const accounts = useAllAccounts()
-
+/** Picking an account to act with, limited to `accounts`, with a prompt in place of the portfolio. */
+export const useAccountListPicker = (
+    accounts: readonly WalletAccount[],
+): AccountDrawerPickerProps => {
     const accountFilter = useCallback(
-        (account: WalletAccount) => canSignWith(account, accounts),
+        (account: WalletAccount) =>
+            accounts.some(candidate => candidate.id === account.id),
         [accounts],
     )
 
@@ -53,8 +52,40 @@ export const useSigningPicker = (): AccountDrawerPickerProps => {
     )
 }
 
+/** Picking an account to act with — only accounts this wallet can sign for. */
+export const useSigningPicker = (): AccountDrawerPickerProps =>
+    useAccountListPicker(useSigningAccountsOnAnyChain())
+
+/** Picking an account to fund: accounts that something held signs for on a chain Fund can buy onto. */
+export const useFundPicker = (): AccountDrawerPickerProps =>
+    useAccountListPicker(useOnrampSigningAccounts())
+
 /**
- * Both shapes, so the drawer can pick one without calling a hook conditionally.
+ * Browsing from a screen that is not an account: the same list as `portfolio`,
+ * but picking one has to navigate, since the screen underneath shows the card
+ * rather than the selected account and would otherwise stay put. Names
+ * AccountDetails explicitly: a bare 'Home' resolves to whatever that stack has
+ * on top, which is the card screen itself.
+ */
+export const useCardPicker = (): AccountDrawerPickerProps => {
+    const navigation = useAppNavigation()
+    const portfolio = usePortfolioPicker()
+
+    const onSelected = useCallback(() => {
+        navigation.navigate('TabBar', {
+            screen: 'Home',
+            params: { screen: 'AccountDetails' },
+        })
+    }, [navigation])
+
+    return useMemo(
+        () => ({ ...portfolio, onSelected }),
+        [portfolio, onSelected],
+    )
+}
+
+/**
+ * Every shape, so the drawer can pick one without calling a hook conditionally.
  * Screens use the specific hook directly and spread it into their own
  * `AccountSelection`, which keeps one definition behind the drawer and the
  * bottom-sheet fallback alike.
@@ -65,6 +96,11 @@ export const useAccountPickers = (): Record<
 > => {
     const portfolio = usePortfolioPicker()
     const select = useSigningPicker()
+    const card = useCardPicker()
+    const fund = useFundPicker()
 
-    return useMemo(() => ({ portfolio, select }), [portfolio, select])
+    return useMemo(
+        () => ({ portfolio, select, card, fund }),
+        [portfolio, select, card, fund],
+    )
 }

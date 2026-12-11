@@ -11,10 +11,11 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { orderCard, CardOrderNotVerifiedError } from '../api/card'
 import {
     getCardApiError,
+    isCardAlreadyOrderedError,
     isDuplicateError,
     isNotVerifiedError,
 } from '../api/errors'
@@ -33,20 +34,22 @@ export type UseOrderCardMutationResult = CardMutationResult<void>
  * Registered under `cardMutationKeys.order` so concurrent mounted callers
  * (dashboard shell + details tab) can observe one shared in-flight attempt.
  */
-export const useOrderCardMutation = (): UseOrderCardMutationResult => {
-    const { network } = useNetwork()
+export const useOrderCardMutation = (
+    scope: ChainScope,
+): UseOrderCardMutationResult => {
     const queryClient = useQueryClient()
 
     const mutation = useMutation<void, Error, void>({
         mutationKey: cardMutationKeys.order,
         mutationFn: async () => {
             try {
-                await orderCard({ network })
+                await orderCard({ scope })
             } catch (error) {
                 const apiError = await getCardApiError(error)
                 if (
                     apiError.code === 'CARD_EXISTS' ||
-                    isDuplicateError(apiError)
+                    isDuplicateError(apiError) ||
+                    isCardAlreadyOrderedError(apiError)
                 ) {
                     return
                 }
@@ -59,7 +62,7 @@ export const useOrderCardMutation = (): UseOrderCardMutationResult => {
         throwOnError: false,
         onSuccess: () => {
             void queryClient.invalidateQueries({
-                queryKey: cardQueryKeys.status(network),
+                queryKey: cardQueryKeys.status(scope),
             })
         },
         onError: error => {
@@ -68,7 +71,7 @@ export const useOrderCardMutation = (): UseOrderCardMutationResult => {
             // back to the verification-pending view.
             if (error instanceof CardOrderNotVerifiedError) {
                 void queryClient.invalidateQueries({
-                    queryKey: cardQueryKeys.user(network),
+                    queryKey: cardQueryKeys.user(scope),
                 })
             }
         },

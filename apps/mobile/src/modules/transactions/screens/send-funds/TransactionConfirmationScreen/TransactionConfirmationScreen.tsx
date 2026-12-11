@@ -11,10 +11,9 @@
  */
 
 import {
+    PWButton,
     PWDivider,
-    PWIcon,
     PWScreen,
-    PWText,
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
@@ -22,18 +21,24 @@ import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 
 import { KeyValueRow } from '@components/KeyValueRow'
 import { AssetAmount } from '@components/AssetAmount'
+import { AssetIcon } from '@components/AssetIcon'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { Decimal } from 'decimal.js'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
+import { AccountDisplay } from '@components/AccountDisplay'
 import { QuantumFeeExplainer } from '@modules/transactions/components/QuantumFeeExplainer'
 import { AddressDisplay } from '@components/AddressDisplay'
+import { InfoCallout } from '@components/InfoCallout'
 import { useStyles } from './styles'
-import { ALGO_ASSET, toWholeUnits } from '@perawallet/wallet-core-assets'
 import { useLanguage } from '@hooks/useLanguage'
+import { useNavigationHeader } from '@hooks/useNavigationHeader'
+import { ChainChip } from '@modules/chain-ui/icon'
 import { LoadingView } from '@components/LoadingView'
 import { useTransactionConfirmationScreen } from './useTransactionConfirmationScreen'
 import { CloseAccountWarning } from './CloseAccountWarning'
-import { RecipientBelowMbrWarning } from '../RecipientBelowMbrWarning/RecipientBelowMbrWarning'
+import { SendTotalRow } from './SendTotalRow'
+import { RecipientWarning } from '../RecipientWarning/RecipientWarning'
+import { RecipientSafetyNotice } from '../RecipientSafetyNotice'
+import { useSaveRecipientContact } from './useSaveRecipientContact'
 
 export const TransactionConfirmationScreen = () => {
     const styles = useStyles()
@@ -44,22 +49,42 @@ export const TransactionConfirmationScreen = () => {
         destination,
         selectedAccount,
         selectedAssetId,
-        params,
-        paramsPending,
+        scope,
+        title,
+        feeAmount,
+        feePresets,
+        isFeePending,
+        feePreset,
+        setFeePreset,
         isQuantumFee,
         currentBalance,
         currentBalancePending,
         note,
+        FeeSection,
+        TrailingSection,
         openNote,
+        openRecipientAddress,
         handleConfirm,
         isCollectible,
         isReady,
         isCloseAccount,
-        isRecipientBelowMbr,
-        recipientMbrDisplay,
+        recipientWarning,
         isRecipientInfoPending,
+        recipientSafety,
         isSigning,
+        total,
+        feeShortfall,
+        isFeeCoveragePending,
+        feeError,
+        retryFee,
     } = useTransactionConfirmationScreen()
+    const { canSaveRecipient, saveRecipient } = useSaveRecipientContact(
+        destination,
+        scope,
+        isSigning,
+    )
+
+    useNavigationHeader({ title })
 
     if (!isReady) {
         return <LoadingView variant='circle' />
@@ -70,9 +95,49 @@ export const TransactionConfirmationScreen = () => {
             footer={
                 <PWView style={CONFIRM_ACTION_LAYOUT}>
                     {isCloseAccount && <CloseAccountWarning />}
-                    {isRecipientBelowMbr && (
-                        <RecipientBelowMbrWarning
-                            minBalance={recipientMbrDisplay}
+                    {recipientWarning && (
+                        <RecipientWarning notice={recipientWarning} />
+                    )}
+                    {!!destination && (
+                        <RecipientSafetyNotice
+                            assessment={recipientSafety.assessment}
+                            isChecking={recipientSafety.isPending}
+                            recipient={destination}
+                            scope={scope}
+                            isAcknowledged={recipientSafety.isAcknowledged}
+                            onToggleAcknowledged={
+                                recipientSafety.toggleAcknowledged
+                            }
+                        />
+                    )}
+                    {feeShortfall && (
+                        <InfoCallout
+                            title={feeShortfall.title}
+                            body={feeShortfall.body}
+                            icon='error-circle'
+                            iconVariant='error'
+                            style={styles.footerNotice}
+                            testID='send_fee_shortfall'
+                        />
+                    )}
+                    {feeError && (
+                        <InfoCallout
+                            title={feeError.title}
+                            body={feeError.body}
+                            icon='error-circle'
+                            iconVariant='error'
+                            style={styles.footerNotice}
+                            testID='send_fee_error'
+                        />
+                    )}
+                    {feeError?.canRetry && (
+                        <PWButton
+                            variant='secondary'
+                            title={t('common.retry.label')}
+                            onPress={retryFee}
+                            isLoading={feeError.isRetrying}
+                            style={styles.footerNotice}
+                            testID='send_fee_retry_button'
                         />
                     )}
                     <ConfirmAction
@@ -80,7 +145,12 @@ export const TransactionConfirmationScreen = () => {
                         onConfirm={handleConfirm}
                         isLoading={isSigning}
                         isDisabled={
-                            isRecipientBelowMbr || isRecipientInfoPending
+                            !!recipientWarning ||
+                            isRecipientInfoPending ||
+                            recipientSafety.isConfirmBlocked ||
+                            isFeeCoveragePending ||
+                            !!feeShortfall ||
+                            !!feeError
                         }
                         testID='send_confirm_button'
                     />
@@ -89,62 +159,113 @@ export const TransactionConfirmationScreen = () => {
         >
             <PWView style={styles.scrollContent}>
                 <KeyValueRow title={t('send_funds.confirmation.amount')}>
-                    <AssetAmount
-                        variant='h3'
-                        asset={asset}
-                        showSymbol
-                        ignorePrivacyMode
-                        value={amount ?? new Decimal(0)}
-                    />
+                    <PWView style={styles.amountRow}>
+                        {!!asset && (
+                            <AssetIcon
+                                asset={asset}
+                                chainId={scope.chainId}
+                                size='md'
+                                shape={isCollectible ? 'square' : 'circle'}
+                            />
+                        )}
+                        <PWView style={styles.amount}>
+                            <AssetAmount
+                                chainId={scope.chainId}
+                                variant='h3'
+                                asset={asset}
+                                density='exact'
+                                showSymbol
+                                ignorePrivacyMode
+                                truncate={false}
+                                value={amount ?? new Decimal(0)}
+                                testID='send_confirm_amount'
+                            />
+                        </PWView>
+                    </PWView>
                     {!isCollectible && (
                         <PreferredAmount
                             style={styles.secondaryAmount}
                             sourceAmount={amount}
                             sourceAssetId={selectedAssetId ?? ''}
+                            scope={scope}
                             showSymbol
                             ignorePrivacyMode
                         />
                     )}
+                    <ChainChip
+                        chainId={scope.chainId}
+                        style={styles.networkChip}
+                        testID='send_confirm_network'
+                    />
                 </KeyValueRow>
                 <PWDivider />
                 {!!selectedAccount && (
                     <KeyValueRow title={t('send_funds.confirmation.account')}>
                         <AccountDisplay
                             account={selectedAccount}
+                            chainId={scope.chainId}
                             showChevron={false}
+                            showChainBadge
+                            hideBackupBadge
                         />
                     </KeyValueRow>
                 )}
                 {!!destination && (
                     <KeyValueRow title={t('send_funds.confirmation.to')}>
-                        <AddressDisplay
-                            address={destination}
-                            showCopy={false}
-                        />
+                        <PWTouchableOpacity
+                            onPress={openRecipientAddress}
+                            accessibilityRole='button'
+                            accessibilityHint={t(
+                                'send_funds.confirmation.view_full_address',
+                            )}
+                            testID='send_confirm_recipient'
+                        >
+                            <AddressDisplay
+                                address={destination}
+                                scope={scope}
+                                forceShowIcon
+                                showChainBadge
+                                hideBackupBadge
+                                addressFormat='full'
+                                showCopy={false}
+                            />
+                        </PWTouchableOpacity>
+                        {canSaveRecipient ? (
+                            <PWButton
+                                variant='linkPositive'
+                                title={t(
+                                    'send_funds.confirmation.add_to_contacts',
+                                )}
+                                paddingStyle='none'
+                                onPress={saveRecipient}
+                                style={styles.addContact}
+                                testID='send_save_recipient_contact_button'
+                            />
+                        ) : null}
                     </KeyValueRow>
                 )}
-                <KeyValueRow title={t('send_funds.confirmation.fee')}>
-                    <PWView style={styles.feeValueContainer}>
-                        <AssetAmount
-                            asset={ALGO_ASSET}
-                            showSymbol
-                            ignorePrivacyMode
-                            value={
-                                params?.minFee != null
-                                    ? toWholeUnits(params.minFee, ALGO_ASSET)
-                                    : null
-                            }
-                            isLoading={paramsPending}
-                        />
-                        {isQuantumFee && <QuantumFeeExplainer />}
-                    </PWView>
-                </KeyValueRow>
+                <FeeSection
+                    scope={scope}
+                    amount={feeAmount}
+                    presets={feePresets}
+                    isLoading={isFeePending}
+                    selectedPreset={feePreset}
+                    onPresetChange={setFeePreset}
+                    accessory={
+                        isQuantumFee ? <QuantumFeeExplainer /> : undefined
+                    }
+                />
+                <SendTotalRow
+                    total={total}
+                    chainId={scope.chainId}
+                />
                 <PWDivider />
                 {currentBalance && (
                     <KeyValueRow
                         title={t('send_funds.confirmation.current_balance')}
                     >
                         <AssetAmount
+                            chainId={scope.chainId}
                             asset={asset}
                             showSymbol
                             value={currentBalance.amount}
@@ -154,38 +275,19 @@ export const TransactionConfirmationScreen = () => {
                             <PreferredAmount
                                 sourceAmount={currentBalance.amount}
                                 sourceAssetId={selectedAssetId ?? ''}
+                                scope={scope}
                                 showSymbol
                                 style={styles.secondaryAmount}
                             />
                         )}
                     </KeyValueRow>
                 )}
-                <PWDivider />
-                <KeyValueRow title={t('send_funds.confirmation.note')}>
-                    {!!note && <PWText>{note}</PWText>}
-                    {!!note && (
-                        <PWTouchableOpacity
-                            onPress={openNote}
-                            style={styles.linkContainer}
-                        >
-                            <PWIcon
-                                name='edit-pen'
-                                variant='link'
-                                size='sm'
-                            />
-                            <PWText style={styles.link}>
-                                {t('send_funds.confirmation.edit')}
-                            </PWText>
-                        </PWTouchableOpacity>
-                    )}
-                    {!note && (
-                        <PWTouchableOpacity onPress={openNote}>
-                            <PWText style={styles.link}>
-                                {t('send_funds.add_note.button')}
-                            </PWText>
-                        </PWTouchableOpacity>
-                    )}
-                </KeyValueRow>
+                {TrailingSection && (
+                    <TrailingSection
+                        note={note}
+                        onEditNote={openNote}
+                    />
+                )}
             </PWView>
         </PWScreen>
     )

@@ -22,15 +22,23 @@ export type TitledExpandablePanelProps = {
     title: React.ReactNode | string
     iconPressed?: () => void
     containerStyle?: StyleProp<ViewStyle>
+    headerStyle?: StyleProp<ViewStyle>
     contentStyle?: StyleProp<ViewStyle>
     startExpanded?: boolean
+    /** Down when collapsed and up when expanded, instead of right and down. */
+    hasVerticalChevron?: boolean
+    /** On the header touchable. */
+    testID?: string
 } & PropsWithChildren
 
 export const TitledExpandablePanel = ({
     title,
     containerStyle,
+    headerStyle,
     contentStyle,
     startExpanded = false,
+    hasVerticalChevron = false,
+    testID,
     children,
     iconPressed,
 }: TitledExpandablePanelProps) => {
@@ -40,17 +48,20 @@ export const TitledExpandablePanel = ({
         setExpanded(!expanded)
     }
 
+    const collapsedRotation = hasVerticalChevron ? '90deg' : '0deg'
+    const expandedRotation = hasVerticalChevron ? '-90deg' : '90deg'
     const iconStyle = useAnimatedStyle(() => {
         return {
             transform: [
                 {
-                    rotate: withTiming(expanded ? '90deg' : '0deg', {
-                        duration: EXPANDABLE_PANEL_ANIMATION_DURATION,
-                    }),
+                    rotate: withTiming(
+                        expanded ? expandedRotation : collapsedRotation,
+                        { duration: EXPANDABLE_PANEL_ANIMATION_DURATION },
+                    ),
                 },
             ],
         }
-    }, [expanded])
+    }, [expanded, collapsedRotation, expandedRotation])
 
     const handleIconPress = (event: GestureResponderEvent) => {
         event.stopPropagation()
@@ -62,7 +73,10 @@ export const TitledExpandablePanel = ({
         <PWView style={containerStyle}>
             <PWTouchableOpacity
                 onPress={onPress}
-                style={styles.header}
+                style={
+                    headerStyle ? [styles.header, headerStyle] : styles.header
+                }
+                testID={testID}
             >
                 {typeof title === 'string' ? (
                     <PWView style={styles.titleContainer}>

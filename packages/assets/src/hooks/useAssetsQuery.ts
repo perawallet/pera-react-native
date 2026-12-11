@@ -11,13 +11,13 @@
  */
 
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { hashKey, useQuery } from '@tanstack/react-query'
 import type { PeraAsset } from '../models'
 import { getAssetsQueryKey } from './querykeys'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useStableIdList } from '@perawallet/wallet-core-shared'
+import { logger, useStableIdList } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { getAssetsByIds } from '../db'
-import { fetchAndPersistAssets } from '../sync/asset-syncer'
+import { fetchAndPersistAssets, nativeAssetFor } from '../chain-adapter'
 
 type UseAssetsQueryResult = {
     data: Map<string, PeraAsset>
@@ -26,6 +26,12 @@ type UseAssetsQueryResult = {
     isRefetching: boolean
     isError: boolean
 }
+
+// Rows served after a failed refresh go stale at once, so the next mount or
+// reconnect retries the refresh instead of pinning them (and their verification
+// tier) for the session under `staleTime: Infinity`. Keyed by query hash, not
+// data: structural sharing keeps the old array when a later refresh matches it.
+const servedAfterFailedRefresh = new Set<string>()
 
 type UseAssetsQueryOptions = {
     /**
@@ -40,33 +46,59 @@ type UseAssetsQueryOptions = {
 }
 
 export const useAssetsQuery = (
+    scope: ChainScope,
     ids: string[],
     { fetchMissing = false }: UseAssetsQueryOptions = {},
 ): UseAssetsQueryResult => {
-    const { network } = useNetwork()
+    const nativeAsset = nativeAssetFor(scope.chainId)
 
     // Keep a stable reference to ids — only update when the actual content
     // changes. This prevents query recomputation when callers pass a new array
     // with the same values.
     const stableIds = useStableIdList(ids)
+    const isEnabled = stableIds.length > 0
 
-    const query = useQuery({
-        // fetchMissing reads through the network, so it gets its own cache
-        // entry — a DB-only caller must never satisfy it from cache (with
-        // staleTime Infinity that would strand the missing assets).
-        queryKey: fetchMissing
-            ? [...getAssetsQueryKey(stableIds, network), { fetchMissing: true }]
-            : getAssetsQueryKey(stableIds, network),
-        staleTime: Infinity,
+    const query = useQuery<PeraAsset[]>({
+        queryKey: getAssetsQueryKey(stableIds, scope, { fetchMissing }),
+        staleTime: ({ queryHash }) =>
+            servedAfterFailedRefresh.has(queryHash) ? 0 : Infinity,
         // No ids → nothing to fetch. Skip the query entirely so callers that
         // already supply the asset (e.g. the asset-list rows pass skipFetch and
         // get an empty id list) don't mount a live observer per row.
-        enabled: stableIds.length > 0,
-        queryFn: async () => {
-            if (fetchMissing) {
-                await fetchAndPersistAssets(stableIds, network)
+        enabled: isEnabled,
+        queryFn: async ({ queryKey }) => {
+            if (!fetchMissing) {
+                return getAssetsByIds({ assetIds: stableIds, scope })
             }
-            return getAssetsByIds({ assetIds: stableIds, network })
+
+            const queryHash = hashKey(queryKey)
+            try {
+                await fetchAndPersistAssets(stableIds, scope, {
+                    isOnDemand: true,
+                })
+                servedAfterFailedRefresh.delete(queryHash)
+            } catch (error) {
+                // A failed refresh must not hide a stored row: callers read an
+                // absent asset as nonexistent.
+                const stored = await getAssetsByIds({
+                    assetIds: stableIds,
+                    scope,
+                })
+                const storedIds = new Set(stored.map(asset => asset.assetId))
+                const hasEveryId = stableIds.every(
+                    id => id === nativeAsset.assetId || storedIds.has(id),
+                )
+                if (!hasEveryId) throw error
+
+                logger.warn('Asset refresh failed; serving stored rows', {
+                    scope,
+                    count: stored.length,
+                    error,
+                })
+                servedAfterFailedRefresh.add(queryHash)
+                return stored
+            }
+            return getAssetsByIds({ assetIds: stableIds, scope })
         },
     })
 
@@ -81,19 +113,32 @@ export const useAssetsQuery = (
             assets.set(asset.assetId, asset)
         })
 
+        // The native asset's metadata is seeded, never fetched, so a DB miss is
+        // a local-state failure the network can't repair — and consumers that
+        // gate a whole screen on the asset (Send's amount form) would spin
+        // forever. The adapter's record is the one the seed writes.
+        if (
+            query.isFetched &&
+            stableIds.includes(nativeAsset.assetId) &&
+            !assets.has(nativeAsset.assetId)
+        ) {
+            assets.set(nativeAsset.assetId, nativeAsset)
+        }
+
         return assets
-    }, [query.data])
+    }, [query.data, query.isFetched, stableIds, nativeAsset])
 
     return useMemo(
         () => ({
             data,
-            isPending: query.isPending,
+            isPending: isEnabled && query.isPending,
             isFetched: query.isFetched,
             isRefetching: query.isRefetching,
             isError: query.isError,
         }),
         [
             data,
+            isEnabled,
             query.isPending,
             query.isFetched,
             query.isRefetching,

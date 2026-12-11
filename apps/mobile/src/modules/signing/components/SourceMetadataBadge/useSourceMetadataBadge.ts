@@ -12,46 +12,83 @@
 
 import { useMemo } from 'react'
 
-import { stripUrlScheme } from '@perawallet/wallet-core-shared'
+import {
+    isSameOrigin,
+    originOf,
+    stripUrlScheme,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     resolveDisplayableVerificationTier,
     useProjectByUrlQuery,
 } from '@perawallet/wallet-core-projects'
-import type { SignRequestSource } from '@perawallet/wallet-core-signing'
+import {
+    useSigningRequest,
+    type SignRequestSource,
+} from '@perawallet/wallet-core-signing'
+import { useSiteSafetyQuery } from '@perawallet/wallet-core-site-safety'
+import { useLanguage } from '@hooks/useLanguage'
+import { getPreferredDappIcon } from '@modules/walletconnect'
+import { useSignRequestScope } from '../../hooks/useSignRequestScope'
+
+const siteKeyOf = (value?: string): Optional<string> =>
+    stripUrlScheme(value)?.replace(/\/+$/, '').toLowerCase()
 
 export const useSourceMetadataBadge = (
     metadata: SignRequestSource,
     verifiedOrigin?: string,
 ) => {
+    const { currentRequest } = useSigningRequest()
+    const scope = useSignRequestScope(currentRequest)
+    const { t } = useLanguage()
     const { data: project } = useProjectByUrlQuery({
+        scope,
         url: metadata.url,
         isEnabled: !!metadata.url,
     })
 
-    const preferredIcon =
-        metadata.icons?.find(
-            icon =>
-                icon.endsWith('.png') ||
-                icon.endsWith('.jpg') ||
-                icon.endsWith('.jpeg'),
-        ) ?? metadata.icons?.at(0)
-
-    const displayIcon = preferredIcon ?? project?.logoPng
+    const displayIcon = getPreferredDappIcon(metadata.icons) ?? project?.logoPng
     const displayName = metadata.name ?? project?.name
+
+    // Same inputs as the sign gate, so this reads its cached verdict.
+    const attestedOrigin = metadata.verification?.verifiedOrigin
+    const { verdict } = useSiteSafetyQuery({
+        urls: [metadata.url, verifiedOrigin, attestedOrigin],
+        isFlaggedByWalletConnectVerify:
+            metadata.verification?.status === 'scam',
+        isEnabled: !!(metadata.url || verifiedOrigin || attestedOrigin),
+    })
 
     // The lookup key (metadata.url) is peer-asserted, so a `verified` tier is
     // trusted only against the platform-observed origin.
     const verificationTier = resolveDisplayableVerificationTier(
         project,
         verifiedOrigin,
+        verdict.kind !== 'clear',
     )
 
     const url = useMemo(() => stripUrlScheme(metadata.url), [metadata.url])
 
+    // A name that is the host would repeat it in the badge; the view keeps it as its heading.
+    const isNameShown =
+        !!displayName && siteKeyOf(displayName) !== siteKeyOf(url)
+
+    // The name and url above are what the dApp claims about itself.
+    const requestOriginLabel =
+        verifiedOrigin && !isSameOrigin(verifiedOrigin, metadata.url)
+            ? t('dapp.approval.request_origin', {
+                  origin: stripUrlScheme(
+                      originOf(verifiedOrigin) ?? verifiedOrigin,
+                  ),
+              })
+            : undefined
+
     return {
         displayIcon,
         displayName,
+        isNameShown,
         url,
         verificationTier,
+        requestOriginLabel,
     }
 }

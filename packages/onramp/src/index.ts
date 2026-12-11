@@ -10,6 +10,13 @@
  limitations under the License
  */
 
+export {
+    rampChainAdapters,
+    type ConfirmReceiveContext,
+    type EnsureCanReceive,
+    type EnsureCanReceiveParams,
+    type RampChainAdapter,
+} from './chain-adapter'
 export * from './constants'
 export * from './currency-decimals'
 export * from './errors'
@@ -18,4 +25,6 @@ export * from './quotes'
 export * from './api'
 export * from './store'
 export * from './hooks'
+export * from './sender-address'
+export * from './token-identity'
 export * from './utils'

@@ -22,12 +22,15 @@
  * body; `reset()` re-anchors t0 and re-allows a label.
  */
 
+import { toError } from './errors'
 import { logger } from './logging'
 
 const ENABLED =
     (globalThis as { __PERA_TRACER__?: boolean }).__PERA_TRACER__ !== false
 
 const LOG_PREFIX = '⏱️ [TRACE]'
+
+const MARK_MESSAGE = `${LOG_PREFIX} mark`
 
 const DEFAULT_QUERY_CACHE_WINDOW_MS = 30_000
 
@@ -65,12 +68,12 @@ let seen = new Set<string>()
 const fmt = (ms: number): string => `${ms.toFixed(1)}ms`
 
 const logLine = (m: Mark): void => {
-    const metaStr = m.meta ? ` ${JSON.stringify(m.meta)}` : ''
-    logger.info(
-        `${LOG_PREFIX} +${fmt(m.delta).padStart(9)}  @${fmt(m.at).padStart(
-            9,
-        )}  ${m.label}${metaStr}`,
-    )
+    logger.info(MARK_MESSAGE, {
+        label: m.label,
+        atMs: +m.at.toFixed(1),
+        deltaMs: +m.delta.toFixed(1),
+        meta: m.meta,
+    })
 }
 
 /** Re-anchor t0 and clear recorded marks — start a fresh profiling session. */
@@ -109,7 +112,7 @@ const track = async <T>(
         mark(`${label}:error`, {
             ...meta,
             durationMs: +(monotonic() - start).toFixed(1),
-            message: error instanceof Error ? error.message : String(error),
+            message: toError(error).message,
         })
         throw error
     }

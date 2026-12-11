@@ -36,6 +36,7 @@ export const useStyles = makeStyles(theme => ({
     amountInputInnerContainer: {
         borderBottomWidth: 0,
         paddingHorizontal: 0,
+        minHeight: theme.controlHeight.sm,
         backgroundColor: 'transparent',
     },
     amountInput: {
@@ -46,5 +47,9 @@ export const useStyles = makeStyles(theme => ({
     },
     fiatValue: {
         color: theme.colors.textGray,
+    },
+    selector: {
+        alignItems: 'flex-end',
+        gap: theme.spacing.xs,
     },
 }))

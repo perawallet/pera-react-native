@@ -11,45 +11,40 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
+import { useCreateAccount } from '@perawallet/wallet-core-accounts'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useAppNavigation } from '@hooks/useAppNavigation'
-import { useIsMounted } from '@hooks/useIsMounted'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
-import { useIsQuantumAccountsEnabled } from '@hooks/useIsQuantumAccountsEnabled'
-import { routeCapabilities } from '@routes/capabilities'
-import {
-    useCreateAccount,
-    useCreateNextHDAccount,
-    useHDWalletGroups,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import { useModalState } from '@hooks/useModalState'
-import { useErrorToast } from '@hooks/useErrorToast'
+import { useCapability } from '@hooks/useCapability'
 import { useLanguage } from '@hooks/useLanguage'
-import { deferToNextCycle, type Nullable } from '@perawallet/wallet-core-shared'
-import { useWebView } from '@modules/webview'
+import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
 import type { IconName } from '@components/core'
-import { useMultisigCreationStore } from '@modules/multisig/hooks/useMultisigCreation'
+import { useWatchableChainIds } from '@modules/onboarding/hooks'
+import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
 import type { AccountOption } from '@modules/onboarding/types'
-import { trackEvent, OnboardingEvent } from '@analytics'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { useRunCreateAccount } from '../../hooks/useRunCreateAccount'
+import { useLocalKeyCreateOptions } from '../../hooks/useLocalKeyCreateOptions'
 
-// Default loading-overlay title shown while an account is being created.
-// Individual create flows (e.g. Quantum keygen) can override it per call.
-const DEFAULT_CREATING_TITLE_KEY = 'onboarding.create_account.processing'
+export type UseAddAccountScreenResult = {
+    isCreatingAccount: boolean
+    creatingTitleKey: I18nKey
+    mainOptions: AccountOption[]
+    otherOptions: AccountOption[]
+    handleClose: () => void
+    handleTermsPress: () => void
+    handlePrivacyPress: () => void
+    isOtherOptionsVisible: boolean
+    handleToggleOtherOptions: () => void
+}
 
-export const useAddAccountScreen = () => {
+export const useAddAccountScreen = (): UseAddAccountScreenResult => {
     const navigation = useAppNavigation()
-    const isMounted = useIsMounted()
-    const {
-        buildHdWalletAccount,
-        buildAlgo25WalletAccount,
-        buildQuantumWalletAccount,
-    } = useCreateAccount()
-    const { buildNextHDAccount, hasHDWallet } = useCreateNextHDAccount()
-    const { hasMultipleHDWallets } = useHDWalletGroups()
-    const { showError } = useErrorToast()
-    const { t } = useLanguage()
+    const scope = useHomeChainScope()
+    const { buildHdWalletAccount } = useCreateAccount(scope)
+    const { currentLanguage } = useLanguage()
     const { pushWebView } = useWebView()
     // TODO(card): TEMP — a completed Baanx onboarding persists `isAuthenticated`,
     // which hides this entry with no in-app way to clear it. Force it visible in
@@ -59,79 +54,22 @@ export const useAddAccountScreen = () => {
     const { isAuthenticated } = useCardSession()
     const hasCardSession = isDebug || isStaging ? false : isAuthenticated
     const isPeraCardEnabled = useIsPeraCardEnabled()
-    const isQuantumAccountsEnabled = useIsQuantumAccountsEnabled()
+    const canAddWatchAccount = useCapability({ anyChain: 'watchAccounts' })
+    const watchAccountCopy = watchAccountCopyFor(useWatchableChainIds())
 
-    const {
-        isOpen: isCreatingAccount,
-        open: openCreatingAccount,
-        close: closeCreatingAccount,
-    } = useModalState()
-    const [creatingTitleKey, setCreatingTitleKey] = useState(
-        DEFAULT_CREATING_TITLE_KEY,
-    )
-    const {
-        isOpen: isMultisigIntroductionVisible,
-        open: openMultisigIntroduction,
-        close: closeMultisigIntroduction,
-    } = useModalState()
-
-    const resetMultisigCreation = useMultisigCreationStore(
-        state => state.resetState,
-    )
+    const { isCreatingAccount, creatingTitleKey, runCreateAccount } =
+        useRunCreateAccount()
+    const createOptions = useLocalKeyCreateOptions({
+        chainId: scope.chainId,
+        runCreateAccount,
+        isCreatingAccount,
+    })
     const [isOtherOptionsVisible, setIsOtherOptionsVisible] = useState(false)
 
-    // Shared create-account flow: open the creating-account state, create on the
-    // next cycle, navigate to naming on success, toast on failure, always close.
-    // `titleKey` overrides the loading-overlay title for flows that need their
-    // own copy (e.g. the heavier Quantum keygen).
-    const runCreateAccount = useCallback(
-        (
-            create: () => Promise<Nullable<WalletAccount>>,
-            titleKey: string = DEFAULT_CREATING_TITLE_KEY,
-        ) => {
-            setCreatingTitleKey(titleKey)
-            openCreatingAccount()
-            void deferToNextCycle(async () => {
-                try {
-                    const newAccount = await create()
-                    if (!isMounted()) return
-                    if (newAccount) {
-                        navigation.push('NameAccount', { account: newAccount })
-                    }
-                } catch (error) {
-                    if (!isMounted()) return
-                    showError(error, t('onboarding.create_account.error_title'))
-                } finally {
-                    if (isMounted()) closeCreatingAccount()
-                }
-            })
-        },
-        [
-            isMounted,
-            openCreatingAccount,
-            closeCreatingAccount,
-            navigation,
-            showError,
-            t,
-        ],
+    const handleOpenAddAccountOptions = useCallback(
+        () => navigation.push('AddAccountOptions', { chainId: scope.chainId }),
+        [navigation, scope.chainId],
     )
-
-    const handleAddAccount = useCallback(() => {
-        if (!hasHDWallet) return
-
-        if (hasMultipleHDWallets) {
-            navigation.push('SelectHDWallet')
-            return
-        }
-
-        runCreateAccount(buildNextHDAccount)
-    }, [
-        hasHDWallet,
-        hasMultipleHDWallets,
-        navigation,
-        buildNextHDAccount,
-        runCreateAccount,
-    ])
 
     const handleOpenImportAccountOptions = useCallback(
         () => navigation.push('ImportAccountOptions'),
@@ -146,21 +84,25 @@ export const useAddAccountScreen = () => {
     const handleTermsPress = useCallback(
         () =>
             pushWebView({
-                url: config.termsOfServiceUrl,
+                url: withLanguageParam(
+                    config.termsOfServiceUrl,
+                    currentLanguage,
+                ),
                 id: 'terms-of-service',
             }),
-        [pushWebView],
+        [pushWebView, currentLanguage],
     )
     const handlePrivacyPress = useCallback(
         () =>
-            pushWebView({ url: config.privacyPolicyUrl, id: 'privacy-policy' }),
-        [pushWebView],
+            pushWebView({
+                url: withLanguageParam(
+                    config.privacyPolicyUrl,
+                    currentLanguage,
+                ),
+                id: 'privacy-policy',
+            }),
+        [pushWebView, currentLanguage],
     )
-    const handleContinueMultisigIntroduction = useCallback(() => {
-        closeMultisigIntroduction()
-        resetMultisigCreation()
-        navigation.navigate('Multisig', { screen: 'CreateMultisig' })
-    }, [closeMultisigIntroduction, navigation, resetMultisigCreation])
 
     const handleWatchAddress = useCallback(
         () => navigation.push('WatchInfo'),
@@ -173,112 +115,52 @@ export const useAddAccountScreen = () => {
         )
     }, [buildHdWalletAccount, runCreateAccount])
 
-    const handleCreateAlgo25 = useCallback(() => {
-        runCreateAccount(() => buildAlgo25WalletAccount({}))
-    }, [buildAlgo25WalletAccount, runCreateAccount])
-
-    const handleCreateQuantum = useCallback(() => {
-        trackEvent(OnboardingEvent.CreateAccountQuantum)
-        // Quantum keygen is heavier than Ed25519, so surface a Quantum-specific
-        // progress title while it runs. Mirrors handleCreateAlgo25 otherwise:
-        // build in memory, then NameAccount persists after the user names it.
-        runCreateAccount(
-            () => buildQuantumWalletAccount(),
-            'onboarding.add_account.quantum_creating_title',
-        )
-    }, [buildQuantumWalletAccount, runCreateAccount])
-
-    const handleLearnMoreQuantum = useCallback(
-        () =>
-            pushWebView({
-                url: config.quantumAccountSupportUrl,
-                id: 'quantum-account-support',
-            }),
-        [pushWebView],
-    )
-
     const mainOptions: AccountOption[] = useMemo(
         () =>
-            [
-                hasHDWallet && {
-                    testID: 'add_account_add_button',
-                    titleKey: 'onboarding.add_account.add_account_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.add_account_option_description',
-                    leftIcon: 'wallet-add' as IconName,
-                    onPress: handleAddAccount,
-                    isDisabled: isCreatingAccount,
-                },
-                !hasHDWallet && {
-                    testID: 'add_account_create_universal_wallet_button',
-                    titleKey:
-                        'onboarding.add_account.create_universal_wallet_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.create_universal_wallet_option_description',
-                    leftIcon: 'wallet-with-algo' as IconName,
-                    onPress: handleCreateUniversalWallet,
-                    isDisabled: isCreatingAccount,
-                },
-                isQuantumAccountsEnabled && {
-                    testID: 'add_account_create_quantum_button',
-                    titleKey:
-                        'onboarding.add_account.quantum_account_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.quantum_account_option_description',
-                    leftIcon: 'quantum' as IconName,
-                    onPress: handleCreateQuantum,
-                    isDisabled: isCreatingAccount,
-                    badge: {
-                        labelKey:
-                            'onboarding.add_account.quantum_account_option_badge',
-                        variant: 'new',
+            (
+                [
+                    {
+                        testID: 'add_account_add_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.add_account_option_title',
+                        ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.add_account_option_description',
+                        ),
+                        leftIcon: 'wallet-add' as IconName,
+                        onPress: handleOpenAddAccountOptions,
+                        isDisabled: isCreatingAccount,
                     },
-                    learnMore: {
-                        labelKey:
-                            'onboarding.add_account.quantum_account_option_learn_more',
-                        onPress: handleLearnMoreQuantum,
+                    isPeraCardEnabled &&
+                        !hasCardSession && {
+                            testID: 'add_account_pera_card_button',
+                            titleKey: i18nKey(
+                                'onboarding.add_account.pera_card_option_title',
+                            ),
+                            descriptionKey: i18nKey(
+                                'onboarding.add_account.pera_card_option_description',
+                            ),
+                            leftIcon: 'card' as IconName,
+                            onPress: handleAddPeraCard,
+                        },
+                    {
+                        testID: 'add_account_import_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.import_account_option_title',
+                        ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.import_account_option_description',
+                        ),
+                        leftIcon: 'wallet-import' as IconName,
+                        onPress: handleOpenImportAccountOptions,
                     },
-                },
-                routeCapabilities.sharedAccounts && {
-                    testID: 'add_account_create_multisig_button',
-                    titleKey:
-                        'onboarding.add_account.create_multisig_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.create_multisig_option_description',
-                    leftIcon: 'people' as IconName,
-                    onPress: openMultisigIntroduction,
-                },
-                isPeraCardEnabled &&
-                    !hasCardSession && {
-                        testID: 'add_account_pera_card_button',
-                        titleKey:
-                            'onboarding.add_account.pera_card_option_title',
-                        descriptionKey:
-                            'onboarding.add_account.pera_card_option_description',
-                        leftIcon: 'card' as IconName,
-                        onPress: handleAddPeraCard,
-                    },
-                {
-                    testID: 'add_account_import_button',
-                    titleKey:
-                        'onboarding.add_account.import_account_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.import_account_option_description',
-                    leftIcon: 'wallet-import' as IconName,
-                    onPress: handleOpenImportAccountOptions,
-                },
-            ].filter(Boolean) as AccountOption[],
+                ] satisfies (AccountOption | false)[]
+            ).filter((option): option is AccountOption => !!option),
         [
-            hasHDWallet,
-            handleAddAccount,
-            handleCreateUniversalWallet,
-            isQuantumAccountsEnabled,
-            handleCreateQuantum,
-            handleLearnMoreQuantum,
             isCreatingAccount,
-            openMultisigIntroduction,
-            hasCardSession,
+            handleOpenAddAccountOptions,
             isPeraCardEnabled,
+            hasCardSession,
             handleAddPeraCard,
             handleOpenImportAccountOptions,
         ],
@@ -286,44 +168,45 @@ export const useAddAccountScreen = () => {
 
     const otherOptions: AccountOption[] = useMemo(
         () =>
-            [
-                {
-                    testID: 'add_account_watch_button',
-                    titleKey:
-                        'onboarding.add_account.watch_address_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.watch_address_option_description',
-                    leftIcon: 'eye' as IconName,
-                    onPress: handleWatchAddress,
-                },
-                hasHDWallet && {
-                    testID: 'add_account_create_universal_wallet_button',
-                    titleKey:
-                        'onboarding.add_account.create_universal_wallet_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.create_universal_wallet_option_description',
-                    leftIcon: 'wallet-with-algo' as IconName,
-                    onPress: handleCreateUniversalWallet,
-                    isDisabled: isCreatingAccount,
-                },
-                {
-                    testID: 'add_account_create_algo25_button',
-                    titleKey:
-                        'onboarding.add_account.create_algo25_option_title',
-                    descriptionKey:
-                        'onboarding.add_account.create_algo25_option_description',
-                    leftIcon: 'wallet' as IconName,
-                    onPress: handleCreateAlgo25,
-                    isDisabled: isCreatingAccount,
-                },
-            ].filter(Boolean) as AccountOption[],
+            (
+                [
+                    canAddWatchAccount && {
+                        testID: 'add_account_watch_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.watch_address_option_title',
+                        ),
+                        descriptionKey: watchAccountCopy.optionDescriptionKey,
+                        leftIcon: 'eye' as IconName,
+                        onPress: handleWatchAddress,
+                    },
+                    {
+                        testID: 'add_account_create_universal_wallet_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.create_universal_wallet_option_title',
+                        ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.create_universal_wallet_option_description',
+                        ),
+                        leftIcon: 'wallet-with-algo' as IconName,
+                        onPress: handleCreateUniversalWallet,
+                        isDisabled: isCreatingAccount,
+                    },
+                    ...createOptions.other,
+                ] satisfies (AccountOption | false)[]
+            ).filter((option): option is AccountOption => !!option),
         [
-            hasHDWallet,
+            canAddWatchAccount,
+            watchAccountCopy,
             handleWatchAddress,
             handleCreateUniversalWallet,
-            handleCreateAlgo25,
+            createOptions,
             isCreatingAccount,
         ],
+    )
+
+    const handleToggleOtherOptions = useCallback(
+        () => setIsOtherOptionsVisible(prev => !prev),
+        [],
     )
 
     return {
@@ -334,10 +217,7 @@ export const useAddAccountScreen = () => {
         handleClose: navigation.goBack,
         handleTermsPress,
         handlePrivacyPress,
-        isMultisigIntroductionVisible,
-        handleCloseMultisigIntroduction: closeMultisigIntroduction,
-        handleContinueMultisigIntroduction,
         isOtherOptionsVisible,
-        handleToggleOtherOptions: () => setIsOtherOptionsVisible(prev => !prev),
+        handleToggleOtherOptions,
     }
 }

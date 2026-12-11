@@ -11,355 +11,363 @@
  */
 
 import {
-    type BIP32DerivationType,
-    KeyContext,
-    XHDWalletAPI,
-} from '@algorandfoundation/xhd-wallet-api'
+    addressCodecs,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { mapWithConcurrency } from '@perawallet/wallet-core-shared'
+import type {
+    AccountChains,
+    HdIndex,
+    HdIndexLimit,
+    LocalAccount,
+    WalletAccount,
+    WalletCandidates,
+    WalletDiscoveryProgress,
+} from './models'
 import {
-    encodeAlgorandAddress,
-    getAlgorandClient,
-    useNetworkStore,
-} from '@perawallet/wallet-core-blockchain'
-import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import type { indexerModels } from 'algosdk'
+    buildAccount,
+    hdIndexOf,
+    isEnabledByDefault,
+    preferDefaultChain,
+    withEnablement,
+} from './credentials'
+import { createWalletDiscoveryTracker } from './discovery-progress'
+import { recordAuthority } from './store/recordAuthority'
 import {
-    AccountTypes,
-    type HDWalletAccount,
-    type WalletAccount,
-} from './models/accounts'
+    accountsChainAdapters,
+    fetchDelegatedAddresses,
+    hdDeriveOpts,
+    type GetPublicKey,
+} from './chain-adapter'
 import {
-    generateOrderedUniqueId,
-    fetchAccountFastLookup,
-    logger,
-    type Network,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
-import { hdDerivedKeyId } from '@perawallet/wallet-core-kms'
-
-const ACCOUNT_GAP_LIMIT = 5
-const KEY_INDEX_GAP_LIMIT = 5
-// Cap on indexer pages when scanning for accounts rekeyed to an address.
-// The indexer returns ~100 accounts per page; very few accounts are ever
-// rekeyed to a single auth address, so this is a generous safety bound.
-const MAX_REKEYED_SCAN_PAGES = 20
-
-export type GetPublicKey = (params: {
-    account: number
-    keyIndex: number
-    derivationType: BIP32DerivationType
-}) => Promise<Uint8Array>
+    discoverWalletActivity,
+    hdPathKey,
+    walkHdTree,
+    type HdBatchProbe,
+    type ProbedHdIndex,
+} from './hd-walk'
 
 type DiscoverAccountsParams = {
+    scope: ChainScope
     getPublicKey: GetPublicKey
-    derivationType: BIP32DerivationType
     walletKeyId: string
     accountGapLimit?: number
     keyIndexGapLimit?: number
-}
-
-/**
- * Builds a `getPublicKey` callback backed by an in-memory XHD root key.
- * Use when discovering before keystore persistence (e.g. mnemonic import).
- */
-export const createXHDGetPublicKey = (rootKey: Uint8Array): GetPublicKey => {
-    const api = new XHDWalletAPI()
-    return async ({ account, keyIndex, derivationType }) =>
-        api.keyGen(
-            rootKey,
-            KeyContext.Address,
-            account,
-            keyIndex,
-            derivationType,
-        )
-}
-
-async function checkActivityBatch(
-    addresses: string[],
-): Promise<Map<string, boolean>> {
-    const network = useNetworkStore.getState().network
-    try {
-        const results = await fetchAccountFastLookup(addresses, network)
-        const activityMap = new Map<string, boolean>()
-        for (const result of results) {
-            activityMap.set(result.address, result.accountExists)
-        }
-        return activityMap
-    } catch (error) {
-        // Degrading silently is deliberate here: this is the hot path during
-        // onboarding, so a failed probe marks the batch inactive and lets the
-        // gap limit advance the scan. `checkRekeyed` surfaces failures instead.
-        //
-        // Trap: the probe is the Pera backend, not the indexer, so on a network
-        // with no Pera deployment it throws before a socket opens and every
-        // address reports as non-existent, indistinguishable from an empty
-        // result. The indexer could answer the same question there.
-        logger.warn('Pera fast-lookup failed; treating batch as inactive', {
-            source: 'account-discovery.checkActivityBatch',
-            batchSize: addresses.length,
-            error,
-        })
-        const activityMap = new Map<string, boolean>()
-        for (const address of addresses) {
-            activityMap.set(address, false)
-        }
-        return activityMap
-    }
-}
-
-type ScanAccountKeysParams = {
-    accountIdx: number
-    keyIndexGapLimit: number
-    getPublicKey: GetPublicKey
-    walletKeyId: string
-    derivationType: BIP32DerivationType
-}
-
-type ScanResult = {
-    activeAccounts: HDWalletAccount[]
-    zeroAccount: Nullable<HDWalletAccount>
-}
-
-async function scanAccountKeys({
-    accountIdx,
-    keyIndexGapLimit,
-    getPublicKey,
-    walletKeyId,
-    derivationType,
-}: ScanAccountKeysParams): Promise<ScanResult> {
-    const activeAccounts: HDWalletAccount[] = []
-    let zeroAccount: Nullable<HDWalletAccount> = null
-    let keyGap = 0
-    let keyIdx = 0
-
-    while (keyGap < keyIndexGapLimit) {
-        const batchSize = keyIndexGapLimit
-        const keyIndices: number[] = []
-        const accountsData: Map<number, HDWalletAccount> = new Map()
-
-        for (let i = 0; i < batchSize; i++) {
-            const currentKeyIdx = keyIdx + i
-            keyIndices.push(currentKeyIdx)
-
-            const addressBytes = await getPublicKey({
-                account: accountIdx,
-                keyIndex: currentKeyIdx,
-                derivationType,
-            })
-            const address = encodeAlgorandAddress(addressBytes)
-
-            const accountData: HDWalletAccount = {
-                id: generateOrderedUniqueId(),
-                address,
-                type: AccountTypes.hdWallet,
-                keyPairId: hdDerivedKeyId(
-                    walletKeyId,
-                    accountIdx,
-                    currentKeyIdx,
-                    derivationType,
-                ),
-                hdWalletDetails: {
-                    account: accountIdx,
-                    change: 0,
-                    keyIndex: currentKeyIdx,
-                    derivationType,
-                },
-            }
-
-            if (accountIdx === 0 && currentKeyIdx === 0) {
-                zeroAccount = accountData
-            }
-
-            accountsData.set(currentKeyIdx, accountData)
-        }
-
-        const activityMap = await checkActivityBatch(
-            Array.from(accountsData.values()).map(a => a.address),
-        )
-
-        for (const currentKeyIdx of keyIndices) {
-            const accountData = accountsData.get(currentKeyIdx)!
-            const isActive = activityMap.get(accountData.address) ?? false
-
-            if (isActive) {
-                activeAccounts.push(accountData)
-                keyGap = 0
-            } else {
-                keyGap++
-            }
-
-            if (keyGap >= keyIndexGapLimit) break
-        }
-
-        if (keyGap >= keyIndexGapLimit) break
-        keyIdx += batchSize
-    }
-
-    return { activeAccounts, zeroAccount }
+    /** Once aborted, no further batch is probed. */
+    signal?: AbortSignal
 }
 
 export async function discoverAccounts({
+    scope,
     getPublicKey,
-    derivationType,
     walletKeyId,
-    accountGapLimit = ACCOUNT_GAP_LIMIT,
-    keyIndexGapLimit = KEY_INDEX_GAP_LIMIT,
-}: DiscoverAccountsParams): Promise<HDWalletAccount[]> {
-    const foundAccounts: HDWalletAccount[] = []
-    let firstAccount: Nullable<HDWalletAccount> = null
+    accountGapLimit,
+    keyIndexGapLimit,
+    signal,
+}: DiscoverAccountsParams): Promise<LocalAccount[]> {
+    const adapter = accountsChainAdapters.get(scope.chainId)
+    const codec = addressCodecs.get(scope.chainId)
+    const deriveOpts = hdDeriveOpts(scope)
+    const addressOf = (account: WalletAccount) =>
+        account.chains[scope.chainId]?.address ?? ''
+    const built = new Map<string, LocalAccount>()
+    let hasProbeResolved = false
 
-    let accountGap = 0
-    let accountIndex = 0
-
-    while (accountGap < accountGapLimit) {
-        const batchSize = accountGapLimit
-        const tasks: Promise<ScanResult>[] = []
-
-        for (let i = 0; i < batchSize; i++) {
-            tasks.push(
-                scanAccountKeys({
-                    accountIdx: accountIndex + i,
-                    keyIndexGapLimit,
-                    getPublicKey,
-                    walletKeyId,
-                    derivationType,
-                }),
+    const probe: HdBatchProbe = async indices => {
+        const accounts: LocalAccount[] = []
+        for (const hd of indices) {
+            const address = codec.fromPublicKey(
+                await getPublicKey(hd),
+                deriveOpts,
             )
+            const account = buildAccount({
+                custody: { kind: 'local', seed: 'bip39', hd },
+                chainId: adapter.chainId,
+                chains: {
+                    [adapter.chainId]: {
+                        address,
+                        keyPairId: adapter.hdKeyPairId(walletKeyId, hd),
+                    },
+                },
+            })
+            built.set(hdPathKey(hd), account)
+            accounts.push(account)
         }
-
-        const results = await Promise.allSettled(tasks)
-
-        for (const result of results) {
-            if (result.status === 'rejected') {
-                accountGap++
-                if (accountGap >= accountGapLimit) break
-                continue
-            }
-
-            const { activeAccounts, zeroAccount } = result.value
-
-            if (zeroAccount) {
-                firstAccount = zeroAccount
-            }
-
-            if (activeAccounts.length > 0) {
-                foundAccounts.push(...activeAccounts)
-                accountGap = 0
-            } else {
-                accountGap++
-            }
-
-            if (accountGap >= accountGapLimit) break
-        }
-
-        if (accountGap >= accountGapLimit) break
-        accountIndex += batchSize
+        const activity = await adapter.checkActivity(
+            accounts.map(addressOf),
+            scope,
+            signal,
+        )
+        hasProbeResolved = true
+        return accounts.map(
+            account => activity.get(addressOf(account)) ?? false,
+        )
     }
 
-    if (foundAccounts.length === 0 && firstAccount) {
-        return [firstAccount]
-    }
-
-    return foundAccounts.sort((a, b) => {
-        const aIdx = a.hdWalletDetails
-        const bIdx = b.hdWalletDetails
-        if (aIdx.account !== bIdx.account) return aIdx.account - bIdx.account
-        return aIdx.keyIndex - bIdx.keyIndex
+    const active = await walkHdTree({
+        probe,
+        accountGapLimit,
+        keyIndexGapLimit,
+        signal,
     })
-}
 
-/**
- * Asks the indexer for every account whose auth-addr is `address`.
- *
- * Throws on indexer failure rather than swallowing it — a network error
- * must not be indistinguishable from "no rekeyed accounts found". Every
- * caller already runs inside a try/catch that surfaces the failure (the
- * rescan screen's error state, the import flow's error logging).
- */
-async function checkRekeyed(
-    algorandClient: AlgorandClient,
-    address: string,
-): Promise<indexerModels.Account[]> {
-    const accounts: indexerModels.Account[] = []
-    let next: string | undefined
-    let pages = 0
-
-    // Follow the indexer's pagination token so accounts beyond the first
-    // page are not silently dropped.
-    do {
-        let request = algorandClient.client.indexer
-            .searchAccounts()
-            .authAddr(address)
-        if (next) request = request.nextToken(next)
-        const result = await request.do()
-        accounts.push(...result.accounts)
-        next = result.nextToken
-        pages += 1
-    } while (next && pages < MAX_REKEYED_SCAN_PAGES)
-
-    if (next) {
-        logger.warn('Rekeyed-account scan stopped at the page cap', {
-            address,
-            pages,
-        })
+    // With no probe answered, "no activity" is unknown, not empty: return
+    // nothing so the caller fails rather than offering 0/0 as the whole seed.
+    if (!hasProbeResolved) return []
+    if (active.length === 0) {
+        const zeroAccount = built.get(hdPathKey({ account: 0, keyIndex: 0 }))
+        return zeroAccount ? [zeroAccount] : []
     }
 
-    return accounts
+    return active.map(index => built.get(hdPathKey(index))!)
+}
+
+type DiscoverWalletCandidatesParams = {
+    walletKeyId: string
+    chainIds: readonly ChainId[]
+    /** The in-memory XHD root; the caller keeps ownership. */
+    rootKey?: Uint8Array
+    onUnusedKeys?: (keyPairIds: string[]) => Promise<void>
+    /** Once aborted, no further batch is probed; the walk resolves to what it found. */
+    signal?: AbortSignal
+    onProgress?: (progress: WalletDiscoveryProgress) => void
+    /** True for an active index the wallet already holds, which isn't counted as found. */
+    isHeld?: (found: ProbedHdIndex) => boolean
+    /** Indexes known active, e.g. an earlier search's; the walk reaches past them. */
+    heldIndexes?: readonly HdIndex[]
+    /** The limits an earlier walk stopped at; each goes one more default limit past `heldIndexes`. */
+    extendLimits?: readonly HdIndexLimit[]
 }
 
 /**
- * Public helper for the rescan-rekeyed flow: ask the indexer for every
- * on-chain account whose auth-addr is `address`. Used to surface accounts
- * the user could re-import as watch entries after a rekey was performed
- * outside the wallet. Mirrors Android's `fetchRekeyedAddresses`.
- *
- * `network` is required so the indexer client matches the network-scoped
- * query key callers use (no implicit reliance on the global active-network
- * store), keeping fetch and cache key in lockstep across network switches.
+ * Walks the seed on every chain in `chainIds` at once and returns one unsaved
+ * account per index active on any of them, by path: the 0/0 account alone when
+ * none is. Each carries an entry on every default chain plus every chain it is
+ * active on. `walletKeyId` must already be in the keystore when a chain in
+ * `chainIds` has no in-memory public-key getter. No accounts when no probe
+ * answered, as "no activity" is unknown then. `failedChainIds` names the
+ * chains that couldn't be checked, so a slow or down chain never blocks the
+ * rest.
  */
-export async function fetchRekeyedAddresses(
-    address: string,
-    network: Network,
-): Promise<string[]> {
-    const algorandClient = getAlgorandClient(network)
-    const accounts = await checkRekeyed(algorandClient, address)
-    return accounts.map(a => a.address)
-}
+export async function discoverWalletCandidates({
+    walletKeyId,
+    chainIds,
+    rootKey,
+    onUnusedKeys,
+    signal,
+    onProgress,
+    isHeld = () => false,
+    heldIndexes,
+    extendLimits,
+}: DiscoverWalletCandidatesParams): Promise<WalletCandidates> {
+    let hasProbeAnswered = false
+    let reachedLimits: HdIndexLimit[] = []
+    const tracker = createWalletDiscoveryTracker({
+        chainIds,
+        onProgress,
+        isHeld,
+    })
+    const probed = await discoverWalletActivity({
+        walletId: walletKeyId,
+        chainIds,
+        rootKey,
+        onUnusedKeys,
+        signal,
+        onProbeAnswered: () => {
+            hasProbeAnswered = true
+        },
+        onProbeSettled: tracker.onProbeSettled,
+        onBatchProbed: tracker.onBatchProbed,
+        onFound: tracker.onFound,
+        onLimitReached: limits => {
+            reachedLimits = limits
+        },
+        heldIndexes,
+        extendLimits,
+    })
+    const failedChainIds = tracker.failedChainIds(signal?.aborted === true)
+    if (!hasProbeAnswered) return { accounts: [], failedChainIds }
 
-type DiscoverRekeyedAccountsParams = {
-    /**
-     * Auth addresses to scan: every on-chain account whose auth-addr is one
-     * of these is returned as a watch-account candidate labeled with it.
-     */
-    accountAddresses: string[]
-}
+    const isActive = ({ active }: ProbedHdIndex) =>
+        Object.keys(active).length > 0
+    const origin = (entry: ProbedHdIndex) =>
+        entry.index.account === 0 && entry.index.keyIndex === 0
+    const isOriginFallback = !probed.some(isActive)
+    const selected = isOriginFallback
+        ? probed.filter(origin)
+        : probed.filter(isActive)
 
-/**
- * Finds on-chain accounts rekeyed to any of `accountAddresses` via the
- * indexer's auth-addr query.
- *
- * Address-driven only. A derived-key gap scan used to live here as a
- * fallback when no addresses were passed, but its gap semantics were wrong
- * (the gap advanced on keys with no REKEYS found, not on inactive keys) and
- * every caller passes explicit addresses — removed rather than fixed.
- */
-export async function discoverRekeyedAccounts({
-    accountAddresses,
-}: DiscoverRekeyedAccountsParams): Promise<WalletAccount[]> {
-    const algorandClient = getAlgorandClient()
-
-    const tasks = accountAddresses.map(async address => {
-        const rekeyedAccounts = await checkRekeyed(algorandClient, address)
-
-        return rekeyedAccounts.map(
-            (account: { address: string }): WalletAccount => ({
-                id: generateOrderedUniqueId(),
-                address: account.address,
-                type: AccountTypes.watch,
-                rekeyAddress: address,
+    const accounts = selected.flatMap(({ index, derived, active }) => {
+        const chains: AccountChains = {}
+        for (const chainId of chainIds) {
+            const activeEntry = active[chainId]
+            const derivedEntry = derived[chainId]
+            const entry =
+                activeEntry ??
+                (isEnabledByDefault(chainId) ? derivedEntry : undefined)
+            if (!entry) continue
+            const keyed = {
+                address: entry.address,
+                keyPairId: accountsChainAdapters
+                    .get(chainId)
+                    .hdKeyPairId(walletKeyId, index),
+            }
+            chains[chainId] = activeEntry
+                ? withEnablement(keyed, 'discovery')
+                : keyed
+        }
+        const chainId = preferDefaultChain(Object.keys(chains) as ChainId[])
+        if (chainId === undefined) return []
+        return [
+            buildAccount({
+                custody: { kind: 'local', seed: 'bip39', hd: index },
+                chainId,
+                chains,
             }),
+        ]
+    })
+    return { accounts, failedChainIds, isOriginFallback, reachedLimits }
+}
+
+/**
+ * True when wallet discovery found every account active on some chain and
+ * holding an entry on `chainId` that discovery did not find active, so a lookup
+ * that only matters for accounts with history on that chain can be skipped. An
+ * account discovery did not stamp, or one with no entry on `chainId` (another
+ * account already holds that address), counts as unknown and keeps the lookup.
+ */
+export const isFoundActiveOnlyElsewhere = (
+    accounts: readonly WalletAccount[],
+    chainId: ChainId,
+): boolean =>
+    accounts.length > 0 &&
+    accounts.every(account => {
+        const entry = account.chains[chainId]
+        return (
+            entry !== undefined &&
+            entry.enabledBy !== 'discovery' &&
+            Object.values(account.chains).some(
+                chain => chain?.enabledBy === 'discovery',
+            )
         )
     })
 
-    const results = await Promise.all(tasks)
-    return results.flat()
+/**
+ * A retry adds to the walk before it, so one that hears from fewer chains drops
+ * no account found active: an index keeps every chain either walk read, and a
+ * chain counts as checked once either walk heard from it.
+ */
+export const mergeWalletCandidates = (
+    previous: WalletCandidates,
+    next: WalletCandidates,
+): WalletCandidates => {
+    const hasActivity = ({ accounts, isOriginFallback }: WalletCandidates) =>
+        accounts.length > 0 && !isOriginFallback
+    // The first account offered for want of activity goes once either walk
+    // finds some, as a single walk that found it would not offer it.
+    const kept = [
+        ...(previous.isOriginFallback && hasActivity(next)
+            ? []
+            : previous.accounts),
+        ...(next.isOriginFallback && hasActivity(previous)
+            ? []
+            : next.accounts),
+    ]
+    const byIndex = new Map<string, LocalAccount>()
+    const unindexed: LocalAccount[] = []
+    for (const account of kept) {
+        const index = hdIndexOf(account)
+        if (!index) {
+            unindexed.push(account)
+            continue
+        }
+        const key = hdPathKey(index)
+        const earlier = byIndex.get(key)
+        byIndex.set(
+            key,
+            earlier
+                ? {
+                      ...account,
+                      chains: { ...earlier.chains, ...account.chains },
+                  }
+                : account,
+        )
+    }
+    const accounts = [...byIndex.values()].sort((a, b) => {
+        const left = hdIndexOf(a)!
+        const right = hdIndexOf(b)!
+        return left.account - right.account || left.keyIndex - right.keyIndex
+    })
+    return {
+        accounts: [...accounts, ...unindexed],
+        failedChainIds: previous.failedChainIds.filter(chainId =>
+            next.failedChainIds.includes(chainId),
+        ),
+        isOriginFallback:
+            kept.length > 0 && !hasActivity(previous) && !hasActivity(next),
+        // The later walk reached at least as far, unless a network failed in
+        // it: one holding the activity then reads as unused, and the gap
+        // closes short of the limit the earlier walk stopped at.
+        reachedLimits:
+            next.failedChainIds.length > 0 &&
+            (previous.reachedLimits?.length ?? 0) > 0
+                ? [
+                      ...new Set([
+                          ...(previous.reachedLimits ?? []),
+                          ...(next.reachedLimits ?? []),
+                      ]),
+                  ].sort()
+                : next.reachedLimits,
+    }
+}
+
+type DiscoverDelegatedAccountsParams = {
+    /**
+     * Authority addresses to scan: every on-chain account whose authority is
+     * one of these is returned as a watch-account candidate labeled with it.
+     */
+    accountAddresses: string[]
+    scope: ChainScope
+}
+
+// A rescan passes every address on the seed, and each scan may follow several
+// pages, so they run a few at a time rather than all at once.
+const DELEGATION_SCAN_CONCURRENCY = 4
+
+/**
+ * Address-driven: every caller passes the authorities to scan. Rejects with
+ * the first failure once every scan settles, so a lost answer never reads as
+ * "nothing delegated".
+ */
+export async function discoverDelegatedAccounts({
+    accountAddresses,
+    scope,
+}: DiscoverDelegatedAccountsParams): Promise<WalletAccount[]> {
+    const { chainId } = scope
+
+    const results = await mapWithConcurrency(
+        accountAddresses,
+        DELEGATION_SCAN_CONCURRENCY,
+        async address => {
+            const delegatedAddresses = await fetchDelegatedAddresses(
+                address,
+                scope,
+            )
+
+            return delegatedAddresses.map((delegatedAddress): WalletAccount => {
+                recordAuthority(scope, delegatedAddress, address)
+                return buildAccount({
+                    custody: { kind: 'watch' },
+                    chainId,
+                    chains: { [chainId]: { address: delegatedAddress } },
+                })
+            })
+        },
+    )
+
+    return results.flatMap(result => {
+        if (result.status === 'rejected') throw result.reason
+        return result.value
+    })
 }

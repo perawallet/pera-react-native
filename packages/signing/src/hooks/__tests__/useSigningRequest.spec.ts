@@ -10,9 +10,11 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { createElement, type ReactNode } from 'react'
 import { renderHook, act } from '@testing-library/react'
+import { AppError, type Nullable } from '@perawallet/wallet-core-shared'
 import { useSigningRequest } from '../useSigningRequest'
 import { SigningRequestScopeProvider } from '../SigningRequestScope'
 import { __resetSigningActorRegistryForTests } from '../useSigningActorLifecycle'
@@ -23,7 +25,6 @@ import {
     MAX_TRANSACTION_SIGN_REQUESTS,
     MAX_DATA_SIGN_REQUESTS,
 } from '../../constants'
-import { AppError, type Nullable } from '@perawallet/wallet-core-shared'
 import type {
     SignRequest,
     TransactionSignRequest,
@@ -59,16 +60,18 @@ vi.mock('../useArbitraryDataSigner', () => ({
     })),
 }))
 
-vi.mock('../useLocalKeyArc60Signer', () => ({
-    useLocalKeyArc60Signer: vi.fn(() => ({
-        signArc60: vi.fn(),
+vi.mock('../useAuthDataSigner', () => ({
+    useAuthDataSigner: vi.fn(() => ({
+        signAuthData: vi.fn(),
     })),
 }))
 
 vi.mock('../useMultisigTransportAdapters', () => ({
     useMultisigTransportAdapters: vi.fn(() => ({
-        proposeSignRequest: vi.fn(),
-        addSignatures: vi.fn(),
+        adaptersFor: () => ({
+            proposeSignRequest: vi.fn(),
+            addSignatures: vi.fn(),
+        }),
     })),
 }))
 
@@ -80,28 +83,21 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return {
         ...original,
         useAllAccounts: vi.fn(() => [
-            { address: 'ADDR1', type: 'algo25' },
-            { address: 'ADDR2', type: 'algo25' },
+            { address: 'ADDR1', custody: { kind: 'local', seed: null } },
+            { address: 'ADDR2', custody: { kind: 'local', seed: null } },
         ]),
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', async importOriginal => {
-    const original =
-        await importOriginal<
-            typeof import('@perawallet/wallet-core-blockchain')
-        >()
-    return {
-        ...original,
-        useTransactionEncoder: vi.fn(() => ({
-            encodeSignedTransactions: vi.fn(),
-        })),
-        useAlgorandClient: vi.fn(() => ({
-            client: { algod: { sendRawTransaction: vi.fn() } },
-        })),
-        useNetwork: vi.fn(() => ({ network: 'mainnet' })),
-    }
-})
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    getSelectedScope: vi.fn((chainId: string) => ({
+        chainId,
+        networkId: 'testnet',
+    })),
+}))
 
 vi.mock('../../machine/createSigningMachine')
 
@@ -166,7 +162,7 @@ const makeTxRequest = (
 ): TransactionSignRequest => ({
     id: 'tx-1',
     type: 'transactions',
-    transport: 'algod',
+    transport: 'network',
     txs: [{ sender: { toString: () => 'ADDR1' } } as any],
     ...overrides,
 })
@@ -474,7 +470,7 @@ describe('useSigningRequest', () => {
 
             const { result } = renderHook(() => useSigningRequest())
             const request = makeTxRequest({
-                transport: 'algod',
+                transport: 'network',
                 sourceType: 'walletconnect',
             })
 
@@ -509,6 +505,38 @@ describe('useSigningRequest', () => {
             })
 
             expect(mockReject).toHaveBeenCalled()
+        })
+
+        test('when no actor, rejects a submit-and-answer caller too, so it never waits forever', async () => {
+            const mockReject = vi.fn()
+            const { result } = renderHook(() => useSigningRequest())
+
+            act(() => {
+                result.current.rejectRequest(
+                    makeTxRequest({
+                        transport: 'submit-and-answer',
+                        reject: mockReject,
+                    }),
+                )
+            })
+
+            expect(mockReject).toHaveBeenCalled()
+        })
+
+        test('when no actor, calls no reject callback for an algod request', async () => {
+            const mockReject = vi.fn()
+            const { result } = renderHook(() => useSigningRequest())
+
+            act(() => {
+                result.current.rejectRequest(
+                    makeTxRequest({
+                        transport: 'network',
+                        reject: mockReject,
+                    } as never),
+                )
+            })
+
+            expect(mockReject).not.toHaveBeenCalled()
         })
     })
 
@@ -582,7 +610,7 @@ describe('useSigningRequest', () => {
             const mockReject = vi.fn()
             const { result } = renderHook(() => useSigningRequest())
             const request = makeTxRequest({
-                transport: 'algod',
+                transport: 'network',
                 reject: mockReject,
             })
 

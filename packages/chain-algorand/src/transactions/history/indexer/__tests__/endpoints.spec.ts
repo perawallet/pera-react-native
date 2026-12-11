@@ -1,0 +1,192 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Decimal } from 'decimal.js'
+
+const mockFetchNodeJson = vi.hoisted(() => vi.fn())
+const mockFetchOnChainAsset = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../../blockchain/utils/nodeHttp', () => ({
+    fetchNodeJson: mockFetchNodeJson,
+}))
+
+// Fully replaced (no `importActual`): the real `@perawallet/wallet-core-assets`
+// barrel re-exports Zustand stores backed by react-native-mmkv, which cannot
+// resolve outside the mobile runtime. These tests only need to verify that
+// `indexer/endpoints.ts` wires the one function it imports correctly, kept
+// deliberately decoupled from the assets package's own internals.
+vi.mock('@perawallet/wallet-core-assets', () => ({
+    fetchOnChainAsset: mockFetchOnChainAsset,
+}))
+
+const { fetchIndexerTransactionHistory, fetchMoreIndexerTransactions } =
+    await import('../endpoints')
+
+// Real indexer responses omit `next-token` entirely at the tail of
+// pagination rather than sending it as `null` (verified against the live
+// fnet indexer) — the schema requires that key be a string or absent.
+const emptyPage = { 'current-round': 10, transactions: [] }
+
+const pageWithAsset = {
+    'current-round': 10,
+    transactions: [
+        {
+            id: 'TX1',
+            'tx-type': 'axfer',
+            sender: 'ABC123',
+            fee: 1000,
+            'confirmed-round': 5,
+            'round-time': 1700000000,
+            'asset-transfer-transaction': {
+                'asset-id': 888,
+                amount: 10,
+                receiver: 'OTHER',
+            },
+        },
+    ],
+}
+
+// `fetchOnChainAsset` is mocked opaquely here: only its output shape matters
+// to `buildAssetLookup`'s own logic, which is what this file tests.
+const mockPeraAsset = {
+    assetId: '888',
+    name: 'Foo Coin',
+    unitName: 'FOO',
+    decimals: 2,
+    totalSupply: new Decimal(100),
+    creator: { address: 'CREATOR' },
+}
+
+describe('fetchIndexerTransactionHistory', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('requests the account-transactions endpoint on the indexer backend', async () => {
+        mockFetchNodeJson.mockResolvedValue(emptyPage)
+
+        await fetchIndexerTransactionHistory({
+            accountAddress: 'ABC123',
+            network: 'betanet',
+        })
+
+        expect(mockFetchNodeJson).toHaveBeenCalledWith(
+            'betanet',
+            'indexer',
+            '/v2/accounts/ABC123/transactions',
+            expect.objectContaining({
+                params: expect.objectContaining({ limit: 25 }),
+            }),
+        )
+    })
+
+    it('enriches results with asset facts resolved from the indexer', async () => {
+        mockFetchNodeJson.mockResolvedValue(pageWithAsset)
+        mockFetchOnChainAsset.mockResolvedValue(mockPeraAsset)
+
+        const result = await fetchIndexerTransactionHistory({
+            accountAddress: 'ABC123',
+            network: 'betanet',
+        })
+
+        expect(mockFetchOnChainAsset).toHaveBeenCalledWith('888', {
+            chainId: 'algorand',
+            networkId: 'betanet',
+        })
+        expect(result.transactions[0]?.asset).toEqual({
+            assetId: '888',
+            name: 'Foo Coin',
+            unitName: 'FOO',
+            decimals: 2,
+        })
+    })
+
+    it('still returns the page when an asset lookup fails', async () => {
+        mockFetchNodeJson.mockResolvedValue(pageWithAsset)
+        mockFetchOnChainAsset.mockRejectedValue(
+            new Error('indexer unreachable'),
+        )
+
+        const result = await fetchIndexerTransactionHistory({
+            accountAddress: 'ABC123',
+            network: 'betanet',
+        })
+
+        expect(result.transactions).toHaveLength(1)
+        expect(result.transactions[0]?.asset).toEqual({
+            assetId: '888',
+            name: '',
+            unitName: '',
+            decimals: 0,
+        })
+    })
+})
+
+describe('fetchMoreIndexerTransactions', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('sends the stored cursor as the `next` param, not a replayable URL', async () => {
+        mockFetchNodeJson.mockResolvedValue(emptyPage)
+
+        await fetchMoreIndexerTransactions({
+            accountAddress: 'ABC123',
+            nextToken: 'CURSOR1',
+            network: 'betanet',
+        })
+
+        expect(mockFetchNodeJson).toHaveBeenCalledWith(
+            'betanet',
+            'indexer',
+            '/v2/accounts/ABC123/transactions',
+            expect.objectContaining({
+                params: expect.objectContaining({ next: 'CURSOR1' }),
+            }),
+        )
+    })
+
+    it('carries the same asset-id / time filters as the first page — the next-token does not encode them', async () => {
+        // Regression coverage: the indexer's opaque next-token does not
+        // encode filters the way the Pera path's absolute next-URL does
+        // (verified live — the same token with and without `asset-id`
+        // returns different rows), so omitting these here would silently
+        // widen a filtered list back to everything from page 2 onward.
+        mockFetchNodeJson.mockResolvedValue(emptyPage)
+
+        await fetchMoreIndexerTransactions({
+            accountAddress: 'ABC123',
+            nextToken: 'CURSOR1',
+            network: 'betanet',
+            assetId: '31566704',
+            afterTime: '2025-02-01',
+            beforeTime: '2025-02-13',
+            limit: 50,
+        })
+
+        expect(mockFetchNodeJson).toHaveBeenCalledWith(
+            'betanet',
+            'indexer',
+            '/v2/accounts/ABC123/transactions',
+            expect.objectContaining({
+                params: {
+                    limit: 50,
+                    next: 'CURSOR1',
+                    'asset-id': '31566704',
+                    'after-time': '2025-02-01',
+                    'before-time': '2025-02-13',
+                },
+            }),
+        )
+    })
+})

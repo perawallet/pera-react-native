@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     requestPasswordReset,
     type RequestPasswordResetParams,
@@ -20,7 +20,7 @@ import { toCardMutationResult, type CardMutationResult } from './types'
 
 export type RequestPasswordResetVariables = Omit<
     RequestPasswordResetParams,
-    'network' | 'signal'
+    'scope' | 'signal'
 >
 
 export type UseRequestPasswordResetMutationResult =
@@ -31,19 +31,13 @@ export type UseRequestPasswordResetMutationResult =
  * Resolves even for unregistered emails (Baanx never reveals which emails
  * exist), so callers can always advance to the code screen.
  */
-export const useRequestPasswordResetMutation =
-    (): UseRequestPasswordResetMutationResult => {
-        const { network } = useNetwork()
+export const useRequestPasswordResetMutation = (
+    scope: ChainScope,
+): UseRequestPasswordResetMutationResult => {
+    const mutation = useMutation<void, Error, RequestPasswordResetVariables>({
+        mutationFn: variables => requestPasswordReset({ ...variables, scope }),
+        throwOnError: false,
+    })
 
-        const mutation = useMutation<
-            void,
-            Error,
-            RequestPasswordResetVariables
-        >({
-            mutationFn: variables =>
-                requestPasswordReset({ ...variables, network }),
-            throwOnError: false,
-        })
-
-        return toCardMutationResult(mutation)
-    }
+    return toCardMutationResult(mutation)
+}

@@ -17,15 +17,16 @@ import '../../../i18n'
 import { useNetworkStatusStore } from '@modules/network'
 import { BalanceLineChart } from '../BalanceLineChart'
 
-const { lineChartProps, requestSheet } = vi.hoisted(() => ({
+const { lineChartProps, chart } = vi.hoisted(() => ({
     lineChartProps: { current: null as Record<string, unknown> | null },
-    requestSheet: vi.fn().mockResolvedValue(undefined),
+    chart: { throws: false },
 }))
 
 // victory-native renders through Skia, which needs a real canvas surface —
 // stub it and capture the props so these stay behavioral rather than visual.
 vi.mock('victory-native', () => ({
     CartesianChart: (props: Record<string, unknown>) => {
+        if (chart.throws) throw new Error('skia failed to draw')
         lineChartProps.current = props
         return <div data-testid='line-chart'>CartesianChart</div>
     },
@@ -50,14 +51,6 @@ vi.mock('@shopify/react-native-skia', () => ({
     vec: (x: number, y: number) => ({ x, y }),
 }))
 
-// Same mock as useBalanceLineChart.spec.ts: no BottomSheetManager is mounted
-// in these renders, and the real store's request() fail-loud rejection would
-// escape the offline-retry test as an unhandled rejection (void-ed in the
-// hook) and fail the whole vitest run.
-vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheet: () => ({ request: requestSheet }),
-}))
-
 const EMPTY_BODY = 'no balance history'
 
 type SeriesItem = { balance: number }
@@ -69,6 +62,7 @@ const renderChart = (
         <BalanceLineChart<SeriesItem>
             series={[]}
             getValue={item => item.balance}
+            getDatetime={() => new Date(0)}
             onSelectionChanged={vi.fn()}
             isPending={false}
             emptyBody={EMPTY_BODY}
@@ -79,18 +73,14 @@ const renderChart = (
 describe('BalanceLineChart', () => {
     beforeEach(() => {
         lineChartProps.current = null
-        requestSheet.mockClear()
+        chart.throws = false
         useNetworkStatusStore.getState().setHasInternet(true)
     })
 
-    it('maps the series through getValue into chart points', () => {
+    it('renders the chart when the series has points', () => {
         renderChart({ series: [{ balance: 1 }, { balance: 2 }] })
 
         expect(screen.getByTestId('line-chart')).toBeTruthy()
-        expect(lineChartProps.current?.data).toEqual([
-            { index: 0, value: 1 },
-            { index: 1, value: 2 },
-        ])
         expect(screen.queryByText(EMPTY_BODY)).toBeNull()
     })
 
@@ -145,6 +135,16 @@ describe('BalanceLineChart', () => {
         expect(screen.getByText(EMPTY_BODY)).toBeTruthy()
     })
 
+    it('renders the integrity arm, with the caller retry once a token lands, for a refused query', () => {
+        const onRetry = vi.fn()
+
+        renderChart({ isError: true, isIntegrityBlocked: true, onRetry })
+        fireEvent.click(screen.getByText('Retry'))
+
+        expect(screen.getByText('Pera services unavailable')).toBeTruthy()
+        expect(onRetry).toHaveBeenCalledTimes(1)
+    })
+
     it('renders a distinct error state instead of the empty body when isError', () => {
         // The error state must not reuse the "no history" empty copy, and it
         // surfaces the provided errorBody rather than treating it as "no data".
@@ -164,10 +164,19 @@ describe('BalanceLineChart', () => {
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
-    it('omits the retry button when no onRetry is provided', () => {
-        renderChart({ isError: true })
+    it('keeps the error state up and disables its retry button while the read is asked again', () => {
+        const onRetry = vi.fn()
+        renderChart({
+            isError: true,
+            isRetrying: true,
+            errorBody: 'could not load chart',
+            onRetry,
+        })
 
-        expect(screen.queryByTestId('balance-chart-retry')).toBeNull()
+        fireEvent.click(screen.getByTestId('balance-chart-retry'))
+
+        expect(screen.getByText('could not load chart')).toBeTruthy()
+        expect(onRetry).not.toHaveBeenCalled()
     })
 
     it('renders the offline state instead of the spinner when paused with no data', () => {
@@ -183,20 +192,23 @@ describe('BalanceLineChart', () => {
         expect(screen.queryByTestId('line-chart')).toBeNull()
     })
 
-    it('keeps rendering the last-known chart when paused with stale data', () => {
-        renderChart({
-            series: [{ balance: 1 }, { balance: 2 }],
-            isPaused: true,
-        })
+    // The offline message is a full sentence the user needs in order to know
+    // what's happening — it must never be cut off with an ellipsis, unlike
+    // the empty-history copy above, which tolerates truncation.
+    it('does not truncate the offline body', () => {
+        renderChart({ series: undefined, isPending: true, isPaused: true })
 
-        expect(screen.getByTestId('line-chart')).toBeTruthy()
-        expect(screen.queryByText('Offline Mode')).toBeNull()
+        const body = screen.getByText(
+            "You're offline — this will refresh automatically once you're back online.",
+        )
+        expect(body.getAttribute('numberoflines')).toBeNull()
     })
 
-    it('keeps rendering the last-known chart when a background refetch errors', () => {
-        renderChart({ series: [{ balance: 1 }, { balance: 2 }], isError: true })
+    it('does not truncate the error body', () => {
+        renderChart({ isError: true, errorBody: 'could not load chart' })
 
-        expect(screen.getByTestId('line-chart')).toBeTruthy()
+        const body = screen.getByText('could not load chart')
+        expect(body.getAttribute('numberoflines')).toBeNull()
     })
 
     it('shows a reachable retry in the offline state', () => {
@@ -204,27 +216,6 @@ describe('BalanceLineChart', () => {
         renderChart({ series: undefined, isPaused: true, onRetry })
 
         expect(screen.getByTestId('balance-chart-retry')).toBeTruthy()
-    })
-
-    it('does not dispatch a doomed request when retry is pressed while offline', () => {
-        // Offline, the press opens an explanatory sheet rather than firing
-        // onRetry.
-        useNetworkStatusStore.getState().setHasInternet(false)
-        const onRetry = vi.fn()
-        renderChart({ series: undefined, isPaused: true, onRetry })
-
-        fireEvent.click(screen.getByTestId('balance-chart-retry'))
-
-        expect(onRetry).not.toHaveBeenCalled()
-        expect(requestSheet).toHaveBeenCalledTimes(1)
-    })
-
-    it('shows the offline state for an errored query while the device is offline', () => {
-        useNetworkStatusStore.getState().setHasInternet(false)
-        renderChart({ isError: true, errorBody: 'could not load chart' })
-
-        expect(screen.getByText('Offline Mode')).toBeTruthy()
-        expect(screen.queryByText('could not load chart')).toBeNull()
     })
 
     it('renders the loading spinner during a first online fetch', () => {
@@ -244,9 +235,7 @@ describe('BalanceLineChart', () => {
 
         expect(screen.getByText('Not available on this network')).toBeTruthy()
         expect(
-            screen.getByText(
-                "This needs Pera services, which aren't available on BetaNet or custom nodes. Switch to MainNet or TestNet.",
-            ),
+            screen.getByText("Pera services aren't available on this network."),
         ).toBeTruthy()
         expect(screen.queryByTestId('line-chart')).toBeNull()
     })
@@ -262,13 +251,54 @@ describe('BalanceLineChart', () => {
         expect(screen.queryByTestId('balance-chart-retry')).toBeNull()
     })
 
-    it('keeps rendering the last-known chart when unavailable with stale data', () => {
+    it('says the drawing failed, not the query error body, when the chart throws while a query error body is set', () => {
+        chart.throws = true
         renderChart({
             series: [{ balance: 1 }, { balance: 2 }],
-            isUnavailableOnNetwork: true,
+            errorBody: "This chart isn't available in ARS right now",
         })
 
+        expect(screen.getByText('An error has occurred')).toBeTruthy()
+        expect(
+            screen.queryByText("This chart isn't available in ARS right now"),
+        ).toBeNull()
+    })
+
+    it('draws again, with no Retry, once new points arrive after a throw', () => {
+        chart.throws = true
+        const chartWith = (balances: number[]) => (
+            <BalanceLineChart<SeriesItem>
+                series={balances.map(balance => ({ balance }))}
+                getValue={item => item.balance}
+                getDatetime={() => new Date(0)}
+                onSelectionChanged={vi.fn()}
+                isPending={false}
+                emptyBody={EMPTY_BODY}
+            />
+        )
+        const { rerender } = render(chartWith([1, 2]))
+        expect(screen.getByText('An error has occurred')).toBeTruthy()
+
+        chart.throws = false
+        rerender(chartWith([1, 2]))
+        expect(screen.getByText('An error has occurred')).toBeTruthy()
+        rerender(chartWith([3, 4]))
+
         expect(screen.getByTestId('line-chart')).toBeTruthy()
-        expect(screen.queryByText('Not available on this network')).toBeNull()
+    })
+
+    it('turns a throw while drawing the chart into its error state, and Retry draws it again', () => {
+        const onRetry = vi.fn()
+        chart.throws = true
+        renderChart({ series: [{ balance: 1 }, { balance: 2 }], onRetry })
+
+        expect(screen.getByText('An error has occurred')).toBeTruthy()
+        expect(screen.queryByTestId('line-chart')).toBeNull()
+
+        chart.throws = false
+        fireEvent.click(screen.getByTestId('balance-chart-retry'))
+
+        expect(onRetry).toHaveBeenCalledTimes(1)
+        expect(screen.getByTestId('line-chart')).toBeTruthy()
     })
 })

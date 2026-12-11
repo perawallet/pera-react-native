@@ -12,10 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import {
-    AccountTypes,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 import type {
     MultisigSignRequest,
     SignRequestStatus,
@@ -23,10 +20,17 @@ import type {
 
 const openSheetMock = vi.fn()
 const addSignRequestMock = vi.fn()
-const decodeTransactionMock = vi.fn(() => ({}))
 const localUnsignedSignersMock = vi.fn<() => WalletAccount[]>(() => [])
 const buildCosignArgsMock = vi.fn()
 const cosignRequestStub = { id: 'cosign-stub' }
+const errorToastMock = vi.fn()
+const accountsMock = vi.hoisted(() => ({
+    current: [] as WalletAccount[],
+}))
+
+vi.mock('@hooks/useToast', () => ({
+    useToast: () => ({ errorToast: errorToastMock }),
+}))
 
 vi.mock('../../stores/usePendingSignaturesSheetStore', () => ({
     usePendingSignaturesSheetStore: (
@@ -41,17 +45,19 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         >()
     return {
         ...actual,
-        useAllAccounts: () => [],
+        useAllAccounts: () => accountsMock.current,
     }
 })
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
     // The accounts barrel subscribes to the network store at load.
     useNetworkStore: {
         getState: () => ({ network: 'mainnet' }),
         subscribe: () => () => {},
     },
-    useTransactionEncoder: () => ({ decodeTransaction: decodeTransactionMock }),
 }))
 
 const pendingSignRequestsMock = vi.fn<() => unknown[]>(() => [])
@@ -114,22 +120,25 @@ const buildSignRequest = (
 
 const buildAccount = (address: string): WalletAccount => ({
     id: `algo25-${address}`,
-    type: AccountTypes.algo25,
-    address,
-    keyPairId: `kp-${address}`,
+    name: '',
+    custody: { kind: 'local', seed: null },
+    chains: { algorand: { address: address, keyPairId: `kp-${address}` } },
 })
 
 const buildHardwareAccount = (address: string): WalletAccount => ({
     id: `hardware-${address}`,
-    type: AccountTypes.hardware,
-    address,
-    hardwareDetails: {
-        manufacturer: 'ledger',
-        deviceId: 'dev-1',
-        deviceName: 'Ledger Nano X',
+    name: '',
+    custody: {
+        kind: 'hardware',
+        device: {
+            manufacturer: 'ledger',
+            deviceId: 'dev-1',
+            deviceName: 'Ledger Nano X',
+            transportType: 'ble',
+        },
         accountIndex: 0,
-        transportType: 'ble',
     },
+    chains: { algorand: { address } },
 })
 
 describe('useHandleMultisigSignTap', () => {
@@ -137,6 +146,8 @@ describe('useHandleMultisigSignTap', () => {
         openSheetMock.mockClear()
         addSignRequestMock.mockClear()
         buildCosignArgsMock.mockClear()
+        errorToastMock.mockClear()
+        accountsMock.current = [buildAccount('LOCAL')]
         localUnsignedSignersMock.mockReset()
         localUnsignedSignersMock.mockReturnValue([])
         pendingSignRequestsMock.mockReturnValue([])
@@ -155,13 +166,27 @@ describe('useHandleMultisigSignTap', () => {
             expect(buildCosignArgsMock).toHaveBeenCalledWith({
                 signRequest,
                 signerAddress: 'A',
-                decodeTransaction: decodeTransactionMock,
+                scope: expect.objectContaining({ chainId: 'algorand' }),
+                localAccounts: accountsMock.current,
             })
             expect(addSignRequestMock).toHaveBeenCalledTimes(1)
             expect(addSignRequestMock).toHaveBeenCalledWith(cosignRequestStub)
             expect(openSheetMock).not.toHaveBeenCalled()
         },
     )
+
+    it('tells the user when a cosign request fails validation', () => {
+        localUnsignedSignersMock.mockReturnValue([buildAccount('A')])
+        buildCosignArgsMock.mockImplementationOnce(() => {
+            throw new Error('not authorized by the joint account')
+        })
+
+        const { result } = renderHook(() => useHandleMultisigSignTap())
+        result.current(buildSignRequest({ status: 'pending' }))
+
+        expect(addSignRequestMock).not.toHaveBeenCalled()
+        expect(errorToastMock).toHaveBeenCalledTimes(1)
+    })
 
     it('dispatches one cosign per local unsigned signer in order', () => {
         localUnsignedSignersMock.mockReturnValue([
@@ -200,7 +225,7 @@ describe('useHandleMultisigSignTap', () => {
         result.current(buildSignRequest({ id: 'sr-42', status: 'pending' }))
 
         expect(openSheetMock).toHaveBeenCalledTimes(1)
-        expect(openSheetMock).toHaveBeenCalledWith('sr-42')
+        expect(openSheetMock).toHaveBeenCalledWith('sr-42', 'algorand')
         expect(addSignRequestMock).not.toHaveBeenCalled()
         expect(buildCosignArgsMock).not.toHaveBeenCalled()
     })
@@ -219,7 +244,10 @@ describe('useHandleMultisigSignTap', () => {
             const { result } = renderHook(() => useHandleMultisigSignTap())
             result.current(buildSignRequest({ id: `sr-${status}`, status }))
 
-            expect(openSheetMock).toHaveBeenCalledWith(`sr-${status}`)
+            expect(openSheetMock).toHaveBeenCalledWith(
+                `sr-${status}`,
+                'algorand',
+            )
             expect(addSignRequestMock).not.toHaveBeenCalled()
             expect(buildCosignArgsMock).not.toHaveBeenCalled()
             expect(localUnsignedSignersMock).not.toHaveBeenCalled()
@@ -238,7 +266,7 @@ describe('useHandleMultisigSignTap', () => {
             }),
         )
 
-        expect(openSheetMock).toHaveBeenCalledWith('sr-empty')
+        expect(openSheetMock).toHaveBeenCalledWith('sr-empty', 'algorand')
         expect(addSignRequestMock).not.toHaveBeenCalled()
     })
 
@@ -257,7 +285,7 @@ describe('useHandleMultisigSignTap', () => {
 
         expect(addSignRequestMock).not.toHaveBeenCalled()
         expect(buildCosignArgsMock).not.toHaveBeenCalled()
-        expect(openSheetMock).toHaveBeenCalledWith('sr-mixed')
+        expect(openSheetMock).toHaveBeenCalledWith('sr-mixed', 'algorand')
     })
 
     it('caps the shortcut dispatch at the signatures still needed', () => {
@@ -306,6 +334,36 @@ describe('useHandleMultisigSignTap', () => {
 
         expect(addSignRequestMock).not.toHaveBeenCalled()
         expect(buildCosignArgsMock).not.toHaveBeenCalled()
-        expect(openSheetMock).toHaveBeenCalledWith('sr-hw-only')
+        expect(openSheetMock).toHaveBeenCalledWith('sr-hw-only', 'algorand')
+    })
+    it('resolves the chain from a participant held on Ethereum', () => {
+        accountsMock.current = [
+            {
+                id: 'eth-A',
+                name: '',
+                custody: { kind: 'local', seed: null },
+                chains: { ethereum: { address: 'A', keyPairId: 'kp-A' } },
+            },
+        ]
+        localUnsignedSignersMock.mockReturnValue([])
+        const { result } = renderHook(() => useHandleMultisigSignTap())
+
+        result.current(buildSignRequest({ id: 'sr-eth' }))
+
+        expect(localUnsignedSignersMock).toHaveBeenCalledWith(
+            expect.anything(),
+            accountsMock.current,
+            'ethereum',
+        )
+        expect(openSheetMock).toHaveBeenCalledWith('sr-eth', 'ethereum')
+    })
+
+    it('resolves the chain from a participant held on Algorand', () => {
+        accountsMock.current = [buildAccount('B')]
+        const { result } = renderHook(() => useHandleMultisigSignTap())
+
+        result.current(buildSignRequest({ id: 'sr-algo' }))
+
+        expect(openSheetMock).toHaveBeenCalledWith('sr-algo', 'algorand')
     })
 })

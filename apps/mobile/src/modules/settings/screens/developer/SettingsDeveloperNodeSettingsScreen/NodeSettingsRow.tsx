@@ -10,35 +10,64 @@
  limitations under the License
  */
 
-import { PWRadioButton, PWView } from '@components/core'
-import type { NetworkRow } from './useSettingsDeveloperNodeSettingsScreen'
+import { PWButton, PWRadioButton, PWText, PWView } from '@components/core'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useLanguage } from '@hooks/useLanguage'
+import type { NodeSettingsNetworkRow } from './useSettingsDeveloperNodeSettingsScreen'
+import { useStyles } from './styles'
 
 export type NodeSettingsRowProps = {
-    row: NetworkRow
-    label: string
-    /** Disables the radio while a network switch is already in flight (web). */
-    isDisabled?: boolean
+    chainId: ChainId
+    row: NodeSettingsNetworkRow
     onSelect: () => void
+    onOverrideEndpoint: () => void
 }
 
 export const NodeSettingsRow = ({
+    chainId,
     row,
-    label,
-    isDisabled = false,
     onSelect,
+    onOverrideEndpoint,
 }: NodeSettingsRowProps) => {
-    // Unstyled wrapper: matches main's bare-radio-in-a-column look (no card
-    // border/padding) while still giving on-device automation a stable
-    // `_row` testID distinct from the radio's own `_radio` testID.
+    const styles = useStyles()
+    const { t } = useLanguage()
+    const testIdPrefix = `node_settings_${chainId}_${row.networkId}`
+
+    // The `_row` testID is for on-device automation, distinct from the
+    // radio's own `_radio` testID.
     return (
-        <PWView testID={`node_settings_${row.network}_row`}>
+        <PWView testID={`${testIdPrefix}_row`}>
             <PWRadioButton
-                testID={`node_settings_${row.network}_radio`}
-                title={label}
+                testID={`${testIdPrefix}_radio`}
                 onPress={onSelect}
                 isSelected={row.isSelected}
-                isDisabled={isDisabled}
-            />
+            >
+                <PWText>{row.label}</PWText>
+                {row.endpointHost !== undefined && (
+                    <PWText
+                        variant='caption'
+                        testID={`${testIdPrefix}_endpoint`}
+                    >
+                        {row.isEndpointOverridden
+                            ? t(
+                                  'settings.developer.node_settings.endpoint_overridden',
+                                  { host: row.endpointHost },
+                              )
+                            : row.endpointHost}
+                    </PWText>
+                )}
+            </PWRadioButton>
+            {row.canOverrideEndpoint && (
+                <PWButton
+                    testID={`${testIdPrefix}_override_button`}
+                    variant='linkNeutral'
+                    title={t(
+                        'settings.developer.node_settings.override_endpoint',
+                    )}
+                    onPress={onOverrideEndpoint}
+                    style={styles.overrideButton}
+                />
+            )}
         </PWView>
     )
 }

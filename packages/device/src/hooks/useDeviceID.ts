@@ -10,10 +10,14 @@
  limitations under the License
  */
 
-import { useDeviceStore } from '../store'
-import type { Network } from '@perawallet/wallet-core-shared'
+import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { deviceIdForDeployment, useDeviceStore } from '../store'
 
-export const useDeviceID = (network: Network) => {
-    const deviceIDs = useDeviceStore(state => state.deviceIDs)
-    return deviceIDs?.get(network) ?? null
-}
+/** `null` for no deployment, as on a network no Pera deployment serves. */
+export const useDeploymentDeviceID = (
+    deployment: Nullable<WalletMode>,
+): Nullable<string> =>
+    useDeviceStore(state =>
+        deployment === null ? null : deviceIdForDeployment(state, deployment),
+    )

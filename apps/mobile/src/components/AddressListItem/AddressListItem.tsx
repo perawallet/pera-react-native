@@ -14,7 +14,7 @@ import { getAccountDisplayName } from '@perawallet/wallet-core-accounts'
 import { dedupeSecondaryLabel } from '@perawallet/wallet-core-shared'
 import { PWListItemLayout, PWText, PWView } from '@components/core'
 import { ContactAvatar } from '@components/ContactAvatar'
-import { AccountIcon } from '@modules/accounts/components/AccountIcon'
+import { AccountIcon } from '@components/AccountIcon'
 import { useAddressDisplay } from '@components/AddressDisplay/useAddressDisplay'
 
 import type { ReactNode } from 'react'
@@ -51,21 +51,22 @@ export const AddressListItem = ({
     testID,
 }: AddressListItemProps) => {
     const styles = useStyles()
-    // Reuse the shared resolution (wallet account → contact → NFD → raw
+    // Reuse the shared resolution (wallet account → contact → name → raw
     // address) so we don't duplicate those lookups; only the layout differs
     // from AddressDisplay.
-    const { account, contact, nfdName, truncatedAddress } = useAddressDisplay({
-        address,
-        addressFormat: 'short',
-        displayType: 'full',
-        showSecondaryAddress: false,
-    })
+    const { account, chainId, contact, addressName, truncatedAddress } =
+        useAddressDisplay({
+            address,
+            addressFormat: 'short',
+            displayType: 'full',
+            showSecondaryAddress: false,
+        })
 
     const primary = account
-        ? getAccountDisplayName(account)
-        : (contact?.name ?? nfdName ?? truncatedAddress)
+        ? getAccountDisplayName(account, chainId)
+        : (contact?.name ?? addressName ?? truncatedAddress)
     // Show the address underneath only when the primary line is a distinct
-    // label (name/NFD); otherwise the primary line already *is* the address.
+    // label (name); otherwise the primary line already *is* the address.
     const secondary = dedupeSecondaryLabel(primary, truncatedAddress)
 
     const avatar = account ? (

@@ -11,30 +11,25 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import {
-    persist,
-    createJSONStorage,
-    type StateStorage,
-} from 'zustand/middleware'
 import type { RemoteConfigStore } from '../models'
 import {
-    logger,
+    guardedPersist,
     registerStore,
     type WithPersist,
     type Nullable,
+    type QuarantinableStorage,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 const STORE_NAME = 'remote-config-store'
-const TAG = '[RemoteConfigStore]'
 
 const getInitialState = (): Pick<RemoteConfigStore, 'configOverrides'> => ({
     configOverrides: {},
 })
 
-export const createRemoteConfigStore = (storage: StateStorage) =>
+export const createRemoteConfigStore = (storage: QuarantinableStorage) =>
     create<RemoteConfigStore>()(
-        persist(
+        guardedPersist(
             (set, get) => ({
                 ...getInitialState(),
                 setConfigOverride: (
@@ -53,7 +48,7 @@ export const createRemoteConfigStore = (storage: StateStorage) =>
             }),
             {
                 name: STORE_NAME,
-                storage: createJSONStorage(() => storage),
+                storage: () => storage,
                 version: 1,
                 partialize: state => ({
                     configOverrides: state.configOverrides,
@@ -65,14 +60,13 @@ export const createRemoteConfigStore = (storage: StateStorage) =>
 export const useRemoteConfigStore: UseBoundStore<
     WithPersist<StoreApi<RemoteConfigStore>, unknown>
 > = create<RemoteConfigStore>()(
-    persist(
+    guardedPersist(
         (set, get) => ({
             ...getInitialState(),
             setConfigOverride: (
                 key: string,
                 value: Nullable<string | boolean | number>,
             ) => {
-                logger.debug(`${TAG} setConfigOverride("${key}", ${value})`)
                 const configOverrides = { ...get().configOverrides }
                 if (value === null) {
                     delete configOverrides[key]
@@ -81,31 +75,15 @@ export const useRemoteConfigStore: UseBoundStore<
                 }
                 set({ configOverrides })
             },
-            resetState: () => {
-                logger.debug(`${TAG} resetState() called`)
-                set(getInitialState())
-            },
+            resetState: () => set(getInitialState()),
         }),
         {
             name: STORE_NAME,
-            storage: createJSONStorage(() => getProvider().keyValueStorage),
+            storage: () => getProvider().keyValueStorage,
             version: 1,
             partialize: state => ({
                 configOverrides: state.configOverrides,
             }),
-            onRehydrateStorage: () => {
-                logger.debug(`${TAG} rehydration starting`)
-                return (state, error) => {
-                    if (error) {
-                        logger.debug(`${TAG} rehydration ERROR:`, { error })
-                    } else {
-                        logger.debug(
-                            `${TAG} rehydration complete, configOverrides:`,
-                            state?.configOverrides,
-                        )
-                    }
-                }
-            },
         },
     ),
 )

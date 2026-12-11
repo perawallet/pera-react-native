@@ -11,10 +11,12 @@
  */
 
 import { useEffect } from 'react'
-import { Dimensions, Platform } from 'react-native'
+import { Dimensions } from 'react-native'
 import * as ScreenOrientation from 'expo-screen-orientation'
 
 import { isLargeScreen } from '@utils/screen'
+import { isAndroid } from '@utils/platform'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 /**
  * Locks phones to portrait while large screens follow the device.
@@ -35,9 +37,9 @@ import { isLargeScreen } from '@utils/screen'
  */
 export const useOrientationPolicy = (): void => {
     useEffect(() => {
-        if (Platform.OS !== 'android') return
+        if (!isAndroid()) return
 
-        let lastIsLargeScreen: boolean | undefined
+        let lastIsLargeScreen: Optional<boolean>
 
         const applyPolicy = () => {
             const { width, height } = Dimensions.get('screen')

@@ -14,23 +14,34 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useAssetTransactionList } from '../useAssetTransactionList'
 import { getSyncService } from '@perawallet/wallet-core-background'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
 import {
+    historyChainAdapters,
     useCsvExportMutation,
     useTransactionHistoryQuery,
+    useTransactionRecordsQuery,
+    type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
-import { shareCsvFile } from '@utils/shareCsvFile'
+import {
+    algorandHistoryAdapter,
+    EMPTY_ALGORAND_HISTORY_DATA,
+} from '@perawallet/wallet-core-chain-algorand/transactions'
+import { Decimal } from 'decimal.js'
+import { shareFile } from '@utils/shareFile'
 import { useToast } from '@hooks/useToast'
-import { TransactionFilter } from '../../../../../accounts/components/TransactionsFilterContent/types'
+import { TransactionFilter } from '@modules/accounts'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import { useErrorToast } from '@hooks/useErrorToast'
 import {
     isPeraServiceUnavailableError,
-    type Network,
-    type PeraServiceUnavailableError,
+    PeraServiceUnavailableError,
 } from '@perawallet/wallet-core-shared'
-import { Networks } from '@perawallet/wallet-core-config'
+import {
+    i18nKey,
+    type TransactionRecord,
+} from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { registerEthereumChain } from '@test-utils/chain-fixtures'
 
 const mockRequestBottomSheet = vi.fn()
 const mockUseNetworkStatus = vi.hoisted(() => vi.fn())
@@ -42,13 +53,28 @@ vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: () => ({ request: mockRequestBottomSheet }),
 }))
 
-// Mock dependencies
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: vi.fn(),
+vi.mock('@modules/transactions/hooks/address-safety/useKnownAddresses', () => ({
+    useKnownAddresses: () => ({
+        knownAddresses: [],
+        isPending: false,
+        hasSenderHistory: true,
+    }),
 }))
 
-vi.mock('@perawallet/wallet-core-transactions', () => ({
+vi.mock('@perawallet/wallet-core-transactions', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-transactions')
+    >()),
+    useSuspectedPoisoningQuery: () => ({ data: new Map() }),
+    // The fixtures carry only what the list reads; the poisoning check is stubbed above.
+    summarizeHistoryItem: () => ({
+        kind: 'chain-specific',
+        title: { key: 'title' },
+        direction: 'none',
+        icon: 'unknown',
+    }),
     useTransactionHistoryQuery: vi.fn(),
+    useTransactionRecordsQuery: vi.fn(),
     useCsvExportMutation: vi.fn(),
 }))
 
@@ -64,9 +90,7 @@ vi.mock('@hooks/useErrorToast', () => ({
     useErrorToast: vi.fn(),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 const mockNavigate = vi.fn()
 vi.mock('@react-navigation/native', () => ({
@@ -82,8 +106,8 @@ vi.mock('react-native', () => ({
     },
 }))
 
-vi.mock('@utils/shareCsvFile', () => ({
-    shareCsvFile: vi.fn(),
+vi.mock('@utils/shareFile', () => ({
+    shareFile: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
@@ -96,11 +120,30 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     }
 })
 
+const MAINNET_SCOPE = {
+    chainId: ALGORAND_CHAIN_ID,
+    networkId: 'mainnet',
+} as const
+
+const SWAP_DETAIL = {
+    assetInId: '0',
+    assetInUnitName: 'ALGO',
+    assetInDecimals: 6,
+    assetOutId: '31566704',
+    assetOutUnitName: 'USDC',
+    assetOutDecimals: 6,
+    amountIn: new Decimal(1_000_000),
+    amountOut: new Decimal(500_000),
+}
+
 describe('useAssetTransactionList', () => {
+    const ACCOUNT_ADDRESS =
+        'VALID_ADDRESS_58_CHARS_LONG_AAAAAAAAAAAAAAAAAAAAAAAAAAAA'
     const mockAccount = {
-        address: 'VALID_ADDRESS_58_CHARS_LONG_AAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        id: 'test-account',
         name: 'Test Account',
-        type: 'algo25',
+        custody: { kind: 'local', seed: null },
+        chains: { algorand: { address: ACCOUNT_ADDRESS } },
     } as WalletAccount
 
     const mockAsset: PeraAsset = {
@@ -111,7 +154,6 @@ describe('useAssetTransactionList', () => {
         creator: { address: 'CREATOR_ADDRESS' },
     } as PeraAsset
 
-    const mockNetwork = { network: 'mainnet' }
     const mockShowToast = vi.fn()
     const mockShowError = vi.fn()
     const mockExportCsv = vi.fn()
@@ -121,6 +163,8 @@ describe('useAssetTransactionList', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        historyChainAdapters.reset()
+        historyChainAdapters.register(algorandHistoryAdapter)
         mockNavigate.mockReset()
         mockUseNetworkStatus.mockReturnValue({ hasInternet: true })
         mockRefreshAccounts.mockResolvedValue(undefined)
@@ -129,8 +173,6 @@ describe('useAssetTransactionList', () => {
             invalidateQueries: mockInvalidateQueries,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        vi.mocked(useNetwork).mockReturnValue(mockNetwork as any)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         vi.mocked(useToast).mockReturnValue({ showToast: mockShowToast } as any)
         vi.mocked(useErrorToast).mockReturnValue({
@@ -149,6 +191,21 @@ describe('useAssetTransactionList', () => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any)
 
+        vi.mocked(useTransactionRecordsQuery).mockReturnValue({
+            records: [],
+            isLoading: false,
+            isFetched: false,
+            isFetching: false,
+            isFetchingNextPage: false,
+            isError: false,
+            isNextPageError: false,
+            error: null,
+            hasNextPage: false,
+            isSearchPaused: false,
+            fetchNextPage: mockFetchNextPage,
+            refetch: vi.fn(),
+        })
+
         vi.mocked(useCsvExportMutation).mockReturnValue({
             exportCsv: mockExportCsv,
             isLoading: false,
@@ -165,19 +222,39 @@ describe('useAssetTransactionList', () => {
         it('queries transactions with correct assetId as string', () => {
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
             )
 
             expect(useTransactionHistoryQuery).toHaveBeenCalledWith({
-                accountAddress: mockAccount.address,
+                accountAddress: ACCOUNT_ADDRESS,
                 assetId: '12345',
-                network: 'mainnet',
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
                 isEnabled: true,
                 afterTime: undefined,
                 beforeTime: undefined,
             })
+        })
+
+        it('reads the history on the scope it is given', () => {
+            const testnet = {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'testnet',
+            } as const
+
+            renderHook(() =>
+                useAssetTransactionList({
+                    scope: testnet,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+
+            expect(useTransactionHistoryQuery).toHaveBeenCalledWith(
+                expect.objectContaining({ scope: testnet }),
+            )
         })
 
         it('passes assetId as string to query', () => {
@@ -188,6 +265,7 @@ describe('useAssetTransactionList', () => {
 
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: assetWithStringId,
                 }),
@@ -208,6 +286,7 @@ describe('useAssetTransactionList', () => {
 
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: algoAsset,
                 }),
@@ -237,6 +316,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -253,6 +333,7 @@ describe('useAssetTransactionList', () => {
         it('returns no rows when no transactions', () => {
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -271,6 +352,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -291,6 +373,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -311,6 +394,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -331,6 +415,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -349,6 +434,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -365,6 +451,7 @@ describe('useAssetTransactionList', () => {
             })
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -388,6 +475,7 @@ describe('useAssetTransactionList', () => {
             })
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -415,6 +503,7 @@ describe('useAssetTransactionList', () => {
             })
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -436,6 +525,7 @@ describe('useAssetTransactionList', () => {
             })
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -468,6 +558,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -490,6 +581,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -512,6 +604,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -527,6 +620,7 @@ describe('useAssetTransactionList', () => {
         it('refreshes the holding account through the sync service', async () => {
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -537,8 +631,8 @@ describe('useAssetTransactionList', () => {
             })
 
             expect(mockRefreshAccounts).toHaveBeenCalledWith(
-                [mockAccount.address],
-                'mainnet',
+                [ACCOUNT_ADDRESS],
+                { chainId: 'algorand', networkId: 'mainnet' },
             )
         })
 
@@ -552,6 +646,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -574,6 +669,7 @@ describe('useAssetTransactionList', () => {
         it('calls exportCsv with assetId when handleExportCsv is called', () => {
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -582,19 +678,45 @@ describe('useAssetTransactionList', () => {
             result.current.handleExportCsv()
 
             expect(mockExportCsv).toHaveBeenCalledWith({
-                accountAddress: mockAccount.address,
+                accountAddress: ACCOUNT_ADDRESS,
                 assetId: '12345',
             })
         })
 
+        it('limits the export to the period the list is filtered to', async () => {
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                filter: TransactionFilter.Today,
+            })
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+            await act(async () => {
+                await result.current.handleOpenFilter()
+            })
+            const { afterTime, beforeTime } = vi.mocked(
+                useTransactionHistoryQuery,
+            ).mock.lastCall![0]
+
+            result.current.handleExportCsv()
+
+            expect(afterTime).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+            expect(mockExportCsv).toHaveBeenCalledWith({
+                accountAddress: ACCOUNT_ADDRESS,
+                assetId: '12345',
+                dateRange: { startDate: afterTime, endDate: beforeTime },
+            })
+        })
+
         it('does not call exportCsv if no account address', () => {
-            const accountWithoutAddress = {
-                ...mockAccount,
-                address: '',
-            }
+            const accountWithoutAddress = { ...mockAccount, chains: {} }
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: accountWithoutAddress,
                     asset: mockAsset,
                 }),
@@ -613,6 +735,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: differentAsset,
                 }),
@@ -621,7 +744,7 @@ describe('useAssetTransactionList', () => {
             result.current.handleExportCsv()
 
             expect(mockExportCsv).toHaveBeenCalledWith({
-                accountAddress: mockAccount.address,
+                accountAddress: ACCOUNT_ADDRESS,
                 assetId: '99999',
             })
         })
@@ -635,6 +758,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -660,6 +784,7 @@ describe('useAssetTransactionList', () => {
 
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -668,14 +793,16 @@ describe('useAssetTransactionList', () => {
             const mockResult = {
                 filename: 'test.csv',
                 csvContent: 'data',
-                accountAddress: mockAccount.address,
+                accountAddress: ACCOUNT_ADDRESS,
                 assetId: 12_345,
                 rowCount: 5,
             }
 
             await successCallback(mockResult)
 
-            expect(shareCsvFile).toHaveBeenCalledWith('test.csv', 'data')
+            expect(shareFile).toHaveBeenCalledWith('test.csv', 'data', {
+                mimeType: 'text/csv',
+            })
         })
 
         it('shows error toast when share fails', async () => {
@@ -693,12 +820,13 @@ describe('useAssetTransactionList', () => {
                 },
             )
 
-            vi.mocked(shareCsvFile).mockRejectedValueOnce(
+            vi.mocked(shareFile).mockRejectedValueOnce(
                 new Error('Share cancelled'),
             )
 
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -734,6 +862,7 @@ describe('useAssetTransactionList', () => {
 
             renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -749,9 +878,7 @@ describe('useAssetTransactionList', () => {
         })
     })
 
-    const mockUnavailableNetwork = (network: Network) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        vi.mocked(useNetwork).mockReturnValue({ network } as any)
+    const mockCsvUnavailable = () => {
         vi.mocked(useTransactionHistoryQuery).mockReturnValue({
             transactions: [{ id: '1', roundTime: 1_704_067_200 }],
             isLoading: false,
@@ -775,6 +902,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -783,13 +911,17 @@ describe('useAssetTransactionList', () => {
             expect(result.current.isCsvExportVisible).toBe(true)
         })
 
-        it.each([Networks.betanet, Networks.custom])(
+        it.each(['betanet', 'custom'])(
             'keeps the export action visible on %s',
             network => {
-                mockUnavailableNetwork(network)
+                mockCsvUnavailable()
 
                 const { result } = renderHook(() =>
                     useAssetTransactionList({
+                        scope: {
+                            chainId: ALGORAND_CHAIN_ID,
+                            networkId: network,
+                        } as const,
                         account: mockAccount,
                         asset: mockAsset,
                     }),
@@ -799,13 +931,17 @@ describe('useAssetTransactionList', () => {
             },
         )
 
-        it.each([Networks.betanet, Networks.custom])(
+        it.each(['betanet', 'custom'])(
             'explains why instead of exporting on %s',
             network => {
-                mockUnavailableNetwork(network)
+                mockCsvUnavailable()
 
                 const { result } = renderHook(() =>
                     useAssetTransactionList({
+                        scope: {
+                            chainId: ALGORAND_CHAIN_ID,
+                            networkId: network,
+                        } as const,
                         account: mockAccount,
                         asset: mockAsset,
                     }),
@@ -816,125 +952,81 @@ describe('useAssetTransactionList', () => {
                 expect(mockShowError).toHaveBeenCalledTimes(1)
                 const [error, title] = mockShowError.mock.calls[0]
                 expect(isPeraServiceUnavailableError(error)).toBe(true)
-                expect((error as PeraServiceUnavailableError).network).toBe(
-                    network,
-                )
+                expect(
+                    (error as PeraServiceUnavailableError).scope,
+                ).toStrictEqual({ chainId: 'algorand', networkId: network })
                 expect(title).toBe('common.network_unavailable.title')
             },
         )
     })
 
     describe('transaction press', () => {
-        it('navigates to TransactionDetails with transactionId when handleTransactionPress is called', () => {
+        const press = (chainData: unknown) => {
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
             )
-
-            const mockTransaction = {
-                id: 'TX_ASSET_123',
-                txType: 'axfer',
-                sender: 'sender-address',
-                receiver: 'receiver-address',
-                confirmedRound: 200,
-                roundTime: 1_704_067_200,
-                swapGroupDetail: null,
-                interpretedMeaning: null,
-                fee: '1000',
-                groupId: null,
-                amount: '1000000',
-                closeTo: null,
-                asset: { assetId: '12345', name: 'Test Asset' },
-                applicationId: null,
-                innerTransactionCount: null,
-            }
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            result.current.handleTransactionPress(mockTransaction as any)
-
-            expect(mockNavigate).toHaveBeenCalledWith('TransactionDetails', {
-                transactionId: mockTransaction.id,
-                historyTransaction: mockTransaction,
-            })
-        })
-
-        it('navigates to TransactionDetails without groupId for a non-swap transaction with groupId', () => {
-            const { result } = renderHook(() =>
-                useAssetTransactionList({
-                    account: mockAccount,
-                    asset: mockAsset,
-                }),
-            )
-
-            const mockTransaction = {
-                id: 'TX_ASSET_456',
-                txType: 'axfer',
-                sender: 'sender-address',
-                receiver: 'receiver-address',
-                confirmedRound: 250,
-                roundTime: 1_704_153_600,
-                swapGroupDetail: null,
-                interpretedMeaning: null,
-                fee: '1000',
-                groupId: 'GROUP_XYZ',
-                amount: '1000000',
-                closeTo: null,
-                asset: { assetId: '12345', name: 'Test Asset' },
-                applicationId: null,
-                innerTransactionCount: null,
-            }
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            result.current.handleTransactionPress(mockTransaction as any)
-
-            expect(mockNavigate).toHaveBeenCalledWith('TransactionDetails', {
-                transactionId: mockTransaction.id,
-                historyTransaction: mockTransaction,
-            })
-            expect(mockNavigate).not.toHaveBeenCalledWith(
-                'TransactionDetails',
-                expect.objectContaining({ groupId: expect.anything() }),
-            )
-        })
-
-        it('navigates to GroupTransactionList for a swap transaction with groupId', () => {
-            const { result } = renderHook(() =>
-                useAssetTransactionList({
-                    account: mockAccount,
-                    asset: mockAsset,
-                }),
-            )
-
-            const mockTransaction = {
-                id: 'TX_SWAP_123',
+            const transaction = {
+                id: 'TX_PRESS',
                 txType: 'appl',
                 sender: 'sender-address',
+                assetSender: null,
                 receiver: null,
                 confirmedRound: 300,
                 roundTime: 1_704_240_000,
-                swapGroupDetail: {
-                    amountIn: '1000000',
-                    assetInUnitName: 'ALGO',
-                    amountOut: '500000',
-                    assetOutUnitName: 'USDC',
-                },
                 interpretedMeaning: null,
-                fee: '2000',
-                groupId: 'SWAP_GROUP_ABC',
+                fee: new Decimal(2000),
                 amount: null,
-                closeTo: null,
                 asset: null,
-                applicationId: '12345',
-                innerTransactionCount: 3,
-            }
+                balanceImpacts: [],
+                chainData,
+            } satisfies TransactionHistoryItem
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            result.current.handleTransactionPress(mockTransaction as any)
+            result.current.handleTransactionPress(transaction)
+
+            return transaction
+        }
+
+        it('navigates to GroupTransactionList for an Algorand swap row in a group', () => {
+            press({
+                ...EMPTY_ALGORAND_HISTORY_DATA,
+                groupId: 'SWAP_GROUP_ABC',
+                swapGroupDetail: SWAP_DETAIL,
+            })
 
             expect(mockNavigate).toHaveBeenCalledWith('GroupTransactionList', {
                 groupId: 'SWAP_GROUP_ABC',
+                historyTransaction: expect.objectContaining({
+                    chainData: expect.objectContaining({
+                        groupId: 'SWAP_GROUP_ABC',
+                    }),
+                }),
+            })
+        })
+
+        it('navigates to TransactionDetails without groupId for a grouped row that is not a swap', () => {
+            const transaction = press({
+                ...EMPTY_ALGORAND_HISTORY_DATA,
+                groupId: 'GROUP_XYZ',
+            })
+
+            expect(mockNavigate).toHaveBeenCalledWith('TransactionDetails', {
+                scope: expect.objectContaining({ chainId: 'algorand' }),
+                transactionId: transaction.id,
+                historyTransaction: transaction,
+            })
+        })
+
+        it('navigates to TransactionDetails for a row with no chain data', () => {
+            const transaction = press(null)
+
+            expect(mockNavigate).toHaveBeenCalledWith('TransactionDetails', {
+                scope: expect.objectContaining({ chainId: 'algorand' }),
+                transactionId: transaction.id,
+                historyTransaction: transaction,
             })
         })
     })
@@ -944,6 +1036,7 @@ describe('useAssetTransactionList', () => {
             mockRequestBottomSheet.mockResolvedValueOnce(undefined)
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -970,6 +1063,7 @@ describe('useAssetTransactionList', () => {
 
             const { result } = renderHook(() =>
                 useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
                     account: mockAccount,
                     asset: mockAsset,
                 }),
@@ -977,6 +1071,224 @@ describe('useAssetTransactionList', () => {
 
             expect(result.current.isError).toBe(true)
             expect(result.current.error).toBe(mockError)
+        })
+
+        it('shows a retry state instead of the skeleton when nothing loaded', () => {
+            vi.mocked(useTransactionHistoryQuery).mockReturnValue({
+                transactions: [],
+                isFetched: true,
+                isError: true,
+                hasNextPage: true,
+                fetchNextPage: mockFetchNextPage,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any)
+
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+
+            expect(result.current.isLoadFailed).toBe(true)
+            expect(result.current.isInitialLoad).toBe(false)
+            act(() => result.current.handleRetry())
+            expect(mockFetchNextPage).toHaveBeenCalledTimes(1)
+        })
+        it('marks a read that failed offline so it gets the offline copy', () => {
+            mockUseNetworkStatus.mockReturnValue({ hasInternet: false })
+            vi.mocked(useTransactionHistoryQuery).mockReturnValue({
+                transactions: [],
+                isFetched: true,
+                isError: true,
+                error: new Error('network down'),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any)
+
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+
+            expect(result.current.isLoadFailed).toBe(true)
+            expect(result.current.isLoadOffline).toBe(true)
+        })
+
+        it('tells a Pera service this network lacks apart from a failure a retry can fix', () => {
+            vi.mocked(useTransactionHistoryQuery).mockReturnValue({
+                transactions: [],
+                isFetched: true,
+                isError: true,
+                error: new PeraServiceUnavailableError(MAINNET_SCOPE),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any)
+
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: MAINNET_SCOPE,
+                    account: mockAccount,
+                    asset: mockAsset,
+                }),
+            )
+
+            expect(result.current.isLoadUnavailable).toBe(true)
+            expect(result.current.isLoadIntegrityBlocked).toBe(false)
+        })
+    })
+
+    describe('on Ethereum', () => {
+        const ETH_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
+        const ETH_ADDRESS = `0x${'c'.repeat(40)}`
+        const ethAccount = {
+            ...mockAccount,
+            chains: { ethereum: { address: ETH_ADDRESS } },
+        } as unknown as WalletAccount
+        const usdc = { ...mockAsset, assetId: '0xusdc' } as PeraAsset
+        const record: TransactionRecord = {
+            id: '0xhash',
+            scope: ETH_SCOPE,
+            status: 'confirmed',
+            timestamp: 1_704_067_200_000,
+            summary: {
+                kind: 'token-transfer',
+                title: { key: i18nKey('transactions.list_item.receive') },
+                direction: 'in',
+                icon: 'receive',
+            },
+            chainData: { family: 'evm' },
+        }
+
+        beforeEach(() => {
+            registerEthereumChain()
+            vi.mocked(useTransactionRecordsQuery).mockReturnValue({
+                records: [record],
+                isLoading: false,
+                isFetched: true,
+                isFetching: false,
+                isFetchingNextPage: false,
+                isError: false,
+                isNextPageError: false,
+                error: null,
+                hasNextPage: false,
+                isSearchPaused: false,
+                fetchNextPage: mockFetchNextPage,
+                refetch: vi.fn(),
+            })
+        })
+
+        it('names the network over the rows when a refresh fails, offering a retry only where one can help', () => {
+            const failWith = (error: Error) =>
+                vi.mocked(useTransactionRecordsQuery).mockReturnValue({
+                    records: [record],
+                    isLoading: false,
+                    isFetched: true,
+                    isFetching: false,
+                    isFetchingNextPage: false,
+                    isError: true,
+                    isNextPageError: false,
+                    error,
+                    hasNextPage: false,
+                    isSearchPaused: false,
+                    fetchNextPage: mockFetchNextPage,
+                    refetch: vi.fn(),
+                })
+            const mount = () =>
+                renderHook(() =>
+                    useAssetTransactionList({
+                        scope: ETH_SCOPE,
+                        account: ethAccount,
+                        asset: usdc,
+                    }),
+                )
+
+            failWith(new Error('503'))
+            const failed = mount()
+
+            expect(failed.result.current.isLoadFailed).toBe(false)
+            expect(failed.result.current.failedNetworkNames).toEqual([
+                'Ethereum',
+            ])
+            expect(failed.result.current.isFailedRetryable).toBe(true)
+
+            failWith(new PeraServiceUnavailableError(ETH_SCOPE))
+            const unavailable = mount()
+
+            expect(unavailable.result.current.isFailedRetryable).toBe(false)
+        })
+
+        it("lists the asset's records, filtered by asset, never the row cache", () => {
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: ETH_SCOPE,
+                    account: ethAccount,
+                    asset: usdc,
+                }),
+            )
+
+            expect(useTransactionHistoryQuery).toHaveBeenCalledWith(
+                expect.objectContaining({ isEnabled: false }),
+            )
+            expect(useTransactionRecordsQuery).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    accountAddress: ETH_ADDRESS,
+                    scope: ETH_SCOPE,
+                    assetId: '0xusdc',
+                    isEnabled: true,
+                }),
+            )
+            expect(result.current.rows).toEqual([
+                expect.objectContaining({ kind: 'header' }),
+                { kind: 'record', key: '0xhash', record },
+            ])
+        })
+
+        it('offers the CSV export on an EVM chain once it lists records', () => {
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: ETH_SCOPE,
+                    account: ethAccount,
+                    asset: usdc,
+                }),
+            )
+
+            expect(result.current.isCsvExportVisible).toBe(true)
+        })
+
+        it('offers to search older history, not a skeleton, for a barely used token', () => {
+            vi.mocked(useTransactionRecordsQuery).mockReturnValue({
+                records: [],
+                isLoading: false,
+                isFetched: true,
+                isFetching: false,
+                isFetchingNextPage: false,
+                isError: false,
+                isNextPageError: false,
+                error: null,
+                hasNextPage: true,
+                isSearchPaused: true,
+                fetchNextPage: mockFetchNextPage,
+                refetch: vi.fn(),
+            })
+
+            const { result } = renderHook(() =>
+                useAssetTransactionList({
+                    scope: ETH_SCOPE,
+                    account: ethAccount,
+                    asset: usdc,
+                }),
+            )
+
+            expect(result.current.isSearchPaused).toBe(true)
+            expect(result.current.isInitialLoad).toBe(false)
+            act(() => result.current.handleLoadMore())
+            expect(mockFetchNextPage).not.toHaveBeenCalled()
+
+            act(() => result.current.handleSearchOlder())
+            expect(mockFetchNextPage).toHaveBeenCalledTimes(1)
         })
     })
 })

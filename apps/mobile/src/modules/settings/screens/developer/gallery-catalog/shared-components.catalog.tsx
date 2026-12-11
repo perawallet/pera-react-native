@@ -12,14 +12,19 @@
 
 import React from 'react'
 import { Decimal } from 'decimal.js'
-import { ALGO_ASSET_ID } from '@perawallet/wallet-core-shared'
+import { nativeAssetFor } from '@perawallet/wallet-core-assets'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 import { PWButton, PWText } from '@components/core'
+import { ChainNotice } from '@components/ChainNotice'
 import { ChartPeriodSelection } from '@components/ChartPeriodSelection'
 import { ContactAvatar } from '@components/ContactAvatar'
+import { ContactPhotoPicker } from '@components/ContactPhotoPicker'
 import { CopyableText } from '@components/CopyableText'
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import { CurrencyInput } from '@components/CurrencyInput'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { ExpandableText } from '@components/ExpandableText'
@@ -44,6 +49,48 @@ import { VariantPreview } from './VariantPreview'
 import type { GallerySection } from './types'
 
 registerPreview({
+    id: 'comp-chain-notice',
+    render: () => (
+        <VariantPreview
+            items={[
+                {
+                    label: 'warning / pending',
+                    node: (
+                        <ChainNotice
+                            kind='warning'
+                            titleKey='transactions.notice.pending'
+                            params={{ since: 'Oct 15, 2026, 10:42 AM' }}
+                        />
+                    ),
+                },
+                {
+                    label: 'warning / replaced',
+                    node: (
+                        <ChainNotice
+                            kind='warning'
+                            titleKey='transactions.notice.replaced'
+                        />
+                    ),
+                },
+                {
+                    label: 'error / failed with action',
+                    node: (
+                        <ChainNotice
+                            kind='error'
+                            titleKey='transactions.notice.failed'
+                            action={{
+                                labelKey: 'common.retry.label',
+                                onPress: () => undefined,
+                            }}
+                        />
+                    ),
+                },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
     id: 'comp-contact-avatar',
     render: () => (
         <VariantPreview
@@ -55,7 +102,7 @@ registerPreview({
                             size='xs'
                             contact={{
                                 name: 'Alice',
-                                address: 'AAAA',
+                                addresses: { algorand: 'AAAA' },
                                 image: undefined,
                             }}
                         />
@@ -68,7 +115,7 @@ registerPreview({
                             size='md'
                             contact={{
                                 name: 'Alice',
-                                address: 'AAAA',
+                                addresses: { algorand: 'AAAA' },
                                 image: undefined,
                             }}
                         />
@@ -82,7 +129,7 @@ registerPreview({
                             variant='highlighted'
                             contact={{
                                 name: 'Bob',
-                                address: 'BBBB',
+                                addresses: { algorand: 'BBBB' },
                                 image: undefined,
                             }}
                         />
@@ -117,6 +164,7 @@ registerPreview({
                         <CurrencyAmount
                             currency='USD'
                             assetId={null}
+                            chainId={null}
                             value={new Decimal('1234567.89')}
                             precision='compact'
                             variant='h2'
@@ -128,7 +176,8 @@ registerPreview({
                     node: (
                         <CurrencyAmount
                             currency='ALGO'
-                            assetId={ALGO_ASSET_ID}
+                            assetId={nativeAssetFor(ALGORAND_CHAIN_ID).assetId}
+                            chainId={ALGORAND_CHAIN_ID}
                             value={new Decimal('42.500000')}
                             precision='assetFull'
                             assetDecimals={6}
@@ -142,6 +191,7 @@ registerPreview({
                         <CurrencyAmount
                             currency='USD'
                             assetId={null}
+                            chainId={null}
                             value={new Decimal('0.01')}
                             precision='compact'
                             variant='body'
@@ -154,6 +204,7 @@ registerPreview({
                         <CurrencyAmount
                             currency='USD'
                             assetId={null}
+                            chainId={null}
                             value={new Decimal('0')}
                             precision='compact'
                             variant='body'
@@ -236,7 +287,7 @@ registerPreview({
                     label: 'active',
                     node: (
                         <TabLabel
-                            i18nKey='common.assets'
+                            labelKey={i18nKey('tabbar.home')}
                             active={true}
                         />
                     ),
@@ -245,7 +296,7 @@ registerPreview({
                     label: 'inactive',
                     node: (
                         <TabLabel
-                            i18nKey='common.activity'
+                            labelKey={i18nKey('tabbar.discover')}
                             active={false}
                         />
                     ),
@@ -382,6 +433,84 @@ registerPreview({
                                     onPress={() => undefined}
                                 />
                             }
+                        />
+                    ),
+                },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
+    id: 'comp-empty-state',
+    render: () => (
+        <VariantPreview
+            items={[
+                {
+                    label: 'screen',
+                    node: (
+                        <EmptyState
+                            visual='accounts'
+                            placement='screen'
+                            title='No accounts yet'
+                            body='Add an account to get started.'
+                            action={{
+                                label: 'Add Account',
+                                onPress: () => undefined,
+                            }}
+                        />
+                    ),
+                },
+                {
+                    label: 'tab',
+                    node: (
+                        <EmptyState
+                            visual='transactions'
+                            placement='tab'
+                            title='No transactions yet'
+                            body='Transactions you send and receive will appear here.'
+                        />
+                    ),
+                },
+                {
+                    label: 'sheet',
+                    node: (
+                        <EmptyState
+                            visual='search'
+                            placement='sheet'
+                            title='No results'
+                            body='Try a different name or URL.'
+                        />
+                    ),
+                },
+                {
+                    label: 'inline, primary and secondary actions',
+                    node: (
+                        <EmptyState
+                            visual='assets'
+                            placement='inline'
+                            title='No assets on this network yet'
+                            body='Receive some to start sending.'
+                            action={{
+                                label: 'Receive',
+                                icon: 'inflow',
+                                onPress: () => undefined,
+                            }}
+                            secondaryActions={[
+                                { label: 'Buy', onPress: () => undefined },
+                                { label: 'Swap', onPress: () => undefined },
+                            ]}
+                        />
+                    ),
+                },
+                {
+                    label: 'illustration',
+                    node: (
+                        <EmptyState
+                            visual='passkeys'
+                            placement='screen'
+                            title='No passkeys yet'
+                            body='Passkeys you save with Pera Wallet will appear here.'
                         />
                     ),
                 },
@@ -701,6 +830,29 @@ registerPreview({
 })
 
 registerPreview({
+    id: 'comp-contact-photo-picker',
+    render: () => (
+        <VariantPreview
+            items={[
+                {
+                    label: 'no photo',
+                    node: <ContactPhotoPicker onPress={() => undefined} />,
+                },
+                {
+                    label: 'photo set',
+                    node: (
+                        <ContactPhotoPicker
+                            imageUri='https://via.placeholder.com/150'
+                            onPress={() => undefined}
+                        />
+                    ),
+                },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
     id: 'comp-name-account-form',
     render: () => (
         <VariantPreview
@@ -749,6 +901,11 @@ export const getSharedComponentSections = (): GallerySection[] => [
     {
         title: 'Shared — display',
         items: [
+            {
+                id: 'comp-chain-notice',
+                label: 'ChainNotice',
+                launch: { kind: 'preview' },
+            },
             {
                 id: 'comp-contact-avatar',
                 label: 'ContactAvatar',
@@ -807,6 +964,11 @@ export const getSharedComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-empty-view',
                 label: 'EmptyView',
+                launch: { kind: 'preview' },
+            },
+            {
+                id: 'comp-empty-state',
+                label: 'EmptyState',
                 launch: { kind: 'preview' },
             },
             {
@@ -887,6 +1049,11 @@ export const getSharedComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-name-account-form',
                 label: 'NameAccountForm',
+                launch: { kind: 'preview' },
+            },
+            {
+                id: 'comp-contact-photo-picker',
+                label: 'ContactPhotoPicker',
                 launch: { kind: 'preview' },
             },
             {

@@ -12,30 +12,43 @@
 
 import { useToast } from './useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useHaptics } from '@hooks/useHaptics'
 import * as Clipboard from 'expo-clipboard'
-import * as Haptics from 'expo-haptics'
 import { useCallback } from 'react'
 import type { NotifierRoot } from 'react-native-notifier'
 
+export type CopyToClipboardOptions = {
+    notifier?: NotifierRoot
+    /** Replaces the toast's default title. */
+    title?: string
+    /** Replaces the toast's default body, e.g. to show what was copied. */
+    body?: string
+}
+
 type UseClipboardResult = {
-    copyToClipboard: (text: string, notifier?: NotifierRoot) => Promise<void>
+    copyToClipboard: (
+        text: string,
+        options?: CopyToClipboardOptions,
+    ) => Promise<void>
     readText: () => Promise<string>
 }
 
 export const useClipboard = (): UseClipboardResult => {
     const { showToast } = useToast()
     const { t } = useLanguage()
+    const haptics = useHaptics()
 
     const copyToClipboard = useCallback(
-        async (text: string, notifier?: NotifierRoot) => {
+        async (
+            text: string,
+            { notifier, title, body }: CopyToClipboardOptions = {},
+        ) => {
             await Clipboard.setStringAsync(text)
-            void Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Success,
-            )
+            haptics.copy()
             showToast(
                 {
-                    title: t('common.copied_to_clipboard.title'),
-                    body: t('common.copied_to_clipboard.body'),
+                    title: title ?? t('common.copied_to_clipboard.title'),
+                    body: body ?? t('common.copied_to_clipboard.body'),
                     type: 'success',
                 },
                 {
@@ -43,7 +56,7 @@ export const useClipboard = (): UseClipboardResult => {
                 },
             )
         },
-        [showToast, t],
+        [showToast, t, haptics],
     )
 
     const readText = useCallback(async (): Promise<string> => {

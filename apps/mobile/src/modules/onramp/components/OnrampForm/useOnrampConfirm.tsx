@@ -10,20 +10,19 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
-import { Linking } from 'react-native'
+import { useCallback, useRef, useState } from 'react'
 import type { Decimal } from 'decimal.js'
-import {
-    useSelectedAccountAddress,
-    useAccountsStore,
-} from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { addressOn, getSelectedAccount } from '@perawallet/wallet-core-accounts'
 import {
     useCreateRampOrderMutation,
-    useEnsureDestinationOptIn,
+    useEnsureRampDestination,
     useOnramp,
+    isRampQuoteExpired,
+    isRampQuoteOrdered,
+    isRampQuoteGoneError,
     toOnrampUserMessage,
-    parseRampAmount,
+    rampTokenAsset,
+    RampSponsorUnavailableError,
     type RampPair,
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
@@ -32,26 +31,28 @@ import {
     ZERO_DECIMAL,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { trackEvent, OnrampEvent } from '@analytics'
+import { OnrampEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
+import { openValidatedBrowserUrl } from '@modules/webview'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { OptInConfirmationContent } from '@modules/assets/components/OptInConfirmationContent'
+import { OptInConfirmationContent } from '@modules/assets'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
+import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
 import { OnrampTermsContent } from '../OnrampTermsContent'
-import {
-    buildPendingXoHistoryItem,
-    resolveDestinationAssetId,
-} from './onrampFormHelpers'
+import { buildPendingXoHistoryItem } from './onrampFormHelpers'
 import { useOnrampTerms } from './useOnrampTerms'
 
 type UseOnrampConfirmParams = {
     selectedPair: Nullable<RampPair>
     selectedQuote: Nullable<RampQuote>
-    /** Raw source amount string from the form. */
-    sourceAmount: string
+    /** Display units; null when no valid amount is entered. */
+    sourceAmount: Nullable<Decimal>
     destinationAmount: Nullable<Decimal>
     isMeld: boolean
+    /** Re-fetches quotes when the selected one has expired. */
+    refreshQuotes: () => void
     /** Switch the screen to the History tab (after an XO order is placed). */
     onNavigateToHistory?: () => void
 }
@@ -65,8 +66,7 @@ type UseOnrampConfirmResult = {
  * Owns the "Buy" flow: the one-time Terms gate, destination opt-in (with its
  * confirmation sheet), order creation, and post-order routing (Meld widget vs
  * the XO review sheet). Split out of `useOnrampForm` so each concern reads on
- * its own; `sourceAmount` arrives already parsed (the caller gates Buy on a
- * valid amount).
+ * its own.
  */
 export const useOnrampConfirm = ({
     selectedPair,
@@ -74,32 +74,45 @@ export const useOnrampConfirm = ({
     sourceAmount,
     destinationAmount,
     isMeld,
+    refreshQuotes,
     onNavigateToHistory,
 }: UseOnrampConfirmParams): UseOnrampConfirmResult => {
     const { t } = useLanguage()
-    const { network } = useNetwork()
-    const { selectedAccountAddress } = useSelectedAccountAddress()
-    const { senderAddress } = useOnramp()
+    const { scope, address: selectedAccountAddress } = useOnrampAccount()
+    const trackOnrampEvent = useTrackOnrampEvent()
+    const { rememberDepositInstructions } = useOnramp()
     const { request: requestBottomSheet } = useBottomSheet()
-    const { errorToast } = useToast()
+    const { errorToast, infoToast } = useToast()
     const { isTermsAccepted, markTermsAccepted } = useOnrampTerms()
     const { mutateAsync: createOrder } = useCreateRampOrderMutation()
-    const { ensureOptIn } = useEnsureDestinationOptIn()
+    const { ensureCanReceive } = useEnsureRampDestination(
+        scope?.chainId ?? null,
+    )
 
     const [isConfirming, setIsConfirming] = useState(false)
+    // State lags a second tap in the same tick, which would order one quote twice.
+    const isConfirmInFlightRef = useRef(false)
 
-    const handleConfirm = useCallback(async () => {
-        const parsedSourceAmount = parseRampAmount(sourceAmount)
+    const requote = useCallback(() => {
+        refreshQuotes()
+        infoToast(
+            t('onramp.form.quote_refreshed_title'),
+            t('onramp.form.quote_refreshed_body'),
+        )
+    }, [refreshQuotes, infoToast, t])
+
+    const confirm = useCallback(async () => {
         if (
             !selectedPair ||
             !selectedQuote ||
-            parsedSourceAmount === null ||
-            !selectedAccountAddress
+            sourceAmount === null ||
+            !selectedAccountAddress ||
+            scope === null
         ) {
             return
         }
 
-        // First XO (crypto→ALGO) order requires a one-time Terms acceptance.
+        // First XO (crypto→crypto) order requires a one-time Terms acceptance.
         // Gate runs BEFORE setIsConfirming(true) so the button isn't stuck in a
         // loading state while the sheet is open, and so an early return on
         // dismiss leaves isConfirming untouched.
@@ -112,61 +125,76 @@ export const useOnrampConfirm = ({
             markTermsAccepted()
         }
 
-        trackEvent(OnrampEvent.ProceedTap)
+        trackOnrampEvent(OnrampEvent.ProceedTap)
         setIsConfirming(true)
         try {
             // v2 safety: re-read the selected account at call time in case it
             // changed (or was removed) since the form first rendered.
+            const currentAccount = getSelectedAccount()
             const currentAddress =
-                useAccountsStore.getState().selectedAccountAddress ??
-                selectedAccountAddress
+                (currentAccount
+                    ? addressOn(currentAccount, scope)
+                    : undefined) ?? selectedAccountAddress
 
-            const destinationAssetId = resolveDestinationAssetId(
-                selectedPair,
-                network,
-            )
+            // The router fills the order from the quote's destination account,
+            // so an account switched since the quote was made must not order.
+            if (currentAddress !== selectedAccountAddress) return
 
-            // No known USDC id on this network — the destination asset is
-            // unavailable here (a Pera-backed feature, already dead off that
-            // lane). Nothing to opt into or fund, so bail out quietly.
-            if (destinationAssetId === null) {
+            // Preparing an account can submit an opt-in. Refresh first if
+            // the quote already expired, including while accepting Terms, or
+            // if an earlier confirm already ordered it (the router would 409).
+            if (
+                isRampQuoteExpired(selectedQuote) ||
+                isRampQuoteOrdered(selectedQuote)
+            ) {
+                requote()
                 return
             }
 
-            // Opt-in MUST resolve before the order is created. The user
-            // confirms it via the standard opt-in sheet — with a 0 fee when
-            // the opt-in is sponsored (fee-delegated). Declining cancels the
-            // whole order quietly.
-            const optInConfirmed = await ensureOptIn({
+            // The destination has no asset on this network, so there is
+            // nothing to prepare or fund: bail out quietly.
+            const destinationAsset = rampTokenAsset(
+                selectedPair.destinationToken,
+                scope,
+            )
+            if (destinationAsset === null) return
+
+            // Preparation (an asset opt-in, say) MUST resolve before the
+            // order is created. The user confirms it via the standard opt-in
+            // sheet — with a 0 fee when it is sponsored (fee-delegated).
+            // Declining cancels the whole order quietly.
+            const canReceive = await ensureCanReceive({
                 address: currentAddress,
-                destinationAssetId,
-                confirmOptIn: async ({ assetId, isSponsored }) => {
-                    const result = await requestBottomSheet<'confirm'>({
+                scope,
+                assetId: destinationAsset.assetId,
+                confirm: async ({ assetId, isSponsored }) => {
+                    const result = await requestBottomSheet<bigint>({
                         contents: (
                             <OptInConfirmationContent
-                                assetId={assetId.toString()}
+                                assetId={assetId}
                                 accountAddress={currentAddress}
+                                scope={scope}
                                 fee={isSponsored ? ZERO_DECIMAL : undefined}
                             />
                         ),
                         options: { size: 'auto', enablePanDownToClose: true },
                     })
-                    return result === 'confirm'
+                    return result ?? false
                 },
             })
-            if (!optInConfirmed) {
+            if (!canReceive) {
                 return
             }
 
-            // XO sender address is optional — send null (not an empty string)
-            // when unset, or the backend rejects it as a missing required field.
-            const sourceAddress = isMeld
-                ? currentAddress
-                : senderAddress.trim() || null
+            // The opt-in confirmation can outlast the quote.
+            if (isRampQuoteExpired(selectedQuote)) {
+                requote()
+                return
+            }
+
             const order = await createOrder({
-                quote: selectedQuote.quoteId,
-                sourceAmount,
-                sourceAddress,
+                scope,
+                quoteId: selectedQuote.quoteId,
             })
 
             if (order.kind === 'meld') {
@@ -174,15 +202,20 @@ export const useOnrampConfirm = ({
                 // in-app webview — the webview blocks some of the provider
                 // payment flows (matching the web app, which opens the system
                 // browser here).
-                void Linking.openURL(order.widgetUrl)
+                openValidatedBrowserUrl(order.checkoutUrl)
             } else {
+                // The router's order items carry no deposit address, so the
+                // History tab can only show the pay-in details of an order
+                // whose instructions this device kept.
+                rememberDepositInstructions(order.orderId, order.deposit)
                 // A freshly-placed XO order is a pending history entry — render
                 // the shared order-details sheet (titled "Swap Review").
                 const reviewItem = buildPendingXoHistoryItem(
                     order,
                     selectedPair,
-                    parsedSourceAmount,
+                    selectedQuote.sourceAmount,
                     destinationAmount,
+                    currentAddress,
                     new Date().toISOString(),
                 )
                 await requestBottomSheet({
@@ -204,13 +237,23 @@ export const useOnrampConfirm = ({
                 onNavigateToHistory?.()
             }
         } catch (error) {
-            if (isConnectivityError(error)) {
+            if (isRampQuoteGoneError(error)) {
+                requote()
+            } else if (isConnectivityError(error)) {
                 errorToast(
                     t('errors.network.no_connection.title'),
                     t('errors.network.no_connection.body'),
                 )
+            } else if (error instanceof RampSponsorUnavailableError) {
+                errorToast(
+                    t('errors.fee_delegation.unavailable.title'),
+                    t('errors.fee_delegation.unavailable.body'),
+                )
             } else {
-                errorToast('', toOnrampUserMessage(error))
+                errorToast(
+                    '',
+                    toOnrampUserMessage(error) ?? t('errors.general.body'),
+                )
             }
         } finally {
             setIsConfirming(false)
@@ -221,18 +264,30 @@ export const useOnrampConfirm = ({
         sourceAmount,
         destinationAmount,
         selectedAccountAddress,
-        network,
+        scope,
         isMeld,
-        senderAddress,
+        rememberDepositInstructions,
         isTermsAccepted,
         markTermsAccepted,
-        ensureOptIn,
+        ensureCanReceive,
         createOrder,
+        trackOnrampEvent,
         requestBottomSheet,
         errorToast,
+        requote,
         onNavigateToHistory,
         t,
     ])
+
+    const handleConfirm = useCallback(async () => {
+        if (isConfirmInFlightRef.current) return
+        isConfirmInFlightRef.current = true
+        try {
+            await confirm()
+        } finally {
+            isConfirmInFlightRef.current = false
+        }
+    }, [confirm])
 
     return { isConfirming, handleConfirm }
 }

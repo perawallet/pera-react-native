@@ -14,15 +14,18 @@ import { useCallback, useState } from 'react'
 import {
     getCardApiError,
     isInvalidInputError,
+    OnboardingStep,
     useCardStore,
     useSendPhoneVerificationMutation,
     useVerifyPhoneMutation,
 } from '@perawallet/wallet-core-card'
-import { useCardErrorToast } from '@modules/card/hooks'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useCardErrorToast, useCardOnboardingRouter } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCountdown } from '@hooks/useCountdown'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useCardScope } from '../../hooks/useCardScope'
 import { CARD_VERIFICATION_CODE_LENGTH } from '../cardVerificationConstants'
 
 /** Seconds the user must wait before the SMS code can be re-sent. */
@@ -50,13 +53,15 @@ export type UseCardOnboardingPhoneVerifyScreenResult = {
 
 export const useCardOnboardingPhoneVerifyScreen =
     (): UseCardOnboardingPhoneVerifyScreenResult => {
+        const scope = useCardScope()
         const { t } = useLanguage()
         const { errorToast } = useToast()
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.verify_phone.verify_error_title',
-            bodyKey: 'peraCard.verify_phone.verify_error_body',
+            titleKey: i18nKey('peraCard.verify_phone.verify_error_title'),
+            bodyKey: i18nKey('peraCard.verify_phone.verify_error_body'),
         })
         const navigation = useAppNavigation()
+        const { goToNextStep } = useCardOnboardingRouter()
         const phoneCountryCode = useCardStore(state => state.phoneCountryCode)
         const phoneNumber = useCardStore(state => state.phoneNumber)
         const onboardingId = useCardStore(state => state.onboardingId)
@@ -69,8 +74,8 @@ export const useCardOnboardingPhoneVerifyScreen =
         const setCodeVerificationError = useCardStore(
             state => state.setCodeVerificationError,
         )
-        const sendPhoneVerification = useSendPhoneVerificationMutation()
-        const verifyPhone = useVerifyPhoneMutation()
+        const sendPhoneVerification = useSendPhoneVerificationMutation(scope)
+        const verifyPhone = useVerifyPhoneMutation(scope)
 
         const [code, setCode] = useState('')
         const { secondsRemaining, isActive, restart } = useCountdown(
@@ -170,8 +175,9 @@ export const useCardOnboardingPhoneVerifyScreen =
                             contactVerificationId,
                             verificationCode: value,
                         })
-                        // Phone verified: KYC (identity verification) is next.
-                        navigation.navigate('CardOnboardingVerification')
+                        goToNextStep({
+                            localStep: OnboardingStep.PersonalDetails,
+                        })
                     } catch (error) {
                         // A 400/422 means the code itself was wrong/expired —
                         // surface it inline. Anything else (network, 5xx) isn't
@@ -198,6 +204,7 @@ export const useCardOnboardingPhoneVerifyScreen =
                 errorToast,
                 showError,
                 navigation,
+                goToNextStep,
                 t,
             ],
         )

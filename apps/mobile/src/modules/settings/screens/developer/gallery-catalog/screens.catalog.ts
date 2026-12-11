@@ -18,10 +18,33 @@ import {
     MOCK_IMPORT_RESULT,
     MOCK_MULTISIG_INVITATION,
     MOCK_TX_ID,
-    mockAsaInbox,
 } from '@perawallet/wallet-core-dev-fixtures'
+import {
+    getAllAccounts,
+    isWatchAccount,
+} from '@perawallet/wallet-core-accounts'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { pushScreen } from '@modules/deeplink/core'
 
-import type { GalleryEntry, GallerySection } from './types'
+import type {
+    GalleryEntry,
+    GalleryNavigateTarget,
+    GallerySection,
+} from './types'
+
+// The mock accounts and addresses are on the first registered chain.
+const firstChainId = (): ChainId => getProvider().chains.list()[0].id
+
+// Each step's params are checked by its own screen, not here: the stack and
+// screen names arrive as arguments, which the route types can't follow.
+const rekeyStep = (
+    root: string,
+    screen: string,
+    params: object,
+): GalleryNavigateTarget =>
+    ({ name: root, params: { screen, params } }) as GalleryNavigateTarget
 
 const rekeyFlow = (
     root: string,
@@ -36,13 +59,9 @@ const rekeyFlow = (
         label: `${label} · Intro`,
         launch: {
             kind: 'navigate',
-            target: {
-                name: root,
-                params: {
-                    screen: introScreen,
-                    params: { sourceAddress: MOCK_ADDRESS },
-                },
-            },
+            target: rekeyStep(root, introScreen, {
+                sourceAddress: MOCK_ADDRESS,
+            }),
         },
     },
     {
@@ -50,13 +69,9 @@ const rekeyFlow = (
         label: `${label} · Select target`,
         launch: {
             kind: 'navigate',
-            target: {
-                name: root,
-                params: {
-                    screen: selectScreen,
-                    params: { sourceAddress: MOCK_ADDRESS },
-                },
-            },
+            target: rekeyStep(root, selectScreen, {
+                sourceAddress: MOCK_ADDRESS,
+            }),
         },
     },
     {
@@ -64,16 +79,10 @@ const rekeyFlow = (
         label: `${label} · Confirm`,
         launch: {
             kind: 'navigate',
-            target: {
-                name: root,
-                params: {
-                    screen: confirmScreen,
-                    params: {
-                        sourceAddress: MOCK_ADDRESS,
-                        targetAddress: MOCK_ADDRESS_2,
-                    },
-                },
-            },
+            target: rekeyStep(root, confirmScreen, {
+                sourceAddress: MOCK_ADDRESS,
+                targetAddress: MOCK_ADDRESS_2,
+            }),
         },
     },
     {
@@ -81,13 +90,9 @@ const rekeyFlow = (
         label: `${label} · Success`,
         launch: {
             kind: 'navigate',
-            target: {
-                name: root,
-                params: {
-                    screen: successScreen,
-                    params: { sourceAddress: MOCK_ADDRESS },
-                },
-            },
+            target: rekeyStep(root, successScreen, {
+                sourceAddress: MOCK_ADDRESS,
+            }),
         },
     },
 ]
@@ -166,7 +171,10 @@ export const getScreenSections = (): GallerySection[] => [
                             screen: 'Home',
                             params: {
                                 screen: 'AssetDetails',
-                                params: { assetId: MOCK_ASSET_ID },
+                                params: {
+                                    assetId: MOCK_ASSET_ID,
+                                    chainId: ALGORAND_CHAIN_ID,
+                                },
                             },
                         },
                     },
@@ -183,7 +191,10 @@ export const getScreenSections = (): GallerySection[] => [
                             screen: 'Home',
                             params: {
                                 screen: 'CollectibleDetails',
-                                params: { assetId: MOCK_ASSET_ID },
+                                params: {
+                                    assetId: MOCK_ASSET_ID,
+                                    chainId: ALGORAND_CHAIN_ID,
+                                },
                             },
                         },
                     },
@@ -199,6 +210,20 @@ export const getScreenSections = (): GallerySection[] => [
                         params: {
                             screen: 'Home',
                             params: { screen: 'RemoveAssets' },
+                        },
+                    },
+                },
+            },
+            {
+                id: 'scr-hide-tokens',
+                label: 'Hide tokens',
+                launch: {
+                    kind: 'navigate',
+                    target: {
+                        name: 'TabBar',
+                        params: {
+                            screen: 'Home',
+                            params: { screen: 'HideTokens' },
                         },
                     },
                 },
@@ -237,7 +262,10 @@ export const getScreenSections = (): GallerySection[] => [
                     kind: 'navigate',
                     target: {
                         name: 'AddAccount',
-                        params: { screen: 'SelectHDWallet' },
+                        params: {
+                            screen: 'SelectHDWallet',
+                            params: { chainId: firstChainId() },
+                        },
                     },
                 },
             },
@@ -294,7 +322,7 @@ export const getScreenSections = (): GallerySection[] => [
                         name: 'AddAccount',
                         params: {
                             screen: 'ImportInfo',
-                            params: { accountType: 'algo25' },
+                            params: { accountType: null },
                         },
                     },
                 },
@@ -308,7 +336,7 @@ export const getScreenSections = (): GallerySection[] => [
                         name: 'AddAccount',
                         params: {
                             screen: 'ImportAccount',
-                            params: { accountType: 'algo25' },
+                            params: { accountType: null },
                         },
                     },
                 },
@@ -318,10 +346,12 @@ export const getScreenSections = (): GallerySection[] => [
                 label: 'Search accounts',
                 launch: {
                     kind: 'navigate',
+                    // Previews the screen with no discovery request, which its
+                    // route type doesn't allow.
                     target: {
                         name: 'AddAccount',
                         params: { screen: 'SearchAccounts' },
-                    },
+                    } as GalleryNavigateTarget,
                 },
             },
             {
@@ -347,7 +377,10 @@ export const getScreenSections = (): GallerySection[] => [
                         name: 'AddAccount',
                         params: {
                             screen: 'ImportRekeyedAddresses',
-                            params: { accounts: [] },
+                            params: {
+                                accounts: [],
+                                hasImportedAccounts: false,
+                            },
                         },
                     },
                 },
@@ -668,7 +701,10 @@ export const getScreenSections = (): GallerySection[] => [
                     kind: 'navigate',
                     target: {
                         name: 'Multisig',
-                        params: { screen: 'CreateMultisig' },
+                        params: {
+                            screen: 'CreateMultisig',
+                            params: { chainId: firstChainId() },
+                        },
                     },
                 },
             },
@@ -679,7 +715,10 @@ export const getScreenSections = (): GallerySection[] => [
                     kind: 'navigate',
                     target: {
                         name: 'Multisig',
-                        params: { screen: 'SetThreshold' },
+                        params: {
+                            screen: 'SetThreshold',
+                            params: { chainId: firstChainId() },
+                        },
                     },
                 },
             },
@@ -690,7 +729,10 @@ export const getScreenSections = (): GallerySection[] => [
                     kind: 'navigate',
                     target: {
                         name: 'Multisig',
-                        params: { screen: 'NameMultisig' },
+                        params: {
+                            screen: 'NameMultisig',
+                            params: { chainId: firstChainId() },
+                        },
                     },
                 },
             },
@@ -703,7 +745,10 @@ export const getScreenSections = (): GallerySection[] => [
                         name: 'Multisig',
                         params: {
                             screen: 'ImportSharedAccount',
-                            params: { address: MOCK_ADDRESS },
+                            params: {
+                                address: MOCK_ADDRESS,
+                                chainId: firstChainId(),
+                            },
                         },
                     },
                 },
@@ -741,7 +786,13 @@ export const getScreenSections = (): GallerySection[] => [
                         name: 'Messages',
                         params: {
                             screen: 'AssetClaimDetail',
-                            params: { assetIndex: Number(MOCK_ASSET_ID) },
+                            params: {
+                                assetIndex: Number(MOCK_ASSET_ID),
+                                scope: {
+                                    chainId: ALGORAND_CHAIN_ID,
+                                    networkId: 'testnet',
+                                },
+                            },
                         },
                     },
                 },
@@ -756,9 +807,13 @@ export const getScreenSections = (): GallerySection[] => [
                         params: {
                             screen: 'ClaimProcessing',
                             params: {
-                                mode: 'claimArc59',
+                                mode: 'claim',
                                 assetIndex: Number(MOCK_ASSET_ID),
                                 shouldClaimAlgo: false,
+                                scope: {
+                                    chainId: ALGORAND_CHAIN_ID,
+                                    networkId: 'testnet',
+                                },
                             },
                         },
                     },
@@ -798,14 +853,19 @@ export const getScreenSections = (): GallerySection[] => [
             {
                 id: 'scr-asset-transfer-requests',
                 label: 'Asset transfer requests',
+                // The screen lists one account's inbox, so it opens on the
+                // wallet's first account that can accept or claim.
                 launch: {
-                    kind: 'navigate',
-                    target: {
-                        name: 'Messages',
-                        params: {
+                    kind: 'action',
+                    run: () => {
+                        const account = getAllAccounts().find(
+                            each => !isWatchAccount(each),
+                        )
+                        if (!account) return
+                        pushScreen('Messages', {
                             screen: 'AssetTransferRequests',
-                            params: { item: mockAsaInbox },
-                        },
+                            params: { accountId: account.id },
+                        })
                     },
                 },
             },
@@ -918,7 +978,13 @@ export const getScreenSections = (): GallerySection[] => [
                     kind: 'navigate',
                     target: {
                         name: 'TransactionDetails',
-                        params: { transactionId: MOCK_TX_ID },
+                        params: {
+                            scope: {
+                                chainId: ALGORAND_CHAIN_ID,
+                                networkId: 'testnet',
+                            },
+                            transactionId: MOCK_TX_ID,
+                        },
                     },
                 },
             },
@@ -964,8 +1030,8 @@ export const getScreenSections = (): GallerySection[] => [
                 launch: { kind: 'action', run: () => undefined },
             },
             {
-                id: 'scr-send-arc59-summary',
-                label: 'Send · ARC-59 send summary (needs live state)',
+                id: 'scr-send-asset-inbox-summary',
+                label: 'Send · Asset inbox send summary (needs live state)',
                 launch: { kind: 'action', run: () => undefined },
             },
             {
@@ -1165,15 +1231,15 @@ export const getScreenSections = (): GallerySection[] => [
                 },
             },
             {
-                id: 'scr-dev-menu',
-                label: 'Developer menu',
+                id: 'scr-debug-tools',
+                label: 'Debug tools',
                 launch: {
                     kind: 'navigate',
                     target: {
                         name: 'Settings',
                         params: {
                             screen: 'DeveloperSettings',
-                            params: { screen: 'DevMenu' },
+                            params: { screen: 'DebugTools' },
                         },
                     },
                 },

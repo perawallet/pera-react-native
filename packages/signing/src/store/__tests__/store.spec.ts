@@ -10,19 +10,35 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useSigningStore } from '../index'
-import { isResumableRehydratedRequest, wasRestoredFromStorage } from '../store'
+import {
+    isResumableRehydratedRequest,
+    migrateSigningState,
+    rehydrateSigningStore,
+    wasRestoredFromStorage,
+} from '../store'
+import { makeUnsignedTransaction } from '../../__tests__/transactions'
 import type { SignRequest } from '../../models'
 
-const { mockStorage } = vi.hoisted(() => ({
-    mockStorage: {
-        getItem: vi.fn(),
-        setItem: vi.fn(),
-        removeItem: vi.fn(),
-    },
-}))
+// Backed by a map because a migration's snapshot is read back from storage.
+const { mockStorage } = vi.hoisted(() => {
+    const data = new Map<string, string>()
+    return {
+        mockStorage: {
+            data,
+            getItem: vi.fn((key: string) => data.get(key) ?? null),
+            setItem: vi.fn((key: string, value: string) => {
+                data.set(key, value)
+            }),
+            removeItem: vi.fn((key: string) => {
+                data.delete(key)
+            }),
+        },
+    }
+})
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -42,6 +58,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 describe('SigningStore', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockStorage.data.clear()
         useSigningStore.getState().resetState()
     })
 
@@ -51,7 +68,7 @@ describe('SigningStore', () => {
             id: 'test-id',
             txs: [],
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
         }
 
         let added = false
@@ -68,7 +85,7 @@ describe('SigningStore', () => {
             id: 'test-id',
             txs: [],
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
         }
 
         act(() => {
@@ -88,7 +105,7 @@ describe('SigningStore', () => {
         const request: SignRequest = {
             txs: [],
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
         } as unknown as SignRequest
 
         act(() => {
@@ -105,7 +122,7 @@ describe('SigningStore', () => {
             id: 'test-id',
             txs: [],
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
         }
 
         act(() => {
@@ -129,7 +146,7 @@ describe('SigningStore', () => {
             id: 'test-id',
             txs: [],
             type: 'transactions',
-            transport: 'algod',
+            transport: 'network',
         }
 
         let removed = true
@@ -140,13 +157,14 @@ describe('SigningStore', () => {
         expect(removed).toBe(false)
     })
 
-    test('should filter out callback requests from persistence', () => {
+    test('should filter out callback requests from persistence', async () => {
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
         const { result } = renderHook(() => useSigningStore())
 
         act(() => {
             result.current.addSignRequest({
                 id: '1',
-                transport: 'algod',
+                transport: 'network',
                 txs: [],
                 type: 'transactions',
             })
@@ -196,7 +214,7 @@ describe('SigningStore', () => {
                         {
                             id: 'restored-1',
                             type: 'transaction',
-                            transport: 'algod',
+                            transport: 'network',
                             sourceType: 'walletconnect',
                             txs: [],
                         },
@@ -205,12 +223,40 @@ describe('SigningStore', () => {
                 version: 1,
             }),
         )
-        await useSigningStore.persist.rehydrate()
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
 
         // Drives the re-presentation guard: only these ids pay for a ledger
         // read before an approval sheet re-opens.
         expect(wasRestoredFromStorage('restored-1')).toBe(true)
         expect(wasRestoredFromStorage('fresh-1')).toBe(false)
+    })
+
+    test('stamps a request persisted before requests named their chain with the chain the caller names', async () => {
+        mockStorage.getItem.mockReturnValueOnce(
+            JSON.stringify({
+                state: {
+                    pendingSignRequests: [
+                        {
+                            id: 'unstamped-1',
+                            type: 'transactions',
+                            transport: 'network',
+                            sourceType: 'multisig-cosign',
+                            txs: [],
+                        },
+                    ],
+                },
+                version: 1,
+            }),
+        )
+
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
+
+        expect(useSigningStore.getState().pendingSignRequests).toEqual([
+            expect.objectContaining({
+                id: 'unstamped-1',
+                chainId: 'algorand',
+            }),
+        ])
     })
 
     test('boots with default state when persisted JSON is malformed', async () => {
@@ -228,8 +274,149 @@ describe('SigningStore', () => {
     })
 })
 
+describe('SigningStore writes before hydration', () => {
+    const request = (id: string): SignRequest => ({
+        id,
+        txs: [],
+        type: 'transactions',
+        transport: 'network',
+        sourceType: 'multisig-cosign',
+    })
+    const persisted = JSON.stringify({
+        state: { pendingSignRequests: [request('persisted')] },
+        version: 1,
+    })
+
+    const loadStore = async () => {
+        vi.resetModules()
+        vi.clearAllMocks()
+        mockStorage.data.clear()
+        return import('../store')
+    }
+
+    test('drops a write made before hydration, and persists the ones after it', async () => {
+        const store = await loadStore()
+
+        store.useSigningStore.getState().addSignRequest(request('early'))
+
+        expect(mockStorage.setItem).not.toHaveBeenCalled()
+
+        mockStorage.getItem.mockReturnValueOnce(persisted)
+        await store.rehydrateSigningStore({
+            unstampedRequestChainId: 'algorand',
+        })
+        mockStorage.setItem.mockClear()
+        store.useSigningStore.getState().addSignRequest(request('late'))
+
+        expect(mockStorage.setItem).toHaveBeenCalledWith(
+            'signing-store',
+            expect.stringContaining('late'),
+        )
+    })
+
+    test('leaves storage untouched, keeps dropping writes and logs, when the migration throws', async () => {
+        const store = await loadStore()
+        const { logger } = await import('@perawallet/wallet-core-shared')
+        const logError = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        mockStorage.getItem.mockReturnValueOnce(persisted)
+        store.useSigningStore.persist.setOptions({
+            migrate: () => {
+                throw new Error('migration broke')
+            },
+        })
+
+        await store.useSigningStore.persist.rehydrate()
+        store.useSigningStore.getState().addSignRequest(request('after'))
+
+        expect(store.useSigningStore.persist.hasHydrated()).toBe(false)
+        expect(mockStorage.setItem).not.toHaveBeenCalled()
+        expect(mockStorage.removeItem).not.toHaveBeenCalled()
+        expect(logError).toHaveBeenCalledWith(
+            'Signing store hydration failed; the persisted state is left untouched',
+            { error: expect.any(Error) },
+        )
+    })
+})
+
+describe('migrateSigningState', () => {
+    const unstamped = {
+        id: 'u',
+        type: 'transactions',
+        transport: 'network',
+        sourceType: 'multisig-cosign',
+        txs: [],
+    }
+
+    test('stamps every unstamped request with the named chain', () => {
+        expect(
+            migrateSigningState(
+                { pendingSignRequests: [unstamped] },
+                'algorand',
+            ).pendingSignRequests,
+        ).toEqual([{ ...unstamped, chainId: 'algorand' }])
+    })
+
+    test('keeps a stamped request and a chain-neutral request as stored', () => {
+        const stamped = { ...unstamped, id: 's', chainId: 'ethereum' }
+        const neutral = {
+            ...unstamped,
+            id: 'n',
+            txs: [makeUnsignedTransaction('0xFROM')],
+        }
+
+        expect(
+            migrateSigningState(
+                { pendingSignRequests: [stamped, neutral] },
+                'algorand',
+            ).pendingSignRequests,
+        ).toEqual([stamped, neutral])
+    })
+
+    test('drops an unstamped request when no chain is named', () => {
+        expect(
+            migrateSigningState({ pendingSignRequests: [unstamped] })
+                .pendingSignRequests,
+        ).toEqual([])
+    })
+
+    test('maps the pre-v3 broadcaster transport to network', () => {
+        const stored = { ...unstamped, chainId: 'algorand', transport: 'algod' }
+
+        expect(
+            migrateSigningState({ pendingSignRequests: [stored] })
+                .pendingSignRequests,
+        ).toEqual([{ ...stored, transport: 'network' }])
+    })
+})
+
 describe('isResumableRehydratedRequest', () => {
-    const base = { id: '1', type: 'transactions', transport: 'algod' }
+    const base = {
+        id: '1',
+        type: 'transactions',
+        transport: 'network',
+        chainId: 'algorand',
+    }
+
+    test('drops a request that names no chain', () => {
+        const { chainId: _chainId, ...unstamped } = base
+        expect(
+            isResumableRehydratedRequest({
+                ...unstamped,
+                sourceType: 'multisig-cosign',
+            }),
+        ).toBe(false)
+    })
+
+    test('keeps a chain-neutral request, whose transactions name their scope', () => {
+        const { chainId: _chainId, ...unstamped } = base
+        expect(
+            isResumableRehydratedRequest({
+                ...unstamped,
+                sourceType: 'multisig-cosign',
+                txs: [makeUnsignedTransaction('0xFROM')],
+            }),
+        ).toBe(true)
+    })
 
     test('keeps a well-formed interactive (multisig-cosign) request', () => {
         expect(
@@ -270,7 +457,7 @@ describe('isResumableRehydratedRequest', () => {
         expect(
             isResumableRehydratedRequest({
                 type: 'transactions',
-                transport: 'algod',
+                transport: 'network',
                 sourceType: 'multisig-cosign',
             }),
         ).toBe(false)

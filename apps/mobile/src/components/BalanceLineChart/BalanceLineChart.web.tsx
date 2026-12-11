@@ -13,16 +13,26 @@
 import { useMemo } from 'react'
 import { LineChart } from 'react-native-gifted-charts'
 import { useTheme } from '@rneui/themed'
-import { PWButton, PWView } from '@components/core'
+import { PWButton, PWText, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
+import { IntegrityBlockedView } from '@components/OfflineTolerantView'
 import { LoadingView } from '@components/LoadingView'
 import { useChartPointerFocus } from '@hooks/useChartPointerFocus'
 import { useLanguage } from '@hooks/useLanguage'
 import { CHART_ANIMATION_DURATION, CHART_HEIGHT } from '@constants/ui'
 import { getChartYAxisRange } from '@utils/chart'
+import {
+    formatDatetime,
+    type Optional,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { useBalanceLineChart } from './useBalanceLineChart'
+import { useStyles } from './styles'
 
 import type { StyleProp, ViewStyle } from 'react-native'
+
+const CHART_POINTER_LABEL_WIDTH = 140
 
 // Shared area line chart for the wealth/asset-balance/asset-price charts, which
 // render an identical chart and only differ in how they fetch their series and
@@ -30,20 +40,26 @@ import type { StyleProp, ViewStyle } from 'react-native'
 // each caller is just its query plus this component.
 type BalanceLineChartProps<T> = {
     /** Source series as fetched; undefined while the query has no data. */
-    series: T[] | undefined
+    series: Optional<T[]>
     /** Extracts the plotted value from a series item. */
     getValue: (item: T) => number
+    /** The item's time, shown at the pointer while it hovers. */
+    getDatetime: (item: T) => Date
     /** Reports the pointer-focused series item, or null when focus leaves. */
-    onSelectionChanged: (item: T | null) => void
+    onSelectionChanged: (item: Nullable<T>) => void
     isPending: boolean
     emptyBody: string
     /** When true, render an error state (with retry) instead of the empty copy. */
     isError?: boolean
+    /** The failed read is being asked again: the error view stays up, and its Retry button shows it. */
+    isRetrying?: boolean
     /** True while the query's fetch is offline-paused (fetchStatus 'paused'). */
     isPaused?: boolean
     /** True when the active network has no Pera backend — renders the
      *  no-retry unavailable surface instead of spinning forever. */
     isUnavailableOnNetwork?: boolean
+    /** The failure behind `isError` is an integrity refusal: the web token, not the data, is missing. */
+    isIntegrityBlocked?: boolean
     /** Error-state body; falls back to a generic message when omitted. */
     errorBody?: string
     /** Triggers a refetch from the error state's retry button. */
@@ -54,18 +70,22 @@ type BalanceLineChartProps<T> = {
 export const BalanceLineChart = <T,>({
     series,
     getValue,
+    getDatetime,
     onSelectionChanged,
     isPending,
     emptyBody,
     isError = false,
+    isRetrying = false,
     isPaused = false,
     isUnavailableOnNetwork = false,
+    isIntegrityBlocked = false,
     errorBody,
     onRetry,
     style,
 }: BalanceLineChartProps<T>) => {
     const { theme } = useTheme()
     const { t } = useLanguage()
+    const styles = useStyles()
     const dataPoints = useMemo(
         () => series?.map(item => ({ value: getValue(item) })) ?? [],
         [series, getValue],
@@ -90,6 +110,7 @@ export const BalanceLineChart = <T,>({
             variant='link'
             title={t('common.retry.label')}
             onPress={handleRetry}
+            isLoading={isRetrying}
             testID='balance-chart-retry'
         />
     ) : undefined
@@ -103,8 +124,8 @@ export const BalanceLineChart = <T,>({
                         hideAxesAndRules
                         height={CHART_HEIGHT}
                         color={theme.colors.positive}
-                        startFillColor='#28A79B'
-                        endFillColor='#28A79B'
+                        startFillColor={theme.colors.chartAreaFill}
+                        endFillColor={theme.colors.chartAreaFill}
                         startOpacity={0.3}
                         endOpacity={0.0}
                         areaChart
@@ -126,6 +147,24 @@ export const BalanceLineChart = <T,>({
                             pointerStripHeight: CHART_HEIGHT,
                             pointerColor: theme.colors.positive,
                             strokeDashArray: [6, 2],
+                            pointerLabelWidth: CHART_POINTER_LABEL_WIDTH,
+                            autoAdjustPointerLabelPosition: true,
+                            pointerLabelComponent: (
+                                _items: unknown,
+                                _secondary: unknown,
+                                index: number,
+                            ) => {
+                                const item = series?.[index]
+                                return item ? (
+                                    <PWText
+                                        variant='caption'
+                                        style={styles.pointerLabel}
+                                        numberOfLines={1}
+                                    >
+                                        {formatDatetime(getDatetime(item))}
+                                    </PWText>
+                                ) : null
+                            },
                         }}
                         getPointerProps={getPointerProps}
                         disableScroll
@@ -160,6 +199,13 @@ export const BalanceLineChart = <T,>({
             // A failed request must not masquerade as "no history" — show a
             // distinct error state so the user can retry.
             case 'error': {
+                if (isIntegrityBlocked) {
+                    return (
+                        <IntegrityBlockedView
+                            onRetry={handleRetry ?? undefined}
+                        />
+                    )
+                }
                 return (
                     <EmptyView
                         title={t('common.error.title')}
@@ -178,8 +224,10 @@ export const BalanceLineChart = <T,>({
             }
             case 'empty': {
                 return (
-                    <EmptyView
-                        title=''
+                    <EmptyState
+                        visual='chart'
+                        placement='inline'
+                        title={t('common.wealth_chart.empty_title')}
                         body={emptyBody}
                     />
                 )

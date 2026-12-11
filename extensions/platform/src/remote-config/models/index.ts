@@ -13,80 +13,74 @@
 export const RemoteConfigKeys = {
     fee_warning_standard_fee: 'fee_warning_standard_fee',
     fee_warning_usd_threshold: 'fee_warning_usd_threshold',
-    fee_min_txn_fee: 'fee_min_txn_fee',
-    fee_pq_multiplier: 'fee_pq_multiplier',
-    fee_asset_mbr: 'fee_asset_mbr',
-    fee_base_account_mbr: 'fee_base_account_mbr',
     staking_projects_i18n: 'staking_projects_i18n',
     swap_price_impact_low_threshold: 'swap_price_impact_low_threshold',
     swap_price_impact_high_threshold: 'swap_price_impact_high_threshold',
     enable_motion_lock: 'enable_motion_lock',
     enable_duress_pin: 'enable_duress_pin',
     enable_cloud_backup: 'enable_cloud_backup',
+    enable_backup_credentials_cloud_storage:
+        'enable_backup_credentials_cloud_storage',
     pera_7_migration: 'pera_7_migration',
+    pera_7_legacy_wipe: 'pera_7_legacy_wipe',
     force_platform_age_gate: 'force_platform_age_gate',
     onramp_currency_decimals: 'onramp_currency_decimals',
     enable_pera_card: 'enable_pera_card',
-    enable_quantum_accounts: 'enable_quantum_accounts',
-    enable_quantum_dapp_warning: 'enable_quantum_dapp_warning',
-    enable_quantum_swap: 'enable_quantum_swap',
     enable_card_auto_funding: 'enable_card_auto_funding',
     enable_card_push_provisioning: 'enable_card_push_provisioning',
     enable_ssl_pinning_pera_api: 'enable_ssl_pinning_pera_api',
-    enable_ssl_pinning_algod: 'enable_ssl_pinning_algod',
     enable_language_selection: 'enable_language_selection',
     enable_gift_cards: 'enable_gift_cards',
     enable_password_manager: 'enable_password_manager',
     active_locales: 'active_locales',
     terms_version: 'terms_version',
     network_reachability_url: 'network_reachability_url',
+    enable_device_registration_v4: 'enable_device_registration_v4',
+    enable_listed_address_hard_block: 'enable_listed_address_hard_block',
+    account_list_first_read_wait_ms: 'account_list_first_read_wait_ms',
+    history_type_filter_scan_pages: 'history_type_filter_scan_pages',
+    evm_history_page_budget: 'evm_history_page_budget',
 } as const
 
 export type RemoteConfigKey =
     (typeof RemoteConfigKeys)[keyof typeof RemoteConfigKeys]
 
-export const RemoteConfigDefaults: Record<
-    RemoteConfigKey,
-    string | boolean | number
+export type RemoteConfigValue = string | boolean | number
+
+/** Platform-owned keys only; other packages declare theirs through `remoteConfigDefaultsRegistry`. */
+export const RemoteConfigDefaults: Readonly<
+    Record<RemoteConfigKey, RemoteConfigValue>
 > = {
     fee_warning_standard_fee: 0.001,
     fee_warning_usd_threshold: 0.01,
-    // Minimum transaction fee in µAlgo.
-    fee_min_txn_fee: 1000,
-    // Multiplier applied to the minimum fee for post-quantum signers.
-    fee_pq_multiplier: 3,
-    // Additional minimum balance requirement per opted-in asset, in µAlgo.
-    fee_asset_mbr: 100_000,
-    // Base minimum balance requirement for any account, in µAlgo.
-    fee_base_account_mbr: 100_000,
     staking_projects_i18n: '',
     swap_price_impact_low_threshold: 1,
     swap_price_impact_high_threshold: 5,
     enable_motion_lock: false,
     enable_duress_pin: false,
     enable_cloud_backup: false,
+    // iCloud and Google Drive as destinations for the backup encryption key.
+    // The two degrade differently: a build without GOOGLE_*_CLIENT_ID drops the
+    // Drive row before this flag is consulted, while one without
+    // IOS_ICLOUD_CONTAINER_ID shows the iCloud row and fails it at write time.
+    enable_backup_credentials_cloud_storage: false,
     pera_7_migration: false,
+    // Remote kill switch: the Pera 6 store is the only fallback copy of a key
+    // the import missed, and deleting it cannot be undone.
+    pera_7_legacy_wipe: false,
     force_platform_age_gate: false,
     // JSON map of source-currency symbol -> max fraction digits, extending the
     // built-in onramp defaults. Empty string = no overrides.
     onramp_currency_decimals: '',
     enable_pera_card: false,
-    enable_quantum_accounts: false,
-    enable_quantum_dapp_warning: true,
-    // Rollout gate and kill switch for swapping FROM quantum accounts. The
-    // backend must price the pqsig fee surcharge into prepared swap groups
-    // (the app cannot raise fees there — a re-group would invalidate the
-    // backend's pre-signed slots), so this stays off until Firebase turns it
-    // on, and flipping it off restores the pre-rollout guard.
-    enable_quantum_swap: false,
-    // Off in prod (the hook keeps it on in dev/staging). Gates the auto-funding
-    // UI only; prod is stopped from signing an unpinned program by
-    // verifyDelegationProgram, not by this flag.
+    // Off in prod; `readBooleanFlagBuildDefault` keeps it on in dev/staging.
+    // Gates the auto-funding UI only; prod is stopped from signing an unpinned
+    // program by verifyDelegationProgram, not by this flag.
     enable_card_auto_funding: false,
     // Native Add to Apple/Google Wallet push provisioning. Kill switch only —
     // the OS-level gates (Apple entitlement, Google TapAndPay allowlisting)
     // keep the flow dormant regardless until Pera is accredited, so the flag
-    // can stay on in dev/staging via the hook fallback.
+    // can stay on in dev/staging via `readBooleanFlagBuildDefault`.
     enable_card_push_provisioning: false,
     // SSL public-key pinning for perawallet.app API hosts. getBooleanValue only
     // trusts genuinely fetched values, so pinning stays OFF until Firebase has
@@ -95,10 +89,6 @@ export const RemoteConfigDefaults: Record<
     // switch: Firebase's own hosts are never pinned, so a broken pin set cannot
     // lock the app out of receiving the disable.
     enable_ssl_pinning_pera_api: false,
-    // Same contract as enable_ssl_pinning_pera_api, but for the Algorand node/indexer
-    // (Nodely) hosts — a separate kill switch so a node-side CA surprise can be
-    // disabled without also dropping backend pinning, and vice versa.
-    enable_ssl_pinning_algod: false,
     // Dark-launched: the Settings language picker exists but stays hidden
     // until Remote Config explicitly turns it on. Off everywhere — no
     // dev/staging carve-out — because the backend hasn't populated
@@ -124,19 +114,41 @@ export const RemoteConfigDefaults: Record<
     enable_password_manager: false,
     // Bump to re-prompt every user for Terms & Conditions acceptance. The app
     // compares this against the last version the user accepted (stored on disk).
-    terms_version: '1',
+    terms_version: '2',
     // Endpoint used to actively probe internet reachability. MUST return HTTP
     // 204 with an empty body (a captive portal answering 200 + HTML is thereby
     // detected as unreachable). Overridable via Remote Config without a
     // redeploy; defaults to Google's generate_204 interim.
     network_reachability_url: 'https://clients3.google.com/generate_204',
+    // Registers through the devices API's v4 route, which carries every chain.
+    // While off, registration stays on v3, which takes only the accounts of
+    // chains a v3 registration carried. Non-production variants default on via
+    // `readBooleanFlagBuildDefault`; the production variant, debug bundles
+    // included, stays off until Remote Config turns it on.
+    enable_device_registration_v4: false,
+    // Kill switch for the hard block on a scam-listed address in a dApp request.
+    // The lists come from external sources, so turning it off falls back to
+    // acknowledge-to-continue when a source wrongly lists a popular contract.
+    enable_listed_address_hard_block: true,
+    // Milliseconds an account's asset or NFT list waits on a chain's first
+    // read before showing what is stored; a later read fills the list in.
+    account_list_first_read_wait_ms: 3000,
+    // Backend history pages a History type filter reads, across every network,
+    // before it asks to search older. Each page costs 5–6 Etherscan calls
+    // against a per-device limit of 60 per 10 minutes.
+    history_type_filter_scan_pages: 4,
+    // EVM history pages the app sends per epoch-aligned 10 minutes, every
+    // caller and chain together. Keep it under the backend's per-device limit
+    // of Etherscan-bound history requests (60), with room for clock skew.
+    evm_history_page_budget: 55,
 }
 
 export interface RemoteConfigService {
     // Async on every implementation (both fetch-and-activate against a remote
-    // backend), and both platform extensions already await it in their
-    // `initialize()` — declaring it `void` here only hid that from the type
-    // checker and let a caller read flags before activation had landed.
+    // backend), and both platform extensions await it in their `initialize()`.
+    // Resolving does not guarantee this launch's fetch has activated: an
+    // implementation may stop waiting on a slow refetch once an earlier launch
+    // activated values, so reads can serve those until the fetch lands.
     initializeRemoteConfig(): Promise<void>
     getStringValue(key: string, fallback?: string): string
     getBooleanValue(key: string, fallback?: boolean): boolean

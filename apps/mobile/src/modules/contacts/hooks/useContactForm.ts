@@ -19,43 +19,79 @@ import {
     type UseFormSetError,
 } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { contactSchema, type Contact } from '@perawallet/wallet-core-contacts'
-
+import {
+    CHAIN_FAMILIES,
+    type ChainFamily,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    addressFamilyOf,
+    contactSchema,
+    contactToFormValues,
+    isSameFamilyAddress,
+    useContacts,
+    type AddressFamilyMatch,
+    type ContactAddresses,
+    type ContactFormValues,
+    type NewContact,
+} from '@perawallet/wallet-core-contacts'
 import { useImagePicker } from '@hooks/useImagePicker'
-import { useNfdResolve } from '@hooks/useNfdResolve'
+import { useCapableChainIds } from '@hooks/useCapableChainIds'
+import { useNameResolve } from '@hooks/useNameResolve'
 
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 
-export type NfdState = {
+export type NameResolutionState = {
     resolvedAddress: string
-    isNfdResolved: boolean
-    isNfdResolving: boolean
-    nfdName: Optional<string>
+    isNameResolved: boolean
+    isNameResolving: boolean
+    resolvedName: Optional<string>
+}
+
+export type ContactAddressRow = {
+    family: ChainFamily
+    address: string
+    /** Another contact holds the address. Saving is still allowed: one person
+     *  kept as two contacts is the user's call. */
+    isDuplicate: boolean
 }
 
 export type UseContactFormResult = {
-    control: Control<Contact>
-    handleSubmit: UseFormHandleSubmit<Contact>
-    setError: UseFormSetError<Contact>
-    errors: FieldErrors<Contact>
+    control: Control<ContactFormValues>
+    handleSubmit: UseFormHandleSubmit<ContactFormValues>
+    setError: UseFormSetError<ContactFormValues>
+    errors: FieldErrors<ContactFormValues>
     isValid: boolean
+    addresses: ContactAddresses
+    /** One per family the contact holds an address on, in family order. */
+    addressRows: ContactAddressRow[]
+    isAddressInputVisible: boolean
     rawAddressInput: string
+    /** Typed or pasted text that no registered family's codec accepts. */
+    isAddressInputInvalid: boolean
+    /** An entered address for a family that already holds another, waiting
+     *  for the user to confirm the replacement. */
+    pendingReplacement: Optional<AddressFamilyMatch>
     imageUri: Optional<string>
-    nfd: NfdState
+    nameResolution: NameResolutionState
+    showAddressInput: () => void
     onAddressInputChange: (text: string) => void
+    confirmReplacement: () => void
+    cancelReplacement: () => void
+    removeAddress: (family: ChainFamily) => void
     onPickImage: () => Promise<void>
 }
 
 /**
  * Shared form plumbing for Add and Edit Contact screens. Owns the
- * react-hook-form instance, the raw address-input state, NFD resolution, and
- * the image picker wiring. Each screen supplies its own submit / delete
- * behaviour on top of what this returns.
+ * react-hook-form instance, the address being entered and the family it
+ * belongs to, name resolution, and the image picker wiring. Each screen
+ * supplies its own submit / delete behaviour on top of what this returns.
  */
 export const useContactForm = (
-    initialContact: Contact | null,
+    initialContact: Nullable<NewContact>,
 ): UseContactFormResult => {
     const { pickFromGallery } = useImagePicker()
+    const { contacts } = useContacts()
 
     const {
         control,
@@ -64,36 +100,100 @@ export const useContactForm = (
         setValue,
         watch,
         formState: { isValid, errors },
-    } = useForm<Contact>({
+    } = useForm<ContactFormValues>({
         resolver: zodResolver(contactSchema),
         mode: 'onChange',
-        defaultValues: initialContact ?? { name: '', address: '' },
+        defaultValues: initialContact
+            ? contactToFormValues(initialContact)
+            : { name: '', addresses: {} },
     })
 
-    const addressFieldValue = watch('address')
+    const watchedAddresses = watch('addresses')
+    const addresses = useMemo(() => watchedAddresses ?? {}, [watchedAddresses])
     const imageUri = watch('image')
-    const [rawAddressInput, setRawAddressInput] = useState(
-        addressFieldValue ?? '',
+    const hasAnyAddress = Object.values(addresses).some(Boolean)
+    const [isInputRequested, setIsInputRequested] = useState(false)
+    const isAddressInputVisible = isInputRequested || !hasAnyAddress
+    const [rawAddressInput, setRawAddressInput] = useState('')
+    const [pendingReplacement, setPendingReplacement] =
+        useState<Optional<AddressFamilyMatch>>()
+
+    // A contact's EVM address covers every EVM chain, so the name's record on
+    // the default one is the one saved.
+    const nameChainIds = useCapableChainIds('nameService')
+    const { resolvedAddress, isNameResolved, isNameResolving, resolvedName } =
+        useNameResolve(rawAddressInput, nameChainIds)
+
+    const setAddresses = useCallback(
+        (next: ContactAddresses) =>
+            setValue('addresses', next, {
+                shouldValidate: true,
+                shouldDirty: true,
+            }),
+        [setValue],
     )
 
-    const { resolvedAddress, isNfdResolved, isNfdResolving, nfdName } =
-        useNfdResolve(rawAddressInput)
+    const closeInput = useCallback(() => {
+        setRawAddressInput('')
+        setIsInputRequested(false)
+    }, [])
 
-    useEffect(() => {
-        if (isNfdResolved) {
-            setRawAddressInput(resolvedAddress)
-            setValue('address', resolvedAddress, { shouldValidate: true })
-        }
-    }, [isNfdResolved, resolvedAddress, setValue])
+    const commitAddress = useCallback(
+        (match: AddressFamilyMatch) => {
+            const held = addresses[match.family]
+            if (
+                held &&
+                !isSameFamilyAddress(match.family, held, match.address)
+            ) {
+                setPendingReplacement(match)
+                return
+            }
+            setAddresses({ ...addresses, [match.family]: match.address })
+            closeInput()
+        },
+        [addresses, setAddresses, closeInput],
+    )
 
     const onAddressInputChange = useCallback(
         (text: string) => {
             const sanitized = text.replace(/\s/g, '')
             setRawAddressInput(sanitized)
-            setValue('address', sanitized, { shouldValidate: true })
+            const match = addressFamilyOf(sanitized)
+            if (match) commitAddress(match)
         },
-        [setValue],
+        [commitAddress],
     )
+
+    useEffect(() => {
+        if (!isNameResolved) return
+        const match = addressFamilyOf(resolvedAddress)
+        if (match) commitAddress(match)
+    }, [isNameResolved, resolvedAddress, commitAddress])
+
+    const confirmReplacement = useCallback(() => {
+        if (!pendingReplacement) return
+        setAddresses({
+            ...addresses,
+            [pendingReplacement.family]: pendingReplacement.address,
+        })
+        setPendingReplacement(undefined)
+        closeInput()
+    }, [pendingReplacement, addresses, setAddresses, closeInput])
+
+    const cancelReplacement = useCallback(() => {
+        setPendingReplacement(undefined)
+        closeInput()
+    }, [closeInput])
+
+    const removeAddress = useCallback(
+        (family: ChainFamily) => {
+            const { [family]: _, ...rest } = addresses
+            setAddresses(rest)
+        },
+        [addresses, setAddresses],
+    )
+
+    const showAddressInput = useCallback(() => setIsInputRequested(true), [])
 
     const onPickImage = useCallback(async () => {
         const uri = await pickFromGallery()
@@ -102,9 +202,38 @@ export const useContactForm = (
         }
     }, [pickFromGallery, setValue])
 
-    const nfd = useMemo<NfdState>(
-        () => ({ resolvedAddress, isNfdResolved, isNfdResolving, nfdName }),
-        [resolvedAddress, isNfdResolved, isNfdResolving, nfdName],
+    const addressRows = useMemo(
+        (): ContactAddressRow[] =>
+            CHAIN_FAMILIES.flatMap(family => {
+                const address = addresses[family]
+                if (!address) return []
+                const isDuplicate = contacts.some(contact => {
+                    const other = contact.addresses[family]
+                    return (
+                        contact.id !== initialContact?.id &&
+                        !!other &&
+                        isSameFamilyAddress(family, other, address)
+                    )
+                })
+                return [{ family, address, isDuplicate }]
+            }),
+        [addresses, contacts, initialContact?.id],
+    )
+
+    const isAddressInputInvalid =
+        rawAddressInput.length > 0 &&
+        !isNameResolving &&
+        !isNameResolved &&
+        addressFamilyOf(rawAddressInput) === undefined
+
+    const nameResolution = useMemo<NameResolutionState>(
+        () => ({
+            resolvedAddress,
+            isNameResolved,
+            isNameResolving,
+            resolvedName,
+        }),
+        [resolvedAddress, isNameResolved, isNameResolving, resolvedName],
     )
 
     return useMemo(
@@ -114,10 +243,19 @@ export const useContactForm = (
             setError,
             errors,
             isValid,
+            addresses,
+            addressRows,
+            isAddressInputVisible,
             rawAddressInput,
+            isAddressInputInvalid,
+            pendingReplacement,
             imageUri,
-            nfd,
+            nameResolution,
+            showAddressInput,
             onAddressInputChange,
+            confirmReplacement,
+            cancelReplacement,
+            removeAddress,
             onPickImage,
         }),
         [
@@ -126,10 +264,19 @@ export const useContactForm = (
             setError,
             errors,
             isValid,
+            addresses,
+            addressRows,
+            isAddressInputVisible,
             rawAddressInput,
+            isAddressInputInvalid,
+            pendingReplacement,
             imageUri,
-            nfd,
+            nameResolution,
+            showAddressInput,
             onAddressInputChange,
+            confirmReplacement,
+            cancelReplacement,
+            removeAddress,
             onPickImage,
         ],
     )

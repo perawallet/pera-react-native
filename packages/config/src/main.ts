@@ -12,6 +12,15 @@
 
 import { z } from 'zod'
 import {
+    CHAIN_CAPABILITIES,
+    CHAIN_IDS,
+    EVM_CHAIN_NETWORKS,
+    type ChainId,
+    type ChainSetupConfig,
+    type EvmChainId,
+    type NetworkId,
+} from '@perawallet/wallet-core-chain-contract'
+import {
     ONE_DAY,
     ONE_HOUR,
     ONE_MINUTE,
@@ -21,6 +30,105 @@ import {
 } from './constants'
 
 import { generatedEnv } from './generated-env'
+import type { PeraService } from './network-config'
+
+const csv = (value: string): string[] =>
+    value
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean)
+
+/** The Pera services an EVM scope can list; the rest are Algorand-only. */
+export const EVM_PERA_SERVICES = [
+    'prices',
+    'assets',
+    'history',
+    'blockFollowing',
+    'nfts',
+    'contracts',
+    'simulations',
+    'approvals',
+    'tokenSearch',
+] as const satisfies readonly PeraService[]
+
+// The build bakes the list as one flat string; a missing or empty list means
+// the backend serves nothing for that scope.
+const evmPeraServicesSchema = z.preprocess(
+    value => (typeof value === 'string' ? csv(value) : value),
+    z.array(z.enum(EVM_PERA_SERVICES)),
+)
+
+// The build bakes the list as one comma string: the main node, then at most one
+// public fallback. Empty means the build ships no endpoint for the network.
+const evmRpcUrlsSchema = z.preprocess(
+    value => (typeof value === 'string' ? csv(value) : value),
+    z.array(z.url()).max(2),
+)
+
+export type ScopeConfigKeys<C extends ChainId = ChainId> = {
+    rpcUrl: `${C}${string}RpcUrl`
+    peraServices: `${C}${string}PeraServices`
+    rpcUrlEnv: string
+    peraServicesEnv: string
+}
+
+type EvmRpcUrlConfigKey = ScopeConfigKeys<EvmChainId>['rpcUrl']
+type EvmPeraServicesConfigKey = ScopeConfigKeys<EvmChainId>['peraServices']
+
+const pascalCase = (id: string): string =>
+    id
+        .split('-')
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+        .join('')
+
+/**
+ * Must follow the naming tools/dev/chain-packages.cjs gives a chain package's
+ * per-network fields, which the config generator and the browser allowlist
+ * read; generate-config.spec pins both.
+ */
+export const scopeConfigKeys = <C extends ChainId>(
+    chainId: C,
+    networkId: NetworkId,
+): ScopeConfigKeys<C> => {
+    const key = `${chainId}${pascalCase(networkId)}`
+    const env = `${chainId}_${networkId}`.toUpperCase().replaceAll('-', '_')
+    return {
+        rpcUrl: `${key}RpcUrl` as ScopeConfigKeys<C>['rpcUrl'],
+        peraServices:
+            `${key}PeraServices` as ScopeConfigKeys<C>['peraServices'],
+        rpcUrlEnv: `${env}_RPC_URL`,
+        peraServicesEnv: `${env}_PERA_SERVICES`,
+    }
+}
+
+const EVM_CHAIN_IDS = Object.keys(EVM_CHAIN_NETWORKS) as EvmChainId[]
+
+const EVM_SCOPE_CONFIG_KEYS: readonly ScopeConfigKeys<EvmChainId>[] =
+    EVM_CHAIN_IDS.flatMap(chainId =>
+        EVM_CHAIN_NETWORKS[chainId].networks.map(network =>
+            scopeConfigKeys(chainId, network.id),
+        ),
+    )
+
+// JSON-RPC endpoints: the main node, which may carry its provider's API key in
+// its URL, then a public fallback. Empty in builds that
+// don't ship the chain; generate-config.sh refuses a build whose CHAINS lists
+// a chain without every one of its networks' URLs.
+const evmConfigShape = Object.fromEntries(
+    EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
+        [keys.rpcUrl, evmRpcUrlsSchema],
+        [keys.peraServices, evmPeraServicesSchema],
+    ]),
+) as Record<EvmRpcUrlConfigKey, typeof evmRpcUrlsSchema> &
+    Record<EvmPeraServicesConfigKey, typeof evmPeraServicesSchema>
+
+const chainSetupSchema = z.object({
+    enabled: z.array(z.enum(CHAIN_IDS)).min(1),
+    capabilities: z.partialRecord(
+        z.enum(CHAIN_IDS),
+        z.array(z.enum(CHAIN_CAPABILITIES)),
+    ),
+}) satisfies z.ZodType<ChainSetupConfig>
 
 /**
  * First-party hosts only. Third-party sandboxes legitimately keep a staging
@@ -30,8 +138,8 @@ import { generatedEnv } from './generated-env'
 const isFirstPartyUrl = (url: string): boolean => url.includes('perawallet.app')
 
 /**
- * Excludes `discoverBaseUrl`: getConfig derives it from appEnvironment
- * structurally, so there is nothing to override.
+ * Excludes `discoverBaseUrl` and `integrityCheckOrigin`: getConfig derives
+ * both from appEnvironment structurally, so there is nothing to override.
  */
 const hasEnvOverride = (field: string): boolean =>
     field in overrideEnvironmentMap
@@ -65,6 +173,12 @@ export const configSchema = z
         appStoreAppID: z.string(),
         playIntegrityCloudProjectNumber: z.string(),
 
+        // Google's iOS OAuth client id for the Drive credential store. A public
+        // identifier; empty means the Drive button reports it isn't set up on
+        // iOS. Android authorizes against the client registered for its package
+        // and signing key, so it needs none.
+        googleIosClientId: z.string(),
+
         // Firebase Web SDK config (browser extension Remote Config). Not secret —
         // a Firebase web apiKey only identifies the project; access is governed
         // by Firebase Security Rules, not this value. Still build-time-injected
@@ -93,13 +207,24 @@ export const configSchema = z
         // until set.
         sentryDsn: z.string(),
 
+        // The WalletConnect v2 relay rejects clients with no Reown Cloud
+        // project id. Empty in open-source builds, where v2 is unavailable;
+        // a production build without one fails in tools/dev/generate-config.sh.
+        reownProjectId: z.string(),
+
+        ...evmConfigShape,
+
         notificationRefreshTime: z.number().int(),
         remoteConfigRefreshTime: z.number().int(),
 
-        /** Bounded ceiling (ms) for algod/indexer GET/DELETE requests (reads). */
-        algodReadTimeout: z.number().int(),
-        /** Bounded ceiling (ms) for algod/indexer POST requests (e.g. broadcast). */
-        algodSubmitTimeout: z.number().int(),
+        /** Per-chain ceilings (ms) for node reads and for submitting a transaction. */
+        chainRequestTimeouts: z.record(
+            z.enum(CHAIN_IDS),
+            z.object({
+                readMs: z.number().int().positive(),
+                submitMs: z.number().int().positive(),
+            }),
+        ),
         /** Bounded ceiling (ms) for the signing machine's `transporting` state. */
         signingTransportTimeout: z.number().int(),
 
@@ -112,6 +237,7 @@ export const configSchema = z
         reactQueryPersistenceAge: z.number().int(),
 
         discoverBaseUrl: z.url(),
+        integrityCheckOrigin: z.url(),
         /** XO Swap support inbox for onramp order help (bare address, no `mailto:`). */
         onrampSupportEmail: z.email(),
         /** Baanx support inbox for card transaction reports (bare address, no `mailto:`). */
@@ -141,6 +267,9 @@ export const configSchema = z
         peraCardLearnMoreUrl: z.url(),
 
         debugEnabled: z.boolean(),
+        webIntegrityMintEnabled: z.boolean(),
+        webIntegrityBearerEnabled: z.boolean(),
+        webIntegrityEnrolEnabled: z.boolean(),
         profilingEnabled: z.boolean(),
         pollingEnabled: z.boolean(),
 
@@ -165,24 +294,26 @@ export const configSchema = z
         mainnetBaanxTenantId: z.string(),
         testnetBaanxTenantId: z.string(),
 
-        // AppliedBlockchain hosts card creation and the `/lsig` endpoint on
-        // testnet until Baanx wraps them. The auth token is a static secret sent
-        // as a RAW `Authorization` header, no Bearer. `z.string()` not
-        // `z.url()`, so the empty default validates before values arrive.
-        mainnetCardEscrowBaseUrl: z.string(),
-        testnetCardEscrowBaseUrl: z.string(),
-        mainnetCardEscrowAuthToken: z.string(),
-        testnetCardEscrowAuthToken: z.string(),
+        // On-chain ids the AutoDraw LogicSig template is rendered against.
+        // `z.string()` not `z.url()`/numeric, so the empty defaults validate
+        // before values arrive.
         mainnetCardW3CardAppId: z.string(),
         testnetCardW3CardAppId: z.string(),
         mainnetCardKillswitchAppId: z.string(),
         testnetCardKillswitchAppId: z.string(),
-        // Base64 of the compiled AutoDraw program, pinned per network beside the
-        // app ids it is derived from. Build-time only — never remote config.
+        // Lowercase hex SHA-256 of the compiled AutoDraw program, pinned per
+        // network beside the app ids it is derived from. Build-time only —
+        // never remote config.
         mainnetCardAutoDrawProgramHash: z.string(),
         testnetCardAutoDrawProgramHash: z.string(),
+        // Lowercase hex SHA-256 of the AutoDraw TEAL template's UTF-8 bytes. One
+        // value for every network: the template is hashed before app ids are
+        // rendered in. Build-time only, never remote config.
+        cardAutoDrawTemplateHash: z.string(),
         mainnetCardUsdcAssetId: z.string(),
         testnetCardUsdcAssetId: z.string(),
+
+        chains: chainSetupSchema,
 
         arc59: z.object({
             testnet: z.object({
@@ -196,7 +327,7 @@ export const configSchema = z
         }),
 
         /**
-         * Deliberately NOT the full `Network` union: `custom` has no baked chain
+         * Deliberately NOT every Algorand network id: `custom` has no baked chain
          * config, so no build-time value could make it valid — and defaulting to
          * it would leave every endpoint `''` on first launch.
          */
@@ -240,9 +371,24 @@ export const configSchema = z
         }
     })
 
-export type Config = z.infer<typeof configSchema>
+// zod drops the generated EVM fields from its inferred type: their keys are
+// template patterns, which only a mapped type keeps.
+type EvmScopeConfigFields = {
+    [Field in EvmRpcUrlConfigKey]: string[]
+} & {
+    [Field in EvmPeraServicesConfigKey]: (typeof EVM_PERA_SERVICES)[number][]
+}
 
-type ConfigOverrides = Partial<Omit<Config, 'discoverBaseUrl'>>
+export type Config = z.infer<typeof configSchema> & EvmScopeConfigFields
+
+type ListField = EvmPeraServicesConfigKey | EvmRpcUrlConfigKey
+
+// generate-config.sh bakes the list fields as flat strings the schema splits.
+type ConfigOverrides = Partial<
+    Omit<Config, 'discoverBaseUrl' | 'integrityCheckOrigin' | ListField> & {
+        [Field in ListField]: Config[Field] | string
+    }
+>
 
 const discoverBaseUrlByEnvironment: Record<Config['appEnvironment'], string> = {
     development: 'https://discover-mobile-staging.perawallet.app/',
@@ -250,10 +396,23 @@ const discoverBaseUrlByEnvironment: Record<Config['appEnvironment'], string> = {
     production: 'https://discover-mobile.perawallet.app/',
 }
 
+// The backend of each environment only accepts solves from its own check page.
+const integrityCheckOriginByEnvironment: Record<
+    Config['appEnvironment'],
+    string
+> = {
+    development: 'https://integrity-staging.perawallet.app',
+    staging: 'https://integrity-staging.perawallet.app',
+    production: 'https://integrity.perawallet.app',
+}
+
 /**
  * Production configuration with safe defaults for open source builds.
  */
-const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
+const productionConfig: Omit<
+    Config,
+    'discoverBaseUrl' | 'integrityCheckOrigin'
+> = {
     mainnetAlgodUrl: 'https://mainnet-api.algonode.cloud',
     testnetAlgodUrl: 'https://testnet-api.algonode.cloud',
     mainnetIndexerUrl: 'https://mainnet-idx.algonode.cloud',
@@ -263,7 +422,7 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
     mainnetBackendUrl: 'https://mainnet.staging.api.perawallet.app',
     testnetBackendUrl: 'https://testnet.staging.api.perawallet.app',
     // Injected at build time from the BACKEND_API_KEY env var via
-    // tools/generate-config.sh (bitrise secrets in CI, .env locally). Empty
+    // tools/dev/generate-config.sh (bitrise secrets in CI, .env locally). Empty
     // here so no key literal ships in the open-source source tree.
     backendAPIKey: '',
     algodApiKey: '',
@@ -271,6 +430,8 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
 
     appStoreAppID: '',
     playIntegrityCloudProjectNumber: '',
+
+    googleIosClientId: '',
 
     // Defaults to a distinct non-sensitive Firebase project, safe to ship in
     // source; the real one is injected at build time via FIREBASE_* env. A web
@@ -295,6 +456,14 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
     gaMeasurementApiSecret: '',
     firebaseVapidKey: '',
     sentryDsn: '',
+    reownProjectId: '',
+    ...(Object.fromEntries(
+        EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
+            [keys.rpcUrl, []],
+            [keys.peraServices, []],
+        ]),
+    ) as Record<EvmRpcUrlConfigKey, string[]> &
+        Record<EvmPeraServicesConfigKey, (typeof EVM_PERA_SERVICES)[number][]>),
 
     mainnetExplorerUrl: 'https://explorer.perawallet.app',
     testnetExplorerUrl: 'https://testnet.explorer.perawallet.app',
@@ -343,9 +512,18 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
 
     notificationRefreshTime: THIRTY_SECONDS,
     remoteConfigRefreshTime: ONE_HOUR,
-    algodReadTimeout: TEN_SECONDS,
-    algodSubmitTimeout: THIRTY_SECONDS,
-    // Must cover algodSubmitTimeout PLUS the post-error landing verification
+    chainRequestTimeouts: {
+        algorand: { readMs: TEN_SECONDS, submitMs: THIRTY_SECONDS },
+        // One request carries a JSON-RPC batch of up to 100 calls, so reads get
+        // more room than a single algod GET.
+        ...(Object.fromEntries(
+            EVM_CHAIN_IDS.map(chainId => [
+                chainId,
+                { readMs: 15 * ONE_SECOND, submitMs: THIRTY_SECONDS },
+            ]),
+        ) as Record<EvmChainId, { readMs: number; submitMs: number }>),
+    },
+    // Must cover the largest chainRequestTimeouts submitMs PLUS the post-error landing verification
     // in submitAndAutoRefresh (2 short waitForConfirmation probes + retry
     // delay) — if this backstop fires first, a transaction that actually
     // landed is reported as a timeout failure.
@@ -362,6 +540,12 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
     reactQueryPersistenceAge: 60 * ONE_DAY,
 
     debugEnabled: false,
+    // Web app-integrity rollout: every flag defaults off so a build is
+    // unaffected until an env var opts in. See docs/BROWSER_ARCHITECTURE.md,
+    // section 3.4.
+    webIntegrityMintEnabled: false,
+    webIntegrityBearerEnabled: false,
+    webIntegrityEnrolEnabled: false,
     profilingEnabled: false,
     pollingEnabled: true,
     disableScreenCapturePrevention: false,
@@ -374,21 +558,15 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
     mainnetBaanxBaseUrl: 'https://api.baanx.com',
     testnetBaanxBaseUrl: 'https://dev.api.baanx.com',
     // PUBLIC client keys (x-client-key) are injected at build time from env
-    // vars (bitrise secrets in CI, .env locally) via tools/generate-config.sh.
+    // vars (bitrise secrets in CI, .env locally) via tools/dev/generate-config.sh.
     mainnetBaanxClientKey: '',
     testnetBaanxClientKey: '',
-    // TODO(card): set the real Baanx tenant id for production via the
-    // MAINNET_BAANX_TENANT_ID env/secret before shipping the card to mainnet.
     mainnetBaanxTenantId: '',
     testnetBaanxTenantId: 'perawallet',
 
-    // AB escrow card service, injected at build time from env. Empty defaults
-    // keep the flow dev-mockable until AB provides testnet values. USDC ids
-    // default to the public network assets; AB may override with a test asset.
-    mainnetCardEscrowBaseUrl: '',
-    testnetCardEscrowBaseUrl: '',
-    mainnetCardEscrowAuthToken: '',
-    testnetCardEscrowAuthToken: '',
+    // Card chain ids, injected at build time from env. Empty defaults fail
+    // closed: AutoDraw refuses to compile until every id is present. USDC ids
+    // default to the public network assets.
     mainnetCardW3CardAppId: '',
     testnetCardW3CardAppId: '',
     mainnetCardKillswitchAppId: '',
@@ -396,8 +574,11 @@ const productionConfig: Omit<Config, 'discoverBaseUrl'> = {
     // Empty until the program is pinned per network; an empty pin fails closed.
     mainnetCardAutoDrawProgramHash: '',
     testnetCardAutoDrawProgramHash: '',
+    cardAutoDrawTemplateHash: '',
     mainnetCardUsdcAssetId: '31566704',
     testnetCardUsdcAssetId: '10458941',
+
+    chains: { enabled: ['algorand'], capabilities: {} },
 
     arc59: {
         testnet: {
@@ -433,12 +614,12 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     algodApiKey: 'ALGOD_API_KEY',
     indexerApiKey: 'INDEXER_API_KEY',
 
-    algodReadTimeout: 'ALGOD_READ_TIMEOUT',
-    algodSubmitTimeout: 'ALGOD_SUBMIT_TIMEOUT',
     signingTransportTimeout: 'SIGNING_TRANSPORT_TIMEOUT',
 
     appStoreAppID: 'APP_STORE_APPLE_ID',
     playIntegrityCloudProjectNumber: 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER',
+
+    googleIosClientId: 'GOOGLE_IOS_CLIENT_ID',
 
     firebaseApiKey: 'FIREBASE_API_KEY',
     firebaseAuthDomain: 'FIREBASE_AUTH_DOMAIN',
@@ -452,6 +633,13 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
 
     gaMeasurementApiSecret: 'GA_MEASUREMENT_API_SECRET',
     sentryDsn: 'SENTRY_DSN',
+    reownProjectId: 'REOWN_PROJECT_ID',
+    ...Object.fromEntries(
+        EVM_SCOPE_CONFIG_KEYS.flatMap(keys => [
+            [keys.rpcUrl, keys.rpcUrlEnv],
+            [keys.peraServices, keys.peraServicesEnv],
+        ]),
+    ),
 
     mainnetExplorerUrl: 'MAINNET_EXPLORER_URL',
     testnetExplorerUrl: 'TESTNET_EXPLORER_URL',
@@ -486,6 +674,9 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     dispenserUrl: 'DISPENSER_URL',
 
     debugEnabled: 'DEBUG_ENABLED',
+    webIntegrityMintEnabled: 'WEB_INTEGRITY_MINT_ENABLED',
+    webIntegrityBearerEnabled: 'WEB_INTEGRITY_BEARER_ENABLED',
+    webIntegrityEnrolEnabled: 'WEB_INTEGRITY_ENROL_ENABLED',
     profilingEnabled: 'PROFILING_ENABLED',
     pollingEnabled: 'POLLING_ENABLED',
     disableScreenCapturePrevention: 'DISABLE_SCREEN_CAPTURE_PREVENTION',
@@ -502,16 +693,13 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     mainnetBaanxTenantId: 'MAINNET_BAANX_TENANT_ID',
     testnetBaanxTenantId: 'TESTNET_BAANX_TENANT_ID',
 
-    mainnetCardEscrowBaseUrl: 'MAINNET_CARD_ESCROW_BASE_URL',
-    testnetCardEscrowBaseUrl: 'TESTNET_CARD_ESCROW_BASE_URL',
-    mainnetCardEscrowAuthToken: 'MAINNET_CARD_ESCROW_AUTH_TOKEN',
-    testnetCardEscrowAuthToken: 'TESTNET_CARD_ESCROW_AUTH_TOKEN',
     mainnetCardW3CardAppId: 'MAINNET_CARD_W3CARD_APP_ID',
     testnetCardW3CardAppId: 'TESTNET_CARD_W3CARD_APP_ID',
     mainnetCardKillswitchAppId: 'MAINNET_CARD_KILLSWITCH_APP_ID',
     testnetCardKillswitchAppId: 'TESTNET_CARD_KILLSWITCH_APP_ID',
     mainnetCardAutoDrawProgramHash: 'MAINNET_CARD_AUTODRAW_PROGRAM_HASH',
     testnetCardAutoDrawProgramHash: 'TESTNET_CARD_AUTODRAW_PROGRAM_HASH',
+    cardAutoDrawTemplateHash: 'CARD_AUTODRAW_TEMPLATE_HASH',
     mainnetCardUsdcAssetId: 'MAINNET_CARD_USDC_ASSET_ID',
     testnetCardUsdcAssetId: 'TESTNET_CARD_USDC_ASSET_ID',
 
@@ -521,14 +709,61 @@ export const overrideEnvironmentMap: Partial<Record<keyof Config, string>> = {
     appBuildNumber: 'BITRISE_BUILD_NUMBER',
 }
 
+type ChainCapabilitiesEnvKey = `chain${Capitalize<ChainId>}Capabilities`
+
+/** Comma lists from `CHAINS` and `CHAIN_<ID>_CAPABILITIES`, which generate-config.sh can only emit flat. */
+type ChainEnv = { chainIds?: string } & Partial<
+    Record<ChainCapabilitiesEnvKey, string>
+>
+
+const chainCapabilitiesEnvKey = (chainId: ChainId): ChainCapabilitiesEnvKey =>
+    `chain${chainId.charAt(0).toUpperCase()}${chainId.slice(1)}Capabilities` as ChainCapabilitiesEnvKey
+
+// Left unvalidated here: configSchema.parse rejects an unknown chain id or
+// capability, so a typo fails at import rather than shipping.
+const chainsFromEnv = (
+    env: ChainEnv,
+    fallback: Config['chains'],
+): Config['chains'] => ({
+    enabled: (env.chainIds ? csv(env.chainIds) : fallback.enabled) as ChainId[],
+    capabilities: {
+        ...fallback.capabilities,
+        ...Object.fromEntries(
+            CHAIN_IDS.flatMap(chainId => {
+                const listed = env[chainCapabilitiesEnvKey(chainId)]
+                return listed === undefined ? [] : [[chainId, csv(listed)]]
+            }),
+        ),
+    },
+})
+
+const withoutChainEnv = (
+    overrides: ConfigOverrides & ChainEnv,
+): ConfigOverrides => {
+    const rest: Record<string, unknown> = { ...overrides }
+    delete rest.chainIds
+    for (const chainId of CHAIN_IDS) {
+        delete rest[chainCapabilitiesEnvKey(chainId)]
+    }
+    return rest as ConfigOverrides
+}
+
 /** Merges the safe production defaults with the generated env configuration. */
-export function getConfig(overrides: ConfigOverrides = generatedEnv): Config {
-    const mergedConfig = { ...productionConfig, ...overrides }
+export function getConfig(
+    overrides: ConfigOverrides & ChainEnv = generatedEnv,
+): Config {
+    const mergedConfig = {
+        ...productionConfig,
+        ...withoutChainEnv(overrides),
+    }
+    mergedConfig.chains = chainsFromEnv(overrides, mergedConfig.chains)
 
     return configSchema.parse({
         ...mergedConfig,
         discoverBaseUrl:
             discoverBaseUrlByEnvironment[mergedConfig.appEnvironment],
+        integrityCheckOrigin:
+            integrityCheckOriginByEnvironment[mergedConfig.appEnvironment],
     })
 }
 

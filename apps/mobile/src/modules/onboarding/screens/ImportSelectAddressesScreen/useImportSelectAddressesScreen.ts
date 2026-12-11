@@ -17,24 +17,41 @@ import {
     useRoute,
 } from '@react-navigation/native'
 import {
-    useAccountsStore,
+    getAllAccounts,
     useAllAccounts,
+    withAccountNames,
     useSetAccounts,
-    useSelectedAccountAddress,
-    type HDWalletAccount,
+    useSelectedAccountId,
     useHDImportSession,
-    isHDWalletAccount,
+    chainAccountOf,
+    hdIndexOf,
+    importableCandidate,
+    isFoundActiveOnlyElsewhere,
+    signingKeyOn,
+    useSyncCandidateAccounts,
+    type HdIndexLimit,
+    type LocalAccount,
+    type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { useKMS } from '@perawallet/wallet-core-kms'
-import { deferToNextCycle, logger } from '@perawallet/wallet-core-shared'
+import {
+    deferToNextCycle,
+    logger,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useAddressSelection } from '@hooks/useAddressSelection'
 import { useToast } from '@hooks/useToast'
+import { useHaptics } from '@hooks/useHaptics'
+import { networkListOf } from '@modules/chain-ui'
 import {
     useExitAccountFlow,
-    useRekeyScanNotice,
+    useDelegationScanNoticeResult,
     REKEY_SCAN_UNAVAILABLE,
 } from '@modules/onboarding/hooks'
 import type { OnboardingStackParamList } from '../../routes/types'
@@ -45,115 +62,194 @@ type ImportSelectAddressesRouteProp = RouteProp<
 >
 
 export type UseImportSelectAddressesScreenResult = {
-    accounts: HDWalletAccount[]
-    selectedAddresses: Set<string>
+    accounts: LocalAccount[]
+    selectedAccountIds: Set<string>
     isAllSelected: boolean
     areAllImported: boolean
     canContinue: boolean
     isProcessing: boolean
-    alreadyImportedAddresses: Set<string>
-    toggleSelection: (address: string) => void
+    importedAccountIds: Set<string>
+    /** The networks the search couldn't check, as a list to read aloud; undefined when it checked them all. */
+    uncheckedNetworks: Optional<string>
+    /** An import whose search left networks unchecked can search the wallet again. */
+    canRetryNetworks: boolean
+    /** The search stopped at its index limits, so more accounts may lie past them. */
+    isLimitReached: boolean
+    /** An import whose search stopped at its limits can search past them. */
+    canScanFurther: boolean
+    /** Some account holds more than one distinct address, so rows and copy speak of accounts rather than addresses. */
+    hasLinkedAddresses: boolean
+    toggleSelection: (accountId: string) => void
     toggleSelectAll: () => void
     handleContinue: () => void
+    handleRetryNetworks: () => void
+    handleScanFurther: () => void
     t: (key: string, options?: Record<string, unknown>) => string
 }
+
+const addressOn = (account: WalletAccount, chainId: ChainId): string =>
+    chainAccountOf(account, chainId)?.address ?? ''
 
 export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreenResult {
     const { params } = useRoute<ImportSelectAddressesRouteProp>()
     const { accounts } = params
     const isImportMode = 'mode' in params && params.mode === 'import'
     const importWalletKeyId = isImportMode ? params.walletKeyId : null
+    const failedChainIds = isImportMode ? params.failedChainIds : undefined
+    const isOriginFallback = isImportMode ? params.isOriginFallback : undefined
+    const reachedLimits = isImportMode ? params.reachedLimits : undefined
+    const isLimitReached = (reachedLimits?.length ?? 0) > 0
 
     const { t } = useLanguage()
-    const { showToast } = useToast()
-    const allAccounts = useAllAccounts()
-    const { commitImport, cancelImport } = useHDImportSession()
+    const { errorToast } = useToast()
+    const haptics = useHaptics()
+    const liveAccounts = useAllAccounts()
+    // Frozen when the user taps Import: the commit writes the selection into
+    // the store, and reading it live would flip every row to "already
+    // imported" (and the screen to its all-imported state) mid-import.
+    const [frozenAccounts, setFrozenAccounts] =
+        useState<Optional<WalletAccount[]>>()
+    const allAccounts = frozenAccounts ?? liveAccounts
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const addressOf = useCallback(
+        (account: WalletAccount) => addressOn(account, scope.chainId),
+        [scope.chainId],
+    )
+    const { commitImport, cancelImport } = useHDImportSession(scope)
     const markBackupComplete = useMarkMnemonicBackupComplete()
     const navigation = useAppNavigation()
     const reactNavigation = useNavigation()
 
-    const { exitAccountFlow } = useExitAccountFlow()
-    const { scanRekeyed } = useRekeyScanNotice()
-    const { setSelectedAccountAddress } = useSelectedAccountAddress()
+    const { exitAccountFlow, exitFailedAccountFlow } = useExitAccountFlow()
+    const { scanRekeyed } = useDelegationScanNoticeResult()
+    const { setSelectedAccountId } = useSelectedAccountId()
     const { setAccounts } = useSetAccounts()
     const { seedIdOf } = useKMS()
 
-    const alreadyImportedAddresses = useMemo(() => {
-        return new Set(allAccounts.map(acc => acc.address))
-    }, [allAccounts])
+    // An account already held is shown whole and disabled; any other shows
+    // and imports only the addresses no other account holds.
+    const importable = useMemo(
+        () =>
+            new Map(
+                accounts.map(acc => [
+                    acc.id,
+                    importableCandidate(allAccounts, acc),
+                ]),
+            ),
+        [accounts, allAccounts],
+    )
 
-    const newAccounts = useMemo(() => {
-        return accounts.filter(
-            acc => !alreadyImportedAddresses.has(acc.address),
+    const importedAccountIds = useMemo(
+        () =>
+            new Set(
+                accounts.flatMap(acc =>
+                    importable.get(acc.id) ? [] : [acc.id],
+                ),
+            ),
+        [accounts, importable],
+    )
+
+    // A new account shows, and is saved with, the name the store would give it.
+    const candidates = useMemo(() => {
+        const drafts = accounts.map(acc => importable.get(acc.id) ?? acc)
+        const nameById = new Map(
+            withAccountNames([
+                ...allAccounts,
+                ...drafts.filter(acc => !importedAccountIds.has(acc.id)),
+            ]).map(acc => [acc.id, acc.name]),
         )
-    }, [accounts, alreadyImportedAddresses])
+        return drafts.map(acc =>
+            importedAccountIds.has(acc.id)
+                ? acc
+                : { ...acc, name: nameById.get(acc.id) ?? acc.name },
+        )
+    }, [accounts, allAccounts, importable, importedAccountIds])
 
-    const selectableAddresses = useMemo(
-        () => newAccounts.map(acc => acc.address),
+    const newAccounts = useMemo(
+        () => candidates.filter(acc => !importedAccountIds.has(acc.id)),
+        [candidates, importedAccountIds],
+    )
+
+    const selectableAccountIds = useMemo(
+        () => newAccounts.map(acc => acc.id),
         [newAccounts],
     )
 
+    const hasLinkedAddresses = useMemo(
+        () =>
+            candidates.some(
+                acc =>
+                    new Set(
+                        Object.values(acc.chains).flatMap(entry =>
+                            entry ? [entry.address] : [],
+                        ),
+                    ).size > 1,
+            ),
+        [candidates],
+    )
+
+    useSyncCandidateAccounts(candidates)
+
     const {
-        selectedAddresses,
+        selectedAddresses: selectedAccountIds,
         isAllSelected,
         toggle: toggleSelection,
         toggleSelectAll,
-    } = useAddressSelection(selectableAddresses, {
-        initial: newAccounts.length > 0 ? [newAccounts[0].address] : [],
-        disabledAddresses: alreadyImportedAddresses,
+    } = useAddressSelection(selectableAccountIds, {
+        initial: selectableAccountIds,
+        disabledAddresses: importedAccountIds,
     })
     const [isProcessing, setIsProcessing] = useState(false)
     const hasCommittedRef = useRef(false)
+    // The search screen takes the session over, so leaving must not cancel it.
+    const isRetryingRef = useRef(false)
 
     const handleContinue = useCallback(async () => {
         setIsProcessing(true)
+        setFrozenAccounts(allAccounts)
 
         void deferToNextCycle(async () => {
-            const accountsToAdd = accounts.filter(acc =>
-                selectedAddresses.has(acc.address),
+            const accountsToAdd = newAccounts.filter(acc =>
+                selectedAccountIds.has(acc.id),
             )
 
             try {
                 if (isImportMode && importWalletKeyId) {
+                    let committed: LocalAccount[] = []
                     if (accountsToAdd.length > 0) {
-                        // Commit: persists keystore root + appends selected
-                        // accounts to the accounts store. After this returns
-                        // the import session is cleared.
-                        await commitImport({
+                        committed = await commitImport({
                             walletKeyId: importWalletKeyId,
                             selectedAccounts: accountsToAdd,
                         })
                         hasCommittedRef.current = true
-                        setSelectedAccountAddress(accountsToAdd[0].address)
+                        setSelectedAccountId(accountsToAdd[0].id)
                     } else {
-                        // Re-import path: every selected address was already in
-                        // the store, so there's nothing to commit but the
-                        // session still proved possession and must not be
-                        // cancelled by the beforeRemove listener.
+                        // Re-import path: every selected account was already in
+                        // the store, so there's nothing to commit. The session
+                        // still proved possession, so it is cancelled here and
+                        // not by the beforeRemove listener.
+                        cancelImport()
                         hasCommittedRef.current = true
                     }
-                    // Re-entering the mnemonic proves possession, so mark the
-                    // wallet's bip39 seed as backed up regardless of whether
-                    // any new addresses were actually added — re-imports
-                    // (every discovered address already in the store) and
-                    // accounts created before this feature shipped both rely
-                    // on this path to clear the backup banner. Match on the
-                    // child→seed parent since `account.keyPairId` is now
-                    // the child's id.
-                    const accountToMark =
-                        accountsToAdd[0] ??
-                        allAccounts.find(
-                            a => seedIdOf(a.keyPairId) === importWalletKeyId,
-                        )
-                    if (accountToMark) markBackupComplete(accountToMark)
+                    // Re-entering the mnemonic proves possession of every
+                    // account on this seed. Marks what commit stored, which can
+                    // hold a default chain's key the candidate lacked.
+                    const seedSiblings = allAccounts.filter(
+                        a =>
+                            seedIdOf(signingKeyOn(a, scope.chainId)) ===
+                            importWalletKeyId,
+                    )
+                    for (const account of [...committed, ...seedSiblings]) {
+                        markBackupComplete(account)
+                    }
                 } else if (accountsToAdd.length > 0) {
                     // Read the store fresh: this is a replace-array write,
                     // and a concurrent store write since render must not be
                     // dropped with the stale snapshot.
-                    const currentAccounts = useAccountsStore.getState().accounts
+                    const currentAccounts = getAllAccounts()
                     setAccounts([...currentAccounts, ...accountsToAdd])
                     hasCommittedRef.current = true
-                    setSelectedAccountAddress(accountsToAdd[0].address)
+                    setSelectedAccountId(accountsToAdd[0].id)
                 }
 
                 // The bip39 seed id scopes the same-seed sibling scan set
@@ -161,7 +257,8 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                 // carry derived child ids on `keyPairId`; resolve the parent
                 // to match.
                 const walletKeyId =
-                    importWalletKeyId ?? seedIdOf(accounts[0].keyPairId)
+                    importWalletKeyId ??
+                    seedIdOf(signingKeyOn(accounts[0], scope.chainId))
                 if (!walletKeyId) {
                     exitAccountFlow()
                     return
@@ -172,16 +269,39 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                 // addresses would let the user persist watch accounts
                 // rekeyed to an auth address we don't hold.
                 const scanAddresses = [
-                    ...new Set([
-                        ...accountsToAdd.map(a => a.address),
-                        ...allAccounts
-                            .filter(isHDWalletAccount)
-                            .filter(a => seedIdOf(a.keyPairId) === walletKeyId)
-                            .map(a => a.address),
-                    ]),
+                    ...new Set(
+                        [
+                            ...accountsToAdd.map(addressOf),
+                            ...allAccounts
+                                .filter(a => hdIndexOf(a) !== undefined)
+                                .filter(
+                                    a =>
+                                        seedIdOf(
+                                            signingKeyOn(a, scope.chainId),
+                                        ) === walletKeyId,
+                                )
+                                .map(addressOf),
+                        ].filter(address => address !== ''),
+                    ),
                 ]
-                const discoveredRekeyedAccounts =
-                    await scanRekeyed(scanAddresses)
+                // Skipped only when discovery checked Algorand, found none of the selection active
+                // there, and the selection is the whole scan set: an already-held sibling of the
+                // same seed may have accounts rekeyed to it since it was imported. A later "Scan
+                // for rekeyed accounts" still finds any.
+                const selectedAddresses = new Set(accountsToAdd.map(addressOf))
+                const isScanSetTheSelection = scanAddresses.every(address =>
+                    selectedAddresses.has(address),
+                )
+                const isRekeyScanNeeded =
+                    failedChainIds?.includes(ALGORAND_CHAIN_ID) === true ||
+                    !isScanSetTheSelection ||
+                    !isFoundActiveOnlyElsewhere(
+                        accountsToAdd,
+                        ALGORAND_CHAIN_ID,
+                    )
+                const discoveredRekeyedAccounts = isRekeyScanNeeded
+                    ? await scanRekeyed(scanAddresses)
+                    : []
 
                 if (
                     discoveredRekeyedAccounts === REKEY_SCAN_UNAVAILABLE ||
@@ -196,11 +316,14 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                             account: accountsToAdd[0],
                         })
                     } else {
+                        // No naming step, so no confetti: this is the success moment.
+                        if (accountsToAdd.length > 0) haptics.success()
                         exitAccountFlow()
                     }
                 } else {
                     navigation.replace('ImportRekeyedAddresses', {
                         accounts: discoveredRekeyedAccounts,
+                        hasImportedAccounts: accountsToAdd.length > 0,
                     })
                 }
             } catch (error) {
@@ -214,12 +337,13 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                 // import: the user holds the account, and their retry would
                 // then say "already added".
                 if (!hasCommittedRef.current) {
-                    // lanekeep-ignore-next-line pera/no-error-toast-in-catch reason: import_account.failed_* names this post-commit step; an unrecognized error would fall through showError to the generic errors.general.* copy
-                    showToast({
-                        type: 'error',
-                        title: t('onboarding.import_account.failed_title'),
-                        body: t('onboarding.import_account.failed_body'),
-                    })
+                    // Not showError: an unrecognised error would fall through to generic copy instead of this step's.
+                    errorToast(
+                        t('onboarding.import_account.failed_title'),
+                        t('onboarding.import_account.failed_body'),
+                    )
+                    exitFailedAccountFlow()
+                    return
                 }
                 exitAccountFlow()
             } finally {
@@ -228,20 +352,27 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
         })
     }, [
         accounts,
-        selectedAddresses,
+        newAccounts,
+        selectedAccountIds,
         allAccounts,
         isImportMode,
         importWalletKeyId,
         commitImport,
+        cancelImport,
         markBackupComplete,
         scanRekeyed,
         exitAccountFlow,
+        exitFailedAccountFlow,
         navigation,
-        setSelectedAccountAddress,
+        setSelectedAccountId,
         setAccounts,
         seedIdOf,
-        showToast,
+        errorToast,
+        haptics,
         t,
+        scope.chainId,
+        addressOf,
+        failedChainIds,
     ])
 
     useEffect(() => {
@@ -250,27 +381,78 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
             // beforeRemove fires after navigation.replace too, so guard on a
             // commit flag rather than isProcessing (which the success path
             // resets in finally before this listener runs).
-            if (!hasCommittedRef.current) {
+            if (!hasCommittedRef.current && !isRetryingRef.current) {
                 cancelImport()
             }
         })
         return unsub
     }, [isImportMode, reactNavigation, cancelImport])
 
+    const uncheckedNetworks = failedChainIds?.length
+        ? networkListOf(failedChainIds, t)
+        : undefined
+    const canRetryNetworks =
+        importWalletKeyId !== null &&
+        uncheckedNetworks !== undefined &&
+        !isProcessing
+
+    // Searches every network again, not only the unchecked ones: a walk over
+    // some chains alone lists accounts without the others' addresses. The new
+    // search adds to this one, so a retry that hears from less loses nothing.
+    const searchAgain = useCallback(
+        (extendLimits?: HdIndexLimit[]) => {
+            if (!importWalletKeyId) return
+            isRetryingRef.current = true
+            navigation.replace('SearchAccounts', {
+                mode: 'import',
+                walletKeyId: importWalletKeyId,
+                previous: {
+                    accounts,
+                    failedChainIds: failedChainIds ?? [],
+                    isOriginFallback,
+                    reachedLimits,
+                },
+                extendLimits,
+            })
+        },
+        [
+            importWalletKeyId,
+            navigation,
+            accounts,
+            failedChainIds,
+            isOriginFallback,
+            reachedLimits,
+        ],
+    )
+    const handleRetryNetworks = useCallback(() => searchAgain(), [searchAgain])
+    const handleScanFurther = useCallback(
+        () => searchAgain(reachedLimits),
+        [searchAgain, reachedLimits],
+    )
+    const canScanFurther =
+        importWalletKeyId !== null && isLimitReached && !isProcessing
+
     const areAllImported = newAccounts.length === 0
-    const canContinue = areAllImported || selectedAddresses.size > 0
+    const canContinue = areAllImported || selectedAccountIds.size > 0
 
     return {
-        accounts,
-        selectedAddresses,
+        accounts: candidates,
+        selectedAccountIds,
         isAllSelected,
         areAllImported,
         canContinue,
         isProcessing,
-        alreadyImportedAddresses,
+        importedAccountIds,
+        uncheckedNetworks,
+        canRetryNetworks,
+        isLimitReached,
+        canScanFurther,
+        hasLinkedAddresses,
         toggleSelection,
         toggleSelectAll,
         handleContinue: () => void handleContinue(),
+        handleRetryNetworks,
+        handleScanFurther,
         t,
     }
 }

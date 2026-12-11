@@ -11,17 +11,15 @@
  */
 
 import { useCallback } from 'react'
-import {
-    isAlgoAssetName,
-    type Maybe,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
+import { hasPeraBackend } from '@perawallet/wallet-core-config'
 import { useCurrenciesStore } from '../store'
+import type { CurrencyPreference } from '../models'
 import { USD_CURRENCY_ID } from '../constants'
 import { usePreferredCurrencyPriceQuery } from './usePreferredCurrencyPriceQuery'
-import { useAlgoUsdPriceQuery } from './useAlgoUsdPriceQuery'
-import { isPeraBackedNetwork } from '@perawallet/wallet-core-config'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useNativeUsdPriceQuery } from './useNativeUsdPriceQuery'
+import { nativeCurrencyFor } from './nativeCurrency'
 import { Decimal } from 'decimal.js'
 
 export type UseCurrencyResult = {
@@ -29,6 +27,7 @@ export type UseCurrencyResult = {
     setPreferredCurrency: (currency: string) => void
     fallbackCurrency: string
     setFallbackCurrency: (currency: string) => void
+    setCurrencyPreference: (preference: CurrencyPreference) => void
     /**
      * Converts a USD amount into the preferred currency. Returns `null` when
      * the backing rate is unknown (still loading, absent, or zero) and when
@@ -38,12 +37,15 @@ export type UseCurrencyResult = {
     usdToPreferred: (usdAmount: Maybe<Decimal>) => Nullable<Decimal>
     /** True while the rate `usdToPreferred` needs has not resolved. */
     isRatePending: boolean
-    /** `null` until the ALGO/USD rate is known. */
-    algoUsdPrice: Nullable<Decimal>
+    /** The fiat rate request settled with no usable rate, so `usdToPreferred` stays `null` until `refetchRate` finds one. False while pending or paused, and for USD and the native symbol. */
+    isRateUnavailable: boolean
+    /** Asks again for the fiat rate; does nothing for USD and the native symbol. */
+    refetchRate: () => void
+    /** `null` until the native-asset/USD rate is known. */
+    nativeUsdPrice: Nullable<Decimal>
 }
 
-export const useCurrency = (): UseCurrencyResult => {
-    const { network } = useNetwork()
+export const useCurrency = (scope: ChainScope): UseCurrencyResult => {
     const preferredCurrency = useCurrenciesStore(
         state => state.preferredCurrency,
     )
@@ -54,33 +56,57 @@ export const useCurrency = (): UseCurrencyResult => {
     const setFallbackCurrency = useCurrenciesStore(
         state => state.setFallbackCurrency,
     )
+    const setCurrencyPreference = useCurrenciesStore(
+        state => state.setCurrencyPreference,
+    )
 
-    const isAlgoPreferred = isAlgoAssetName(preferredCurrency)
+    const isNativePreferred =
+        preferredCurrency === nativeCurrencyFor(scope).symbol
 
-    const { data: preferredRate, isPending: preferredRatePending } =
-        usePreferredCurrencyPriceQuery(preferredCurrency, !isAlgoPreferred)
+    const {
+        data: preferredRate,
+        isPending: preferredRatePending,
+        refetch: refetchPreferredRate,
+    } = usePreferredCurrencyPriceQuery(preferredCurrency, !isNativePreferred)
 
-    const { data: algoUsdPrice, isPending: algoUsdPricePending } =
-        useAlgoUsdPriceQuery(isAlgoPreferred)
+    const { data: nativeUsdPrice, isPending: nativeUsdPricePending } =
+        useNativeUsdPriceQuery(scope, isNativePreferred)
 
     // A zero rate normally means "not synced yet" — no real currency trades at
-    // 0 against USD. But on a network with no Pera backend the API layer
-    // synthesizes a zero rate on purpose so fiat renders as 0, and
-    // that is a resolved answer, not an absence. Treating it as pending there
-    // would swap those networks' 0 for a placeholder while fully online.
-    const isZeroRateUnresolved = isPeraBackedNetwork(network)
+    // 0 against USD. But on a network with no Pera backend the native price
+    // is synthesized as zero on purpose so fiat renders as 0, and that is a
+    // resolved answer, not an absence. Treating it as pending there would swap
+    // those networks' 0 for a placeholder while fully online. Fiat rates come
+    // from the wallet mode's deployment, which always has a backend.
+    const isZeroNativeRateUnresolved = hasPeraBackend(scope)
 
-    // USD needs no rate, so it is never pending.
-    const isRatePending =
-        preferredCurrency === USD_CURRENCY_ID
-            ? false
-            : isAlgoPreferred
-              ? algoUsdPricePending ||
-                !algoUsdPrice ||
-                (algoUsdPrice.isZero() && isZeroRateUnresolved)
-              : preferredRatePending ||
-                !preferredRate?.usdPrice ||
-                (preferredRate.usdPrice.isZero() && isZeroRateUnresolved)
+    const ratePendingOf = (): boolean => {
+        // USD needs no rate, so it is never pending.
+        if (preferredCurrency === USD_CURRENCY_ID) return false
+        if (isNativePreferred) {
+            return (
+                nativeUsdPricePending ||
+                !nativeUsdPrice ||
+                (nativeUsdPrice.isZero() && isZeroNativeRateUnresolved)
+            )
+        }
+        return (
+            preferredRatePending ||
+            !preferredRate?.usdPrice ||
+            preferredRate.usdPrice.isZero()
+        )
+    }
+    const isRatePending = ratePendingOf()
+    const isRateUnavailable =
+        preferredCurrency !== USD_CURRENCY_ID &&
+        !isNativePreferred &&
+        !preferredRatePending &&
+        (!preferredRate?.usdPrice || preferredRate.usdPrice.isZero())
+
+    const refetchRate = useCallback(() => {
+        if (preferredCurrency === USD_CURRENCY_ID || isNativePreferred) return
+        void refetchPreferredRate()
+    }, [preferredCurrency, isNativePreferred, refetchPreferredRate])
 
     const usdToPreferred = useCallback<
         (usdAmount: Maybe<Decimal>) => Nullable<Decimal>
@@ -98,11 +124,11 @@ export const useCurrency = (): UseCurrencyResult => {
                 return null
             }
 
-            if (isAlgoPreferred) {
+            if (isNativePreferred) {
                 // Only reachable with a deliberate zero rate (no Pera backend),
                 // where the pre-existing contract is to render 0 rather than
                 // divide by it.
-                const rate = algoUsdPrice as Decimal
+                const rate = nativeUsdPrice as Decimal
                 return rate.isZero() ? new Decimal(0) : usdAmount.div(rate)
             }
 
@@ -110,9 +136,9 @@ export const useCurrency = (): UseCurrencyResult => {
         },
         [
             preferredCurrency,
-            isAlgoPreferred,
+            isNativePreferred,
             isRatePending,
-            algoUsdPrice,
+            nativeUsdPrice,
             preferredRate,
         ],
     )
@@ -122,8 +148,11 @@ export const useCurrency = (): UseCurrencyResult => {
         setPreferredCurrency,
         fallbackCurrency,
         setFallbackCurrency,
+        setCurrencyPreference,
         usdToPreferred,
         isRatePending,
-        algoUsdPrice: algoUsdPrice ?? null,
+        isRateUnavailable,
+        refetchRate,
+        nativeUsdPrice: nativeUsdPrice ?? null,
     }
 }

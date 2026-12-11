@@ -11,11 +11,19 @@
  */
 
 import { Controller } from 'react-hook-form'
-import { formatDobInput } from '@perawallet/wallet-core-card'
-import { PWButton, PWInput, PWScreen, PWView } from '@components/core'
+import { formatDobInput, formatSsnInput } from '@perawallet/wallet-core-card'
+import {
+    PWButton,
+    PWInput,
+    PWScreen,
+    PWSkeleton,
+    PWText,
+    PWView,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { CardKycRequiredView } from '../../components/CardKycRequiredView'
+import { CardConsentCheckboxRow } from '../../components/CardConsentCheckboxRow'
 import { CountrySelectorField } from '../../components/CountrySelectorField'
+import { OptionSelectorField } from '../../components/OptionSelectorField'
 import { useCardOnboardingPersonalDetailsScreen } from './useCardOnboardingPersonalDetailsScreen'
 import { useStyles } from './styles'
 
@@ -32,16 +40,42 @@ export const CardOnboardingPersonalDetailsScreen = () => {
         isLastNameLocked,
         isDateOfBirthLocked,
         isNationalityLocked,
-        isKycRequired,
-        handleVerifyIdentity,
+        isRecordLoading,
+        isUsResident,
         handleSelectNationality,
+        selectedBirthCountry,
+        isBirthCountryLocked,
+        handleSelectBirthCountry,
+        additionalNationalities,
+        canAddNationality,
+        handleAddNationality,
+        handleChangeAdditionalNationality,
+        handleRemoveAdditionalNationality,
+        hasEmploymentStatuses,
+        hasEmploymentSectors,
+        selectedEmploymentStatus,
+        handleSelectEmploymentStatus,
+        selectedEmploymentSector,
+        handleSelectEmploymentSector,
+        isPortugalResident,
+        isPortugalInvestmentScheme,
+        handleTogglePortugalInvestmentScheme,
         handleConfirm,
     } = useCardOnboardingPersonalDetailsScreen()
 
-    // Baanx refuses this step until the identity check is far enough along, so
-    // the form is replaced rather than shown unsubmittable.
-    if (isKycRequired) {
-        return <CardKycRequiredView onVerify={handleVerifyIdentity} />
+    if (isRecordLoading) {
+        return (
+            <PWScreen testID='card-onboarding-personal-details-loading'>
+                <PWView style={styles.content}>
+                    <PWView style={styles.fields}>
+                        <PWSkeleton style={styles.fieldSkeleton} />
+                        <PWSkeleton style={styles.fieldSkeleton} />
+                        <PWSkeleton style={styles.fieldSkeleton} />
+                        <PWSkeleton style={styles.fieldSkeleton} />
+                    </PWView>
+                </PWView>
+            </PWScreen>
+        )
     }
 
     return (
@@ -59,7 +93,6 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                                 label={t(
                                     'peraCard.personal_details.first_name_label',
                                 )}
-                                labelStyle={styles.label}
                                 value={value}
                                 onChangeText={onChange}
                                 onBlur={onBlur}
@@ -84,6 +117,38 @@ export const CardOnboardingPersonalDetailsScreen = () => {
 
                     <Controller
                         control={control}
+                        name='middleName'
+                        render={({
+                            field: { onChange, onBlur, value },
+                            fieldState: { error },
+                        }) => (
+                            <PWInput
+                                label={t(
+                                    'peraCard.personal_details.middle_name_label',
+                                )}
+                                value={value}
+                                onChangeText={onChange}
+                                onBlur={onBlur}
+                                autoCapitalize='words'
+                                autoCorrect={false}
+                                returnKeyType='next'
+                                showErrorOnBlur
+                                renderErrorMessage
+                                errorStyle={styles.errorMessage}
+                                errorMessage={
+                                    error && value
+                                        ? t(
+                                              'peraCard.personal_details.middle_name_invalid',
+                                          )
+                                        : undefined
+                                }
+                                testID='card-onboarding-middle-name-input'
+                            />
+                        )}
+                    />
+
+                    <Controller
+                        control={control}
                         name='lastName'
                         render={({
                             field: { onChange, onBlur, value },
@@ -93,7 +158,6 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                                 label={t(
                                     'peraCard.personal_details.last_name_label',
                                 )}
-                                labelStyle={styles.label}
                                 value={value}
                                 onChangeText={onChange}
                                 onBlur={onBlur}
@@ -125,7 +189,6 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                         }) => (
                             <PWInput
                                 label={t('peraCard.personal_details.dob_label')}
-                                labelStyle={styles.label}
                                 value={value}
                                 onChangeText={text =>
                                     onChange(formatDobInput(text))
@@ -150,6 +213,42 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                         )}
                     />
 
+                    {isUsResident && (
+                        <Controller
+                            control={control}
+                            name='ssn'
+                            render={({
+                                field: { onChange, onBlur, value },
+                                fieldState: { error },
+                            }) => (
+                                <PWInput
+                                    label={t(
+                                        'peraCard.personal_details.ssn_label',
+                                    )}
+                                    value={value}
+                                    onChangeText={text =>
+                                        onChange(formatSsnInput(text))
+                                    }
+                                    onBlur={onBlur}
+                                    keyboardType='number-pad'
+                                    returnKeyType='done'
+                                    autoCorrect={false}
+                                    showErrorOnBlur
+                                    renderErrorMessage
+                                    errorStyle={styles.errorMessage}
+                                    errorMessage={
+                                        error && value
+                                            ? t(
+                                                  'peraCard.personal_details.ssn_invalid',
+                                              )
+                                            : undefined
+                                    }
+                                    testID='card-onboarding-ssn-input'
+                                />
+                            )}
+                        />
+                    )}
+
                     <CountrySelectorField
                         label={t('peraCard.personal_details.nationality_label')}
                         placeholder={t(
@@ -167,6 +266,119 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                         }
                         testID='card-onboarding-nationality-field'
                     />
+
+                    {additionalNationalities.map((country, index) => (
+                        <PWView key={`${country.iso3166alpha2}-${index}`}>
+                            <CountrySelectorField
+                                label={t(
+                                    'peraCard.personal_details.additional_nationality_label',
+                                )}
+                                placeholder={t(
+                                    'peraCard.personal_details.nationality_placeholder',
+                                )}
+                                country={country}
+                                onPress={() =>
+                                    handleChangeAdditionalNationality(index)
+                                }
+                                testID={`card-onboarding-additional-nationality-field-${index}`}
+                            />
+                            <PWText
+                                variant='linkPositive'
+                                onPress={() =>
+                                    handleRemoveAdditionalNationality(index)
+                                }
+                                style={styles.inlineLink}
+                                testID={`card-onboarding-remove-nationality-${index}`}
+                            >
+                                {t(
+                                    'peraCard.personal_details.remove_nationality',
+                                )}
+                            </PWText>
+                        </PWView>
+                    ))}
+
+                    {errors.additionalNationalities ? (
+                        <PWText
+                            variant='footnoteMedium'
+                            style={styles.fieldError}
+                            testID='card-onboarding-additional-nationality-error'
+                        >
+                            {t(
+                                'peraCard.personal_details.additional_nationality_duplicate',
+                            )}
+                        </PWText>
+                    ) : null}
+
+                    {canAddNationality ? (
+                        <PWText
+                            variant='linkPositive'
+                            onPress={handleAddNationality}
+                            style={styles.inlineLink}
+                            testID='card-onboarding-add-nationality'
+                        >
+                            {t('peraCard.personal_details.add_nationality')}
+                        </PWText>
+                    ) : null}
+
+                    <CountrySelectorField
+                        label={t(
+                            'peraCard.personal_details.birth_country_label',
+                        )}
+                        placeholder={t(
+                            'peraCard.personal_details.birth_country_placeholder',
+                        )}
+                        country={selectedBirthCountry}
+                        onPress={handleSelectBirthCountry}
+                        disabled={isBirthCountryLocked}
+                        errorMessage={
+                            errors.countryOfBirth
+                                ? t(
+                                      'peraCard.personal_details.birth_country_required',
+                                  )
+                                : undefined
+                        }
+                        testID='card-onboarding-birth-country-field'
+                    />
+
+                    {hasEmploymentStatuses ? (
+                        <OptionSelectorField
+                            label={t(
+                                'peraCard.personal_details.employment_status_label',
+                            )}
+                            placeholder={t(
+                                'peraCard.personal_details.option_placeholder',
+                            )}
+                            value={selectedEmploymentStatus?.name}
+                            onPress={handleSelectEmploymentStatus}
+                            testID='card-onboarding-employment-status-field'
+                        />
+                    ) : null}
+
+                    {hasEmploymentSectors ? (
+                        <OptionSelectorField
+                            label={t(
+                                'peraCard.personal_details.employment_sector_label',
+                            )}
+                            placeholder={t(
+                                'peraCard.personal_details.option_placeholder',
+                            )}
+                            value={selectedEmploymentSector?.name}
+                            onPress={handleSelectEmploymentSector}
+                            testID='card-onboarding-employment-sector-field'
+                        />
+                    ) : null}
+
+                    {isPortugalResident ? (
+                        <CardConsentCheckboxRow
+                            checked={isPortugalInvestmentScheme}
+                            onPress={handleTogglePortugalInvestmentScheme}
+                            testID='card-onboarding-portugal-scheme-checkbox'
+                        >
+                            {t(
+                                'peraCard.personal_details.portugal_investment_scheme',
+                            )}
+                        </CardConsentCheckboxRow>
+                    ) : null}
                 </PWView>
 
                 <PWButton

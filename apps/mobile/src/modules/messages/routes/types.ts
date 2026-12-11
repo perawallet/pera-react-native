@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { ASAInbox } from '@perawallet/wallet-core-messages'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type { StackScreenProps } from '@react-navigation/stack'
 
@@ -25,14 +25,26 @@ export type MultisigInvitationParam = {
 
 export type MessagesStackParamList = {
     MessagesHome: Optional<{ initialTab?: 'Inbox' | 'Notifications' }>
-    AssetTransferRequests: {
-        item: ASAInbox
+    /** One account's incoming assets on every chain it holds. */
+    AssetTransferRequests: { accountId: string }
+    AssetClaimDetail: { assetIndex: number; scope: ChainScope }
+    /** A token waiting on a chain that receives tokens unasked. */
+    TokenRequestDetail: {
+        accountId: string
+        scope: ChainScope
+        assetId: string
     }
-    AssetClaimDetail: { assetIndex: number }
     ClaimProcessing: {
-        mode: 'claimArc59' | 'rejectArc59'
+        mode: 'claim' | 'reject'
         assetIndex: number
         shouldClaimAlgo: boolean
+        scope: ChainScope
+    }
+    /** Resolves several backend requests one after another, by index into the claim store. */
+    BulkClaimProcessing: {
+        mode: 'claim' | 'reject'
+        assetIndexes: number[]
+        scope: ChainScope
     }
     ClaimSuccess: {
         transactionId: string

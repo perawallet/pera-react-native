@@ -14,10 +14,14 @@ export const UserPreferences = {
     transactionInfoAgreed: 'transaction-info-agreed',
     chartVisible: 'chart-visible',
     chartPeriod: 'chart-period',
-    developerMenuEnabled: 'developer-menu-enabled',
+    debugToolsEnabled: 'debug-tools-enabled',
     rekeySupportEnabled: 'rekey-support-enabled',
     assetFreezeSupportEnabled: 'asset-freeze-support-enabled',
     shakeToLockEnabled: 'shake-to-lock-enabled',
+    hapticFeedbackEnabled: 'haptic-feedback-enabled',
+    secondaryCryptoEnabled: 'secondary-crypto-enabled',
+    secondaryCryptoSymbol: 'secondary-crypto-symbol',
+    secondaryCryptoShownFirst: 'secondary-crypto-shown-first',
 
     transactionRequestFaqShown: 'transaction-request-faq-shown',
     stakingDisclaimerAccepted: 'staking-disclaimer-accepted',
@@ -27,6 +31,10 @@ export const UserPreferences = {
     onrampIntroductionSeen: 'onramp-introduction-seen',
     onrampXoTermsAccepted: 'onramp-xo-terms-accepted',
     quantumDappWarningAcknowledged: 'quantum-dapp-warning-acknowledged',
+    cloudBackupIntroSeen: 'cloud-backup-intro-seen',
+    // Set by the extension's offscreen document when a migration it could not
+    // finish wiped the cache; the next UI open shows a notice and clears it.
+    databaseResetNoticePending: 'database-reset-notice-pending',
 
     // Web-only master toggle for WebAuthn interception. Deliberately
     // camelCase (breaking this map's kebab-case convention) — it must match
@@ -40,6 +48,7 @@ export const UserPreferences = {
     //prompts (don't set these directly, they are set by the prompts module but held here to avoid accidental name collisions)
     _securityPinSetupPrompt: 'security_pin_setup_prompt',
     _legacyQuantumNoticePrompt: 'legacy_quantum_notice_prompt',
+    _passkeyUnlockOfferPrompt: 'passkey_unlock_offer_prompt',
 } as const
 
 type UserPreferences = (typeof UserPreferences)[keyof typeof UserPreferences]
@@ -58,4 +67,6 @@ export const OneTimeUserPreferenceFlags = [
     UserPreferences.quantumDappWarningAcknowledged,
     UserPreferences._securityPinSetupPrompt,
     UserPreferences._legacyQuantumNoticePrompt,
+    UserPreferences.cloudBackupIntroSeen,
+    UserPreferences._passkeyUnlockOfferPrompt,
 ] as const

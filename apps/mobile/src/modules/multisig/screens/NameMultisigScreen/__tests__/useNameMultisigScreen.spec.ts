@@ -15,11 +15,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useNameMultisigScreen } from '../useNameMultisigScreen'
 import { useMultisigCreationStore } from '../../../hooks/useMultisigCreation'
-import type { NameMultisigImportParams } from '../../../routes/types'
+import type {
+    MultisigStackParamList,
+    NameMultisigImportParams,
+} from '../../../routes/types'
+import { registerAlgorandAccountsAdapter } from '@test-utils/algorandAccountsAdapter'
+import {
+    ETHEREUM_CHAIN_ID,
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 
 const mockMutateAsync = vi.fn()
 const mockSetAccounts = vi.fn()
-const mockSetSelectedAccountAddress = vi.fn()
+const mockSetSelectedAccountId = vi.fn()
 const mockSetShouldPlayConfetti = vi.fn()
 const mockExitAccountFlow = vi.fn()
 const mockErrorToast = vi.fn()
@@ -30,7 +39,7 @@ const mockAddListener = vi.fn(
 const mockSetOptions = vi.fn()
 const mockUseAllAccounts = vi.fn((): WalletAccount[] => [])
 const mockUseDeviceID = vi.fn(() => 'device-id')
-const mockGenerateMultisigAddress = vi.fn(
+const mockDeriveMultisigAddress = vi.fn(
     (_version: number, _threshold: number, _addresses: string[]) =>
         'MULTISIG_ADDR',
 )
@@ -40,8 +49,10 @@ const mockNavigation = {
     setOptions: mockSetOptions,
 }
 const mockUseRoute = vi.fn<
-    () => { params: NameMultisigImportParams | undefined }
->(() => ({ params: undefined }))
+    () => { params: MultisigStackParamList['NameMultisig'] }
+>(() => ({ params: { chainId: 'algorand' } }))
+const mockUseCreateMultisigAccountMutation = vi.fn<(params: unknown) => void>()
+const mockMultisigAdapterFor = vi.fn<(scope: unknown) => void>()
 
 vi.mock('@react-navigation/native', async () => {
     const actual = await vi.importActual<object>('@react-navigation/native')
@@ -59,9 +70,9 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
-        useSelectedAccountAddress: () => ({
-            selectedAccountAddress: null,
-            setSelectedAccountAddress: mockSetSelectedAccountAddress,
+        useSelectedAccountId: () => ({
+            selectedAccountId: null,
+            setSelectedAccountId: mockSetSelectedAccountId,
         }),
         useAccountsStore: (selector: (state: unknown) => unknown) =>
             selector({ setAccounts: mockSetAccounts }),
@@ -69,36 +80,46 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
 })
 
 vi.mock('@perawallet/wallet-core-multisig', () => ({
-    useCreateMultisigAccountMutation: () => ({
-        mutateAsync: mockMutateAsync,
-    }),
+    useCreateMultisigAccountMutation: (params: unknown) => {
+        mockUseCreateMultisigAccountMutation(params)
+        return { mutateAsync: mockMutateAsync }
+    },
+    multisigAdapterFor: (scope: { chainId: string }) => {
+        mockMultisigAdapterFor(scope)
+        return {
+            chainId: scope.chainId,
+            deriveAddress: ({
+                version,
+                threshold,
+                addresses,
+            }: {
+                version: number
+                threshold: number
+                addresses: string[]
+            }) => mockDeriveMultisigAddress(version, threshold, addresses),
+        }
+    },
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', async () => {
-    const actual = await vi.importActual<object>(
-        '@perawallet/wallet-core-blockchain',
-    )
-    return {
-        ...actual,
-        generateMultisigAddress: (
-            version: number,
-            threshold: number,
-            addresses: string[],
-        ) => mockGenerateMultisigAddress(version, threshold, addresses),
-        useNetwork: () => ({ network: 'mainnet' }),
-    }
-})
+vi.mock(
+    '@perawallet/wallet-core-chain-algorand/blockchain',
+    async importOriginal => ({
+        ...(await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-algorand/blockchain')
+        >()),
+    }),
+)
+
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+}))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => mockUseDeviceID(),
-    DeviceAccountTypes: {
-        algo25: 'algo25',
-        hdWallet: 'hdWallet',
-        hardware: 'hardware',
-        multisig: 'multisig',
-        watch: 'watch',
-        quantum: 'quantum',
-    },
+    logEvent: vi.fn(),
+    createBaseLogger: vi.fn(() => vi.fn()),
+    useDeploymentDeviceID: () => mockUseDeviceID(),
 }))
 
 const mockShowError = vi.fn()
@@ -131,8 +152,6 @@ vi.mock('react-i18next', async () => {
         ...actual,
         useTranslation: () => ({
             t: (key: string, opts?: Record<string, unknown>) => {
-                if (key === 'multisig.name.default_name')
-                    return 'Shared Account'
                 if (opts) return `${key}:${JSON.stringify(opts)}`
                 return key
             },
@@ -143,6 +162,7 @@ vi.mock('react-i18next', async () => {
 
 describe('useNameMultisigScreen', () => {
     beforeEach(() => {
+        registerAlgorandAccountsAdapter()
         vi.clearAllMocks()
         vi.stubGlobal(
             'requestAnimationFrame',
@@ -151,9 +171,10 @@ describe('useNameMultisigScreen', () => {
         mockUseAllAccounts.mockReturnValue([])
         mockUseDeviceID.mockReturnValue('device-id')
         mockMutateAsync.mockResolvedValue(undefined)
-        mockGenerateMultisigAddress.mockReturnValue('MULTISIG_ADDR')
+        mockDeriveMultisigAddress.mockReturnValue('MULTISIG_ADDR')
         mockAddListener.mockReturnValue(vi.fn())
-        mockUseRoute.mockReturnValue({ params: undefined })
+        mockUseRoute.mockReturnValue({ params: { chainId: 'algorand' } })
+        restoreAlgorandOnlyChains()
 
         const store = useMultisigCreationStore.getState()
         store.resetState()
@@ -169,31 +190,38 @@ describe('useNameMultisigScreen', () => {
         expect(result.current.isCreating).toBe(false)
     })
 
-    it('increments default name based on existing multisig account count', () => {
+    it('numbers one past the highest shared account number, leaving gaps', () => {
         mockUseAllAccounts.mockReturnValue([
             {
-                address: 'M1',
-                name: 'Coffee fund',
-                type: 'multisig',
-                multisigDetails: {
-                    threshold: 2,
-                    addresses: ['A', 'B'],
-                    version: 1,
+                chains: {
+                    algorand: {
+                        address: 'M1',
+                        native: {
+                            family: 'algorand',
+                            multisig: {
+                                threshold: 2,
+                                addresses: ['A', 'B'],
+                                version: 1,
+                            },
+                        },
+                    },
                 },
+                name: 'Shared Account #3',
+                custody: { kind: 'multisig' },
             } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useNameMultisigScreen())
 
-        expect(result.current.accountName).toBe('Shared Account #2')
+        expect(result.current.accountName).toBe('Shared Account #4')
     })
 
     it('skips taken "#N" slots regardless of account type', () => {
         mockUseAllAccounts.mockReturnValue([
             {
-                address: 'W1',
+                chains: { algorand: { address: 'W1' } },
                 name: 'Shared Account #1',
-                type: 'watch',
+                custody: { kind: 'watch' },
             } as WalletAccount,
         ])
 
@@ -212,9 +240,14 @@ describe('useNameMultisigScreen', () => {
         expect(result.current.accountName).toBe('My Wallet')
     })
 
-    it('allows a name already used by another account (names need not be unique)', () => {
+    it('blocks a name another account already shows, ignoring case and spaces', () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: 'A', name: 'my account' } as WalletAccount,
+            {
+                id: 'other',
+                chains: { algorand: { address: 'A' } },
+                name: 'my account',
+                custody: { kind: 'watch' },
+            } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useNameMultisigScreen())
@@ -223,7 +256,40 @@ describe('useNameMultisigScreen', () => {
             result.current.handleNameChange('  MY ACCOUNT  ')
         })
 
-        expect(result.current.isFinishDisabled).toBe(false)
+        expect(result.current.nameError).toBe('account_info.name_taken')
+        expect(result.current.isFinishDisabled).toBe(true)
+    })
+
+    it('does not flag the saved account as a duplicate once it is in the store', async () => {
+        mockMutateAsync.mockResolvedValue({})
+        const { result, rerender } = renderHook(() => useNameMultisigScreen())
+
+        act(() => {
+            result.current.handleNameChange('Family fund')
+        })
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+        const saved = mockSetAccounts.mock.calls[0]![0] as WalletAccount[]
+        mockUseAllAccounts.mockReturnValue(saved)
+        rerender()
+
+        expect(result.current.nameError).toBeUndefined()
+    })
+
+    it('saves the typed name trimmed', async () => {
+        mockMutateAsync.mockResolvedValue({})
+        const { result } = renderHook(() => useNameMultisigScreen())
+
+        act(() => {
+            result.current.handleNameChange('  Family fund  ')
+        })
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        const saved = mockSetAccounts.mock.calls[0]![0] as WalletAccount[]
+        expect(saved.at(-1)?.name).toBe('Family fund')
     })
 
     it('isFinishDisabled is true when name is empty', () => {
@@ -237,7 +303,13 @@ describe('useNameMultisigScreen', () => {
     })
 
     it('handleFinish calls mutation, updates accounts, selects address, plays confetti, exits', async () => {
-        const existing = [{ address: 'X', name: 'Other' } as WalletAccount]
+        const existing = [
+            {
+                chains: { algorand: { address: 'X' } },
+                name: 'Other',
+                custody: { kind: 'watch' },
+            } as WalletAccount,
+        ]
         mockUseAllAccounts.mockReturnValue(existing)
 
         const { result } = renderHook(() => useNameMultisigScreen())
@@ -252,25 +324,34 @@ describe('useNameMultisigScreen', () => {
             participant_addresses: ['ADDR1', 'ADDR2'],
             device_id: 'device-id',
         })
-        expect(mockGenerateMultisigAddress).toHaveBeenCalledWith(1, 2, [
+        expect(mockDeriveMultisigAddress).toHaveBeenCalledWith(1, 2, [
             'ADDR1',
             'ADDR2',
         ])
         expect(mockSetAccounts).toHaveBeenCalledWith([
             ...existing,
             expect.objectContaining({
-                type: 'multisig',
-                address: 'MULTISIG_ADDR',
+                custody: { kind: 'multisig' },
                 name: 'Shared Account #1',
-                multisigDetails: {
-                    threshold: 2,
-                    addresses: ['ADDR1', 'ADDR2'],
-                    version: 1,
+                chains: {
+                    algorand: {
+                        address: 'MULTISIG_ADDR',
+                        native: {
+                            family: 'algorand',
+                            multisig: {
+                                threshold: 2,
+                                addresses: ['ADDR1', 'ADDR2'],
+                                version: 1,
+                            },
+                        },
+                        enabledAt: expect.any(Number),
+                        enabledBy: 'created',
+                    },
                 },
             }),
         ])
-        expect(mockSetSelectedAccountAddress).toHaveBeenCalledWith(
-            'MULTISIG_ADDR',
+        expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
+            mockSetAccounts.mock.calls[0][0].at(-1).id,
         )
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockExitAccountFlow).toHaveBeenCalled()
@@ -278,20 +359,27 @@ describe('useNameMultisigScreen', () => {
 
     it('handleFinish shows duplicate-account toast and skips mutation when an account with the generated multisig address already exists', async () => {
         // Pre-seed the wallet with an account holding the address
-        // generateMultisigAddress will produce — same participants +
+        // the multisig adapter will derive — same participants +
         // threshold deterministically yield the same address, so re-creating
         // the configuration must not silently append a second copy. (Mirror
         // of the algo25/HD duplicate-prevention behavior.)
         mockUseAllAccounts.mockReturnValue([
             {
-                address: 'MULTISIG_ADDR',
-                name: 'Existing Shared',
-                type: 'multisig',
-                multisigDetails: {
-                    threshold: 2,
-                    addresses: ['ADDR1', 'ADDR2'],
-                    version: 1,
+                chains: {
+                    algorand: {
+                        address: 'MULTISIG_ADDR',
+                        native: {
+                            family: 'algorand',
+                            multisig: {
+                                threshold: 2,
+                                addresses: ['ADDR1', 'ADDR2'],
+                                version: 1,
+                            },
+                        },
+                    },
                 },
+                name: 'Existing Shared',
+                custody: { kind: 'multisig' },
             } as WalletAccount,
         ])
 
@@ -309,11 +397,55 @@ describe('useNameMultisigScreen', () => {
         // for an existing address.
         expect(mockMutateAsync).not.toHaveBeenCalled()
         expect(mockSetAccounts).not.toHaveBeenCalled()
-        expect(mockSetSelectedAccountAddress).not.toHaveBeenCalled()
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockExitAccountFlow).not.toHaveBeenCalled()
         // Loading flag is reset (the `finally` block runs after the early
         // return) so the user can correct their input and try again.
         expect(result.current.isCreating).toBe(false)
+    })
+
+    it('creates the account on the Algorand route chain', async () => {
+        const { result } = renderHook(() => useNameMultisigScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockUseCreateMultisigAccountMutation).toHaveBeenCalledWith({
+            scope: expect.objectContaining({ chainId: 'algorand' }),
+        })
+        expect(mockMultisigAdapterFor).toHaveBeenCalledWith(
+            expect.objectContaining({ chainId: 'algorand' }),
+        )
+    })
+
+    it('creates and dedupes on an Ethereum route chain', async () => {
+        registerEthereumChain()
+        mockUseRoute.mockReturnValue({
+            params: { chainId: ETHEREUM_CHAIN_ID },
+        })
+        mockUseAllAccounts.mockReturnValue([
+            {
+                chains: { [ETHEREUM_CHAIN_ID]: { address: 'MULTISIG_ADDR' } },
+                name: 'Existing',
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
+        ])
+
+        const { result } = renderHook(() => useNameMultisigScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockUseCreateMultisigAccountMutation).toHaveBeenCalledWith({
+            scope: expect.objectContaining({ chainId: ETHEREUM_CHAIN_ID }),
+        })
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'multisig.name.duplicate_account_title',
+            'multisig.name.duplicate_account_body',
+        )
+        expect(mockMutateAsync).not.toHaveBeenCalled()
     })
 
     it('handleFinish shows error toast and skips mutation when deviceId is missing', async () => {
@@ -420,16 +552,24 @@ describe('useNameMultisigScreen', () => {
         }
 
         beforeEach(() => {
-            mockUseRoute.mockReturnValue({ params: importParams })
+            mockUseRoute.mockReturnValue({
+                params: { chainId: 'algorand', imported: importParams },
+            })
             // Import happy path: the address re-derived from the scanned
             // (version, threshold, participants) must equal the address the
             // QR payload carried, or handleFinish aborts on the mismatch
             // guard before persisting.
-            mockGenerateMultisigAddress.mockReturnValue('IMPORTED_SHARED_ADDR')
+            mockDeriveMultisigAddress.mockReturnValue('IMPORTED_SHARED_ADDR')
         })
 
         it('handleFinish verifies the derived address, then saves the imported account', async () => {
-            const existing = [{ address: 'X', name: 'Other' } as WalletAccount]
+            const existing = [
+                {
+                    chains: { algorand: { address: 'X' } },
+                    name: 'Other',
+                    custody: { kind: 'watch' },
+                } as WalletAccount,
+            ]
             mockUseAllAccounts.mockReturnValue(existing)
 
             const { result } = renderHook(() => useNameMultisigScreen())
@@ -440,7 +580,7 @@ describe('useNameMultisigScreen', () => {
 
             // The address is re-derived locally and verified against the
             // scanned payload before persisting.
-            expect(mockGenerateMultisigAddress).toHaveBeenCalledWith(1, 3, [
+            expect(mockDeriveMultisigAddress).toHaveBeenCalledWith(1, 3, [
                 'IMP1',
                 'IMP2',
                 'IMP3',
@@ -454,17 +594,26 @@ describe('useNameMultisigScreen', () => {
             expect(mockSetAccounts).toHaveBeenCalledWith([
                 ...existing,
                 expect.objectContaining({
-                    type: 'multisig',
-                    address: 'IMPORTED_SHARED_ADDR',
-                    multisigDetails: {
-                        threshold: 3,
-                        addresses: ['IMP1', 'IMP2', 'IMP3'],
-                        version: 1,
+                    custody: { kind: 'multisig' },
+                    chains: {
+                        algorand: {
+                            address: 'IMPORTED_SHARED_ADDR',
+                            native: {
+                                family: 'algorand',
+                                multisig: {
+                                    threshold: 3,
+                                    addresses: ['IMP1', 'IMP2', 'IMP3'],
+                                    version: 1,
+                                },
+                            },
+                            enabledAt: expect.any(Number),
+                            enabledBy: 'created',
+                        },
                     },
                 }),
             ])
-            expect(mockSetSelectedAccountAddress).toHaveBeenCalledWith(
-                'IMPORTED_SHARED_ADDR',
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
+                mockSetAccounts.mock.calls[0][0].at(-1).id,
             )
             expect(mockExitAccountFlow).toHaveBeenCalled()
         })
@@ -472,14 +621,21 @@ describe('useNameMultisigScreen', () => {
         it('handleFinish blocks when the imported address is already in the wallet', async () => {
             mockUseAllAccounts.mockReturnValue([
                 {
-                    address: 'IMPORTED_SHARED_ADDR',
-                    name: 'Existing Shared',
-                    type: 'multisig',
-                    multisigDetails: {
-                        threshold: 3,
-                        addresses: ['IMP1', 'IMP2', 'IMP3'],
-                        version: 1,
+                    chains: {
+                        algorand: {
+                            address: 'IMPORTED_SHARED_ADDR',
+                            native: {
+                                family: 'algorand',
+                                multisig: {
+                                    threshold: 3,
+                                    addresses: ['IMP1', 'IMP2', 'IMP3'],
+                                    version: 1,
+                                },
+                            },
+                        },
                     },
+                    name: 'Existing Shared',
+                    custody: { kind: 'multisig' },
                 } as WalletAccount,
             ])
 
@@ -502,9 +658,7 @@ describe('useNameMultisigScreen', () => {
             // multisig address from its (version, threshold, participants)
             // yields a different address — the payload is corrupt or
             // tampered with. handleFinish must refuse to persist.
-            mockGenerateMultisigAddress.mockReturnValue(
-                'DERIVED_DIFFERENT_ADDR',
-            )
+            mockDeriveMultisigAddress.mockReturnValue('DERIVED_DIFFERENT_ADDR')
             mockUseAllAccounts.mockReturnValue([])
 
             const { result } = renderHook(() => useNameMultisigScreen())
@@ -519,7 +673,7 @@ describe('useNameMultisigScreen', () => {
             )
             expect(mockMutateAsync).not.toHaveBeenCalled()
             expect(mockSetAccounts).not.toHaveBeenCalled()
-            expect(mockSetSelectedAccountAddress).not.toHaveBeenCalled()
+            expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
             expect(mockExitAccountFlow).not.toHaveBeenCalled()
             expect(result.current.isCreating).toBe(false)
         })

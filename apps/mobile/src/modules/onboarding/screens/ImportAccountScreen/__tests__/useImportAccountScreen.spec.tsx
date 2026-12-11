@@ -16,19 +16,45 @@ import { useRoute } from '@react-navigation/native'
 import { mnemonicFromSeed } from 'algosdk'
 import {
     consumePendingImportMnemonic,
+    DuplicateAccountError,
+    setPendingImportMnemonic,
+    useFindAlternateImportKinds,
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { useImportAccountScreen } from '../useImportAccountScreen'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { capabilityState } from '@test-utils/capability-mock'
 
-const mockShowToast = vi.fn()
 const mockErrorToast = vi.fn()
 const mockReplace = vi.fn()
 const mockPush = vi.fn()
 const mockGoBack = vi.fn()
 const mockImportAccount = vi.fn()
 const mockMarkBackupComplete = vi.fn()
+const mockFindAlternateImportKinds = vi.fn()
+
+const QUANTUM_ACCOUNT = {
+    id: 'quantum-1',
+    custody: { kind: 'local', seed: 'quantum' },
+    chains: { algorand: { address: 'QUANTUMADDRESS' } },
+}
+const ALGO25_ACCOUNT = {
+    id: 'algo25-1',
+    custody: { kind: 'local', seed: null },
+    chains: { algorand: { address: 'ALGO25ADDRESS' } },
+}
+
+vi.mock('@hooks/useCapability', async () =>
+    (await import('@test-utils/capability-mock')).capabilityHookMock(),
+)
+
+const setQuantumEnabled = (isEnabled: boolean): void => {
+    capabilityState.reset()
+    if (!isEnabled) {
+        capabilityState.turnOff('quantumAccounts')
+    }
+}
 
 vi.mock('react-native', () => ({
     Keyboard: {
@@ -44,7 +70,7 @@ vi.mock('react-native', () => ({
 
 vi.mock('@react-navigation/native', () => ({
     useRoute: vi.fn(() => ({
-        params: { accountType: 'hdWallet' },
+        params: { accountType: 'bip39' },
     })),
 }))
 
@@ -57,21 +83,28 @@ vi.mock('@hooks/useAppNavigation', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    DuplicateAccountError: class DuplicateAccountError extends Error {},
     useImportAccount: vi.fn(),
+    useFindAlternateImportKinds: vi.fn(),
     consumePendingImportMnemonic: vi.fn(),
-    MNEMONIC_WORD_COUNT: {
-        hdWallet: 24,
-        algo25: 25,
-        quantum: 25,
-    },
+    setPendingImportMnemonic: vi.fn(),
+    localKeyKindOf: vi.fn((_chainId: string, seed: string) => ({
+        seed,
+        signingScheme: seed === 'quantum' ? 'falcon-1024' : 'ed25519',
+        mnemonicWordCounts: [seed === 'bip39' ? 24 : 25],
+    })),
 }))
 
 vi.mock('@perawallet/wallet-core-backup', () => ({
     useMarkMnemonicBackupComplete: vi.fn(),
+    secureBackupRecoveryWordCount: () => 12,
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
-    deferToNextCycle: (fn: () => void) => fn(),
+// The rest of the package must survive: the design-system imports reach
+// modules that extend its AppError.
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    deferToNextCycle: (fn?: () => unknown) => (fn ? fn() : Promise.resolve()),
     logger: {
         error: vi.fn(),
         info: vi.fn(),
@@ -126,7 +159,6 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 
 vi.mock('@hooks/useToast', () => ({
     useToast: vi.fn(() => ({
-        showToast: mockShowToast,
         errorToast: mockErrorToast,
     })),
 }))
@@ -137,14 +169,23 @@ vi.mock('@hooks/useLanguage', () => ({
     })),
 }))
 
-vi.mock('@hooks/useDeepLink', () => ({
-    useDeepLink: vi.fn(() => ({
-        parseDeeplink: vi.fn(),
-    })),
+const mockReadScannedRecoveryPhrase = vi.fn()
+vi.mock('../../../hooks/useScannedRecoveryPhrase', () => ({
+    useScannedRecoveryPhrase: () => ({
+        readScannedRecoveryPhrase: mockReadScannedRecoveryPhrase,
+    }),
 }))
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
+}))
+
+const { mockHandoff } = vi.hoisted(() => ({
+    mockHandoff: { shouldHandOff: false, openTab: vi.fn() },
+}))
+
+vi.mock('@hooks/useTabHandoff', () => ({
+    useTabHandoff: () => mockHandoff,
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -159,12 +200,18 @@ vi.mock('@modules/bottom-sheet', () => ({
 describe('useImportAccountScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockHandoff.shouldHandOff = false
         // Re-establish the default route params so a per-test override (e.g.
         // prefilledMnemonic) can't leak into the next test.
         vi.mocked(useRoute).mockReturnValue({
-            params: { accountType: 'hdWallet' },
+            params: { accountType: 'bip39' },
         } as never)
         vi.mocked(useImportAccount).mockReturnValue(mockImportAccount)
+        vi.mocked(useFindAlternateImportKinds).mockReturnValue(
+            mockFindAlternateImportKinds,
+        )
+        mockFindAlternateImportKinds.mockResolvedValue([])
+        setQuantumEnabled(true)
         vi.mocked(useMarkMnemonicBackupComplete).mockReturnValue(
             mockMarkBackupComplete,
         )
@@ -190,6 +237,66 @@ describe('useImportAccountScreen', () => {
         expect(consumePendingImportMnemonic).toHaveBeenCalledTimes(1)
         expect(result.current.words.every(w => w === 'abandon')).toBe(true)
         expect(result.current.canImport).toBe(true)
+    })
+
+    describe('opened for a 12-word seed', () => {
+        beforeEach(() => {
+            vi.mocked(useRoute).mockReturnValue({
+                params: { accountType: 'bip39', wordCount: 12 },
+            } as never)
+        })
+
+        it('offers 12 slots', () => {
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            expect(result.current.mnemonicLength).toBe(12)
+            expect(result.current.words).toHaveLength(12)
+        })
+
+        it('warns that an Algorand Secure Backup key is not a wallet phrase', () => {
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            expect(result.current.infoNoteKey).toBe(
+                'onboarding.import_account.twelve_word_info_note',
+            )
+        })
+
+        it('fills every slot when 12 words are pasted, and can then import', () => {
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.updateWord(
+                    new Array(12).fill('abandon').join(' '),
+                    3,
+                )
+            })
+
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+            expect(result.current.canImport).toBe(true)
+        })
+
+        it('pre-fills the 12 slots from a scanned phrase', () => {
+            vi.mocked(consumePendingImportMnemonic).mockReturnValue(
+                new Array(12).fill('abandon').join(' '),
+            )
+
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+        })
+
+        it('rejects a 24-word paste as too many words', () => {
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.updateWord(
+                    new Array(24).fill('abandon').join(' '),
+                    0,
+                )
+            })
+
+            expect(result.current.words.every(w => w === '')).toBe(true)
+        })
     })
 
     it('updates a single word at a specific index', () => {
@@ -308,17 +415,104 @@ describe('useImportAccountScreen', () => {
         expect(result.current.words[1]).toBe('')
     })
 
-    it('shows error toast when handleQRScannerSuccess is called with invalid QR content', () => {
-        const { result } = renderHook(() => useImportAccountScreen())
+    it.each([
+        [false, true, 0],
+        [true, false, 1],
+    ])(
+        'scanning from support options with hand-off %s opens the scanner: %s',
+        async (shouldHandOff, isScannerVisible, tabOpens) => {
+            mockHandoff.shouldHandOff = shouldHandOff
+            mockRequestBottomSheet.mockResolvedValueOnce('scan')
+            const { result } = renderHook(() => useImportAccountScreen())
 
-        act(() => {
-            result.current.handleQRScannerSuccess('invalid-url')
+            await act(async () => {
+                result.current.handleOpenSupportOptions()
+            })
+
+            expect(result.current.isQRScannerVisible).toBe(isScannerVisible)
+            expect(mockHandoff.openTab).toHaveBeenCalledTimes(tabOpens)
+        },
+    )
+
+    describe('a scanned recovery phrase', () => {
+        const phrase = (count: number, seed: 'bip39' | null) => ({
+            seed,
+            wordCount: count,
+            mnemonic: new Array(count).fill('abandon').join(' '),
         })
 
-        expect(mockErrorToast).toHaveBeenCalledWith(
-            'onboarding.import_account.invalid_mnemonic_title',
-            'onboarding.import_account.invalid_mnemonic_body',
-        )
+        it('fills the entry in place when it has the entry length', async () => {
+            mockReadScannedRecoveryPhrase.mockReturnValue(phrase(24, 'bip39'))
+            mockRequestBottomSheet.mockResolvedValueOnce('scan')
+            const { result } = renderHook(() => useImportAccountScreen())
+            await act(async () => {
+                result.current.handleOpenSupportOptions()
+            })
+            expect(result.current.isQRScannerVisible).toBe(true)
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(mockReadScannedRecoveryPhrase).toHaveBeenCalledWith(
+                'scanned',
+            )
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+            expect(result.current.isQRScannerVisible).toBe(false)
+            expect(mockReplace).not.toHaveBeenCalled()
+            expect(setPendingImportMnemonic).not.toHaveBeenCalled()
+        })
+
+        it('keeps the entry when 25 words arrive on the quantum entry', () => {
+            vi.mocked(useRoute).mockReturnValue({
+                params: { accountType: 'quantum', wordCount: 25 },
+            } as never)
+            mockReadScannedRecoveryPhrase.mockReturnValue(phrase(25, null))
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(result.current.words).toHaveLength(25)
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+            expect(mockReplace).not.toHaveBeenCalled()
+        })
+
+        it("reopens the entry for the phrase's own kind through the pending store when the length differs", () => {
+            const scanned = phrase(12, 'bip39')
+            mockReadScannedRecoveryPhrase.mockReturnValue(scanned)
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(setPendingImportMnemonic).toHaveBeenCalledWith(
+                scanned.mnemonic,
+            )
+            expect(mockReplace).toHaveBeenCalledWith('ImportAccount', {
+                accountType: 'bip39',
+                wordCount: 12,
+            })
+            expect(mockReplace).not.toHaveBeenCalledWith(
+                'ImportAccount',
+                expect.objectContaining({ mnemonic: expect.anything() }),
+            )
+        })
+
+        it('changes nothing when the scan is refused', () => {
+            mockReadScannedRecoveryPhrase.mockReturnValue(undefined)
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(result.current.words.every(w => w === '')).toBe(true)
+            expect(mockReplace).not.toHaveBeenCalled()
+            expect(setPendingImportMnemonic).not.toHaveBeenCalled()
+        })
     })
 
     describe('suggestions', () => {
@@ -535,9 +729,8 @@ describe('useImportAccountScreen', () => {
     describe('handleImportAccount', () => {
         it('navigates to SearchAccounts in import mode for HD imports without marking backup complete', async () => {
             mockImportAccount.mockResolvedValue({
-                type: 'hdWallet',
+                kind: 'hd',
                 walletKeyId: 'WALLET1',
-                derivationType: 9,
             })
 
             const { result } = renderHook(() => useImportAccountScreen())
@@ -559,7 +752,6 @@ describe('useImportAccountScreen', () => {
             expect(mockReplace).toHaveBeenCalledWith('SearchAccounts', {
                 mode: 'import',
                 walletKeyId: 'WALLET1',
-                derivationType: 9,
             })
             // markBackupComplete is NOT called yet — the user hasn't committed addresses.
             expect(mockMarkBackupComplete).not.toHaveBeenCalled()
@@ -581,7 +773,7 @@ describe('useImportAccountScreen', () => {
         })
 
         it('forwards the explicit quantum type to importAccount', async () => {
-            mockImportAccount.mockResolvedValue({ type: 'quantum' })
+            mockImportAccount.mockResolvedValue(QUANTUM_ACCOUNT)
             const mnemonic = new Array(25).fill('abandon').join(' ')
 
             const { result } = renderHook(() => useImportAccountScreen())
@@ -597,7 +789,7 @@ describe('useImportAccountScreen', () => {
 
             expect(mockImportAccount).toHaveBeenCalledWith({
                 mnemonicIndices: expect.any(Uint16Array),
-                type: 'quantum',
+                seed: 'quantum',
             })
         })
 
@@ -616,12 +808,12 @@ describe('useImportAccountScreen', () => {
     describe('algo25 account type', () => {
         beforeEach(() => {
             vi.mocked(useRoute).mockReturnValue({
-                params: { accountType: 'algo25' },
+                params: { accountType: null },
             } as never)
         })
 
         it('forwards the explicit algo25 type to importAccount and uses generic copy', async () => {
-            mockImportAccount.mockResolvedValue({ type: 'algo25' })
+            mockImportAccount.mockResolvedValue(ALGO25_ACCOUNT)
             const mnemonic = new Array(25).fill('abandon').join(' ')
 
             const { result } = renderHook(() => useImportAccountScreen())
@@ -637,13 +829,231 @@ describe('useImportAccountScreen', () => {
 
             expect(mockImportAccount).toHaveBeenCalledWith({
                 mnemonicIndices: expect.any(Uint16Array),
-                type: 'algo25',
+                seed: null,
             })
             expect(result.current.titleKey).toBe(
                 'onboarding.import_account.title',
             )
             expect(result.current.infoNoteKey).toBeNull()
         })
+
+        describe('when the words also control an existing quantum account', () => {
+            const submit25Words = async () => {
+                const { result } = renderHook(() => useImportAccountScreen())
+                act(() => {
+                    result.current.updateWord(
+                        new Array(25).fill('abandon').join(' '),
+                        0,
+                    )
+                })
+                await act(async () => {
+                    result.current.handleImportAccount()
+                    await new Promise(resolve => setTimeout(resolve, 0))
+                })
+                return result
+            }
+
+            const sheetProps = () =>
+                mockRequestBottomSheet.mock.calls[0][0].contents.props as {
+                    address: string
+                }
+
+            beforeEach(() => {
+                mockFindAlternateImportKinds.mockResolvedValue([
+                    { seed: 'quantum', address: 'QUANTUMADDRESS' },
+                ])
+            })
+
+            it('imports the quantum account when the user picks it', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockResolvedValue([
+                    {
+                        id: 'quantum-1',
+                        custody: { kind: 'local', seed: 'quantum' },
+                        chains: { algorand: { address: 'QUANTUMADDRESS' } },
+                    },
+                ])
+
+                await submit25Words()
+
+                expect(mockFindAlternateImportKinds).toHaveBeenCalledWith(
+                    null,
+                    expect.any(Uint16Array),
+                )
+                expect(sheetProps()).toEqual({ address: 'QUANTUMADDRESS' })
+                expect(mockImportAccount).toHaveBeenCalledTimes(1)
+                expect(mockImportAccount).toHaveBeenCalledWith({
+                    mnemonicIndices: expect.any(Uint16Array),
+                    seed: 'quantum',
+                })
+                expect(mockReplace).toHaveBeenCalledWith('SearchAccounts', {
+                    account: {
+                        id: 'quantum-1',
+                        custody: { kind: 'local', seed: 'quantum' },
+                        chains: { algorand: { address: 'QUANTUMADDRESS' } },
+                    },
+                })
+            })
+
+            it('imports nothing when the user backs out', async () => {
+                mockFindAlternateImportKinds.mockImplementation(
+                    async (_type: unknown, indices: Uint16Array) => {
+                        indices.fill(7)
+                        return [{ seed: 'quantum', address: 'QUANTUMADDRESS' }]
+                    },
+                )
+
+                const result = await submit25Words()
+
+                expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+                expect(mockImportAccount).not.toHaveBeenCalled()
+                const checkedIndices = mockFindAlternateImportKinds.mock
+                    .calls[0][1] as Uint16Array
+                expect(Array.from(checkedIndices).every(i => i === 0)).toBe(
+                    true,
+                )
+                expect(mockErrorToast).not.toHaveBeenCalled()
+                expect(result.current.processing).toBe(false)
+            })
+
+            const flush = async (settle: () => void) => {
+                await act(async () => {
+                    settle()
+                    await new Promise(resolve => setTimeout(resolve, 0))
+                })
+            }
+
+            it('keeps the importing overlay up while the words are checked', async () => {
+                mockFindAlternateImportKinds.mockReturnValue(
+                    new Promise(() => {}),
+                )
+
+                const result = await submit25Words()
+
+                expect(result.current.processing).toBe(true)
+                expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+            })
+
+            it('takes the importing overlay down while the sheet waits, and back up once the user picks the quantum account', async () => {
+                let settleSheet: (choice: string) => void = () => {}
+                let settleImport: (accounts: unknown[]) => void = () => {}
+                mockRequestBottomSheet.mockReturnValue(
+                    new Promise(resolve => {
+                        settleSheet = resolve
+                    }),
+                )
+                mockImportAccount.mockReturnValue(
+                    new Promise(resolve => {
+                        settleImport = resolve
+                    }),
+                )
+
+                const result = await submit25Words()
+
+                expect(result.current.processing).toBe(false)
+                expect(mockImportAccount).not.toHaveBeenCalled()
+
+                await flush(() => settleSheet('import-quantum'))
+
+                expect(result.current.processing).toBe(true)
+                expect(mockImportAccount).toHaveBeenCalledWith({
+                    mnemonicIndices: expect.any(Uint16Array),
+                    seed: 'quantum',
+                })
+
+                await flush(() => settleImport([QUANTUM_ACCOUNT]))
+
+                expect(result.current.processing).toBe(false)
+                expect(mockMarkBackupComplete).toHaveBeenCalledWith(
+                    QUANTUM_ACCOUNT,
+                )
+                expect(mockReplace).toHaveBeenCalledWith('SearchAccounts', {
+                    account: QUANTUM_ACCOUNT,
+                })
+            })
+
+            it('ends the overlay with the failure toast when the quantum import fails', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(new Error('keystore'))
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.failed_title',
+                    'onboarding.import_account.failed_body',
+                )
+                expect(result.current.processing).toBe(false)
+                expect(mockReplace).not.toHaveBeenCalled()
+            })
+
+            it('shows the already-added toast when the quantum account is already in the wallet', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(
+                    new DuplicateAccountError('QUANTUMADDRESS'),
+                )
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.duplicate_account_title',
+                    'onboarding.import_account.duplicate_account_body',
+                )
+                expect(result.current.processing).toBe(false)
+            })
+
+            it('ends the overlay with the failure toast when the sheet cannot open', async () => {
+                mockRequestBottomSheet.mockRejectedValue(new Error('no host'))
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.failed_title',
+                    'onboarding.import_account.failed_body',
+                )
+                expect(result.current.processing).toBe(false)
+                expect(mockImportAccount).not.toHaveBeenCalled()
+            })
+
+            it('imports the standard account without checking where the platform has no quantum support', async () => {
+                setQuantumEnabled(false)
+                mockImportAccount.mockResolvedValue(ALGO25_ACCOUNT)
+
+                await submit25Words()
+
+                expect(mockFindAlternateImportKinds).not.toHaveBeenCalled()
+                expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+                expect(mockImportAccount).toHaveBeenCalledWith({
+                    mnemonicIndices: expect.any(Uint16Array),
+                    seed: null,
+                })
+            })
+        })
+    })
+
+    it('only checks for a quantum account behind a 25-word standard import', async () => {
+        vi.mocked(useRoute).mockReturnValue({
+            params: { accountType: 'quantum' },
+        } as never)
+        mockFindAlternateImportKinds.mockResolvedValue([
+            { seed: 'quantum', address: 'QUANTUMADDRESS' },
+        ])
+        mockImportAccount.mockResolvedValue([QUANTUM_ACCOUNT])
+        const { result } = renderHook(() => useImportAccountScreen())
+        act(() => {
+            result.current.updateWord(
+                new Array(25).fill('abandon').join(' '),
+                0,
+            )
+        })
+
+        await act(async () => {
+            result.current.handleImportAccount()
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+
+        expect(mockFindAlternateImportKinds).not.toHaveBeenCalled()
+        expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        expect(mockImportAccount).toHaveBeenCalledTimes(1)
     })
 
     describe('wordlist gating', () => {
@@ -653,7 +1063,7 @@ describe('useImportAccountScreen', () => {
 
         beforeEach(() => {
             vi.mocked(useRoute).mockReturnValue({
-                params: { accountType: 'algo25' },
+                params: { accountType: null },
             } as never)
         })
 
@@ -687,7 +1097,7 @@ describe('useImportAccountScreen', () => {
                     mnemonicIndices: Uint16Array
                 }) => {
                     submitted = Array.from(mnemonicIndices)
-                    return { type: 'algo25' }
+                    return ALGO25_ACCOUNT
                 },
             )
             const { result } = renderHook(() => useImportAccountScreen())

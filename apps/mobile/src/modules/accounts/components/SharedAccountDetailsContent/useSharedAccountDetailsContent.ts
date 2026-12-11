@@ -11,8 +11,12 @@
  */
 
 import { useCallback, useMemo } from 'react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    chainAccountOf,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
 import { useContacts } from '@perawallet/wallet-core-contacts'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 
@@ -36,7 +40,12 @@ export const useSharedAccountDetailsContent = (
     const { contacts, setSelectedContact } = useContacts()
 
     const accountAddressSet = useMemo(
-        () => new Set(accounts.map(a => a.address)),
+        () =>
+            new Set(
+                accounts.flatMap(
+                    a => chainAccountOf(a, ALGORAND_CHAIN_ID)?.address ?? [],
+                ),
+            ),
         [accounts],
     )
 
@@ -53,7 +62,7 @@ export const useSharedAccountDetailsContent = (
     const handleEditContact = useCallback(
         (address: string) => {
             const existingContact =
-                contacts.find(c => c.address === address) ?? null
+                contacts.find(c => c.addresses.algorand === address) ?? null
             dismiss()
             if (existingContact) {
                 // EditContactScreen reads the contact via the contacts store

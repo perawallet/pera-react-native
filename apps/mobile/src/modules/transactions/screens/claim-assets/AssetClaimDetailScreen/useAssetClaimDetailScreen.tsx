@@ -10,10 +10,15 @@
  limitations under the License
  */
 
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
-import type { Arc59AssetRequest } from '@perawallet/wallet-core-asa-inbox'
 import {
+    isAssetInboxResolutionBlocked,
+    type AssetInboxRequest,
+} from '@perawallet/wallet-core-transactions'
+import {
+    findAccountByAddressOn,
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -21,94 +26,125 @@ import { useClipboard } from '@hooks/useClipboard'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useClaimAssets } from '@modules/transactions/hooks'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
-import type { MessagesStackParamList } from '@modules/messages/routes/types'
+import type { MessagesStackParamList } from '@modules/messages'
 import { Decimal } from 'decimal.js'
+import { useCanFundAccount } from '@modules/onramp'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
-import { ALGO_ASSET, toWholeUnits } from '@perawallet/wallet-core-assets'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-blockchain'
 import {
-    ALGO_ASSET_NAME,
-    DEFAULT_PRECISION,
-    formatCurrency,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+    formatAssetAmount,
+    PeraAssetVerificationTier,
+    useNativeAsset,
+    toWholeUnits,
+} from '@perawallet/wallet-core-assets'
+import { imitatedCurrencyOf } from '@perawallet/wallet-core-currencies'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type UseAssetClaimDetailScreenResult = {
-    request: Nullable<Arc59AssetRequest>
+    request: Nullable<AssetInboxRequest>
+    /** The chain the claimed asset is on. */
+    chainId: ChainId
     receiverAccount: Nullable<WalletAccount>
     amount: Decimal
+    /** The native asset's ticker, for the insufficient-funds copy. */
+    nativeSymbol: string
+    /** Formatted native amount credited on claim, or null when there is none. */
+    claimGainLabel: Nullable<string>
+    isClaimBlocked: boolean
+    isRejectBlocked: boolean
+    /** Code the claimed asset's unit name imitates (the chain's native ticker or a fiat code), or null. */
+    imitatedCurrency: Nullable<string>
+    isSuspicious: boolean
     handleClaim: () => void
     handleRejectPress: () => void
+    canBuy: boolean
+    handleAddFunds: () => void
     handleCopyAssetId: () => void
 }
 
 export const useAssetClaimDetailScreen =
     (): UseAssetClaimDetailScreenResult => {
-        const { push } = useAppNavigation()
+        const { push, navigate } = useAppNavigation()
         const route =
             useRoute<RouteProp<MessagesStackParamList, 'AssetClaimDetail'>>()
-        const { assetIndex } = route.params
+        const { assetIndex, scope } = route.params
+        const nativeAsset = useNativeAsset(scope)
+        const nativeSymbol = nativeAsset.unitName ?? ''
         const { assetRequests, accountAddress } = useClaimAssets()
         const accounts = useAllAccounts()
         const { copyToClipboard } = useClipboard()
         const { request: requestBottomSheet } = useBottomSheet()
-        const { showToast, errorToast } = useToast()
+        const { errorToast } = useToast()
         const { t } = useLanguage()
 
         const request = assetRequests[assetIndex] ?? null
-        const account = accounts.find(acc => acc.address === accountAddress)
+        const account = accountAddress
+            ? findAccountByAddressOn(accounts, scope.chainId, accountAddress)
+            : undefined
+        const canBuy = useCanFundAccount(account, scope.chainId)
+
+        // Claim and reject are stated separately rather than as one "no funds".
+        const isClaimBlocked =
+            !!request && isAssetInboxResolutionBlocked(request, 'claim')
+        const isRejectBlocked =
+            !!request && isAssetInboxResolutionBlocked(request, 'reject')
+
+        const handleAddFunds = useCallback(() => {
+            navigate('TabBar', {
+                screen: 'Fund',
+                params: { chainId: scope.chainId },
+            })
+        }, [navigate, scope.chainId])
 
         const handleClaim = useCallback(() => {
-            if (
-                request?.insufficientAlgoForClaiming &&
-                !request?.shouldUseFundsBeforeClaiming
-            ) {
-                showToast({
-                    title: t('errors.transaction.title'),
-                    body: t('messages.claim.insufficient_algo_claim'),
-                    type: 'error',
-                })
+            if (isClaimBlocked) {
+                errorToast(
+                    t('errors.transaction.title'),
+                    t('messages.claim.insufficient_native_claim', {
+                        symbol: nativeSymbol,
+                    }),
+                )
                 return
             }
 
             push('Messages', {
                 screen: 'ClaimProcessing',
                 params: {
-                    mode: 'claimArc59',
+                    mode: 'claim',
                     assetIndex,
                     shouldClaimAlgo:
                         request?.shouldUseFundsBeforeClaiming ?? false,
+                    scope,
                 },
             })
-        }, [push, assetIndex, request, showToast, t])
+        }, [
+            push,
+            assetIndex,
+            request,
+            t,
+            errorToast,
+            isClaimBlocked,
+            nativeSymbol,
+            scope,
+        ])
 
         const handleRejectPress = useCallback(async () => {
             if (!request) return
 
-            if (
-                request.insufficientAlgoForRejecting &&
-                !request.shouldUseFundsBeforeRejecting
-            ) {
+            if (isRejectBlocked) {
                 errorToast(
                     t('errors.transaction.title'),
-                    t('messages.claim.insufficient_algo_reject'),
+                    t('messages.claim.insufficient_native_reject', {
+                        symbol: nativeSymbol,
+                    }),
                 )
                 return
             }
 
-            const algoDisplayAmount = formatCurrency(
-                baseUnitsToDisplayUnits(
-                    request.microAlgoGainOnReject,
-                    ALGO_ASSET.decimals,
-                ),
-                ALGO_ASSET.decimals,
-                ALGO_ASSET_NAME,
-                undefined,
-                false,
-                false,
-                DEFAULT_PRECISION,
+            const rejectGainLabel = formatAssetAmount(
+                request.nativeGainOnReject,
+                nativeAsset,
             )
 
             const confirmed = await requestBottomSheet<boolean>({
@@ -117,8 +153,8 @@ export const useAssetClaimDetailScreen =
                         icon='warning'
                         iconVariant='error'
                         title={t('messages.claim.reject_title')}
-                        message={t('messages.claim.reject_body', {
-                            algoAmount: algoDisplayAmount,
+                        message={t('messages.claim.reject_gain_body', {
+                            amount: rejectGainLabel,
                         })}
                         confirmLabel={t('messages.claim.reject')}
                         cancelLabel={t('messages.claim.reject_cancel')}
@@ -133,13 +169,25 @@ export const useAssetClaimDetailScreen =
             push('Messages', {
                 screen: 'ClaimProcessing',
                 params: {
-                    mode: 'rejectArc59',
+                    mode: 'reject',
                     assetIndex,
                     shouldClaimAlgo:
                         request.shouldUseFundsBeforeRejecting ?? false,
+                    scope,
                 },
             })
-        }, [push, assetIndex, request, requestBottomSheet, t, errorToast])
+        }, [
+            push,
+            assetIndex,
+            request,
+            requestBottomSheet,
+            t,
+            errorToast,
+            isRejectBlocked,
+            nativeAsset,
+            nativeSymbol,
+            scope,
+        ])
 
         const handleCopyAssetId = useCallback(() => {
             if (request.id) {
@@ -152,11 +200,41 @@ export const useAssetClaimDetailScreen =
             return toWholeUnits(request.totalAmount, request.asset)
         }, [request])
 
+        const claimGainLabel = useMemo(() => {
+            if (!request || request.nativeGainOnClaim.isZero()) return null
+            return formatAssetAmount(request.nativeGainOnClaim, nativeAsset)
+        }, [request, nativeAsset])
+
+        const imitatedCurrency = useMemo(
+            () =>
+                request
+                    ? imitatedCurrencyOf(
+                          {
+                              chainId: scope.chainId,
+                              assetId: request.asset.assetId,
+                          },
+                          request.asset.unitName,
+                      )
+                    : null,
+            [request, scope.chainId],
+        )
+
         return {
             request,
+            chainId: scope.chainId,
             amount,
+            nativeSymbol,
+            claimGainLabel,
             receiverAccount: account ?? null,
+            isClaimBlocked,
+            isRejectBlocked,
+            imitatedCurrency,
+            isSuspicious:
+                request?.asset.peraMetadata?.verificationTier ===
+                PeraAssetVerificationTier.suspicious,
             handleClaim,
+            canBuy,
+            handleAddFunds,
             handleRejectPress: () => void handleRejectPress(),
             handleCopyAssetId,
         }

@@ -15,7 +15,9 @@ import { PWButton, PWSheetLayout, PWText, PWView } from '@components/core'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { AssetAmount } from '@components/AssetAmount'
 import { AddressDisplay } from '@components/AddressDisplay'
-import { ALGO_ASSET, useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { useNativeAsset, useAssetsQuery } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { displayUnitsToBaseUnitsBigInt } from '@perawallet/wallet-core-shared'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { AssetNameBadge } from '@modules/assets/components/AssetNameBadge'
 import { useLanguage } from '@hooks/useLanguage'
@@ -27,24 +29,31 @@ export type OptInConfirmationContentProps = {
     assetId: string
     accountAddress: string
     /**
-     * Fee shown to the user, in ALGO. Defaults to the minimum transaction
+     * Fee shown to the user, in the scope's native asset (whole units). Defaults to the minimum transaction
      * fee; pass 0 for sponsored (fee-delegated) opt-ins.
      */
     fee?: Decimal
+    scope: ChainScope
 }
 
 export const OptInConfirmationContent = ({
     assetId,
     accountAddress,
     fee,
+    scope,
 }: OptInConfirmationContentProps) => {
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles()
     const { t } = useLanguage()
     const { copyToClipboard } = useClipboard()
-    const { resolve } = useBottomSheetResult<'confirm'>()
-    const { resolvedFee } = useOptInConfirmationContent(accountAddress, fee)
+    const { resolve } = useBottomSheetResult<bigint>()
+    const { resolvedFee } = useOptInConfirmationContent(
+        accountAddress,
+        scope,
+        fee,
+    )
 
-    const { data: assets } = useAssetsQuery([assetId])
+    const { data: assets } = useAssetsQuery(scope, [assetId])
     const asset = assets?.get(assetId)
 
     const assetDisplayName = asset?.name ?? assetId
@@ -56,7 +65,10 @@ export const OptInConfirmationContent = ({
         void copyToClipboard(assetId)
     }
 
-    const handleConfirm = () => resolve('confirm')
+    const handleConfirm = () =>
+        resolve(
+            displayUnitsToBaseUnitsBigInt(resolvedFee, nativeAsset.decimals),
+        )
 
     return (
         <PWSheetLayout
@@ -98,7 +110,6 @@ export const OptInConfirmationContent = ({
                         paddingStyle='dense'
                         onPress={handleCopyId}
                         testID='opt_in_copy_id'
-                        rounded
                     />
                 </PWView>
 
@@ -130,7 +141,8 @@ export const OptInConfirmationContent = ({
                         {t('add_asset.confirmation.fee_label')}
                     </PWText>
                     <AssetAmount
-                        asset={ALGO_ASSET}
+                        chainId={scope.chainId}
+                        asset={nativeAsset}
                         value={resolvedFee}
                         showSymbol
                         style={styles.rowValue}

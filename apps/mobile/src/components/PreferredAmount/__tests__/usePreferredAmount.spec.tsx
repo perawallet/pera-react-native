@@ -24,9 +24,14 @@ vi.mock('@perawallet/wallet-core-currencies', () => ({
     usePreferredCurrencyPriceQuery: mockUsePreferredCurrencyPriceQuery,
 }))
 
+const NATIVE_ASSET = vi.hoisted(() => ({ unitName: 'ALGO' }))
+
 vi.mock('@perawallet/wallet-core-assets', () => ({
+    useIsNativeAssetId: (scope: { chainId: string }) => (id: unknown) =>
+        String(id) === (scope.chainId === 'ethereum' ? 'native' : '0'),
+    isNativeAssetId: (_chainId: string, id: string) => id === '0',
     useAssetPricesQuery: mockUseAssetPricesQuery,
-    ALGO_ASSET: { unitName: 'ALGO' },
+    useNativeAsset: () => NATIVE_ASSET,
 }))
 
 describe('usePreferredAmount', () => {
@@ -183,6 +188,23 @@ describe('usePreferredAmount', () => {
         expect(result.current.convertedValue).toBeNull()
     })
 
+    it('returns no value, not zero, for an asset with no price', () => {
+        const { result } = renderHook(() =>
+            usePreferredAmount(new Decimal(10), '0'),
+        )
+
+        expect(result.current.isPending).toBe(false)
+        expect(result.current.convertedValue).toBeNull()
+    })
+
+    it('keeps a real zero price as zero', () => {
+        const { result } = renderHook(() =>
+            usePreferredAmount(new Decimal(10), '0', false, new Decimal(0)),
+        )
+
+        expect(result.current.convertedValue).toEqual(new Decimal(0))
+    })
+
     it('passes null through when sourceAmount is null', () => {
         const { result } = renderHook(() => usePreferredAmount(null, '0'))
 
@@ -248,6 +270,67 @@ describe('usePreferredAmount', () => {
         expect(result.current.convertedValue).toEqual(new Decimal(12.75))
         expect(result.current.isPending).toBe(false)
 
-        expect(mockUseAssetPricesQuery).toHaveBeenCalledWith([], false)
+        expect(mockUseAssetPricesQuery).toHaveBeenCalledWith(
+            expect.anything(),
+            [],
+            false,
+        )
+    })
+
+    it("keeps ALGO as the display currency for another chain's native asset", () => {
+        const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
+        mockUseCurrency.mockReturnValue({
+            preferredCurrency: 'ALGO',
+            fallbackCurrency: 'USD',
+            usdToPreferred: (v: Decimal) => v.div(new Decimal('0.15')),
+        })
+        mockUseAssetPricesQuery.mockReturnValue({
+            data: new Map([
+                ['native', { assetId: 'native', usdPrice: new Decimal('3') }],
+            ]),
+            isPending: false,
+        })
+
+        const { result } = renderHook(() =>
+            usePreferredAmount(
+                new Decimal(1),
+                'native',
+                false,
+                undefined,
+                scope,
+            ),
+        )
+
+        expect(result.current.displayCurrency).toBe('ALGO')
+        expect(result.current.convertedValue).toEqual(new Decimal(20))
+    })
+
+    it('prices the asset on the scope it is given', () => {
+        const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
+        mockUseCurrency.mockReturnValue({
+            preferredCurrency: 'EUR',
+            fallbackCurrency: 'USD',
+            usdToPreferred: (v: Decimal) => v,
+        })
+        mockUseAssetPricesQuery.mockReturnValue({
+            data: new Map(),
+            isPending: false,
+        })
+
+        renderHook(() =>
+            usePreferredAmount(
+                new Decimal(1),
+                '0xabc',
+                false,
+                undefined,
+                scope,
+            ),
+        )
+
+        expect(mockUseAssetPricesQuery).toHaveBeenCalledWith(
+            scope,
+            ['0xabc'],
+            true,
+        )
     })
 })

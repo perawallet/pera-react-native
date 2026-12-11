@@ -24,10 +24,6 @@ export const useStyles = makeStyles(theme => ({
         justifyContent: 'center',
         paddingVertical: theme.spacing['3xl'],
     },
-    emptyText: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
     // Search input + filter chips header that scrolls with the list.
     searchContainer: {
         paddingTop: theme.spacing.sm,
@@ -50,23 +46,6 @@ export const useStyles = makeStyles(theme => ({
         alignItems: 'center',
         gap: theme.spacing.lg,
         paddingVertical: theme.spacing.md,
-    },
-    iconContainer: {
-        position: 'relative',
-    },
-    // Network logo overlaid on the bottom-right of the asset icon, with a
-    // surface-colored ring so it reads as a separate badge.
-    networkBadge: {
-        position: 'absolute',
-        right: -theme.spacing.xs,
-        bottom: -theme.spacing.xs,
-        width: theme.spacing.lg,
-        height: theme.spacing.lg,
-        borderRadius: theme.borderRadius.full,
-        borderWidth: theme.borders.md,
-        borderColor: theme.colors.background,
-        backgroundColor: theme.colors.background,
-        overflow: 'hidden',
     },
     rowTextContainer: {
         flex: 1,

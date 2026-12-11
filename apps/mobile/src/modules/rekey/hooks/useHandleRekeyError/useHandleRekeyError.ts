@@ -11,55 +11,55 @@
  */
 
 import { useCallback } from 'react'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useToast } from '@hooks/useToast'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import {
-    RekeyError,
-    type RekeyErrorReason,
+    DelegationError,
+    type DelegationErrorReason,
 } from '@perawallet/wallet-core-transactions'
 
 type UseHandleRekeyErrorResult = (error: unknown) => void
 
 const FALLBACK_TITLE_KEYS: Record<
-    Exclude<RekeyErrorReason, 'user_rejected'>,
-    string
+    Exclude<DelegationErrorReason, 'user_rejected'>,
+    I18nKey
 > = {
-    build_failed: 'rekey.errors.build_failed.title',
-    signing_failed: 'rekey.errors.signing_failed.title',
-    submission_failed: 'rekey.errors.submission_failed.title',
-    submission_pending: 'rekey.errors.submission_pending.title',
+    build_failed: i18nKey('rekey.errors.build_failed.title'),
+    signing_failed: i18nKey('rekey.errors.signing_failed.title'),
+    submission_failed: i18nKey('rekey.errors.submission_failed.title'),
+    submission_pending: i18nKey('rekey.errors.submission_pending.title'),
 }
 
 /**
  * Shared catch handler for the four rekey confirm screens. Branches on the
- * {@link RekeyError} reason so each failure stage gets its own copy:
+ * {@link DelegationError} reason so each failure stage gets its own copy:
  *
  *  - `user_rejected` is a non-fatal cancellation → dedicated toast.
  *  - every other reason → error toast with a stage-specific fallback title.
  *    The raw `originalError` is passed through so a recognized algod node
  *    error still gets its precise translation from `showError`.
  *
- * Anything that is not a RekeyError falls back to the generic error toast.
+ * Anything that is not a DelegationError falls back to the generic error toast.
  */
 export const useHandleRekeyError = (): UseHandleRekeyErrorResult => {
     const { t } = useLanguage()
-    const { showToast } = useToast()
+    const { errorToast } = useToast()
     const { showError } = useErrorToast()
 
     return useCallback(
         (error: unknown) => {
-            if (!(error instanceof RekeyError)) {
+            if (!(error instanceof DelegationError)) {
                 showError(error)
                 return
             }
 
             if (error.reason === 'user_rejected') {
-                showToast({
-                    title: t('rekey.signing.user_rejected_title'),
-                    body: t('rekey.signing.user_rejected_body'),
-                    type: 'error',
-                })
+                errorToast(
+                    t('rekey.signing.user_rejected_title'),
+                    t('rekey.signing.user_rejected_body'),
+                )
                 return
             }
 
@@ -68,6 +68,6 @@ export const useHandleRekeyError = (): UseHandleRekeyErrorResult => {
                 t(FALLBACK_TITLE_KEYS[error.reason]),
             )
         },
-        [t, showToast, showError],
+        [t, errorToast, showError],
     )
 }

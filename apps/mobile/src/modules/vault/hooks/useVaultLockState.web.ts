@@ -15,11 +15,12 @@ import {
     isUnlocked as readIsUnlocked,
     isVaultInitialized,
     onLockStateChanged,
-} from '@perawallet/wallet-extension-keystore-chrome'
+} from '@perawallet/wallet-extension-vault-chrome'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 type UseVaultLockStateResult = {
-    isInitialized: boolean | null
-    isUnlocked: boolean | null
+    isInitialized: Nullable<boolean>
+    isUnlocked: Nullable<boolean>
     refresh: () => Promise<void>
 }
 
@@ -28,8 +29,8 @@ type UseVaultLockStateResult = {
 // process-local Zustand store would just shadow it. This hook subscribes to
 // the cross-context change feed directly.
 export const useVaultLockState = (): UseVaultLockStateResult => {
-    const [isInitialized, setIsInitialized] = useState<boolean | null>(null)
-    const [isUnlocked, setIsUnlocked] = useState<boolean | null>(null)
+    const [isInitialized, setIsInitialized] = useState<Nullable<boolean>>(null)
+    const [isUnlocked, setIsUnlocked] = useState<Nullable<boolean>>(null)
 
     // Guards against a lock-state change event landing between refresh()'s
     // async reads and its setState: without this, the event's authoritative
@@ -52,9 +53,20 @@ export const useVaultLockState = (): UseVaultLockStateResult => {
     useEffect(() => {
         void refresh()
         const unsubscribe = onLockStateChanged(unlocked => {
-            refreshTokenRef.current++
+            const token = ++refreshTokenRef.current
             setIsUnlocked(unlocked)
-            if (unlocked) setIsInitialized(true)
+            if (unlocked) {
+                setIsInitialized(true)
+                return
+            }
+            // A lock can also mean the vault was destroyed by a wipe; without
+            // this re-read the surface would sit on an unlock screen that no
+            // password can pass.
+            void isVaultInitialized().then(initialized => {
+                if (token === refreshTokenRef.current) {
+                    setIsInitialized(initialized)
+                }
+            })
         })
         return unsubscribe
     }, [refresh])

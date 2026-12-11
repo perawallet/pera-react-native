@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
 import {
     PWButton,
     PWFlatList,
@@ -18,46 +17,33 @@ import {
     PWText,
     PWView,
 } from '@components/core'
-import type { SwapDistinctPairItem } from '@perawallet/wallet-core-swaps'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
-import { SwapPairChip } from './SwapPairChip'
 import { useSwapPairHistoryWidget } from './useSwapPairHistoryWidget'
 import { useStyles } from './styles'
 
 const SKELETON_COUNT = 3
 
-export const SwapPairHistoryWidget = () => {
+export type SwapPairHistoryWidgetProps = {
+    scope: ChainScope
+}
+
+export const SwapPairHistoryWidget = ({
+    scope,
+}: SwapPairHistoryWidgetProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
         pairs,
+        hasHistory,
         isLoading,
         isError,
         isEnabled,
-        handlePairPress,
         handleSeeAllPress,
-    } = useSwapPairHistoryWidget()
-
-    const renderPair = useCallback(
-        ({ item }: { item: SwapDistinctPairItem }) => (
-            <SwapPairChip
-                assetIn={item.assetIn}
-                assetOut={item.assetOut}
-                onPress={() => handlePairPress(item)}
-            />
-        ),
-        [handlePairPress],
-    )
-
-    const keyExtractor = useCallback(
-        (item: SwapDistinctPairItem) => item.pairKey,
-        [],
-    )
-
-    const renderSeparator = useCallback(
-        () => <PWView style={styles.separator} />,
-        [styles.separator],
-    )
+        renderPair,
+        keyExtractor,
+        renderSeparator,
+    } = useSwapPairHistoryWidget(scope)
 
     if (!isEnabled) return null
 
@@ -94,7 +80,7 @@ export const SwapPairHistoryWidget = () => {
         )
     }
 
-    if (pairs.length === 0) return null
+    if (!hasHistory) return null
 
     return (
         <PWView
@@ -117,16 +103,18 @@ export const SwapPairHistoryWidget = () => {
                     testID='swap-pair-history-see-all'
                 />
             </PWView>
-            <PWFlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={pairs}
-                renderItem={renderPair}
-                keyExtractor={keyExtractor}
-                ItemSeparatorComponent={renderSeparator}
-                style={styles.list}
-                contentContainerStyle={styles.listContent}
-            />
+            {pairs.length > 0 && (
+                <PWFlatList
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    data={pairs}
+                    renderItem={renderPair}
+                    keyExtractor={keyExtractor}
+                    ItemSeparatorComponent={renderSeparator}
+                    style={styles.list}
+                    contentContainerStyle={styles.listContent}
+                />
+            )}
         </PWView>
     )
 }

@@ -10,69 +10,134 @@
  limitations under the License
  */
 
+import { Decimal } from 'decimal.js'
 import { act, renderHook } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type Mock,
+} from 'vitest'
 import { useSendFunds } from '@modules/transactions/hooks'
 import {
     canSignWith,
     useAccountBalancesQuery,
     useAllAccounts,
-    useOnChainAccountInformationQuery,
+    useOnChainAccountStateQuery,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
 import { useSelectDestinationScreen } from '../useSelectDestinationScreen'
+import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import { fixtureCodec } from '@packages/chain-contract/src/__tests__/testing'
 
 const mockNavigate = vi.fn()
-const mockCanGoBack = vi.fn()
-const mockOnFinished = vi.fn()
+const mockAddListener = vi.fn()
 const mockSetSendMode = vi.fn()
 const mockSetDestination = vi.fn()
-const mockShowToast = vi.fn()
+const mockErrorToast = vi.fn()
 
-const { mockCanSignWith, mockUseAllAccounts, mockGetArc59Config } = vi.hoisted(
-    () => ({
-        mockCanSignWith: vi.fn(),
-        mockUseAllAccounts: vi.fn(),
-        mockGetArc59Config: vi.fn(),
-    }),
-)
+const {
+    mockCanSignWith,
+    mockUseAllAccounts,
+    mockGetArc59Config,
+    mockSendScope,
+    mockSelectedAccount,
+    mockChainName,
+} = vi.hoisted(() => ({
+    mockCanSignWith: vi.fn(),
+    mockUseAllAccounts: vi.fn(),
+    mockGetArc59Config: vi.fn(),
+    mockSendScope: { value: { chainId: 'algorand', networkId: 'testnet' } },
+    mockSelectedAccount: {
+        value: {
+            id: 'sender',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'SENDERADDR' } } as Record<
+                string,
+                { address: string }
+            >,
+        },
+    },
+    mockChainName: { value: undefined as string | undefined },
+}))
+
+vi.mock('@hooks/useChainNameWhenMultiChain', () => ({
+    useChainNameWhenMultiChain: () => mockChainName.value,
+}))
+
+const mockVerifyNameAddress = vi.hoisted(() => vi.fn())
+const mockNameServiceOf = vi.hoisted(() => vi.fn(() => 'nfd'))
+vi.mock('@perawallet/wallet-core-names', () => ({
+    verifyNameAddress: mockVerifyNameAddress,
+    nameServiceOf: mockNameServiceOf,
+}))
 
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({
         navigate: mockNavigate,
-        canGoBack: mockCanGoBack,
+        addListener: mockAddListener,
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'testnet' }),
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    getChainDescriptor: () => ({ displayName: 'Algorand' }),
+    useSelectedScope: (chainId: string) => ({ chainId, networkId: 'testnet' }),
 }))
 
 vi.mock('@perawallet/wallet-core-config', () => ({
     getArc59Config: mockGetArc59Config,
 }))
 
-vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
+// Algorand routes opt-in sends through its send-flow adapter.
+vi.mock('@perawallet/wallet-core-transactions', () => ({
+    sendFlowChainAdapters: { has: () => true },
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
+vi.mock('@hooks/useCapability', async () =>
+    (await import('@test-utils/capability-mock')).capabilityHookMock(),
+)
+
+vi.mock('../../useRecipientPoisoningGate', () => ({
+    useRecipientPoisoningGate: () => ({
+        screenRecipient: () => Promise.resolve(true),
+        isScreeningRecipient: false,
+    }),
 }))
+
+vi.mock('@hooks/useToast', () => ({
+    useToast: () => ({ errorToast: mockErrorToast }),
+}))
+
+vi.mock('@hooks/useLanguage')
 
 vi.mock('@modules/transactions/hooks', () => ({
     useSendFunds: vi.fn(),
+    useSendScope: () => mockSendScope.value,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     canSignWith: mockCanSignWith,
     useAccountBalancesQuery: vi.fn(),
     useAllAccounts: mockUseAllAccounts,
-    useOnChainAccountInformationQuery: vi.fn(),
-    useSelectedAccount: vi.fn(() => ({ address: 'SENDERADDR' })),
+    useOnChainAccountStateQuery: vi.fn(),
+    useSelectedAccount: () => mockSelectedAccount.value,
+    addressOn: (
+        account: { chains: Record<string, { address: string }> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
+    findAccountByAddressOn: (
+        accounts: { chains: Record<string, { address: string }> }[],
+        chainId: string,
+        address: string,
+    ) => accounts.find(a => a.chains[chainId]?.address === address),
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
+    useIsNativeAssetId: () => (id: unknown) => id != null && String(id) === '0',
+    isNativeAssetId: (_chainId: string, id: string) => id === '0',
     useAssetsQuery: vi.fn(() => ({
         data: new Map([['123', { assetId: '123', name: 'TestToken' }]]),
     })),
@@ -84,13 +149,30 @@ const INTERNAL_SIGNABLE_ADDR = 'SIGNABLEADDR'
 const INTERNAL_WATCH_ADDR = 'WATCHADDR'
 const INTERNAL_OPTED_IN_ADDR = 'OPTEDINADDR'
 
+// Every receiver these tests route is a valid address on the send chain.
+beforeEach(() => {
+    addressCodecs.register({
+        ...fixtureCodec,
+        chainId: 'algorand',
+        isValid: () => true,
+    })
+})
+
+afterEach(() => {
+    addressCodecs.reset()
+})
+
 describe('useSelectDestinationScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockSendScope.value = { chainId: 'algorand', networkId: 'testnet' }
+        mockSelectedAccount.value = {
+            id: 'sender',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'SENDERADDR' } },
+        }
+        mockChainName.value = undefined
 
-        // Default to a pushed screen so the default header back button applies;
-        // the close-control tests flip this to model the pure-NFT flow root.
-        mockCanGoBack.mockReturnValue(true)
         mockUseAllAccounts.mockReturnValue([])
         mockCanSignWith.mockReturnValue(false)
 
@@ -104,7 +186,6 @@ describe('useSelectDestinationScreen', () => {
 
         ;(useSendFunds as Mock).mockReturnValue({
             selectedAssetId: ASA_ID,
-            onFinished: mockOnFinished,
             setDestination: mockSetDestination,
             setSendMode: mockSetSendMode,
         })
@@ -116,7 +197,7 @@ describe('useSelectDestinationScreen', () => {
 
         ;(useAllAccounts as Mock).mockReturnValue([])
         ;(canSignWith as Mock).mockReturnValue(false)
-        ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
             data: undefined,
             isFetching: false,
             isSuccess: false,
@@ -129,7 +210,7 @@ describe('useSelectDestinationScreen', () => {
         })
     })
 
-    it('navigates to ConfirmTransaction for ALGO sends', () => {
+    it('navigates to ConfirmTransaction for ALGO sends', async () => {
         ;(useSendFunds as Mock).mockReturnValue({
             selectedAssetId: '0',
             setDestination: mockSetDestination,
@@ -138,7 +219,7 @@ describe('useSelectDestinationScreen', () => {
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
-        act(() => {
+        await act(async () => {
             result.current.handleSelected(EXTERNAL_ADDR)
         })
 
@@ -146,7 +227,7 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
     })
 
-    it('navigates to ConfirmTransaction for internal account already opted in', () => {
+    it('navigates to ConfirmTransaction for internal account already opted in', async () => {
         ;(useAccountBalancesQuery as Mock).mockReturnValue({
             accountBalances: new Map([
                 [
@@ -158,7 +239,7 @@ describe('useSelectDestinationScreen', () => {
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
-        act(() => {
+        await act(async () => {
             result.current.handleSelected(INTERNAL_OPTED_IN_ADDR)
         })
 
@@ -166,15 +247,18 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
     })
 
-    it('navigates to ExpressSend for internal signable account not opted in', () => {
+    it('navigates to ExpressSend for internal signable account not opted in', async () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: INTERNAL_SIGNABLE_ADDR, name: 'Signable' },
+            {
+                chains: { algorand: { address: INTERNAL_SIGNABLE_ADDR } },
+                name: 'Signable',
+            },
         ])
         mockCanSignWith.mockReturnValue(true)
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
-        act(() => {
+        await act(async () => {
             result.current.handleSelected(INTERNAL_SIGNABLE_ADDR)
         })
 
@@ -182,27 +266,33 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ExpressSend')
     })
 
-    it('navigates to ARC59SendSummary for internal watch account not opted in', () => {
+    it('navigates to AssetInboxSendSummary for internal watch account not opted in', async () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: INTERNAL_WATCH_ADDR, name: 'Watch' },
+            {
+                chains: { algorand: { address: INTERNAL_WATCH_ADDR } },
+                name: 'Watch',
+            },
         ])
         mockCanSignWith.mockReturnValue(false)
 
         const { result } = renderHook(() => useSelectDestinationScreen())
 
-        act(() => {
+        await act(async () => {
             result.current.handleSelected(INTERNAL_WATCH_ADDR)
         })
 
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendArc59')
-        expect(mockNavigate).toHaveBeenCalledWith('ARC59SendSummary')
+        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
+        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
     })
 
     it('navigates to ConfirmTransaction for external account already opted in on-chain', async () => {
-        ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
             data: {
-                assets: [
-                    { assetId: BigInt(ASA_ID), amount: 100n, isFrozen: false },
+                holdings: [
+                    {
+                        assetId: ASA_ID,
+                        amount: new Decimal(100),
+                    },
                 ],
             },
             isFetching: false,
@@ -220,9 +310,9 @@ describe('useSelectDestinationScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
     })
 
-    it('navigates to ARC59SendSummary for external account not opted in on-chain', async () => {
-        ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
-            data: { assets: [] },
+    it('navigates to AssetInboxSendSummary for external account not opted in on-chain', async () => {
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+            data: { holdings: [] },
             isFetching: false,
             isSuccess: true,
             isError: false,
@@ -234,12 +324,12 @@ describe('useSelectDestinationScreen', () => {
             result.current.handleSelected(EXTERNAL_ADDR)
         })
 
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendArc59')
-        expect(mockNavigate).toHaveBeenCalledWith('ARC59SendSummary')
+        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
+        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
     })
 
-    it('falls back to ARC59SendSummary when on-chain query fails for external account', async () => {
-        ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
+    it('falls back to AssetInboxSendSummary when on-chain query fails for external account', async () => {
+        ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
             data: undefined,
             isFetching: false,
             isSuccess: false,
@@ -252,38 +342,42 @@ describe('useSelectDestinationScreen', () => {
             result.current.handleSelected(EXTERNAL_ADDR)
         })
 
-        expect(mockSetSendMode).toHaveBeenCalledWith('sendArc59')
-        expect(mockNavigate).toHaveBeenCalledWith('ARC59SendSummary')
+        expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
+        expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
     })
 
     // ARC-59 needs the router contract + Pera backend; on networks without
     // them (getArc59Config → null) the route is blocked with a toast instead
     // of landing on a summary screen that can never load.
     describe('inbox unavailable on network', () => {
-        it('blocks the inbox route with a toast for a local unsignable receiver', () => {
+        it('blocks the inbox route with a toast for a local unsignable receiver', async () => {
             mockGetArc59Config.mockReturnValue(null)
             mockUseAllAccounts.mockReturnValue([
-                { address: INTERNAL_WATCH_ADDR, name: 'Watch' },
+                {
+                    chains: { algorand: { address: INTERNAL_WATCH_ADDR } },
+                    name: 'Watch',
+                },
             ])
             mockCanSignWith.mockReturnValue(false)
 
             const { result } = renderHook(() => useSelectDestinationScreen())
 
-            act(() => {
+            await act(async () => {
                 result.current.handleSelected(INTERNAL_WATCH_ADDR)
             })
 
-            expect(mockSetSendMode).not.toHaveBeenCalledWith('sendArc59')
+            expect(mockSetSendMode).not.toHaveBeenCalledWith('sendAssetInbox')
             expect(mockNavigate).not.toHaveBeenCalled()
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.inbox_unavailable_title',
+                'send_funds.destination.inbox_unavailable_body',
             )
         })
 
         it('blocks the inbox route with a toast for an external receiver not opted in', async () => {
             mockGetArc59Config.mockReturnValue(null)
-            ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
-                data: { assets: [] },
+            ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+                data: { holdings: [] },
                 isFetching: false,
                 isSuccess: true,
                 isError: false,
@@ -295,10 +389,11 @@ describe('useSelectDestinationScreen', () => {
                 result.current.handleSelected(EXTERNAL_ADDR)
             })
 
-            expect(mockSetSendMode).not.toHaveBeenCalledWith('sendArc59')
+            expect(mockSetSendMode).not.toHaveBeenCalledWith('sendAssetInbox')
             expect(mockNavigate).not.toHaveBeenCalled()
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.inbox_unavailable_title',
+                'send_funds.destination.inbox_unavailable_body',
             )
         })
     })
@@ -307,7 +402,7 @@ describe('useSelectDestinationScreen', () => {
     // destination before this screen mounts. The receiver is already known, so
     // the picker must be bypassed and the flow routed straight through.
     describe('prefilled deeplink destination', () => {
-        it('auto-uses the prefilled destination and skips the picker (ALGO)', () => {
+        it('auto-uses the prefilled destination and skips the picker (ALGO)', async () => {
             ;(useAssetsQuery as Mock).mockReturnValue({
                 data: new Map([['0', { assetId: '0', name: 'Algo' }]]),
             })
@@ -319,13 +414,14 @@ describe('useSelectDestinationScreen', () => {
             })
 
             const { result } = renderHook(() => useSelectDestinationScreen())
+            await act(async () => {})
 
             expect(mockSetDestination).toHaveBeenCalledWith(EXTERNAL_ADDR)
             expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
             expect(result.current.isAutoAdvancing).toBe(false)
         })
 
-        it('auto-uses the prefilled destination for an opted-in ASA receiver', () => {
+        it('auto-uses the prefilled destination for an opted-in ASA receiver', async () => {
             ;(useAccountBalancesQuery as Mock).mockReturnValue({
                 accountBalances: new Map([
                     [
@@ -342,6 +438,7 @@ describe('useSelectDestinationScreen', () => {
             })
 
             renderHook(() => useSelectDestinationScreen())
+            await act(async () => {})
 
             expect(mockSetDestination).toHaveBeenCalledWith(
                 INTERNAL_OPTED_IN_ADDR,
@@ -349,9 +446,9 @@ describe('useSelectDestinationScreen', () => {
             expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
         })
 
-        it('routes an unopted-in external prefilled receiver through ARC59', async () => {
-            ;(useOnChainAccountInformationQuery as Mock).mockReturnValue({
-                data: { assets: [] },
+        it('routes an unopted-in external prefilled receiver through the asset inbox', async () => {
+            ;(useOnChainAccountStateQuery as Mock).mockReturnValue({
+                data: { holdings: [] },
                 isFetching: false,
                 isSuccess: true,
                 isError: false,
@@ -367,8 +464,8 @@ describe('useSelectDestinationScreen', () => {
                 renderHook(() => useSelectDestinationScreen())
             })
 
-            expect(mockSetSendMode).toHaveBeenCalledWith('sendArc59')
-            expect(mockNavigate).toHaveBeenCalledWith('ARC59SendSummary')
+            expect(mockSetSendMode).toHaveBeenCalledWith('sendAssetInbox')
+            expect(mockNavigate).toHaveBeenCalledWith('AssetInboxSendSummary')
         })
 
         it('shows the picker (no auto-advance) when no destination is prefilled', () => {
@@ -380,7 +477,7 @@ describe('useSelectDestinationScreen', () => {
 
         it('stops auto-advancing (no infinite spinner) when the deeplinked asset is not in the local DB', () => {
             // Asset query settled but the id resolves to nothing — an
-            // ASSET_TRANSFER for an ASA the user has never held.
+            // TRANSFER of an ASA the user has never held.
             ;(useAssetsQuery as Mock).mockReturnValue({
                 data: new Map(),
                 isFetched: true,
@@ -424,31 +521,216 @@ describe('useSelectDestinationScreen', () => {
         })
     })
 
-    // The send sheet disables swipe/backdrop dismissal, so when this screen is
-    // the flow's initial route (a pure-NFT transfer skips the amount step) it
-    // must offer its own close — otherwise the sheet strands the user with no
-    // back button and no way out.
-    describe('close control as the flow root', () => {
-        it('exposes a close that tears down the flow when it is the stack root', () => {
-            mockCanGoBack.mockReturnValue(false)
-
-            const { result } = renderHook(() => useSelectDestinationScreen())
-
-            expect(result.current.canClose).toBe(true)
+    describe('going back to the amount screen', () => {
+        it('drops the receiver so the next Next shows the picker again', () => {
+            renderHook(() => useSelectDestinationScreen())
+            const [event, onBeforeRemove] = mockAddListener.mock.calls[0]
 
             act(() => {
-                result.current.onClose()
+                onBeforeRemove()
             })
 
-            expect(mockOnFinished).toHaveBeenCalled()
+            expect(event).toBe('beforeRemove')
+            expect(mockSetDestination).toHaveBeenCalledWith(undefined)
         })
 
-        it('defers to the header back button when it was pushed onto the stack', () => {
-            mockCanGoBack.mockReturnValue(true)
+        it('keeps a receiver the entry point filled in, so the next Next still routes on', () => {
+            ;(useSendFunds as Mock).mockReturnValue({
+                selectedAssetId: ASA_ID,
+                destination: EXTERNAL_ADDR,
+                prefilledDestination: EXTERNAL_ADDR,
+                setDestination: mockSetDestination,
+                setSendMode: mockSetSendMode,
+            })
+            renderHook(() => useSelectDestinationScreen())
+            const [, onBeforeRemove] = mockAddListener.mock.calls[0]
+
+            act(() => {
+                onBeforeRemove()
+            })
+
+            expect(mockSetDestination).toHaveBeenCalledWith(EXTERNAL_ADDR)
+        })
+
+        it('stops listening when the screen unmounts', () => {
+            const unsubscribe = vi.fn()
+            mockAddListener.mockReturnValueOnce(unsubscribe)
+
+            renderHook(() => useSelectDestinationScreen()).unmount()
+
+            expect(unsubscribe).toHaveBeenCalled()
+        })
+    })
+
+    describe('NFD destinations', () => {
+        const NFD_NAME = 'alice.algo'
+        const algoSend = () =>
+            (useSendFunds as Mock).mockReturnValue({
+                selectedAssetId: '0',
+                setDestination: mockSetDestination,
+                setSendMode: mockSetSendMode,
+            })
+
+        it('routes a plain address without consulting the contract', async () => {
+            algoSend()
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR)
+            })
+
+            expect(mockVerifyNameAddress).not.toHaveBeenCalled()
+            expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
+        })
+
+        it('routes a name only after the contract vouches for its address', async () => {
+            algoSend()
+            mockVerifyNameAddress.mockResolvedValue('verified')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR, NFD_NAME)
+            })
+
+            expect(mockVerifyNameAddress).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: NFD_NAME,
+                    address: EXTERNAL_ADDR,
+                    scope: { chainId: 'algorand', networkId: 'testnet' },
+                }),
+            )
+            expect(mockSetDestination).toHaveBeenCalledWith(EXTERNAL_ADDR)
+            expect(mockNavigate).toHaveBeenCalledWith('ConfirmTransaction')
+        })
+
+        it('blocks a name whose address the contract does not list', async () => {
+            algoSend()
+            mockVerifyNameAddress.mockResolvedValue('mismatch')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR, NFD_NAME)
+            })
+
+            expect(mockSetDestination).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.nfd_mismatch_title',
+                expect.any(String),
+            )
+            expect(result.current.isCheckingExternalOptIn).toBe(false)
+        })
+
+        it('blocks, rather than trusts, when the contract cannot be read', async () => {
+            algoSend()
+            mockVerifyNameAddress.mockResolvedValue('unavailable')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(EXTERNAL_ADDR, NFD_NAME)
+            })
+
+            expect(mockNavigate).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.nfd_unavailable_title',
+                expect.any(String),
+            )
+        })
+    })
+
+    describe('ENS destinations', () => {
+        const ENS_NAME = 'alice.eth'
+        const ENS_ADDR = '0x1111111111111111111111111111111111111111'
+
+        beforeEach(() => {
+            mockNameServiceOf.mockReturnValue('ens')
+            ;(useSendFunds as Mock).mockReturnValue({
+                selectedAssetId: '0',
+                setDestination: mockSetDestination,
+                setSendMode: mockSetSendMode,
+            })
+        })
+        afterEach(() => {
+            mockNameServiceOf.mockReturnValue('nfd')
+        })
+
+        it('routes an ENS name only after ENS vouches for its address', async () => {
+            mockVerifyNameAddress.mockResolvedValue('verified')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(ENS_ADDR, ENS_NAME)
+            })
+
+            expect(mockVerifyNameAddress).toHaveBeenCalledWith(
+                expect.objectContaining({ name: ENS_NAME, address: ENS_ADDR }),
+            )
+            expect(mockSetDestination).toHaveBeenCalledWith(ENS_ADDR)
+        })
+
+        it('blocks an ENS name its chain record does not confirm, and says so in ENS terms', async () => {
+            mockVerifyNameAddress.mockResolvedValue('mismatch')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(ENS_ADDR, ENS_NAME)
+            })
+
+            expect(mockSetDestination).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.ens_mismatch_title',
+                'send_funds.destination.ens_mismatch_body',
+            )
+        })
+
+        it('blocks, rather than trusts, an ENS name when ENS cannot be read', async () => {
+            mockVerifyNameAddress.mockResolvedValue('unavailable')
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            await act(async () => {
+                result.current.handleSelected(ENS_ADDR, ENS_NAME)
+            })
+
+            expect(mockSetDestination).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'send_funds.destination.ens_unavailable_title',
+                'send_funds.destination.ens_unavailable_body',
+            )
+        })
+    })
+
+    describe('what the picker shows for the send chain', () => {
+        it("excludes the sender's address on the send chain, not its default chain", () => {
+            mockSendScope.value = { chainId: 'ethereum', networkId: 'testnet' }
+            mockSelectedAccount.value = {
+                id: 'sender',
+                custody: { kind: 'watch' },
+                chains: {
+                    algorand: { address: 'SENDERADDR' },
+                    ethereum: { address: '0xSENDER' },
+                },
+            }
 
             const { result } = renderHook(() => useSelectDestinationScreen())
 
-            expect(result.current.canClose).toBe(false)
+            expect(result.current.senderAddress).toBe('0xSENDER')
+        })
+
+        it('has no sender address to exclude on a chain the account is not on', () => {
+            mockSendScope.value = { chainId: 'ethereum', networkId: 'testnet' }
+
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            expect(result.current.senderAddress).toBeUndefined()
+        })
+
+        it('passes on the chain name the header badge shows', () => {
+            mockChainName.value = 'Ethereum'
+
+            const { result } = renderHook(() => useSelectDestinationScreen())
+
+            expect(result.current.chainBadgeName).toBe('Ethereum')
         })
     })
 })

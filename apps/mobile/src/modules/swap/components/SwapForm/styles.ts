@@ -20,12 +20,15 @@ export const useStyles = makeStyles(theme => {
     return {
         formContainer: {
             paddingHorizontal: theme.spacing.lg,
-            paddingVertical: theme.spacing.lg,
+            paddingTop: theme.spacing.lg,
             gap: theme.spacing.md,
         },
+        account: {
+            alignSelf: 'flex-start',
+        },
         // Gap between the pay and receive sections (the absolutely-positioned
-        // controls row sits on top and is out of flow). Previously baked into
-        // the receive card's marginTop, now part of the shared layout.
+        // controls row sits on top and is out of flow). Part of the shared
+        // layout.
         //
         // Bleeds past the form's own `lg` inset so the cards sit `sm` from the
         // screen edge, matching Fund — which pads its form by `sm` and adds `lg`
@@ -36,6 +39,11 @@ export const useStyles = makeStyles(theme => {
         amountSections: {
             gap: theme.spacing.xl,
             marginHorizontal: -theme.spacing.sm,
+        },
+        enableNetworkNote: {
+            padding: theme.spacing.md,
+            backgroundColor: theme.colors.layerGrayLighter,
+            borderRadius: theme.spacing.sm,
         },
         controlsRow: {
             position: 'absolute',

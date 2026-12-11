@@ -13,19 +13,27 @@
 import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
-    isEligibleRekeyTarget,
-    useAllAccounts,
+    AuthorityTargetCategories,
+    useAuthorityTargets,
     useFindAccountByAddress,
     type WalletAccount,
+    addressOn,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccountFlow } from '@modules/onboarding'
 
-import type { RekeyToStandardStackParamList } from '../../../routes/rekey-to-standard/types'
+import type { RekeyToStandardStackParamList } from '@modules/rekey/routes/rekey-to-standard/types'
 
 export type UseRekeyToStandardSelectTargetScreenResult = {
     sourceAddress: string
     targets: WalletAccount[]
+    /** The chain the new authority's address is on, so target rows show that address and balance. */
+    chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleAddAccount: () => void
 }
 
 export const useRekeyToStandardSelectTargetScreen =
@@ -39,36 +47,51 @@ export const useRekeyToStandardSelectTargetScreen =
                 >
             >()
         const sourceAddress = route.params.sourceAddress
-        const accounts = useAllAccounts()
-        const source = useFindAccountByAddress(sourceAddress)
+        const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const { openAddAccountFlow } = useOpenAddAccountFlow()
+        const source = useFindAccountByAddress(sourceAddress, scope)
+        // Finishing any path in Add Account returns here, where the new account is a target.
+        const returnTo = useMemo(
+            () => ({
+                name: 'RekeyToStandard',
+                params: {
+                    screen: 'RekeyToStandardSelectTarget',
+                    params: { sourceAddress },
+                },
+            }),
+            [sourceAddress],
+        )
 
-        const targets = useMemo(
-            () =>
-                accounts.filter(account =>
-                    isEligibleRekeyTarget(
-                        account,
-                        source ?? { address: sourceAddress },
-                    ),
-                ),
-            [accounts, source, sourceAddress],
+        const targets = useAuthorityTargets(
+            source,
+            AuthorityTargetCategories.standard,
+            scope,
         )
 
         const handleSelect = useCallback(
             (target: WalletAccount) => {
+                const targetAddress = addressOn(target, scope)
+                if (!targetAddress) return
                 navigation.navigate('RekeyToStandard', {
                     screen: 'RekeyToStandardConfirm',
                     params: {
                         sourceAddress,
-                        targetAddress: target.address,
+                        targetAddress,
                     },
                 })
             },
-            [navigation, sourceAddress],
+            [navigation, scope, sourceAddress],
         )
+
+        const handleAddAccount = useCallback(() => {
+            openAddAccountFlow({ screen: 'AddAccountHome' }, returnTo)
+        }, [openAddAccountFlow, returnTo])
 
         return {
             sourceAddress,
             targets,
+            chainId: scope.chainId,
             handleSelect,
+            handleAddAccount,
         }
     }

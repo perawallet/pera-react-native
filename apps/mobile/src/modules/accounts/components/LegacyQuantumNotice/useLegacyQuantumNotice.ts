@@ -11,10 +11,13 @@
  */
 
 import {
-    useRekeyedAddressesQuery,
+    addressOn,
+    useDelegatedAddressesQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useKMS } from '@perawallet/wallet-core-kms'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { isLegacyQuantumChild } from '@modules/accounts/utils/legacyQuantum'
 
 export type UseLegacyQuantumNoticeResult = {
@@ -40,20 +43,28 @@ export const useLegacyQuantumNotice = (
     account: WalletAccount,
 ): UseLegacyQuantumNoticeResult => {
     const { getKey } = useKMS()
-    const isLegacyQuantumAccount = isLegacyQuantumChild(getKey, account)
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const isLegacyQuantumAccount = isLegacyQuantumChild(
+        getKey,
+        account,
+        scope.chainId,
+    )
 
     // Only probe the indexer for a legacy account — canonical and non-quantum
     // accounts never need this check, and an empty address disables the query.
     const {
-        rekeyedAddresses,
+        delegatedAddresses,
         isLoading: isRekeyLookupLoading,
         isError: isRekeyLookupError,
-    } = useRekeyedAddressesQuery(isLegacyQuantumAccount ? account.address : '')
+    } = useDelegatedAddressesQuery(
+        isLegacyQuantumAccount ? (addressOn(account, scope) ?? '') : '',
+        scope,
+    )
 
     const hasProvenNoDependents =
         !isRekeyLookupLoading &&
         !isRekeyLookupError &&
-        (rekeyedAddresses?.length ?? 0) === 0
+        (delegatedAddresses?.length ?? 0) === 0
 
     return {
         isLegacyQuantumAccount,

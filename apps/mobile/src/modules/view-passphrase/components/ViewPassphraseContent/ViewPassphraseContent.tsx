@@ -11,31 +11,55 @@
  */
 
 import { mnemonicIndexToWord } from '@perawallet/wallet-core-kms'
-import { PWHeader, PWScrollView, PWText, PWView } from '@components/core'
+import {
+    PWButton,
+    PWHeader,
+    PWScrollView,
+    PWText,
+    PWView,
+} from '@components/core'
 import { LoadingView } from '@components/LoadingView'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
+import { usePassphraseReach } from '@modules/backup'
+import { PassphraseCompatibilityRow } from '../PassphraseCompatibilityRow'
+import { PassphraseReachList } from '../PassphraseReachList'
 import { useViewPassphraseContent } from './useViewPassphraseContent'
 import { useStyles } from './styles'
 
 const SCREEN_CAPTURE_TAG = 'view-passphrase'
 
+/** `restore`: the passphrase can't be read here and the user chose to restore it. */
+export type ViewPassphraseContentResult = 'restore'
+
 export type ViewPassphraseContentProps = {
     address: string
+    accountId?: string
     testID?: string
 }
 
 export const ViewPassphraseContent = ({
     address,
+    accountId,
     testID = 'view_passphrase_bottom_sheet',
 }: ViewPassphraseContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { dismiss } = useBottomSheetResult<void>()
-    const { wordIndices, isLoading, error } = useViewPassphraseContent({
-        address,
-    })
+    const { resolve, dismiss } =
+        useBottomSheetResult<ViewPassphraseContentResult>()
+    const { wordIndices, isLoading, error, isEntropyMissing } =
+        useViewPassphraseContent({
+            address,
+            accountId,
+        })
+    const { isMultiNetwork, linkedAddresses, compatibilityKeys } =
+        usePassphraseReach({
+            address,
+            accountId,
+            wordCount: wordIndices?.length,
+        })
+    const hasWords = !isLoading && !error && (wordIndices?.length ?? 0) > 0
 
     usePreventScreenCapture(SCREEN_CAPTURE_TAG, true)
 
@@ -75,7 +99,24 @@ export const ViewPassphraseContent = ({
                     </PWView>
                 )}
 
-                {!!error && !isLoading && (
+                {isEntropyMissing && !isLoading && (
+                    <PWView style={styles.errorBox}>
+                        <PWText variant='h4'>
+                            {t('restore_passphrase.unreadable_title')}
+                        </PWText>
+                        <PWText style={styles.errorBody}>
+                            {t('restore_passphrase.unreadable_body')}
+                        </PWText>
+                        <PWButton
+                            testID={`${testID}_restore`}
+                            variant='secondary'
+                            title={t('restore_passphrase.start_action')}
+                            onPress={() => resolve('restore')}
+                        />
+                    </PWView>
+                )}
+
+                {!!error && !isEntropyMissing && !isLoading && (
                     <PWView style={styles.errorBox}>
                         <PWText variant='h4'>
                             {t('view_passphrase.screen.error_title')}
@@ -119,6 +160,7 @@ export const ViewPassphraseContent = ({
                                                     </PWText>
                                                     <PWText
                                                         style={styles.wordText}
+                                                        testID={`${testID}_word_${number}`}
                                                     >
                                                         {mnemonicIndexToWord(
                                                             wordIndex,
@@ -132,6 +174,17 @@ export const ViewPassphraseContent = ({
                             })}
                         </PWView>
                     )}
+
+                {hasWords && isMultiNetwork && (
+                    <>
+                        <PassphraseReachList
+                            linkedAddresses={linkedAddresses}
+                        />
+                        <PassphraseCompatibilityRow
+                            compatibilityKeys={compatibilityKeys}
+                        />
+                    </>
+                )}
             </PWScrollView>
         </PWView>
     )

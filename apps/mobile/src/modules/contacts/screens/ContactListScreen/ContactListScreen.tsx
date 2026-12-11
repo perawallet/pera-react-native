@@ -10,39 +10,18 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import type { Contact } from '@perawallet/wallet-core-contacts'
-
-import {
-    PWButton,
-    PWFlatList,
-    PWScreen,
-    PWTouchableIcon,
-    PWView,
-} from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { PWFlatList, PWScreen, PWTouchableIcon, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { SearchInput } from '@components/SearchInput'
-import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
-import { ContactRow } from './ContactRow'
 import { useContactListScreen } from './useContactListScreen'
 import { useStyles } from './styles'
 
 export const ContactListScreen = () => {
-    const navigation = useAppNavigation()
     const { t } = useLanguage()
 
     const styles = useStyles()
-
-    const onNavigateAddContact = useCallback(
-        () => navigation.navigate('AddContact'),
-        [navigation],
-    )
-    const onNavigateViewContact = useCallback(
-        () => navigation.navigate('ViewContact'),
-        [navigation],
-    )
 
     const {
         allContactsCount,
@@ -51,9 +30,9 @@ export const ContactListScreen = () => {
         onSearchChange,
         isEmpty,
         goToAddContact,
-        showQR,
-        selectContact,
-    } = useContactListScreen({ onNavigateAddContact, onNavigateViewContact })
+        renderItem,
+        keyExtractor,
+    } = useContactListScreen()
 
     useNavigationHeader({
         enabled: true,
@@ -66,33 +45,18 @@ export const ContactListScreen = () => {
         ) : null,
     })
 
-    const renderItem = useCallback(
-        ({ item }: { item: Contact }) => (
-            <ContactRow
-                contact={item}
-                onShowQR={showQR}
-                onSelect={selectContact}
-            />
-        ),
-        [selectContact, showQR],
-    )
-
-    const keyExtractor = useCallback((c: Contact) => c.address, [])
-
     if (isEmpty) {
         return (
-            <EmptyView
-                icon='contacts'
+            <EmptyState
+                visual='contacts'
+                placement='screen'
                 title={t('contacts.list.no_contacts_title')}
                 body={t('contacts.list.no_contacts_body')}
-                button={
-                    <PWButton
-                        title={t('contacts.list.add_contact')}
-                        onPress={goToAddContact}
-                        variant='primary'
-                        testID='contacts_empty_add_button'
-                    />
-                }
+                action={{
+                    label: t('contacts.list.add_contact'),
+                    onPress: goToAddContact,
+                    testID: 'contacts_empty_add_button',
+                }}
             />
         )
     }
@@ -115,7 +79,9 @@ export const ContactListScreen = () => {
                 keyExtractor={keyExtractor}
                 renderItem={renderItem}
                 ListEmptyComponent={
-                    <EmptyView
+                    <EmptyState
+                        visual='contacts'
+                        placement='screen'
                         title={t('contacts.list.no_matching_title')}
                         body={t('contacts.list.no_matching_body')}
                     />

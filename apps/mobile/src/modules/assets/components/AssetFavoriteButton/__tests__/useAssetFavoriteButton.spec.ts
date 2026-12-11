@@ -13,14 +13,48 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
+import { registerEvmChain } from '@test-utils/chain-fixtures'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
+import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { useAssetFavoriteButton } from '../useAssetFavoriteButton'
+import {
+    EVM_CHAIN_NETWORKS,
+    type EvmChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+
+const MAINNET_SCOPE = {
+    chainId: ALGORAND_CHAIN_ID,
+    networkId: 'mainnet',
+} as const
+const BETANET_SCOPE = {
+    chainId: ALGORAND_CHAIN_ID,
+    networkId: 'betanet',
+} as const
+
+// BetaNet runs Algorand in developer-override, where the Pera-backed
+// capabilities are restricted rather than absent from the build.
+const restrictAlgorandToBetanet = () => {
+    setCapabilityOverrides({})
+    useNetworkStore.getState().setMode('developer')
+    useNetworkStore.getState().selectNetwork('algorand', 'betanet')
+}
+
+const EVM_SCOPES = (
+    Object.entries(EVM_CHAIN_NETWORKS) as [
+        EvmChainId,
+        (typeof EVM_CHAIN_NETWORKS)[EvmChainId],
+    ][]
+).flatMap(([chainId, { networks }]) =>
+    networks.map(({ id }) => [chainId, id] as const),
+)
 
 const mocks = vi.hoisted(() => ({
     toggleAssetFavorite: vi.fn(),
     invalidate: vi.fn(),
     showError: vi.fn(),
     isLoading: false,
-    isUnavailableOnNetwork: false,
     deviceId: 'device-1',
 }))
 
@@ -28,16 +62,19 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountHoldingsInvalidator: () => ({ invalidate: mocks.invalidate }),
 }))
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => mocks.deviceId,
+    useDeploymentDeviceID: () => mocks.deviceId,
 }))
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: 'betanet' }),
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
+    useSelectedScope: () => ({ chainId: 'algorand', networkId: 'betanet' }),
 }))
 vi.mock('@perawallet/wallet-core-assets', () => ({
     useToggleAssetFavoriteMutation: () => ({
         toggleAssetFavorite: mocks.toggleAssetFavorite,
         isLoading: mocks.isLoading,
-        isUnavailableOnNetwork: mocks.isUnavailableOnNetwork,
+        isUnavailableOnNetwork: false,
     }),
 }))
 vi.mock('@hooks/useErrorToast', () => ({
@@ -48,13 +85,14 @@ describe('useAssetFavoriteButton', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isLoading = false
-        mocks.isUnavailableOnNetwork = false
+        useRemoteConfigStore.getState().resetState()
+        useNetworkStore.getState().resetState()
         mocks.deviceId = 'device-1'
     })
 
     it('toggles the favorite mutation when the device id and current state are known', () => {
         const { result } = renderHook(() =>
-            useAssetFavoriteButton('123', false),
+            useAssetFavoriteButton('123', false, MAINNET_SCOPE),
         )
 
         result.current.handleToggleFavorite()
@@ -63,14 +101,14 @@ describe('useAssetFavoriteButton', () => {
             assetID: '123',
             deviceId: 'device-1',
             enabled: true,
-            network: 'betanet',
         })
+        expect(result.current.isVisible).toBe(true)
         expect(mocks.showError).not.toHaveBeenCalled()
     })
 
     it('is disabled while the current favorite state is unknown', () => {
         const { result } = renderHook(() =>
-            useAssetFavoriteButton('123', undefined),
+            useAssetFavoriteButton('123', undefined, MAINNET_SCOPE),
         )
 
         expect(result.current.isDisabled).toBe(true)
@@ -80,17 +118,17 @@ describe('useAssetFavoriteButton', () => {
         mocks.isLoading = true
 
         const { result } = renderHook(() =>
-            useAssetFavoriteButton('123', false),
+            useAssetFavoriteButton('123', false, MAINNET_SCOPE),
         )
 
         expect(result.current.isDisabled).toBe(true)
     })
 
     it('shows the Pera-service-unavailable toast instead of dispatching a doomed mutation', () => {
-        mocks.isUnavailableOnNetwork = true
+        restrictAlgorandToBetanet()
 
         const { result } = renderHook(() =>
-            useAssetFavoriteButton('123', false),
+            useAssetFavoriteButton('123', false, BETANET_SCOPE),
         )
 
         result.current.handleToggleFavorite()
@@ -99,18 +137,35 @@ describe('useAssetFavoriteButton', () => {
         expect(mocks.showError).toHaveBeenCalledTimes(1)
         const [error] = mocks.showError.mock.calls[0]
         expect(error).toBeInstanceOf(PeraServiceUnavailableError)
+        expect((error as PeraServiceUnavailableError).scope).toStrictEqual(
+            BETANET_SCOPE,
+        )
     })
 
     it('stays interactive on a network with no Pera backend — not the disabled control', () => {
         // Tappable-not-disabled is deliberate: a truly disabled control
         // swallows the press and the user never learns why.
-        mocks.isUnavailableOnNetwork = true
+        restrictAlgorandToBetanet()
 
         const { result } = renderHook(() =>
-            useAssetFavoriteButton('123', false),
+            useAssetFavoriteButton('123', false, BETANET_SCOPE),
         )
 
+        expect(result.current.isVisible).toBe(true)
         expect(result.current.isDisabled).toBe(false)
         expect(result.current.isUnavailableOnNetwork).toBe(true)
     })
+
+    it.each(EVM_SCOPES)(
+        'hides the star on %s/%s, whose chain has no favorites',
+        (chainId, networkId) => {
+            registerEvmChain(chainId)
+
+            const { result } = renderHook(() =>
+                useAssetFavoriteButton('123', false, { chainId, networkId }),
+            )
+
+            expect(result.current.isVisible).toBe(false)
+        },
+    )
 })

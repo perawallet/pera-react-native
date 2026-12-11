@@ -12,8 +12,12 @@
 
 import { PWButton, PWText, PWView } from '@components/core'
 import type { PeraArbitraryDataMessage } from '@perawallet/wallet-core-signing'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
+import {
+    findAccountByAddressOn,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { AccountDisplay } from '@components/AccountDisplay'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
@@ -38,8 +42,10 @@ export const MultipleArbitrarySignRequestView = ({
                     style={styles.requestContainer}
                 >
                     <AccountDisplay
-                        account={accounts.find(
-                            account => account.address === request.signer,
+                        account={findAccountByAddressOn(
+                            accounts,
+                            ALGORAND_CHAIN_ID,
+                            request.signer,
                         )}
                         showChevron={false}
                     />

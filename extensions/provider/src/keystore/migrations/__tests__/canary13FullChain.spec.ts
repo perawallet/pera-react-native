@@ -60,7 +60,9 @@ import {
 import { createDeclinedRegister } from '../declined'
 import { preflightMigrations } from '../preflight'
 import { repairsMigrations } from '../repairs'
+import { REPAIRS_SUPERVISION, superviseRevision } from '../supervision'
 
+const LAST_SHIPPED_REPAIR = 7
 const MASTER_KEY = new Uint8Array(32).fill(7)
 const ROOT_MATERIAL = Uint8Array.from({ length: 96 }, (_, i) => i)
 const subtle = globalThis.crypto.subtle
@@ -82,6 +84,7 @@ const context = (storage: FakeKeychainStorage): PeraMigrationContext => ({
     subtle,
     masterKeyForRead,
     declined: createDeclinedRegister(noteStoreApi()),
+    getPasskeyAnchorSeedIds: async () => new Set(['root-1']),
 })
 
 const utils = (revision: {
@@ -186,11 +189,13 @@ const RECORDS: object[] = [
     },
 ]
 
-// Records preflight must NOT adopt: they carry top-level material and belong to
+// With upstream mocked, the HD root and entropy look exactly like records its
+// adoption stranded, so `repairs/0006` takes them.
+const READOPTED = ['root-1', 'entropy-1']
+
+// Records the chain must NOT adopt: they carry top-level material and belong to
 // upstream, or are passkeys the native providers read at their bare id.
 const LEFT_FLAT = [
-    'root-1',
-    'entropy-1',
     'algo25-seed',
     'algo25-child',
     'pera.pinCode',
@@ -235,23 +240,40 @@ describe('canary.13 migration chain (preflight + repairs; upstream mocked)', () 
         }
     }
 
-    const runRepairs = async (target: FakeKeychainStorage) => {
-        for (const migration of repairsMigrations) {
-            await migration.up(
-                context(target),
-                utils({
-                    module: 'com.perawallet.wallet/keystore-repairs',
-                    id: migration.id,
-                    name: migration.name,
-                }),
-            )
+    const runRepairs = async (
+        target: FakeKeychainStorage,
+        isWanted: (id: number) => boolean,
+    ) => {
+        for (const migration of repairsMigrations.filter(({ id }) =>
+            isWanted(id),
+        )) {
+            const revisionUtils = utils({
+                module: 'com.perawallet.wallet/keystore-repairs',
+                id: migration.id,
+                name: migration.name,
+            })
+            // 0008 and 0009 run under the supervisor, as the runner runs them:
+            // their flat-copy deletes wait for the gate.
+            if (migration.id <= LAST_SHIPPED_REPAIR) {
+                await migration.up(context(target), revisionUtils)
+            } else {
+                await superviseRevision(migration, REPAIRS_SUPERVISION)(
+                    context(target),
+                    revisionUtils,
+                )
+            }
         }
     }
 
+    // Upstream's adoption cannot run here, so the records it would take stay
+    // flat until the later repairs.
     const runChain = async (target: FakeKeychainStorage) => {
         await runPreflight(target)
-        await runRepairs(target)
+        await runRepairs(target, id => id <= LAST_SHIPPED_REPAIR)
     }
+
+    const runLaterRepairs = (target: FakeKeychainStorage) =>
+        runRepairs(target, id => id > LAST_SHIPPED_REPAIR)
 
     const metadataAt = (target: FakeKeychainStorage, id: string) =>
         decode(target.getString(METADATA_PREFIX + id) as string) as {
@@ -297,6 +319,37 @@ describe('canary.13 migration chain (preflight + repairs; upstream mocked)', () 
             expect(storage.getString(METADATA_PREFIX + id)).toBeUndefined()
             expect(storage.getString(MATERIAL_PREFIX + id)).toBeUndefined()
         }
+
+        for (const id of READOPTED) {
+            expect(storage.getString(id)).toBeUndefined()
+            expect(storage.getString(METADATA_PREFIX + id)).toBeDefined()
+            expect(storage.getString(MATERIAL_PREFIX + id)).toBeDefined()
+        }
+    })
+
+    it('re-adopts what upstream would have stranded and leaves the passkeys at their bare id', async () => {
+        await runChain(storage)
+        const passkeys = ['cred-plain', 'cred-wrapped']
+        const passkeysBefore = passkeys.map(id => storage.getString(id))
+
+        await runLaterRepairs(storage)
+
+        for (const id of LEFT_FLAT.filter(id => !passkeys.includes(id))) {
+            expect(storage.getString(id)).toBeUndefined()
+            expect(storage.getString(METADATA_PREFIX + id)).toBeDefined()
+            expect(storage.getString(MATERIAL_PREFIX + id)).toBeDefined()
+        }
+        expect(metadataAt(storage, 'algo25-child')).toMatchObject({
+            format: 'pkcs8',
+            metadata: { signAlgorithm: { name: 'Ed25519' } },
+        })
+        expect(passkeys.map(id => storage.getString(id))).toEqual(
+            passkeysBefore,
+        )
+
+        const after = storage.entries()
+        await runLaterRepairs(storage)
+        expect(storage.entries()).toEqual(after)
     })
 
     // A device that ran 7.0.4 carries `preflight: 4` AND `repairs: 3` in its

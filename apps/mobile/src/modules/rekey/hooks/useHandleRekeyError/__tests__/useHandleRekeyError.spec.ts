@@ -13,23 +13,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 
-const mockShowToast = vi.fn()
+const mockErrorToast = vi.fn()
 const mockShowError = vi.fn()
 
 vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
+    useToast: () => ({ errorToast: mockErrorToast }),
 }))
 
 vi.mock('@hooks/useErrorToast', () => ({
     useErrorToast: () => ({ showError: mockShowError }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
-}))
+vi.mock('@hooks/useLanguage')
 
 import { useHandleRekeyError } from '../useHandleRekeyError'
-import { RekeyError } from '@perawallet/wallet-core-transactions'
+import { DelegationError } from '@perawallet/wallet-core-transactions'
 
 describe('useHandleRekeyError', () => {
     beforeEach(() => {
@@ -39,10 +37,11 @@ describe('useHandleRekeyError', () => {
     it('shows the cancellation toast for a user_rejected error and does not show an error toast', () => {
         const { result } = renderHook(() => useHandleRekeyError())
 
-        result.current(new RekeyError('user_rejected'))
+        result.current(new DelegationError('user_rejected'))
 
-        expect(mockShowToast).toHaveBeenCalledWith(
-            expect.objectContaining({ type: 'error' }),
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'rekey.signing.user_rejected_title',
+            'rekey.signing.user_rejected_body',
         )
         expect(mockShowError).not.toHaveBeenCalled()
     })
@@ -51,17 +50,17 @@ describe('useHandleRekeyError', () => {
         const cause = new Error('algod unreachable')
         const { result } = renderHook(() => useHandleRekeyError())
 
-        result.current(new RekeyError('submission_failed', cause))
+        result.current(new DelegationError('submission_failed', cause))
 
         expect(mockShowError).toHaveBeenCalledWith(
             cause,
             'rekey.errors.submission_failed.title',
         )
-        expect(mockShowToast).not.toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
-    it('falls back to the RekeyError itself when no original cause is attached', () => {
-        const rekeyError = new RekeyError('build_failed')
+    it('falls back to the DelegationError itself when no original cause is attached', () => {
+        const rekeyError = new DelegationError('build_failed')
         const { result } = renderHook(() => useHandleRekeyError())
 
         result.current(rekeyError)
@@ -72,13 +71,13 @@ describe('useHandleRekeyError', () => {
         )
     })
 
-    it('shows a generic error toast for non-RekeyError values', () => {
+    it('shows a generic error toast for non-DelegationError values', () => {
         const error = new Error('boom')
         const { result } = renderHook(() => useHandleRekeyError())
 
         result.current(error)
 
         expect(mockShowError).toHaveBeenCalledWith(error)
-        expect(mockShowToast).not.toHaveBeenCalled()
+        expect(mockErrorToast).not.toHaveBeenCalled()
     })
 })

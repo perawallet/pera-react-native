@@ -11,12 +11,20 @@
  */
 
 import { useCallback, useState } from 'react'
-import { getSyncService } from '@perawallet/wallet-core-background'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import {
+    getSyncService,
+    type RefreshSource,
+} from '@perawallet/wallet-core-background'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { useIsMounted } from '@hooks/useIsMounted'
 
 type UseSyncRefreshParams = {
     addresses: string[]
+    /** The addresses' own chain: refresh syncs and invalidates within it. */
+    scope: ChainScope
 }
 
 export type UseSyncRefreshResult = {
@@ -29,8 +37,46 @@ export type UseSyncRefreshResult = {
 // or, worse, be dropped by a guard another instance still holds.
 const inFlightRefreshes = new Map<string, Promise<void>>()
 
-const buildRefreshKey = (addresses: string[], network: string) =>
-    `${network}:${[...addresses].sort().join(',')}`
+const buildRefreshKey = (addresses: string[], scope: ChainScope) =>
+    `${toScopeKey(scope)}:${[...addresses].sort().join(',')}`
+
+const refreshOnce = async (
+    key: string,
+    start: () => Promise<void>,
+): Promise<void> => {
+    const pending = inFlightRefreshes.get(key)
+    if (pending) return pending
+    // The sync service owns the invalidation fan-out; a second call here would
+    // re-fire it un-debounced for no new data.
+    const work = (async () => start())()
+    inFlightRefreshes.set(key, work)
+    try {
+        await work
+    } finally {
+        inFlightRefreshes.delete(key)
+    }
+}
+
+const useRefreshRunner = (run: () => Promise<void>): UseSyncRefreshResult => {
+    const isMounted = useIsMounted()
+    const [isRefreshing, setIsRefreshing] = useState(false)
+
+    const refresh = useCallback(() => {
+        setIsRefreshing(true)
+        void (async () => {
+            try {
+                await run()
+            } catch {
+                // Chiefly getSyncService() before init, but a pull gesture must
+                // never surface a crash — the periodic tick is the safety net.
+            } finally {
+                if (isMounted()) setIsRefreshing(false)
+            }
+        })()
+    }, [isMounted, run])
+
+    return { isRefreshing, refresh }
+}
 
 /**
  * Pull-to-refresh for DB-first screens. Their queries hold
@@ -43,40 +89,42 @@ const buildRefreshKey = (addresses: string[], network: string) =>
  */
 export const useSyncRefresh = ({
     addresses,
-}: UseSyncRefreshParams): UseSyncRefreshResult => {
-    const { network } = useNetwork()
-    const isMounted = useIsMounted()
-    const [isRefreshing, setIsRefreshing] = useState(false)
+    scope,
+}: UseSyncRefreshParams): UseSyncRefreshResult =>
+    useRefreshRunner(
+        useCallback(
+            () =>
+                refreshOnce(buildRefreshKey(addresses, scope), () =>
+                    getSyncService().refreshAccounts(addresses, scope),
+                ),
+            [addresses, scope],
+        ),
+    )
 
-    const refresh = useCallback(() => {
-        const key = buildRefreshKey(addresses, network)
-        setIsRefreshing(true)
-        void (async () => {
-            try {
-                const pending = inFlightRefreshes.get(key)
-                if (pending) {
-                    await pending
-                    return
-                }
-
-                // refreshAccounts owns the invalidation fan-out; a second call
-                // here would re-fire it un-debounced for no new data.
-                const work = (async () =>
-                    getSyncService().refreshAccounts(addresses, network))()
-                inFlightRefreshes.set(key, work)
-                try {
-                    await work
-                } finally {
-                    inFlightRefreshes.delete(key)
-                }
-            } catch {
-                // Chiefly getSyncService() before init, but a pull gesture must
-                // never surface a crash — the periodic tick is the safety net.
-            } finally {
-                if (isMounted()) setIsRefreshing(false)
-            }
-        })()
-    }, [addresses, isMounted, network])
-
-    return { isRefreshing, refresh }
-}
+/**
+ * `useSyncRefresh` over every network a screen shows, in one pull.
+ * `isUserRefresh` skips the backend's caches, whose forced reads have a small
+ * budget of their own: only a screen showing NFTs asks for it.
+ */
+export const useSyncRefreshAll = (
+    sources: readonly RefreshSource[],
+    { isUserRefresh = false }: { isUserRefresh?: boolean } = {},
+): UseSyncRefreshResult =>
+    useRefreshRunner(
+        useCallback(
+            () =>
+                refreshOnce(
+                    sources
+                        .map(({ addresses, scope }) =>
+                            buildRefreshKey(addresses, scope),
+                        )
+                        .sort()
+                        .join('|') + (isUserRefresh ? ':forced' : ''),
+                    () =>
+                        getSyncService().refreshSources(sources, {
+                            isUserRefresh,
+                        }),
+                ),
+            [sources, isUserRefresh],
+        ),
+    )

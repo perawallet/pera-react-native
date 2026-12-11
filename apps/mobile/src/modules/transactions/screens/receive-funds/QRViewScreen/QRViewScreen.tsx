@@ -19,11 +19,14 @@ import { CopyableText } from '@components/CopyableText'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
-import { getAccountDisplayName } from '@perawallet/wallet-core-accounts'
+import { ChainIcon } from '@modules/chain-ui/icon'
 import { useReceiveFunds } from '@modules/transactions/hooks'
 import { useQRViewScreen } from './useQRViewScreen'
 import { useStyles } from './styles'
-import { getTestProps } from '@utils/test-id-helper'
+
+// Drawn over the QR's centre rather than through its logo prop, so the chain's
+// icon keeps ChainIcon's circular clip; ecl 'H' leaves the covered modules recoverable.
+const LOGO_RATIO = 0.2
 
 export const QRViewScreen = () => {
     const { t } = useLanguage()
@@ -33,8 +36,14 @@ export const QRViewScreen = () => {
     const { onFinished } = useReceiveFunds()
     const {
         account,
-        deeplink,
-        canSelectAccount,
+        accountName,
+        address,
+        chainId,
+        receiveCaption,
+        canReceive,
+        canGoBack,
+        emptyTitle,
+        emptyBody,
         handleBack,
         handleCopyAddress,
         handleShareAddress,
@@ -43,27 +52,27 @@ export const QRViewScreen = () => {
     useNavigationHeader({
         left: (
             <PWIcon
-                name={canSelectAccount ? 'chevron-left' : 'cross'}
+                name={canGoBack ? 'chevron-left' : 'cross'}
                 onPress={handleBack}
             />
         ),
-        title: account ? (
+        title: accountName ? (
             <PWText
                 variant='h3'
                 numberOfLines={1}
             >
-                {getAccountDisplayName(account)}
+                {accountName}
             </PWText>
         ) : (
             ''
         ),
     })
 
-    if (!account) {
+    if (!account || !canReceive || !chainId) {
         return (
             <EmptyView
-                title={t('receive_funds.qrview.error_title')}
-                body={t('receive_funds.qrview.error_body')}
+                title={emptyTitle}
+                body={emptyBody}
                 button={
                     <PWButton
                         title={t('common.go_back.label')}
@@ -74,6 +83,10 @@ export const QRViewScreen = () => {
             />
         )
     }
+
+    // lanekeep-ignore-next-line pera/no-numeric-sizes reason: window width minus a 5xl margin on each side
+    const qrSize = width - theme.spacing['5xl'] * 2
+    const logoSize = Math.round(qrSize * LOGO_RATIO)
 
     return (
         <PWScreen
@@ -100,23 +113,38 @@ export const QRViewScreen = () => {
             <PWView style={styles.contentContainer}>
                 <PWView style={styles.qrContainer}>
                     <QRCode
-                        {...getTestProps('receive_qr_code')}
-                        value={deeplink}
-                        size={width - theme.spacing['5xl'] * 2}
-                        color='black'
-                        backgroundColor='white'
+                        testID='receive_qr_code'
+                        value={address}
+                        size={qrSize}
+                        color={theme.colors.qrCodeFg}
+                        backgroundColor={theme.colors.qrCodeBg}
                         quietZone={theme.spacing.sm}
+                        ecl='H'
                     />
+                    <PWView
+                        style={styles.logo}
+                        pointerEvents='none'
+                    >
+                        <ChainIcon
+                            chainId={chainId}
+                            size={logoSize}
+                        />
+                    </PWView>
                 </PWView>
                 <PWView style={styles.addressContainer}>
                     <CopyableText
-                        copyValue={account.address}
+                        copyValue={address}
                         style={styles.addressButton}
                     >
-                        <PWText style={styles.address}>
-                            {account.address}
-                        </PWText>
+                        <PWText style={styles.address}>{address}</PWText>
                     </CopyableText>
+                    <PWText
+                        variant='caption'
+                        style={styles.caption}
+                        testID='receive_chain_caption'
+                    >
+                        {receiveCaption}
+                    </PWText>
                 </PWView>
             </PWView>
         </PWScreen>

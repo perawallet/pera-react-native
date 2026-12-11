@@ -12,15 +12,19 @@
 
 import { useCallback } from 'react'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { useTransactionEncoder } from '@perawallet/wallet-core-blockchain'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
     ACTIONABLE_SIGN_REQUEST_STATUSES,
     type MultisigSignRequest,
 } from '@perawallet/wallet-core-multisig'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
 import { logger } from '@perawallet/wallet-core-shared'
+import { useCapableChainId } from '@hooks/useCapableChainIds'
+import { useLanguage } from '@hooks/useLanguage'
+import { useToast } from '@hooks/useToast'
 import { usePendingSignaturesSheetStore } from '../stores/usePendingSignaturesSheetStore'
 import { buildMultisigCosignRequest } from '../utils/buildMultisigCosignRequest'
+import { chainIdOfMultisigSignRequest } from '../utils/chainIdOfJointAccount'
 import { getInFlightCosignAddresses } from '../utils/getInFlightCosignAddresses'
 import { getLocalUnsignedSigners } from '../utils/getLocalUnsignedSigners'
 import { selectCosignDispatchAddresses } from '../utils/selectCosignDispatchAddresses'
@@ -48,16 +52,23 @@ export type UseHandleMultisigSignTapResult = (
  * prompt.
  */
 export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
+    const fallbackChainId = useCapableChainId('multisig')
     const openSheet = usePendingSignaturesSheetStore(state => state.openSheet)
     const accounts = useAllAccounts()
-    const { decodeTransaction } = useTransactionEncoder()
     const { addSignRequest, pendingSignRequests } = useSigningRequest()
+    const { t } = useLanguage()
+    const { errorToast } = useToast()
 
     return useCallback(
         (signRequest: MultisigSignRequest) => {
+            const chainId =
+                chainIdOfMultisigSignRequest(signRequest, accounts) ??
+                fallbackChainId
+            const scope = getSelectedScope(chainId)
             if (ACTIONABLE_SIGN_REQUEST_STATUSES.has(signRequest.status)) {
                 const { localKey, hardware } = splitLocalUnsignedSigners(
-                    getLocalUnsignedSigners(signRequest, accounts),
+                    getLocalUnsignedSigners(signRequest, accounts, chainId),
+                    chainId,
                 )
                 if (localKey.length > 0 && hardware.size === 0) {
                     const toDispatch = selectCosignDispatchAddresses({
@@ -68,6 +79,7 @@ export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
                         ),
                         threshold: signRequest.multisigAccount.threshold,
                         signedCount: getSignedResponseCount(signRequest),
+                        chainId,
                     })
                     for (const address of toDispatch) {
                         try {
@@ -75,7 +87,8 @@ export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
                                 buildMultisigCosignRequest({
                                     signRequest,
                                     signerAddress: address,
-                                    decodeTransaction,
+                                    scope,
+                                    localAccounts: accounts,
                                 }),
                             )
                         } catch (error) {
@@ -86,19 +99,29 @@ export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
                                 'Skipping invalid multisig cosign request',
                                 { error },
                             )
+                            errorToast(
+                                t(
+                                    'multisig.pending_signatures.cosign_rejected_title',
+                                ),
+                                t(
+                                    'multisig.pending_signatures.cosign_rejected_body',
+                                ),
+                            )
                         }
                     }
                     return
                 }
             }
-            openSheet(signRequest.id)
+            openSheet(signRequest.id, chainId)
         },
         [
             openSheet,
             accounts,
-            decodeTransaction,
             addSignRequest,
             pendingSignRequests,
+            errorToast,
+            t,
+            fallbackChainId,
         ],
     )
 }

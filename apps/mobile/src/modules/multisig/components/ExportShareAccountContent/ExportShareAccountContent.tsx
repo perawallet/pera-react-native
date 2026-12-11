@@ -13,6 +13,7 @@
 import { useWindowDimensions } from 'react-native'
 import { useTheme } from '@rneui/themed'
 import QRCode from 'react-native-qrcode-svg'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { PWButton, PWSheetLayout, PWText, PWView } from '@components/core'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
@@ -21,17 +22,19 @@ import { useStyles } from './styles'
 
 export type ExportShareAccountContentProps = {
     accountAddress: string
+    chainId: ChainId
 }
 
 export const ExportShareAccountContent = ({
     accountAddress,
+    chainId,
 }: ExportShareAccountContentProps) => {
     const { t } = useLanguage()
     const { width } = useWindowDimensions()
     const { theme } = useTheme()
     const styles = useStyles()
     const { exportUrl, handleCopyUrl, handleShareUrl } =
-        useExportShareAccountContent({ accountAddress })
+        useExportShareAccountContent({ accountAddress, chainId })
 
     return (
         <PWSheetLayout
@@ -40,9 +43,10 @@ export const ExportShareAccountContent = ({
             <PWView style={styles.qrSection}>
                 <QRCode
                     value={exportUrl}
+                    // lanekeep-ignore-next-line pera/no-numeric-sizes reason: window width minus a 5xl margin on each side
                     size={width - theme.spacing['5xl'] * 2}
-                    color='black'
-                    backgroundColor='white'
+                    color={theme.colors.qrCodeFg}
+                    backgroundColor={theme.colors.qrCodeBg}
                     quietZone={theme.spacing.sm}
                 />
                 <PWText

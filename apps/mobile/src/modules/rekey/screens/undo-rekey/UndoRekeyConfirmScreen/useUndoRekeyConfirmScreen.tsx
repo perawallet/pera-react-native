@@ -12,37 +12,60 @@
 
 import { useCallback, useRef } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
-    AccountTypes,
     getAccountDisplayName,
+    isWatchAccount,
+    useAuthorityOf,
     useFindAccountByAddress,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { config } from '@perawallet/wallet-core-config'
 import {
-    useRekeyFeePreflight,
-    useRekeyTransactionFeeQuery,
-    useSubmitRekeyMutation,
+    useDelegationFeePreflight,
+    useDelegationTransactionFeeQuery,
+    useSubmitDelegationMutation,
 } from '@perawallet/wallet-core-transactions'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useWebView } from '@modules/webview'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
-import { useHandleRekeyError } from '../../../hooks/useHandleRekeyError'
-import { useRekeyProposeHandoff } from '../../../hooks/useRekeyProposeHandoff'
-import { PreviousRekeyWarningSheet } from '../../../components/PreviousRekeyWarningSheet'
+import { useHandleRekeyError } from '@modules/rekey/hooks/useHandleRekeyError'
+import { useRekeyProposeHandoff } from '@modules/rekey/hooks/useRekeyProposeHandoff'
+import {
+    PreviousRekeyWarningSheet,
+    type RekeyWarningCopy,
+} from '@modules/rekey/components/PreviousRekeyWarningSheet'
 
 import type { Decimal } from 'decimal.js'
-import type { UndoRekeyStackParamList } from '../../../routes/undo-rekey/types'
+import type { UndoRekeyStackParamList } from '@modules/rekey/routes/undo-rekey/types'
 
 export type UseUndoRekeyConfirmScreenResult = {
-    source: WalletAccount | null
-    currentAuth: WalletAccount | null
-    feeAlgos: Decimal | undefined
+    source: Nullable<WalletAccount>
+    currentAuth: Nullable<WalletAccount>
+    feeAlgos: Optional<Decimal>
     feePending: boolean
     isSubmitting: boolean
     isUnderfunded: boolean
     handleContinuePress: () => void
+}
+
+const WARNING_COPY: RekeyWarningCopy = {
+    titleKey: i18nKey('rekey.undo.warning.title'),
+    bodyKey: i18nKey('rekey.undo.warning.body'),
+    confirmKey: i18nKey('rekey.undo.warning.confirm'),
+    cancelKey: i18nKey('rekey.undo.warning.cancel'),
+}
+
+const NO_AUTH_WARNING_COPY: RekeyWarningCopy = {
+    titleKey: i18nKey('rekey.undo.no_auth_warning.title'),
+    bodyKey: i18nKey('rekey.undo.no_auth_warning.body'),
+    confirmKey: i18nKey('rekey.undo.no_auth_warning.confirm'),
+    cancelKey: i18nKey('rekey.undo.no_auth_warning.cancel'),
 }
 
 export const useUndoRekeyConfirmScreen =
@@ -52,32 +75,44 @@ export const useUndoRekeyConfirmScreen =
             useRoute<RouteProp<UndoRekeyStackParamList, 'UndoRekeyConfirm'>>()
         const { sourceAddress } = route.params
 
-        const source = useFindAccountByAddress(sourceAddress)
-        const currentAuth = useFindAccountByAddress(source?.rekeyAddress ?? '')
+        const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const source = useFindAccountByAddress(sourceAddress, scope)
+        const sourceAuthority = useAuthorityOf(source, scope)
+        const currentAuth = useFindAccountByAddress(
+            sourceAuthority ?? '',
+            scope,
+        )
 
         const { t } = useLanguage()
         const handleRekeyError = useHandleRekeyError()
         const { pushWebView } = useWebView()
         const { request: requestBottomSheet } = useBottomSheet()
-        const { submitAsync, isPending: isSubmitting } = useSubmitRekeyMutation(
-            {
+        const haptics = useHaptics()
+        const { submitAsync, isPending: isSubmitting } =
+            useSubmitDelegationMutation({
+                scope,
                 signingMetadata: {
                     name: t('rekey.signing.source_name'),
                     description: t('rekey.signing.source_description'),
                 },
-            },
-        )
+            })
         // Undo rekeys the account back to itself, so source and rekey-to
         // address are the same.
-        const { feeAlgos, isPending: feePending } = useRekeyTransactionFeeQuery(
-            sourceAddress,
-            sourceAddress,
-        )
+        const { fee: feeAlgos, isPending: feePending } =
+            useDelegationTransactionFeeQuery(
+                sourceAddress,
+                sourceAddress,
+                scope,
+            )
         // The source pays the undo fee — block before any sign request is
         // created (and before the Ledger device prompt for hardware auths).
-        const { isUnderfunded } = useRekeyFeePreflight(sourceAddress, feeAlgos)
+        const { isUnderfunded } = useDelegationFeePreflight(
+            sourceAddress,
+            feeAlgos,
+            scope,
+        )
 
-        // Undoing the rekey of a shared account is a multisig propose whose
+        // Undoing a rekey whose authority is a multisig is a propose whose
         // signing Promise never resolves — hand off to the pending-signatures
         // sheet on the 'proposed' event instead of leaving the CTA spinning.
         const { markSubmitted, hasHandedOff } = useRekeyProposeHandoff(() =>
@@ -99,15 +134,15 @@ export const useUndoRekeyConfirmScreen =
             markSubmitted()
             try {
                 await submitAsync({
-                    sourceAddress: source.address,
-                    rekeyToAddress: source.address,
+                    sourceAddress,
+                    authorityAddress: sourceAddress,
                 })
                 // A multisig propose already handed off via the 'proposed'
                 // event; don't also show the success screen.
                 if (hasHandedOff()) return
                 navigation.navigate('UndoRekey', {
                     screen: 'UndoRekeySuccess',
-                    params: { sourceAddress: source.address },
+                    params: { sourceAddress },
                 })
             } catch (error) {
                 // After a propose handoff the signing Promise eventually
@@ -120,6 +155,7 @@ export const useUndoRekeyConfirmScreen =
             navigation,
             handleRekeyError,
             source,
+            sourceAddress,
             isUnderfunded,
             markSubmitted,
             hasHandedOff,
@@ -148,18 +184,17 @@ export const useUndoRekeyConfirmScreen =
                 navigation.goBack()
                 return
             }
-            const sourceName = getAccountDisplayName(source)
+            const sourceName = getAccountDisplayName(source, scope.chainId)
             const currentAuthName = currentAuth
-                ? getAccountDisplayName(currentAuth)
+                ? getAccountDisplayName(currentAuth, scope.chainId)
                 : ''
-            const willBecomeNoAuth = source.type === AccountTypes.watch
-            const i18nPrefix = willBecomeNoAuth
-                ? 'rekey.undo.no_auth_warning'
-                : 'rekey.undo.warning'
+            const willBecomeNoAuth = isWatchAccount(source)
+            const copy = willBecomeNoAuth ? NO_AUTH_WARNING_COPY : WARNING_COPY
+            haptics.warning()
             const confirmed = await requestBottomSheet<boolean>({
                 contents: (
                     <PreviousRekeyWarningSheet
-                        i18nPrefix={i18nPrefix}
+                        copy={copy}
                         testID='undo-rekey-warning-sheet'
                         currentAuthName={currentAuthName}
                         sourceName={sourceName}
@@ -178,10 +213,12 @@ export const useUndoRekeyConfirmScreen =
             currentAuth,
             isUnderfunded,
             requestBottomSheet,
+            haptics,
             handleLearnMore,
             handleRekeyError,
             navigation,
             submit,
+            scope.chainId,
         ])
 
         const handleContinuePress = useCallback(async () => {

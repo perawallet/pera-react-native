@@ -14,26 +14,32 @@ import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
     getAssetsQueryKey,
+    isNativeAssetId,
     useSingleAssetDetailsQuery,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { isAlgoAssetId, type Network } from '@perawallet/wallet-core-shared'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 type UseSeedSwapRouteAssetsParams = {
     assetInId?: string
     assetOutId?: string
+    /** Where a cross-chain output lives; `scope` otherwise. */
+    assetOutScope?: ChainScope
+    /** Nothing is seeded without one. */
+    scope: Nullable<ChainScope>
 }
 
 // Swap chips read assets from the local DB only, so a non-opted-in asset won't
 // show. Seed it via setQueryData (not invalidate) to update despite staleTime.
 const seedAssetCache = (
     queryClient: QueryClient,
-    network: Network,
+    scope: ChainScope,
     assetId: string,
     asset: PeraAsset,
 ): void => {
-    const key = getAssetsQueryKey([assetId], network)
+    const key = getAssetsQueryKey([assetId], scope)
     queryClient.setQueryData<PeraAsset[]>(key, prev =>
         prev?.some(existing => existing.assetId === assetId)
             ? prev
@@ -44,31 +50,43 @@ const seedAssetCache = (
 export const useSeedSwapRouteAssets = ({
     assetInId,
     assetOutId,
+    assetOutScope,
+    scope,
 }: UseSeedSwapRouteAssetsParams): void => {
-    const { network } = useNetwork()
+    // Without a swap scope every route id is '' and both queries stay
+    // disabled; the home scope only fills the hook's required argument.
+    const homeScope = useHomeChainScope()
+    const queryScope = scope ?? homeScope
+    const outScope = scope && (assetOutScope ?? scope)
     const queryClient = useQueryClient()
 
-    // ALGO is always in the DB and the API skips it, so only seed non-ALGO ids.
-    // An empty-string id disables the query via its `enabled: !!assetId.length`.
-    const routeAssetId = (id?: string): string =>
-        id && !isAlgoAssetId(id) ? id : ''
+    // The native asset is always in the DB and the API skips it, so only seed
+    // other ids. An empty-string id disables the query via its
+    // `enabled: !!assetId.length`.
+    const routeAssetId = (
+        id: Optional<string>,
+        idScope: Nullable<ChainScope>,
+    ): string =>
+        id && idScope && !isNativeAssetId(idScope.chainId, id) ? id : ''
 
     const { data: outAsset } = useSingleAssetDetailsQuery(
-        routeAssetId(assetOutId),
+        routeAssetId(assetOutId, outScope),
+        outScope ?? queryScope,
     )
     const { data: inAsset } = useSingleAssetDetailsQuery(
-        routeAssetId(assetInId),
+        routeAssetId(assetInId, scope),
+        queryScope,
     )
 
     useEffect(() => {
-        if (assetOutId && outAsset) {
-            seedAssetCache(queryClient, network, assetOutId, outAsset)
+        if (outScope && assetOutId && outAsset) {
+            seedAssetCache(queryClient, outScope, assetOutId, outAsset)
         }
-    }, [assetOutId, outAsset, network, queryClient])
+    }, [assetOutId, outAsset, queryClient, outScope])
 
     useEffect(() => {
-        if (assetInId && inAsset) {
-            seedAssetCache(queryClient, network, assetInId, inAsset)
+        if (scope && assetInId && inAsset) {
+            seedAssetCache(queryClient, scope, assetInId, inAsset)
         }
-    }, [assetInId, inAsset, network, queryClient])
+    }, [assetInId, inAsset, queryClient, scope])
 }

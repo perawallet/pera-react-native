@@ -114,25 +114,25 @@ export const AutofillPickerScreen = ({ caller }: AutofillPickerScreenProps) => {
                     </PWText>
                 )}
 
-                {isUnlocked ? (
-                    logins.length === 0 ? (
-                        <PWText
-                            variant='caption'
-                            style={styles.empty}
-                        >
-                            {t('settings.passwords.autofill_picker_empty')}
-                        </PWText>
-                    ) : (
-                        <PWView style={styles.list}>
-                            <PWFlatList
-                                data={logins}
-                                keyExtractor={keyExtractor}
-                                renderItem={renderItem}
-                                testID='autofill_picker_list'
-                            />
-                        </PWView>
-                    )
-                ) : (
+                {isUnlocked && logins.length === 0 && (
+                    <PWText
+                        variant='caption'
+                        style={styles.empty}
+                    >
+                        {t('settings.passwords.autofill_picker_empty')}
+                    </PWText>
+                )}
+                {isUnlocked && logins.length > 0 && (
+                    <PWView style={styles.list}>
+                        <PWFlatList
+                            data={logins}
+                            keyExtractor={keyExtractor}
+                            renderItem={renderItem}
+                            testID='autofill_picker_list'
+                        />
+                    </PWView>
+                )}
+                {!isUnlocked && (
                     <PWButton
                         variant='primary'
                         title={t(

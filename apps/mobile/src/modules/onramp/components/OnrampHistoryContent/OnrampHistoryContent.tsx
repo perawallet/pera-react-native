@@ -10,22 +10,19 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
-import { useTheme } from '@rneui/themed'
-import { PWFlatList, PWView } from '@components/core'
+import { PWFlatList, PWLoadingIndicator, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
-import { trackEvent, OnrampEvent } from '@analytics'
+import { OnrampEvent } from '@analytics'
+import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import type {
     OnrampStatus,
     RampHistoryItem,
 } from '@perawallet/wallet-core-onramp'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { useBottomSheet } from '@modules/bottom-sheet'
-import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
-import { OnrampHistoryListItem } from './OnrampHistoryListItem'
+import { ONRAMP_STATUS_DESCRIPTORS } from '../OnrampStatusBadge'
 import { useOnrampHistory } from './useOnrampHistory'
 import { useStyles } from './styles'
 
@@ -50,8 +47,6 @@ export const OnrampHistoryContent = ({
 }: OnrampHistoryContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { theme } = useTheme()
-    const { request: requestBottomSheet } = useBottomSheet()
 
     const {
         items,
@@ -60,49 +55,16 @@ export const OnrampHistoryContent = ({
         isLoading,
         isFetchingNextPage,
         isError,
-        hasNextPage,
-        fetchNextPage,
+        isAccountNotOnDevice,
+        handleEndReached,
+        renderItem,
+        ItemSeparator,
     } = useOnrampHistory(isActive)
 
-    const handleEndReached = useCallback(() => {
-        if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage()
-        }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage])
-
-    const handleItemPress = useCallback(
-        (item: RampHistoryItem) => {
-            void requestBottomSheet({
-                contents: <OnrampOrderDetailsContent item={item} />,
-                options: {
-                    size: 'modal',
-                    enablePanDownToClose: true,
-                    // OnrampOrderDetailsContent uses PWSheetLayout, which
-                    // brings its own scroll container + safe-area padding.
-                    autoCreateContainer: false,
-                },
-            })
-        },
-        [requestBottomSheet],
-    )
-
-    const renderItem = useCallback(
-        ({ item }: { item: RampHistoryItem }) => (
-            <OnrampHistoryListItem
-                item={item}
-                onPress={handleItemPress}
-            />
-        ),
-        [handleItemPress],
-    )
-
-    const ItemSeparator = useCallback(
-        () => <PWView style={styles.itemSeparator} />,
-        [styles.itemSeparator],
-    )
+    const trackOnrampEvent = useTrackOnrampEvent()
 
     const handleFilterPress = (value: Nullable<OnrampStatus>) => {
-        trackEvent(OnrampEvent.HistoryCategoryTap)
+        trackOnrampEvent(OnrampEvent.HistoryCategoryTap)
         setStatusFilter(value)
     }
 
@@ -113,7 +75,7 @@ export const OnrampHistoryContent = ({
                 label:
                     value === null
                         ? t('onramp.history.filter_all')
-                        : t(`onramp.status.${value}`),
+                        : t(ONRAMP_STATUS_DESCRIPTORS[value].labelKey),
                 testID: `onramp-history-filter-${value ?? 'all'}`,
             }))}
             selectedValue={statusFilter}
@@ -123,6 +85,16 @@ export const OnrampHistoryContent = ({
     )
 
     const renderEmpty = () => {
+        if (isAccountNotOnDevice) {
+            return (
+                <EmptyState
+                    visual='purchases'
+                    placement='tab'
+                    title={t('onramp.history.not_on_device_title')}
+                    body={t('onramp.history.not_on_device_body')}
+                />
+            )
+        }
         if (isError) {
             return (
                 <EmptyView
@@ -142,8 +114,9 @@ export const OnrampHistoryContent = ({
             )
         }
         return (
-            <EmptyView
-                icon='info'
+            <EmptyState
+                visual='purchases'
+                placement='tab'
                 title={t('onramp.history.empty_title')}
                 body={t('onramp.history.empty_body')}
             />
@@ -173,9 +146,7 @@ export const OnrampHistoryContent = ({
                 ListFooterComponent={
                     isFetchingNextPage ? (
                         <PWView style={styles.footer}>
-                            <ActivityIndicator
-                                color={theme.colors.linkPrimary}
-                            />
+                            <PWLoadingIndicator />
                         </PWView>
                     ) : null
                 }

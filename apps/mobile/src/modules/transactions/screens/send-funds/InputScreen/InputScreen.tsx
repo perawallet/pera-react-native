@@ -10,138 +10,55 @@
  limitations under the License
  */
 
-import { PWButton, PWIcon, PWScreen, PWText, PWView } from '@components/core'
+import { PWButton, PWScreen, PWText, PWView } from '@components/core'
 import { Decimal } from 'decimal.js'
 
 import { AssetAmount } from '@components/AssetAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useStyles } from './styles'
-import { AccountAssetItemView } from '@modules/assets/components/AssetItem/AccountAssetItemView'
+import { AccountAssetItemView } from '@modules/assets'
 import { NumberPad } from '@components/NumberPad'
-import { useSendFunds } from '@modules/transactions/hooks'
-import { AddNoteContent } from '../../../components/send-funds/AddNoteContent'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { SendFundsInfoContent } from '../../../components/send-funds/SendFundsInfoContent'
-import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { LoadingView } from '@components/LoadingView'
-import { useBottomSheet } from '@modules/bottom-sheet'
 import { useInputScreen } from './useInputScreen'
+import { useInputScreenActions } from './useInputScreenActions'
 import { useLanguage } from '@hooks/useLanguage'
-import { useNavigation } from '@react-navigation/native'
-import type { StackNavigationProp } from '@react-navigation/stack'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
-import { usePreferences } from '@perawallet/wallet-core-settings'
-import { UserPreferences } from '@constants/user-preferences'
-import { SHORT_PROMPT_DISPLAY_DELAY } from '@constants/ui'
 
 export const InputScreen = () => {
     const styles = useStyles()
-    const navigation =
-        useNavigation<StackNavigationProp<SendFundsStackParamList>>()
     const {
         asset,
         accountAssetBalance,
-        accountInformation,
+        isBalanceReady,
+        isMaxDisabled,
         cryptoValue,
+        isFeeReserveHintVisible,
         setMax,
         handleKey,
+        handlePaste,
         handleNext,
         isResolvingDestination,
         isCollectible,
+        canAddNote,
     } = useInputScreen()
-    const selectedAccount = useSelectedAccount()
-    const { canSelectAsset, note, onFinished } = useSendFunds()
+    const scope = useSendScope()
+    const { note } = useSendFunds()
     const { t } = useLanguage()
-    const { request: requestBottomSheet } = useBottomSheet()
 
-    const openNote = useCallback(() => {
-        void requestBottomSheet({
-            contents: <AddNoteContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
+    const { openNote, headerRight, headerTitle, amountRef } =
+        useInputScreenActions({
+            asset,
+            accountAssetBalance,
+            isBalanceReady,
+            cryptoValue,
+            isResolvingDestination,
+            handleKey,
+            handlePaste,
+            handleNext,
         })
-    }, [requestBottomSheet])
-
-    const openInfo = useCallback(() => {
-        void requestBottomSheet({
-            contents: <SendFundsInfoContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [requestBottomSheet])
-
-    const { getPreference } = usePreferences()
-    const hasAgreed = getPreference(UserPreferences.transactionInfoAgreed)
-    const hasAutoOpenedRef = useRef(false)
-    useEffect(() => {
-        if (hasAgreed || hasAutoOpenedRef.current) return
-        hasAutoOpenedRef.current = true
-        const timer = setTimeout(() => {
-            openInfo()
-        }, SHORT_PROMPT_DISPLAY_DELAY)
-        return () => clearTimeout(timer)
-    }, [hasAgreed, openInfo])
-
-    const handleBack = useCallback(() => {
-        if (canSelectAsset) {
-            navigation.navigate('AssetSelection')
-        } else {
-            onFinished?.()
-        }
-    }, [canSelectAsset, navigation, onFinished])
-
-    // Memoize the header nodes so their identities stay stable across renders.
-    // useNavigationHeader lists them as effect deps and calls setOptions; passing
-    // fresh JSX every render re-fires the effect → setOptions → re-render loop
-    // ("Maximum update depth exceeded" on the async-loading ASA path).
-    const headerLeft = useMemo(
-        () => (
-            <PWIcon
-                name={canSelectAsset ? 'chevron-left' : 'cross'}
-                onPress={handleBack}
-            />
-        ),
-        [canSelectAsset, handleBack],
-    )
-    const headerRight = useMemo(
-        () => (
-            <PWIcon
-                name='info'
-                onPress={openInfo}
-            />
-        ),
-        [openInfo],
-    )
-    const headerTitle = useMemo(
-        () => (
-            <PWView style={styles.headerTitleContainer}>
-                <PWText>
-                    {t('send_funds.input_view.title', {
-                        asset: asset?.name,
-                    })}
-                </PWText>
-                <AccountDisplay
-                    account={selectedAccount ?? undefined}
-                    style={styles.accountDisplay}
-                    iconProps={{ size: 'sm' }}
-                    showChevron={false}
-                    compact
-                />
-            </PWView>
-        ),
-        [styles, t, asset?.name, selectedAccount],
-    )
 
     useNavigationHeader({
-        left: headerLeft,
         right: headerRight,
         title: headerTitle,
     })
@@ -152,7 +69,7 @@ export const InputScreen = () => {
     // useTransactionSendFlow) — not to render the amount form. Gating on
     // it kept the whole Send entry point on a spinner while offline.
     // The DB-backed gates below resolve offline.
-    if (!asset || !accountAssetBalance || !accountInformation) {
+    if (!asset || !accountAssetBalance || !isBalanceReady) {
         return <LoadingView variant='circle' />
     }
 
@@ -180,24 +97,33 @@ export const InputScreen = () => {
         >
             <PWView style={styles.contentContainer}>
                 <PWView style={styles.mainContentContainer}>
-                    <AssetAmount
-                        asset={asset}
-                        value={
-                            cryptoValue
-                                ? new Decimal(cryptoValue)
-                                : new Decimal(0)
-                        }
-                        rawValue={cryptoValue ?? undefined}
-                        ignorePrivacyMode
-                        variant='h1'
-                        style={[
-                            cryptoValue
-                                ? styles.amount
-                                : styles.amountPlaceholder,
-                            styles.h1,
-                        ]}
-                        showSymbol={false}
-                    />
+                    <PWView
+                        ref={amountRef}
+                        focusable
+                        accessibilityLabel={t('send_funds.input.amount_label')}
+                        testID='send_input_amount'
+                    >
+                        <AssetAmount
+                            chainId={scope.chainId}
+                            asset={asset}
+                            value={
+                                cryptoValue
+                                    ? new Decimal(cryptoValue)
+                                    : new Decimal(0)
+                            }
+                            rawValue={cryptoValue ?? undefined}
+                            ignorePrivacyMode
+                            variant='h1'
+                            style={[
+                                cryptoValue
+                                    ? styles.amount
+                                    : styles.amountPlaceholder,
+                                styles.h1,
+                            ]}
+                            showSymbol={false}
+                            shouldFitWidth
+                        />
+                    </PWView>
                     {!isCollectible && (
                         <PreferredAmount
                             sourceAmount={
@@ -205,29 +131,44 @@ export const InputScreen = () => {
                             }
                             ignorePrivacyMode
                             sourceAssetId={accountAssetBalance?.assetId ?? ''}
+                            scope={scope}
                             showSymbol
                             variant='h1'
                             style={styles.amountPlaceholder}
                         />
                     )}
+                    {isFeeReserveHintVisible && (
+                        <PWText
+                            variant='caption'
+                            style={styles.feeReserveHint}
+                            testID='send_input_fee_reserve_hint'
+                        >
+                            {t('send_funds.input.fee_reserve_hint')}
+                        </PWText>
+                    )}
 
                     <PWView style={styles.buttonContainer}>
-                        <PWButton
-                            title={
-                                note
-                                    ? t('send_funds.confirmation.edit')
-                                    : t('send_funds.add_note.button')
-                            }
-                            variant='secondary'
-                            style={styles.secondaryButton}
-                            onPress={openNote}
-                            testID='send_input_note_button'
-                        />
+                        {canAddNote && (
+                            <PWButton
+                                title={
+                                    note
+                                        ? t('send_funds.confirmation.edit')
+                                        : t('send_funds.add_note.button')
+                                }
+                                variant='secondary'
+                                paddingStyle='dense'
+                                style={styles.secondaryButton}
+                                onPress={openNote}
+                                testID='send_input_note_button'
+                            />
+                        )}
                         <PWButton
                             title={t('send_funds.input.max')}
                             variant='secondary'
+                            paddingStyle='dense'
                             style={styles.secondaryButton}
                             onPress={setMax}
+                            isDisabled={isMaxDisabled}
                             testID='send_input_max_button'
                         />
                     </PWView>
@@ -242,6 +183,7 @@ export const InputScreen = () => {
 
                 <AccountAssetItemView
                     accountBalance={accountAssetBalance}
+                    scope={scope}
                     style={styles.assetDisplay}
                 />
             </PWView>

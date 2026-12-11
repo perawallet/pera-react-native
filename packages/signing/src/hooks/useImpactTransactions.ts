@@ -11,15 +11,20 @@
  */
 
 import { useMemo } from 'react'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
+import type {
+    ChainScope,
+    TransactionNative,
+} from '@perawallet/wallet-core-chain-contract'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
-import type { TransactionSignRequest } from '../models'
+import { needsSimulation } from '../chain-adapter'
+import { isTransactionRequest, type SignRequest } from '../models'
+import { reviewGroupOf } from '../models/reviewGroup'
 import { useSigningPipeline } from './useSigningPipeline'
 import { useGroupSimulationQuery } from './useGroupSimulationQuery'
 
 type UseImpactTransactionsResult = {
     /** Top-level group plus any inner transactions surfaced by simulation. */
-    transactions: PeraDisplayableTransaction[]
+    transactions: TransactionNative[]
     signableAddresses: Set<string>
     isSimulating: boolean
     /**
@@ -40,23 +45,29 @@ type UseImpactTransactionsResult = {
  * simulation and append the flattened inner txns. Simulation is best-effort:
  * any failure falls back to the top-level group so the sheet never blocks on it.
  */
-export const useImpactTransactions = (): UseImpactTransactionsResult => {
+export const useImpactTransactions = (
+    scope: ChainScope,
+): UseImpactTransactionsResult => {
     const { allTransactions, signableAddresses, currentRequest } =
         useSigningPipeline()
-    const request = currentRequest as Optional<TransactionSignRequest>
+    const request = currentRequest as Optional<SignRequest>
 
     // The full pre-filter group (or txs) in raw form, for the composer.
-    const groupTxs = request?.groupContext ?? request?.txs
+    const groupTxs =
+        request && isTransactionRequest(request)
+            ? reviewGroupOf(request).transactions
+            : undefined
 
     const hasAppCall = useMemo(
-        () => allTransactions.some(tx => tx.txType === 'appl'),
-        [allTransactions],
+        () => needsSimulation(scope.chainId, allTransactions),
+        [scope.chainId, allTransactions],
     )
 
     const simulation = useGroupSimulationQuery({
         requestId: request?.id,
         groupTxs,
         enabled: hasAppCall,
+        scope,
     })
 
     if (simulation.isError) {
@@ -67,7 +78,7 @@ export const useImpactTransactions = (): UseImpactTransactionsResult => {
     }
 
     const transactions = useMemo(() => {
-        if (simulation.data && simulation.data.length > 0) {
+        if (simulation.data.length > 0) {
             return [...allTransactions, ...simulation.data]
         }
         return allTransactions

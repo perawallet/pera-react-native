@@ -14,13 +14,15 @@ import {
     type CardTransaction,
     TransactionSign,
 } from '@perawallet/wallet-core-card'
+import { type I18nKey, i18nKey } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
-export type CardTransactionSection = {
+export type CardTransactionSection<T = CardTransaction> = {
     /** Stable `YYYY-MM` key for the month. */
     key: string
     /** Display title, e.g. "July". */
     title: string
-    data: CardTransaction[]
+    data: T[]
 }
 
 // Month names come from `Intl` (the same `en-US` convention as `formatDisplayDate`
@@ -51,23 +53,24 @@ const timeFormatter = new Intl.DateTimeFormat('en-US', {
 // malformed row can't crash `Intl.format` (which throws on an Invalid Date).
 const UNKNOWN_MONTH_KEY = 'unknown'
 
-const parseDateTime = (dateTime: string): Date | null => {
+const parseDateTime = (dateTime: string): Nullable<Date> => {
     const date = new Date(dateTime)
     return Number.isNaN(date.getTime()) ? null : date
 }
 
 /**
- * Groups card transactions into month sections, newest month first and newest
- * transaction first within each. Uses UTC so grouping is timezone-stable.
+ * Groups dated rows (card transactions, wallet history) into month sections,
+ * newest month first and newest row first within each. Uses UTC so grouping is
+ * timezone-stable.
  */
-export const groupCardTransactionsByMonth = (
-    transactions: CardTransaction[],
-): CardTransactionSection[] => {
+export const groupCardTransactionsByMonth = <T extends { dateTime: string }>(
+    transactions: T[],
+): CardTransactionSection<T>[] => {
     const sorted = [...transactions].sort((a, b) =>
         b.dateTime.localeCompare(a.dateTime),
     )
 
-    const sections: CardTransactionSection[] = []
+    const sections: CardTransactionSection<T>[] = []
     const indexByKey = new Map<string, number>()
 
     for (const transaction of sorted) {
@@ -144,37 +147,48 @@ export const getCardTransactionKind = (
  */
 // Map (not object literal): an open-set wire value like "Constructor" must
 // miss, not resolve through Object.prototype.
-const MERCHANT_TYPE_LABEL_KEYS = new Map<string, string>([
-    ['instore', 'peraCard.transactions.merchant_type_in_store'],
-    ['instorewithpin', 'peraCard.transactions.merchant_type_in_store_with_pin'],
-    ['outofwalletonline', 'peraCard.transactions.merchant_type_online'],
-    ['atm', 'peraCard.transactions.merchant_type_atm'],
+const MERCHANT_TYPE_LABEL_KEYS = new Map<string, I18nKey>([
+    ['instore', i18nKey('peraCard.transactions.merchant_type_in_store')],
+    [
+        'instorewithpin',
+        i18nKey('peraCard.transactions.merchant_type_in_store_with_pin'),
+    ],
+    [
+        'outofwalletonline',
+        i18nKey('peraCard.transactions.merchant_type_online'),
+    ],
+    ['atm', i18nKey('peraCard.transactions.merchant_type_atm')],
 ])
 
 export const getCardMerchantTypeLabelKey = (
     merchantType: string,
-): string | undefined =>
-    MERCHANT_TYPE_LABEL_KEYS.get(merchantType.toLowerCase())
+): Optional<I18nKey> => MERCHANT_TYPE_LABEL_KEYS.get(merchantType.toLowerCase())
 
 /**
  * Friendly-label i18n keys for Baanx `mccCategory` — a documented closed enum
  * (SUBSCRIPTIONS, FOOD, TRAVEL, ENTERTAINMENT, HEALTH, ATM, UTILITIES, MISC).
  * Still tolerant: unknown values return undefined so the raw string shows.
  */
-const MCC_CATEGORY_LABEL_KEYS = new Map<string, string>([
-    ['SUBSCRIPTIONS', 'peraCard.transactions.mcc_category_subscriptions'],
-    ['FOOD', 'peraCard.transactions.mcc_category_food'],
-    ['TRAVEL', 'peraCard.transactions.mcc_category_travel'],
-    ['ENTERTAINMENT', 'peraCard.transactions.mcc_category_entertainment'],
-    ['HEALTH', 'peraCard.transactions.mcc_category_health'],
-    ['ATM', 'peraCard.transactions.mcc_category_atm'],
-    ['UTILITIES', 'peraCard.transactions.mcc_category_utilities'],
-    ['MISC', 'peraCard.transactions.mcc_category_misc'],
+const MCC_CATEGORY_LABEL_KEYS = new Map<string, I18nKey>([
+    [
+        'SUBSCRIPTIONS',
+        i18nKey('peraCard.transactions.mcc_category_subscriptions'),
+    ],
+    ['FOOD', i18nKey('peraCard.transactions.mcc_category_food')],
+    ['TRAVEL', i18nKey('peraCard.transactions.mcc_category_travel')],
+    [
+        'ENTERTAINMENT',
+        i18nKey('peraCard.transactions.mcc_category_entertainment'),
+    ],
+    ['HEALTH', i18nKey('peraCard.transactions.mcc_category_health')],
+    ['ATM', i18nKey('peraCard.transactions.mcc_category_atm')],
+    ['UTILITIES', i18nKey('peraCard.transactions.mcc_category_utilities')],
+    ['MISC', i18nKey('peraCard.transactions.mcc_category_misc')],
 ])
 
 export const getCardMccCategoryLabelKey = (
     mccCategory: string,
-): string | undefined => MCC_CATEGORY_LABEL_KEYS.get(mccCategory.toUpperCase())
+): Optional<I18nKey> => MCC_CATEGORY_LABEL_KEYS.get(mccCategory.toUpperCase())
 
 /** Relative date as a translatable descriptor; the row maps it to copy. */
 export type CardTransactionRelativeDate =

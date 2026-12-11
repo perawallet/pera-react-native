@@ -12,22 +12,42 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Linking } from 'react-native'
 import { Decimal } from 'decimal.js'
-import { NoConnectionError } from '@perawallet/wallet-core-shared'
-import type { RampPair, MeldQuote } from '@perawallet/wallet-core-onramp'
+import {
+    NoConnectionError,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
+import {
+    RampSponsorUnavailableError,
+    type RampQuote,
+} from '@perawallet/wallet-core-onramp'
+import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
+import {
+    makeAlgoToken,
+    makeDepositToken,
+    makeFiatToken,
+    makeRampPair,
+    makeRampToken,
+} from '@test-utils/rampFixtures'
 import { useOnrampConfirm } from '../useOnrampConfirm'
 
 // --- mock fns -------------------------------------------------------------
 
 const mockCreateRampOrder = vi.fn()
+const mockRememberDepositInstructions = vi.fn()
 const mockEnsureOptIn = vi.fn()
 const mockErrorToast = vi.fn()
+const mockInfoToast = vi.fn()
+const mockRefreshQuotes = vi.fn()
+let mockIsQuoteOrdered = false
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
 }))
 
 let mockSelectedAccountAddress: string | null = 'ACCOUNT_ADDRESS'
+let mockStoredAccountAddress: string | null | undefined = undefined
 let mockNetwork = 'mainnet'
 
 // --- mocks ----------------------------------------------------------------
@@ -38,27 +58,65 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     >('@perawallet/wallet-core-onramp')
     return {
         ...actual,
+        isRampQuoteOrdered: () => mockIsQuoteOrdered,
+        useEnsureRampDestination: () => ({
+            ensureCanReceive: mockEnsureOptIn,
+        }),
         useCreateRampOrderMutation: () => ({
             mutateAsync: mockCreateRampOrder,
         }),
-        useEnsureDestinationOptIn: () => ({ ensureOptIn: mockEnsureOptIn }),
-        useOnramp: () => ({ senderAddress: 'SENDER_ADDRESS' }),
+        useOnramp: () => ({
+            rememberDepositInstructions: mockRememberDepositInstructions,
+        }),
     }
 })
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccountAddress: () => ({
-        selectedAccountAddress: mockSelectedAccountAddress,
-    }),
-    useAccountsStore: {
-        getState: () => ({
-            selectedAccountAddress: mockSelectedAccountAddress,
-        }),
-    },
+vi.mock('@perawallet/wallet-core-accounts', async () => ({
+    // Real enums (models/accounts has no runtime imports): components reached
+    // through module barrels read them at import time.
+    ...(await vi.importActual<object>(
+        '@packages/accounts/src/models/accounts',
+    )),
+    getSelectedAccount: () => storedAccountMock(),
+    addressOn: (
+        account: { chains: Record<string, { address: string }> },
+        scope: { chainId: string },
+    ) => account.chains[scope.chainId]?.address,
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: () => ({ network: mockNetwork }),
+const accountAt = (address: string | null) =>
+    address === null
+        ? null
+        : {
+              id: 'selected',
+              custody: { kind: 'watch' },
+              chains: { algorand: { address } },
+          }
+
+const selectedAccountMock = () => accountAt(mockSelectedAccountAddress)
+
+// getSelectedAccount() re-reads at confirm time, so it can diverge from the
+// account the form rendered with.
+const storedAccountMock = () =>
+    accountAt(
+        mockStoredAccountAddress === undefined
+            ? mockSelectedAccountAddress
+            : mockStoredAccountAddress,
+    )
+
+vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
+    useOnrampAccount: () => ({
+        account: selectedAccountMock(),
+        scope:
+            mockSelectedAccountAddress === null
+                ? null
+                : { chainId: 'algorand', networkId: mockNetwork },
+        address: mockSelectedAccountAddress,
+    }),
+}))
+
+vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
+    useTrackOnrampEvent: () => vi.fn(),
 }))
 
 // The order-review sheet (imported transitively by the confirm hook) pulls in
@@ -69,13 +127,21 @@ vi.mock('@components/AddressDisplay', () => ({
     AddressDisplay: () => null,
 }))
 
+const NATIVE_ASSET = vi.hoisted(() => ({
+    assetId: '0',
+    unitName: 'ALGO',
+    decimals: 6,
+}))
+
 vi.mock('@perawallet/wallet-core-assets', () => ({
     // Mirrors the real getKnownAssetId: `null` off the Pera-backed lane. A
     // constant id here would route past resolveDestinationAssetId's null
     // branch instead of exercising it.
-    getKnownAssetId: (_key: string, network: string) =>
-        ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
-    ALGO_ASSET: { assetId: '0', unitName: 'ALGO', decimals: 6 },
+    getKnownAssetId: (
+        _key: string,
+        { networkId: network }: { networkId: string },
+    ) => ({ mainnet: '31566704', testnet: '10458941' })[network] ?? null,
+    useNativeAsset: () => NATIVE_ASSET,
     toWholeUnits: (value: number) => value,
     useAssetsQuery: () => ({ data: undefined }),
     PeraAssetVerificationTier: {
@@ -93,8 +159,13 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 
 // Shadow the webview barrel so its transitive `AccountTypes` import (via
 // usePeraWebviewInterface) doesn't load against the partial accounts mock.
-vi.mock('@modules/webview', () => ({
+vi.mock('@modules/webview', async () => ({
     useWebView: () => ({ pushWebView: vi.fn(), removeWebView: vi.fn() }),
+    openValidatedBrowserUrl: (
+        await vi.importActual<typeof import('@modules/webview/hooks/handlers')>(
+            '@modules/webview/hooks/handlers',
+        )
+    ).openValidatedBrowserUrl,
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -110,7 +181,7 @@ vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
         errorToast: mockErrorToast,
         successToast: vi.fn(),
-        infoToast: vi.fn(),
+        infoToast: mockInfoToast,
         showToast: vi.fn(),
     }),
 }))
@@ -131,78 +202,47 @@ vi.mock('../useOnrampTerms', () => ({
 
 // --- fixtures -------------------------------------------------------------
 
-const meldPair: RampPair = {
-    id: 'pair-meld',
-    sourceToken: {
-        id: 'USD',
-        symbol: 'USD',
-        name: 'US Dollar',
-        fractionDecimals: 2,
-        logo: null,
-        network: { id: 'fiat', name: 'Fiat', logo: null },
-        priceInUsd: null,
-    },
-    destinationToken: {
-        id: 'ALGO',
-        symbol: 'ALGO',
-        name: 'Algorand',
-        fractionDecimals: 6,
-        logo: null,
-        network: { id: 'algorand', name: 'Algorand', logo: null },
-        priceInUsd: null,
-    },
-    provider: { id: 'meld', paymentTypes: ['CARD'], limits: null },
-}
+const meldPair = makeRampPair(makeFiatToken('USD'), makeAlgoToken())
 
-// Same pair with a USDC destination: unlike ALGO, USDC needs an ASA id, so
-// this is the fixture that reaches getKnownAssetId at all.
-const usdcPair: RampPair = {
-    ...meldPair,
-    id: 'pair-meld-usdc',
-    destinationToken: {
-        id: 'USDC_ALGORAND',
-        symbol: 'USDC',
-        name: 'USD Coin',
-        fractionDecimals: 6,
-        logo: null,
-        network: { id: 'algorand', name: 'Algorand', logo: null },
-        priceInUsd: null,
-    },
-}
+// Same pair with a USDC destination: unlike ALGO, USDC needs an ASA id.
+const usdcPair = makeRampPair(makeFiatToken('USD'), makeRampToken())
 
-const meldQuote: MeldQuote = {
+const depositPair = makeRampPair(makeDepositToken(), makeAlgoToken())
+
+const meldQuote: RampQuote = {
     kind: 'meld',
     quoteId: 'm1',
+    provider: 'STRIPE',
     paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
     sourceAmount: new Decimal(100),
     destinationAmount: new Decimal(500),
-    sourceCurrencyCode: 'USD',
-    destinationCurrencyCode: 'ALGO',
-    totalFee: new Decimal(1),
-    networkFee: null,
-    transactionFee: new Decimal(1),
-    exchangeRate: new Decimal(5),
-    paymentMethodType: 'CARD',
-    serviceProvider: 'STRIPE',
-    institutionName: null,
-    lowKyc: false,
+    sourceValueInUsd: null,
+    destinationValueInUsd: null,
+    expiresAt: null,
 }
+
+const xoQuote: RampQuote = { ...meldQuote, kind: 'xo', quoteId: 'x1' }
 
 const defaultProps: Parameters<typeof useOnrampConfirm>[0] = {
     selectedPair: meldPair,
     selectedQuote: meldQuote,
-    sourceAmount: '100',
+    sourceAmount: new Decimal(100),
     destinationAmount: new Decimal(500),
     isMeld: true,
+    refreshQuotes: mockRefreshQuotes,
 }
 
 describe('useOnrampConfirm', () => {
     beforeEach(() => {
+        registerAlgorandRampAdapter()
         vi.clearAllMocks()
         mockSelectedAccountAddress = 'ACCOUNT_ADDRESS'
+        mockStoredAccountAddress = undefined
         mockNetwork = 'mainnet'
+        mockIsQuoteOrdered = false
         mockEnsureOptIn.mockResolvedValue(true)
         mockRequestBottomSheet.mockResolvedValue(undefined)
+        vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
     })
 
     it('shows localized offline copy and resets confirming state when order creation fails offline', async () => {
@@ -220,6 +260,147 @@ describe('useOnrampConfirm', () => {
         expect(result.current.isConfirming).toBe(false)
     })
 
+    it('names a fee sponsor outage and places no order', async () => {
+        mockEnsureOptIn.mockRejectedValueOnce(new RampSponsorUnavailableError())
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.unavailable.title',
+            'errors.fee_delegation.unavailable.body',
+        )
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+    })
+
+    it('re-quotes before preparing the account when the quote already expired', async () => {
+        const { result } = renderHook(() =>
+            useOnrampConfirm({
+                ...defaultProps,
+                selectedQuote: { ...meldQuote, expiresAt: Date.now() - 1 },
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockEnsureOptIn).not.toHaveBeenCalled()
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'onramp.form.quote_refreshed_title',
+            'onramp.form.quote_refreshed_body',
+        )
+    })
+
+    it('re-quotes instead of ordering again when the quote was already ordered', async () => {
+        mockIsQuoteOrdered = true
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'onramp.form.quote_refreshed_title',
+            'onramp.form.quote_refreshed_body',
+        )
+    })
+
+    it('creates one order when Proceed is tapped twice in the same tick', async () => {
+        mockCreateRampOrder.mockImplementationOnce(
+            () =>
+                new Promise(resolve =>
+                    setTimeout(
+                        () =>
+                            resolve({
+                                kind: 'meld',
+                                checkoutUrl: 'https://example.com',
+                            }),
+                        0,
+                    ),
+                ),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await Promise.all([
+                result.current.handleConfirm(),
+                result.current.handleConfirm(),
+            ])
+        })
+
+        expect(mockCreateRampOrder).toHaveBeenCalledTimes(1)
+    })
+
+    it('re-quotes when the quote expires while the opt-in sheet is open', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        const expiresAt = Date.now() + 60_000
+        mockEnsureOptIn.mockImplementation(async () => {
+            vi.setSystemTime(expiresAt)
+            return true
+        })
+        const { result } = renderHook(() =>
+            useOnrampConfirm({
+                ...defaultProps,
+                selectedQuote: { ...meldQuote, expiresAt },
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+        vi.useRealTimers()
+
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['quote_not_found', 'quote_already_used'])(
+        'recovers from a %s refusal by re-quoting, not by a toast to retry',
+        async backendCode => {
+            mockCreateRampOrder.mockRejectedValueOnce(
+                new PeraNetworkError('client', { status: 404, backendCode }),
+            )
+            const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+            await act(async () => {
+                await result.current.handleConfirm()
+            })
+
+            expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+            expect(mockErrorToast).not.toHaveBeenCalled()
+            expect(result.current.isConfirming).toBe(false)
+        },
+    )
+
+    it("shows the app's own copy, not the backend's diagnostic, for a 5xx", async () => {
+        mockCreateRampOrder.mockRejectedValueOnce(
+            new PeraNetworkError('server', {
+                status: 503,
+                backendCode: 'upstream_unavailable',
+                originalError: Object.assign(new Error('http'), {
+                    data: {
+                        error: 'Meld is unavailable, try again shortly',
+                        code: 'upstream_unavailable',
+                    },
+                }),
+            }),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith('', 'errors.general.body')
+    })
+
     // Companion to the null case below: without this, "did not opt in" would
     // also pass for a fixture that never got that far.
     it('opts in and creates the order when the destination asset resolves', async () => {
@@ -232,12 +413,47 @@ describe('useOnrampConfirm', () => {
         })
 
         expect(mockEnsureOptIn).toHaveBeenCalledWith(
-            expect.objectContaining({ destinationAssetId: 31_566_704n }),
+            expect.objectContaining({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                assetId: '31566704',
+            }),
         )
-        expect(mockCreateRampOrder).toHaveBeenCalled()
+        expect(mockCreateRampOrder).toHaveBeenCalledWith({
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            quoteId: 'm1',
+        })
     })
 
-    it('bails out before opt-in when the network has no known destination asset id', async () => {
+    it("falls back to the form's address when the selected account was removed", async () => {
+        mockStoredAccountAddress = null
+        const { result } = renderHook(() =>
+            useOnrampConfirm({ ...defaultProps, selectedPair: usdcPair }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockEnsureOptIn).toHaveBeenCalledWith(
+            expect.objectContaining({ address: 'ACCOUNT_ADDRESS' }),
+        )
+    })
+
+    it('creates no order when the selected account changed since the quote was made', async () => {
+        mockStoredAccountAddress = 'STORED_ADDRESS'
+        const { result } = renderHook(() =>
+            useOnrampConfirm({ ...defaultProps, selectedPair: usdcPair }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockEnsureOptIn).not.toHaveBeenCalled()
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+    })
+
+    it("bails out before opt-in when the destination isn't an asset of the network", async () => {
         mockNetwork = 'betanet'
         const { result } = renderHook(() =>
             useOnrampConfirm({ ...defaultProps, selectedPair: usdcPair }),
@@ -250,5 +466,105 @@ describe('useOnrampConfirm', () => {
         expect(mockEnsureOptIn).not.toHaveBeenCalled()
         expect(mockCreateRampOrder).not.toHaveBeenCalled()
         expect(result.current.isConfirming).toBe(false)
+    })
+
+    it('does nothing without a valid source amount', async () => {
+        const { result } = renderHook(() =>
+            useOnrampConfirm({ ...defaultProps, sourceAmount: null }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockEnsureOptIn).not.toHaveBeenCalled()
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+    })
+
+    it('opens the Meld checkout URL in the system browser', async () => {
+        mockCreateRampOrder.mockResolvedValueOnce({
+            kind: 'meld',
+            orderId: 'order-meld-1',
+            checkoutUrl: 'https://widget.example.com/session',
+        })
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(Linking.openURL).toHaveBeenCalledWith(
+            'https://widget.example.com/session',
+        )
+    })
+
+    it('refuses a Meld checkout URL that is not absolute https', async () => {
+        mockCreateRampOrder.mockResolvedValueOnce({
+            kind: 'meld',
+            orderId: 'order-meld-1',
+            checkoutUrl: 'algorand://ATTACKER?amount=1',
+        })
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(Linking.openURL).not.toHaveBeenCalled()
+    })
+
+    it("remembers a deposit order's pay-in details and shows its review", async () => {
+        mockCreateRampOrder.mockResolvedValueOnce({
+            kind: 'xo',
+            orderId: 'order-xo-1',
+            deposit: { address: 'PAYIN', memo: '42' },
+            expiresAt: null,
+        })
+        const onNavigateToHistory = vi.fn()
+        const { result } = renderHook(() =>
+            useOnrampConfirm({
+                ...defaultProps,
+                selectedPair: depositPair,
+                selectedQuote: xoQuote,
+                isMeld: false,
+                onNavigateToHistory,
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockRememberDepositInstructions).toHaveBeenCalledWith(
+            'order-xo-1',
+            { address: 'PAYIN', memo: '42' },
+        )
+        expect(Linking.openURL).not.toHaveBeenCalled()
+        expect(onNavigateToHistory).toHaveBeenCalled()
+    })
+
+    it("shows the quote's amount in the review, not an edit made after it", async () => {
+        mockCreateRampOrder.mockResolvedValueOnce({
+            kind: 'xo',
+            orderId: 'order-xo-2',
+            deposit: { address: 'PAYIN', memo: null },
+            expiresAt: null,
+        })
+        const { result } = renderHook(() =>
+            useOnrampConfirm({
+                ...defaultProps,
+                selectedPair: depositPair,
+                selectedQuote: { ...xoQuote, sourceAmount: new Decimal(1) },
+                sourceAmount: new Decimal(2),
+                isMeld: false,
+            }),
+        )
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        const { contents } = mockRequestBottomSheet.mock.calls[0][0]
+        expect(contents.props.item.sourceAmount).toEqual(new Decimal(1))
     })
 })

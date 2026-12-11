@@ -11,9 +11,11 @@
  */
 
 import { useEffect, useState } from 'react'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { InboxItem as InboxItemModel } from '@perawallet/wallet-core-messages'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useDeviceID } from '@perawallet/wallet-core-device'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import {
     IN_FLIGHT_SIGN_REQUEST_STATUSES,
     useSignRequestDetailQuery,
@@ -22,10 +24,12 @@ import {
     formatRelativeTime,
     formatTimeRemaining,
     truncateAlgorandAddress,
+    type Nullable,
 } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { IconName } from '@components/core'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
-import { getSignedResponseCount } from '@modules/multisig/utils'
+import { getSignedResponseCount } from '@modules/multisig'
 
 type MultisigSignItem = Extract<InboxItemModel, { type: 'multisig_sign' }>
 
@@ -36,10 +40,10 @@ type UseMultisigSignInboxItemResult = {
     isWaiting: boolean
     isSuccess: boolean
     isFailure: boolean
-    statusKey: string
+    statusKey: I18nKey
     signedCount: number
     threshold: number
-    timeRemaining: string | null
+    timeRemaining: Nullable<string>
 }
 
 /**
@@ -54,29 +58,22 @@ type UseMultisigSignInboxItemResult = {
  */
 const FAILED_RECOVERY_WINDOW_MS = 30_000
 
-const STATUS_KEY_BY_STATUS: Record<
-    string,
-    | 'messages.inbox.multisig_sign.status_pending'
-    | 'messages.inbox.multisig_sign.status_failed'
-    | 'messages.inbox.multisig_sign.status_expired'
-    | 'messages.inbox.multisig_sign.status_declined'
-    | 'messages.inbox.multisig_sign.status_confirmed'
-> = {
-    pending: 'messages.inbox.multisig_sign.status_pending',
-    ready: 'messages.inbox.multisig_sign.status_pending',
-    submitting: 'messages.inbox.multisig_sign.status_pending',
-    failed: 'messages.inbox.multisig_sign.status_failed',
-    expired: 'messages.inbox.multisig_sign.status_expired',
-    declined: 'messages.inbox.multisig_sign.status_declined',
-    confirmed: 'messages.inbox.multisig_sign.status_confirmed',
+const STATUS_KEY_BY_STATUS: Record<string, I18nKey> = {
+    pending: i18nKey('messages.inbox.multisig_sign.status_pending'),
+    ready: i18nKey('messages.inbox.multisig_sign.status_pending'),
+    submitting: i18nKey('messages.inbox.multisig_sign.status_pending'),
+    failed: i18nKey('messages.inbox.multisig_sign.status_failed'),
+    expired: i18nKey('messages.inbox.multisig_sign.status_expired'),
+    declined: i18nKey('messages.inbox.multisig_sign.status_declined'),
+    confirmed: i18nKey('messages.inbox.multisig_sign.status_confirmed'),
 }
 
 export const useMultisigSignInboxItem = (
     item: MultisigSignItem,
 ): UseMultisigSignInboxItemResult => {
     const isDark = useIsDarkMode()
-    const { network } = useNetwork()
-    const deviceId = useDeviceID(network) ?? ''
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
 
     const avatarIcon: IconName = isDark
         ? 'accounts/dark/multisig-account'
@@ -108,7 +105,7 @@ export const useMultisigSignInboxItem = (
     // genuinely failed request isn't polled forever.
     const isRecovering = listStatus === 'failed' && !isFailedRecoveryExpired
     const { data: recovered } = useSignRequestDetailQuery({
-        network,
+        scope,
         deviceId,
         signRequestId: data.id,
         enabled: isRecovering,
@@ -137,7 +134,7 @@ export const useMultisigSignInboxItem = (
         statusKey: isWithinFailureRecovery
             ? STATUS_KEY_BY_STATUS.submitting
             : (STATUS_KEY_BY_STATUS[status] ??
-              'messages.inbox.multisig_sign.status_pending'),
+              i18nKey('messages.inbox.multisig_sign.status_pending')),
         signedCount: getSignedResponseCount(source),
         threshold: source.multisigAccount.threshold,
         timeRemaining: isWaiting

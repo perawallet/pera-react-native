@@ -10,19 +10,29 @@
  limitations under the License
  */
 
-import { logger, type Network } from '@perawallet/wallet-core-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    AppError,
+    createOauthState,
+    createPkcePair,
+    ErrorCategory,
+    ErrorSeverity,
+    logger,
+} from '@perawallet/wallet-core-shared'
 import type { CardSessionTokens } from '../../models'
 import {
     oauthAuthorizeRequest,
     oauthInitiateRequest,
     oauthTokenRequest,
 } from './endpoints'
-import { createOauthState, createPkcePair } from './pkce'
 
 /** The authorize step echoed a different `state` than we sent — possible CSRF. */
-export class OauthStateMismatchError extends Error {
+export class OauthStateMismatchError extends AppError {
     constructor() {
-        super('Baanx OAuth state mismatch')
+        super('Baanx OAuth state mismatch', {
+            severity: ErrorSeverity.HIGH,
+            category: ErrorCategory.VALIDATION,
+        })
         this.name = 'OauthStateMismatchError'
     }
 }
@@ -30,7 +40,7 @@ export class OauthStateMismatchError extends Error {
 export type ExchangeLoginForOauthTokensParams = {
     /** Ephemeral access token from a successful `loginRequest` (OAuth step 2). */
     accessToken: string
-    network: Network
+    scope: ChainScope
     signal?: AbortSignal
 }
 
@@ -45,7 +55,7 @@ export type ExchangeLoginForOauthTokensParams = {
 export const exchangeLoginForOauthTokens = async (
     params: ExchangeLoginForOauthTokensParams,
 ): Promise<CardSessionTokens> => {
-    const { accessToken, network, signal } = params
+    const { accessToken, scope, signal } = params
 
     const { codeVerifier, codeChallenge } = createPkcePair()
     const state = createOauthState()
@@ -53,14 +63,14 @@ export const exchangeLoginForOauthTokens = async (
     const { sessionToken } = await oauthInitiateRequest({
         state,
         codeChallenge,
-        network,
+        scope,
         signal,
     })
 
     const authorization = await oauthAuthorizeRequest({
         sessionToken,
         accessToken,
-        network,
+        scope,
         signal,
     })
 
@@ -71,7 +81,7 @@ export const exchangeLoginForOauthTokens = async (
     return oauthTokenRequest({
         code: authorization.code,
         codeVerifier,
-        network,
+        scope,
         signal,
     })
 }

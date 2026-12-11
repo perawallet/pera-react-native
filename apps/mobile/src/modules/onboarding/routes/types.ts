@@ -11,11 +11,13 @@
  */
 
 import type {
+    HdIndexLimit,
+    LocalAccount,
+    LocalKeySeed,
     WalletAccount,
-    HDWalletAccount,
-    ImportAccountType,
-    DerivationType,
+    WalletCandidates,
 } from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { LedgerTransportType } from '@perawallet/wallet-core-hardware-wallet'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import type {
@@ -38,37 +40,35 @@ export type SearchAccountsParams =
     | {
           mode?: 'existing'
           account: WalletAccount
-          /**
-           * If discovery finds only the master account, create the next
-           * sequential HD address as a fallback. Used by the "Add account from
-           * existing HD wallet" flow where the user explicitly wants to add a
-           * new address.
-           */
-          createIfEmpty?: boolean
-          /**
-           * If discovery finds only the master account and no rekeyed accounts,
-           * surface a "No new addresses found" toast before exiting. Used by
-           * the AccountInfoCard "Scan new addresses" entry point so the user
-           * gets feedback that the scan completed without results. Mutually
-           * exclusive with `createIfEmpty`.
-           */
-          notifyOnEmpty?: boolean
+          /** An HD rescan walks only these chains, e.g. the ones an earlier scan couldn't check. */
+          chainIds?: ChainId[]
+          /** The limits an earlier HD rescan stopped at; each goes one more default limit past the held indexes. */
+          extendLimits?: HdIndexLimit[]
       }
     | {
           mode: 'import'
           walletKeyId: string
-          derivationType: DerivationType
+          /** What an earlier search of this import found, which a retry adds to. */
+          previous?: WalletCandidates
+          /** The limits `previous` stopped at; each goes one more default limit past what it found. */
+          extendLimits?: HdIndexLimit[]
       }
 
 export type ImportSelectAddressesParams =
     | {
           mode?: 'existing'
-          accounts: HDWalletAccount[]
+          accounts: LocalAccount[]
       }
     | {
           mode: 'import'
           walletKeyId: string
-          accounts: HDWalletAccount[]
+          accounts: LocalAccount[]
+          /** Networks the search couldn't check, named on the selection. */
+          failedChainIds?: ChainId[]
+          /** `accounts` is the first account alone, offered because no activity was found. */
+          isOriginFallback?: boolean
+          /** The index limits the search stopped at; more accounts may lie past them. */
+          reachedLimits?: HdIndexLimit[]
       }
 
 /**
@@ -78,44 +78,80 @@ export type ImportSelectAddressesParams =
  * via `renderImportFlowScreens` (see `./shared-screens.tsx`).
  */
 export type ImportFlowParamList = {
-    ImportAccountOptions: undefined
+    /** `isScannerOpen`: the extension popup handed its QR scan off to this tab. */
+    ImportAccountOptions: Optional<{ isScannerOpen?: boolean }>
     NameAccount: Optional<{
         account?: WalletAccount
         /** Override the post-naming destination (defaults to exit-to-Home). */
         returnTo?: PostCreateReturnTarget
+        /** The chain whose address names the account; defaults to the home chain. */
+        chainId?: ChainId
     }>
     ImportSelectAddresses: ImportSelectAddressesParams
     ImportRekeyedAddresses: {
         accounts: WalletAccount[]
+        // True when the step before already saved accounts, so leaving this
+        // screen ends a successful import rather than a rescan that found nothing.
+        hasImportedAccounts: boolean
     }
+    // `null` is the chain's standalone kind.
+    // `wordCount` absent: the kind's first word count.
     ImportInfo: {
-        accountType: ImportAccountType
+        accountType: LocalKeySeed
+        wordCount?: number
     }
     ImportAccount: {
-        accountType: ImportAccountType
+        accountType: LocalKeySeed
+        wordCount?: number
     }
+    ImportPrivateKey: { chainId: ChainId }
     SearchAccounts: SearchAccountsParams
-    LedgerPair: undefined
-    LedgerInstructions: Optional<{ transportType?: LedgerTransportType }>
-    LedgerScan: Optional<{ transportType?: LedgerTransportType }>
+    ScanAccountsResult: {
+        /** The account the scan started from; a retry scans its wallet again. */
+        account: WalletAccount
+        /** Every account the scan created or turned a network on for. */
+        changedAccountIds: string[]
+        /** Of `changedAccountIds`, the ones the scan created. */
+        createdAccountIds: string[]
+        failedChainIds: ChainId[]
+        isCancelled: boolean
+        /** Something didn't finish, so a rerun may find more. */
+        isIncomplete: boolean
+        /** The index limits the scan stopped at; more accounts may lie past them. */
+        reachedLimits: HdIndexLimit[]
+    }
+    // Each Ledger route runs on `chainId`; without one, the first chain with
+    // Ledger on (see `useLedgerFlowChainId`).
+    LedgerPair: Optional<{ chainId?: ChainId }>
+    LedgerInstructions: Optional<{
+        chainId?: ChainId
+        transportType?: LedgerTransportType
+    }>
+    LedgerScan: Optional<{
+        chainId?: ChainId
+        transportType?: LedgerTransportType
+    }>
     LedgerFetchAccounts: {
+        chainId?: ChainId
         deviceId: string
         deviceName: string
         transportType: LedgerTransportType
     }
     LedgerSelectAccounts: {
+        chainId?: ChainId
         deviceId: string
         deviceName: string
         transportType: LedgerTransportType
         accounts: SerializedLedgerAccount[]
     }
     LedgerVerify: {
+        chainId?: ChainId
         deviceId: string
         deviceName: string
         transportType: LedgerTransportType
         selectedAccounts: SerializedLedgerSelectableAccount[]
     }
-    LedgerTroubleshooting: undefined
+    LedgerTroubleshooting: Optional<{ chainId?: ChainId }>
     AsbImportInfo: undefined
     AsbImportBackup: undefined
     AsbImportKey: undefined
@@ -132,6 +168,10 @@ export type ImportFlowParamList = {
         skippedDuplicateCount: number
         failedCount: number
     }
+    CloudBackupRestorePassphrase: undefined
+    CloudBackupRestoreEncryptionKey: undefined
+    CloudBackupRestoreScan: undefined
+    CloudBackupRestoreSelectAccounts: undefined
 }
 
 export type OnboardingStackParamList = ImportFlowParamList & {
@@ -140,10 +180,13 @@ export type OnboardingStackParamList = ImportFlowParamList & {
 
 export type AddAccountStackParamList = ImportFlowParamList & {
     AddAccountHome: undefined
-    SelectHDWallet: Optional<{
+    AddAccountOptions: { chainId: ChainId }
+    SelectHDWallet: {
+        /** The chain the new account is created on. */
+        chainId: ChainId
         /** Forwarded to NameAccount so the caller's flow can resume after naming. */
         returnTo?: PostCreateReturnTarget
-    }>
+    }
     WatchInfo: undefined
     WatchAccount: Optional<{
         // Set by the watch-account / register-watch-account deeplinks so the

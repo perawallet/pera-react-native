@@ -11,35 +11,18 @@
  */
 
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
+import { Trans } from 'react-i18next'
 import { useLanguage } from '@hooks/useLanguage'
 import { SwapAssetPairIcon } from '@modules/swap/components/SwapAssetPairIcon'
-import type { SwapHistoryItem } from '@perawallet/wallet-core-swaps'
-import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-blockchain'
-import {
-    DEFAULT_PRECISION,
-    formatDatetime,
-    formatNumber,
-} from '@perawallet/wallet-core-shared'
+import { formatDatetime } from '@perawallet/wallet-core-shared'
 import { useTheme } from '@rneui/themed'
+import { swapHistoryStatusKey } from '../../utils/swapHistoryStatusKey'
+import type { ListedSwapHistoryItem } from './useSwapHistoryList'
 import { useStyles } from './styles'
 
 export type SwapHistoryListItemProps = {
-    item: SwapHistoryItem
-    onPress: (item: SwapHistoryItem) => void
-}
-
-const formatAmount = (
-    amountBaseUnits: SwapHistoryItem['amountIn'],
-    decimals: number,
-): string => {
-    const display = baseUnitsToDisplayUnits(amountBaseUnits, decimals)
-    const { sign, integer, fraction } = formatNumber(
-        display,
-        decimals,
-        undefined,
-        DEFAULT_PRECISION,
-    )
-    return `${sign}${integer}${fraction}`
+    item: ListedSwapHistoryItem
+    onPress: (item: ListedSwapHistoryItem) => void
 }
 
 export const SwapHistoryListItem = ({
@@ -50,25 +33,23 @@ export const SwapHistoryListItem = ({
     const { theme } = useTheme()
     const { t } = useLanguage()
 
-    const inDecimals = item.assetIn.decimals ?? 0
-    const outDecimals = item.assetOut.decimals ?? 0
-    const inUnit = item.assetIn.unitName ?? ''
-    const outUnit = item.assetOut.unitName ?? ''
-
-    const descriptionPrefix = t('swap.history.list.item.description', {
-        amountIn: formatAmount(item.amountIn, inDecimals),
-        unitIn: inUnit,
-    })
-    const amountOutLabel = `${formatAmount(item.amountOut, outDecimals)} ${outUnit}`
-    const dateLabel = item.completedDatetime
-        ? formatDatetime(item.completedDatetime, undefined, 'medium')
-        : ''
+    const isCompleted = item.status === 'completed'
+    const statusKey = swapHistoryStatusKey(item.status)
+    const statusLabel = statusKey ? t(statusKey) : ''
+    // A completed order is last updated when it completes.
+    const trailingLabel = isCompleted
+        ? formatDatetime(item.updatedAt, undefined, 'medium')
+        : statusLabel
+    const secondaryLabel = [trailingLabel, item.accountName]
+        .filter(Boolean)
+        .join(' · ')
 
     return (
         <PWTouchableOpacity
             style={styles.item}
             onPress={() => onPress(item)}
-            testID={`swap-history-item-${item.id}`}
+            disabled={!item.detailsTarget}
+            testID={`swap-history-item-${item.orderId}`}
         >
             <SwapAssetPairIcon
                 assetIn={item.assetIn}
@@ -80,22 +61,42 @@ export const SwapHistoryListItem = ({
                     variant='body'
                     style={styles.itemDescription}
                 >
-                    {descriptionPrefix}
-                    <PWText variant='bodySemibold'>{amountOutLabel}</PWText>
-                    {!!dateLabel && (
-                        <PWText
-                            variant='body'
-                            style={styles.itemDate}
-                        >
-                            {` · ${dateLabel}`}
-                        </PWText>
-                    )}
+                    <Trans
+                        t={t}
+                        i18nKey={
+                            isCompleted
+                                ? 'swap.history.list.item.description'
+                                : 'swap.history.list.item.description_unsettled'
+                        }
+                        components={[
+                            <PWText key='amount-in'>
+                                {item.amountInLabel}
+                            </PWText>,
+                            <PWText
+                                key='amount-out'
+                                variant='bodySemibold'
+                            >
+                                {item.amountOutLabel}
+                            </PWText>,
+                        ]}
+                    />
                 </PWText>
+                {!!secondaryLabel && (
+                    <PWText
+                        variant='body'
+                        style={styles.itemDate}
+                        truncate
+                    >
+                        {secondaryLabel}
+                    </PWText>
+                )}
             </PWView>
-            <PWIcon
-                name='arrow-up-right'
-                size='sm'
-            />
+            {!!item.detailsTarget && (
+                <PWIcon
+                    name='chevron-right'
+                    size='sm'
+                />
+            )}
         </PWTouchableOpacity>
     )
 }

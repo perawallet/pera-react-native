@@ -10,18 +10,35 @@
  limitations under the License
  */
 
-import type { ReactNode } from 'react'
-import { PWIcon, type IconName } from '@components/core/PWIcon'
-import { PWText } from '@components/core/PWText'
-import { PWView, type PWViewProps } from '@components/core/PWView'
+import type { ComponentType, ReactNode } from 'react'
+import type { SvgProps } from 'react-native-svg'
+import {
+    PWIcon,
+    type IconName,
+    PWText,
+    PWView,
+    type PWViewProps,
+} from '@components/core'
 import { LoadingView } from '@components/LoadingView'
+import { useIsDarkMode } from '@hooks/useIsDarkMode'
 import { useStyles } from './styles'
 import type { ViewStyle } from 'react-native'
+
+export type EmptyViewPlacement = 'screen' | 'tab' | 'sheet' | 'inline'
+
+export type EmptyViewIllustration = {
+    light: ComponentType<SvgProps>
+    dark: ComponentType<SvgProps>
+}
 
 export type EmptyViewProps = {
     title?: string
     body: string
     icon?: IconName
+    /** Shown instead of `icon`; the light or dark artwork follows the app theme. */
+    illustration?: EmptyViewIllustration
+    /** Where the view sits; `sheet` and `inline` size to their content, because a bottom sheet measures a flex child as zero height. */
+    placement?: EmptyViewPlacement
     button?: React.ReactElement<unknown>
     isLoading?: boolean
     loadingView?: ReactNode
@@ -31,11 +48,12 @@ export type EmptyViewProps = {
 } & PWViewProps
 
 export const EmptyView = (props: EmptyViewProps) => {
-    const styles = useStyles()
     const {
         title,
         body,
         icon,
+        illustration,
+        placement = 'screen',
         style,
         button,
         isLoading,
@@ -44,6 +62,8 @@ export const EmptyView = (props: EmptyViewProps) => {
         shouldTruncateBody = true,
         ...rest
     } = props
+    const styles = useStyles({ placement })
+    const isDarkMode = useIsDarkMode()
 
     if (isLoading) {
         if (loadingView) {
@@ -65,12 +85,31 @@ export const EmptyView = (props: EmptyViewProps) => {
             style={[styles.container, style]}
         >
             <PWView style={styles.content}>
-                {!!icon && (
+                {!!illustration && (
+                    <PWView style={styles.illustrationContainer}>
+                        {isDarkMode ? (
+                            <illustration.dark
+                                width='100%'
+                                height='100%'
+                            />
+                        ) : (
+                            <illustration.light
+                                width='100%'
+                                height='100%'
+                            />
+                        )}
+                    </PWView>
+                )}
+                {!illustration && !!icon && (
                     <PWView style={styles.iconContainer}>
                         <PWIcon
                             name={icon}
                             variant='secondary'
-                            size='xl'
+                            size={
+                                placement === 'sheet' || placement === 'inline'
+                                    ? 'md'
+                                    : 'xl'
+                            }
                         />
                     </PWView>
                 )}

@@ -13,23 +13,42 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useAccountChainStateStore } from '@perawallet/wallet-core-accounts'
+import {
+    registerAlgorandAccountsAdapter,
+    seedAuthority,
+} from '@test-utils/algorandAccountsAdapter'
+import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 import { useRekeyConfirmScreen } from '../useRekeyConfirmScreen'
 
 const mockNavigate = vi.fn()
+const mockTrackEvent = vi.hoisted(() => vi.fn())
+
+vi.mock('@analytics', async () => ({
+    ...(await vi.importActual<object>('@analytics')),
+    trackEvent: mockTrackEvent,
+}))
+
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: mockNavigate, goBack: vi.fn() }),
 }))
 
 vi.mock('@hooks/useToast', () => ({
-    useToast: () => ({ showToast: vi.fn() }),
+    useToast: () => ({ showToast: vi.fn(), errorToast: vi.fn() }),
 }))
 
+const mockShowError = vi.fn()
 vi.mock('@hooks/useErrorToast', () => ({
-    useErrorToast: () => ({ showError: vi.fn() }),
+    useErrorToast: () => ({ showError: mockShowError }),
 }))
 
-vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
+vi.mock('@hooks/useLanguage')
+
+const mockHaptics = vi.hoisted(() => ({ warning: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
 }))
 
 vi.mock('@modules/webview', () => ({
@@ -39,30 +58,24 @@ vi.mock('@modules/webview', () => ({
 // A quantum source, an Ed25519 target, and a quantum target. `type` drives the
 // real `isQuantumDowngrade` helper (kept unmocked below).
 const mockQuantumSource = {
-    address: 'SRC',
+    chains: { algorand: { address: 'SRC', keyPairId: 'kp-src' } },
     name: 'Quantum Source',
-    type: 'quantum',
-    keyPairId: 'kp-src',
-    rekeyAddress: undefined as string | undefined,
+    custody: { kind: 'local', seed: 'quantum' },
 }
 const mockEd25519Source = {
-    address: 'SRC',
+    chains: { algorand: { address: 'SRC', keyPairId: 'kp-src' } },
     name: 'Standard Source',
-    type: 'algo25',
-    keyPairId: 'kp-src',
-    rekeyAddress: undefined as string | undefined,
+    custody: { kind: 'local', seed: null },
 }
 const mockEd25519Target = {
-    address: 'TGT',
+    chains: { algorand: { address: 'TGT', keyPairId: 'kp-tgt' } },
     name: 'Standard Target',
-    type: 'algo25',
-    keyPairId: 'kp-tgt',
+    custody: { kind: 'local', seed: null },
 }
 const mockQuantumTarget = {
-    address: 'TGT',
+    chains: { algorand: { address: 'TGT', keyPairId: 'kp-tgt' } },
     name: 'Quantum Target',
-    type: 'quantum',
-    keyPairId: 'kp-tgt',
+    custody: { kind: 'local', seed: 'quantum' },
 }
 
 // Swapped per-test so useFindAccountByAddress / useAllAccounts reflect the case.
@@ -91,15 +104,15 @@ vi.mock('@perawallet/wallet-core-transactions', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-transactions')
     >()),
-    useSubmitRekeyMutation: () => ({
+    useSubmitDelegationMutation: () => ({
         submitAsync: mockSubmitAsync,
         isPending: false,
     }),
-    useRekeyTransactionFeeQuery: () => ({
-        feeAlgos: new Decimal('0.001'),
+    useDelegationTransactionFeeQuery: () => ({
+        fee: new Decimal('0.001'),
         isPending: false,
     }),
-    useRekeyFeePreflight: () => ({ isUnderfunded: mockIsUnderfunded }),
+    useDelegationFeePreflight: () => ({ isUnderfunded: mockIsUnderfunded }),
 }))
 
 const mockRequestBottomSheet = vi.fn()
@@ -112,11 +125,35 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
+let capturedSigningHandler: ((event: unknown) => void) | null = null
+vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-signing')
+    >()),
+    useSigningEvent: (
+        _predicate: unknown,
+        handler: (event: unknown) => void,
+    ) => {
+        capturedSigningHandler = handler
+    },
+}))
+
+beforeEach(() => {
+    useAccountChainStateStore.getState().resetState()
+})
+
 const config = {
     sourceAddress: 'SRC',
     targetAddress: 'TGT',
     supportUrl: 'https://support.example',
-    warningI18nPrefix: 'rekey.to_standard.confirm.replace_warning',
+    warningCopy: {
+        titleKey: i18nKey('rekey.to_standard.confirm.replace_warning.title'),
+        bodyKey: i18nKey('rekey.to_standard.confirm.replace_warning.body'),
+        confirmKey: i18nKey(
+            'rekey.to_standard.confirm.replace_warning.confirm',
+        ),
+        cancelKey: i18nKey('rekey.to_standard.confirm.replace_warning.cancel'),
+    },
     warningTestID: 'rekey-to-standard-previous-rekey-warning-sheet',
     onSubmitSuccess: vi.fn(),
 }
@@ -124,12 +161,11 @@ const config = {
 describe('useRekeyConfirmScreen - quantum downgrade gate', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        registerAlgorandAccountsAdapter()
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
         currentSource = mockQuantumSource
         currentTarget = mockEd25519Target
-        mockQuantumSource.rekeyAddress = undefined
-        mockEd25519Source.rekeyAddress = undefined
         mockIsUnderfunded = false
     })
 
@@ -146,6 +182,7 @@ describe('useRekeyConfirmScreen - quantum downgrade gate', () => {
         })
 
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+        expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
         expect(mockSubmitAsync).not.toHaveBeenCalled()
     })
 
@@ -164,7 +201,7 @@ describe('useRekeyConfirmScreen - quantum downgrade gate', () => {
         await waitFor(() => {
             expect(mockSubmitAsync).toHaveBeenCalledWith({
                 sourceAddress: 'SRC',
-                rekeyToAddress: 'TGT',
+                authorityAddress: 'TGT',
             })
         })
     })
@@ -198,6 +235,7 @@ describe('useRekeyConfirmScreen - quantum downgrade gate', () => {
             expect(mockSubmitAsync).toHaveBeenCalledTimes(1)
         })
         expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        expect(mockHaptics.warning).not.toHaveBeenCalled()
     })
 
     it('does not request the downgrade warning when the source is not quantum', async () => {
@@ -225,7 +263,6 @@ describe('useRekeyConfirmScreen - underfunded preflight gate', () => {
         mockRequestBottomSheet.mockReset()
         currentSource = mockEd25519Source
         currentTarget = mockEd25519Target
-        mockEd25519Source.rekeyAddress = undefined
         mockIsUnderfunded = false
     })
 
@@ -271,7 +308,6 @@ describe('useRekeyConfirmScreen - double-tap guard', () => {
         vi.clearAllMocks()
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
-        mockEd25519Source.rekeyAddress = undefined
         mockIsUnderfunded = false
     })
 
@@ -291,17 +327,42 @@ describe('useRekeyConfirmScreen - double-tap guard', () => {
     })
 })
 
+describe('useRekeyConfirmScreen - current auth', () => {
+    beforeEach(() => {
+        mockIsUnderfunded = false
+    })
+
+    it('resolves the account holding the source authority', () => {
+        currentSource = mockEd25519Source
+        currentTarget = mockEd25519Target
+        seedAuthority('SRC', 'TGT')
+
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        expect(result.current.currentAuth).toBe(mockEd25519Target)
+    })
+
+    it('has no current auth when the source account is gone', () => {
+        currentSource = undefined as unknown as Record<string, unknown>
+        currentTarget = mockEd25519Target
+
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        expect(result.current.currentAuth).toBeNull()
+    })
+})
+
 describe('useRekeyConfirmScreen - no-op rekey guard', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
-        mockEd25519Source.rekeyAddress = undefined
         mockIsUnderfunded = false
     })
 
     it("does not submit when the target is already the source's current auth", async () => {
-        currentSource = { ...mockEd25519Source, rekeyAddress: 'TGT' }
+        currentSource = mockEd25519Source
+        seedAuthority('SRC', 'TGT')
         currentTarget = mockEd25519Target
         // Drive past the previous-rekey warning so only the guard can block.
         mockRequestBottomSheet.mockResolvedValue(true)
@@ -316,7 +377,8 @@ describe('useRekeyConfirmScreen - no-op rekey guard', () => {
     })
 
     it('submits when a previously rekeyed source targets a different account', async () => {
-        currentSource = { ...mockEd25519Source, rekeyAddress: 'OTHER' }
+        currentSource = mockEd25519Source
+        seedAuthority('SRC', 'OTHER')
         currentTarget = mockEd25519Target
         mockRequestBottomSheet.mockResolvedValue(true)
         mockSubmitAsync.mockResolvedValueOnce(undefined)
@@ -330,8 +392,123 @@ describe('useRekeyConfirmScreen - no-op rekey guard', () => {
         await waitFor(() => {
             expect(mockSubmitAsync).toHaveBeenCalledWith({
                 sourceAddress: 'SRC',
-                rekeyToAddress: 'TGT',
+                authorityAddress: 'TGT',
             })
         })
+    })
+})
+
+describe('useRekeyConfirmScreen - previous rekey warning', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        registerAlgorandAccountsAdapter()
+        mockSubmitAsync.mockReset()
+        mockRequestBottomSheet.mockReset()
+        currentSource = mockEd25519Source
+        currentTarget = mockEd25519Target
+        mockIsUnderfunded = false
+    })
+
+    it('requests the warning with the configured copy and does not submit when it resolves with false', async () => {
+        seedAuthority('SRC', 'OTHER')
+        mockRequestBottomSheet.mockResolvedValueOnce(false)
+
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+        expect(
+            mockRequestBottomSheet.mock.calls[0][0].contents.props,
+        ).toMatchObject({
+            copy: config.warningCopy,
+            testID: config.warningTestID,
+        })
+        expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
+        expect(mockSubmitAsync).not.toHaveBeenCalled()
+    })
+})
+
+describe('useRekeyConfirmScreen - submit outcome', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mockSubmitAsync.mockReset()
+        mockRequestBottomSheet.mockReset()
+        currentSource = mockEd25519Source
+        currentTarget = mockEd25519Target
+        mockIsUnderfunded = false
+        capturedSigningHandler = null
+    })
+
+    it('exposes the fee from the rekey fee query', () => {
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        expect(result.current.feeAlgos?.toString()).toBe('0.001')
+    })
+
+    it('calls onSubmitSuccess with the source address after a successful submit', async () => {
+        mockSubmitAsync.mockResolvedValueOnce(undefined)
+
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        await waitFor(() => {
+            expect(config.onSubmitSuccess).toHaveBeenCalledWith('SRC')
+        })
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+            OnboardingEvent.RekeyAccount,
+            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
+        )
+    })
+
+    it('shows an error and does not call onSubmitSuccess when the submit fails', async () => {
+        mockSubmitAsync.mockRejectedValueOnce(new Error('boom'))
+
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+
+        await waitFor(() => {
+            expect(mockShowError).toHaveBeenCalled()
+        })
+        expect(config.onSubmitSuccess).not.toHaveBeenCalled()
+    })
+
+    it('exits to Home instead of the success screen when the rekey is proposed for cosigning', async () => {
+        let resolveSubmit: () => void = () => {}
+        mockSubmitAsync.mockReturnValueOnce(
+            new Promise<void>(resolve => {
+                resolveSubmit = resolve
+            }),
+        )
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
+
+        await act(async () => {
+            result.current.handleConfirmPress()
+        })
+        act(() => {
+            capturedSigningHandler?.({
+                type: 'transport-result',
+                result: {
+                    type: 'proposed',
+                    signRequestId: 'sr-1',
+                    status: 'pending',
+                    sourceType: 'local',
+                },
+            })
+        })
+        await act(async () => {
+            resolveSubmit()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('TabBar', { screen: 'Home' })
+        expect(config.onSubmitSuccess).not.toHaveBeenCalled()
     })
 })

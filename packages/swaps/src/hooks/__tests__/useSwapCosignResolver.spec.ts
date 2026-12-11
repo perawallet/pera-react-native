@@ -10,18 +10,25 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { SwapHandoffRecord } from '../../models'
+import {
+    registerFakeBroadcaster,
+    registerFakeSwapAdapter,
+} from '../../__tests__/fakeSwapAdapter'
 import {
     settleCosignAttempt,
     useSwapCosignResolver,
 } from '../useSwapCosignResolver'
 
+const MAINNET: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
+
 const mocks = vi.hoisted(() => ({
-    useNetwork: vi.fn(),
-    useAlgorandClient: vi.fn(),
-    useDeviceID: vi.fn(),
+    deviceIdOf: vi.fn(),
+    selectedNetwork: {} as Record<string, string>,
     decodeFromBase64: vi.fn(),
     loggerWarn: vi.fn(),
     addSignature: vi.fn(),
@@ -29,10 +36,8 @@ const mocks = vi.hoisted(() => ({
     getSignRequestsWithSignaturesQueryKey: vi.fn(),
     useMarkSignRequestsConfirmedMutation: vi.fn(),
     classifyHandoffPoll: vi.fn(),
-    submitRawSignedTransactionGroup: vi.fn(),
     useHandoffResolver: vi.fn(),
     resolveSwapHandoffOutcome: vi.fn(),
-    useUpdateSwapStatusMutation: vi.fn(),
     recordSubmissionAttempt: vi.fn(),
     markSubmissionUnknown: vi.fn(),
     resolveSubmissionAttempt: vi.fn(),
@@ -40,20 +45,25 @@ const mocks = vi.hoisted(() => ({
     markHandoffSubmitted: vi.fn(),
     removeHandoff: vi.fn(),
     markConfirmed: vi.fn(),
-    updateSwapStatus: vi.fn(),
+    reportSwapOrder: vi.fn(),
     handoffs: {} as Record<string, SwapHandoffRecord>,
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
-    useNetwork: mocks.useNetwork,
-    useAlgorandClient: mocks.useAlgorandClient,
-}))
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: mocks.useDeviceID,
+    useDeviceIdLookup: () => mocks.deviceIdOf,
+}))
+vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    selectChainNetworkId: (_state: unknown, chainId: string) =>
+        mocks.selectedNetwork[chainId],
+    useNetworkStore: (selector: (state: unknown) => unknown) => selector({}),
+}))
+vi.mock('../../api', () => ({
+    reportSwapOrder: mocks.reportSwapOrder,
 }))
 vi.mock('@perawallet/wallet-core-shared', () => ({
     decodeFromBase64: mocks.decodeFromBase64,
     logger: { warn: mocks.loggerWarn },
+    toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
 }))
 vi.mock('@perawallet/wallet-core-multisig', () => ({
     addSignature: mocks.addSignature,
@@ -65,14 +75,14 @@ vi.mock('@perawallet/wallet-core-multisig', () => ({
 }))
 vi.mock('@perawallet/wallet-core-signing', () => ({
     classifyHandoffPoll: mocks.classifyHandoffPoll,
-    submitRawSignedTransactionGroup: mocks.submitRawSignedTransactionGroup,
     useHandoffResolver: mocks.useHandoffResolver,
     recordSubmissionAttempt: mocks.recordSubmissionAttempt,
     markSubmissionUnknown: mocks.markSubmissionUnknown,
     resolveSubmissionAttempt: mocks.resolveSubmissionAttempt,
     setSubmissionSettledHandler: mocks.setSubmissionSettledHandler,
 }))
-vi.mock('../../utils', () => ({
+vi.mock('../../utils', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../utils')>()),
     resolveSwapHandoffOutcome: mocks.resolveSwapHandoffOutcome,
 }))
 vi.mock('../../store', () => {
@@ -89,22 +99,25 @@ vi.mock('../../store', () => {
     })
     return { useSwapHandoffStore: store }
 })
-vi.mock('../useUpdateSwapStatusMutation', () => ({
-    useUpdateSwapStatusMutation: mocks.useUpdateSwapStatusMutation,
-}))
-
-const ALGORAND_CLIENT = { id: 'algod' }
 
 const makeRecord = (
     overrides: Partial<SwapHandoffRecord> = {},
 ): SwapHandoffRecord => ({
     swapIdStr: '42',
     signRequestId: 'req-1',
-    network: 'mainnet',
+    scope: { chainId: 'algorand', networkId: 'mainnet' },
     multisigAddress: 'JOINT_ADDR',
     deviceId: 'device-1',
     msigMetadata: { version: 1, threshold: 2, addresses: ['A', 'B'] },
-    plan: [],
+    plan: [
+        {
+            slots: [
+                { kind: 'toSign', flatIndex: 0 },
+                { kind: 'toSign', flatIndex: 1 },
+            ],
+            purpose: 'swap',
+        },
+    ],
     expectedRawTransactionsBase64: ['cmF3'],
     registeredAt: 1,
     ...overrides,
@@ -114,61 +127,71 @@ const reportError = vi.fn()
 
 const render = (isAppActive = true) =>
     renderHook(props => useSwapCosignResolver(props), {
-        initialProps: { isAppActive, reportError },
+        initialProps: {
+            isAppActive,
+            reportError,
+        },
     })
 
 // The config object the hook hands to the shared resolver core.
 type ResolverConfig = Parameters<typeof mocks.useHandoffResolver>[0]
 const config = (): ResolverConfig => mocks.useHandoffResolver.mock.calls[0][0]
 
+const submit = vi.fn()
+
 beforeEach(() => {
     vi.clearAllMocks()
+    registerFakeSwapAdapter()
+    registerFakeBroadcaster(submit)
     mocks.handoffs = {}
-    mocks.useNetwork.mockReturnValue({ network: 'mainnet' })
-    mocks.useAlgorandClient.mockReturnValue(ALGORAND_CLIENT)
-    mocks.useDeviceID.mockReturnValue('device-1')
+    mocks.selectedNetwork = { algorand: 'mainnet' }
+    mocks.deviceIdOf.mockReturnValue('device-1')
     mocks.getSignRequestsWithSignaturesQueryKey.mockImplementation(
-        (network: string, id: string) => ['msig', network, id],
+        (scope: ChainScope, id: string) => ['msig', scope, id],
     )
     mocks.useMarkSignRequestsConfirmedMutation.mockReturnValue({
         markConfirmed: mocks.markConfirmed,
-    })
-    mocks.useUpdateSwapStatusMutation.mockReturnValue({
-        mutateAsync: mocks.updateSwapStatus,
     })
     mocks.resolveSwapHandoffOutcome.mockResolvedValue(undefined)
 })
 
 describe('swaps/useSwapCosignResolver', () => {
-    it('drives the shared resolver over all handoffs, opting into the active-network filter', () => {
-        const onMainnet = makeRecord({ signRequestId: 'a', network: 'mainnet' })
-        const onTestnet = makeRecord({ signRequestId: 'b', network: 'testnet' })
+    it("drives the shared resolver over the handoffs on their chain's selected network", () => {
+        const onMainnet = makeRecord({
+            signRequestId: 'a',
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+        })
+        const onTestnet = makeRecord({
+            signRequestId: 'b',
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+        })
         mocks.handoffs = { a: onMainnet, b: onTestnet }
 
         render()
 
         const cfg = config()
-        // The core owns the filter; the wrapper just supplies all handoffs plus
-        // the active network and a per-handoff network accessor.
-        expect(cfg.handoffs).toEqual([onMainnet, onTestnet])
-        expect(cfg.activeNetwork).toBe('mainnet')
-        expect(cfg.networkOf(onTestnet)).toBe('testnet')
+        expect(cfg.handoffs).toEqual([onMainnet])
+        expect(cfg.activeNetwork).toBeUndefined()
         expect(cfg.keyOf(onMainnet)).toBe('a')
     })
 
-    it('builds a with-signatures poll keyed by network + id, gated on foreground and device id', () => {
+    it('builds a with-signatures poll keyed by scope + id, gated on foreground and device id', () => {
         const handoff = makeRecord()
         mocks.handoffs = { 'req-1': handoff }
 
         render()
 
         const descriptor = config().poll(handoff)
-        expect(descriptor.queryKey).toEqual(['msig', 'mainnet', 'req-1'])
+        expect(descriptor.queryKey).toEqual([
+            'msig',
+            { chainId: 'algorand', networkId: 'mainnet' } as const,
+            'req-1',
+        ])
         expect(descriptor.enabled).toBe(true)
 
         descriptor.queryFn()
         expect(mocks.getSignRequestsWithSignatures).toHaveBeenCalledWith(
-            'mainnet',
+            MAINNET,
             { device_id: 'device-1', proposed_sign_request_ids: ['req-1'] },
         )
 
@@ -184,17 +207,12 @@ describe('swaps/useSwapCosignResolver', () => {
         expect(config().poll(handoff).enabled).toBe(false)
 
         vi.clearAllMocks()
-        mocks.useNetwork.mockReturnValue({ network: 'mainnet' })
-        mocks.useAlgorandClient.mockReturnValue(ALGORAND_CLIENT)
-        mocks.useDeviceID.mockReturnValue(null)
+        mocks.deviceIdOf.mockReturnValue(null)
         mocks.getSignRequestsWithSignaturesQueryKey.mockImplementation(
-            (network: string, id: string) => ['msig', network, id],
+            (scope: ChainScope, id: string) => ['msig', scope, id],
         )
         mocks.useMarkSignRequestsConfirmedMutation.mockReturnValue({
             markConfirmed: vi.fn(),
-        })
-        mocks.useUpdateSwapStatusMutation.mockReturnValue({
-            mutateAsync: vi.fn(),
         })
         render(true)
         expect(config().poll(handoff).enabled).toBe(false)
@@ -209,6 +227,7 @@ describe('swaps/useSwapCosignResolver', () => {
 
         config().classify(detail, handoff)
         expect(mocks.classifyHandoffPoll).toHaveBeenCalledWith(detail, {
+            scope: handoff.scope,
             multisigAddress: 'JOINT_ADDR',
             msigMetadata: { version: 1, threshold: 2, addresses: ['A', 'B'] },
             expectedRawTransactionsBase64: ['cmF3'],
@@ -260,10 +279,10 @@ describe('swaps/useSwapCosignResolver', () => {
         )
     })
 
-    it('wires submitGroup through to the algod submission helper', async () => {
+    it("wires submitGroup through to the broadcaster for the handoff's scope", async () => {
         const handoff = makeRecord()
         mocks.handoffs = { 'req-1': handoff }
-        mocks.submitRawSignedTransactionGroup.mockResolvedValue(['txid'])
+        submit.mockResolvedValue(['txid'])
 
         render()
 
@@ -274,8 +293,8 @@ describe('swaps/useSwapCosignResolver', () => {
 
         const bytes = [new Uint8Array([1])]
         await deps.submitGroup(bytes)
-        expect(mocks.submitRawSignedTransactionGroup).toHaveBeenCalledWith(
-            ALGORAND_CLIENT,
+        expect(submit).toHaveBeenCalledWith(
+            { chainId: 'algorand', networkId: 'mainnet' } as const,
             bytes,
         )
     })
@@ -297,13 +316,35 @@ describe('swaps/useSwapCosignResolver', () => {
         const { deps } = mocks.resolveSwapHandoffOutcome.mock.calls[0][0]
 
         await deps.declineSignRequest('req-1')
-        expect(mocks.addSignature).toHaveBeenCalledWith('mainnet', 'req-1', [
+        expect(mocks.addSignature).toHaveBeenCalledWith(MAINNET, 'req-1', [
             {
                 address: 'PROPOSER',
                 response: 'declined',
                 device_id: 'device-1',
             },
         ])
+    })
+
+    it("reports the order on the handoff's own scope", async () => {
+        const handoff = makeRecord()
+        mocks.handoffs = { 'req-1': handoff }
+
+        render()
+
+        config().resolve({ kind: 'ready', assembledBytes: [] }, handoff, {
+            proposer_address: 'PROPOSER',
+        })
+        const { deps } = mocks.resolveSwapHandoffOutcome.mock.calls[0][0]
+
+        await deps.reportOrder({
+            orderId: '42',
+            report: { status: 'cancelled' },
+        })
+        expect(mocks.reportSwapOrder).toHaveBeenCalledWith(
+            '42',
+            { status: 'cancelled' },
+            MAINNET,
+        )
     })
 
     it('skips the decline when the poll carried no proposer address', async () => {
@@ -372,30 +413,33 @@ describe('swaps/useSwapCosignResolver', () => {
         render()
 
         expect(mocks.setSubmissionSettledHandler).toHaveBeenCalledWith(
+            'algorand',
             'cosign',
             expect.any(Function),
         )
-        const handler = mocks.setSubmissionSettledHandler.mock.calls[0][1]
+        const handler = mocks.setSubmissionSettledHandler.mock.calls[0][2]
 
         await handler(['txid-1'], 'mainnet', 'confirmed')
 
         expect(mocks.markConfirmed).toHaveBeenCalledWith({
-            network: 'mainnet',
+            scope: MAINNET,
             deviceId: 'device-1',
             signRequestIds: ['req-1'],
         })
-        expect(mocks.updateSwapStatus).toHaveBeenCalledWith({
-            swapId: '42',
-            data: {
-                status: 'in_progress',
-                submitted_transaction_ids: ['txid-1'],
-                swap_version: 'v2',
+        expect(mocks.reportSwapOrder).toHaveBeenCalledWith(
+            '42',
+            {
+                status: 'sent',
+                transactions: [
+                    { scope: MAINNET, txHash: 'txid-1', purpose: 'swap' },
+                ],
             },
-        })
+            MAINNET,
+        )
         expect(mocks.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
-    it('fails and removes the retained handoff without declining on a definitive failure', async () => {
+    it('removes the retained handoff on a failure without declining or reporting', async () => {
         mocks.handoffs = {
             'req-1': makeRecord({
                 submission: { txIds: ['txid-1'], submittedAt: 2 },
@@ -404,19 +448,20 @@ describe('swaps/useSwapCosignResolver', () => {
 
         render()
 
-        const handler = mocks.setSubmissionSettledHandler.mock.calls[0][1]
+        const handler = mocks.setSubmissionSettledHandler.mock.calls[0][2]
         await handler(['txid-1'], 'mainnet', 'failed')
 
-        expect(mocks.updateSwapStatus).toHaveBeenCalledWith({
-            swapId: '42',
-            data: {
-                status: 'failed',
-                reason: 'blockchain_error',
-                swap_version: 'v2',
-            },
-        })
+        expect(mocks.reportSwapOrder).not.toHaveBeenCalled()
         expect(mocks.addSignature).not.toHaveBeenCalled()
         expect(mocks.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('registers no settle handler for a chain that cannot finish co-signed groups', () => {
+        registerFakeSwapAdapter({ supportsCosignedSwaps: false })
+
+        render()
+
+        expect(mocks.setSubmissionSettledHandler).not.toHaveBeenCalled()
     })
 
     it('clears the cosign settle handler on unmount', () => {
@@ -425,6 +470,7 @@ describe('swaps/useSwapCosignResolver', () => {
         view.unmount()
 
         expect(mocks.setSubmissionSettledHandler).toHaveBeenLastCalledWith(
+            'algorand',
             'cosign',
             null,
         )
@@ -432,9 +478,28 @@ describe('swaps/useSwapCosignResolver', () => {
 })
 
 describe('settleCosignAttempt', () => {
+    it('confirmed: reports nothing for a record from before the router, and still cleans up', async () => {
+        const handoff = makeRecord({
+            plan: [{ slots: [{ kind: 'toSign', flatIndex: 0 }] }],
+            submission: { txIds: ['txid-1'], submittedAt: 2 },
+        })
+        const deps = settleDeps()
+
+        await settleCosignAttempt(
+            { 'req-1': handoff },
+            MAINNET,
+            ['txid-1'],
+            'confirmed',
+            deps,
+        )
+
+        expect(deps.reportOrder).not.toHaveBeenCalled()
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
     const settleDeps = () => ({
         markConfirmed: vi.fn().mockResolvedValue(undefined),
-        updateSwapStatus: vi.fn().mockResolvedValue(undefined),
+        reportOrder: vi.fn().mockResolvedValue(undefined),
         removeHandoff: vi.fn(),
     })
 
@@ -446,29 +511,32 @@ describe('settleCosignAttempt', () => {
 
         await settleCosignAttempt(
             { 'req-1': handoff },
+            MAINNET,
             ['txid-2'],
-            'mainnet',
             'confirmed',
             deps,
         )
 
         expect(deps.markConfirmed).toHaveBeenCalledWith({
-            network: 'mainnet',
+            scope: MAINNET,
             deviceId: 'device-1',
             signRequestIds: ['req-1'],
         })
-        expect(deps.updateSwapStatus).toHaveBeenCalledWith({
-            swapId: '42',
-            data: {
-                status: 'in_progress',
-                submitted_transaction_ids: ['txid-2'],
-                swap_version: 'v2',
+        expect(deps.reportOrder).toHaveBeenCalledWith({
+            scope: MAINNET,
+            orderId: '42',
+            report: {
+                status: 'sent',
+                transactions: [
+                    { scope: MAINNET, txHash: 'txid-1', purpose: 'swap' },
+                    { scope: MAINNET, txHash: 'txid-2', purpose: 'swap' },
+                ],
             },
         })
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
-    it('failed: marks the swap failed and removes the handoff', async () => {
+    it('failed: reports nothing, since the router settles it from the chain, and removes the handoff', async () => {
         const handoff = makeRecord({
             submission: { txIds: ['txid-1'], submittedAt: 2 },
         })
@@ -476,20 +544,13 @@ describe('settleCosignAttempt', () => {
 
         await settleCosignAttempt(
             { 'req-1': handoff },
+            MAINNET,
             ['txid-1'],
-            'mainnet',
             'failed',
             deps,
         )
 
-        expect(deps.updateSwapStatus).toHaveBeenCalledWith({
-            swapId: '42',
-            data: {
-                status: 'failed',
-                reason: 'blockchain_error',
-                swap_version: 'v2',
-            },
-        })
+        expect(deps.reportOrder).not.toHaveBeenCalled()
         expect(deps.markConfirmed).not.toHaveBeenCalled()
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
@@ -503,20 +564,25 @@ describe('settleCosignAttempt', () => {
 
         await settleCosignAttempt(
             { 'req-1': handoff },
+            MAINNET,
             ['txid-1'],
-            'mainnet',
             'confirmed',
             deps,
         )
 
-        expect(deps.updateSwapStatus).toHaveBeenCalled()
+        expect(deps.reportOrder).toHaveBeenCalled()
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
-    it('ignores handoffs on other networks or without an intersecting submission', async () => {
+    it('ignores handoffs on other chains or networks, or without an intersecting submission', async () => {
         const otherNetwork = makeRecord({
             signRequestId: 'other-net',
-            network: 'testnet',
+            scope: { chainId: 'algorand', networkId: 'testnet' },
+            submission: { txIds: ['txid-1'], submittedAt: 2 },
+        })
+        const otherChain = makeRecord({
+            signRequestId: 'other-chain',
+            scope: { chainId: 'ethereum', networkId: 'mainnet' },
             submission: { txIds: ['txid-1'], submittedAt: 2 },
         })
         const noSubmission = makeRecord({ signRequestId: 'no-sub' })
@@ -529,17 +595,18 @@ describe('settleCosignAttempt', () => {
         await settleCosignAttempt(
             {
                 'other-net': otherNetwork,
+                'other-chain': otherChain,
                 'no-sub': noSubmission,
                 'other-txids': noIntersection,
             },
+            MAINNET,
             ['txid-1'],
-            'mainnet',
             'confirmed',
             deps,
         )
 
         expect(deps.markConfirmed).not.toHaveBeenCalled()
-        expect(deps.updateSwapStatus).not.toHaveBeenCalled()
+        expect(deps.reportOrder).not.toHaveBeenCalled()
         expect(deps.removeHandoff).not.toHaveBeenCalled()
     })
 })

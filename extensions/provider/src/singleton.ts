@@ -16,18 +16,50 @@ import type { HookCollection } from 'before-after-hook'
 import type { KeyStoreState } from '@algorandfoundation/keystore-core'
 import type { ReactNativeKeyStore } from '@algorandfoundation/react-native-keystore'
 import type { MigrationReport } from '@algorandfoundation/provider-migrations'
+import {
+    AppError,
+    ErrorCategory,
+    logger,
+    migrationId,
+    reportMigrationOutcome,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { subtle } from './keystore/subtle'
 import { createPeraKeystore } from './keystore/createKeystore'
-import { readPersistedKeys, runMaterialRepair } from './keystore/maintenance'
+import {
+    clearKeystoreStorage,
+    hasSealedMaterial,
+    readMasterKeyStatus,
+    readPersistedKeys,
+    runMaterialRepair,
+    runPasskeyCredentialSplit,
+    wipeKeystoreStorage,
+    type MasterKeyFault,
+} from './keystore/maintenance'
+import type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
 import type { QuantumMaterialRepairResult } from './keystore/repairQuantumMaterial'
 import { resolveEngineKey } from './keystore/engineKeySource'
-import { resealLegacyMaterialWith } from './keystore/resealLegacyMaterial'
-import type { ResealReport } from './keystore/resealTypes'
+import {
+    checkLegacyMaterialWith,
+    discardLegacyKeyWith,
+    resealLegacyMaterialWith,
+} from './keystore/resealLegacyMaterial'
+import type {
+    LegacyCheckReport,
+    LegacyDiscardReport,
+    ResealReport,
+} from './keystore/resealTypes'
 import {
     PQ_DERIVATION_LEGACY,
     PQ_DERIVATION_CANONICAL,
 } from './keystore/pqDerivation'
 import { createPeraMigrationLedger } from './keystore/migrationsLedger'
+import { withDeferredRevisions } from './keystore/migrations/deferredRevisions'
+import {
+    clearKeystoreSnapshots,
+    maintainKeystoreSnapshot,
+} from './keystore/migrations/keystoreSnapshot'
+import { safeErrorMessage, safeWarn } from './keystore/migrations/safeLog'
 import { PeraProvider } from './pera-provider'
 
 const keystoreStore = new Store<KeyStoreState>({
@@ -57,7 +89,7 @@ const keystore = createPeraKeystore({
     before: migrationsReady,
 })
 
-let instance: PeraProvider | null = new PeraProvider(
+const instance = new PeraProvider(
     {
         id: 'pera-wallet',
         name: 'Pera Wallet',
@@ -73,7 +105,9 @@ let instance: PeraProvider | null = new PeraProvider(
             // applied — permanently.
             subtle,
         },
-        migrations: { ledger: createPeraMigrationLedger() },
+        migrations: {
+            ledger: withDeferredRevisions(createPeraMigrationLedger()),
+        },
     },
 )
 
@@ -89,17 +123,10 @@ export const getMigrationsReady = (): Promise<MigrationReport> =>
     migrationsReady
 
 /**
- * Returns the provider singleton. Throws if called before `initializeProvider()`.
- * Use the generic parameter to cast to a provider type with extensions applied.
+ * The app-wide provider. It is constructed when this module first loads, so
+ * there is no initialisation step to call and it is never absent.
  */
-export const getProvider = (): PeraProvider => {
-    if (!instance) {
-        throw new Error(
-            'Provider not initialized. Call initializeProvider() during bootstrap.',
-        )
-    }
-    return instance
-}
+export const getProvider = (): PeraProvider => instance
 
 /**
  * The same instance the {@link KeyStoreExtension} holds, so it reflects every
@@ -122,31 +149,81 @@ export const getKeystore = (): ReactNativeKeyStore => keystore
 export const getKeystoreHooks = (): HookCollection<any> => keystoreHooks
 
 /**
- * Sets the provider singleton. Must be called exactly once during app bootstrap.
- */
-export const initializeProvider = (provider: PeraProvider): void => {
-    if (instance) {
-        throw new Error('Provider already initialized.')
-    }
-    instance = provider
-}
-
-/**
- * Clears all keys from the keystore's persistent storage and reactive store.
- * Used during "delete all data" flows as a safety net after individual key deletion.
+ * Clears all keys from the keystore's persistent storage and reactive store,
+ * then the storage's leftovers and master key. Used during "delete all data"
+ * flows as a safety net after individual key deletion.
  */
 export const clearKeystore = async (): Promise<void> => {
-    await keystore.clear?.()
+    try {
+        await keystore.clear?.()
+    } catch (error) {
+        // `clear()` first awaits `ready`, so a keystore that failed to hydrate
+        // rejects on every attempt. With its records gone the step is done.
+        if (!clearKeystoreStorage()) throw error
+        logger.warn('Keystore cleared from storage after clear() failed', {
+            error,
+        })
+    }
+    await wipeKeystoreStorage()
+    clearKeystoreSnapshots()
 }
 
 /**
  * Moves material sealed under keystore-web's old auto-generated key onto the
- * vault-derived engine key. The web shell runs it right after unlock and
- * before any other material operation; native has nothing to move and never
- * calls it, which is why the web globals below are read only on call.
+ * vault-derived engine key. Passed to the vault's unlock, which runs it only
+ * until its blob records a finished re-seal; native has nothing to move and
+ * never calls it, which is why the web globals below are read only on call.
  */
-export const resealLegacyMaterial = (): Promise<ResealReport> =>
-    resealLegacyMaterialWith({
+export const resealLegacyMaterial = async (
+    engineKey: CryptoKey,
+): Promise<ResealReport> => {
+    const report = await resealLegacyMaterialWith({
+        engineKey,
+        subtle,
+        indexedDB: globalThis.indexedDB,
+        databaseName: 'keystore',
+    })
+    if (report.unrecoverable.length > 0) {
+        logger.warn('Keystore records unrecoverable after re-seal', {
+            ids: report.unrecoverable,
+        })
+    }
+    if (report.resealed > 0) {
+        logger.info('Keystore records re-sealed', {
+            resealed: report.resealed,
+        })
+    }
+    return report
+}
+
+/**
+ * Removes a legacy key the vault's unlock has ruled out: its blob already
+ * records a finished re-seal. Logs any record the vault key can't open.
+ */
+export const discardLegacyKey = async (
+    engineKey: CryptoKey,
+): Promise<LegacyDiscardReport> => {
+    const report = await discardLegacyKeyWith({
+        engineKey,
+        subtle,
+        indexedDB: globalThis.indexedDB,
+        databaseName: 'keystore',
+    })
+    if (report.legacyKeyRemoved) {
+        logger.warn('Keystore legacy key discarded on a re-sealed vault', {
+            ids: report.unrecoverable,
+        })
+    }
+    return report
+}
+
+/**
+ * Re-mints leftover native-CryptoKey children and reports material the vault
+ * key can't open. The web shell runs it right after unlock, before any other
+ * material operation.
+ */
+export const checkLegacyMaterial = (): Promise<LegacyCheckReport> =>
+    checkLegacyMaterialWith({
         keystore,
         resolveEngineKey,
         subtle,
@@ -186,9 +263,9 @@ export const reconcileKeystore = async (): Promise<KeystoreReconcileResult> => {
 }
 
 /**
- * `deriveKeygenSeed` is injected rather than imported: `@perawallet/wallet-core-blockchain`
- * (home of the real `derivePQKeygenSeed`) depends on this package, so an
- * import here would close a build-order cycle. Same reasoning as the marker
+ * `deriveKeygenSeed` is injected rather than imported: the chain package that
+ * owns the real seed derivation depends on this package, so an import here
+ * would close a build-order cycle. Same reasoning as the marker
  * constants in `./keystore/pqDerivation`.
  */
 export type QuantumMaterialRepairDependencies = {
@@ -199,7 +276,7 @@ export type QuantumMaterialRepairDependencies = {
  * Not `@perawallet/wallet-core-kms`'s `zeroBytes`: importing it here closes
  * the same build-order cycle as `deriveKeygenSeed` above.
  */
-const zeroSensitiveBytes = (buf: Uint8Array | undefined): void => {
+const zeroSensitiveBytes = (buf: Optional<Uint8Array>): void => {
     buf?.fill(0)
 }
 
@@ -251,7 +328,7 @@ export const runQuantumMaterialRepair = (
                     `quantum repair: seed ${parentKeyId} exported no private key`,
                 )
             }
-            let seed: Uint8Array | undefined
+            let seed: Optional<Uint8Array>
             try {
                 seed = deps.deriveKeygenSeed(entropy)
                 await keystore.generate({
@@ -279,13 +356,15 @@ export const runQuantumMaterialRepair = (
  * data-integrity message (and support gets record ids) instead of a generic
  * "try again" that can never succeed.
  */
-export class KeystoreHydrationError extends Error {
+export class KeystoreHydrationError extends AppError {
     readonly failedIds: string[]
     readonly cause: unknown
 
     constructor(failedIds: string[], cause: unknown) {
         super(
             `keystore hydration failed: undecodable metadata record(s): ${failedIds.join(', ')}`,
+            { category: ErrorCategory.KMS },
+            cause instanceof Error ? cause : undefined,
         )
         this.name = 'KeystoreHydrationError'
         this.failedIds = failedIds
@@ -293,8 +372,58 @@ export class KeystoreHydrationError extends Error {
     }
 }
 
+/**
+ * Sealed records exist but no master key copy can open them. Reported as a
+ * boot failure rather than left to surface as a failed signature, and carries
+ * only fault names: never key bytes or a raw Keychain message.
+ */
+export class KeystoreMasterKeyError extends AppError {
+    readonly reason: MasterKeyFault
+    readonly copyFaults: readonly MasterKeyFault[]
+
+    constructor(reason: MasterKeyFault, copyFaults: readonly MasterKeyFault[]) {
+        super(
+            `keystore master key unreadable while sealed material exists: ${reason}` +
+                (copyFaults.length > 1
+                    ? ` (copies: ${copyFaults.join(', ')})`
+                    : ''),
+            {
+                category: ErrorCategory.KMS,
+                reportCode: `keystore.master_key.${reason}`,
+            },
+        )
+        this.name = 'KeystoreMasterKeyError'
+        this.reason = reason
+        this.copyFaults = copyFaults
+    }
+}
+
+/**
+ * Never mints a key: with sealed records present, a new master key would
+ * orphan them for good. `missing` is reported as `undecryptable`, the
+ * outcome vocabulary's word for ciphertext present and key gone.
+ */
+const assertMasterKeyReadable = async (): Promise<void> => {
+    if (!hasSealedMaterial()) return
+    const { result, copyFaults } = await readMasterKeyStatus()
+    if (result.status === 'read') return
+
+    const reason: MasterKeyFault =
+        result.status === 'absent' ? 'missing' : result.reason
+    reportMigrationOutcome({
+        mechanism: 'keystore',
+        migrationId: migrationId('keystore-maintenance/master-key'),
+        operation: 'run',
+        outcome: 'deferred',
+        reason: reason === 'missing' ? 'undecryptable' : reason,
+    })
+    throw new KeystoreMasterKeyError(reason, copyFaults)
+}
+
 export type KeystoreMaintenanceResult = {
     repair: QuantumMaterialRepairResult
+    /** What the Android passkey-credential split did this launch; empty elsewhere. */
+    passkeySplit: PasskeySplitResult
     /**
      * `k/`-prefixed storage keys the reconcile passes skipped as undecodable.
      * Non-fatal for this session, but the engine's strict hydration will fail
@@ -313,6 +442,10 @@ export type KeystoreMaintenanceResult = {
  *
  * The ordering that remains is not incidental:
  *
+ * - The master key is checked right after `ready`, before anything reconciles
+ *   or repairs, and a launch that fails it is never recorded as healthy.
+ *   `ready` reads only MMKV, so a locked Keychain fails here rather than in
+ *   `ready`, and Retry after unlocking re-runs the check in the same process.
  * - `reconcileKeystore` runs first to pick up anything the Android passkey
  *   credential provider wrote from its own process while this process was not
  *   yet reading — `ready`'s hydration runs once per launch and nothing else
@@ -322,13 +455,17 @@ export type KeystoreMaintenanceResult = {
  *   material, and that fails only at submit time, after the user has already
  *   signed. It is not a tracked migration revision for exactly that reason —
  *   it has no "done" state to record, it must keep checking every launch.
+ * - On Android, flat passkey credentials are moved into `k/`+`m/` on every
+ *   launch until none remain (see `splitFlatPasskeyCredentials`); a split
+ *   needs the second reconcile, like a repair.
  * - A second `reconcileKeystore` runs only when the repair actually did
  *   something, since it re-reads every entry and paying that cost on a launch
  *   where nothing changed is pure cost.
  *
- * Throws if the keystore cannot hydrate. That is deliberate — the alternative
- * is presenting an empty wallet, which is what prompts users to wipe and
- * re-onboard on top of keys that are still on disk.
+ * Throws if the keystore cannot hydrate, or if sealed records exist and the
+ * master key cannot be read. That is deliberate — the alternative is an empty
+ * wallet, or accounts that only fail when signing, and both prompt users to
+ * wipe and re-onboard on top of keys that are still on disk.
  *
  * On web this is inert: `maintenance.web.ts` returns a zeroed repair result,
  * so nothing reconciles and callers need no platform branch.
@@ -350,21 +487,35 @@ export const runKeystoreMaintenance = async (
         throw err
     }
 
+    await assertMasterKeyReadable()
+
     const failedDecodeIds = new Set((await reconcileKeystore()).failedIds)
+    maintainKeystoreSnapshot({ isHealthy: failedDecodeIds.size === 0 })
+
+    let passkeySplit: PasskeySplitResult = {
+        split: [],
+        normalized: [],
+        failed: [],
+    }
+    try {
+        if (instance.deviceInfo.getDevicePlatform() === 'android') {
+            passkeySplit = await runPasskeyCredentialSplit()
+        }
+    } catch (error) {
+        // Never blocks startup: a credential left flat is retried next launch.
+        safeWarn(
+            `[provider] passkey credential split failed: ${safeErrorMessage(error)}`,
+        )
+    }
 
     const repair = await runQuantumMaterialRepair(deps)
-    if (repair.repaired > 0 || repair.failed > 0) {
+    const splitMovedKeys =
+        passkeySplit.split.length > 0 || passkeySplit.normalized.length > 0
+    if (splitMovedKeys || repair.repaired > 0 || repair.failed > 0) {
         for (const id of (await reconcileKeystore()).failedIds) {
             failedDecodeIds.add(id)
         }
     }
 
-    return { repair, failedDecodeIds: [...failedDecodeIds] }
-}
-
-/**
- * Resets the provider singleton. Only for use in tests.
- */
-export const resetProvider = (): void => {
-    instance = null
+    return { repair, passkeySplit, failedDecodeIds: [...failedDecodeIds] }
 }

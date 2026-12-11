@@ -15,28 +15,35 @@ import { type RouteProp, useRoute } from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
-import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     type LedgerConnectionStatus,
     connectAndDiscoverAccounts,
     LedgerNoAccountsFoundError,
-    LedgerProviderNotFoundError,
     classifyLedgerError,
 } from '@perawallet/wallet-core-ledger'
-import type { HardwareWalletTransport } from '@perawallet/wallet-core-hardware-wallet'
 import {
-    fetchAccountExists,
-    type AppError,
-    type Nullable,
+    ledgerAppNameFor,
+    type HardwareWalletTransport,
+} from '@perawallet/wallet-core-hardware-wallet'
+import { fetchAccountExistsOn } from '@perawallet/wallet-core-accounts'
+import type {
+    AppError,
+    Nullable,
+    Optional,
 } from '@perawallet/wallet-core-shared'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { AddAccountStackParamList } from '@modules/onboarding'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
     getLedgerErrorPreset,
-    serializeLedgerAccount,
     type LedgerErrorPreset,
+    requireLedgerProvider,
+    serializeLedgerAccount,
 } from '@modules/ledger/utils'
+import {
+    useLedgerExpandedTabHandoff,
+    useLedgerFlowChainId,
+} from '@modules/ledger/hooks'
 import { LedgerConnectingContent } from '../../components/LedgerConnectingContent'
 
 type LedgerFetchAccountsRouteProp = RouteProp<
@@ -55,6 +62,8 @@ type UseLedgerFetchAccountsScreenResult = {
     errorPreset: Nullable<LedgerErrorPreset>
     handleRetry: () => void
     handleTroubleshoot: () => void
+    /** Closes a Ledger pairing tab; undefined anywhere else. */
+    handleCancel: Optional<() => void>
 }
 
 export const useLedgerFetchAccountsScreen =
@@ -65,8 +74,10 @@ export const useLedgerFetchAccountsScreen =
         const { t } = useLanguage()
         const navigation = useAppNavigation()
         const isMounted = useIsMounted()
-        const { network } = useNetwork()
+        const chainId = useLedgerFlowChainId()
+        const scope = useSelectedScope(chainId)
         const { request: requestBottomSheet, dismiss } = useBottomSheet()
+        const { isHandoffTab, closeHandoffTab } = useLedgerExpandedTabHandoff()
 
         const [connectionStatus, setConnectionStatus] =
             useState<LedgerConnectionStatus>('disconnected')
@@ -79,7 +90,7 @@ export const useLedgerFetchAccountsScreen =
 
         const hasStartedRef = useRef(false)
         const transportRef = useRef<Nullable<HardwareWalletTransport>>(null)
-        const openIdRef = useRef<string | null>(null)
+        const openIdRef = useRef<Nullable<string>>(null)
 
         const run = useCallback(async () => {
             setError(null)
@@ -88,20 +99,12 @@ export const useLedgerFetchAccountsScreen =
             setProgress({ current: 0, total: null })
 
             try {
-                const provider =
-                    getProvider().hardwareWalletRegistry.getProvider(
-                        'ledger',
-                        transportType,
-                    )
-                if (!provider) {
-                    throw new LedgerProviderNotFoundError(
-                        `No Ledger provider registered for transport "${transportType}"`,
-                    )
-                }
+                const provider = requireLedgerProvider(transportType)
 
                 const result = await connectAndDiscoverAccounts({
                     provider,
                     deviceId,
+                    chainId,
                     onProgress: (index: number) => {
                         // First progress callback doubles as "connected":
                         // discovery only probes once the transport is open,
@@ -115,7 +118,7 @@ export const useLedgerFetchAccountsScreen =
                     // treats as "probe unavailable" and degrades to the
                     // shallow capped scan — offline import keeps working.
                     isAccountOnChain: address =>
-                        fetchAccountExists(address, network),
+                        fetchAccountExistsOn(address, scope),
                 })
 
                 transportRef.current = result.transport
@@ -133,6 +136,7 @@ export const useLedgerFetchAccountsScreen =
                 }
 
                 navigation.replace('LedgerSelectAccounts', {
+                    chainId,
                     deviceId,
                     deviceName,
                     transportType,
@@ -146,10 +150,11 @@ export const useLedgerFetchAccountsScreen =
                 setIsDiscovering(false)
             }
         }, [
+            chainId,
             deviceId,
             deviceName,
             transportType,
-            network,
+            scope,
             navigation,
             isMounted,
         ])
@@ -170,12 +175,15 @@ export const useLedgerFetchAccountsScreen =
         }, [run])
 
         const handleTroubleshoot = useCallback(() => {
-            navigation.navigate('LedgerTroubleshooting')
-        }, [navigation])
+            navigation.navigate('LedgerTroubleshooting', { chainId })
+        }, [navigation, chainId])
 
         const errorPreset = useMemo(
-            () => (error ? getLedgerErrorPreset(error, t) : null),
-            [error, t],
+            () =>
+                error
+                    ? getLedgerErrorPreset(error, t, ledgerAppNameFor(chainId))
+                    : null,
+            [error, t, chainId],
         )
 
         const isLoading =
@@ -243,5 +251,8 @@ export const useLedgerFetchAccountsScreen =
             errorPreset,
             handleRetry,
             handleTroubleshoot,
+            handleCancel: isHandoffTab
+                ? () => void closeHandoffTab()
+                : undefined,
         }
     }

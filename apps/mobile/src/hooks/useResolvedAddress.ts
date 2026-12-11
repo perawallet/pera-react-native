@@ -14,44 +14,58 @@ import {
     LONG_ADDRESS_LENGTH,
     truncateAlgorandAddress,
 } from '@perawallet/wallet-core-shared'
-import { useNfdForAddressQuery } from '@perawallet/wallet-core-nfd'
+import {
+    addressCodecs,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { useNameForAddressQuery } from '@perawallet/wallet-core-names'
 import { useMemo } from 'react'
 
 export type AddressFormat = 'short' | 'long' | 'full'
 
 type UseResolvedAddressResult = {
-    /** NFD name if resolved, otherwise truncated/full address */
+    /** The address's name if resolved, otherwise truncated/full address */
     displayName: string
-    /** Whether the display name is an NFD name */
-    isNfd: boolean
-    /** Whether an NFD lookup is in progress */
+    /** Whether the display name is the address's resolved name */
+    isNamed: boolean
+    /** Whether a name lookup is in progress */
     isResolving: boolean
 }
 
 export const useResolvedAddress = (
     address: string,
-    options?: { enabled?: boolean; format?: AddressFormat },
+    scope: ChainScope,
+    options?: {
+        enabled?: boolean
+        format?: AddressFormat
+    },
 ): UseResolvedAddressResult => {
-    const { data: nfdNames, isPending } = useNfdForAddressQuery(address, {
-        enabled: options?.enabled,
-    })
+    const { data: addressNames, isPending } = useNameForAddressQuery(
+        scope,
+        address,
+        {
+            enabled: options?.enabled,
+        },
+    )
 
-    const nfdName = useMemo(() => nfdNames?.at(0)?.name, [nfdNames])
+    const addressName = useMemo(() => addressNames?.at(0)?.name, [addressNames])
 
     const format = options?.format ?? 'short'
 
-    const displayName =
-        nfdName ??
-        (format === 'full'
-            ? address
+    const chainId = scope.chainId
+    const truncate = (): string =>
+        format === 'short' && chainId && addressCodecs.has(chainId)
+            ? addressCodecs.get(chainId).truncate(address)
             : truncateAlgorandAddress(
                   address,
                   format === 'long' ? LONG_ADDRESS_LENGTH : undefined,
-              ))
+              )
+    const displayName =
+        addressName ?? (format === 'full' ? address : truncate())
 
     return {
         displayName,
-        isNfd: !!nfdName,
+        isNamed: !!addressName,
         isResolving: isPending,
     }
 }

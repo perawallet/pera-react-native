@@ -11,10 +11,17 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import { logger } from '@perawallet/wallet-core-shared'
-import { useDeepLink } from '@hooks/useDeepLink'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { useDeepLink } from '@modules/deeplink'
 
 type ErrorKind = 'none' | 'invalid' | 'failed'
+
+const ERROR_MESSAGE_KEY_BY_KIND: Record<ErrorKind, Nullable<I18nKey>> = {
+    none: null,
+    invalid: i18nKey('paste_link.error_invalid'),
+    failed: i18nKey('paste_link.error_failed'),
+}
 
 export type UsePasteLinkContentResult = {
     value: string
@@ -24,10 +31,7 @@ export type UsePasteLinkContentResult = {
     // 'failed': isValidDeepLink accepted it but the dispatcher couldn't open
     // it (onError/onConnectionError) — a distinct case that needs distinct
     // copy, since the real reason is a toast the web bottom sheet swallows.
-    errorMessageKey:
-        | 'paste_link.error_invalid'
-        | 'paste_link.error_failed'
-        | null
+    errorMessageKey: Nullable<I18nKey>
     setValue: (next: string) => void
     handleSubmit: () => void
 }
@@ -41,7 +45,8 @@ export type UsePasteLinkContentResult = {
 export const usePasteLinkContent = (
     onClose: () => void,
 ): UsePasteLinkContentResult => {
-    const { handleDeepLink, isValidDeepLink } = useDeepLink()
+    const { handleDeepLink, isValidDeepLink, isDeepLinkAvailable } =
+        useDeepLink()
     const [value, setRawValue] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errorKind, setErrorKind] = useState<ErrorKind>('none')
@@ -61,6 +66,11 @@ export const usePasteLinkContent = (
 
         if (!isValidDeepLink(trimmed)) {
             setErrorKind('invalid')
+            return
+        }
+        // Refused here rather than in the dispatcher, whose toast would double the inline error.
+        if (!isDeepLinkAvailable(trimmed)) {
+            setErrorKind('failed')
             return
         }
 
@@ -85,10 +95,10 @@ export const usePasteLinkContent = (
             'qr',
             () => {
                 // The dispatcher already toasts where a toast applies; the
-                // inline error covers the capability-gated paths that drop
-                // silently. Sheet stays open for another attempt. This is
-                // "recognised but couldn't open" — distinct copy from an
-                // isValidDeepLink rejection above.
+                // inline error covers the paths that drop silently. Sheet
+                // stays open for another attempt. This is "recognised but
+                // couldn't open" — distinct copy from an isValidDeepLink
+                // rejection above.
                 settle()
                 setErrorKind('failed')
             },
@@ -116,15 +126,10 @@ export const usePasteLinkContent = (
             })
             settle()
         })
-    }, [value, isValidDeepLink, handleDeepLink, onClose])
+    }, [value, isValidDeepLink, isDeepLinkAvailable, handleDeepLink, onClose])
 
     const hasError = errorKind !== 'none'
-    const errorMessageKey =
-        errorKind === 'invalid'
-            ? 'paste_link.error_invalid'
-            : errorKind === 'failed'
-              ? 'paste_link.error_failed'
-              : null
+    const errorMessageKey = ERROR_MESSAGE_KEY_BY_KIND[errorKind]
 
     return {
         value,

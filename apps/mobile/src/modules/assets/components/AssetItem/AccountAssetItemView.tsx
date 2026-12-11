@@ -18,14 +18,14 @@ import {
     type PWTouchableOpacityProps,
     PWView,
 } from '@components/core'
-import { isCollectible, useAssetsQuery } from '@perawallet/wallet-core-assets'
 import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { isAlgoAssetId } from '@perawallet/wallet-core-shared'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useStyles } from './styles'
-import { useMemo } from 'react'
+import { type ReactNode } from 'react'
 import { CollectibleListItem } from '../CollectibleListItem'
 import { AssetItemView } from './AssetItemView'
 import { AssetRowSkeleton } from '../AssetRowSkeleton'
+import { useAccountAssetItemView } from './useAccountAssetItemView'
 
 export type AccountAssetItemViewProps = {
     accountBalance: AssetWithAccountBalance
@@ -37,6 +37,14 @@ export type AccountAssetItemViewProps = {
     skipFetch?: boolean
     /** Marks a holding-level frozen asset (selection contexts). */
     showFrozenBadge?: boolean
+    /** The holding's own chain and network. */
+    scope: ChainScope
+    /** Replaces the secondary line under the name, such as the holding's network. */
+    subtitle?: ReactNode
+    /** A further line under the secondary one, such as the holding's chain. */
+    footer?: ReactNode
+    /** Draws the holding's network on its icon. */
+    showChainBadge?: boolean
 } & PWTouchableOpacityProps
 
 export const AccountAssetItemView = ({
@@ -47,41 +55,20 @@ export const AccountAssetItemView = ({
     showBalance = true,
     skipFetch = false,
     showFrozenBadge = false,
+    scope,
+    subtitle,
+    footer,
+    showChainBadge = false,
     onPress,
     ...rest
 }: AccountAssetItemViewProps) => {
     const styles = useStyles()
 
-    // Use pre-fetched asset data when available to avoid N+1 queries.
-    // Falls back to individual fetch for callers that don't populate
-    // accountBalance.asset. The main asset list passes skipFetch so all
-    // rows share a single empty-array query and don't create a separate
-    // RQ observer per row, which would saturate the JS thread on large
-    // watch accounts.
-    const assetIds = useMemo(
-        () =>
-            skipFetch || accountBalance.asset ? [] : [accountBalance.assetId],
-        [skipFetch, accountBalance.asset, accountBalance.assetId],
-    )
-    const { data: fetchedAssets } = useAssetsQuery(assetIds)
-
-    const asset = useMemo(() => {
-        return (
-            fetchedAssets?.get(accountBalance.assetId) ?? accountBalance.asset
-        )
-    }, [accountBalance.asset, fetchedAssets, accountBalance.assetId])
-
-    const item = useMemo(() => {
-        if (asset && isCollectible(asset)) {
-            return {
-                assetId: accountBalance.assetId,
-                asset,
-                collectible: asset.peraMetadata?.collectible,
-                amount: accountBalance.amount,
-            }
-        }
-        return null
-    }, [asset, accountBalance])
+    const { asset, item } = useAccountAssetItemView({
+        accountBalance,
+        skipFetch,
+        scope,
+    })
 
     if (item) {
         // Forward the list's row style (shared horizontal padding) so a
@@ -100,25 +87,24 @@ export const AccountAssetItemView = ({
     }
 
     if (!asset) {
-        return <AssetRowSkeleton />
+        return <AssetRowSkeleton style={rest.style} />
     }
 
     const balance = (
         <PWView style={styles.amountContainer}>
-            {/* No unit next to the figure: the row already carries it under the
-                asset name, and a long one squeezed the amount out.
-                ALGO keeps its glyph — that's the brand mark, not a unit name. */}
             <AssetAmount
                 asset={asset}
+                chainId={scope.chainId}
                 value={accountBalance.amount}
-                density='compact'
-                showSymbol={isAlgoAssetId(accountBalance.assetId)}
+                density='list'
+                isUnitShrinkable
                 style={styles.primaryAmount}
                 numberOfLines={1}
             />
             <PreferredAmount
                 sourceAmount={accountBalance.amount}
                 sourceAssetId={accountBalance.assetId}
+                scope={scope}
                 usdPrice={usdPrice}
                 density='compact'
                 showSymbol
@@ -130,13 +116,18 @@ export const AccountAssetItemView = ({
     return (
         <AssetItemView
             asset={asset}
+            chainId={scope.chainId}
             right={showBalance ? balance : undefined}
+            shouldCapRightSlot
             logoUrl={logoUrl}
             iconSize={iconSize}
             showFavorite
             showDeletedLabel
             showFrozenBadge={showFrozenBadge}
             copyableAssetId
+            subtitle={subtitle}
+            footer={footer}
+            showChainBadge={showChainBadge}
             onPress={onPress}
             {...rest}
         />

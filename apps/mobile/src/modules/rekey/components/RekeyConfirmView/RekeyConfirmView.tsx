@@ -11,7 +11,8 @@
  */
 
 import { useCallback } from 'react'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import { type I18nKey } from '@perawallet/wallet-core-chain-contract'
+import { useNativeAsset } from '@perawallet/wallet-core-assets'
 import { PWButton, PWIcon, PWScreen, PWText, PWView } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { ScreenHeader } from '@components/ScreenHeader'
@@ -22,18 +23,31 @@ import { useStyles } from './styles'
 
 import type { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 // Shared presentation for the rekey-to-{ledger,shared,standard} confirm screens.
-// They share an identical layout and differ only in their i18n namespace,
-// testID prefix, and support URL.
+// They share an identical layout and differ only in their copy, testID prefix,
+// and support URL.
+export type RekeyConfirmCopy = {
+    titleKey: I18nKey
+    bodyKey: I18nKey
+    learnMoreKey: I18nKey
+    currentAuthLabelKey: I18nKey
+    feeLabelKey: I18nKey
+    summaryLabelKey: I18nKey
+    ctaKey: I18nKey
+}
+
 type RekeyConfirmViewProps = {
-    i18nPrefix: string
+    copy: RekeyConfirmCopy
     testIDPrefix: string
     supportUrl: string
-    source: WalletAccount | null
-    target: WalletAccount | null
-    currentAuth: WalletAccount | null
-    feeAlgos: Decimal | undefined
+    source: Nullable<WalletAccount>
+    target: Nullable<WalletAccount>
+    currentAuth: Nullable<WalletAccount>
+    feeAlgos: Optional<Decimal>
     feePending: boolean
     hasPreviousRekey: boolean
     isSubmitting: boolean
@@ -42,7 +56,7 @@ type RekeyConfirmViewProps = {
 }
 
 export const RekeyConfirmView = ({
-    i18nPrefix,
+    copy,
     testIDPrefix,
     supportUrl,
     source,
@@ -55,11 +69,14 @@ export const RekeyConfirmView = ({
     isUnderfunded,
     onConfirmPress,
 }: RekeyConfirmViewProps) => {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles()
     const { t } = useLanguage()
     const { pushWebView } = useWebView()
 
     const handleLearnMore = useCallback(() => {
+        // oxlint-disable-next-line pera/no-unvalidated-open-url -- every caller passes a config.* support URL
         pushWebView({ url: supportUrl })
     }, [pushWebView, supportUrl])
 
@@ -75,7 +92,7 @@ export const RekeyConfirmView = ({
                                 variant='bodyLarge'
                                 style={styles.rowLabel}
                             >
-                                {t(`${i18nPrefix}.current_auth_label`)}
+                                {t(copy.currentAuthLabelKey)}
                             </PWText>
                             <RekeySummaryRow account={currentAuth} />
                         </PWView>
@@ -85,10 +102,11 @@ export const RekeyConfirmView = ({
                             variant='bodyLarge'
                             style={styles.rowLabel}
                         >
-                            {t(`${i18nPrefix}.fee_label`)}
+                            {t(copy.feeLabelKey)}
                         </PWText>
                         <AssetAmount
-                            asset={ALGO_ASSET}
+                            chainId={scope.chainId}
+                            asset={nativeAsset}
                             value={feeAlgos}
                             variant='bodyLarge'
                         />
@@ -108,7 +126,7 @@ export const RekeyConfirmView = ({
 
                     <PWButton
                         variant='primary'
-                        title={t(`${i18nPrefix}.cta`)}
+                        title={t(copy.ctaKey)}
                         onPress={onConfirmPress}
                         isLoading={isSubmitting}
                         isDisabled={
@@ -122,16 +140,16 @@ export const RekeyConfirmView = ({
         >
             <PWView style={styles.scrollContent}>
                 <ScreenHeader
-                    title={t(`${i18nPrefix}.title`)}
+                    title={t(copy.titleKey)}
                     description={
                         <>
-                            {t(`${i18nPrefix}.body`)}{' '}
+                            {t(copy.bodyKey)}{' '}
                             <PWText
                                 variant='bodyLarge'
                                 style={styles.learnMore}
                                 onPress={handleLearnMore}
                             >
-                                {t(`${i18nPrefix}.learn_more`)}
+                                {t(copy.learnMoreKey)}
                             </PWText>
                         </>
                     }
@@ -141,7 +159,7 @@ export const RekeyConfirmView = ({
                         variant='bodyLarge'
                         style={styles.summaryLabel}
                     >
-                        {t(`${i18nPrefix}.summary_label`)}
+                        {t(copy.summaryLabelKey)}
                     </PWText>
 
                     <PWView style={styles.summaryCard}>
@@ -156,8 +174,6 @@ export const RekeyConfirmView = ({
                         <RekeySummaryRow account={target} />
                     </PWView>
                 </PWView>
-
-                <PWView style={styles.spacer} />
             </PWView>
         </PWScreen>
     )

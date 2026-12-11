@@ -13,8 +13,23 @@
 export const name = '@perawallet/wallet-core-security'
 
 export * from './constants'
+export * from './errors'
 export * from './models'
 export * from './hooks'
-export * from './pinRecord'
-export * from './duressPinRecord'
+// The comparisons stay internal: `usePinCode().verifyPin` is the only way in,
+// so no caller can test a PIN without the attempt being charged.
+export {
+    PIN_RECORD_VERSION,
+    type PinRecord,
+    applyDuressPin,
+    constantTimeEqual,
+    createEmptyDuressSlot,
+    createPinRecord,
+    parsePinRecord,
+    serializePinRecord,
+} from './pinRecord'
+export type { AutoLockStart } from './autoLock'
+export type { LockoutDeadline, MonotonicLockout } from './lockout'
+export * from './pinRecordMigration'
+export * from './biometricBlob'
 export * from './store'

@@ -12,22 +12,15 @@
 
 import type { Platform } from 'react-native'
 import type { Decimal } from 'decimal.js'
-import { getKnownAssetId } from '@perawallet/wallet-core-assets'
 import {
     ANDROID_EXCLUDED_PAYMENT_METHODS,
     IOS_EXCLUDED_PAYMENT_METHODS,
-    parseRampAmount,
     type RampHistoryItem,
+    type RampOrder,
     type RampPair,
-    type XoOrder,
-    type XoQuote,
+    type RampToken,
 } from '@perawallet/wallet-core-onramp'
-import {
-    ALGO_ASSET_NAME,
-    isAlgoAssetName,
-    type Network,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 /** Payment-method ids excluded on the given platform (matches the web filter). */
 export const getExcludedPaymentMethodIds = (
@@ -38,78 +31,37 @@ export const getExcludedPaymentMethodIds = (
     return []
 }
 
+/** Fiat sources go through the provider checkout (Meld); crypto ones through a deposit. */
 export const isMeldPair = (pair: Nullable<RampPair>): boolean =>
-    pair?.provider.id.toLowerCase() === 'meld'
+    pair?.sourceToken.kind === 'fiat'
+
+/** The chain a source pays from; the token's own name when it has none. */
+export const sourceNetworkLabelOf = (token: RampToken): string =>
+    token.network.name !== '' ? token.network.name : token.name
 
 /**
- * On-chain asset id the destination opt-in targets. ALGO needs no opt-in; the
- * ramp token id is symbolic (e.g. 'USDC_ALGORAND'), so resolve the
- * network-correct ASA id. Only USDC is opt-in-able today.
- */
-export const resolveDestinationAssetId = (
-    pair: RampPair,
-    network: Network,
-): Nullable<bigint | typeof ALGO_ASSET_NAME> => {
-    const { destinationToken } = pair
-    const isAlgo =
-        isAlgoAssetName(destinationToken.id) ||
-        isAlgoAssetName(destinationToken.symbol)
-    if (isAlgo) return ALGO_ASSET_NAME
-
-    // No known USDC id on this network — there is no ASA to opt into.
-    const usdcAssetId = getKnownAssetId('USDC', network)
-    return usdcAssetId === null ? null : BigInt(usdcAssetId)
-}
-
-/** An XO source amount that falls outside the quote's min/max window. */
-export type XoLimitViolation =
-    | { type: 'below'; min: string }
-    | { type: 'above'; max: string }
-
-/**
- * Whether the entered source amount violates the XO quote's min/max limits.
- * Returns null when the amount is empty/unparseable or within range.
- */
-export const getXoLimitViolation = (
-    quote: XoQuote,
-    sourceAmount: string,
-): Nullable<XoLimitViolation> => {
-    const parsed = parseRampAmount(sourceAmount)
-    if (parsed === null) return null
-    if (parsed.lessThan(quote.min.value)) {
-        return { type: 'below', min: quote.min.value.toString() }
-    }
-    if (parsed.greaterThan(quote.max.value)) {
-        return { type: 'above', max: quote.max.value.toString() }
-    }
-    return null
-}
-
-/**
- * Shape a freshly-created XO order as a (pending) history item so the
+ * Shape a freshly-created deposit order as a (pending) history item so the
  * order-details sheet can render the post-order review — a just-placed order is
- * exactly a pending history entry, so the two share one component. `paymentMethod`
- * is left blank (XO is crypto-to-crypto, so the details sheet hides that row).
+ * exactly a pending history entry, so the two share one component.
  */
 export const buildPendingXoHistoryItem = (
-    order: XoOrder,
+    order: Extract<RampOrder, { kind: 'xo' }>,
     pair: RampPair,
     sourceAmount: Decimal,
     destinationAmount: Nullable<Decimal>,
+    toAddress: string,
     creationDatetime: string,
 ): RampHistoryItem => ({
-    id: order.swapOrderId,
+    id: order.orderId,
+    kind: 'xo',
     status: 'pending',
     creationDatetime,
     provider: 'xo',
     pair,
-    paymentMethod: { id: 'crypto', logo: null, name: '' },
     sourceAmount,
     destinationAmount,
-    sourceCurrencyCode: null,
-    destinationCurrencyCode: null,
-    swapOrderId: order.swapOrderId,
-    payInAddress: order.payInAddress,
-    payInAddressTag: order.payInAddressTag,
-    toAddress: order.toAddress,
+    toAddress,
+    payInAddress: order.deposit.address,
+    payInAddressTag: order.deposit.memo ?? undefined,
+    ...(order.expiresAt ? { expiresAt: order.expiresAt } : {}),
 })

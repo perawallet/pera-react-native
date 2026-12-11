@@ -21,12 +21,12 @@ import {
 } from '@components/core/PWIcon'
 import { PWTouchableOpacity } from '@components/core/PWTouchableOpacity'
 import {
-    ActivityIndicator,
     type StyleProp,
     type TouchableOpacityProps,
     type ViewStyle,
 } from 'react-native'
 import { getTestProps } from '@utils/test-id-helper'
+import { PWLoadingIndicator } from '@components/core/PWLoadingIndicator'
 
 export type PWButtonProps = TouchableOpacityProps & {
     variant:
@@ -40,13 +40,14 @@ export type PWButtonProps = TouchableOpacityProps & {
         | 'destructiveLight'
         | 'errorLink'
     title?: string
+    /** Lines the title may wrap to before truncating. Defaults to 1. */
+    titleLines?: number
     icon?: IconName
     iconRight?: IconName
     minWidth?: number
     style?: StyleProp<ViewStyle>
     isDisabled?: boolean
     isLoading?: boolean
-    rounded?: boolean
     paddingStyle?: 'none' | 'dense' | 'normal'
     /** Opt out of the double-press guard for rapid-tap surfaces (e.g. steppers). */
     allowRapidPress?: boolean
@@ -76,13 +77,13 @@ const ICON_VARIANT_MAP: Record<string, PWIconVariant> = {
 export const PWButton = ({
     variant,
     title,
+    titleLines,
     icon,
     iconRight,
     onPress,
     style,
     isDisabled,
     isLoading,
-    rounded,
     paddingStyle,
     testID,
     allowRapidPress,
@@ -97,7 +98,6 @@ export const PWButton = ({
         isDisabled,
         isLoading,
         paddingStyle,
-        rounded,
     })
 
     const iconVariant = ICON_VARIANT_MAP[variant]
@@ -127,6 +127,7 @@ export const PWButton = ({
                         weight={isTextButton ? 500 : undefined}
                         style={styles.titleStyle}
                         truncate
+                        numberOfLines={titleLines}
                     >
                         {title}
                     </PWText>
@@ -142,9 +143,9 @@ export const PWButton = ({
 
             {isLoading && (
                 <PWView style={styles.loadingContainer}>
-                    <ActivityIndicator
+                    <PWLoadingIndicator
                         testID='activity-indicator'
-                        size='small'
+                        size='sm'
                         color={styles.loadingStyle.color}
                     />
                 </PWView>

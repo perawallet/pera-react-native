@@ -11,17 +11,15 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import { fetchCurrentRegion } from '../api/region'
 import { cardQueryKeys } from './querykeys'
 
-export const useCurrentRegionQuery = () => {
-    const { network } = useNetwork()
-
+export const useCurrentRegionQuery = (scope: ChainScope) => {
     return useQuery({
-        queryKey: cardQueryKeys.currentRegion(network),
-        queryFn: ({ signal }) => fetchCurrentRegion({ network, signal }),
+        queryKey: cardQueryKeys.currentRegion(scope),
+        queryFn: ({ signal }) => fetchCurrentRegion({ scope, signal }),
         staleTime: config.reactQueryLongLivedStaleTime,
     })
 }

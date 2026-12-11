@@ -10,9 +10,12 @@
  limitations under the License
  */
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { trackEvent, StakingEvent, AnalyticsMetadataKey } from '@analytics'
-import { useWebView } from '@modules/webview'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { isIntegrityRequiredError } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { toValidatedBrowserUrl, useWebView } from '@modules/webview'
 import {
     useStakingDisclaimer,
     useStakingProjectsQuery,
@@ -31,24 +34,30 @@ type UseStakingScreenResult = {
     isLoading: boolean
     isError: boolean
     isOffline: boolean
+    isIntegrityBlocked: boolean
     handleRetry: () => void
     handleProjectPress: (project: StakingProject) => Promise<void>
     handleHelpOpen: () => void
 }
 
 export const useStakingScreen = (): UseStakingScreenResult => {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const { pushWebView } = useWebView()
     // Passed through so the project list re-resolves when the user switches
     // language: the staking package can't read i18next itself (no
     // react-i18next dependency there), so the reactive value comes from here.
     const { currentLanguage } = useLanguage()
-    const {
-        data: projects,
-        isLoading,
-        isError,
-        isPaused,
-        refetch,
-    } = useStakingProjectsQuery(currentLanguage)
+    const { data, isLoading, isError, error, isPaused, refetch } =
+        useStakingProjectsQuery(scope, currentLanguage)
+    // A project whose link the webview would refuse is dropped, so no card is
+    // a dead tap.
+    const projects = useMemo(
+        () =>
+            data.filter(
+                project => toValidatedBrowserUrl(project.link) !== null,
+            ),
+        [data],
+    )
     const { hasInternet } = useNetworkStatus()
     const { isDisclaimerAccepted, acceptDisclaimer } = useStakingDisclaimer()
     const { request: requestBottomSheet } = useBottomSheet()
@@ -58,24 +67,31 @@ export const useStakingScreen = (): UseStakingScreenResult => {
     // the same "nothing to show" situation — not a dead Retry. Mirrors the
     // charts / TransactionDetails contract.
     const isOffline = isPaused || (isError && !hasInternet)
+    const isIntegrityBlocked = isError && isIntegrityRequiredError(error)
 
     useEffect(() => {
-        trackEvent(StakingEvent.Open)
-    }, [])
+        trackEvent(StakingEvent.Open, {
+            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        })
+    }, [scope.chainId])
 
     const openProject = useCallback(
         (project: StakingProject) => {
+            const url = toValidatedBrowserUrl(project.link)
+            if (!url) return
+
             trackEvent(StakingEvent.SelectProject, {
                 [AnalyticsMetadataKey.Name]: project.title,
                 [AnalyticsMetadataKey.Url]: project.link,
+                [AnalyticsMetadataKey.ChainId]: scope.chainId,
             })
 
             pushWebView({
-                url: project.link,
+                url,
                 enablePeraConnect: true,
             })
         },
-        [pushWebView],
+        [pushWebView, scope.chainId],
     )
 
     const handleProjectPress = useCallback(
@@ -133,6 +149,7 @@ export const useStakingScreen = (): UseStakingScreenResult => {
         isLoading,
         isError,
         isOffline,
+        isIntegrityBlocked,
         handleRetry,
         handleProjectPress,
         handleHelpOpen,

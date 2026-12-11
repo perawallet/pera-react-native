@@ -16,11 +16,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { SwapHistoryList } from '@modules/swap/components/SwapHistoryList'
 import { useStyles } from './styles'
 
-export type SwapHistoryContentProps = {
-    address: string
-}
-
-export const SwapHistoryContent = ({ address }: SwapHistoryContentProps) => {
+export const SwapHistoryContent = () => {
     const styles = useStyles()
     const { t } = useLanguage()
     const { dismiss } = useBottomSheetResult<void>()
@@ -30,7 +26,6 @@ export const SwapHistoryContent = ({ address }: SwapHistoryContentProps) => {
             <SheetHeader title={t('swap.history.title')} />
             <PWView style={styles.listWrapper}>
                 <SwapHistoryList
-                    address={address}
                     onClose={dismiss}
                     inBottomSheet
                 />

@@ -10,36 +10,43 @@
  limitations under the License
  */
 
+import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
 import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
 
-/**
- * `address` is the primary key. Two contacts cannot share the same
- * address — `addContact` and `editContact` enforce this and throw
- * `DuplicateAddressError`.
- */
+export type ContactAddresses = Partial<Record<ChainFamily, string>>
+
+/** Two contacts may hold the same address: devices that saved one person
+ *  separately each back up their own contact, and sync keeps both. */
 export type Contact = {
+    /** Never changes, and names the contact's backup record. */
+    id: string
     name: string
-    address: string
+    addresses: ContactAddresses
+    /**
+     * Families the user removed an address from, so a backup write drops them
+     * from the record instead of keeping the backup's copy. Kept by
+     * `editContact`; a family leaves the list once it holds an address again.
+     */
+    removedFamilies?: ChainFamily[]
     image?: string
     nfd?: string
 }
+
+export type NewContact = Omit<Contact, 'id'> & { id?: string }
 
 export type ContactsState = BaseStoreState & {
     contacts: Contact[]
     selectedContact: Nullable<Contact>
     setSelectedContact: (contact: Nullable<Contact>) => void
+    /** Returns false, adding nothing, when it holds no address. A contact
+     *  without an `id` is given a new one. */
+    addContact: (contact: NewContact) => boolean
     /**
-     * Insert a new contact. Throws `DuplicateAddressError` if a contact
-     * already exists at `contact.address`.
+     * Replace the row `id` names, keeping its id; returns false, changing
+     * nothing, when `contact` holds no address. A family the row held that
+     * `contact` lacks joins `removedFamilies`. Throws `ContactNotFoundError`
+     * if no contact has `id`.
      */
-    addContact: (contact: Contact) => boolean
-    /**
-     * Update the row at `previousAddress` with `contact`. Replaces the
-     * row regardless of which fields changed. Throws
-     * `DuplicateAddressError` if `contact.address` differs from
-     * `previousAddress` and is already used by another contact, and
-     * `ContactNotFoundError` if no contact exists at `previousAddress`.
-     */
-    editContact: (previousAddress: string, contact: Contact) => boolean
-    deleteContact: (contact: Contact) => boolean
+    editContact: (id: string, contact: NewContact) => boolean
+    deleteContact: (id: string) => boolean
 }

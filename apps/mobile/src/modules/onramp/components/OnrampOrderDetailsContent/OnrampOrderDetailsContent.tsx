@@ -46,8 +46,8 @@ export const OnrampOrderDetailsContent = ({
         sourceAmountLabel,
         destinationAmountLabel,
         networkName,
-        paymentMethodName,
         createdAtLabel,
+        payByLabel,
         exchangeRateLabel,
         toAddress,
         sourceLogo,
@@ -111,7 +111,7 @@ export const OnrampOrderDetailsContent = ({
                     <OnrampPayInCard
                         payInAddress={payInAddress}
                         payInAddressTag={payInAddressTag}
-                        sendToAddressAmount={sourceAmountLabel}
+                        sendToAddressAmountLabel={sourceAmountLabel}
                         sourceLogo={sourceLogo}
                         onCancel={() => void handleCancelOrder()}
                         isCancelling={isCancelling}
@@ -141,16 +141,16 @@ export const OnrampOrderDetailsContent = ({
                             value={networkName}
                         />
                     )}
-                    {paymentMethodName !== null && (
-                        <OnrampDetailRow
-                            label={t('onramp.order_details.payment_method')}
-                            value={paymentMethodName}
-                        />
-                    )}
                     <OnrampDetailRow
                         label={t('onramp.order_details.created_at')}
                         value={createdAtLabel}
                     />
+                    {payByLabel !== null && (
+                        <OnrampDetailRow
+                            label={t('onramp.order_details.pay_by')}
+                            value={payByLabel}
+                        />
+                    )}
                     {exchangeRateLabel !== null && (
                         <OnrampDetailRow
                             label={t('onramp.order_details.exchange_rate')}

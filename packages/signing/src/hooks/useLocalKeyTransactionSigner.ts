@@ -12,16 +12,11 @@
 
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { useCallback } from 'react'
-import {
-    type PeraSignedTransaction,
-    type PeraTransaction,
-    useTransactionEncoder,
-} from '@perawallet/wallet-core-blockchain'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { SIGNING_KEY_DOMAIN } from '../constants'
-import { signTransactionsWithLocalKey } from '../pipeline/signing/signTransactionsWithLocalKey'
-
-export { SIGN_BATCH_SIZE } from '../pipeline/signing/signTransactionsWithLocalKey'
+import {
+    localKeySignerAdapterFor,
+    type LocalSigningFunction,
+} from '../chain-adapter'
 
 export type UseLocalKeyTransactionSignerResult = {
     /**
@@ -33,36 +28,25 @@ export type UseLocalKeyTransactionSignerResult = {
      * own (un-rekey-resolved) account. This hook signs with whatever account
      * it receives and does NOT follow rekey internally.
      *
-     * Do NOT look the account up from `txn.sender`: for multisig cosign and
-     * ARC-0001 explicit-`signers` flows, the signer differs from the
-     * transaction sender, and lookup-by-sender would either pick the wrong
-     * account or none at all.
+     * Do NOT look the account up from the transaction's sender: for multisig
+     * cosign and a dApp-named signer, the signer differs from the sender, and
+     * lookup-by-sender would either pick the wrong account or none at all.
      */
-    signTransactions: (
-        txnGroup: PeraTransaction[],
-        indexesToSign: number[],
-        account: WalletAccount,
-    ) => Promise<PeraSignedTransaction[]>
+    signTransactions: LocalSigningFunction
 }
 
 /**
- * React binding for {@link signTransactionsWithLocalKey}: supplies key
- * custody (`useKMS`) and the transaction encoder, and holds no signing logic
- * of its own. The batching, `sgnr` and `pqsig` rules live in the pure
+ * React binding for the chain's local-key signer: supplies key
+ * custody (`useKMS`) and holds no signing logic of its own. The batching, `sgnr` and `pqsig` rules live in the pure
  * pipeline function so they can be proven against a real node.
  */
 export const useLocalKeyTransactionSigner =
     (): UseLocalKeyTransactionSignerResult => {
         const { signTransactionsWithKey, getPQSigningInfo } = useKMS()
-        const { encodeTransaction } = useTransactionEncoder()
 
-        const signTransactions = useCallback(
-            (
-                txnGroup: PeraTransaction[],
-                indexesToSign: number[],
-                account: WalletAccount,
-            ): Promise<PeraSignedTransaction[]> =>
-                signTransactionsWithLocalKey(
+        const signTransactions = useCallback<LocalSigningFunction>(
+            async (transactions, indexesToSign, account, scope) =>
+                localKeySignerAdapterFor(scope).signTransactions(
                     {
                         signPayloads: (keyPairId, payloads) =>
                             signTransactionsWithKey(
@@ -71,13 +55,12 @@ export const useLocalKeyTransactionSigner =
                                 payloads,
                             ),
                         getPQSigningInfo,
-                        encodeTransaction,
                     },
-                    txnGroup,
+                    transactions,
                     indexesToSign,
                     account,
                 ),
-            [signTransactionsWithKey, getPQSigningInfo, encodeTransaction],
+            [signTransactionsWithKey, getPQSigningInfo],
         )
 
         return {

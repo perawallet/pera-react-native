@@ -14,11 +14,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking, type AppStateStatus } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import {
+    hasCardSession,
     useCardStore,
     useOnboardingKycPoll,
     useStartVerificationMutation,
     VerificationState,
 } from '@perawallet/wallet-core-card'
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardErrorToast,
@@ -29,11 +31,12 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { isForegroundTransition } from '@utils/app-state'
+import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingVerificationScreenResult = {
     /** Start request in flight — disables the CTA and shows its spinner. */
     isBusy: boolean
-    /** Opens the Veriff session in the system browser and starts polling. */
+    /** Opens the hosted KYC session in the system browser and starts polling. */
     handleVerify: () => void
     handleLogout: () => void
     handleOpenSupport: () => void
@@ -41,22 +44,23 @@ export type UseCardOnboardingVerificationScreenResult = {
 
 export const useCardOnboardingVerificationScreen =
     (): UseCardOnboardingVerificationScreenResult => {
+        const scope = useCardScope()
         const { t } = useLanguage()
         const navigation = useAppNavigation()
         const { errorToast } = useToast()
         const showError = useCardErrorToast({
-            titleKey: 'peraCard.verification.error_title',
-            bodyKey: 'peraCard.verification.error_body',
+            titleKey: i18nKey('peraCard.verification.error_title'),
+            bodyKey: i18nKey('peraCard.verification.error_body'),
         })
         const { handleLogout } = useCardOnboardingLogout()
         const onboardingId = useCardStore(state => state.onboardingId)
-        // Polling starts only once a Veriff session has been opened.
+        // Polling starts only once a KYC session has been opened.
         const [hasStarted, setHasStarted] = useState(false)
         // Pause the 4 s poll while another screen covers this one; the
-        // AppState listener below already refetches on refocus-from-Veriff.
+        // AppState listener below already refetches on refocus from the KYC session.
         const isFocused = useIsFocused()
 
-        const startVerification = useStartVerificationMutation()
+        const startVerification = useStartVerificationMutation(scope)
 
         const {
             verificationState,
@@ -64,13 +68,13 @@ export const useCardOnboardingVerificationScreen =
             hasPollTimedOut,
             restartPolling,
             refetch,
-        } = useOnboardingKycPoll({ enabled: hasStarted && isFocused })
+        } = useOnboardingKycPoll(scope, { enabled: hasStarted && isFocused })
 
         const handleVerify = useCallback(() => {
             trackEvent(CardEvent.CreateSubmitDocs)
             // Set by email/verify; if missing, re-verify rather than start a
-            // KYC session with an empty onboarding id.
-            if (onboardingId === null) {
+            // KYC session with an empty onboarding id. A session needs none.
+            if (onboardingId === null && !hasCardSession()) {
                 errorToast(
                     t('peraCard.verification.error_title'),
                     t('peraCard.verification.error_body'),
@@ -98,6 +102,7 @@ export const useCardOnboardingVerificationScreen =
                         )
                         return
                     }
+                    // oxlint-disable-next-line pera/no-unvalidated-open-url -- httpsUrlSchema + https check above
                     await Linking.openURL(sessionUrl)
                     // A retry after a give-up starts a fresh session, so the
                     // poll budget starts over too.
@@ -120,7 +125,7 @@ export const useCardOnboardingVerificationScreen =
 
         const handleOpenSupport = useOpenCardSupport()
 
-        // Veriff reported back (submitted/decided — including a state we don't
+        // KYC reported back (submitted or decided, including a state we don't
         // model): continue on the setup status checklist. Abandoning the
         // browser leaves the state UNVERIFIED and the user here, with the
         // button still re-tappable.
@@ -138,19 +143,19 @@ export const useCardOnboardingVerificationScreen =
             navigation.navigate('CardOnboardingStatus')
         }, [hasStarted, verificationState, isStateUnknown, navigation])
 
-        // The poll gave up waiting for Veriff to report back (repeated failures,
+        // The poll gave up waiting for KYC to report back (repeated failures,
         // or a still-processing/abandoned session). Hand off to the setup
         // checklist rather than stranding the user here with a hard error: the
         // checklist keeps polling (so a late PENDING still lands automatically)
         // and, if the session really was abandoned, shows the "verify" row —
-        // without forcing a fresh Veriff session the way a re-tap here would.
+        // without forcing a fresh KYC session the way a re-tap here would.
         useEffect(() => {
             if (!hasStarted || !hasPollTimedOut) return
             setHasStarted(false)
             navigation.navigate('CardOnboardingStatus')
         }, [hasStarted, hasPollTimedOut, navigation])
 
-        // When the user returns from the Veriff browser, refetch immediately
+        // When the user returns from the KYC browser session, refetch immediately
         // rather than waiting for the next poll tick. Refs keep the listener
         // stable so it isn't re-subscribed on every render.
         const previousAppState = useRef<AppStateStatus>(AppState.currentState)

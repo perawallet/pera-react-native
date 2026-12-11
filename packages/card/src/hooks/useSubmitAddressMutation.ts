@@ -10,20 +10,13 @@
  limitations under the License
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { useMutation } from '@tanstack/react-query'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
-import { acquireCardSessionTokens } from '../api/auth'
 import { submitAddress, type SubmitAddressResult } from '../api/onboarding'
-import {
-    getCardApiError,
-    isNotVerifiedError,
-    OnboardingNotVerifiedError,
-} from '../api/errors'
-import { OnboardingStep, type AddressInput } from '../models'
-import { setCardSession } from '../session'
-import { useCardStore } from '../store'
-import { cardQueryKeys } from './querykeys'
+import { getCardApiError } from '../api/errors'
+import type { AddressInput } from '../models'
+import { finalizeCardRegistration } from './finalizeCardRegistration'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
 export type UseSubmitAddressMutationResult = CardMutationResult<
@@ -31,60 +24,20 @@ export type UseSubmitAddressMutationResult = CardMutationResult<
     SubmitAddressResult
 >
 
-export const useSubmitAddressMutation = (): UseSubmitAddressMutationResult => {
-    const { network } = useNetwork()
-    const queryClient = useQueryClient()
-
+export const useSubmitAddressMutation = (
+    scope: ChainScope,
+): UseSubmitAddressMutationResult => {
     const mutation = useMutation<SubmitAddressResult, Error, AddressInput>({
-        mutationFn: async address => {
-            try {
-                return await submitAddress({ address, network })
-            } catch (error) {
-                // Typed so the screen can show the "finish verifying" state
-                // instead of Baanx's raw refusal string.
-                if (isNotVerifiedError(await getCardApiError(error))) {
-                    throw new OnboardingNotVerifiedError()
-                }
-                throw error
-            }
+        mutationFn: address => submitAddress({ address, scope }),
+        // Baanx normally answers with no token and the session comes from the
+        // login after KYC; the spec still documents one here, so take it if sent.
+        onSuccess: async ({ accessToken, userId }) => {
+            if (accessToken === null) return
+            await finalizeCardRegistration({ accessToken, userId, scope })
         },
-        // The address step finalizes registration and issues the same class of
-        // 6h user access token as login. Trade it for the durable OAuth pair
-        // (6h access + 7-day refresh) so the brand-new session can be silently
-        // refreshed, then mark onboarding done.
-        onSuccess: async result => {
-            // accessToken is null only on the US separate-mailing path, which we
-            // don't yet collect (the address screen always sends
-            // isSameMailingAddress:true).
-            // TODO(card): the US mailing-address step will issue the token; until
-            // then accessToken is always present here.
-            if (result.accessToken) {
-                // Falls back to a refresh-less 6h session if the OAuth
-                // exchange fails — registration already succeeded and must
-                // not be stranded on an exchange outage.
-                const tokens = await acquireCardSessionTokens({
-                    accessToken: result.accessToken,
-                    network,
-                })
-                await setCardSession(tokens)
-            }
-            useCardStore.getState().setOnboardingStep(OnboardingStep.Completed)
-        },
-        // Surface Baanx's real (often nested-stringified) error for diagnosis —
-        // the screen only shows a generic toast, so this is where the actual
-        // status/message lands.
-        onError: async (error, variables) => {
-            // The refusal proves our cached KYC state is optimistic, so
-            // refetch the record the screen gates on.
-            if (error instanceof OnboardingNotVerifiedError) {
-                void queryClient.invalidateQueries({
-                    queryKey: cardQueryKeys.onboardingDetails(
-                        network,
-                        variables.onboardingId,
-                    ),
-                })
-                return
-            }
+        // Surface Baanx's real (often nested-stringified) error for diagnosis:
+        // the screen only shows a generic toast.
+        onError: async error => {
             const apiError = await getCardApiError(error)
             logger.warn('Card address submission failed', { error: apiError })
         },

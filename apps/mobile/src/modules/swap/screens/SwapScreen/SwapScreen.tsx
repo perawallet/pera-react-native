@@ -10,93 +10,48 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef } from 'react'
 import { useLanguage } from '@hooks/useLanguage'
-import { config } from '@perawallet/wallet-core-config'
 import { PWIcon, PWText, PWToolbar, PWView } from '@components/core'
-import { AccountSelection } from '@modules/accounts/components/AccountSelection'
-import {
-    AccountDrawerPager,
-    useAccountDrawerPickerKind,
-    useSigningPicker,
-} from '@modules/accounts/components/AccountDrawer'
-import { useWebView } from '@modules/webview'
-import { useSwapIntroduction } from '@modules/swap/hooks'
-import { SwapForm, SwapIntroductionContent } from '@modules/swap/components'
-import { useBottomSheet } from '@modules/bottom-sheet'
+import { SwapForm } from '@modules/swap/components'
 import { useStyles } from './styles'
 import { useSwapScreen } from './useSwapScreen'
 
 export const SwapScreen = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { pushWebView } = useWebView()
-    const { isIntroductionSeen, markIntroductionSeen } = useSwapIntroduction()
-    const { request: requestBottomSheet } = useBottomSheet()
-    useSwapScreen()
-
-    const hasShownIntroRef = useRef(false)
-    useEffect(() => {
-        if (isIntroductionSeen || hasShownIntroRef.current) return
-        hasShownIntroRef.current = true
-        void requestBottomSheet<'start'>({
-            contents: <SwapIntroductionContent />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        }).then(result => {
-            if (result === 'start') {
-                markIntroductionSeen()
-            }
-        })
-    }, [isIntroductionSeen, requestBottomSheet, markIntroductionSeen])
-
-    const handleInfoPress = useCallback(() => {
-        pushWebView({ url: config.swapSupportUrl })
-    }, [pushWebView])
-
-    // One definition behind the drawer and the bottom-sheet fallback alike.
-    const accountPicker = useSigningPicker()
-    useAccountDrawerPickerKind('select')
+    const { scope, initialPayAmount, handleInfoPress } = useSwapScreen()
 
     return (
-        // One page, so nothing to page between — the pager is here purely
-        // because its pan is what opens the shared drawer, from anywhere on the
-        // screen rather than from a strip at the edge.
-        <AccountDrawerPager>
-            <PWView
-                key='swap'
-                style={styles.screen}
-            >
-                <PWToolbar
-                    paddingStyle='none'
-                    left={<AccountSelection {...accountPicker} />}
-                    right={
-                        <PWIcon
-                            name='info'
-                            onPress={handleInfoPress}
-                            testID='swap_info_button'
-                            style={styles.infoIcon}
-                        />
-                    }
-                    style={styles.toolbar}
-                />
-
-                <PWView style={styles.titleSection}>
+        <PWView style={styles.screen}>
+            <PWToolbar
+                paddingStyle='none'
+                left={
                     <PWText
                         variant='h1'
                         truncate
                     >
                         {t('tabbar.swap')}
                     </PWText>
-                </PWView>
+                }
+                right={
+                    <PWIcon
+                        name='info'
+                        onPress={handleInfoPress}
+                        testID='swap_info_button'
+                    />
+                }
+                style={styles.toolbar}
+            />
 
+            {scope && (
                 <PWView style={styles.formWrapper}>
-                    <SwapForm />
+                    <SwapForm
+                        key={scope.chainId}
+                        scope={scope}
+                        initialPayAmount={initialPayAmount}
+                    />
                 </PWView>
-            </PWView>
-        </AccountDrawerPager>
+            )}
+        </PWView>
     )
 }

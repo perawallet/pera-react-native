@@ -12,17 +12,20 @@
 
 import { useCallback, useMemo } from 'react'
 import {
+    ledgerAppNameOf,
     useHardwareSigningStore,
     useSigningPipeline,
     useSigningRequest,
     type HardwareChildSnapshot,
     type HardwareSigningOperation,
 } from '@perawallet/wallet-core-signing'
+import { ledgerAppNameFor } from '@perawallet/wallet-core-hardware-wallet'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     getLedgerErrorPresetByKind,
     type LedgerErrorPreset,
-} from '@modules/ledger/utils/ledgerErrorPresets'
+} from '@modules/ledger'
 
 type HardwareSigningStatus =
     | 'idle'
@@ -38,7 +41,7 @@ type HardwareSigningStatus =
  * is a straight projection — no extra timing logic.
  */
 const deriveStatus = (
-    snapshot: HardwareChildSnapshot | null,
+    snapshot: Nullable<HardwareChildSnapshot>,
 ): HardwareSigningStatus => {
     if (!snapshot) return 'idle'
     if (snapshot.matches('error')) return 'error'
@@ -52,11 +55,13 @@ const deriveStatus = (
 export type UseLedgerSigningContentResult = {
     isVisible: boolean
     status: HardwareSigningStatus
-    deviceName: string | null
-    currentTx: number | null
-    totalTxs: number | null
+    deviceName: Nullable<string>
+    currentTx: Nullable<number>
+    totalTxs: Nullable<number>
     operation: HardwareSigningOperation
-    error: LedgerErrorPreset | null
+    error: Nullable<LedgerErrorPreset>
+    /** The device app the signing chain opens; null outside a hardware signing. */
+    ledgerAppName: Nullable<string>
     onCancel: () => void
     onRetry: () => void
     isTroubleshootingVisible: boolean
@@ -121,10 +126,20 @@ export const useLedgerSigningContent = (): UseLedgerSigningContentResult => {
         s => s.closeTroubleshooting,
     )
 
-    const error = useMemo<LedgerErrorPreset | null>(() => {
-        if (!errorPayload) return null
-        return getLedgerErrorPresetByKind(errorPayload.kind, t)
-    }, [errorPayload, t])
+    const signingChainId = hardware?.context.scope.chainId ?? null
+    const ledgerAppName = useMemo(
+        () => (signingChainId ? ledgerAppNameFor(signingChainId) : null),
+        [signingChainId],
+    )
+
+    const error = useMemo<Nullable<LedgerErrorPreset>>(() => {
+        if (!errorPayload || !ledgerAppName) return null
+        return getLedgerErrorPresetByKind(
+            errorPayload.kind,
+            t,
+            ledgerAppNameOf(errorPayload.cause) ?? ledgerAppName,
+        )
+    }, [errorPayload, ledgerAppName, t])
 
     const onCancel = useCallback(() => {
         // Two distinct paths depending on where the child machine is:
@@ -170,6 +185,7 @@ export const useLedgerSigningContent = (): UseLedgerSigningContentResult => {
         totalTxs,
         operation,
         error,
+        ledgerAppName,
         onCancel,
         onRetry,
         isTroubleshootingVisible: manualTroubleshootingOpen,

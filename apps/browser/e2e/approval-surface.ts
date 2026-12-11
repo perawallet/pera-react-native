@@ -11,7 +11,35 @@
  */
 
 import { expect } from '@playwright/test'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Worker } from '@playwright/test'
+
+/**
+ * Replaces `chrome.action.openPopup` in every service worker of `context`.
+ * Headless Chrome really opens the toolbar popup, which claims the approval and
+ * is dismissed as soon as a test opens a tab of its own, and a dismissed popup
+ * rejects its approval. This one opens nothing, so the popup.html tab a test
+ * opens plays the toolbar popup; like the real API, it rejects when there is no
+ * browser window to attach to.
+ */
+export const standInForToolbarPopup = async (
+    context: BrowserContext,
+): Promise<void> => {
+    const install = (worker: Worker): Promise<void> =>
+        worker
+            .evaluate(() => {
+                ;(
+                    chrome.action as { openPopup: () => Promise<void> }
+                ).openPopup = async () => {
+                    const windows = await chrome.windows.getAll()
+                    if (windows.length === 0) {
+                        throw new Error('No browser window to open in')
+                    }
+                }
+            })
+            .catch(() => {})
+    context.on('serviceworker', worker => void install(worker))
+    await Promise.all(context.serviceWorkers().map(install))
+}
 
 /** The toolbar popup's real dimensions. */
 const POPUP_VIEWPORT = { width: 360, height: 600 }
@@ -162,4 +190,86 @@ export const openApprovalSurface = async ({
 /** Asserts the page is one of the two approval surfaces. */
 export const expectApprovalSurfaceUrl = (approvalPage: Page): void => {
     expect(approvalPage.url()).toMatch(/(popup|approval)\.html/)
+}
+
+/**
+ * How long an approval window's primary action stays disarmed after mount.
+ * Mirrors `APPROVAL_ARMING_DELAY_MS` in `useApprovalArming.web.ts`, which this
+ * tree cannot import; a drift there shows up here as a flake.
+ */
+const APPROVAL_ARMING_DELAY_MS = 500
+
+/** Mirrors `TAP_TO_CONFIRM_WEB_MIN_CONFIRM_DELAY` in `constants/ui.ts`, plus slack. */
+const TAP_TO_CONFIRM_GAP_MS = 400 + 100
+
+/**
+ * Arms an approval-window action: input inside the window, then the delay.
+ * A bare `click()` would deadlock, as Playwright waits for the control to be
+ * enabled before it moves the pointer that enables it. `force` for the same
+ * reason: a disabled react-native-web touchable is `pointer-events: none`, so
+ * hover's hit-test never passes, while the move still reaches the window.
+ */
+export const armApprovalAction = async (
+    approvalPage: Page,
+    control: Locator,
+): Promise<void> => {
+    await control.hover({ force: true })
+    await approvalPage.waitForTimeout(APPROVAL_ARMING_DELAY_MS)
+    await expect(control).not.toHaveAttribute('aria-disabled', 'true')
+}
+
+/** Taps the review's "more below" hint: signing holds Confirm until a review that overflows is read to its end. */
+export const scrollReviewToEnd = async (approvalPage: Page): Promise<void> => {
+    const hint = approvalPage.getByTestId('review_scroll_hint')
+    await hint.click()
+    await expect(hint).toBeHidden()
+}
+
+/** Arms the web tap-to-confirm, then taps twice with the required gap. */
+export const tapToConfirm = async (
+    approvalPage: Page,
+    control: Locator,
+): Promise<void> => {
+    await armApprovalAction(approvalPage, control)
+    await control.click()
+    await approvalPage.waitForTimeout(TAP_TO_CONFIRM_GAP_MS)
+    await control.click()
+}
+
+/**
+ * Arms Connect, then selects the first account unless one is already selected.
+ * Connect stays disabled until the arming delay passes and input lands inside
+ * the approval window, so only then does its state report the selection.
+ */
+export const selectAccountAndArmConnect = async (
+    approvalPage: Page,
+    connectButton: Locator,
+): Promise<void> => {
+    const firstAccount = approvalPage.getByRole('checkbox').first()
+    await expect(firstAccount).toBeVisible({ timeout: 20_000 })
+    await connectButton.hover()
+    await approvalPage.waitForTimeout(APPROVAL_ARMING_DELAY_MS)
+    if ((await connectButton.getAttribute('aria-disabled')) === 'true') {
+        await firstAccount.click()
+    }
+    await expect(connectButton).not.toHaveAttribute('aria-disabled', 'true')
+}
+
+/**
+ * Picks the first account in an EVM connect list, then arms Connect. A
+ * page-opened window starts with none picked, and the rows wait for the same
+ * arming as Connect. The radio's checked state is not exposed on web, so
+ * Connect enabling is what shows the pick landed.
+ */
+export const selectEvmAccountAndArmConnect = async (
+    approvalPage: Page,
+    connectButton: Locator,
+): Promise<Locator> => {
+    const row = approvalPage.getByRole('radio').first()
+    await expect(row).toBeVisible({ timeout: 20_000 })
+    await armApprovalAction(approvalPage, row)
+    await row.click()
+    // Connect enables only once an account is picked.
+    await armApprovalAction(approvalPage, connectButton)
+    return row
 }

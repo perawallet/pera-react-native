@@ -10,42 +10,80 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Decimal } from 'decimal.js'
-import { bottomSheetNotifier } from '@components/core'
-import { useIsQuantumAccountsEnabled } from '@hooks/useIsQuantumAccountsEnabled'
-import { useToast } from '@hooks/useToast'
-import { useSendFunds } from '@modules/transactions/hooks'
-import { useBottomSheet } from '@modules/bottom-sheet'
-import { AddNoteContent } from '../../../components/send-funds/AddNoteContent'
 import {
-    isQuantumAccount,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentType,
+} from 'react'
+import { Decimal } from 'decimal.js'
+import {
+    chainAccountOf,
     useAccountAssetBalanceQuery,
-    useOnChainAccountInformationQuery,
     useSelectedAccount,
     useSignerFor,
+    usesNonPrimaryScheme,
     type AssetWithAccountBalance,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
-    ALGO_ASSET,
     isCollectible,
     toWholeUnits,
     useAssetsQuery,
+    useIsNativeAssetId,
+    useNativeAsset,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
-import { displayUnitsToBaseUnits } from '@perawallet/wallet-core-blockchain'
-import { useMinFeeForSender } from '@perawallet/wallet-core-signing'
-import { useIsFocused, useNavigation } from '@react-navigation/native'
-import type { StackNavigationProp } from '@react-navigation/stack'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
-import { useLanguage } from '@hooks/useLanguage'
 import {
-    isAlgoAssetId,
     type Maybe,
     type Nullable,
     type Optional,
+    displayUnitsToBaseUnits,
+    formatCurrency,
+    ZERO_DECIMAL,
 } from '@perawallet/wallet-core-shared'
+import {
+    addressCodecs,
+    type ChainScope,
+    type FeeEstimate,
+    type FeePreset,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    chainDisplayNameOf,
+    getChainDescriptor,
+} from '@perawallet/wallet-core-chain-shared'
+import {
+    sendFlowChainAdapters,
+    useRecipientWarningQuery,
+    useSendFeeQuery,
+    useSpendableBalanceQuery,
+    type ChainNotice,
+} from '@perawallet/wallet-core-transactions'
+import { bottomSheetNotifier } from '@components/core'
+import { resolvePrecision } from '@components/CurrencyAmount'
+import type { FeeRowProps } from '@components/FeeRow'
+import { useCapability } from '@hooks/useCapability'
+import { useToast } from '@hooks/useToast'
+import {
+    useRecipientSafety,
+    useSendFunds,
+    useSendScope,
+    type UseRecipientSafetyResult,
+} from '@modules/transactions/hooks'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { chainUiFor } from '@modules/chain-ui'
+import type { SendTrailingSectionProps } from '@modules/transactions/types/send-confirmation-display'
+import { AddNoteContent } from '@modules/transactions/components/send-funds/AddNoteContent'
+import { RecipientAddressContent } from '@modules/transactions/components/send-funds/RecipientAddressContent'
+import { useIsFocused, useNavigation } from '@react-navigation/native'
+import type { StackNavigationProp } from '@react-navigation/stack'
+import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
+import { useLanguage } from '@hooks/useLanguage'
+import { NeutralSendFeeSection } from './NeutralSendFeeSection'
+import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
+import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
 
 type useTransactionConfirmationScreenResult = {
     asset: Maybe<PeraAsset>
@@ -53,58 +91,180 @@ type useTransactionConfirmationScreenResult = {
     destination: Optional<string>
     selectedAccount: Nullable<WalletAccount>
     selectedAssetId: Optional<string>
-    params: Optional<{ minFee: bigint }>
-    paramsPending: boolean
+    scope: ChainScope
+    /** The asset and network being sent; unset until the asset resolves. */
+    title: Optional<string>
+    /** Base units of the chain's native asset. */
+    feeAmount: Optional<Decimal>
+    feePresets: FeeEstimate['presets']
+    isFeePending: boolean
+    feePreset: FeePreset
+    setFeePreset: (preset: FeePreset) => void
     isQuantumFee: boolean
     currentBalance: Nullable<AssetWithAccountBalance>
     currentBalancePending: boolean
     note: Optional<string>
+    FeeSection: ComponentType<FeeRowProps>
+    TrailingSection: Optional<ComponentType<SendTrailingSectionProps>>
     openNote: () => void
+    openRecipientAddress: () => void
     handleConfirm: () => void
     isCollectible: boolean
     isReady: boolean
     isCloseAccount: boolean
-    isRecipientBelowMbr: boolean
-    recipientMbrDisplay: string
+    recipientWarning: Optional<ChainNotice>
     isRecipientInfoPending: boolean
+    recipientSafety: UseRecipientSafetyResult
     isSigning: boolean
+    /** The amount plus its fee. */
+    total: UseSendTotalResult
+    /** Set while the native balance can't cover the send at the selected preset's worst-case fee. */
+    feeShortfall: Optional<{ title: string; body: string }>
+    /** True while the fee coverage check still waits on the fee or the native balance. */
+    isFeeCoveragePending: boolean
+    /** Set while the fee couldn't be estimated; Confirm stays disabled meanwhile. */
+    feeError: Optional<FeeErrorNotice>
+    retryFee: () => void
+}
+
+type FeeErrorNotice = {
+    title: string
+    body: string
+    canRetry: boolean
+    isRetrying: boolean
 }
 
 export const useTransactionConfirmationScreen =
     (): useTransactionConfirmationScreenResult => {
+        const scope = useSendScope()
         const navigation =
             useNavigation<StackNavigationProp<SendFundsStackParamList>>()
-        const { selectedAssetId, amount, destination, note, isCloseAccount } =
-            useSendFunds()
-        const { t } = useLanguage()
+        const {
+            selectedAssetId,
+            amount,
+            destination,
+            note,
+            isCloseAccount,
+            feePreset,
+            isMaxAmount,
+            setAmount,
+            setConfirmedMaxFee,
+            setFeePreset,
+        } = useSendFunds()
+        const { t, currentLanguage } = useLanguage()
 
         const assetIDs = useMemo(
             () => (selectedAssetId ? [selectedAssetId] : []),
             [selectedAssetId],
         )
-        const { data: assets } = useAssetsQuery(assetIDs)
+        const { data: assets } = useAssetsQuery(scope, assetIDs)
         const asset = useMemo(() => {
             if (!selectedAssetId) return null
             return assets.get(selectedAssetId)
         }, [selectedAssetId, assets])
 
         const selectedAccount = useSelectedAccount()
-        const { showToast } = useToast()
+        const { errorToast } = useToast()
         const { request: requestBottomSheet } = useBottomSheet()
 
-        const { minFee, isPending: paramsPending } = useMinFeeForSender(
-            selectedAccount?.address,
+        const selectedAddress = selectedAccount
+            ? chainAccountOf(selectedAccount, scope.chainId)?.address
+            : undefined
+        const storedBaseUnitAmount = useMemo(
+            () =>
+                amount && asset
+                    ? displayUnitsToBaseUnits(amount, asset.decimals)
+                    : undefined,
+            [amount, asset],
         )
-        const params = minFee !== undefined ? { minFee } : undefined
+        const isFocused = useIsFocused()
+        const isFeeCoverageChecked = !sendFlowChainAdapters.has(scope.chainId)
+        const nativeAsset = useNativeAsset(scope)
+        const isNativeAssetId = useIsNativeAssetId(scope)
+        const isMaxNativeSend =
+            isMaxAmount &&
+            isFeeCoverageChecked &&
+            isNativeAssetId(selectedAssetId)
+        const {
+            feeAmount,
+            maxFeeAmount,
+            presets: feePresets,
+            isPending: isFeePending,
+            isError: isFeeError,
+            error: feeEstimateError,
+            isRetrying: isFeeRetrying,
+            refresh: refreshFee,
+        } = useSendFeeQuery({
+            scope,
+            senderAddress: selectedAddress,
+            assetId: selectedAssetId,
+            recipient: destination,
+            amount: storedBaseUnitAmount,
+            feePreset,
+            // Nothing on screen uses a quote while processing, signing or showing the result.
+            isLive: isFocused,
+        })
+
+        const nativeSpendableInput = useMemo(
+            () =>
+                isFeeCoverageChecked && selectedAccount
+                    ? {
+                          account: selectedAccount,
+                          asset: {
+                              chainId: scope.chainId,
+                              assetId: nativeAsset.assetId,
+                          },
+                          scope,
+                          fee: ZERO_DECIMAL,
+                      }
+                    : undefined,
+            [isFeeCoverageChecked, selectedAccount, nativeAsset.assetId, scope],
+        )
+        const { data: nativeSpendable } =
+            useSpendableBalanceQuery(nativeSpendableInput)
+
+        // The amount step sized MAX at the stored speed; the review re-sizes it to the speed picked
+        // here, so switching speed never leaves a shortfall or extra unspent fee. The fee is priced at
+        // the stored amount, which only changes on Confirm, so re-sizing never re-keys the quote.
+        const reviewedAmount = useMemo(() => {
+            if (
+                !isMaxNativeSend ||
+                !asset ||
+                !nativeSpendable ||
+                !maxFeeAmount
+            ) {
+                return amount
+            }
+            return toWholeUnits(
+                Decimal.max(
+                    nativeSpendable.max.minus(maxFeeAmount),
+                    ZERO_DECIMAL,
+                ),
+                asset,
+            )
+        }, [isMaxNativeSend, asset, nativeSpendable, maxFeeAmount, amount])
+        const baseUnitAmount = useMemo(
+            () =>
+                reviewedAmount && asset
+                    ? displayUnitsToBaseUnits(reviewedAmount, asset.decimals)
+                    : undefined,
+            [reviewedAmount, asset],
+        )
+        const sendConfirmation = chainUiFor(
+            getChainDescriptor(scope.chainId).family,
+            scope.chainId,
+        ).sendConfirmation
 
         // The quantum fee premium is driven by the effective signer (resolving
         // one rekey hop), matching the fee-multiplier logic — not the raw sender.
-        const isQuantumAccountsEnabled = useIsQuantumAccountsEnabled()
-        const signer = useSignerFor(selectedAccount?.address)
+        // Platform part only: an existing quantum account still pays the
+        // premium after remote config switches `quantumAccounts` off.
+        const isQuantumEnabled = useCapability({ platform: 'quantum' })
+        const signer = useSignerFor(selectedAddress, scope.chainId)
         const isQuantumFee =
-            isQuantumAccountsEnabled &&
+            isQuantumEnabled &&
             signer !== null &&
-            isQuantumAccount(signer)
+            usesNonPrimaryScheme(signer, scope.chainId)
 
         const openNote = useCallback(() => {
             void requestBottomSheet({
@@ -117,58 +277,162 @@ export const useTransactionConfirmationScreen =
             })
         }, [requestBottomSheet])
 
+        const openRecipientAddress = useCallback(() => {
+            if (!destination) return
+            void requestBottomSheet({
+                contents: (
+                    <RecipientAddressContent
+                        address={addressCodecs
+                            .get(scope.chainId)
+                            .normalize(destination)}
+                    />
+                ),
+                options: {
+                    size: 'auto',
+                    enablePanDownToClose: true,
+                    autoCreateContainer: false,
+                },
+            })
+        }, [requestBottomSheet, destination, scope.chainId])
+
         const { data: currentBalance, isPending: currentBalancePending } =
             useAccountAssetBalanceQuery(
                 selectedAccount ?? undefined,
                 selectedAssetId,
+                scope,
             )
 
-        const isAlgoSend = isAlgoAssetId(selectedAssetId)
-        const {
-            data: recipientAccountInfo,
-            isPending: recipientAccountInfoPending,
-        } = useOnChainAccountInformationQuery(
-            isAlgoSend ? (destination ?? '') : '',
+        const recipientInput = useMemo(
+            () =>
+                destination && baseUnitAmount && selectedAssetId
+                    ? {
+                          recipient: destination,
+                          asset: {
+                              chainId: scope.chainId,
+                              assetId: selectedAssetId,
+                          },
+                          amount: baseUnitAmount,
+                          scope,
+                      }
+                    : undefined,
+            [destination, baseUnitAmount, selectedAssetId, scope],
         )
-        const isRecipientInfoPending =
-            isAlgoSend && !!destination && recipientAccountInfoPending
+        const { data: recipientWarning, isPending: isRecipientInfoPending } =
+            useRecipientWarningQuery(recipientInput)
+        const recipientSafety = useRecipientSafety({
+            recipient: destination,
+            senderAddress: selectedAddress,
+            scope,
+        })
 
-        const { isRecipientBelowMbr, recipientMbrDisplay } = useMemo(() => {
-            const mbr = recipientAccountInfo?.minBalance ?? 0n
-            const mbrDisplay = toWholeUnits(mbr, ALGO_ASSET).toString()
-            if (!isAlgoSend || !amount || !recipientAccountInfo) {
-                return {
-                    isRecipientBelowMbr: false,
-                    recipientMbrDisplay: mbrDisplay,
-                }
+        const networkName = chainDisplayNameOf(scope.chainId) ?? scope.chainId
+
+        // A node refuses a send its native balance can't cover at the selected
+        // preset's worst-case fee, so check that before signing. Algorand's
+        // amount step already sizes the send against its reserve and close-out.
+        const feeShortfall = useMemo(() => {
+            if (
+                !isFeeCoverageChecked ||
+                !maxFeeAmount ||
+                !nativeSpendable ||
+                !baseUnitAmount ||
+                !selectedAssetId
+            ) {
+                return undefined
             }
-            const amountInMicroAlgos = BigInt(
-                displayUnitsToBaseUnits(amount, ALGO_ASSET.decimals).toString(),
+            const isNativeSend = isNativeAssetId(selectedAssetId)
+            const nativeNeeded = isNativeSend
+                ? baseUnitAmount.plus(maxFeeAmount)
+                : maxFeeAmount
+            // A MAX that re-sizes to nothing leaves the whole balance for the fee, which
+            // `max < amount + fee` doesn't catch: sending zero would only burn the fee.
+            const isEmptyMax = isMaxNativeSend && baseUnitAmount.isZero()
+            if (!isEmptyMax && !nativeSpendable.max.lt(nativeNeeded)) {
+                return undefined
+            }
+            const unitName = nativeAsset.unitName ?? ''
+            const maxFee = toWholeUnits(maxFeeAmount, nativeAsset)
+            const { precision, minPrecision } = resolvePrecision(
+                'significant',
+                nativeAsset.decimals,
+                maxFee,
             )
-            const recipientBalanceAfter =
-                recipientAccountInfo.amount + amountInMicroAlgos
-            // The ledger allows leaving a receiver at exactly 0 (a zero-amount
-            // note payment to an empty account); only a positive balance below
-            // the MBR fails on-chain.
+            const maxFeeLabel = `${formatCurrency(
+                maxFee,
+                precision,
+                unitName,
+                currentLanguage,
+                false,
+                minPrecision,
+            )} ${unitName}`
             return {
-                isRecipientBelowMbr:
-                    recipientBalanceAfter > 0n &&
-                    recipientBalanceAfter < recipientAccountInfo.minBalance,
-                recipientMbrDisplay: mbrDisplay,
+                title: t('send_funds.confirmation.fee_shortfall.title', {
+                    symbol: unitName,
+                }),
+                body: isNativeSend
+                    ? t('send_funds.confirmation.fee_shortfall.body', {
+                          fee: maxFeeLabel,
+                      })
+                    : t(
+                          'send_funds.confirmation.fee_shortfall.body_non_native',
+                          {
+                              fee: maxFeeLabel,
+                              network: networkName,
+                              symbol: unitName,
+                          },
+                      ),
             }
-        }, [isAlgoSend, amount, recipientAccountInfo])
+        }, [
+            isFeeCoverageChecked,
+            maxFeeAmount,
+            nativeSpendable,
+            baseUnitAmount,
+            isMaxNativeSend,
+            selectedAssetId,
+            isNativeAssetId,
+            nativeAsset,
+            networkName,
+            t,
+            currentLanguage,
+        ])
+
+        const isFeeCoveragePending =
+            !maxFeeAmount ||
+            (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
+
+        const feeError = useMemo((): Optional<FeeErrorNotice> => {
+            if (!isFeeError) return undefined
+            return {
+                ...feeErrorCopy(feeEstimateError, t),
+                isRetrying: isFeeRetrying,
+            }
+        }, [isFeeError, feeEstimateError, isFeeRetrying, t])
+
+        const sendTotal = useSendTotal({
+            scope,
+            asset,
+            amount: reviewedAmount,
+            feeAmount,
+        })
 
         const [isSigning, setIsSigning] = useState(false)
-        const isFocused = useIsFocused()
-        // Regaining focus after failed signing resets slide-to-confirm.
+        const wasBlurredRef = useRef(false)
+        // Regaining focus after failed signing resets slide-to-confirm and re-prices: a build
+        // refused for a fee above the one confirmed must not return to the quote it was refused at.
         useEffect(() => {
-            if (isFocused) {
-                setIsSigning(false)
+            if (!isFocused) {
+                wasBlurredRef.current = true
+                return
             }
-        }, [isFocused])
+            setIsSigning(false)
+            if (wasBlurredRef.current) {
+                wasBlurredRef.current = false
+                refreshFee()
+            }
+        }, [isFocused, refreshFee])
 
         const handleConfirm = () => {
-            if (isRecipientInfoPending) {
+            if (isRecipientInfoPending || recipientSafety.isConfirmBlocked) {
                 return
             }
 
@@ -176,15 +440,12 @@ export const useTransactionConfirmationScreen =
                 !selectedAccount ||
                 !selectedAssetId ||
                 !destination ||
-                !amount ||
+                !reviewedAmount ||
                 !asset
             ) {
-                showToast(
-                    {
-                        title: t('errors.transaction.title'),
-                        body: t('errors.transaction.body'),
-                        type: 'error',
-                    },
+                errorToast(
+                    t('errors.transaction.title'),
+                    t('errors.transaction.body'),
                     {
                         notifier: bottomSheetNotifier.current ?? undefined,
                     },
@@ -192,18 +453,17 @@ export const useTransactionConfirmationScreen =
                 return
             }
 
-            if (isRecipientBelowMbr) {
-                showToast(
-                    {
-                        title: t(
-                            'send_funds.confirmation.recipient_below_mbr.title',
-                        ),
-                        body: t(
-                            'send_funds.confirmation.recipient_below_mbr.body',
-                            { min: recipientMbrDisplay },
-                        ),
-                        type: 'error',
-                    },
+            if (isFeeCoveragePending || feeShortfall) return
+
+            if (recipientWarning) {
+                errorToast(
+                    t(
+                        recipientWarning.title.key,
+                        recipientWarning.title.params,
+                    ),
+                    recipientWarning.body
+                        .map(paragraph => t(paragraph.key, paragraph.params))
+                        .join(' '),
                     {
                         notifier: bottomSheetNotifier.current ?? undefined,
                     },
@@ -211,6 +471,8 @@ export const useTransactionConfirmationScreen =
                 return
             }
 
+            if (isMaxNativeSend) setAmount(reviewedAmount)
+            setConfirmedMaxFee(maxFeeAmount)
             setIsSigning(true)
             navigation.navigate('TransactionProcessing')
         }
@@ -218,32 +480,53 @@ export const useTransactionConfirmationScreen =
         const isReady = !!(
             selectedAccount &&
             selectedAssetId &&
-            amount &&
+            reviewedAmount &&
             asset
         )
 
         const isCollectibleAsset = asset ? isCollectible(asset) : false
 
+        const assetLabel = asset?.unitName || asset?.name
+        const title = assetLabel
+            ? t('send_funds.confirmation.send_on_network', {
+                  asset: assetLabel,
+                  network: networkName,
+              })
+            : undefined
+
         return {
             asset,
-            amount,
+            amount: reviewedAmount,
             destination,
             selectedAccount,
             selectedAssetId,
-            params,
-            paramsPending,
+            scope,
+            title,
+            feeAmount,
+            feePresets,
+            isFeePending,
+            feePreset,
+            setFeePreset,
             isQuantumFee,
             currentBalance,
             currentBalancePending,
             note,
+            FeeSection: sendConfirmation?.FeeSection ?? NeutralSendFeeSection,
+            TrailingSection: sendConfirmation?.TrailingSection,
             openNote,
+            openRecipientAddress,
             handleConfirm,
             isCollectible: isCollectibleAsset,
             isReady,
             isCloseAccount,
-            isRecipientBelowMbr,
-            recipientMbrDisplay,
+            recipientWarning,
             isRecipientInfoPending,
+            recipientSafety,
             isSigning,
+            total: sendTotal,
+            feeShortfall,
+            isFeeCoveragePending,
+            feeError,
+            retryFee: refreshFee,
         }
     }

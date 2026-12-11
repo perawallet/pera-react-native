@@ -11,7 +11,8 @@
  */
 
 import { PWButton, PWScrollView, PWText, PWView } from '@components/core'
-import { trackEvent, OnrampEvent } from '@analytics'
+import { OnrampEvent } from '@analytics'
+import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { RampPair, RampToken } from '@perawallet/wallet-core-onramp'
@@ -26,6 +27,8 @@ export type OnrampFormProps = {
     selectedPair: Nullable<RampPair>
     /** Switch the screen to the History tab (after an XO order is placed). */
     onNavigateToHistory?: () => void
+    /** True when the Fund tab is visible; gates the quote refresh. */
+    isActive?: boolean
 }
 
 export const OnrampForm = ({
@@ -33,43 +36,45 @@ export const OnrampForm = ({
     destinationToken,
     selectedPair,
     onNavigateToHistory,
+    isActive = true,
 }: OnrampFormProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
-        sourceAmount,
-        setSourceAmount,
+        sourceAmountText,
+        setSourceAmountText,
         destinationAmount,
+        sourceUsdPrice,
+        destinationUsdPrice,
+        hasOffers,
         selectedQuote,
         isQuoting,
         errorMessage,
-        limits,
+        hasPair,
         isBestOffer,
         isMeld,
         senderAddress,
         isConfirming,
+        canConfirm,
         handleOpenSourceSelection,
         handleOpenDestinationSelection,
         handleOpenProvider,
         handleOpenPaymentMethod,
         handleOpenSenderAddress,
         handleConfirm,
-    } = useOnrampForm(selectedPair, onNavigateToHistory)
+        handleMinPress,
+        handleMaxPress,
+    } = useOnrampForm(selectedPair, onNavigateToHistory, isActive)
 
-    const hasValidQuote = selectedQuote !== null && sourceAmount !== ''
-    const canConfirm =
-        hasValidQuote &&
-        destinationAmount !== null &&
-        errorMessage === null &&
-        !isConfirming
+    const trackOnrampEvent = useTrackOnrampEvent()
 
     const handleOpenSource = () => {
-        trackEvent(OnrampEvent.TopCurrencyTap)
+        trackOnrampEvent(OnrampEvent.TopCurrencyTap)
         void handleOpenSourceSelection()
     }
 
     const handleOpenDestination = () => {
-        trackEvent(OnrampEvent.BottomCurrencyTap)
+        trackOnrampEvent(OnrampEvent.BottomCurrencyTap)
         void handleOpenDestinationSelection()
     }
 
@@ -78,24 +83,28 @@ export const OnrampForm = ({
             <OnrampAmountFields
                 sourceToken={sourceToken}
                 destinationToken={destinationToken}
-                sourceAmount={sourceAmount}
+                sourceAmountText={sourceAmountText}
                 destinationAmount={destinationAmount}
-                limits={limits}
+                sourceUsdPrice={sourceUsdPrice}
+                destinationUsdPrice={destinationUsdPrice}
+                hasPair={hasPair}
                 isReceiveLoading={isQuoting}
-                onSourceAmountChange={setSourceAmount}
-                onSetSourceAmount={setSourceAmount}
+                onSourceAmountTextChange={setSourceAmountText}
+                onMinPress={() => void handleMinPress()}
+                onMaxPress={() => void handleMaxPress()}
                 onOpenSource={handleOpenSource}
                 onOpenDestination={handleOpenDestination}
             />
 
-            {/* The quote-dependent rows (provider, payment method) skeleton
-                whenever a quote is in flight — including a re-quote after an
-                amount change, where a stale quote is still shown — so there's
-                always a loading indication. */}
+            {/* The provider and payment method rows fold away while the amount
+                has no offers and slide open when offers land, so Proceed moves
+                with them instead of jumping. A re-quote keeps the earlier offers
+                on screen and skeletons the rows meanwhile. */}
             <OnrampFormDetailRows
                 selectedPair={selectedPair}
                 selectedQuote={selectedQuote}
                 isMeld={isMeld}
+                hasOffers={hasOffers}
                 isQuoteLoading={isQuoting}
                 isBestOffer={isBestOffer}
                 senderAddress={senderAddress}

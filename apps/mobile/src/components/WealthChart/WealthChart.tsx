@@ -13,57 +13,80 @@
 import { memo, useMemo } from 'react'
 import { type Decimal } from 'decimal.js'
 import { useStyles } from './styles'
+import { useChartCurrencyFallback } from '@hooks/useChartCurrencyFallback'
 import { useLanguage } from '@hooks/useLanguage'
 import { BalanceLineChart } from '@components/BalanceLineChart'
-import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
+import { PWButton, PWText, PWView } from '@components/core'
+import { networkListOf } from '@modules/chain-ui'
 import {
-    type AccountBalanceHistoryItem,
-    useAccountBalancesHistoryQuery,
-    useAllAccounts,
-    type WalletAccount,
+    isIntegrityRequiredError,
+    type HistoryPeriod,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import {
+    type AccountHoldingSource,
+    type PortfolioValueHistoryItem,
+    usePortfolioHistoryQuery,
 } from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 export type WealthChartProps = {
-    account?: WalletAccount
+    /** Plotted as one summed series. */
+    sources: AccountHoldingSource[]
+    /** Converts the plotted values, so they match the total shown beside the chart. */
+    currencyScope: ChainScope
     period: HistoryPeriod
-    onSelectionChanged: (item: Nullable<AccountBalanceHistoryItem>) => void
+    onSelectionChanged: (item: Nullable<PortfolioValueHistoryItem>) => void
     /** Gate the (slow) history fetch on chart visibility. */
     enabled?: boolean
+    /** The total shown beside the chart, in the preferred currency: the line ends on it, stamped now. */
+    currentValue?: Nullable<Decimal>
 }
 
-const getPreferredValue = (item: AccountBalanceHistoryItem): number =>
+const getPreferredValue = (item: PortfolioValueHistoryItem): number =>
     // Non-null by construction: `plottablePoints` drops unpriced points below.
     (item.preferredValue as Decimal).toNumber()
+
+const getDatetime = (item: PortfolioValueHistoryItem): Date => item.datetime
 
 // Memoised because the account header re-renders on every scrub sample it
 // receives. Without this each sample re-rendered CartesianChart — re-deriving
 // the d3 scales and Skia paths — purely to redraw a line that hadn't changed.
 export const WealthChart = memo(function WealthChart({
     onSelectionChanged,
-    account,
+    sources,
+    currencyScope,
     period,
     enabled = true,
+    currentValue = null,
 }: WealthChartProps) {
     const themeStyle = useStyles()
     const { t } = useLanguage()
-
-    const accounts = useAllAccounts()
-    const addresses = useMemo(
-        () =>
-            account
-                ? [account.address]
-                : accounts.map((a: WalletAccount) => a.address),
-        [account, accounts],
-    )
 
     const {
         data,
         isPending,
         isError,
+        isRetrying,
+        error,
         isPaused,
         refetch,
         isUnavailableOnNetwork,
-    } = useAccountBalancesHistoryQuery(addresses, period, enabled)
+        excludedChainIds,
+        failedChainIds,
+        isRetryingFailed,
+        refetchFailed,
+    } = usePortfolioHistoryQuery(
+        sources,
+        period,
+        currencyScope,
+        enabled,
+        currentValue,
+    )
+    const fallback = useChartCurrencyFallback(currencyScope, {
+        isError,
+        refetch,
+    })
 
     // A point with no preferred value has no rate behind it (offline, never
     // synced). Plotting it as 0 would draw a cliff to the axis, so drop it —
@@ -72,19 +95,65 @@ export const WealthChart = memo(function WealthChart({
         () => data.filter(point => point.preferredValue !== null),
         [data],
     )
+    // Matches BalanceLineChart's own 'chart' state: while it shows its error or
+    // loading state, its Retry is the only one on screen.
+    const isPlotting = plottablePoints.length > 0
+
+    const { excludedNetworks, failedNetworks } = useMemo(
+        () => ({
+            excludedNetworks: networkListOf(excludedChainIds, t),
+            failedNetworks: networkListOf(failedChainIds, t),
+        }),
+        [excludedChainIds, failedChainIds, t],
+    )
 
     return (
-        <BalanceLineChart
-            series={plottablePoints}
-            getValue={getPreferredValue}
-            onSelectionChanged={onSelectionChanged}
-            isPending={isPending}
-            isError={isError}
-            isPaused={isPaused}
-            isUnavailableOnNetwork={isUnavailableOnNetwork}
-            onRetry={() => void refetch()}
-            emptyBody={t('common.wealth_chart.empty_body')}
-            style={themeStyle.container}
-        />
+        <>
+            <BalanceLineChart
+                series={plottablePoints}
+                getValue={getPreferredValue}
+                getDatetime={getDatetime}
+                onSelectionChanged={onSelectionChanged}
+                isPending={isPending}
+                isError={fallback.isError}
+                isRetrying={isRetrying}
+                isIntegrityBlocked={isError && isIntegrityRequiredError(error)}
+                isPaused={isPaused}
+                isUnavailableOnNetwork={isUnavailableOnNetwork}
+                onRetry={fallback.onRetry}
+                emptyBody={t('common.wealth_chart.empty_body')}
+                errorBody={fallback.errorBody}
+                style={themeStyle.container}
+            />
+            {isPlotting && excludedNetworks !== '' && (
+                <PWText
+                    variant='caption'
+                    style={themeStyle.excludedNote}
+                >
+                    {t('common.wealth_chart.excludes_networks', {
+                        networks: excludedNetworks,
+                    })}
+                </PWText>
+            )}
+            {isPlotting && failedNetworks !== '' && (
+                <PWView style={themeStyle.failedNote}>
+                    <PWText
+                        variant='caption'
+                        style={themeStyle.excludedNote}
+                    >
+                        {t('common.wealth_chart.failed_networks', {
+                            networks: failedNetworks,
+                        })}
+                    </PWText>
+                    <PWButton
+                        variant='link'
+                        title={t('common.retry.label')}
+                        onPress={refetchFailed}
+                        isLoading={isRetryingFailed}
+                        testID='wealth-chart-failed-retry'
+                    />
+                </PWView>
+            )}
+        </>
     )
 })

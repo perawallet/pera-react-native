@@ -11,11 +11,13 @@
  */
 
 import { useCallback } from 'react'
-import { ActivityIndicator } from 'react-native'
-import { PWText, PWTouchableOpacity, PWView } from '@components/core'
-import { formatDatetime } from '@perawallet/wallet-core-shared'
-import { AssetAmount } from '@components/AssetAmount'
-import { Decimal } from 'decimal.js'
+import {
+    PWBadge,
+    PWLoadingIndicator,
+    PWText,
+    PWTouchableOpacity,
+    PWView,
+} from '@components/core'
 import { WealthChart } from '@components/WealthChart'
 import { ButtonPanel } from '../ButtonPanel'
 import { useStyles } from './styles'
@@ -26,11 +28,12 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useLanguage } from '@hooks/useLanguage'
 import { NoFundsButtonPanel } from '../NoFundsButtonPanel'
 import { WatchAccountButtonPanel } from '../WatchAccountButtonPanel'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
-import { PreferredAmount } from '@components/PreferredAmount'
+import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
+import { ChainUnavailableNotice } from '@components/ChainNotice'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { useAccountOverviewHeader } from './useAccountOverviewHeader'
 import { AccountOverviewHeaderSkeleton } from './AccountOverviewHeaderSkeleton'
+import { getContainerTestProps } from '@utils/test-id-helper'
 
 export type AccountOverviewHeaderProps = {
     account: WalletAccount
@@ -46,9 +49,17 @@ export const AccountOverviewHeader = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const {
-        portfolioAlgoValue,
+        availability,
+        chainName,
+        chartSources,
+        currencyScope,
+        portfolioPreferredValue,
+        chartEndValue,
+        portfolioUsdValue,
+        hasFiatTotal,
         isPending,
         period,
+        trendPeriod,
         setPeriod,
         selectedPoint,
         hasBalance,
@@ -56,7 +67,8 @@ export const AccountOverviewHeader = ({
         canSign,
         togglePrivacyMode,
         handleChartSelectionChange,
-    } = useAccountOverviewHeader(account)
+    } = useAccountOverviewHeader(account, chartVisible)
+    const isChartShown = chartVisible
 
     // While loading we always render the primary layout underneath so its mount
     // animations (ExpandablePanel, LineChart) run hidden by the opaque skeleton
@@ -64,6 +76,16 @@ export const AccountOverviewHeader = ({
     const showPrimary = hasBalance || isLoading
 
     const renderContent = useCallback(() => {
+        if (!availability.isAvailable) {
+            return (
+                <ChainUnavailableNotice
+                    chainName={chainName}
+                    style={styles.chainNotice}
+                    testID='account_chain_unavailable'
+                />
+            )
+        }
+
         if (showPrimary) {
             return (
                 <>
@@ -73,71 +95,62 @@ export const AccountOverviewHeader = ({
                         style={styles.valueBarContainer}
                     >
                         <PWView style={styles.valueBar}>
-                            <AssetAmount
-                                testID='portfolio_primary_value'
-                                variant='h1'
-                                value={
-                                    selectedPoint
-                                        ? new Decimal(selectedPoint.algoValue)
-                                        : portfolioAlgoValue
-                                }
-                                asset={ALGO_ASSET}
-                                style={styles.primaryCurrency}
-                                isLoading={isPending}
-                            />
+                            {hasFiatTotal ? (
+                                <TotalWithSecondaryCrypto
+                                    testID='portfolio_primary_value'
+                                    variant='h1'
+                                    usdValue={portfolioUsdValue}
+                                    preferredValue={portfolioPreferredValue}
+                                    selectedValue={
+                                        selectedPoint?.preferredValue
+                                    }
+                                    isLoading={isPending}
+                                />
+                            ) : (
+                                // Test funds aren't money: no fiat total, just
+                                // the tier.
+                                <PWBadge
+                                    variant='testnet'
+                                    value={t('common.network_label.testnet')}
+                                />
+                            )}
                             {/* The total is still settling while held assets
-                                enrich — show a spinner rather than implying the
-                                shown balance is final. */}
+                                enrich or a chain waits for its first read
+                                since launch — show a spinner rather than
+                                implying the shown balance is final. */}
                             {!isPending &&
                                 !selectedPoint &&
                                 !isBalanceComplete && (
-                                    <ActivityIndicator
-                                        size='small'
+                                    <PWLoadingIndicator
+                                        size='sm'
                                         style={styles.balanceSpinner}
                                     />
                                 )}
                         </PWView>
                         <PWView style={styles.secondaryValueBar}>
-                            <PreferredAmount
-                                variant='h4'
-                                style={styles.valueTitle}
-                                sourceAmount={
-                                    selectedPoint
-                                        ? selectedPoint.algoValue
-                                        : portfolioAlgoValue
-                                }
-                                sourceAssetId={ALGO_ASSET.assetId}
-                                density='compact'
-                                showSymbol
-                                prefix='≈ '
-                                isLoading={isPending}
-                            />
-
-                            {!selectedPoint && (
+                            {hasFiatTotal && (
                                 <WealthTrend
-                                    account={account}
-                                    period={period}
-                                    enabled={chartVisible}
+                                    sources={chartSources}
+                                    currencyScope={currencyScope}
+                                    period={trendPeriod}
+                                    currentValue={chartEndValue}
+                                    selectedValue={
+                                        selectedPoint?.preferredValue
+                                    }
                                 />
-                            )}
-                            {selectedPoint && (
-                                <PWText
-                                    variant='h4'
-                                    style={styles.dateDisplay}
-                                >
-                                    {formatDatetime(selectedPoint.datetime)}
-                                </PWText>
                             )}
                         </PWView>
                     </PWTouchableOpacity>
 
-                    <ExpandablePanel isExpanded={chartVisible}>
+                    <ExpandablePanel isExpanded={isChartShown}>
                         <PWView style={styles.chartContainer}>
                             <WealthChart
-                                account={account}
+                                sources={chartSources}
+                                currencyScope={currencyScope}
                                 period={period}
                                 onSelectionChanged={handleChartSelectionChange}
-                                enabled={chartVisible}
+                                enabled={isChartShown}
+                                currentValue={chartEndValue}
                             />
                             <ChartPeriodSelection
                                 value={period}
@@ -180,18 +193,25 @@ export const AccountOverviewHeader = ({
         togglePrivacyMode,
         styles,
         selectedPoint,
-        portfolioAlgoValue,
+        portfolioPreferredValue,
+        chartEndValue,
+        portfolioUsdValue,
+        hasFiatTotal,
         isPending,
         isBalanceComplete,
-        account,
         period,
-        chartVisible,
+        trendPeriod,
+        isChartShown,
+        chartSources,
+        currencyScope,
         handleChartSelectionChange,
         setPeriod,
         t,
+        availability,
+        chainName,
     ])
 
-    const useLoadingHeight = isLoading && chartVisible
+    const useLoadingHeight = isLoading && isChartShown
 
     return (
         <PWView
@@ -200,9 +220,12 @@ export const AccountOverviewHeader = ({
             {renderContent()}
 
             {isLoading && (
-                <PWView style={styles.skeletonOverlay}>
+                <PWView
+                    style={styles.skeletonOverlay}
+                    {...getContainerTestProps('account_overview_skeleton')}
+                >
                     <AccountOverviewHeaderSkeleton
-                        chartVisible={chartVisible}
+                        chartVisible={isChartShown}
                     />
                 </PWView>
             )}

@@ -14,34 +14,47 @@ import type { NavigatorScreenParams } from '@react-navigation/native'
 import type {
     OnboardingStackParamList,
     AddAccountStackParamList,
-} from '@modules/onboarding/routes/types'
+} from '@modules/onboarding'
 import type { TabBarStackParamList } from '@routes/tabbar'
-import type { SettingsStackParamsList } from '@modules/settings/routes'
-import type { ContactsStackParamsList } from '@modules/contacts/routes'
-import type { AccountStackParamsList } from '@modules/accounts/routes/types'
-import type { PeraDisplayableTransaction } from '@perawallet/wallet-core-blockchain'
-import type { TransactionHistoryItem } from '@perawallet/wallet-core-transactions'
-import type { MessagesStackParamList } from '@modules/messages/routes'
+import type { SettingsStackParamsList } from '@modules/settings'
+import type { ContactsStackParamsList } from '@modules/contacts'
+import type { AccountStackParamsList } from '@modules/accounts'
+import type {
+    ChainId,
+    ChainScope,
+    TransactionNative,
+    TransactionRecord,
+} from '@perawallet/wallet-core-chain-contract'
+import type {
+    SuspectedPoisoning,
+    TransactionHistoryItem,
+} from '@perawallet/wallet-core-transactions'
+import type { Optional } from '@perawallet/wallet-core-shared'
+import type { SwapPayoutRef } from '@perawallet/wallet-core-swaps'
+import type { MessagesStackParamList } from '@modules/messages'
 import type { MultisigStackParamList } from '@modules/multisig'
 import type {
     PeraCardStackParamList,
     CardOnboardingStackParamList,
     PeraCardFlowParamList,
 } from '@modules/card'
-import type { BackupStackParamList } from '@modules/backup/routes/types'
+import type { BackupStackParamList } from '@modules/backup'
 import type { SearchStackParamsList } from '@modules/search'
-import type { RekeyToLedgerStackParamList } from '@modules/rekey/routes/rekey-to-ledger'
-import type { RekeyToQuantumStackParamList } from '@modules/rekey/routes/rekey-to-quantum'
-import type { RekeyToSharedStackParamList } from '@modules/rekey/routes/rekey-to-shared'
-import type { RekeyToStandardStackParamList } from '@modules/rekey/routes/rekey-to-standard'
-import type { RescanRekeyedStackParamList } from '@modules/rekey/routes/rescan-rekeyed'
-import type { UndoRekeyStackParamList } from '@modules/rekey/routes/undo-rekey'
+import type {
+    RekeyToLedgerStackParamList,
+    RekeyToQuantumStackParamList,
+    RekeyToSharedStackParamList,
+    RekeyToStandardStackParamList,
+    RescanRekeyedStackParamList,
+    UndoRekeyStackParamList,
+} from '@modules/rekey'
 
 export type RootStackParamList = {
     MigrationSplash: undefined
     Onboarding: NavigatorScreenParams<OnboardingStackParamList>
     TabBar: NavigatorScreenParams<TabBarStackParamList>
     ScanQR: undefined
+    CameraAccess: undefined
     AddAccount: NavigatorScreenParams<AddAccountStackParamList>
     Messages: NavigatorScreenParams<MessagesStackParamList>
     Settings: NavigatorScreenParams<SettingsStackParamsList>
@@ -60,13 +73,22 @@ export type RootStackParamList = {
     /** Discover page pushed over the current screen; `path` is a relative
      * Discover route (e.g. `token-detail/ALGO`), validated on load. */
     DiscoverDetail: { path: string }
-    BannersCarouselModal: { bannerId?: string } | undefined
+    DiscoverSearch: undefined
+    DiscoverNews: undefined
+    DiscoverNewsDetail: { newsId: string }
+    DiscoverAllFavorites: undefined
+    /** Native dApp directory; opens on `chainId` when it supports Discover. */
+    DiscoverDapps: Optional<{ chainId?: ChainId }>
+    BannersCarouselModal: Optional<{ bannerId?: string }>
     GroupTransactionList: {
         groupId: string
+        /** The history row the group was opened from; heads the list with its hero. */
+        historyTransaction?: TransactionHistoryItem
     }
     TransactionDetails: {
+        scope: ChainScope
         transactionId?: string
-        transaction?: PeraDisplayableTransaction
+        transaction?: TransactionNative
         /**
          * The SQLite history row the user tapped. Lets the screen render
          * offline from local data while the indexer fetch (enrichment)
@@ -75,7 +97,15 @@ export type RootStackParamList = {
          * `SigningStackParamList['TransactionDetails']`.
          */
         historyTransaction?: TransactionHistoryItem
+        /** The history record the user tapped, on a chain that keeps no cached rows; see the same param on `SigningStackParamList['TransactionDetails']`. */
+        historyRecord?: TransactionRecord
+        /** The account whose history lists the transaction; see the same param on `SigningStackParamList['TransactionDetails']`. */
+        accountAddress?: string
+        /** Set when the history marked the entry; the screen explains it and guards copying its counterparty. */
+        suspectedPoisoning?: SuspectedPoisoning
         groupId?: string
+        /** Set by Swap History for a cross-chain swap; the screen links its receive-chain leg. */
+        swapPayout?: SwapPayoutRef
     }
 } & PeraCardFlowParamList
 

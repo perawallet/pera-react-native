@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+// @vitest-environment jsdom
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import {
@@ -18,6 +19,7 @@ import {
     QueryClientProvider,
 } from '@tanstack/react-query'
 import { mutationDefaults } from '@perawallet/wallet-core-shared'
+import { isSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 import React from 'react'
 
 import { createRampOrder } from '../../api'
@@ -51,9 +53,6 @@ describe('onramp/useCreateRampOrderMutation (offline fail-fast)', () => {
 
     test('fails fast (does not pause) when offline', async () => {
         onlineManager.setOnline(false)
-        vi.mocked(createRampOrder).mockRejectedValue(
-            new TypeError('Network request failed'),
-        )
 
         const { result } = renderHook(() => useCreateRampOrderMutation(), {
             wrapper: createWrapper(),
@@ -61,18 +60,17 @@ describe('onramp/useCreateRampOrderMutation (offline fail-fast)', () => {
 
         act(() => {
             result.current.mutate({
-                quote: 'quote-1',
-                sourceAmount: '100',
-                sourceAddress: 'SOURCE_ADDRESS',
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                quoteId: 'quote-1',
             })
         })
 
         await waitFor(() => expect(result.current.isError).toBe(true))
 
-        // Crux of OFF-004: with networkMode 'always' the mutationFn ran and
-        // rejected rather than being parked as a paused mutation for later
-        // auto-resume.
+        // networkMode 'always' runs the mutationFn, which rejects at once
+        // instead of parking the mutation for auto-resume.
         expect(result.current.isPaused).toBe(false)
-        expect(createRampOrder).toHaveBeenCalledTimes(1)
+        expect(createRampOrder).not.toHaveBeenCalled()
+        expect(isSwapQuoteOrdered('quote-1')).toBe(false)
     })
 })

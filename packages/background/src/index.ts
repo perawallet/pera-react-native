@@ -11,11 +11,33 @@
  */
 
 import { SyncService } from './service'
+export {
+    useSyncCursorStore,
+    resetSyncCursors,
+    type AssetSyncKind,
+    type SyncCursor,
+    type SyncCursors,
+    type SyncCursorState,
+    type SyncCursorStore,
+} from './polling'
 import type { SyncServiceDeps } from './models'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-export type { SyncServiceDeps, SyncCompletionHandler } from './models'
-export { SyncService, releaseNetworkScopedQueries } from './service'
+export type {
+    AccountChainAddress,
+    SyncServiceDeps,
+    SyncStorePorts,
+    SyncCompletionHandler,
+} from './models'
+export {
+    SyncService,
+    createSyncStorePorts,
+    releaseNetworkScopedQueries,
+    useIsSyncCatchingUp,
+    useSyncCatchUpStore,
+    type RefreshSource,
+    type SyncCatchUpStore,
+} from './service'
 
 let instance: Nullable<SyncService> = null
 
@@ -25,8 +47,8 @@ export const initializeSyncService = (deps: SyncServiceDeps): SyncService => {
     }
     const newInstance = new SyncService(deps)
     instance = newInstance
-    deps.registerCompletionHandler?.((addresses, network) =>
-        newInstance.refreshAccounts(addresses, network),
+    deps.registerCompletionHandler?.((addresses, scope) =>
+        newInstance.refreshAccounts(addresses, scope),
     )
     return newInstance
 }

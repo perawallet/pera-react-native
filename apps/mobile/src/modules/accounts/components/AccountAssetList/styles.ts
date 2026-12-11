@@ -23,11 +23,9 @@ export const useStyles = makeStyles(theme => ({
     rootContainer: {
         gap: 0,
     },
-    separator: {
-        height: theme.borders.sm,
-        backgroundColor: theme.colors.layerGrayLighter,
-        // Inset to align with the asset name: icon width (lg = xxl) + row gap (lg).
-        marginLeft: theme.spacing.xxl + theme.spacing.lg,
+    // Matches the spacing SwipeableAssetItem gives a single asset's row.
+    rowItem: {
+        marginVertical: theme.spacing.lg,
     },
     headerContainer: {
         marginTop: theme.spacing.sm,

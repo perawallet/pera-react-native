@@ -16,6 +16,7 @@ import { getTypography } from '@theme/typography'
 
 import type { CurrencyAmountProps } from './CurrencyAmount'
 
+// lanekeep-ignore-next-line pera/no-numeric-sizes reason: amount skeleton placeholder width cap
 const SKELETON_MAX_WIDTH = 150
 
 export const useStyles = makeStyles((theme, props: CurrencyAmountProps) => {
@@ -48,6 +49,12 @@ export const useStyles = makeStyles((theme, props: CurrencyAmountProps) => {
         // The Algo glyph must never shrink/clip — the amount text yields first.
         symbol: {
             flexShrink: 0,
+        },
+        // For a token's own unit, which has no length cap: it truncates
+        // rather than pushing the amount out, but keeps a few characters.
+        unit: {
+            flexShrink: 100,
+            minWidth: theme.spacing.xxl,
         },
     }
 })

@@ -13,6 +13,16 @@
 import { renderHook } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    registerAlgorandAccountsAdapter,
+    registerAlgorandMultisigAdapter,
+} from '@test-utils/algorandAccountsAdapter'
+import {
+    ETHEREUM_CHAIN_ID,
+    registerEthereumChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 import { useImportSharedAccountScreen } from '../useImportSharedAccountScreen'
 
 const SCANNED_ADDRESS = 'SHARED_ADDR'
@@ -22,14 +32,17 @@ const mockRefetch = vi.fn()
 const mockExitAccountFlow = vi.fn()
 const mockDeleteImportInbox = vi.fn()
 const mockUseAllAccounts = vi.fn<() => WalletAccount[]>(() => [])
-const mockUseMultisigAccountDetailQuery = vi.fn()
+const mockUseMultisigAccountDetailQuery = vi.fn<(params: unknown) => unknown>()
 const mockUseDeviceID = vi.fn<() => string | null>(() => 'device-1')
+const mockRoute = vi.hoisted(() => ({ chainId: 'algorand' as ChainId }))
 
 vi.mock('@react-navigation/native', async () => {
     const actual = await vi.importActual<object>('@react-navigation/native')
     return {
         ...actual,
-        useRoute: () => ({ params: { address: SCANNED_ADDRESS } }),
+        useRoute: () => ({
+            params: { address: SCANNED_ADDRESS, chainId: mockRoute.chainId },
+        }),
     }
 })
 
@@ -37,13 +50,15 @@ vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ push: mockPush }),
 }))
 
-vi.mock('@perawallet/wallet-core-blockchain', () => ({
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-chain-shared')
+    >()),
     // The accounts barrel subscribes to the network store at load.
     useNetworkStore: {
         getState: () => ({ network: 'mainnet' }),
         subscribe: () => () => {},
     },
-    useNetwork: () => ({ network: 'mainnet' }),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
@@ -56,21 +71,17 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     }
 })
 
-vi.mock('@perawallet/wallet-core-multisig', () => ({
-    useMultisigAccountDetailQuery: () => mockUseMultisigAccountDetailQuery(),
+vi.mock('@perawallet/wallet-core-multisig', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-multisig')
+    >()),
+    useMultisigAccountDetailQuery: (params: unknown) =>
+        mockUseMultisigAccountDetailQuery(params),
     useDeleteImportInboxMutation: () => ({ mutate: mockDeleteImportInbox }),
 }))
 
 vi.mock('@perawallet/wallet-core-device', () => ({
-    useDeviceID: () => mockUseDeviceID(),
-    DeviceAccountTypes: {
-        algo25: 'algo25',
-        hdWallet: 'hdWallet',
-        hardware: 'hardware',
-        multisig: 'multisig',
-        watch: 'watch',
-        quantum: 'quantum',
-    },
+    useDeploymentDeviceID: () => mockUseDeviceID(),
 }))
 
 vi.mock('@modules/onboarding/hooks', () => ({
@@ -88,6 +99,10 @@ const detail = {
 
 describe('useImportSharedAccountScreen', () => {
     beforeEach(() => {
+        mockRoute.chainId = 'algorand'
+        restoreAlgorandOnlyChains()
+        registerAlgorandAccountsAdapter()
+        registerAlgorandMultisigAdapter()
         vi.clearAllMocks()
         mockUseAllAccounts.mockReturnValue([])
         mockUseDeviceID.mockReturnValue('device-1')
@@ -138,7 +153,10 @@ describe('useImportSharedAccountScreen', () => {
 
     it('flags when the user already holds one of the participants', () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: 'P2', type: 'algo25' } as WalletAccount,
+            {
+                chains: { algorand: { address: 'P2' } },
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useImportSharedAccountScreen())
@@ -148,7 +166,10 @@ describe('useImportSharedAccountScreen', () => {
 
     it('reports canUserSign true when a held participant has its own key', () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: 'P2', type: 'algo25', keyPairId: 'kp' } as WalletAccount,
+            {
+                chains: { algorand: { address: 'P2', keyPairId: 'kp' } },
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useImportSharedAccountScreen())
@@ -159,7 +180,10 @@ describe('useImportSharedAccountScreen', () => {
 
     it('reports canUserSign false when the held participant is watch-only', () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: 'P2', type: 'watch' } as WalletAccount,
+            {
+                chains: { algorand: { address: 'P2' } },
+                custody: { kind: 'watch' },
+            } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useImportSharedAccountScreen())
@@ -180,7 +204,10 @@ describe('useImportSharedAccountScreen', () => {
 
     it('flags and disables when the shared account is already imported', () => {
         mockUseAllAccounts.mockReturnValue([
-            { address: SCANNED_ADDRESS, type: 'multisig' } as WalletAccount,
+            {
+                chains: { algorand: { address: SCANNED_ADDRESS } },
+                custody: { kind: 'multisig' },
+            } as WalletAccount,
         ])
 
         const { result } = renderHook(() => useImportSharedAccountScreen())
@@ -195,15 +222,70 @@ describe('useImportSharedAccountScreen', () => {
         result.current.handleAddAccount()
 
         expect(mockPush).toHaveBeenCalledWith('NameMultisig', {
-            address: SCANNED_ADDRESS,
-            threshold: 2,
-            addresses: ['P1', 'P2', 'P3'],
-            version: 1,
+            chainId: 'algorand',
+            imported: {
+                address: SCANNED_ADDRESS,
+                threshold: 2,
+                addresses: ['P1', 'P2', 'P3'],
+                version: 1,
+            },
         })
         // Resolving the invitation clears it from the inbox, like Android.
         expect(mockDeleteImportInbox).toHaveBeenCalledWith({
             multisigAddress: SCANNED_ADDRESS,
         })
+    })
+
+    it('reads the shared account on the route chain', () => {
+        renderHook(() => useImportSharedAccountScreen())
+
+        expect(mockUseMultisigAccountDetailQuery).toHaveBeenCalledWith({
+            scope: expect.objectContaining({ chainId: 'algorand' }),
+            address: SCANNED_ADDRESS,
+        })
+    })
+
+    it('reads the shared account and participants on an Ethereum route', () => {
+        registerEthereumChain()
+        mockRoute.chainId = ETHEREUM_CHAIN_ID
+        mockUseAllAccounts.mockReturnValue([
+            {
+                chains: { algorand: { address: 'P1' } },
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
+            {
+                chains: { [ETHEREUM_CHAIN_ID]: { address: 'P2' } },
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
+        ])
+
+        const { result } = renderHook(() => useImportSharedAccountScreen())
+
+        expect(mockUseMultisigAccountDetailQuery).toHaveBeenCalledWith({
+            scope: expect.objectContaining({ chainId: ETHEREUM_CHAIN_ID }),
+            address: SCANNED_ADDRESS,
+        })
+        expect(result.current.isUserIncluded).toBe(true)
+        result.current.handleAddAccount()
+        expect(mockPush).toHaveBeenCalledWith(
+            'NameMultisig',
+            expect.objectContaining({ chainId: ETHEREUM_CHAIN_ID }),
+        )
+    })
+
+    it('ignores a participant held only on another chain', () => {
+        registerEthereumChain()
+        mockRoute.chainId = ETHEREUM_CHAIN_ID
+        mockUseAllAccounts.mockReturnValue([
+            {
+                chains: { algorand: { address: 'P2' } },
+                custody: { kind: 'local', seed: null },
+            } as WalletAccount,
+        ])
+
+        const { result } = renderHook(() => useImportSharedAccountScreen())
+
+        expect(result.current.isUserIncluded).toBe(false)
     })
 
     it('refetches on retry', () => {

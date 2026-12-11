@@ -11,7 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { exportCardStatement } from '../api/transactions'
 import type {
     CardStatement,
@@ -30,19 +30,18 @@ export type UseExportCardStatementMutationResult = CardMutationResult<
     CardStatement
 >
 
-export const useExportCardStatementMutation =
-    (): UseExportCardStatementMutationResult => {
-        const { network } = useNetwork()
+export const useExportCardStatementMutation = (
+    scope: ChainScope,
+): UseExportCardStatementMutationResult => {
+    const mutation = useMutation<
+        CardStatement,
+        Error,
+        ExportStatementVariables
+    >({
+        mutationFn: ({ format, filters }) =>
+            exportCardStatement({ scope, format, filters }),
+        throwOnError: false,
+    })
 
-        const mutation = useMutation<
-            CardStatement,
-            Error,
-            ExportStatementVariables
-        >({
-            mutationFn: ({ format, filters }) =>
-                exportCardStatement({ network, format, filters }),
-            throwOnError: false,
-        })
-
-        return toCardMutationResult(mutation)
-    }
+    return toCardMutationResult(mutation)
+}

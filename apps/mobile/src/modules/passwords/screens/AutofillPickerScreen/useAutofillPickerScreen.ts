@@ -13,17 +13,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePasskeyAutofillService } from '@perawallet/wallet-core-passkeys'
 import { useLoginsQuery, type Login } from '@perawallet/wallet-core-passwords'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 
 export type AutofillPickerCaller = {
     packageName: string
-    label: string | null
-    host: string | null
+    label: Nullable<string>
+    host: Nullable<string>
 }
 
 export type UseAutofillPickerScreenResult = {
     callerText: string
-    hostText: string | null
+    hostText: Nullable<string>
     isUnlocked: boolean
     isUnlocking: boolean
     logins: Login[]
@@ -42,9 +42,9 @@ const MAX_HOST_LENGTH = 60
 // with a bidi override. The package name is assigned by the platform, so it
 // leads and everything else is sanitised decoration.
 const sanitizeCallerText = (
-    value: string | null,
+    value: Nullable<string>,
     maxLength: number,
-): string | null => {
+): Nullable<string> => {
     if (value === null) {
         return null
     }
@@ -73,7 +73,10 @@ const toHost = (value: string): string => {
     return host.replace(/\.+$/, '')
 }
 
-const matchesCallerHost = (storedDomain: string, callerHost: string | null) => {
+const matchesCallerHost = (
+    storedDomain: string,
+    callerHost: Nullable<string>,
+) => {
     if (callerHost === null) return false
     const stored = toHost(storedDomain)
     const requested = toHost(callerHost)

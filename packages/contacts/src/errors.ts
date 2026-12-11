@@ -10,33 +10,21 @@
  limitations under the License
  */
 
-/**
-
- * Thrown by `addContact` when the address is already in use, or by
- * `editContact` when renaming into an address used by another contact.
- * UI layers catch this and surface it as a form-level error.
- */
-export class DuplicateAddressError extends Error {
-    readonly address: string
-
-    constructor(address: string) {
-        super(`A contact with address ${address} already exists`)
-        this.name = 'DuplicateAddressError'
-        this.address = address
-    }
-}
+import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
 
 /**
- * Thrown by `editContact` when no contact exists at `previousAddress`.
+ * Thrown by `editContact` when no contact has the id.
  * Surfaces the case where the caller's `selectedContact` is stale (e.g.
  * deleted on another device) so the UI doesn't silently report success.
  */
-export class ContactNotFoundError extends Error {
-    readonly address: string
+export class ContactNotFoundError extends AppError {
+    readonly id: string
 
-    constructor(address: string) {
-        super(`No contact found at address ${address}`)
+    constructor(id: string) {
+        super(`No contact found with id ${id}`, {
+            category: ErrorCategory.STORAGE,
+        })
         this.name = 'ContactNotFoundError'
-        this.address = address
+        this.id = id
     }
 }

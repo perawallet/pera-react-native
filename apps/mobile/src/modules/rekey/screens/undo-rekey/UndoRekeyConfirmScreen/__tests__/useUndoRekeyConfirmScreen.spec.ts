@@ -14,6 +14,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { useUndoRekeyConfirmScreen } from '../useUndoRekeyConfirmScreen'
+import {
+    useAccountChainStateStore,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import { seedAuthority } from '@test-utils/algorandAccountsAdapter'
 
 const mockNavigate = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -22,10 +27,16 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
-const mockShowToast = vi.fn()
+const mockErrorToast = vi.fn()
+const mockHaptics = vi.hoisted(() => ({ warning: vi.fn() }))
+
+vi.mock('@hooks/useHaptics', () => ({
+    useHaptics: () => mockHaptics,
+}))
+
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
-        showToast: mockShowToast,
+        errorToast: mockErrorToast,
     }),
 }))
 
@@ -58,12 +69,16 @@ vi.mock('@modules/webview', () => ({
 }))
 
 const mockSourceAccount = {
-    address: 'SRC',
+    chains: { algorand: { address: 'SRC' } },
     name: 'Source',
-    type: 'algo25' as 'algo25' | 'watch',
-    rekeyAddress: 'AUTH' as string | undefined,
+    custody: { kind: 'local', seed: null } as WalletAccount['custody'],
 }
-const mockAuthAccount = { address: 'AUTH', name: 'Auth', type: 'algo25' }
+let mockHasSource = true
+const mockAuthAccount = {
+    chains: { algorand: { address: 'AUTH' } },
+    name: 'Auth',
+    custody: { kind: 'local', seed: null },
+}
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -73,7 +88,9 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return {
         ...actual,
         useFindAccountByAddress: (address: string) => {
-            if (address === 'SRC') return mockSourceAccount
+            if (address === 'SRC') {
+                return mockHasSource ? mockSourceAccount : undefined
+            }
             if (address === 'AUTH') return mockAuthAccount
             return undefined
         },
@@ -86,15 +103,15 @@ vi.mock('@perawallet/wallet-core-transactions', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-transactions')
     >()),
-    useSubmitRekeyMutation: () => ({
+    useSubmitDelegationMutation: () => ({
         submitAsync: mockSubmitAsync,
         isPending: false,
     }),
-    useRekeyTransactionFeeQuery: () => ({
-        feeAlgos: new Decimal('0.001'),
+    useDelegationTransactionFeeQuery: () => ({
+        fee: new Decimal('0.001'),
         isPending: false,
     }),
-    useRekeyFeePreflight: () => ({ isUnderfunded: mockIsUnderfunded }),
+    useDelegationFeePreflight: () => ({ isUnderfunded: mockIsUnderfunded }),
 }))
 
 const mockRequestBottomSheet = vi.fn()
@@ -125,12 +142,29 @@ vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
 describe('useUndoRekeyConfirmScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mockSourceAccount.rekeyAddress = 'AUTH'
-        mockSourceAccount.type = 'algo25'
+        mockHasSource = true
+        useAccountChainStateStore.getState().resetState()
+        seedAuthority('SRC', 'AUTH')
+        mockSourceAccount.custody = { kind: 'local', seed: null }
         mockSubmitAsync.mockReset()
         mockRequestBottomSheet.mockReset()
+        mockHaptics.warning.mockClear()
         capturedSigningHandler = null
         mockIsUnderfunded = false
+    })
+
+    it('resolves the account holding the source authority', () => {
+        const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+        expect(result.current.currentAuth).toBe(mockAuthAccount)
+    })
+
+    it('has no current auth when the source account is gone', () => {
+        mockHasSource = false
+
+        const { result } = renderHook(() => useUndoRekeyConfirmScreen())
+
+        expect(result.current.currentAuth).toBeNull()
     })
 
     it('returns feeAlgos from the rekey transaction fee query', () => {
@@ -149,6 +183,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
 
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+        expect(mockHaptics.warning).toHaveBeenCalledTimes(1)
         expect(mockSubmitAsync).not.toHaveBeenCalled()
     })
 
@@ -179,7 +214,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         await waitFor(() => {
             expect(mockSubmitAsync).toHaveBeenCalledWith({
                 sourceAddress: 'SRC',
-                rekeyToAddress: 'SRC',
+                authorityAddress: 'SRC',
             })
         })
         expect(mockNavigate).toHaveBeenCalledWith('UndoRekey', {
@@ -243,12 +278,12 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
 
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
-        expect(contents.props.i18nPrefix).toBe('rekey.undo.warning')
+        expect(contents.props.copy.titleKey).toBe('rekey.undo.warning.title')
         expect(contents.props.confirmVariant).toBe('primary')
     })
 
     it('uses the destructive no-auth warning variant when the source will become no-auth', async () => {
-        mockSourceAccount.type = 'watch'
+        mockSourceAccount.custody = { kind: 'watch' }
         mockRequestBottomSheet.mockReturnValueOnce(new Promise(() => {}))
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
@@ -257,15 +292,19 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
 
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
-        expect(contents.props.i18nPrefix).toBe('rekey.undo.no_auth_warning')
+        expect(contents.props.copy.titleKey).toBe(
+            'rekey.undo.no_auth_warning.title',
+        )
         expect(contents.props.confirmVariant).toBe('destructive')
     })
 
     it('shows the user-rejected toast and does not navigate when the signer cancels', async () => {
-        const { RekeyError } =
+        const { DelegationError } =
             await import('@perawallet/wallet-core-transactions')
         mockRequestBottomSheet.mockResolvedValueOnce(true)
-        mockSubmitAsync.mockRejectedValueOnce(new RekeyError('user_rejected'))
+        mockSubmitAsync.mockRejectedValueOnce(
+            new DelegationError('user_rejected'),
+        )
         const { result } = renderHook(() => useUndoRekeyConfirmScreen())
 
         await act(async () => {
@@ -273,8 +312,9 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
 
         await waitFor(() => {
-            expect(mockShowToast).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'error' }),
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'rekey.signing.user_rejected_title',
+                'rekey.signing.user_rejected_body',
             )
         })
         expect(mockShowError).not.toHaveBeenCalled()
@@ -292,6 +332,7 @@ describe('useUndoRekeyConfirmScreen', () => {
         })
 
         expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+        expect(mockHaptics.warning).not.toHaveBeenCalled()
         expect(mockSubmitAsync).not.toHaveBeenCalled()
     })
 

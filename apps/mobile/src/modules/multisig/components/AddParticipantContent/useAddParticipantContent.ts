@@ -11,20 +11,26 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AccountTypes, useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
-import { useContacts } from '@perawallet/wallet-core-contacts'
+import {
+    findAccountByAddressOn,
+    isWatchAccount,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     ParticipantIsMultisigError,
-    ParticipantIsQuantumError,
+    ParticipantSchemeUnsupportedError,
     ParticipantIsWatchError,
+    ParticipantVerdicts,
     useIsMultisigAddressQuery,
+    useParticipantVerdictQuery,
     type MultisigValidationError,
 } from '@perawallet/wallet-core-multisig'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
+import { signsWithParticipantScheme } from '../../utils/participantEligibility'
 
 /**
  * Value the add-participant bottom sheet resolves with. `nfdName` is set
@@ -41,27 +47,38 @@ export type UseAddParticipantContentResult = {
     dismiss: () => void
 }
 
-export const useAddParticipantContent = (): UseAddParticipantContentResult => {
+export type UseAddParticipantContentParams = {
+    scope: ChainScope
+}
+
+export const useAddParticipantContent = ({
+    scope,
+}: UseAddParticipantContentParams): UseAddParticipantContentResult => {
     const { t } = useLanguage()
-    const { network } = useNetwork()
     const { errorToast } = useToast()
     const accounts = useAllAccounts()
-    const { contacts } = useContacts()
     const [selectedAddress, setSelectedAddress] = useState('')
     const [selectedNfdName, setSelectedNfdName] = useState<Optional<string>>()
     const { resolve, dismiss } = useBottomSheetResult<AddParticipantResult>()
 
-    const isLocalEntity = useMemo(
+    const isLocalAccount = useMemo(
         () =>
-            accounts.some(a => a.address === selectedAddress) ||
-            contacts.some(c => c.address === selectedAddress),
-        [accounts, contacts, selectedAddress],
+            !!findAccountByAddressOn(accounts, scope.chainId, selectedAddress),
+        [accounts, scope.chainId, selectedAddress],
     )
 
     const multisigCheck = useIsMultisigAddressQuery({
-        network,
+        scope,
         address: selectedAddress,
-        enabled: !!selectedAddress && !isLocalEntity,
+        enabled: !!selectedAddress && !isLocalAccount,
+    })
+
+    // External addresses (QR scans included) hold no local key, so the chain
+    // classifies them; one it can't classify passes.
+    const verdictCheck = useParticipantVerdictQuery({
+        address: selectedAddress,
+        scope,
+        enabled: !!selectedAddress && !isLocalAccount,
     })
 
     const showValidationError = useCallback(
@@ -93,10 +110,22 @@ export const useAddParticipantContent = (): UseAddParticipantContentResult => {
     )
 
     useEffect(() => {
-        if (!selectedAddress || multisigCheck.isFetching) return
+        if (
+            !selectedAddress ||
+            multisigCheck.isFetching ||
+            verdictCheck.isFetching
+        )
+            return
 
         if (multisigCheck.data?.isMultisig) {
             showValidationError(new ParticipantIsMultisigError())
+            setSelectedAddress('')
+            setSelectedNfdName(undefined)
+            return
+        }
+
+        if (verdictCheck.verdict === ParticipantVerdicts.incompatibleScheme) {
+            showValidationError(new ParticipantSchemeUnsupportedError())
             setSelectedAddress('')
             setSelectedNfdName(undefined)
             return
@@ -110,33 +139,38 @@ export const useAddParticipantContent = (): UseAddParticipantContentResult => {
         selectedNfdName,
         multisigCheck.data?.isMultisig,
         multisigCheck.isFetching,
+        verdictCheck.verdict,
+        verdictCheck.isFetching,
         resolve,
         showValidationError,
     ])
 
     const handleSelected = useCallback(
         (address: string, nfdName?: string) => {
-            const localAccount = accounts.find(a => a.address === address)
+            const localAccount = findAccountByAddressOn(
+                accounts,
+                scope.chainId,
+                address,
+            )
             if (localAccount) {
-                if (localAccount.type === AccountTypes.watch) {
+                if (isWatchAccount(localAccount)) {
                     showValidationError(new ParticipantIsWatchError())
                     return
                 }
-                if (localAccount.type === AccountTypes.quantum) {
-                    showValidationError(new ParticipantIsQuantumError())
+                if (!signsWithParticipantScheme(localAccount, scope.chainId)) {
+                    showValidationError(new ParticipantSchemeUnsupportedError())
                     return
                 }
                 resolve({ address, nfdName })
                 return
             }
-            if (contacts.some(c => c.address === address)) {
-                resolve({ address, nfdName })
-                return
-            }
+            // Contacts are only saved addresses — their account type is
+            // unknown, so they need the same remote validation as any other
+            // external address.
             setSelectedAddress(address)
             setSelectedNfdName(nfdName)
         },
-        [accounts, contacts, resolve, showValidationError],
+        [accounts, scope.chainId, resolve, showValidationError],
     )
 
     return { handleSelected, dismiss }

@@ -13,13 +13,17 @@
 import { useQueries } from '@tanstack/react-query'
 import { Decimal } from 'decimal.js'
 import { useMemo } from 'react'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import {
-    isAlgoAssetId,
     logger,
     pow10,
     useStableIdList,
-    type Network,
+    type Maybe,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import type {
     AccountBalances,
@@ -27,15 +31,24 @@ import type {
     AssetWithAccountBalance,
     WalletAccount,
 } from '../models'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
-import { useNetwork } from '@perawallet/wallet-core-blockchain'
+import { nativeAssetFor } from '@perawallet/wallet-core-assets'
+import {
+    selectChainNetworkId,
+    useNetworkStore,
+} from '@perawallet/wallet-core-chain-shared'
 import { getAccountBalancesQueryKey } from './querykeys'
 import {
-    getAccountBalance,
+    getAccountChainStateRow,
     getAccountHoldingsPage,
     type AccountHoldingsFilters,
     type AccountHoldingsPageRow,
 } from '../db'
+import { describeHolding } from '../chain-adapter'
+import {
+    useOtherRegisteredChainIds,
+    useRegisteredChainIds,
+} from './accountChainEntries'
+import { chainAccountOf } from '../credentials/accessors'
 import { fetchAndPersistAccount } from '../sync/account-syncer'
 import { HOLDINGS_ROWS_GC_TIME_MS } from '../constants'
 
@@ -45,23 +58,23 @@ type AccountDbSnapshot = {
 
 async function readAccountFromDb(
     address: string,
-    network: string,
+    scope: ChainScope,
     filters?: AccountHoldingsFilters,
 ): Promise<AccountDbSnapshot> {
-    // If this account has no balance row yet the background sync either
+    // If this account has no chain-state row yet the background sync either
     // hasn't run or silently failed. Pull directly from the chain before
     // reading so the UI recovers without waiting for the next poll cycle.
-    const balance = await getAccountBalance({
+    const row = await getAccountChainStateRow({
         accountAddress: address,
-        network,
+        scope,
     })
-    if (!balance) {
+    if (!row) {
         try {
-            await fetchAndPersistAccount(address, network as Network)
+            await fetchAndPersistAccount(address, scope, { isPriority: true })
         } catch (error) {
             logger.warn('On-demand account fetch failed', {
                 address,
-                network,
+                scope,
                 error:
                     error instanceof Error
                         ? { message: error.message, stack: error.stack }
@@ -71,35 +84,145 @@ async function readAccountFromDb(
     }
 
     // Single join read: each holding carries its asset metadata + USD price, so
-    // there's no separate `WHERE assetId IN (…)` metadata/price read. ALGO is a
-    // holding row too (base units, 6 decimals), so it needs no special append.
+    // there's no separate `WHERE assetId IN (…)` metadata/price read. The native
+    // asset is a holding row too, so it needs no special append.
     const holdings = await getAccountHoldingsPage({
         accountAddress: address,
-        network,
+        scope,
         ...filters,
     })
 
     return { holdings }
 }
 
+type HoldingsSummary = {
+    assetBalances: AssetWithAccountBalance[]
+    nativeValue: Decimal
+    usdValue: Decimal
+    hasUnconvertible: boolean
+    isNativeUnpriced: boolean
+}
+
+/**
+ * One account's holdings on one chain as display-unit balances, with their
+ * totals in that chain's native asset and in USD.
+ */
+export const summarizeHoldings = (
+    holdings: AccountHoldingsPageRow[],
+    chainId: ChainId,
+): HoldingsSummary => {
+    const nativeAsset = nativeAssetFor(chainId)
+    // The native asset is itself a holding row; its joined price is the
+    // rate used to express every holding's value in native terms.
+    const nativeHolding = holdings.find(h => h.assetId === nativeAsset.assetId)
+    const nativeUsdPrice = nativeHolding?.usdPrice ?? new Decimal(0)
+
+    let nativeValue = new Decimal(0)
+    let hasUnconvertible = false
+    // Accumulated in the same pass as `nativeValue`: the portfolio
+    // roll-up used to re-walk every account's holdings to derive this,
+    // doubling the accounts×holdings Decimal work on every price poll.
+    let usdValue = new Decimal(0)
+    const assetBalances: AssetWithAccountBalance[] = holdings.map(holding => {
+        const isNative = holding.assetId === nativeAsset.assetId
+        const { restriction } = describeHolding(chainId, holding.native)
+        // Native asset metadata is seeded, but fall back defensively
+        // so the native balance always renders even mid-sync.
+        const asset = holding.asset ?? (isNative ? nativeAsset : null)
+        // Without asset metadata we can't scale base units to
+        // display units, so emit zeros until the metadata syncs —
+        // otherwise the sort-by-value key is inflated by 10^decimals.
+        if (!asset) {
+            return {
+                assetId: holding.assetId,
+                asset: undefined,
+                amount: new Decimal(0),
+                nativeValue: null,
+                usdPrice: holding.usdPrice ?? undefined,
+                fiatValue: null,
+                restriction,
+            }
+        }
+        const usdAssetPrice = holding.usdPrice ?? new Decimal(0)
+        const assetAmount = holding.amount.div(pow10(asset.decimals))
+        // The native asset's value in native terms is just its amount
+        // (1:1), independent of price. Others convert via its rate,
+        // and are unknown while either price is.
+        const nativeAssetValueOf = () => {
+            if (isNative) return assetAmount
+            if (nativeUsdPrice.isZero() || holding.usdPrice === null) {
+                return null
+            }
+            return assetAmount.times(usdAssetPrice).div(nativeUsdPrice)
+        }
+        const nativeAssetValue = nativeAssetValueOf()
+        // Listed, but never counted: a flagged token's price isn't one to trust, and a hidden one is the user's to keep out.
+        const isCounted =
+            !holding.isHidden &&
+            asset.peraMetadata?.verificationTier !== 'suspicious'
+        if (isCounted) {
+            if (nativeAssetValue) {
+                nativeValue = nativeValue.plus(nativeAssetValue)
+            } else if (!usdAssetPrice.isZero()) {
+                hasUnconvertible = true
+            }
+            usdValue = usdValue.plus(assetAmount.times(usdAssetPrice))
+        }
+        return {
+            assetId: holding.assetId,
+            asset,
+            amount: assetAmount,
+            nativeValue: nativeAssetValue,
+            usdPrice: usdAssetPrice,
+            fiatValue:
+                holding.usdPrice === null
+                    ? null
+                    : assetAmount.times(holding.usdPrice),
+            restriction,
+        }
+    })
+
+    const isNativeUnpriced =
+        !!nativeHolding &&
+        nativeHolding.usdPrice === null &&
+        !nativeHolding.amount.isZero()
+
+    return {
+        assetBalances,
+        nativeValue,
+        usdValue,
+        hasUnconvertible,
+        isNativeUnpriced,
+    }
+}
+
 export const useAccountBalancesQuery = (
     accounts: WalletAccount[],
+    scope: ChainScope,
     enabled?: boolean,
     filters?: AccountHoldingsFilters,
 ): AccountBalancesWithTotals => {
-    const { network } = useNetwork()
+    const nativeAsset = nativeAssetFor(scope.chainId)
     const hasAccounts = !!accounts?.length
 
     // Call sites routinely pass a fresh array literal (`[account]`) per
     // render. Only addresses are read below, so key the memos on this stable
     // list instead of array identity — otherwise every render of every such
     // call site re-walks all holdings, a Decimal per field per asset.
-    const addresses = useStableIdList(accounts?.map(a => a.address) ?? [])
+    const addresses = useStableIdList(
+        accounts?.flatMap(
+            a => chainAccountOf(a, scope.chainId)?.address ?? [],
+        ) ?? [],
+    )
+
+    // See `valueAccountTotals`: single-chain wallets keep today's figures.
+    const isUnconvertibleUnknown =
+        useOtherRegisteredChainIds(scope.chainId).length > 0
 
     const queries = useMemo(() => {
         return addresses.map(address => {
             return {
-                queryKey: getAccountBalancesQueryKey(address, network, filters),
+                queryKey: getAccountBalancesQueryKey(address, scope, filters),
                 enabled: !!address && enabled,
                 staleTime: Infinity,
                 gcTime: HOLDINGS_ROWS_GC_TIME_MS,
@@ -113,7 +236,7 @@ export const useAccountBalancesQuery = (
                 // where _observerMatches and _result can get out of sync during
                 // synchronous notifications, causing "new Proxy target must be an Object".
                 notifyOnChangeProps: 'all' as const,
-                queryFn: () => readAccountFromDb(address, network, filters),
+                queryFn: () => readAccountFromDb(address, scope, filters),
             }
         })
         // filters is a stable object passed from a Zustand selector or memoized
@@ -122,10 +245,10 @@ export const useAccountBalancesQuery = (
     }, [
         addresses,
         enabled,
-        network,
+        scope,
         filters?.hideZeroBalance,
         filters?.hideNfts,
-        filters?.hideOptedInNfts,
+        filters?.hideZeroBalanceNfts,
     ])
 
     const results = useQueries({ queries })
@@ -135,7 +258,7 @@ export const useAccountBalancesQuery = (
     // re-walks every holding — allocating a Decimal per field, per asset, per
     // render. This primitive signature captures everything the body reads
     // (`dataUpdatedAt` moves whenever the data does), and Object.is stays true
-    // across renders when content matches. Same guard as `useLedgerRekeyedScan`.
+    // across renders when content matches. Same guard as `useLedgerDelegatedScan`.
     const resultsSig = results
         .map(
             (r, i) =>
@@ -149,7 +272,7 @@ export const useAccountBalancesQuery = (
 
     const {
         accountBalances,
-        portfolioAlgoValue,
+        portfolioNativeValue,
         isPending,
         isFetched,
         isRefetching,
@@ -159,7 +282,7 @@ export const useAccountBalancesQuery = (
         if (!hasAccounts) {
             return {
                 accountBalances: new Map() as AccountBalances,
-                portfolioAlgoValue: new Decimal(0),
+                portfolioNativeValue: new Decimal(0),
                 isPending: false,
                 isFetched: false,
                 isRefetching: false,
@@ -169,65 +292,22 @@ export const useAccountBalancesQuery = (
         }
 
         const accountBalanceList = results.map(r => {
-            const holdings = r.data?.holdings ?? []
-            // ALGO is itself a holding row now; its joined price is the ALGO/USD
-            // rate used to express every holding's value in ALGO terms.
-            const usdAlgoPrice =
-                holdings.find(h => isAlgoAssetId(h.assetId))?.usdPrice ??
-                new Decimal(0)
-
-            let algoValue = new Decimal(0)
-            // Accumulated in the same pass as `algoValue`: the portfolio
-            // roll-up used to re-walk every account's holdings to derive this,
-            // doubling the accounts×holdings Decimal work on every price poll.
-            let usdValue = new Decimal(0)
-            const assetBalances: AssetWithAccountBalance[] = holdings.map(
-                holding => {
-                    const isAlgo = isAlgoAssetId(holding.assetId)
-                    // ALGO metadata is seeded, but fall back defensively so the
-                    // native balance always renders even mid-sync.
-                    const asset = holding.asset ?? (isAlgo ? ALGO_ASSET : null)
-                    // Without asset metadata we can't scale base units to
-                    // display units, so emit zeros until the metadata syncs —
-                    // otherwise the sort-by-value key is inflated by 10^decimals.
-                    if (!asset) {
-                        return {
-                            assetId: holding.assetId,
-                            asset: undefined,
-                            amount: new Decimal(0),
-                            algoValue: new Decimal(0),
-                            usdPrice: holding.usdPrice ?? undefined,
-                            isFrozen: holding.isFrozen ?? false,
-                        }
-                    }
-                    const usdAssetPrice = holding.usdPrice ?? new Decimal(0)
-                    const assetAmount = holding.amount.div(
-                        pow10(asset.decimals),
-                    )
-                    // ALGO's value in ALGO terms is just its amount (1:1),
-                    // independent of price. ASAs convert via the ALGO/USD rate.
-                    const algoAssetValue = isAlgo
-                        ? assetAmount
-                        : usdAlgoPrice.isZero()
-                          ? new Decimal(0)
-                          : assetAmount.times(usdAssetPrice).div(usdAlgoPrice)
-                    algoValue = algoValue.plus(algoAssetValue)
-                    usdValue = usdValue.plus(assetAmount.times(usdAssetPrice))
-                    return {
-                        assetId: holding.assetId,
-                        asset,
-                        amount: assetAmount,
-                        algoValue: algoAssetValue,
-                        usdPrice: usdAssetPrice,
-                        isFrozen: holding.isFrozen ?? false,
-                    }
-                },
-            )
+            const {
+                assetBalances,
+                nativeValue,
+                usdValue,
+                hasUnconvertible,
+                isNativeUnpriced,
+            } = summarizeHoldings(r.data?.holdings ?? [], scope.chainId)
 
             return {
                 assetBalances,
-                algoValue,
+                nativeValue:
+                    isUnconvertibleUnknown && hasUnconvertible
+                        ? null
+                        : nativeValue,
                 usdValue,
+                fiatValue: isNativeUnpriced ? null : usdValue,
                 isPending: r.isPending,
                 isFetched: r.isFetched,
                 isRefetching: r.isRefetching,
@@ -239,8 +319,13 @@ export const useAccountBalancesQuery = (
             addresses.map((address, i) => [address, accountBalanceList[i]]),
         )
 
-        const portfolioAlgoValue = accountBalanceList.reduce(
-            (acc, cur) => acc.plus(cur.algoValue),
+        const portfolioNativeValue = accountBalanceList.reduce<
+            Nullable<Decimal>
+        >(
+            (acc, cur) =>
+                acc === null || cur.nativeValue === null
+                    ? null
+                    : acc.plus(cur.nativeValue),
             new Decimal(0),
         )
 
@@ -252,7 +337,7 @@ export const useAccountBalancesQuery = (
 
         return {
             accountBalances: isPending ? new Map() : accountBalances,
-            portfolioAlgoValue,
+            portfolioNativeValue,
             isPending,
             isFetched,
             isRefetching,
@@ -262,11 +347,18 @@ export const useAccountBalancesQuery = (
         // `results` is read inside but deliberately not a dep — `resultsSig`
         // is its stable stand-in; see the comment where it is built.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [resultsSig, addresses, hasAccounts])
+    }, [
+        resultsSig,
+        addresses,
+        hasAccounts,
+        nativeAsset,
+        scope.chainId,
+        isUnconvertibleUnknown,
+    ])
 
     return {
         accountBalances,
-        portfolioAlgoValue,
+        portfolioNativeValue,
         isPending,
         isFetched,
         isRefetching,
@@ -275,9 +367,137 @@ export const useAccountBalancesQuery = (
     }
 }
 
+export type ChainAssetBalance = AssetWithAccountBalance & {
+    /** The chain the holding is on, at that chain's selected network. */
+    scope: ChainScope
+}
+
+export type UseAccountHoldingsAcrossChainsQueryResult = {
+    assetBalances: ChainAssetBalance[]
+    isPending: boolean
+    /** A chain's read failed; the other chains' balances are still listed. */
+    isError: boolean
+}
+
+/** A holding of one of several accounts, on one chain. */
+export type AccountChainAssetBalance = ChainAssetBalance & {
+    accountId: string
+    /** The account's address on `scope`'s chain. */
+    address: string
+}
+
+export type UseAccountsHoldingsAcrossChainsQueryResult = {
+    assetBalances: AccountChainAssetBalance[]
+    isPending: boolean
+    /** A read failed; the other accounts' and chains' balances are still listed. */
+    isError: boolean
+}
+
+/**
+ * Every holding each account has, on each registered chain it has an address
+ * on. Each read shares `useAccountBalancesQuery`'s query key and cache.
+ */
+export const useAccountsHoldingsAcrossChainsQuery = (
+    accounts: readonly WalletAccount[],
+): UseAccountsHoldingsAcrossChainsQueryResult => {
+    const registeredChainIds = useRegisteredChainIds()
+    // A primitive, so only a network switch re-keys the reads.
+    const networksKey = useNetworkStore(state =>
+        registeredChainIds
+            .map(
+                chainId => `${chainId}:${selectChainNetworkId(state, chainId)}`,
+            )
+            .join(),
+    )
+    // Account ids go last: the chain id and address never hold a `|`.
+    const heldOn = useStableIdList(
+        accounts.flatMap(account =>
+            registeredChainIds.flatMap(chainId => {
+                const address = chainAccountOf(account, chainId)?.address
+                return address ? [`${chainId}|${address}|${account.id}`] : []
+            }),
+        ),
+    )
+
+    const entries = useMemo(() => {
+        const networks = useNetworkStore.getState()
+        return heldOn.map(id => {
+            const [chainId, address, ...rest] = id.split('|') as [
+                ChainId,
+                string,
+                ...string[],
+            ]
+            return {
+                accountId: rest.join('|'),
+                address,
+                scope: {
+                    chainId,
+                    networkId: selectChainNetworkId(networks, chainId),
+                },
+            }
+        })
+        // `networksKey` stands in for the network store read above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [heldOn, networksKey])
+
+    const results = useQueries({
+        queries: entries.map(({ address, scope }) => ({
+            queryKey: getAccountBalancesQueryKey(address, scope),
+            staleTime: Infinity,
+            gcTime: HOLDINGS_ROWS_GC_TIME_MS,
+            networkMode: 'always' as const,
+            notifyOnChangeProps: 'all' as const,
+            queryFn: () => readAccountFromDb(address, scope),
+        })),
+    })
+
+    const resultsSig = results
+        .map(
+            (r, i) =>
+                `${heldOn[i] ?? ''}|${r.dataUpdatedAt}|${r.isPending ? 1 : 0}${
+                    r.isError ? 1 : 0
+                }`,
+        )
+        .join('||')
+
+    return useMemo(
+        () => ({
+            assetBalances: results.flatMap((r, i) => {
+                const entry = entries[i]
+                return entry
+                    ? summarizeHoldings(
+                          r.data?.holdings ?? [],
+                          entry.scope.chainId,
+                      ).assetBalances.map(balance => ({
+                          ...balance,
+                          scope: entry.scope,
+                          accountId: entry.accountId,
+                          address: entry.address,
+                      }))
+                    : []
+            }),
+            isPending: results.some(r => r.isPending),
+            isError: results.some(r => r.isError),
+        }),
+        // `resultsSig` is the stable stand-in for `results`; see
+        // useAccountBalancesQuery.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [resultsSig, entries],
+    )
+}
+
+/** `useAccountsHoldingsAcrossChainsQuery` for one account. */
+export const useAccountHoldingsAcrossChainsQuery = (
+    account: Maybe<WalletAccount>,
+): UseAccountHoldingsAcrossChainsQueryResult => {
+    const accounts = useMemo(() => (account ? [account] : []), [account])
+    return useAccountsHoldingsAcrossChainsQuery(accounts)
+}
+
 export const useAccountAssetBalanceQuery = (
-    account?: WalletAccount,
-    assetId?: string,
+    account: Optional<WalletAccount>,
+    assetId: Optional<string>,
+    scope: ChainScope,
 ) => {
     const {
         accountBalances,
@@ -288,18 +508,22 @@ export const useAccountAssetBalanceQuery = (
         isPaused,
     } = useAccountBalancesQuery(
         account ? [account] : [],
+        scope,
         !!account && assetId !== null && assetId !== undefined,
     )
+    const address = account
+        ? chainAccountOf(account, scope.chainId)?.address
+        : undefined
 
     const assetBalance = useMemo<Nullable<AssetWithAccountBalance>>(() => {
         return (
             accountBalances
-                ?.get(account?.address ?? '')
+                ?.get(address ?? '')
                 ?.assetBalances?.find(
                     (b: AssetWithAccountBalance) => b.assetId === assetId,
                 ) ?? null
         )
-    }, [accountBalances, account?.address, assetId])
+    }, [accountBalances, address, assetId])
 
     return {
         data: assetBalance,

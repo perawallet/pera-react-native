@@ -18,14 +18,14 @@ import {
     useMarkSignRequestsConfirmedMutation,
     type SignRequestResponse,
 } from '@perawallet/wallet-core-multisig'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
-    classifyHandoffPoll,
-    resolveHandoffOutcome,
+    plannerAdapterForScope,
     type HandoffPeerDelivery,
     type HandoffPollOutcome,
     type ResolverMessages,
     type TerminalHandoffOutcome,
-} from '../pipeline/classifyHandoffPoll'
+} from '../chain-adapter'
 import type { PendingWalletConnectHandoff } from '../pipeline/walletConnectHandoffs'
 import { useWalletConnectHandoffsStore } from '../store/walletConnectHandoffsStore'
 import { useHandoffResolver } from './useHandoffResolver'
@@ -34,7 +34,7 @@ import { useHandoffResolver } from './useHandoffResolver'
 const handoffKey = (handoff: PendingWalletConnectHandoff): string =>
     handoff.signRequestId
 
-const handoffExpiresAt = (detail: SignRequestResponse): number | null => {
+const handoffExpiresAt = (detail: SignRequestResponse): Nullable<number> => {
     const expiresAt = new Date(detail.expected_expire_datetime).getTime()
     return Number.isNaN(expiresAt) ? null : expiresAt
 }
@@ -120,11 +120,11 @@ export const useWalletConnectHandoffResolver = ({
     const poll = useCallback(
         (handoff: PendingWalletConnectHandoff) => ({
             queryKey: getSignRequestsWithSignaturesQueryKey(
-                handoff.network,
+                handoff.scope,
                 handoff.signRequestId,
             ),
-            queryFn: () =>
-                getSignRequestsWithSignatures(handoff.network, {
+            queryFn: (): Promise<SignRequestResponse[]> =>
+                getSignRequestsWithSignatures(handoff.scope, {
                     device_id: handoff.deviceId,
                     proposed_sign_request_ids: [handoff.signRequestId],
                 }),
@@ -154,7 +154,10 @@ export const useWalletConnectHandoffResolver = ({
                     reason: { kind: 'session-disconnected' },
                 })
             }
-            return classifyHandoffPoll(detail, handoff)
+            return plannerAdapterForScope(handoff.scope).classifyHandoffPoll(
+                detail,
+                handoff,
+            )
         },
         [isPeerSessionAlive],
     )
@@ -163,7 +166,7 @@ export const useWalletConnectHandoffResolver = ({
         (
             outcome: TerminalHandoffOutcome,
             handoff: PendingWalletConnectHandoff,
-            detail: SignRequestResponse | undefined,
+            detail: Optional<SignRequestResponse>,
         ) => {
             // The only local participant allowed to cancel the request on a
             // terminal failure. Prefer the poll, but fall back to the address
@@ -190,7 +193,7 @@ export const useWalletConnectHandoffResolver = ({
                 onUndeliverable?.(handoff.signRequestId)
             }
 
-            return resolveHandoffOutcome({
+            return plannerAdapterForScope(handoff.scope).resolveHandoffOutcome({
                 outcome,
                 handoff,
                 messages,
@@ -201,7 +204,7 @@ export const useWalletConnectHandoffResolver = ({
                 // sitting orphaned when the dApp session is gone.
                 cancelRequest: async () => {
                     if (!proposerAddress || hasReachedThreshold) return
-                    await addSignature(handoff.network, handoff.signRequestId, [
+                    await addSignature(handoff.scope, handoff.signRequestId, [
                         {
                             address: proposerAddress,
                             response: 'declined',

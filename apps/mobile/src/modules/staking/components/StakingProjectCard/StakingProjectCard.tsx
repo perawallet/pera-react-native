@@ -21,7 +21,9 @@ import {
 } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
-import { ALGO_ASSET } from '@perawallet/wallet-core-assets'
+import { useNativeAsset } from '@perawallet/wallet-core-assets'
+import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { StakingProject } from '../../models'
 import { StakingTypeBadge } from '../StakingTypeBadge'
 import { useStyles } from './styles'
@@ -37,8 +39,10 @@ export const StakingProjectCard = ({
     isLast = false,
     onPress,
 }: StakingProjectCardProps) => {
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const nativeAsset = useNativeAsset(scope)
     const styles = useStyles({ isLast })
-    const { usdToPreferred } = useCurrency()
+    const { usdToPreferred } = useCurrency(scope)
 
     const tvlInPreferredCurrency = useMemo(
         () => usdToPreferred(project.tvlInUsd),
@@ -81,7 +85,7 @@ export const StakingProjectCard = ({
                     {project.description}
                 </PWText>
 
-                {project.tvlInAlgo.gt(0) && (
+                {project.tvlInNative.gt(0) && (
                     <PWView style={styles.tvlRow}>
                         <PWIcon
                             name='locked'
@@ -90,10 +94,11 @@ export const StakingProjectCard = ({
                         <PWText style={styles.tvlLabel}>TVL</PWText>
                         <PWView style={styles.tvlValueContainer}>
                             <AssetAmount
-                                asset={ALGO_ASSET}
-                                value={project.tvlInAlgo}
+                                chainId={scope.chainId}
+                                asset={nativeAsset}
+                                value={project.tvlInNative}
                                 density='compact'
-                                truncateToUnits
+                                abbreviateFrom='thousand'
                                 showSymbol
                                 style={styles.tvlAlgoValue}
                             />
@@ -104,7 +109,7 @@ export const StakingProjectCard = ({
                                 <PreferredAmount
                                     value={tvlInPreferredCurrency}
                                     density='compact'
-                                    truncateToUnits
+                                    abbreviateFrom='thousand'
                                     showSymbol
                                     style={styles.tvlFiatValue}
                                 />

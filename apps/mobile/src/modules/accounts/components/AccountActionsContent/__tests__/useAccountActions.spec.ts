@@ -13,6 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { Contact } from '@perawallet/wallet-core-contacts'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useAccountActions } from '../useAccountActions'
 
 const {
@@ -20,15 +22,38 @@ const {
     mockSetSelectedContact,
     mockRequestByType,
     mockSetDestination,
+    mockSetChainId,
     mockReset,
+    mockResolveSender,
+    mockPickSender,
+    mockSetSelectedAccountId,
+    mockFirstUnreachableChainsNote,
+    mockIsSheetOpen,
+    accountsRef,
     contactsRef,
 } = vi.hoisted(() => ({
     mockNavigate: vi.fn(),
     mockSetSelectedContact: vi.fn(),
     mockRequestByType: vi.fn(),
     mockSetDestination: vi.fn(),
+    mockSetChainId: vi.fn(),
     mockReset: vi.fn(),
+    mockResolveSender: vi.fn(),
+    mockPickSender: vi.fn(),
+    mockSetSelectedAccountId: vi.fn(),
+    mockFirstUnreachableChainsNote: vi.fn(),
+    mockIsSheetOpen: vi.fn(() => false),
+    accountsRef: { accounts: [] as unknown[] },
     contactsRef: { contacts: [] as Contact[] },
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
+    setSelectedAccountId: mockSetSelectedAccountId,
+    useAllAccounts: () => accountsRef.accounts,
+    firstUnreachableChainsNote: mockFirstUnreachableChainsNote,
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -37,6 +62,7 @@ vi.mock('@hooks/useAppNavigation', () => ({
 
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: () => ({ requestByType: mockRequestByType }),
+    isRegisteredBottomSheetOpen: mockIsSheetOpen,
 }))
 
 vi.mock('@perawallet/wallet-core-contacts', () => ({
@@ -47,41 +73,68 @@ vi.mock('@perawallet/wallet-core-contacts', () => ({
 }))
 
 vi.mock('@modules/transactions/hooks', () => ({
+    useSendAccountResolver: () => ({
+        resolve: mockResolveSender,
+        pick: mockPickSender,
+    }),
     useSendFundsStore: {
         getState: () => ({
             reset: mockReset,
             setDestination: mockSetDestination,
+            setChainId: mockSetChainId,
         }),
     },
 }))
 
 const ADDRESS = 'A'.repeat(58)
 const onClose = vi.fn()
+const SENDER = { id: 'sender' }
+const OTHER_SENDER = { id: 'other-sender' }
 
 describe('useAccountActions', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         contactsRef.contacts = []
+        accountsRef.accounts = [SENDER]
+        mockFirstUnreachableChainsNote.mockReturnValue(null)
+        mockIsSheetOpen.mockReturnValue(false)
+        useRemoteConfigStore.getState().resetState()
     })
 
-    it('reports no existing contact when the address is unknown', () => {
+    it('offers watching an address only while the watchAccounts capability is on', () => {
         const { result } = renderHook(() =>
             useAccountActions({ address: ADDRESS, onClose }),
         )
-        expect(result.current.existingContact).toBeNull()
+        expect(result.current.canAddWatchAccount).toBe(true)
+
+        act(() => setCapabilityOverrides({ watchAccounts: false }))
+
+        expect(result.current.canAddWatchAccount).toBe(false)
     })
 
-    it('reports the existing contact when the address matches', () => {
-        const existing: Contact = { name: 'Alice', address: ADDRESS }
-        contactsRef.contacts = [existing]
+    it('reports no existing contacts when the address is unknown', () => {
+        const { result } = renderHook(() =>
+            useAccountActions({ address: ADDRESS, onClose }),
+        )
+        expect(result.current.existingContacts).toEqual([])
+    })
+
+    it('reports every contact saved at the address', () => {
+        const alice: Contact = {
+            id: 'alice-id',
+            name: 'Alice',
+            addresses: { algorand: ADDRESS },
+        }
+        const aliceAlgo: Contact = { ...alice, id: 'alice-algo-id' }
+        contactsRef.contacts = [alice, aliceAlgo]
 
         const { result } = renderHook(() =>
             useAccountActions({ address: ADDRESS, onClose }),
         )
-        expect(result.current.existingContact).toEqual(existing)
+        expect(result.current.existingContacts).toEqual([alice, aliceAlgo])
     })
 
-    it('openContact navigates to AddContact when no existing contact', () => {
+    it('addContact navigates to AddContact with the address prefilled', () => {
         const { result } = renderHook(() =>
             useAccountActions({
                 address: ADDRESS,
@@ -90,7 +143,7 @@ describe('useAccountActions', () => {
             }),
         )
 
-        act(() => result.current.openContact())
+        act(() => result.current.addContact())
 
         expect(mockSetSelectedContact).not.toHaveBeenCalled()
         expect(mockNavigate).toHaveBeenCalledWith('Contacts', {
@@ -99,19 +152,22 @@ describe('useAccountActions', () => {
         })
     })
 
-    it('openContact navigates to EditContact when contact already exists', () => {
-        const existing: Contact = { name: 'Alice', address: ADDRESS }
+    it('editContact selects the given contact and navigates to EditContact', () => {
+        const existing: Contact = {
+            id: 'alice-id',
+            name: 'Alice',
+            addresses: { algorand: ADDRESS },
+        }
         contactsRef.contacts = [existing]
 
         const { result } = renderHook(() =>
             useAccountActions({ address: ADDRESS, onClose }),
         )
 
-        act(() => result.current.openContact())
+        act(() => result.current.editContact(existing))
 
         // EditContactScreen reads from the contacts store via
-        // selectedContact, so the existing contact must be set before
-        // navigation.
+        // selectedContact, so the contact must be set before navigation.
         expect(mockSetSelectedContact).toHaveBeenCalledWith(existing)
         expect(mockNavigate).toHaveBeenCalledWith('Contacts', {
             screen: 'EditContact',
@@ -127,11 +183,206 @@ describe('useAccountActions', () => {
 
         expect(mockReset).toHaveBeenCalled()
         expect(mockSetDestination).toHaveBeenCalledWith(ADDRESS)
+        expect(mockSetChainId).not.toHaveBeenCalled()
         expect(mockRequestByType).toHaveBeenCalledWith(
             'send-funds',
             {},
             expect.objectContaining({ size: 'modal' }),
         )
+    })
+
+    it('openSendTransaction closes the actions and leaves an open Send untouched', () => {
+        mockIsSheetOpen.mockReturnValue(true)
+        mockResolveSender.mockReturnValue({
+            kind: 'picker',
+            accounts: [SENDER, OTHER_SENDER],
+        })
+        const { result } = renderHook(() =>
+            useAccountActions({
+                address: ADDRESS,
+                onClose,
+                chainId: 'algorand',
+            }),
+        )
+
+        act(() => result.current.openSendTransaction())
+
+        expect(onClose).toHaveBeenCalled()
+        expect(mockIsSheetOpen).toHaveBeenCalledWith('send-funds')
+        expect(mockPickSender).not.toHaveBeenCalled()
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
+        expect(mockReset).not.toHaveBeenCalled()
+        expect(mockSetDestination).not.toHaveBeenCalled()
+        expect(mockRequestByType).not.toHaveBeenCalled()
+    })
+
+    describe('with the address chain known', () => {
+        it('narrows watching to that chain', () => {
+            mockResolveSender.mockReturnValue({ kind: 'none' })
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+            expect(result.current.canAddWatchAccount).toBe(true)
+
+            act(() => setCapabilityOverrides({ watchAccounts: false }))
+
+            expect(result.current.canAddWatchAccount).toBe(false)
+        })
+
+        it('hides send when no account on the chain can send', () => {
+            mockResolveSender.mockReturnValue({ kind: 'none' })
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+            expect(result.current.canSend).toBe(false)
+            expect(result.current.sendUnavailableNote).toBeNull()
+        })
+
+        it("says why send is unavailable when a held account's kind can't reach the chain", () => {
+            mockResolveSender.mockReturnValue({ kind: 'none' })
+            mockFirstUnreachableChainsNote.mockReturnValue(
+                'kind.unreachable_note',
+            )
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+
+            expect(result.current.canSend).toBe(false)
+            expect(result.current.sendUnavailableNote).toBe(
+                'kind.unreachable_note',
+            )
+            expect(mockFirstUnreachableChainsNote).toHaveBeenCalledWith(
+                [SENDER],
+                ['algorand'],
+            )
+        })
+
+        it('gives no note while an account can send on the chain', () => {
+            mockResolveSender.mockReturnValue({
+                kind: 'single',
+                account: SENDER,
+            })
+            mockFirstUnreachableChainsNote.mockReturnValue(
+                'kind.unreachable_note',
+            )
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+
+            expect(result.current.canSend).toBe(true)
+            expect(result.current.sendUnavailableNote).toBeNull()
+        })
+
+        it('hides send when the chain has send switched off', () => {
+            mockResolveSender.mockReturnValue({
+                kind: 'single',
+                account: SENDER,
+            })
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+            expect(result.current.canSend).toBe(true)
+
+            act(() => setCapabilityOverrides({ send: false }))
+
+            expect(result.current.canSend).toBe(false)
+        })
+
+        it('sends from the one account on the chain', () => {
+            mockResolveSender.mockReturnValue({
+                kind: 'single',
+                account: SENDER,
+            })
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+
+            act(() => result.current.openSendTransaction())
+
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith('sender')
+            expect(mockSetDestination).toHaveBeenCalledWith(ADDRESS)
+            // The address names its network, so the send skips Choose Network.
+            expect(mockSetChainId).toHaveBeenCalledWith('algorand')
+            expect(mockRequestByType).toHaveBeenCalledWith(
+                'send-funds',
+                {},
+                expect.anything(),
+            )
+        })
+
+        it('sends from the account picked when several can', async () => {
+            mockResolveSender.mockReturnValue({
+                kind: 'picker',
+                accounts: [SENDER, OTHER_SENDER],
+            })
+            mockPickSender.mockResolvedValue(OTHER_SENDER)
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+
+            await act(async () => result.current.openSendTransaction())
+
+            expect(mockPickSender).toHaveBeenCalledWith('algorand', [
+                SENDER,
+                OTHER_SENDER,
+            ])
+            expect(mockSetSelectedAccountId).toHaveBeenCalledWith(
+                'other-sender',
+            )
+            expect(mockRequestByType).toHaveBeenCalledWith(
+                'send-funds',
+                {},
+                expect.anything(),
+            )
+        })
+
+        it('opens nothing when the picker is dismissed', async () => {
+            mockResolveSender.mockReturnValue({
+                kind: 'picker',
+                accounts: [SENDER, OTHER_SENDER],
+            })
+            mockPickSender.mockResolvedValue(undefined)
+            const { result } = renderHook(() =>
+                useAccountActions({
+                    address: ADDRESS,
+                    chainId: 'algorand',
+                    onClose,
+                }),
+            )
+
+            await act(async () => result.current.openSendTransaction())
+
+            expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
+            expect(mockRequestByType).not.toHaveBeenCalled()
+        })
     })
 
     it('openWatchAddress navigates to WatchAccount with prefill', () => {

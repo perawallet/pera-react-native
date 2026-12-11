@@ -12,17 +12,22 @@
 
 import { useMemo } from 'react'
 import { Decimal } from 'decimal.js'
-import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
-import { percentChange } from '@perawallet/wallet-core-blockchain'
+import {
+    percentChange,
+    type HistoryPeriod,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     type AssetPriceHistoryItem,
     useAssetPriceHistoryQuery,
 } from '@perawallet/wallet-core-assets'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 type UsePriceTrendParams = {
     assetId: string
     period: HistoryPeriod
     selectedDataPoint?: Nullable<AssetPriceHistoryItem>
+    scope: ChainScope
 }
 
 type UsePriceTrendResult = {
@@ -31,9 +36,9 @@ type UsePriceTrendResult = {
     isPositive: boolean
     /**
      * True when there is nothing truthful to show: the price fetch is
-     * offline-paused with no data (fresh or persisted), or the active
-     * network has no Pera backend at all. Rendering would fake a 0.00%
-     * trend.
+     * offline-paused, failed or settled with no data (fresh or persisted), or
+     * the active network has no Pera backend at all. Rendering would fake a
+     * 0.00% trend.
      */
     isHidden: boolean
 }
@@ -42,12 +47,15 @@ export const usePriceTrend = ({
     assetId,
     period,
     selectedDataPoint,
+    scope,
 }: UsePriceTrendParams): UsePriceTrendResult => {
     const {
         data: chartData,
         isPaused,
+        isError,
+        isSuccess,
         isUnavailableOnNetwork,
-    } = useAssetPriceHistoryQuery(assetId, period)
+    } = useAssetPriceHistoryQuery(scope, assetId, period)
 
     const [changePercentage, changeValue] = useMemo(() => {
         const dataPoints = chartData?.map(p => p.usdPrice) ?? []
@@ -62,7 +70,9 @@ export const usePriceTrend = ({
     const isPositive = changePercentage.greaterThanOrEqualTo(new Decimal(0))
     // Unavailable is permanent, not a connectivity blip — hide unconditionally
     // rather than showing a trend against stale data from a different network.
-    const isHidden = isUnavailableOnNetwork || (isPaused && !chartData?.length)
+    const isHidden =
+        isUnavailableOnNetwork ||
+        (!chartData?.length && (isPaused || isError || isSuccess))
 
     return { changePercentage, changeValue, isPositive, isHidden }
 }

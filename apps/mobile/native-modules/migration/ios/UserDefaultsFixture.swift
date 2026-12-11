@@ -16,14 +16,15 @@ enum UserDefaultsFixture {
 
     private typealias Keys = LegacyMigrationConstants.DefaultsKey
 
-    static func generate(suiteName: String, includeAuthState: Bool) {
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+    static func generate(includeAuthState: Bool) {
+        let defaults = UserDefaults.standard
 
         defaults.set("light", forKey: Keys.theme)
         defaults.set("USD&ALGO", forKey: Keys.currency)
         defaults.set(true, forKey: Keys.termsAcceptedV2)
 
-        defaults.set(true, forKey: Keys.privacyMode)
+        // Keys Pera 6 wrote through its `@UserDefault` wrapper are stored as JSON-encoded Data, the rest as plain values.
+        setWrapped(true, forKey: Keys.privacyMode, in: defaults)
         if includeAuthState {
             defaults.set(2, forKey: Keys.lockAttemptCount)
             defaults.set(30.0, forKey: Keys.lockPenaltyRemainingSec)
@@ -44,13 +45,17 @@ enum UserDefaultsFixture {
         defaults.set("Newest to Oldest", forKey: Keys.collectibleSort)
 
         defaults.set(true, forKey: Keys.swapTermsAccepted)
-        defaults.set(FixtureIdentities.algo25ValidAddress, forKey: Keys.swapLastUsedAddress)
-        defaults.set(true, forKey: Keys.swapUseLocalCurrency)
+        setWrapped(FixtureIdentities.algo25ValidAddress, forKey: Keys.swapLastUsedAddress, in: defaults)
+        setWrapped(true, forKey: Keys.swapUseLocalCurrency, in: defaults)
 
         defaults.set(true, forKey: Keys.passcodeDontAskAgain)
 
         for key in tooltipKeys {
-            defaults.set(true, forKey: key)
+            if wrappedTooltipKeys.contains(key) {
+                setWrapped(true, forKey: key, in: defaults)
+            } else {
+                defaults.set(true, forKey: key)
+            }
         }
 
         if let data = try? JSONSerialization.data(withJSONObject: [
@@ -62,6 +67,17 @@ enum UserDefaultsFixture {
 
         defaults.set("custom-value", forKey: "com.algorand.algorand.simulator.custom.flag")
         defaults.set(7, forKey: "com.algorand.algorand.simulator.counter")
+    }
+
+    private static let wrappedTooltipKeys: Set<String> = [
+        Keys.tooltipPrivacyMode,
+        Keys.tooltipJointAccountDisclaimer,
+    ]
+
+    private static func setWrapped<T: Encodable>(_ value: T, forKey key: String, in defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(value) {
+            defaults.set(data, forKey: key)
+        }
     }
 
     private static let tooltipKeys: [String] = [

@@ -10,13 +10,15 @@
  limitations under the License
  */
 
+import type { Optional } from '@perawallet/wallet-core-shared'
+
 /**
  * Best-effort display host for a webview URL, or `undefined` when the URL has
  * no host to show.
  *
  * Used by the title bar, which renders before the WebView can surface a load
  * error, so it must never throw on a malformed or scheme-less input — an
- * unguarded `new URL()` previously crashed the title bar. Retries with an
+ * unguarded `new URL()` would crash the title bar. Retries with an
  * `https://` prefix so a bare host (`example.com/x`) still resolves, then falls
  * back to the raw string when it still cannot be parsed.
  *
@@ -34,7 +36,7 @@ const OPAQUE_ORIGIN_SCHEMES = [
     'file:',
 ]
 
-export const getDisplayHost = (url: string): string | undefined => {
+export const getDisplayHost = (url: string): Optional<string> => {
     const trimmed = url.trim()
     if (!trimmed) return undefined
 
@@ -45,7 +47,7 @@ export const getDisplayHost = (url: string): string | undefined => {
         return undefined
     }
 
-    const hostFrom = (value: string): string | undefined => {
+    const hostFrom = (value: string): Optional<string> => {
         try {
             return new URL(value).hostname || undefined
         } catch {

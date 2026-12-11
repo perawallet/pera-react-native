@@ -12,10 +12,10 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import {
-    type Contact,
-    DuplicateAddressError,
-} from '@perawallet/wallet-core-contacts'
+import type { Contact, NewContact } from '@perawallet/wallet-core-contacts'
+import type { BackupActionOutcome } from '@perawallet/wallet-core-backup'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useEditContactForm } from '../useEditContactForm'
 
 const editContactMock = vi.fn()
@@ -26,13 +26,23 @@ const replaceMock = vi.fn()
 // Overridable per test: default (below) reflects the in-app path (a contact
 // selected in the app, no route params); deeplink tests override the return.
 const useContactsMock = vi.fn()
+const errorToastMock = vi.fn()
+const isContactBackedUpMock = vi.fn((_id: string) => false)
+const isCloudBackupEnabledMock = vi.fn(() => false)
+const deleteContactFromBackupMock = vi.fn(
+    async (): Promise<BackupActionOutcome> => 'settled',
+)
+const keepContactInBackupMock = vi.fn(async () => true)
 // Overridable per test: default is the in-app path (no route params);
 // deeplink/QR tests supply { params: { address, label } }.
 const useRouteMock = vi.fn()
 
+const ALICE = 'ALICE123'
+const ALICE_ID = 'alice-id'
 const selectedContact: Contact = {
+    id: ALICE_ID,
     name: 'Alice',
-    address: 'ALICE123',
+    addresses: { algorand: ALICE },
 }
 
 vi.mock('@perawallet/wallet-core-contacts', async () => {
@@ -53,19 +63,29 @@ vi.mock('@react-navigation/native', () => ({
     useRoute: () => useRouteMock(),
 }))
 
-vi.mock('@hooks/useImagePicker', () => ({
-    useImagePicker: () => ({
-        pickFromGallery: vi.fn().mockResolvedValue(null),
+vi.mock('../../utils/contactFamily', () => ({
+    contactFamilyOf: (chainId?: string) =>
+        chainId === 'ethereum' ? 'evm' : 'algorand',
+}))
+
+vi.mock('@modules/cloud-backup', () => ({
+    useIsContactBackedUp: (id: string) => isContactBackedUpMock(id),
+    DeleteFromBackupSheet: () => null,
+}))
+
+vi.mock('@hooks/useIsCloudBackupEnabled', () => ({
+    useIsCloudBackupEnabled: () => isCloudBackupEnabledMock(),
+}))
+
+vi.mock('@perawallet/wallet-core-backup', () => ({
+    getBackupSyncManager: () => ({
+        deleteContactFromBackup: deleteContactFromBackupMock,
+        keepContactInBackup: keepContactInBackupMock,
     }),
 }))
 
-vi.mock('@hooks/useNfdResolve', () => ({
-    useNfdResolve: () => ({
-        resolvedAddress: '',
-        isNfdResolved: false,
-        isNfdResolving: false,
-        nfdName: undefined,
-    }),
+vi.mock('@hooks/useToast', () => ({
+    useToast: () => ({ errorToast: errorToastMock }),
 }))
 
 // Stub the underlying form hook so tests can control `isValid` / observe
@@ -83,11 +103,11 @@ const useContactFormMock = vi.fn((_initialContact: Contact | null) => ({
     },
     rawAddressInput: '',
     imageUri: undefined,
-    nfd: {
+    nameResolution: {
         resolvedAddress: '',
-        isNfdResolved: false,
-        isNfdResolving: false,
-        nfdName: undefined,
+        isNameResolved: false,
+        isNameResolving: false,
+        resolvedName: undefined,
     },
     onAddressInputChange: vi.fn(),
     onPickImage: vi.fn(),
@@ -100,6 +120,7 @@ vi.mock('../useContactForm', () => ({
 describe('useEditContactForm', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        useRemoteConfigStore.getState().resetState()
         editContactMock.mockReset()
         formState.isValid = false
         // Defaults = in-app path: a contact selected in the app, no route
@@ -113,6 +134,10 @@ describe('useEditContactForm', () => {
         })
         useRouteMock.mockReturnValue({ params: undefined })
         deleteContactMock.mockReturnValue(true)
+        isContactBackedUpMock.mockReturnValue(false)
+        isCloudBackupEnabledMock.mockReturnValue(false)
+        deleteContactFromBackupMock.mockResolvedValue('settled')
+        keepContactInBackupMock.mockResolvedValue(true)
     })
 
     it('exposes the selected contact from the store', () => {
@@ -123,7 +148,12 @@ describe('useEditContactForm', () => {
     })
 
     describe('deeplink / QR (route params)', () => {
-        const bob: Contact = { name: 'Bob', address: 'BOB999' }
+        const BOB = 'BOB999'
+        const bob: Contact = {
+            id: 'bob-id',
+            name: 'Bob',
+            addresses: { algorand: BOB },
+        }
 
         it('targets the contact named by the deeplink address, not the stale in-app selection', () => {
             // Alice is selected in-app, but the link is for Bob's address.
@@ -134,7 +164,7 @@ describe('useEditContactForm', () => {
                 setSelectedContact: setSelectedContactMock,
                 contacts: [selectedContact, bob],
             })
-            useRouteMock.mockReturnValue({ params: { address: bob.address } })
+            useRouteMock.mockReturnValue({ params: { address: BOB } })
 
             const { result } = renderHook(() => useEditContactForm())
 
@@ -146,10 +176,10 @@ describe('useEditContactForm', () => {
             act(() => {
                 result.current.removeContact()
             })
-            expect(deleteContactMock).toHaveBeenCalledWith(bob)
+            expect(deleteContactMock).toHaveBeenCalledWith('bob-id')
         })
 
-        it('saves against the deeplink address', () => {
+        it('saves the contact the deeplink address names, by its id', () => {
             useContactsMock.mockReturnValue({
                 editContact: editContactMock,
                 deleteContact: deleteContactMock,
@@ -157,17 +187,25 @@ describe('useEditContactForm', () => {
                 setSelectedContact: setSelectedContactMock,
                 contacts: [selectedContact, bob],
             })
-            useRouteMock.mockReturnValue({ params: { address: bob.address } })
+            useRouteMock.mockReturnValue({ params: { address: BOB } })
             formState.isValid = true
 
             const { result } = renderHook(() => useEditContactForm())
 
-            const updated: Contact = { name: 'Bobby', address: bob.address }
             act(() => {
-                result.current.save(updated)
+                result.current.save({
+                    name: 'Bobby',
+                    addresses: { algorand: BOB },
+                })
             })
 
-            expect(editContactMock).toHaveBeenCalledWith(bob.address, updated)
+            const updated: Contact = {
+                id: 'bob-id',
+                name: 'Bobby',
+                addresses: { algorand: BOB },
+            }
+            expect(editContactMock).toHaveBeenCalledWith('bob-id', updated)
+            expect(setSelectedContactMock).toHaveBeenCalledWith(updated)
             expect(goBackMock).toHaveBeenCalled()
         })
 
@@ -186,9 +224,39 @@ describe('useEditContactForm', () => {
 
             const { result } = renderHook(() => useEditContactForm())
 
-            const expected: Contact = { address: 'CAROL789', name: 'Carol' }
+            const expected: NewContact = {
+                addresses: { algorand: 'CAROL789' },
+                name: 'Carol',
+            }
             expect(result.current.contact).toEqual(expected)
             expect(useContactFormMock).toHaveBeenCalledWith(expected)
+        })
+
+        it("matches the link's address against its chain's family entry", () => {
+            const saved = {
+                id: 'eve',
+                name: 'Eve',
+                addresses: { algorand: 'EVEALGO', evm: '0xEVE' },
+            }
+            const other = {
+                id: 'mallory',
+                name: 'Mallory',
+                addresses: { algorand: '0xEVE' },
+            }
+            useContactsMock.mockReturnValue({
+                editContact: editContactMock,
+                deleteContact: deleteContactMock,
+                selectedContact: other,
+                setSelectedContact: setSelectedContactMock,
+                contacts: [other, saved],
+            })
+            useRouteMock.mockReturnValue({
+                params: { address: '0xEVE', chainId: 'ethereum' },
+            })
+
+            const { result } = renderHook(() => useEditContactForm())
+
+            expect(result.current.contact).toEqual(saved)
         })
     })
 
@@ -199,7 +267,7 @@ describe('useEditContactForm', () => {
             result.current.removeContact()
         })
 
-        expect(deleteContactMock).toHaveBeenCalledWith(selectedContact)
+        expect(deleteContactMock).toHaveBeenCalledWith(ALICE_ID)
         expect(setSelectedContactMock).toHaveBeenCalledWith(null)
         expect(replaceMock).toHaveBeenCalledWith('Contacts')
     })
@@ -208,53 +276,58 @@ describe('useEditContactForm', () => {
         const { result } = renderHook(() => useEditContactForm())
 
         act(() => {
-            result.current.save({ ...selectedContact, name: 'Updated' })
+            result.current.save({
+                name: 'Updated',
+                addresses: { algorand: ALICE },
+            })
         })
 
         expect(editContactMock).not.toHaveBeenCalled()
         expect(goBackMock).not.toHaveBeenCalled()
     })
 
-    describe('duplicate-address guard', () => {
-        it('forwards previousAddress so the store can identify the row being updated', () => {
-            formState.isValid = true
+    it('saves the selected contact by its id', () => {
+        formState.isValid = true
 
-            const { result } = renderHook(() => useEditContactForm())
+        const { result } = renderHook(() => useEditContactForm())
 
-            act(() => {
-                result.current.save(selectedContact)
+        act(() => {
+            result.current.save({
+                name: 'Alice',
+                addresses: { algorand: ALICE },
             })
-
-            expect(setErrorMock).not.toHaveBeenCalled()
-            expect(editContactMock).toHaveBeenCalledWith(
-                selectedContact.address,
-                selectedContact,
-            )
-            expect(goBackMock).toHaveBeenCalled()
         })
 
-        it('blocks save and surfaces a form error when editContact throws DuplicateAddressError', () => {
-            editContactMock.mockImplementation(() => {
-                throw new DuplicateAddressError('BOB999')
+        expect(editContactMock).toHaveBeenCalledWith(ALICE_ID, selectedContact)
+        expect(goBackMock).toHaveBeenCalled()
+    })
+
+    it('saves only the families the form holds, so a removed one is dropped', () => {
+        useContactsMock.mockReturnValue({
+            editContact: editContactMock,
+            deleteContact: deleteContactMock,
+            selectedContact: {
+                ...selectedContact,
+                addresses: { algorand: ALICE, evm: '0xA11CE' },
+            },
+            setSelectedContact: setSelectedContactMock,
+            contacts: [],
+        })
+        formState.isValid = true
+
+        const { result } = renderHook(() => useEditContactForm())
+
+        act(() => {
+            result.current.save({
+                name: 'Alice',
+                addresses: { algorand: ALICE },
             })
-            formState.isValid = true
+        })
 
-            const { result } = renderHook(() => useEditContactForm())
-
-            act(() => {
-                result.current.save({
-                    ...selectedContact,
-                    address: 'BOB999',
-                })
-            })
-
-            expect(setErrorMock).toHaveBeenCalledWith(
-                'address',
-                expect.objectContaining({
-                    message: expect.any(String),
-                }),
-            )
-            expect(goBackMock).not.toHaveBeenCalled()
+        expect(editContactMock).toHaveBeenCalledWith(ALICE_ID, {
+            id: ALICE_ID,
+            name: 'Alice',
+            addresses: { algorand: ALICE },
         })
     })
 
@@ -275,5 +348,109 @@ describe('useEditContactForm', () => {
         expect(deleteContactMock).toHaveBeenCalled()
         expect(setSelectedContactMock).not.toHaveBeenCalled()
         expect(replaceMock).toHaveBeenCalledWith('Contacts')
+    })
+
+    describe('removing a contact the cloud backup holds', () => {
+        beforeEach(() => {
+            isCloudBackupEnabledMock.mockReturnValue(true)
+            isContactBackedUpMock.mockReturnValue(true)
+        })
+
+        it('asks for a choice only when backup is on and the contact is in it', () => {
+            const { result } = renderHook(() => useEditContactForm())
+
+            expect(result.current.needsBackupChoice).toBe(true)
+
+            isCloudBackupEnabledMock.mockReturnValue(false)
+            const { result: off } = renderHook(() => useEditContactForm())
+
+            expect(off.current.needsBackupChoice).toBe(false)
+        })
+
+        it('asks for no choice when cloud backup is off on every chain', () => {
+            setCapabilityOverrides({ cloudBackup: false })
+
+            const { result } = renderHook(() => useEditContactForm())
+
+            expect(result.current.needsBackupChoice).toBe(false)
+        })
+
+        it('deletes the cloud copy when the user chooses Delete', async () => {
+            const { result } = renderHook(() => useEditContactForm())
+
+            await act(() => result.current.removeContact('delete'))
+
+            expect(deleteContactFromBackupMock).toHaveBeenCalledWith(ALICE_ID)
+            expect(deleteContactMock).toHaveBeenCalledWith(ALICE_ID)
+        })
+
+        it('asks the backup about the contact by its id', () => {
+            renderHook(() => useEditContactForm())
+
+            expect(isContactBackedUpMock).toHaveBeenCalledWith(ALICE_ID)
+        })
+
+        it('ignores a second removal while the first is still recording its choice', async () => {
+            let release: (outcome: BackupActionOutcome) => void = () => {}
+            deleteContactFromBackupMock.mockImplementationOnce(
+                () =>
+                    new Promise<BackupActionOutcome>(resolve => {
+                        release = resolve
+                    }),
+            )
+            const { result } = renderHook(() => useEditContactForm())
+
+            let first: Promise<void> = Promise.resolve()
+            act(() => {
+                first = result.current.removeContact('delete')
+            })
+            expect(result.current.isRemoving).toBe(true)
+            await act(() => result.current.removeContact('keep'))
+
+            await act(async () => {
+                release('settled')
+                await first
+            })
+
+            expect(keepContactInBackupMock).not.toHaveBeenCalled()
+            expect(deleteContactMock).toHaveBeenCalledTimes(1)
+            expect(result.current.isRemoving).toBe(false)
+        })
+
+        it('keeps the cloud copy, named, when the user chooses Keep it', async () => {
+            const { result } = renderHook(() => useEditContactForm())
+
+            await act(() => result.current.removeContact('keep'))
+
+            expect(keepContactInBackupMock).toHaveBeenCalledWith(
+                ALICE_ID,
+                selectedContact.name,
+            )
+            expect(deleteContactMock).toHaveBeenCalledWith(ALICE_ID)
+        })
+
+        it('leaves the contact on the device when the backup refused the choice', async () => {
+            deleteContactFromBackupMock.mockResolvedValue('refused')
+            const { result } = renderHook(() => useEditContactForm())
+
+            await act(() => result.current.removeContact('delete'))
+
+            expect(deleteContactMock).not.toHaveBeenCalled()
+            expect(replaceMock).not.toHaveBeenCalled()
+            expect(errorToastMock).toHaveBeenCalledWith(
+                'cloud_backup.contacts.delete_error',
+                '',
+            )
+        })
+
+        it('removes the contact even when the cloud delete is only queued', async () => {
+            deleteContactFromBackupMock.mockResolvedValue('queued')
+            const { result } = renderHook(() => useEditContactForm())
+
+            await act(() => result.current.removeContact('delete'))
+
+            expect(deleteContactMock).toHaveBeenCalledWith(ALICE_ID)
+            expect(errorToastMock).not.toHaveBeenCalled()
+        })
     })
 })

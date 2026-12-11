@@ -13,44 +13,71 @@
 import { Decimal } from 'decimal.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-    isRekeyedAccount,
     useAccountAssetBalanceQuery,
-    useAccountBalancesQuery,
-    useAccountInformationQuery,
     useSelectedAccount,
+    chainAccountOf,
 } from '@perawallet/wallet-core-accounts'
-import { useSendFunds } from '@modules/transactions/hooks'
-import { useSendDestinationRouter } from '../useSendDestinationRouter'
-import { useToast } from '@hooks/useToast'
-import { useLanguage } from '@hooks/useLanguage'
 import {
-    ALGO_ASSET,
+    useIsNativeAssetId,
+    useNativeAsset,
     isCollectible,
     toWholeUnits,
     useAssetsQuery,
 } from '@perawallet/wallet-core-assets'
-import { useMinFeeForSender } from '@perawallet/wallet-core-signing'
+import {
+    roundAssetAmountForDisplay,
+    type Maybe,
+} from '@perawallet/wallet-core-shared'
+import {
+    useSendFeeQuery,
+    useSpendableBalanceQuery,
+    type ChainNotice,
+} from '@perawallet/wallet-core-transactions'
+import {
+    getChainDescriptor,
+    useChainFeeModel,
+} from '@perawallet/wallet-core-chain-shared'
+import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
+import { useSendDestinationRouter } from '../useSendDestinationRouter'
+import { useToast } from '@hooks/useToast'
+import { useLanguage } from '@hooks/useLanguage'
+import { useHaptics } from '@hooks/useHaptics'
 import { bottomSheetNotifier, PWText, PWView } from '@components/core'
 import { useNavigation } from '@react-navigation/native'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
+import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
 import { useStyles } from './styles'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import type { SendFundsStackParamList } from '../../../routes/send-funds/types'
-import { isAlgoAssetId, type Maybe } from '@perawallet/wallet-core-shared'
+import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
+
+type CloseAccountChoice = 'close' | 'keepOpen'
+
+const ZERO = new Decimal(0)
 
 export const useInputScreen = () => {
+    const scope = useSendScope()
+    const nativeAsset = useNativeAsset(scope)
+    const isNativeAssetId = useIsNativeAssetId(scope)
     const navigation =
         useNavigation<StackNavigationProp<SendFundsStackParamList>>()
     const selectedAccount = useSelectedAccount()
+    const selectedAddress = selectedAccount
+        ? chainAccountOf(selectedAccount, scope.chainId)?.address
+        : undefined
     const {
         selectedAssetId,
         amount,
         pendingAmountBaseUnits,
         destination,
+        shouldContinueToConfirm,
+        feePreset,
         setAmount,
         setPendingAmountBaseUnits,
         setIsCloseAccount,
+        setHasUnsavedInput,
+        setIsMaxAmount,
+        setShouldContinueToConfirm,
     } = useSendFunds()
     const {
         resolveDestination,
@@ -66,7 +93,7 @@ export const useInputScreen = () => {
     // asset is unavailable (SelectDestination then resolves or shows the error).
     const proceedToDestination = useCallback(() => {
         if (destination && isDestinationReady && !isAssetUnavailable) {
-            resolveDestination(destination)
+            void resolveDestination(destination)
         } else {
             navigation.navigate('SelectDestination')
         }
@@ -77,6 +104,17 @@ export const useInputScreen = () => {
         resolveDestination,
         navigation,
     ])
+    // Going back to the asset list drops the amount: left in the store, the
+    // next asset's amount screen would open with it, and the close prompt
+    // would still count it.
+    useEffect(
+        () =>
+            navigation.addListener('beforeRemove', () => {
+                setAmount(undefined)
+                setIsCloseAccount(false)
+            }),
+        [navigation, setAmount, setIsCloseAccount],
+    )
     const { request: requestBottomSheet } = useBottomSheet()
     const styles = useStyles()
 
@@ -87,31 +125,65 @@ export const useInputScreen = () => {
     // Maybe so setValue retains the same `string | null | undefined` shape
     // it had before — `setValueAndRef` and `handleKey` both pass undefined.
     const [value, setValue] = useState<Maybe<string>>(() =>
-        amount ? amount.toString() : undefined,
+        amount ? amount.toFixed() : undefined,
     )
     const valueRef = useRef<Maybe<string>>(value)
+
+    // Typed digits only reach the store on Next; the close prompt needs them
+    // before then.
+    const hasTypedAmount = !!value
+    useEffect(() => {
+        setHasUnsavedInput(hasTypedAmount)
+        return () => setHasUnsavedInput(false)
+    }, [hasTypedAmount, setHasUnsavedInput])
+    // Set when the field shows a rounded stand-in for an amount the app filled
+    // (MAX, close-out, prefill): Next sends this, not the shown digits. Any edit
+    // clears it.
+    const exactAmountRef = useRef<Maybe<Decimal>>(amount ?? undefined)
+    // Set when the field holds MAX; any edit clears it.
+    const [isMaxApplied, setIsMaxApplied] = useState(false)
     const setValueAndRef = useCallback((newValue: Maybe<string>) => {
+        exactAmountRef.current = undefined
         valueRef.current = newValue
         setValue(newValue)
+        setIsMaxApplied(false)
     }, [])
-    const { showToast } = useToast()
+    const { errorToast } = useToast()
     const { t } = useLanguage()
+    const haptics = useHaptics()
 
-    const { accountBalances } = useAccountBalancesQuery(
-        selectedAccount ? [selectedAccount] : [],
-    )
     const assetIDs = useMemo(
         () => (selectedAssetId ? [selectedAssetId] : []),
         [selectedAssetId],
     )
-    const { data: assets } = useAssetsQuery(assetIDs)
+    const { data: assets } = useAssetsQuery(scope, assetIDs)
 
     const asset = useMemo(() => {
         if (!selectedAssetId) return null
         return assets.get(selectedAssetId)
     }, [selectedAssetId, assets])
 
-    // ASSET_TRANSFER deeplinks stash a base-unit amount on the store because
+    const setExactAmount = useCallback(
+        (exact: Decimal) => {
+            const shown = asset
+                ? roundAssetAmountForDisplay(exact, asset.decimals)
+                : exact
+            setValueAndRef(shown.toFixed())
+            exactAmountRef.current = exact
+        },
+        [asset, setValueAndRef],
+    )
+
+    // A display-unit prefill lands before the asset's decimals do, so it is
+    // rounded once they arrive, unless the user has already edited it.
+    const isPrefillRoundedRef = useRef(false)
+    useEffect(() => {
+        if (isPrefillRoundedRef.current || !asset) return
+        isPrefillRoundedRef.current = true
+        if (exactAmountRef.current) setExactAmount(exactAmountRef.current)
+    }, [asset, setExactAmount])
+
+    // TRANSFER deeplinks stash a base-unit amount on the store because
     // they don't know the asset's `decimals` at parse time. Convert here once
     // the asset query resolves, mirror it into both `value` (the visual
     // input) and `amount` (the store's display-units amount), then clear the
@@ -119,7 +191,7 @@ export const useInputScreen = () => {
     useEffect(() => {
         if (!pendingAmountBaseUnits || !asset) return
         const display = toWholeUnits(BigInt(pendingAmountBaseUnits), asset)
-        setValueAndRef(display.toString())
+        setExactAmount(display)
         setAmount(display)
         setPendingAmountBaseUnits(undefined)
     }, [
@@ -127,201 +199,236 @@ export const useInputScreen = () => {
         asset,
         setAmount,
         setPendingAmountBaseUnits,
-        setValueAndRef,
+        setExactAmount,
     ])
 
-    // PQ-aware: a quantum signer's fee is a multiple of the network minimum,
-    // and this is the same resolver the confirmation screen displays from —
-    // any amount derived here must reserve the fee the transaction will
-    // actually carry, not the base one.
-    const { minFee } = useMinFeeForSender(selectedAccount?.address)
-    const { data: accountInformation } = useAccountInformationQuery(
-        selectedAccount?.address ?? '',
-    )
+    // Only the native coin pays the fee out of the amount; a token's MAX is its
+    // balance. Pricing a token here would also be a zero-amount transfer, which
+    // some tokens revert on.
+    const isFeeReserved = isNativeAssetId(selectedAssetId)
+    // The same fee the confirmation screen prices from, so any amount derived
+    // here reserves what the transaction can actually be charged.
+    const {
+        maxFeeAmount,
+        isError: isFeeError,
+        error: feeError,
+        refresh: refreshFee,
+    } = useSendFeeQuery({
+        scope,
+        senderAddress: selectedAddress,
+        assetId: isFeeReserved ? selectedAssetId : undefined,
+        feePreset,
+    })
+    const reservedFee = isFeeReserved ? maxFeeAmount : ZERO
+    const isFeeFailed = isFeeError && reservedFee === undefined
     const { data: accountAssetBalance } = useAccountAssetBalanceQuery(
         selectedAccount ?? undefined,
         selectedAssetId,
+        scope,
     )
 
-    const tokenBalance = useMemo(() => {
-        if (!selectedAccount) {
-            return null
-        }
-        const assetToUse = accountBalances
-            ?.get(selectedAccount.address)
-            ?.assetBalances?.find(b => b.assetId === selectedAssetId)
-        const assetAmount = assetToUse?.amount ?? new Decimal(0)
-        return assetAmount
-    }, [accountBalances, selectedAssetId, selectedAccount])
+    // The fee is a network read that pauses offline, so the balance is priced
+    // without it until it lands; Next stays gated on it below.
+    const spendableInput = useMemo(
+        () =>
+            selectedAccount && selectedAssetId
+                ? {
+                      account: selectedAccount,
+                      asset: {
+                          chainId: scope.chainId,
+                          assetId: selectedAssetId,
+                      },
+                      scope,
+                      fee: reservedFee ?? ZERO,
+                  }
+                : undefined,
+        [selectedAccount, selectedAssetId, scope, reservedFee],
+    )
+    const { data: spendable, isPending: isSpendablePending } =
+        useSpendableBalanceQuery(spendableInput)
 
-    const maxAmount = useMemo(() => {
-        if (isAlgoAssetId(selectedAssetId)) {
-            const balance = toWholeUnits(
-                accountInformation?.amount ?? 0n,
-                ALGO_ASSET,
-            )
-            const minBalance = toWholeUnits(
-                accountInformation?.minBalance ?? 0n,
-                ALGO_ASSET,
-            )
-            const fee = toWholeUnits(minFee ?? 0n, ALGO_ASSET)
-            return Decimal.max(balance.sub(minBalance).sub(fee), new Decimal(0))
-        } else {
-            return Decimal.max(tokenBalance ?? new Decimal(0), new Decimal(0))
-        }
-    }, [selectedAssetId, minFee, accountInformation, tokenBalance])
+    const totalBalance = useMemo(
+        () =>
+            asset && spendable
+                ? toWholeUnits(spendable.balance, asset)
+                : new Decimal(0),
+        [asset, spendable],
+    )
 
-    const totalBalance = useMemo(() => {
-        if (isAlgoAssetId(selectedAssetId)) {
-            const balance = toWholeUnits(
-                accountInformation?.amount ?? 0n,
-                ALGO_ASSET,
-            )
-            return Decimal.max(balance, new Decimal(0))
-        } else {
-            return Decimal.max(tokenBalance ?? new Decimal(0), new Decimal(0))
-        }
-    }, [selectedAssetId, accountInformation, tokenBalance])
+    const maxAmount = useMemo(
+        () =>
+            asset && spendable
+                ? toWholeUnits(spendable.max, asset)
+                : new Decimal(0),
+        [asset, spendable],
+    )
 
-    const minBalanceDisplay = useMemo(() => {
-        if (isAlgoAssetId(selectedAssetId)) {
-            return toWholeUnits(
-                accountInformation?.minBalance ?? 0n,
-                ALGO_ASSET,
-            ).toString()
-        }
-        return '0'
-    }, [selectedAssetId, accountInformation])
+    const emptyAccount = spendable?.emptyAccount
+    const reserveNotice = spendable?.reserveNotice
+    const closeAmount = useMemo(
+        () =>
+            emptyAccount
+                ? toWholeUnits(emptyAccount.amount, nativeAsset)
+                : new Decimal(0),
+        [emptyAccount, nativeAsset],
+    )
 
-    // A rekeyed account can never close out or spend below its minimum
-    // balance — the rekey would be lost and the account left unusable. So
-    // MAX is the spendable amount, and the close-account path is suppressed.
-    const isRekeyedSender = selectedAccount
-        ? isRekeyedAccount(selectedAccount)
-        : false
+    // When the chain can release the reserve (by closing, or by asking first),
+    // MAX offers the whole balance and Next explains the reserve.
+    const isReserveReleasable =
+        !!emptyAccount || (!!reserveNotice && !reserveNotice.isFirm)
+
+    // Until the fee is known the spendable balance holds nothing back for it,
+    // so MAX would offer an amount the send can't pay for.
+    const isMaxReady = reservedFee !== undefined && !isSpendablePending
 
     const setMax = useCallback(() => {
-        setValueAndRef((isRekeyedSender ? maxAmount : totalBalance).toString())
-    }, [isRekeyedSender, maxAmount, totalBalance, setValueAndRef])
+        if (isFeeFailed) {
+            const { title, body } = feeErrorCopy(feeError, t)
+            errorToast(title, body, {
+                notifier: bottomSheetNotifier.current ?? undefined,
+            })
+            refreshFee()
+            return
+        }
+        if (!isMaxReady) return
+        setExactAmount(isReserveReleasable ? totalBalance : maxAmount)
+        setIsMaxApplied(true)
+    }, [
+        isFeeFailed,
+        feeError,
+        t,
+        errorToast,
+        refreshFee,
+        isMaxReady,
+        isReserveReleasable,
+        maxAmount,
+        totalBalance,
+        setExactAmount,
+    ])
 
-    const hasNoOptedInAssets = useMemo(() => {
-        return (
-            isAlgoAssetId(selectedAssetId) &&
-            (accountInformation?.assets?.length ?? 0) === 0
-        )
-    }, [selectedAssetId, accountInformation?.assets])
+    const translateParagraphs = useCallback(
+        (notice: ChainNotice) =>
+            notice.body.map(paragraph => t(paragraph.key, paragraph.params)),
+        [t],
+    )
 
-    const requestCloseAccountConfirm = useCallback(async () => {
-        return requestBottomSheet<boolean>({
-            contents: (
-                <ConfirmActionContent
-                    icon='warning'
-                    iconVariant='error'
-                    title={t('send_funds.close_account.title')}
-                    message={t('send_funds.close_account.body')}
-                    confirmLabel={t('send_funds.close_account.confirm')}
-                    cancelLabel={t('common.cancel.label')}
-                />
-            ),
-            options: { size: 'auto', enablePanDownToClose: true },
-        })
-    }, [requestBottomSheet, t])
+    // Keeping the account open is the primary choice: some exchanges reject
+    // incoming payments that carry a close-remainder-to.
+    const requestCloseAccountChoice = useCallback(
+        async (notice: ChainNotice) =>
+            requestBottomSheet<CloseAccountChoice>({
+                contents: (
+                    <ConfirmActionContent<CloseAccountChoice>
+                        icon='warning'
+                        iconVariant='error'
+                        title={t(notice.title.key, notice.title.params)}
+                        message={translateParagraphs(notice).join('\n')}
+                        confirmLabel={t('send_funds.close_account.keep_open')}
+                        confirmValue='keepOpen'
+                        cancelLabel={t('common.cancel.label')}
+                        tertiaryLabel={t('send_funds.close_account.confirm')}
+                        tertiaryValue='close'
+                        tertiaryVariant='destructiveLight'
+                        confirmTestID='close_account_keep_open_button'
+                        tertiaryTestID='close_account_confirm_button'
+                    />
+                ),
+                options: { size: 'auto', enablePanDownToClose: true },
+            }),
+        [requestBottomSheet, t, translateParagraphs],
+    )
 
-    const requestInsufficientBalanceConfirm = useCallback(async () => {
-        return requestBottomSheet<boolean>({
-            contents: (
-                <ConfirmActionContent
-                    icon='warning'
-                    iconVariant='error'
-                    title={t('send_funds.input.min_balance_title')}
-                    message={
-                        <PWView style={styles.confirmMessage}>
-                            <PWText variant='body'>
-                                {t('send_funds.input.min_balance_amount', {
-                                    minBalance: minBalanceDisplay,
-                                })}
-                            </PWText>
-                            <PWText variant='body'>
-                                {t('send_funds.input.min_balance_body')}
-                            </PWText>
-                        </PWView>
-                    }
-                    confirmLabel={t('common.continue.label')}
-                    cancelLabel={t('common.cancel.label')}
-                />
-            ),
-            options: { size: 'auto', enablePanDownToClose: true },
-        })
-    }, [requestBottomSheet, t, minBalanceDisplay, styles.confirmMessage])
-
-    const requestRekeyedMinBalanceConfirm = useCallback(async () => {
-        return requestBottomSheet<boolean>({
-            contents: (
-                <ConfirmActionContent
-                    icon='warning'
-                    iconVariant='error'
-                    title={t('send_funds.input.rekeyed_min_balance_title')}
-                    message={
-                        <PWView style={styles.confirmMessage}>
-                            <PWText variant='body'>
-                                {t(
-                                    'send_funds.input.rekeyed_min_balance_amount',
-                                    { minBalance: minBalanceDisplay },
+    const requestReserveConfirm = useCallback(
+        async (notice: ChainNotice) =>
+            requestBottomSheet<boolean>({
+                contents: (
+                    <ConfirmActionContent
+                        icon='warning'
+                        iconVariant='error'
+                        title={t(notice.title.key, notice.title.params)}
+                        message={
+                            <PWView style={styles.confirmMessage}>
+                                {translateParagraphs(notice).map(
+                                    (paragraph, index) => (
+                                        <PWText
+                                            key={index}
+                                            variant='body'
+                                        >
+                                            {paragraph}
+                                        </PWText>
+                                    ),
                                 )}
-                            </PWText>
-                            <PWText variant='body'>
-                                {t('send_funds.input.rekeyed_min_balance_body')}
-                            </PWText>
-                        </PWView>
-                    }
-                    confirmLabel={t('common.continue.label')}
-                    cancelLabel={t('common.cancel.label')}
-                />
-            ),
-            options: { size: 'auto', enablePanDownToClose: true },
-        })
-    }, [requestBottomSheet, t, minBalanceDisplay, styles.confirmMessage])
+                            </PWView>
+                        }
+                        confirmLabel={t('common.continue.label')}
+                        cancelLabel={t('common.cancel.label')}
+                    />
+                ),
+                options: { size: 'auto', enablePanDownToClose: true },
+            }),
+        [requestBottomSheet, t, translateParagraphs, styles.confirmMessage],
+    )
 
     const confirmCloseAccount = useCallback(() => {
-        const fee = toWholeUnits(minFee ?? 0n, ALGO_ASSET)
-        const closeAmount = Decimal.max(totalBalance.sub(fee), new Decimal(0))
         setIsCloseAccount(true)
+        setIsMaxAmount(false)
         setAmount(closeAmount)
-        setValueAndRef(closeAmount.toString())
+        setExactAmount(closeAmount)
         proceedToDestination()
     }, [
-        totalBalance,
-        minFee,
+        closeAmount,
         proceedToDestination,
         setAmount,
         setIsCloseAccount,
-        setValueAndRef,
+        setIsMaxAmount,
+        setExactAmount,
     ])
 
-    const continuePastMbr = useCallback(() => {
+    // Resets the close flag too: coming back from a confirmed close and
+    // picking the reserve path would otherwise still send a close-out.
+    const continuePastMax = useCallback(() => {
+        setIsCloseAccount(false)
+        setIsMaxAmount(false)
         setAmount(maxAmount)
-        setValueAndRef(maxAmount.toString())
+        setExactAmount(maxAmount)
         proceedToDestination()
-    }, [maxAmount, proceedToDestination, setAmount, setValueAndRef])
+    }, [
+        maxAmount,
+        proceedToDestination,
+        setAmount,
+        setIsCloseAccount,
+        setIsMaxAmount,
+        setExactAmount,
+    ])
+
+    const showExceedsBalance = useCallback(() => {
+        haptics.error()
+        errorToast(
+            t('send_funds.input.exceeds_max_title'),
+            t('send_funds.input.exceeds_max_body'),
+            {
+                notifier: bottomSheetNotifier.current ?? undefined,
+            },
+        )
+    }, [errorToast, t, haptics])
 
     const handleNext = useCallback(async () => {
-        const amountValue = value ? new Decimal(value) : null
+        const amountValue =
+            exactAmountRef.current ?? (value ? new Decimal(value) : null)
         // Zero-amount ALGO payments are valid on-chain (used for notes and
         // sync pings). Zero stays rejected for ASAs, where the destination
         // router could misroute a 0 send into the Express/ARC-59 opt-in
         // flows that cost the sender real ALGO.
-        const isZeroAllowed = isAlgoAssetId(selectedAssetId)
+        const isZeroAllowed = isNativeAssetId(selectedAssetId)
         if (
             !amountValue ||
             amountValue.lt(0) ||
             (!isZeroAllowed && amountValue.isZero())
         ) {
-            showToast(
-                {
-                    title: t('send_funds.input.error_title'),
-                    body: t('send_funds.input.error_body', { min: 0 }),
-                    type: 'error',
-                },
+            errorToast(
+                t('send_funds.input.error_title'),
+                t('send_funds.input.error_body', { min: 0 }),
                 {
                     notifier: bottomSheetNotifier.current ?? undefined,
                 },
@@ -330,67 +437,93 @@ export const useInputScreen = () => {
         }
 
         if (amountValue.gt(totalBalance)) {
-            showToast(
-                {
-                    title: t('send_funds.input.exceeds_max_title'),
-                    body: t('send_funds.input.exceeds_max_body'),
-                    type: 'error',
-                },
-                {
-                    notifier: bottomSheetNotifier.current ?? undefined,
-                },
-            )
+            showExceedsBalance()
             return
         }
 
         if (amountValue.gt(maxAmount)) {
-            if (isRekeyedSender) {
-                // No close-account path for a rekeyed account — clamp to the
-                // spendable max instead.
-                const confirmed = await requestRekeyedMinBalanceConfirm()
-                if (confirmed) {
-                    continuePastMbr()
-                }
-            } else if (hasNoOptedInAssets) {
-                const confirmed = await requestCloseAccountConfirm()
-                if (confirmed) {
+            if (emptyAccount) {
+                const choice = await requestCloseAccountChoice(
+                    emptyAccount.notice,
+                )
+                if (choice === 'close') {
                     confirmCloseAccount()
+                } else if (choice === 'keepOpen') {
+                    continuePastMax()
+                }
+            } else if (reserveNotice) {
+                const confirmed = await requestReserveConfirm(reserveNotice)
+                if (confirmed) {
+                    continuePastMax()
                 }
             } else {
-                const confirmed = await requestInsufficientBalanceConfirm()
-                if (confirmed) {
-                    continuePastMbr()
-                }
+                showExceedsBalance()
             }
             return
         }
 
         setIsCloseAccount(false)
+        setIsMaxAmount(isMaxApplied)
         setAmount(amountValue)
         proceedToDestination()
     }, [
+        isNativeAssetId,
         value,
         selectedAssetId,
         maxAmount,
         totalBalance,
         proceedToDestination,
-        showToast,
+        errorToast,
         t,
-        hasNoOptedInAssets,
-        isRekeyedSender,
+        emptyAccount,
+        reserveNotice,
+        isMaxApplied,
         setIsCloseAccount,
+        setIsMaxAmount,
         setAmount,
-        requestCloseAccountConfirm,
-        requestInsufficientBalanceConfirm,
-        requestRekeyedMinBalanceConfirm,
+        requestCloseAccountChoice,
+        requestReserveConfirm,
+        showExceedsBalance,
         confirmCloseAccount,
-        continuePastMbr,
+        continuePastMax,
+    ])
+
+    // Next checks the amount against these balances; pressing it before they
+    // load would reject a valid amount as exceeding a zero balance.
+    const isBalanceReady = !!spendable
+    const canCheckAmount =
+        !!asset &&
+        isBalanceReady &&
+        !isSpendablePending &&
+        reservedFee !== undefined
+
+    // A resumed send (see `shouldContinueToConfirm`) runs the user's own Next,
+    // so every check a real tap makes still applies on the way to confirm.
+    useEffect(() => {
+        if (!shouldContinueToConfirm || !canCheckAmount || !isDestinationReady)
+            return
+        setShouldContinueToConfirm(false)
+        void handleNext()
+    }, [
+        shouldContinueToConfirm,
+        canCheckAmount,
+        isDestinationReady,
+        setShouldContinueToConfirm,
+        handleNext,
     ])
 
     const isCollectibleAsset = useMemo(
         () => (asset ? isCollectible(asset) : false),
         [asset],
     )
+
+    const canAddNote =
+        getChainDescriptor(scope.chainId).protocol.maxNoteBytes !== undefined
+
+    const feeModel = useChainFeeModel(scope.chainId)
+    // Only a chain that prices gas holds back more than the fee it charges.
+    const isFeeReserveHintVisible =
+        isMaxApplied && feeModel === 'gas' && isNativeAssetId(selectedAssetId)
 
     const assetDecimalsRef = useRef(asset?.decimals)
     assetDecimalsRef.current = asset?.decimals
@@ -434,20 +567,52 @@ export const useInputScreen = () => {
         [setValueAndRef],
     )
 
+    // A pasted amount replaces the current one, but only when it reads one way:
+    // digits with at most one '.' or ',' and no more decimals than the asset
+    // has. Anything else (letters, "1,234.56", "1.2.3") is dropped, never guessed.
+    const handlePaste = useCallback(
+        (text: string) => {
+            const match = /^(\d*)(?:[.,](\d*))?$/.exec(text.trim())
+            if (!match || !/\d/.test(text)) return
+            const [, whole, fraction] = match
+            const decimals = assetDecimalsRef.current
+            if (fraction !== undefined && decimals === 0) return
+            if (
+                fraction !== undefined &&
+                decimals != null &&
+                fraction.length > decimals
+            ) {
+                return
+            }
+            const integerPart = (whole || '0').replace(/^0+(?=\d)/, '')
+            setValueAndRef(
+                fraction === undefined
+                    ? integerPart
+                    : `${integerPart}.${fraction}`,
+            )
+        },
+        [setValueAndRef],
+    )
+
     return {
         asset,
         accountAssetBalance,
-        accountInformation,
-        minBalanceDisplay,
+        isBalanceReady,
         cryptoValue: value,
+        isMaxReady,
+        // A failed fee leaves MAX tappable so it can say why.
+        isMaxDisabled: !isMaxReady && !isFeeFailed,
+        isFeeReserveHintVisible,
         setMax,
         handleNext,
         handleKey,
+        handlePaste,
         // True while a deeplink-prefilled external receiver's opt-in status is
         // being resolved on-chain after the user confirms the amount — the
         // screen shows a spinner until the router navigates onward.
         isResolvingDestination,
         isCollectible: isCollectibleAsset,
+        canAddNote,
         //exposed for testing only
         setCryptoValue: setValueAndRef,
         totalBalance,

@@ -11,11 +11,17 @@
  */
 
 import {
-    AccountTypes,
+    isDelegatedAccount,
+    isWatchAccount,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    isRead,
+    logger,
+    toError,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type {
     LegacyAccount,
     LegacyHDWallet,
@@ -25,25 +31,23 @@ import {
     addKeylessAccountToStore,
     applyAllLegacyMetadata,
     applyLegacyAccountOrder,
-    applyRekeyAddressToStoreAccount,
     markLegacyBackedUpAccounts,
+    migratedAddressOf,
     removeAccountFromStore,
 } from './accountStoreOps'
-import {
-    classifyLegacyAccountRoute,
-    isKeylessLegacyAccount,
-    migrateLegacyAccount,
-} from './migrateLegacyAccount'
+import { migrationChainAdapters } from '../chain-adapter'
+import { migrationAccountKindOf } from './migrationAccountKind'
+import { useMigrationGateStore } from '../store'
 import type {
     ImportedHdRoot,
     MigratedAccountPair,
-    MigrationDeps,
     MigrationResult,
+    MigrationRunOptions,
 } from './types'
 
-export type RunMigrationLoopArgs = MigrationDeps & {
+export type RunMigrationLoopArgs = MigrationRunOptions & {
     accounts: LegacyAccount[]
-    hdWallets: LegacyHDWallet[]
+    hdSeeds: LegacyHDWallet[]
     undecodableAccounts?: LegacyUndecodableAccount[]
     /**
      * True when the accounts step is re-running for an already-migrated user
@@ -57,43 +61,67 @@ export type RunMigrationLoopArgs = MigrationDeps & {
 export const runMigrationLoop = async (
     args: RunMigrationLoopArgs,
 ): Promise<MigrationResult> => {
-    const summary: MigrationResult = { imported: 0, skipped: 0, failed: [] }
+    const { chainId } = args
+    const adapter = migrationChainAdapters.get(chainId)
+    const addressOf = (account: WalletAccount) =>
+        migratedAddressOf(account, chainId)
+    const summary: MigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: [],
+        downgraded: 0,
+        importedByKind: {},
+    }
     const existingAddresses = new Set(
-        useAccountsStore.getState().accounts.map(a => a.address),
+        useAccountsStore.getState().accounts.map(addressOf),
     )
-    const hdWalletsById = new Map(args.hdWallets.map(w => [w.walletId, w]))
+    const removedAddresses = new Set(
+        useMigrationGateStore.getState().removedAccountAddresses,
+    )
+    const hdSeedsById = new Map(args.hdSeeds.map(w => [w.walletId, w]))
     const importedHdRoots = new Map<string, ImportedHdRoot>()
     const pendingMetadata: MigratedAccountPair[] = []
 
-    for (const account of orderForImport(args.accounts)) {
+    for (const account of orderForImport(
+        args.accounts,
+        adapter.isKeylessAccount,
+    )) {
         // When this iteration removes a watch account to reconcile it, keep the
         // removed record so a failed reimport can restore it instead of
         // orphaning the user's visible account.
-        let removedForReconcile: WalletAccount | null = null
+        let removedForReconcile: Nullable<WalletAccount> = null
+        // A manual watch-only re-add does not invite migration to restore its key.
+        if (removedAddresses.has(account.address)) {
+            summary.skipped += 1
+            continue
+        }
         if (existingAddresses.has(account.address)) {
             const existing = useAccountsStore
                 .getState()
-                .accounts.find(a => a.address === account.address)
+                .accounts.find(a => addressOf(a) === account.address)
             const hasSigningMaterial =
-                (account.secretKey !== null && account.secretKey.length > 0) ||
-                account.hdWalletId !== null
+                (isRead(account.secretKey) &&
+                    account.secretKey.value.length > 0) ||
+                account.hdSeedId !== null
 
-            if (existing?.type === AccountTypes.watch && hasSigningMaterial) {
+            if (
+                existing !== undefined &&
+                isWatchAccount(existing) &&
+                hasSigningMaterial
+            ) {
                 // Earlier migration builds imported this as watch (key was
                 // withheld natively); reimport now that the key is present.
-                removeAccountFromStore(account.address)
+                removeAccountFromStore(existing.id)
                 existingAddresses.delete(account.address)
                 removedForReconcile = existing
             } else {
                 if (
-                    existing?.type === AccountTypes.watch &&
-                    existing.rekeyAddress === undefined &&
+                    existing !== undefined &&
+                    isWatchAccount(existing) &&
+                    !isDelegatedAccount(existing, chainId) &&
                     account.authAddress !== null
                 ) {
-                    applyRekeyAddressToStoreAccount(
-                        account.address,
-                        account.authAddress,
-                    )
+                    adapter.recordLegacyAuthority(account)
                 }
                 summary.skipped += 1
                 continue
@@ -101,44 +129,44 @@ export const runMigrationLoop = async (
         }
 
         try {
-            const created = await migrateLegacyAccount({
-                account,
-                hdWalletsById,
-                importedHdRoots,
-                importAccount: args.importAccount,
-                createHdWalletAccount: args.createHdWalletAccount,
-                createHDWalletKey: args.createHDWalletKey,
-                hasSeedWithEntropy: args.hasSeedWithEntropy,
-            })
+            const { account: created, isDowngradedToWatch } =
+                await adapter.migrateAccount({
+                    account,
+                    hdSeedsById,
+                    importedHdRoots,
+                    importAccount: args.importAccount,
+                    createHdWalletAccount: args.createHdWalletAccount,
+                    createHDWalletKey: args.createHDWalletKey,
+                    hasSeedWithEntropy: args.hasSeedWithEntropy,
+                })
             if (
                 account.authAddress !== null &&
-                created.rekeyAddress === undefined
+                !isDelegatedAccount(created, chainId)
             ) {
-                // Only buildWatchAccount carries the legacy authAddress →
-                // rekeyAddress mirror; key-bearing imports (incl. the
-                // watch-reconcile reimport above) come back without it. Apply
-                // it here so a rekeyed account is never presented as
-                // directly-signable in the window before the first sync
-                // writes the authoritative per-network value.
-                applyRekeyAddressToStoreAccount(
-                    created.address,
-                    account.authAddress,
-                )
+                // Key-bearing imports (incl. the watch-reconcile reimport
+                // above) don't record the legacy authAddress themselves. Do it
+                // here so an account that delegates its signing is never
+                // presented as directly-signable before the first sync sees it.
+                adapter.recordLegacyAuthority(account)
             }
-            existingAddresses.add(created.address)
+            existingAddresses.add(addressOf(created))
             pendingMetadata.push({ created, legacy: account })
             summary.imported += 1
+            if (isDowngradedToWatch) summary.downgraded += 1
+            const kind = migrationAccountKindOf(created)
+            summary.importedByKind[kind] =
+                (summary.importedByKind[kind] ?? 0) + 1
         } catch (e) {
             if (removedForReconcile !== null) {
                 // Restore the watch account we removed for reconciliation so a
                 // transient reimport failure never leaves the user's account
                 // permanently gone; it will be retried next launch.
                 addKeylessAccountToStore(removedForReconcile)
-                existingAddresses.add(removedForReconcile.address)
+                existingAddresses.add(addressOf(removedForReconcile))
             }
-            const route = classifyLegacyAccountRoute(account)
+            const route = adapter.classifyAccountRoute(account)
             const errorName = e instanceof Error ? e.name : 'Unknown'
-            const errorMessage = e instanceof Error ? e.message : String(e)
+            const errorMessage = toError(e).message
             const reason = `[${route}] ${errorName}: ${errorMessage}`
             logger.error('Legacy account migration failed', {
                 address: account.address,
@@ -154,7 +182,10 @@ export const runMigrationLoop = async (
     }
 
     for (const undecodable of args.undecodableAccounts ?? []) {
-        if (existingAddresses.has(undecodable.address)) {
+        if (
+            existingAddresses.has(undecodable.address) ||
+            removedAddresses.has(undecodable.address)
+        ) {
             summary.skipped += 1
             continue
         }
@@ -168,25 +199,27 @@ export const runMigrationLoop = async (
         })
     }
 
-    applyAllLegacyMetadata(pendingMetadata)
+    applyAllLegacyMetadata(pendingMetadata, chainId)
     markLegacyBackedUpAccounts(pendingMetadata, args.markAccountBackedUp)
     // First-run only: on a re-run the store already holds the user's own
     // ordering (incl. Pera-7-native accounts), and reapplying the legacy Pera 6
     // order would clobber it.
-    if (!args.isRerun) applyLegacyAccountOrder(args.accounts)
+    if (!args.isRerun) applyLegacyAccountOrder(args.accounts, chainId)
 
     return summary
 }
 
-const orderForImport = (accounts: LegacyAccount[]): LegacyAccount[] => {
+const orderForImport = (
+    accounts: LegacyAccount[],
+    isKeylessAccount: (account: LegacyAccount) => boolean,
+): LegacyAccount[] => {
     const keyBearing: LegacyAccount[] = []
     const keylessIndependent: LegacyAccount[] = []
     const multisig: LegacyAccount[] = []
 
     for (const account of accounts) {
         if (account.joint !== null) multisig.push(account)
-        else if (isKeylessLegacyAccount(account))
-            keylessIndependent.push(account)
+        else if (isKeylessAccount(account)) keylessIndependent.push(account)
         else keyBearing.push(account)
     }
 

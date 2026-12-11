@@ -12,12 +12,9 @@
 
 import { makeStyles } from '@rneui/themed'
 
-const AMOUNT_LINE_HEIGHT = 40
-
 export const useStyles = makeStyles(theme => {
     const h1 = {
         fontSize: theme.spacing.xxl,
-        lineHeight: AMOUNT_LINE_HEIGHT,
     }
     const amount = {
         color: theme.colors.textMain,
@@ -44,6 +41,11 @@ export const useStyles = makeStyles(theme => {
         },
         amount,
         amountPlaceholder,
+        feeReserveHint: {
+            color: theme.colors.textGray,
+            textAlign: 'center' as const,
+            paddingHorizontal: theme.spacing.xl,
+        },
         buttonContainer: {
             flexDirection: 'row',
             justifyContent: 'flex-start',
@@ -64,11 +66,9 @@ export const useStyles = makeStyles(theme => {
             alignSelf: 'stretch',
         },
         secondaryButton: {
-            paddingVertical: theme.spacing.xs,
             backgroundColor: theme.colors.background,
             borderWidth: theme.borders.sm,
             borderColor: theme.colors.layerGrayLighter,
-            borderRadius: theme.spacing.xs,
         },
         numpadContainer: {
             paddingHorizontal: theme.spacing.xl,
@@ -80,6 +80,11 @@ export const useStyles = makeStyles(theme => {
         },
         headerTitleContainer: {
             alignItems: 'center',
+        },
+        headerActions: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.spacing.md,
         },
         confirmMessage: {
             alignItems: 'center',

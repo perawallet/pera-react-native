@@ -10,42 +10,24 @@
  limitations under the License
  */
 
-// The extension's WalletConnect connect-approval surface: the web twin of
-// @modules/walletconnect's ConnectionView. Replaces the ARC-0027
-// EnableRequestScreen that previously served `wc-connect` requests, which asked
-// the same question with a different (and much plainer) face.
-//
-// A twin rather than a reuse, by owner decision (2026-07-30) — phase one leaves
-// the mobile component alone and a later phase factors both onto one shared
-// consent view. What forces a twin today: ConnectionView approves through
-// `useWalletConnect`'s own approveSession, and no extension surface may own a
-// connector (offscreen does, enforced by webConnectorOwnership.test.ts — whose
-// scan is a literal source match, so spelling that call form out even in a
-// comment would flag this file). Approve/reject here travel back over the
-// approval bridge instead.
-//
-// VISUAL FIDELITY comes from importing ConnectionView's own stylesheet — not
-// from copied values — and from keeping this element tree aligned with it. The
-// two differences are deliberate: no `inBottomSheet` on the list (this is a
-// top-level approval document, not a sheet) and the verified-requester row in
-// the header. __tests__/visualFidelity.spec.ts fails if the trees drift.
+// approve/reject travel over the approval bridge, not a connector this surface
+// may not own. Imports ConnectionApprovalView's stylesheet; the deliberate
+// differences are no `inBottomSheet` on the list and the verified-requester row.
 import React from 'react'
 import {
     PWButton,
-    PWCheckbox,
     PWFlatList,
     PWScreen,
     PWText,
-    PWTouchableOpacity,
     PWView,
 } from '@components/core'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { useStyles } from '@modules/walletconnect/components/ConnectionView/styles'
-// Same split as WcConnectHeader: shared visuals come from ConnectionView's
-// stylesheet, and only what mobile has no counterpart for lives locally.
+import { SiteSafetyGate } from '@modules/site-safety'
+import { ConnectionApprovalAccountRow } from '@modules/walletconnect'
+import { useStyles } from '@components/ConnectionApproval/styles'
 import { useStyles as useLocalStyles } from './styles'
 import { WcConnectHeader } from './WcConnectHeader'
 import { useWcConnectScreen } from './useWcConnectScreen'
@@ -55,18 +37,31 @@ export const WcConnectScreen = (): React.JSX.Element => {
     const localStyles = useLocalStyles()
     const { t } = useLanguage()
     const {
-        request,
-        requesterOrigin,
+        peer,
+        peerName,
+        permissions,
+        requesterOriginLabel,
         isRequesterOriginDistinct,
+        chainId,
+        chainNetwork,
+        verificationTier,
         accounts,
         selected,
-        toggle,
+        handleAccountPress,
+        isEvm,
+        isArmed,
         canConnect,
         isLoading,
         isConnecting,
+        isConfirmed,
         handleConnect,
         handleCancel,
+        peerUrlLabel,
+        canOpenPeerUrl,
+        handlePressUrl,
         deliveryError,
+        siteSafety,
+        noAccountsNote,
     } = useWcConnectScreen()
 
     const renderAccountRow = ({
@@ -74,70 +69,92 @@ export const WcConnectScreen = (): React.JSX.Element => {
     }: {
         item: WalletAccount
     }): React.JSX.Element => (
-        <PWTouchableOpacity
-            key={item.address}
-            style={styles.accountItem}
-            onPress={() => toggle(item.address)}
-        >
-            <AccountDisplay
-                account={item}
-                showChevron={false}
-            />
-            <PWCheckbox
-                onPress={() => toggle(item.address)}
-                checked={selected.has(item.address)}
-            />
-        </PWTouchableOpacity>
+        <ConnectionApprovalAccountRow
+            account={item}
+            chainId={chainId}
+            isSelected={selected.has(item.id)}
+            onPress={handleAccountPress}
+            isSingleChoice={isEvm}
+            isDisabled={!isArmed}
+        />
     )
 
-    if (isLoading || !request) {
+    if (isLoading || !peer) {
         return <FullScreenLoadingView />
     }
 
     return (
         <PWScreen scroll='never'>
-            <PWFlatList
-                style={styles.container}
-                contentContainerStyle={styles.contentContainer}
-                data={accounts}
-                renderItem={renderAccountRow}
-                extraData={{ selected }}
-                ListHeaderComponent={
-                    <WcConnectHeader
-                        request={request}
-                        requesterOrigin={requesterOrigin}
-                        isRequesterOriginDistinct={isRequesterOriginDistinct}
+            <SiteSafetyGate
+                gate={siteSafety}
+                onReject={handleCancel}
+            >
+                <PWFlatList
+                    style={styles.container}
+                    contentContainerStyle={styles.contentContainer}
+                    data={accounts}
+                    renderItem={renderAccountRow}
+                    extraData={{ selected, isArmed }}
+                    ListHeaderComponent={
+                        <WcConnectHeader
+                            peer={peer}
+                            peerName={peerName}
+                            permissions={permissions}
+                            chainNetwork={chainNetwork}
+                            verificationTier={verificationTier}
+                            requesterOriginLabel={requesterOriginLabel}
+                            isRequesterOriginDistinct={
+                                isRequesterOriginDistinct
+                            }
+                            peerUrlLabel={peerUrlLabel}
+                            canOpenPeerUrl={canOpenPeerUrl}
+                            onPressUrl={handlePressUrl}
+                            isSingleAccountGrant={isEvm}
+                        />
+                    }
+                    ListEmptyComponent={
+                        <EmptyState
+                            visual='accounts'
+                            placement='inline'
+                            title={t('walletconnect.request.no_accounts_title')}
+                            body={noAccountsNote}
+                            testID='dapp_connect_no_accounts'
+                        />
+                    }
+                    showsVerticalScrollIndicator={false}
+                />
+                {deliveryError && (
+                    <PWText
+                        variant='caption'
+                        style={localStyles.deliveryError}
+                        testID='wc-connect-delivery-error'
+                    >
+                        {t('dapp.approval.delivery_failed')}
+                    </PWText>
+                )}
+                <PWView style={styles.buttonContainer}>
+                    <PWButton
+                        variant='secondary'
+                        title={t('common.cancel.label')}
+                        onPress={handleCancel}
+                        style={styles.cancelButton}
+                        isDisabled={isConfirmed}
+                        testID='wc-connect-cancel'
                     />
-                }
-                showsVerticalScrollIndicator={false}
-            />
-            {deliveryError && (
-                <PWText
-                    variant='caption'
-                    style={localStyles.deliveryError}
-                    testID='wc-connect-delivery-error'
-                >
-                    {t('dapp.approval.delivery_failed')}
-                </PWText>
-            )}
-            <PWView style={styles.buttonContainer}>
-                <PWButton
-                    variant='secondary'
-                    title={t('common.cancel.label')}
-                    onPress={handleCancel}
-                    style={styles.cancelButton}
-                    testID='wc-connect-cancel'
-                />
-                <PWButton
-                    variant='primary'
-                    title={t('common.connect.label')}
-                    onPress={handleConnect}
-                    style={styles.connectButton}
-                    isDisabled={!canConnect}
-                    isLoading={isConnecting}
-                    testID='wc-connect-connect'
-                />
-            </PWView>
+                    <PWButton
+                        variant='primary'
+                        title={
+                            isConfirmed ? undefined : t('common.connect.label')
+                        }
+                        icon={isConfirmed ? 'check' : undefined}
+                        onPress={handleConnect}
+                        style={styles.connectButton}
+                        isDisabled={!canConnect}
+                        isLoading={isConnecting}
+                        testID='wc-connect-connect'
+                    />
+                </PWView>
+            </SiteSafetyGate>
         </PWScreen>
     )
 }

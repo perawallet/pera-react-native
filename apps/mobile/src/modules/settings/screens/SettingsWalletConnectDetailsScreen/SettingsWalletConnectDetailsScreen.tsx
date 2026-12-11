@@ -12,7 +12,6 @@
 
 import { Dialog, useTheme } from '@rneui/themed'
 import { formatDatetime } from '@perawallet/wallet-core-shared'
-import type { AlgorandPermission } from '@perawallet/wallet-core-walletconnect'
 
 import {
     PWBadge,
@@ -28,38 +27,19 @@ import { KeyValueRow } from '@components/KeyValueRow'
 import { TitledExpandablePanel } from '@components/ExpandablePanel/TitledExpandablePanel'
 import { InfoButton } from '@components/InfoButton'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountDisplay } from '@modules/accounts/components/AccountDisplay'
-import { PermissionItem } from '@modules/walletconnect/components/PermissionItem'
+import { AccountDisplay } from '@components/AccountDisplay'
+import { ConnectAccountRow, PermissionItem } from '@modules/walletconnect'
 import { useSettingsWalletConnectDetailsScreen } from './useSettingsWalletConnectDetailsScreen'
 import { useStyles } from './styles'
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { WalletConnectSettingsStackParamsList } from '@modules/settings/routes'
+import { ConnectedNetworks } from './ConnectedNetworks'
 
 export type SettingsWalletConnectDetailsScreenProps = NativeStackScreenProps<
     WalletConnectSettingsStackParamsList,
     'WalletConnectSettingsDetails'
 >
-
-const ConnectedNetworks = ({ chainId }: { chainId: number }) => {
-    const styles = useStyles()
-    const { t } = useLanguage()
-
-    return (
-        <PWView style={styles.networkContainer}>
-            {(chainId === 4160 || chainId === 416_001) && (
-                <PWText style={styles.mainnetText}>
-                    {t('walletconnect.request.networks_mainnet')}
-                </PWText>
-            )}
-            {(chainId === 4160 || chainId === 416_002) && (
-                <PWText style={styles.testnetText}>
-                    {t('walletconnect.request.networks_testnet')}
-                </PWText>
-            )}
-        </PWView>
-    )
-}
 
 export const SettingsWalletConnectDetailsScreen = ({
     route,
@@ -67,17 +47,26 @@ export const SettingsWalletConnectDetailsScreen = ({
     const { t } = useLanguage()
     const styles = useStyles()
     const { theme } = useTheme()
-    const { session } = route.params
+    const { connection } = route.params
+    const { peer } = connection
 
     const {
-        peerMeta,
+        isSite,
+        copy,
         preferredIcon,
         connectedAccounts,
+        permissions,
         isLoading,
         deleteModalState,
         handleDelete,
         handleOpenLink,
-    } = useSettingsWalletConnectDetailsScreen(session)
+        evmChainId,
+        activeEvmAccount,
+        isChangingAccount,
+        handleChangeAccount,
+    } = useSettingsWalletConnectDetailsScreen(connection)
+
+    const deleteTitle = t(copy.deleteTitleKey)
 
     return (
         <PWScreen testID='wallet_connect_details_screen'>
@@ -90,37 +79,37 @@ export const SettingsWalletConnectDetailsScreen = ({
                 )}
                 {!preferredIcon && (
                     <PWIcon
-                        name='wallet-connect'
+                        name={copy.fallbackIcon}
                         size='xl'
                     />
                 )}
-                <PWText variant='h3'>
-                    {peerMeta?.name ?? t('walletconnect.settings.unknown_peer')}
-                </PWText>
-                {peerMeta?.url && (
+                <PWText variant='h3'>{peer.name}</PWText>
+                {!!peer.url && (
                     <PWTouchableOpacity
                         onPress={handleOpenLink}
                         testID='wallet_connect_details_url_link'
                     >
-                        <PWText style={styles.link}>{peerMeta?.url}</PWText>
+                        <PWText style={styles.link}>{peer.url}</PWText>
                     </PWTouchableOpacity>
                 )}
-                {peerMeta?.description && (
+                {!!peer.description && (
                     <PWText style={styles.description}>
-                        {peerMeta?.description}
+                        {peer.description}
                     </PWText>
                 )}
-                <PWView style={styles.versionContainer}>
-                    <PWBadge
-                        variant='secondary'
-                        value={`WCV${session?.version}`}
-                    />
-                    <PWText style={styles.version}>
-                        {t('walletconnect.settings.version', {
-                            version: session?.version,
-                        })}
-                    </PWText>
-                </PWView>
+                {connection.protocolVersion !== undefined && (
+                    <PWView style={styles.versionContainer}>
+                        <PWBadge
+                            variant='secondary'
+                            value={`WCV${connection.protocolVersion}`}
+                        />
+                        <PWText style={styles.version}>
+                            {t('walletconnect.settings.version', {
+                                version: connection.protocolVersion,
+                            })}
+                        </PWText>
+                    </PWView>
+                )}
                 <PWView style={styles.connectionContainer}>
                     <KeyValueRow
                         title={t('walletconnect.settings.created_at', {
@@ -129,33 +118,44 @@ export const SettingsWalletConnectDetailsScreen = ({
                     >
                         <PWText style={styles.createdAt}>
                             {formatDatetime(
-                                session?.createdAt ?? new Date(),
+                                new Date(connection.createdAt),
                                 undefined,
                                 'medium',
                             )}
                         </PWText>
                     </KeyValueRow>
                 </PWView>
+                {evmChainId !== undefined && (
+                    <ConnectAccountRow
+                        account={activeEvmAccount}
+                        chainId={evmChainId}
+                        labelKey='change'
+                        onPress={() => void handleChangeAccount()}
+                        isDisabled={isChangingAccount}
+                        testID='wc_details_change_account'
+                    />
+                )}
                 {!!connectedAccounts?.length && (
                     <PWView style={styles.accountContainer}>
                         <PWText>
                             {t('walletconnect.settings.connected_accounts')}
                         </PWText>
-                        {connectedAccounts.map(account => (
-                            <PWView
-                                style={styles.accountRow}
-                                key={account?.id}
-                            >
-                                <AccountDisplay
-                                    account={account}
-                                    showChevron={false}
-                                    style={styles.accountDisplay}
-                                />
-                                <ConnectedNetworks
-                                    chainId={session.session?.chainId ?? 4160}
-                                />
-                            </PWView>
-                        ))}
+                        {connectedAccounts.map(
+                            ({ account, chainId, networks }) => (
+                                <PWView
+                                    style={styles.accountRow}
+                                    key={account.id}
+                                >
+                                    <AccountDisplay
+                                        account={account}
+                                        chainId={chainId}
+                                        showChevron={false}
+                                        style={styles.accountDisplay}
+                                    />
+                                    <ConnectedNetworks networks={networks} />
+                                </PWView>
+                            ),
+                        )}
                     </PWView>
                 )}
                 <TitledExpandablePanel
@@ -164,26 +164,28 @@ export const SettingsWalletConnectDetailsScreen = ({
                             <PWText>
                                 {t('walletconnect.settings.permissions')}
                             </PWText>
-                            <InfoButton
-                                size='sm'
-                                title={t(
-                                    'walletconnect.settings.permissions_info_title',
-                                )}
-                            >
-                                <PWText>
-                                    {t(
-                                        'walletconnect.settings.permissions_info_body',
+                            {!isSite && (
+                                <InfoButton
+                                    size='sm'
+                                    title={t(
+                                        'walletconnect.settings.permissions_info_title',
                                     )}
-                                </PWText>
-                            </InfoButton>
+                                >
+                                    <PWText>
+                                        {t(
+                                            'walletconnect.settings.permissions_info_body',
+                                        )}
+                                    </PWText>
+                                </InfoButton>
+                            )}
                         </PWView>
                     }
                 >
                     <PWView style={styles.permissionsContainer}>
-                        {session.session?.permissions?.map(permission => (
+                        {permissions.map(permission => (
                             <PermissionItem
                                 key={permission}
-                                permission={permission as AlgorandPermission}
+                                permission={permission}
                             />
                         ))}
                     </PWView>
@@ -192,7 +194,7 @@ export const SettingsWalletConnectDetailsScreen = ({
                 <PWView style={styles.deleteContainer}>
                     <PWButton
                         variant='secondary'
-                        title={t('walletconnect.settings.delete_title')}
+                        title={deleteTitle}
                         onPress={deleteModalState.open}
                         testID='wallet_connect_details_delete_button'
                     />
@@ -201,13 +203,13 @@ export const SettingsWalletConnectDetailsScreen = ({
                     isVisible={deleteModalState.isOpen}
                     onBackdropPress={deleteModalState.close}
                 >
-                    <Dialog.Title
-                        title={t('walletconnect.settings.delete_title')}
-                    />
-                    <PWText>{t('walletconnect.settings.delete_body')}</PWText>
+                    <Dialog.Title title={deleteTitle} />
+                    <PWText>
+                        {t(copy.deleteBodyKey, { origin: connection.subtitle })}
+                    </PWText>
                     <Dialog.Actions>
                         <Dialog.Button
-                            title={t('common.delete.label')}
+                            title={t(copy.confirmKey)}
                             titleStyle={{
                                 color: theme.colors.alertNegative,
                             }}
@@ -216,7 +218,7 @@ export const SettingsWalletConnectDetailsScreen = ({
                             testID='wallet_connect_details_confirm_delete_button'
                         />
                         <Dialog.Button
-                            title={t('common.cancel.label')}
+                            title={t(copy.cancelKey)}
                             onPress={deleteModalState.close}
                             disabled={isLoading}
                             testID='wallet_connect_details_cancel_button'

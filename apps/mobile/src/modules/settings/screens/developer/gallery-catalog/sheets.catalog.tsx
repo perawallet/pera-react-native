@@ -19,6 +19,10 @@ import {
     mockAlgo25Account,
 } from '@perawallet/wallet-core-dev-fixtures'
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { ledgerAppNameFor } from '@perawallet/wallet-core-hardware-wallet'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { BIDALI_SHEET_OPTIONS } from '@modules/gift-card/sheet-options'
 import { AccountMenuContent } from '@modules/accounts/components/AccountMenuContent'
 import { AccountOptionsContent } from '@modules/accounts/components/AccountOptionsContent'
@@ -37,13 +41,14 @@ import {
 import { OptOutConfirmationContent } from '@modules/accounts/components/AccountAssetList/OptOutConfirmationContent'
 import { RenameAccountContent } from '@modules/accounts/components/AccountOptionsContent/RenameAccountContent'
 import { AddAssetContent } from '@modules/assets/components/AddAssetContent'
-import { AsaVerificationInfoContent } from '@modules/assets/components/AsaVerificationInfoContent'
+import { AddAssetInfoContent } from '@modules/assets/components/AddAssetInfoContent'
 import { OptInConfirmationContent } from '@modules/assets/components/OptInConfirmationContent'
-import { ARC59WarningContent } from '@modules/transactions/components/send-funds/ARC59WarningContent'
+import { AssetInboxWarningContent } from '@modules/transactions/components/send-funds/AssetInboxWarningContent'
 import { SendFundsInfoContent } from '@modules/transactions/components/send-funds/SendFundsInfoContent'
-import { ViewTextDetailsContent } from '@modules/transactions/components/ViewTextDetailsContent'
+import { ViewTextDetailsContent } from '@components/ViewTextDetailsContent'
 import { SwapAssetSelectionContent } from '@modules/swap/components/SwapAssetSelectionContent'
 import { SwapConfigurationContent } from '@modules/swap/components/SwapConfigurationContent'
+import { SwapScopePreview } from './SwapScopePreview'
 import { SwapHistoryContent } from '@modules/swap/components/SwapHistoryContent'
 import { SwapIntroductionContent } from '@modules/swap/components/SwapIntroductionContent'
 import { SigningCompletedContent } from '@modules/signing/components/SigningCompletedContent'
@@ -55,10 +60,12 @@ import { LedgerAccountInfoContent } from '@modules/ledger/components/LedgerAccou
 import { LedgerConnectingContent } from '@modules/ledger/components/LedgerConnectingContent'
 import { LedgerHowItWorksContent } from '@modules/ledger/components/LedgerHowItWorksContent'
 import { AddParticipantContent } from '@modules/multisig/components/AddParticipantContent'
+import { CapableChainPreview } from './CapableChainPreview'
 import { BeforeYouCreateContent } from '@modules/multisig/components/BeforeYouCreateContent'
 import { ExportShareAccountContent } from '@modules/multisig/components/ExportShareAccountContent'
+import { InboxInfoContent } from '@modules/messages/components/InboxInfoContent'
 import { MultisigInvitationDetailContent } from '@modules/messages/components/MultisigInvitationDetailContent'
-import { ConnectionSuccessContent } from '@modules/walletconnect/components/ConnectionSuccessContent'
+import { ConnectionApprovalSuccessView } from '@modules/walletconnect/components/ConnectionApprovalSuccessView'
 import { WalletConnectErrorContent } from '@modules/walletconnect/components/WalletConnectErrorContent'
 import { ContactQRContent } from '@modules/contacts/components/ContactQRContent'
 import { DeleteAllSuccessContent } from '@modules/settings/components/DeleteAllSuccessContent'
@@ -71,16 +78,28 @@ import { PinEditContent } from '@modules/security/components/PinEditContent'
 import { ImportOptionsContent } from '@modules/onboarding/components/ImportOptionsContent'
 import { ImportAccountSupportOptionsContent } from '@modules/onboarding/screens/ImportAccountScreen/ImportAccountSupportOptionsContent'
 import { PreviousRekeyWarningSheet } from '@modules/rekey/components/PreviousRekeyWarningSheet'
+import { WalletInstructionsSheet } from '@modules/card/components/WalletInstructionsSheet'
+import { SyncDevicesQrSheet } from '@modules/cloud-backup/components/SyncDevicesQrSheet'
+import { QuantumPassphraseDetectedContent } from '@modules/onboarding/screens/ImportAccountScreen/QuantumPassphraseDetectedContent'
 import { InfoButtonContent } from '@components/InfoButton/InfoButtonContent'
 import { PWText } from '@components/core'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 import { GallerySheetBoundary } from './GallerySheetBoundary'
 
 import type { GallerySection } from './types'
-import type { WalletConnectSessionRequest } from '@perawallet/wallet-core-walletconnect'
+import type { Connection } from '@perawallet/wallet-extension-connections'
 
 const A = MOCK_ADDRESS
+
 const A2 = MOCK_ADDRESS_2
+
+// As the app opens these sheets: content-sized, footer pinned by PWSheetLayout.
+const AUTO_FOOTER_SHEET_OPTIONS = {
+    size: 'auto',
+    enablePanDownToClose: true,
+    autoCreateContainer: false,
+} as const
 
 // Lazy: RatingsContent is the only entry in this catalog backed by a
 // native-only dependency (react-native-rate-app has no web build) — every
@@ -92,6 +111,10 @@ const RatingsGalleryContent = React.lazy(() =>
         default: module.RatingsContent,
     })),
 )
+
+// The mock asset and accounts are on the first registered chain.
+const firstChainScope = () =>
+    getSelectedScope(getProvider().chains.list()[0].id)
 
 export const getSheetSections = (): GallerySection[] => [
     {
@@ -113,7 +136,11 @@ export const getSheetSections = (): GallerySection[] => [
                 launch: {
                     kind: 'sheetByType',
                     type: 'asset-opt-in',
-                    props: { assetId: MOCK_ASSET_ID, accountAddress: A },
+                    props: {
+                        assetId: MOCK_ASSET_ID,
+                        accountAddress: A,
+                        scope: firstChainScope(),
+                    },
                     options: { enablePanDownToClose: true },
                 },
             },
@@ -175,7 +202,11 @@ export const getSheetSections = (): GallerySection[] => [
                                 />
                             </GallerySheetBoundary>
                         ),
-                        options: { size: 'modal', enablePanDownToClose: true },
+                        options: {
+                            size: 'auto',
+                            enablePanDownToClose: true,
+                            autoCreateContainer: false,
+                        },
                     }),
                 },
             },
@@ -236,7 +267,10 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ManageAssetsContent isReadOnly={false} />
+                                <ManageAssetsContent
+                                    canRemoveAssets
+                                    canHideTokens
+                                />
                             </GallerySheetBoundary>
                         ),
                         options: { enablePanDownToClose: true },
@@ -339,6 +373,7 @@ export const getSheetSections = (): GallerySection[] => [
                                 <OptOutConfirmationContent
                                     assetId={MOCK_ASSET_ID}
                                     accountAddress={A}
+                                    scope={firstChainScope()}
                                 />
                             </GallerySheetBoundary>
                         ),
@@ -359,7 +394,14 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <AddAssetContent variant='asset' />
+                                <CapableChainPreview capability='manageAssets'>
+                                    {chainId => (
+                                        <AddAssetContent
+                                            variant='asset'
+                                            chainId={chainId}
+                                        />
+                                    )}
+                                </CapableChainPreview>
                             </GallerySheetBoundary>
                         ),
                         // Match the real invocation: autoCreateContainer:false
@@ -384,7 +426,26 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <AsaVerificationInfoContent />
+                                <AddAssetInfoContent />
+                            </GallerySheetBoundary>
+                        ),
+                        options: {
+                            size: 'modal',
+                            enablePanDownToClose: true,
+                            autoCreateContainer: false,
+                        },
+                    }),
+                },
+            },
+            {
+                id: 'sheet-inbox-info',
+                label: 'Inbox info',
+                launch: {
+                    kind: 'sheet',
+                    request: () => ({
+                        contents: (
+                            <GallerySheetBoundary>
+                                <InboxInfoContent />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -406,6 +467,7 @@ export const getSheetSections = (): GallerySection[] => [
                                 <OptInConfirmationContent
                                     assetId={MOCK_ASSET_ID}
                                     accountAddress={A}
+                                    scope={firstChainScope()}
                                 />
                             </GallerySheetBoundary>
                         ),
@@ -464,7 +526,14 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapAssetSelectionContent variant='from' />
+                                <SwapScopePreview>
+                                    {scope => (
+                                        <SwapAssetSelectionContent
+                                            scope={scope}
+                                            variant='from'
+                                        />
+                                    )}
+                                </SwapScopePreview>
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -483,10 +552,15 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapAssetSelectionContent
-                                    variant='to'
-                                    fromAssetId={String(MOCK_ASSET_ID)}
-                                />
+                                <SwapScopePreview>
+                                    {scope => (
+                                        <SwapAssetSelectionContent
+                                            scope={scope}
+                                            variant='to'
+                                            fromAssetId={String(MOCK_ASSET_ID)}
+                                        />
+                                    )}
+                                </SwapScopePreview>
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -505,7 +579,13 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapConfigurationContent />
+                                <SwapScopePreview>
+                                    {scope => (
+                                        <SwapConfigurationContent
+                                            scope={scope}
+                                        />
+                                    )}
+                                </SwapScopePreview>
                             </GallerySheetBoundary>
                         ),
                         options: { enablePanDownToClose: true },
@@ -525,7 +605,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapHistoryContent address={A} />
+                                <SwapHistoryContent />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -752,10 +832,16 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <LedgerAccountInfoContent
-                                    address={A}
-                                    accountIndex={0}
-                                />
+                                {/* The Ledger sheets preview on the first chain with Ledger on, as the flow does. */}
+                                <CapableChainPreview capability='ledger'>
+                                    {chainId => (
+                                        <LedgerAccountInfoContent
+                                            address={A}
+                                            accountIndex={0}
+                                            chainId={chainId}
+                                        />
+                                    )}
+                                </CapableChainPreview>
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -788,7 +874,13 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <LedgerHowItWorksContent />
+                                <CapableChainPreview capability='ledger'>
+                                    {chainId => (
+                                        <LedgerHowItWorksContent
+                                            appName={ledgerAppNameFor(chainId)}
+                                        />
+                                    )}
+                                </CapableChainPreview>
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -811,7 +903,13 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <AddParticipantContent />
+                                <CapableChainPreview capability='multisig'>
+                                    {chainId => (
+                                        <AddParticipantContent
+                                            chainId={chainId}
+                                        />
+                                    )}
+                                </CapableChainPreview>
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -844,7 +942,10 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ExportShareAccountContent accountAddress={A} />
+                                <ExportShareAccountContent
+                                    accountAddress={A}
+                                    chainId={ALGORAND_CHAIN_ID}
+                                />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -901,8 +1002,8 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ConnectionSuccessContent
-                                    request={MOCK_WC_SESSION_REQUEST}
+                                <ConnectionApprovalSuccessView
+                                    connection={MOCK_CONNECTION}
                                 />
                             </GallerySheetBoundary>
                         ),
@@ -951,8 +1052,9 @@ export const getSheetSections = (): GallerySection[] => [
                             <GallerySheetBoundary>
                                 <ContactQRContent
                                     contact={{
+                                        id: 'mock-contact',
                                         name: 'Mock Contact',
-                                        address: A,
+                                        addresses: { algorand: A },
                                     }}
                                 />
                             </GallerySheetBoundary>
@@ -1067,6 +1169,73 @@ export const getSheetSections = (): GallerySection[] => [
         ],
     },
     {
+        // Content-sized sheets whose PWSheetLayout pins a footer: the footer
+        // must never clip the body.
+        title: 'Auto sheets with a footer',
+        items: [
+            {
+                id: 'sheet-wallet-instructions-apple',
+                label: 'Wallet instructions (Apple)',
+                launch: {
+                    kind: 'sheet',
+                    request: () => ({
+                        contents: (
+                            <GallerySheetBoundary>
+                                <WalletInstructionsSheet platform='apple' />
+                            </GallerySheetBoundary>
+                        ),
+                        options: AUTO_FOOTER_SHEET_OPTIONS,
+                    }),
+                },
+            },
+            {
+                id: 'sheet-wallet-instructions-google',
+                label: 'Wallet instructions (Google)',
+                launch: {
+                    kind: 'sheet',
+                    request: () => ({
+                        contents: (
+                            <GallerySheetBoundary>
+                                <WalletInstructionsSheet platform='google' />
+                            </GallerySheetBoundary>
+                        ),
+                        options: AUTO_FOOTER_SHEET_OPTIONS,
+                    }),
+                },
+            },
+            {
+                id: 'sheet-sync-devices-qr',
+                label: 'Sync devices QR',
+                launch: {
+                    kind: 'sheet',
+                    request: () => ({
+                        contents: (
+                            <GallerySheetBoundary>
+                                <SyncDevicesQrSheet payload='pera-gallery-sync-payload' />
+                            </GallerySheetBoundary>
+                        ),
+                        options: AUTO_FOOTER_SHEET_OPTIONS,
+                    }),
+                },
+            },
+            {
+                id: 'sheet-quantum-passphrase-detected',
+                label: 'Quantum passphrase detected',
+                launch: {
+                    kind: 'sheet',
+                    request: () => ({
+                        contents: (
+                            <GallerySheetBoundary>
+                                <QuantumPassphraseDetectedContent address={A} />
+                            </GallerySheetBoundary>
+                        ),
+                        options: AUTO_FOOTER_SHEET_OPTIONS,
+                    }),
+                },
+            },
+        ],
+    },
+    {
         title: 'View passphrase',
         items: [
             {
@@ -1077,7 +1246,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <PassphraseAcknowledgeContent />
+                                <PassphraseAcknowledgeContent address={A} />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -1108,6 +1277,19 @@ export const getSheetSections = (): GallerySection[] => [
                                 <SearchFilterContent
                                     scopes={['accounts', 'contacts', 'assets']}
                                     onToggleScope={() => undefined}
+                                    chainFilterOptions={[
+                                        { value: null, label: 'All' },
+                                        {
+                                            value: 'algorand',
+                                            label: 'Algorand',
+                                        },
+                                        {
+                                            value: 'ethereum',
+                                            label: 'Ethereum',
+                                        },
+                                    ]}
+                                    selectedChainId={null}
+                                    onSelectChain={() => undefined}
                                 />
                             </GallerySheetBoundary>
                         ),
@@ -1147,7 +1329,9 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ImportOptionsContent />
+                                <ImportOptionsContent
+                                    chainId={ALGORAND_CHAIN_ID}
+                                />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -1178,14 +1362,14 @@ export const getSheetSections = (): GallerySection[] => [
         title: 'Misc',
         items: [
             {
-                id: 'sheet-arc59-warning',
-                label: 'ARC-59 warning',
+                id: 'sheet-asset-inbox-warning',
+                label: 'Asset inbox warning',
                 launch: {
                     kind: 'sheet',
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ARC59WarningContent />
+                                <AssetInboxWarningContent />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -1233,7 +1417,9 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <RenameAccountContent accountAddress={A} />
+                                <RenameAccountContent
+                                    accountId={mockAlgo25Account.id}
+                                />
                             </GallerySheetBoundary>
                         ),
                         options: { enablePanDownToClose: true },
@@ -1269,7 +1455,20 @@ export const getSheetSections = (): GallerySection[] => [
                         contents: (
                             <GallerySheetBoundary>
                                 <PreviousRekeyWarningSheet
-                                    i18nPrefix='rekey.to_ledger.confirm.replace_warning'
+                                    copy={{
+                                        titleKey: i18nKey(
+                                            'rekey.to_ledger.confirm.replace_warning.title',
+                                        ),
+                                        bodyKey: i18nKey(
+                                            'rekey.to_ledger.confirm.replace_warning.body',
+                                        ),
+                                        confirmKey: i18nKey(
+                                            'rekey.to_ledger.confirm.replace_warning.confirm',
+                                        ),
+                                        cancelKey: i18nKey(
+                                            'rekey.to_ledger.confirm.replace_warning.cancel',
+                                        ),
+                                    }}
                                     testID='previous-rekey-warning-gallery'
                                     currentAuthName='Ledger Account'
                                     sourceName='Mock Account'
@@ -1301,14 +1500,19 @@ export const getSheetSections = (): GallerySection[] => [
     },
 ]
 
-const MOCK_WC_SESSION_REQUEST: WalletConnectSessionRequest = {
-    peerMeta: {
+const MOCK_CONNECTION: Connection = {
+    id: 'mock-connection-id',
+    kind: 'walletconnect-v1',
+    name: 'Mock dApp',
+    peer: {
         name: 'Mock dApp',
         description: 'A mock decentralized application',
         url: 'https://mock-dapp.example.com',
         icons: [],
     },
-    chainId: 416_001,
-    permissions: ['algo_getAccounts', 'algo_signTxn'],
-    clientId: 'mock-client-id',
+    accounts: [A],
+    status: 'active',
+    createdAt: 0,
+    lastActiveAt: 0,
+    origin: { source: 'qr' },
 }
