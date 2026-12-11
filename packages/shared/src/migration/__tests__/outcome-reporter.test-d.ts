@@ -200,11 +200,25 @@ describe('MigrationOutcomeEvent types', () => {
             ]
         >()
         expectTypeOf(MIGRATION_COUNT_KEYS).toEqualTypeOf<
-            readonly ['seen', 'changed', 'downgraded', 'failed', 'refused']
+            readonly [
+                'seen',
+                'changed',
+                'downgraded',
+                'failed',
+                'refused',
+                'deferred',
+                'declined',
+            ]
         >()
         expectTypeOf<MigrationCounts>().toEqualTypeOf<
             Record<
-                'seen' | 'changed' | 'downgraded' | 'failed' | 'refused',
+                | 'seen'
+                | 'changed'
+                | 'downgraded'
+                | 'failed'
+                | 'refused'
+                | 'deferred'
+                | 'declined',
                 number
             >
         >()

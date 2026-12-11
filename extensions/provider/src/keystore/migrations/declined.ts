@@ -49,6 +49,11 @@ export type DeclinedRegister = {
     read: (module: string) => string[]
     /** Unions `ids` into whatever the module has already recorded. */
     record: (module: string, ids: readonly string[]) => void
+    /**
+     * Removes `ids` from the module's note so a revision decides them afresh.
+     * Never throws; an unreadable note is left as it is.
+     */
+    forget: (module: string, ids: readonly string[]) => void
 }
 
 /**
@@ -120,6 +125,27 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
 
     return {
         read,
+        forget: (module, ids) => {
+            if (ids.length === 0) return
+
+            const result = tryReadRaw(module)
+            if (!result.ok) {
+                safeWarn(
+                    `[provider] declined-register: could not read the ledger for ${module}, ${ids.length} id(s) left noted: ${safeErrorMessage(result.error)}`,
+                )
+                return
+            }
+
+            const dropped = new Set(ids)
+            const kept = parseIds(result.raw).filter(id => !dropped.has(id))
+            try {
+                store.set(noteKey(module), JSON.stringify(kept))
+            } catch (error) {
+                safeWarn(
+                    `[provider] declined-register: ledger write failed for ${module}, ${ids.length} id(s) left noted: ${safeErrorMessage(error)}`,
+                )
+            }
+        },
         record: (module, ids) => {
             if (ids.length === 0) return
 

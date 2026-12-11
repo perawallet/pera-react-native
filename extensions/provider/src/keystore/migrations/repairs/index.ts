@@ -19,12 +19,10 @@ import { migration as r0004 } from './0004-stamp-quantum-derivation'
 import { migration as r0005 } from './0005-url-safe-passkey-user-id'
 import { migration as r0006 } from './0006-readopt-stranded-hd-records'
 import { migration as r0007 } from './0007-relink-hd-entropy-by-derivation'
+import { migration as r0008 } from './0008-rerun-early-repairs'
+import { migration as r0009 } from './0009-readopt-stranded-records'
 
-/**
- * Permanent ledger key. Renaming it makes the engine believe this module has
- * never migrated and re-run every revision from zero.
- */
-export const REPAIRS_MODULE_ID = 'com.perawallet.wallet/keystore-repairs'
+export { REPAIRS_MODULE_ID } from '../moduleIds'
 
 /** Every repair revision, ascending by id. */
 export const repairsMigrations: readonly Migration<PeraMigrationContext>[] = [
@@ -35,4 +33,6 @@ export const repairsMigrations: readonly Migration<PeraMigrationContext>[] = [
     r0005,
     r0006,
     r0007,
+    r0008,
+    r0009,
 ]

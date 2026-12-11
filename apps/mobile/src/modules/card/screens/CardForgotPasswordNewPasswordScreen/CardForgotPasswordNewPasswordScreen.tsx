@@ -12,6 +12,7 @@
 
 import { Controller } from 'react-hook-form'
 import { PWButton, PWInput, PWScreen, PWView } from '@components/core'
+import { CardAutofillUsername } from '@modules/card/components/CardAutofillUsername'
 import { PasswordRequirements } from '@modules/card/components/PasswordRequirements'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCardForgotPasswordNewPasswordScreen } from './useCardForgotPasswordNewPasswordScreen'
@@ -20,13 +21,25 @@ import { useStyles } from './styles'
 export const CardForgotPasswordNewPasswordScreen = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { control, errors, password, isValid, isSubmitting, handleConfirm } =
-        useCardForgotPasswordNewPasswordScreen()
+    const {
+        control,
+        errors,
+        email,
+        password,
+        isValid,
+        isSubmitting,
+        handleConfirm,
+    } = useCardForgotPasswordNewPasswordScreen()
 
     return (
         <PWScreen testID='card-forgot-password-new-password'>
             <PWView style={styles.content}>
                 <PWView style={styles.fields}>
+                    <CardAutofillUsername
+                        email={email}
+                        testID='card-forgot-password-username'
+                    />
+
                     <Controller
                         control={control}
                         name='password'

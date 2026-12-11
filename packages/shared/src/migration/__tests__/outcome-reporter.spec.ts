@@ -161,6 +161,20 @@ describe('outcome-reporter', () => {
         })
     })
 
+    it('keeps the deferred and declined counts through the closed copy', () => {
+        const sink = vi.fn()
+        setMigrationOutcomeSink(sink)
+
+        reportMigrationOutcome({
+            ...refusedEvent,
+            counts: { deferred: 2, declined: 1 },
+        })
+
+        expect(sink).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ counts: { deferred: 2, declined: 1 } }),
+        )
+    })
+
     describe('migrationGroupingKey', () => {
         it('joins the closed fields with the reason', () => {
             expect(migrationGroupingKey(refusedEvent)).toBe(

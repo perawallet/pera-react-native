@@ -33,6 +33,8 @@ import type { PeraCardStackParamList } from '../../routes/types'
 export type UseCardForgotPasswordNewPasswordScreenResult = {
     control: Control<PasswordSetFormValues>
     errors: FieldErrors<PasswordSetFormValues>
+    /** The account's email, for password managers to save with the password. */
+    email: string
     /** Current password value, drives the live requirements checklist. */
     password: string
     isValid: boolean
@@ -126,6 +128,7 @@ export const useCardForgotPasswordNewPasswordScreen =
         return {
             control,
             errors,
+            email,
             password,
             isValid,
             isSubmitting: confirmReset.isPending,

@@ -61,6 +61,44 @@ describe('createDeclinedRegister', () => {
         expect(register.read(OTHER)).toEqual(['b'])
     })
 
+    it('forgets only the given ids of one module', () => {
+        const register = createDeclinedRegister(store())
+        register.record(MODULE, ['a', 'b', 'c'])
+        register.record(OTHER, ['a'])
+
+        register.forget(MODULE, ['a', 'c', 'never-noted'])
+
+        expect(register.read(MODULE)).toEqual(['b'])
+        expect(register.read(OTHER)).toEqual(['a'])
+    })
+
+    it('forgets nothing, and does not throw, when the store cannot be read or written', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const register = createDeclinedRegister(store())
+        register.record(MODULE, ['a'])
+
+        const unreadable: NoteStore = {
+            getString: () => {
+                throw new Error('locked')
+            },
+            set: () => {},
+        }
+        const unwritable: NoteStore = {
+            getString: key => backing[key],
+            set: () => {
+                throw new Error('disk full')
+            },
+        }
+
+        expect(() =>
+            createDeclinedRegister(unreadable).forget(MODULE, ['a']),
+        ).not.toThrow()
+        expect(() =>
+            createDeclinedRegister(unwritable).forget(MODULE, ['a']),
+        ).not.toThrow()
+        expect(register.read(MODULE)).toEqual(['a'])
+    })
+
     // Writing an empty note would make "has this module ever declined
     // anything?" unanswerable without parsing.
     it('writes nothing when there is nothing to record', () => {
