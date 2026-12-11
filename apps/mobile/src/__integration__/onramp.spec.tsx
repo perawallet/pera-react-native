@@ -276,16 +276,13 @@ const buildMeldQuoteResponse = (
     },
 })
 
-// The router's refusal of an amount below the minimum. A real one carries no
-// maximum; the default adds one to keep the MIN and MAX pill segments.
-const buildBelowMinQuoteErrorBody = (
-    withMaximum = true,
-): MockCreateRampQuoteErrorParams['response'] => ({
-    error: 'Source amount is below the minimum allowed.',
-    code: 'amount_too_low',
-    source_amount_minimum: '60000',
-    ...(withMaximum ? { source_amount_maximum: '500000' } : {}),
-})
+// The router's refusal of an amount below the minimum, which names no maximum.
+const buildBelowMinQuoteErrorBody =
+    (): MockCreateRampQuoteErrorParams['response'] => ({
+        error: 'Source amount is below the minimum allowed.',
+        code: 'amount_too_low',
+        source_amount_minimum: '60000',
+    })
 
 const buildXoOrder = (): RampOrderApiResponse => ({
     order_id: 'order-1',
@@ -911,7 +908,7 @@ describe('Flow: Onramp buy (native XO)', () => {
         expect(within(coinRow).getByText('LTC')).toBeTruthy()
     })
 
-    it('Given a Meld pair whose seeded amount is below the provider minimum, when the user taps MIN, then the form re-quotes at the minimum and Proceed enables', async () => {
+    it('Given a Meld pair whose seeded amount is below the provider minimum, when the user taps MIN (the only limit a fiat source offers), then the form re-quotes at the minimum and Proceed enables', async () => {
         seedSelectedAccount()
         markIntroSeen()
         useOnrampStore.setState({
@@ -940,7 +937,7 @@ describe('Flow: Onramp buy (native XO)', () => {
             ),
         ).toBeTruthy()
         expect(screen.getByTestId('onramp-min-button')).toBeTruthy()
-        expect(screen.getByTestId('onramp-max-button')).toBeTruthy()
+        expect(screen.queryByTestId('onramp-max-button')).toBeNull()
 
         const buyButton = () => screen.getByTestId('onramp-buy-button')
         expect(isElementDisabled(buyButton())).toBe(true)
@@ -1110,30 +1107,23 @@ describe('Flow: Onramp buy (native XO)', () => {
         ).toContain('480')
     })
 
-    it('Given a min-only below-minimum error, when the user taps MAX, then a probe quote reveals the maximum and fills it', async () => {
+    it('Given a deposit pair, when the user taps MAX, then a probe quote reveals the maximum and fills it', async () => {
         seedSelectedAccount()
         markIntroSeen()
+        markXoTermsAccepted()
         useOnrampStore.setState({
-            selectedSourceTokenId: USD_ID,
+            selectedSourceTokenId: BTC_ID,
             selectedDestinationTokenId: ALGO_ID,
         })
 
         server.use(
-            ...buildMeldPairHandlers(),
+            ...buildXoPairHandlers(),
             mockRampRegion({ response: REGION_RESPONSE }),
-            mockCreateRampQuoteError({
-                response: buildBelowMinQuoteErrorBody(false),
-            }),
         )
 
         renderWithNavigation(OnrampScreen, 'Fund')
 
-        await screen.findByText(
-            'onramp.form.amount_below_min',
-            {},
-            { timeout: 5000 },
-        )
-        expect(screen.getByTestId('onramp-min-button')).toBeTruthy()
+        await screen.findByTestId('onramp-pay-input', {}, { timeout: 5000 })
 
         const probedAmounts: string[] = []
         server.use(
@@ -1144,20 +1134,26 @@ describe('Flow: Onramp buy (native XO)', () => {
                     {
                         error: 'Source amount is above the maximum allowed.',
                         code: 'amount_too_high',
-                        source_amount_maximum: '500000',
+                        source_amount_maximum: '50000000',
                     },
                     { status: 400 },
                 )
             }),
         )
-        fireEvent.click(screen.getByTestId('onramp-max-button'))
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-max-button',
+                {},
+                { timeout: 5000 },
+            ),
+        )
 
         const input = screen.getByTestId('onramp-pay-input') as HTMLInputElement
-        await waitFor(() => expect(input.value).toBe('5000'), {
+        await waitFor(() => expect(input.value).toBe('0.5'), {
             timeout: 5000,
         })
-        // One billion USD in cents: the probe asks above any provider's cap.
-        expect(probedAmounts[0]).toBe('100000000000')
+        // One billion BTC in satoshis: the probe asks above any provider's cap.
+        expect(probedAmounts[0]).toBe('100000000000000000')
     })
 
     it('Given a seeded history item, when the user opens the History tab and taps the row, then the Order Details sheet opens', async () => {
