@@ -32,7 +32,7 @@ internal data class SkippedAccountRows(
     val preSixxBlob: Int,
 )
 
-private fun <Row> LegacyRead<ReadRows<Row>>.rowsOrEmpty(): List<Row> = valueOrNull()?.rows.orEmpty()
+private fun <Row> LegacyRead<ReadRows<Row>>.rowsOrEmpty(): List<Row> = valueOrNull()?.rows.orEmpty() // allow-swallow: every read's status travels in `reads` and `databases`, so JS sees a failed read
 
 private fun LegacyRead<ReadRows<*>>.skippedOrZero(): Int = valueOrNull()?.skipped ?: 0
 
@@ -68,14 +68,14 @@ internal class LegacyDataBuilder(private val context: Context) {
                 noAuth = noAuthRead.rowsOrEmpty().toSet(),
                 ledgerBle = ledgerRead.rowsOrEmpty().associateBy { it.address },
                 joints = jointsRead.rowsOrEmpty(),
-                customInfo = customInfoRead.valueOrNull().orEmpty(),
+                customInfo = customInfoRead.valueOrNull().orEmpty(), // allow-swallow: its status travels in `databases`
                 preSixxAccounts = preSixxRead.rowsOrEmpty(),
             )
 
             val hdWalletsArray = composeHdWalletsArray(
                 hdSeeds = hdSeedsRead.rowsOrEmpty(),
                 hdKeysBySeed = hdKeyRows.groupBy { it.seedId },
-                customHdSeedInfo = customHdSeedInfoRead.valueOrNull().orEmpty(),
+                customHdSeedInfo = customHdSeedInfoRead.valueOrNull().orEmpty(), // allow-swallow: its status travels in `databases`
             )
 
             val addressDbAccountReads = listOf(hdKeysRead, algo25Read, noAuthRead, ledgerRead, jointsRead)

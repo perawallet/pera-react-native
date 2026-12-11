@@ -249,6 +249,7 @@ export class RNMigrationService implements MigrationService {
             }
             return parsed as MigrationStepVersions
         } catch {
+            // allow-swallow: an unparseable step-versions record reads as none, so the caller falls back to the legacy sentinel or runs every step
             logger.warn(
                 '[Migration] getCompletedStepVersions() ignored non-JSON record',
                 { raw },
@@ -283,6 +284,7 @@ export class RNMigrationService implements MigrationService {
             }
             return parsed
         } catch {
+            // allow-swallow: an unreadable sentinel reads as not done, so the import runs again
             logger.warn(
                 '[Migration] readSentinel() ignored non-JSON sentinel value',
                 { raw },
@@ -409,6 +411,7 @@ const decodePerEntry = <Raw, Decoded>(
         try {
             decoded.push(decode(entry))
         } catch (err) {
+            // allow-swallow: `onError` records each undecodable entry and the rest still decode
             onError(entry, err)
         }
     }

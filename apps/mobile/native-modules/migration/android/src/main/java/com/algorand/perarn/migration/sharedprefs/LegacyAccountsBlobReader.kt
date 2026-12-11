@@ -91,7 +91,7 @@ internal class LegacyAccountsBlobReader(
 
     private fun parseAccountOrNull(obj: JSONObject): PreSixxAccountRow? = try {
         parseAccount(obj)
-    } catch (_: Exception) {
+    } catch (_: Exception) { // allow-swallow: an unparseable row is counted in `skipped`, which the payload reports
         null
     }
 

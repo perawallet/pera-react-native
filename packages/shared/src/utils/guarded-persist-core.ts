@@ -128,6 +128,7 @@ const parseEntries = (value: string): Nullable<QuarantinedState[]> => {
         const parsed: unknown = JSON.parse(value)
         return Array.isArray(parsed) ? (parsed as QuarantinedState[]) : null
     } catch {
+        // allow-swallow: a damaged quarantine list reads as null, and `writeQuarantine` keeps its bytes as an entry
         return null
     }
 }
@@ -191,6 +192,7 @@ const guardOptions = <S, U>(
     try {
         kv = getStorage()
     } catch {
+        // allow-swallow: a factory that throws leaves the store unpersisted, by design
         // An explicit undefined: omitting the key lets persist default to localStorage.
         return {
             ...options,
@@ -213,7 +215,7 @@ const guardOptions = <S, U>(
         try {
             onWritesBlocked?.(reason)
         } catch {
-            // The observer must not fail hydration.
+            // allow-swallow: the observer must not fail hydration
         }
     }
 
@@ -228,7 +230,7 @@ const guardOptions = <S, U>(
                 reportRun?.(options.name, codeVersion, result, counts)
             }
         } catch {
-            // Reporting never throws into a migration.
+            // allow-swallow: reporting never throws into a migration
         }
     }
 
@@ -256,6 +258,7 @@ const guardOptions = <S, U>(
         try {
             return migrationCounts?.(persistedState, migrated, version)
         } catch {
+            // allow-swallow: counts are telemetry, so a throwing counter reports none
             return undefined
         }
     }
@@ -277,6 +280,7 @@ const guardOptions = <S, U>(
                 raw: lastRaw,
             })
         } catch (error) {
+            // allow-swallow: writes are blocked and the failure is reported critical below
             blockWrites('quarantine-failed')
             reporter.critical(
                 new PersistedStateQuarantinedError(options.name, reason),
@@ -315,6 +319,7 @@ const guardOptions = <S, U>(
             try {
                 raw = kv.getItem(name)
             } catch (error) {
+                // allow-swallow: writes are blocked and the failure is reported critical below
                 blockWrites('unreadable')
                 reporter.critical(
                     new PersistedStateQuarantinedError(name, 'unreadable'),
@@ -331,6 +336,7 @@ const guardOptions = <S, U>(
                 // Unvalidated until migrate/merge, which take it as unknown anyway.
                 return value as StorageValue<U>
             } catch (error) {
+                // allow-swallow: `preserve` quarantines the unreadable blob
                 preserve('unreadable', error)
                 return null
             }
@@ -404,6 +410,7 @@ const guardOptions = <S, U>(
                 ? result.then(onMigrated, onFailure)
                 : onMigrated(result)
         } catch (error) {
+            // allow-swallow: `onFailure` handles it
             return onFailure(error)
         }
     }
@@ -412,6 +419,7 @@ const guardOptions = <S, U>(
         try {
             return merge(persistedState, currentState)
         } catch (error) {
+            // allow-swallow: `preserve` quarantines the state before the defaults are used
             preserve('merge-failed', error)
             return currentState
         }
@@ -444,7 +452,7 @@ const guardOptions = <S, U>(
                         })
                     }
                 } catch {
-                    // Retention bookkeeping must not fail hydration.
+                    // allow-swallow: retention bookkeeping must not fail hydration
                 }
             }
             return callback?.(hydrated, error)
