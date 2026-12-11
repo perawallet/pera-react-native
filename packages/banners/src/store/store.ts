@@ -54,8 +54,12 @@ export const useBannersStore: UseBoundStore<
             // autoOpenedBannerIds is intentionally NOT persisted — it's a
             // session-scoped flag so the carousel re-prompts each launch when
             // the server still flags a banner as 'select' or 'force'.
+            // A negative id is the geo-restricted country banner, whose id is
+            // new on every request, so its dismissal never matches again.
             partialize: state => ({
-                dismissedBannerIds: state.dismissedBannerIds,
+                dismissedBannerIds: state.dismissedBannerIds.filter(
+                    id => !id.startsWith('-'),
+                ),
             }),
         },
     ),
