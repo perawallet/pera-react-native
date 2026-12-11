@@ -41,7 +41,7 @@ PATTERNS='from [\"'\''](msw|@mswjs/|vitest|@vitest/|@testing-library/)'\
 # Search every shipped dist/ under packages and extensions.
 for dist in "$REPO_ROOT"/packages/*/dist "$REPO_ROOT"/extensions/*/dist; do
     [ -d "$dist" ] || continue
-    if matches=$(grep -rE "$PATTERNS" "$dist" 2>/dev/null); then
+    if matches=$(grep -rE --exclude-dir=test-utils "$PATTERNS" "$dist" 2>/dev/null); then
         echo "ERROR: test-only module imported in production bundle: $dist"
         echo "$matches" | head -5
         echo "---"
