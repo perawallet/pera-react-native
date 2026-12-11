@@ -9,8 +9,8 @@ pnpm capture:release-fixtures --tag v8.0.0 --verify   # captures again, lists ev
 pnpm lock:migrations --fixture release-fixtures/v8.0.0/manifest.json
 ```
 
-Exit codes: 0 clean, 1 `--verify` found a difference, 2 usage error or the set already exists, 3 the
-capture itself failed. A committed set is never overwritten.
+Exit codes: 0 clean, 1 `--verify` found a difference or the capture itself failed (stderr says which),
+2 usage error, unsupported tag or the set already exists. A committed set is never overwritten.
 
 ## How it works
 
@@ -51,7 +51,7 @@ Scenarios (`scenarios.ts`): `hd`, `algo25`, `watch`, `ledger`, `joint`, `passkey
 and `mix` (all six). Platforms are `ios` and `android`; they differ in how the keystore lays out
 passkey records.
 
-Every account is derived from the one mnemonic in `testSeed.ts`, which holds no funds. The capture
+Every account is derived from the one public mnemonic in `testSeed.ts`. The capture
 fails if a stored key is not derived from it.
 
 ## Adding a driver

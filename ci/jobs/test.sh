@@ -27,4 +27,3 @@ bash tools/dev/generate-config.sh
 VITEST_MAX_WORKERS=$WORKERS_PER_TASK pnpm exec turbo run test --concurrency="$turbo_concurrency"
 # A single vitest process, so it can take the whole total.
 VITEST_MAX_WORKERS=$total_workers pnpm run test:lanekeep
-VITEST_MAX_WORKERS=$total_workers pnpm run test:release-fixtures

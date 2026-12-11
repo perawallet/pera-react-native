@@ -81,6 +81,23 @@ export class ExistingSetError extends Error {
     }
 }
 
+/** Moves a finished set into place without ever merging into or replacing one that appeared meanwhile. */
+export const publishSet = (stagingSet: string, setDir: string): void => {
+    if (existsSync(setDir)) throw new ExistingSetError(setDir)
+    mkdirSync(resolve(setDir, '..'), { recursive: true })
+    try {
+        renameSync(stagingSet, setDir)
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+        // staging sits on another filesystem
+        cpSync(stagingSet, setDir, {
+            recursive: true,
+            errorOnExist: true,
+            force: false,
+        })
+    }
+}
+
 export class CaptureRunError extends Error {
     constructor(message: string) {
         super(message)
@@ -357,13 +374,7 @@ export const captureRelease = async (
         if (isVerify) {
             return { setDir, differences: compareSets(setDir, stagingSet) }
         }
-        mkdirSync(resolve(setDir, '..'), { recursive: true })
-        try {
-            renameSync(stagingSet, setDir)
-        } catch {
-            // staging may sit on another filesystem
-            cpSync(stagingSet, setDir, { recursive: true })
-        }
+        publishSet(stagingSet, setDir)
         return { setDir, differences: [] }
     } finally {
         process.removeListener('SIGINT', onSignal)
@@ -410,7 +421,7 @@ const main = async (): Promise<number> => {
         ) {
             return 2
         }
-        return 3
+        return 1
     }
 }
 

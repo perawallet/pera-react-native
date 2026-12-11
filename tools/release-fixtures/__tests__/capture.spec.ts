@@ -13,6 +13,7 @@
 import {
     mkdirSync,
     mkdtempSync,
+    readFileSync,
     readdirSync,
     rmSync,
     writeFileSync,
@@ -25,6 +26,7 @@ import {
     ExistingSetError,
     captureRelease,
     parseCaptureArgs,
+    publishSet,
     sanitizedEnv,
 } from '../capture'
 import { compareSets } from '../compareSets'
@@ -164,5 +166,43 @@ describe('compareSets', () => {
         writeFileSync(join(actual, 'a.json'), 'x')
 
         expect(compareSets(expected, actual)).toEqual([])
+    })
+})
+
+describe('publishSet', () => {
+    let root: string
+
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), 'publish-set-spec-'))
+    })
+
+    afterEach(() => {
+        rmSync(root, { recursive: true, force: true })
+    })
+
+    it('moves the staged set into a new directory', () => {
+        const staged = join(root, 'staging')
+        mkdirSync(staged)
+        writeFileSync(join(staged, 'manifest.json'), 'new')
+
+        publishSet(staged, join(root, 'out', 'v8.0.0'))
+
+        expect(
+            readFileSync(join(root, 'out', 'v8.0.0', 'manifest.json'), 'utf8'),
+        ).toBe('new')
+    })
+
+    it('refuses a set that appeared in the meantime and leaves it untouched', () => {
+        const staged = join(root, 'staging')
+        mkdirSync(staged)
+        writeFileSync(join(staged, 'manifest.json'), 'new')
+        const existing = join(root, 'v8.0.0')
+        mkdirSync(existing)
+        writeFileSync(join(existing, 'manifest.json'), 'committed')
+
+        expect(() => publishSet(staged, existing)).toThrow(ExistingSetError)
+        expect(readFileSync(join(existing, 'manifest.json'), 'utf8')).toBe(
+            'committed',
+        )
     })
 })

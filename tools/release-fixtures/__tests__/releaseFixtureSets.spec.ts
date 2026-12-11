@@ -27,7 +27,7 @@ import {
 } from '../keystoreRecords'
 import { parseManifest } from '../manifest'
 import { SCENARIOS } from '../scenarios'
-import { readSnapshot } from '../snapshot'
+import { readSnapshot, serializeJson } from '../snapshot'
 import { restoreSqlite } from '../sqlDump'
 import {
     TEST_SEED_ALGORAND_ADDRESSES,
@@ -87,6 +87,21 @@ describe('committed release fixture sets', () => {
                     file,
                     lockHash(readFileSync(join(dir, file), 'utf8')),
                 ]).toEqual([file, hash])
+            }
+        })
+
+        it('stores every JSON file in the canonical text form', () => {
+            const jsonFiles = listFiles(dir).filter(file =>
+                file.endsWith('.json'),
+            )
+
+            expect(jsonFiles.length).toBeGreaterThan(1)
+            for (const file of jsonFiles) {
+                const text = readFileSync(join(dir, file), 'utf8')
+                expect([file, serializeJson(JSON.parse(text))]).toEqual([
+                    file,
+                    text,
+                ])
             }
         })
 
@@ -177,6 +192,14 @@ describe('committed release fixture sets', () => {
                     }
                 }
                 expect(records.length).toBeGreaterThan(0)
+            })
+
+            it('keeps only the master key in the Keychain', () => {
+                expect(
+                    Object.keys(snapshot.keychain).filter(
+                        service => service !== 'app-secret',
+                    ),
+                ).toEqual([])
             })
 
             it('holds no secret outside the test seed', () => {

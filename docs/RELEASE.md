@@ -25,11 +25,15 @@ It tags the rc's _commit_, not `main`: that commit is what was built and put in 
 After a stable tag is cut, capture what that release writes to disk so the upgrade harness can replay it:
 
 ```sh
+git fetch origin tag v8.0.0
 pnpm capture:release-fixtures --tag v8.0.0
 pnpm lock:migrations --fixture release-fixtures/v8.0.0/manifest.json
+pnpm capture:release-fixtures --tag v8.0.0 --verify
 ```
 
-The first command boots the tag's own code headless in a temporary worktree and writes `release-fixtures/<tag>/` (the persisted MMKV, Keychain and SQLite state for every platform and account-kind scenario). The second pins the set, so a later edit to a captured file fails `check:migration-lock`. A committed set is never overwritten; `--verify` captures again and lists every file that differs. A tag with no driver in `tools/release-fixtures/drivers/` is refused. See `tools/release-fixtures/README.md` for the layout and for adding a driver.
+The capture boots the tag's own code headless in a temporary worktree and writes `release-fixtures/<tag>/` (the persisted MMKV, Keychain and SQLite state for every platform and account-kind scenario). The tag must exist locally. The lock command pins the set's manifest, which in turn pins every file by hash. `--verify` captures again and lists every file that differs from the committed set; run it before committing. Commit `release-fixtures/<tag>/` together with its new `migrations.lock` line.
+
+A committed set is never overwritten. A later edit to its manifest fails `pera/shipped-migrations-unchanged`, and an edit to any other captured file fails `tools/release-fixtures/__tests__/releaseFixtureSets.spec.ts`. A tag with no driver in `tools/release-fixtures/drivers/` is refused; `tools/release-fixtures/README.md` says how to add one.
 
 The capture installs and builds the tag, so it needs network access and write access to the repository's `.git/worktrees`. It does not run in CI.
 
