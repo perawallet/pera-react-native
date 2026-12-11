@@ -16,7 +16,8 @@ import { useStyles } from './styles'
 
 export type OnrampMinMaxPillProps = {
     onMin: () => void
-    onMax: () => void
+    /** Without it the pill is MIN alone. */
+    onMax?: () => void
 }
 
 // Floating pill that straddles the top-right edge of the receive card; it sets
@@ -40,20 +41,24 @@ export const OnrampMinMaxPill = ({ onMin, onMax }: OnrampMinMaxPillProps) => {
                 </PWText>
             </PWTouchableOpacity>
 
-            <PWView style={styles.divider} />
+            {onMax ? (
+                <>
+                    <PWView style={styles.divider} />
 
-            <PWTouchableOpacity
-                style={styles.segment}
-                onPress={onMax}
-                testID='onramp-max-button'
-            >
-                <PWText
-                    variant='captionMedium'
-                    style={styles.label}
-                >
-                    {t('onramp.form.max')}
-                </PWText>
-            </PWTouchableOpacity>
+                    <PWTouchableOpacity
+                        style={styles.segment}
+                        onPress={onMax}
+                        testID='onramp-max-button'
+                    >
+                        <PWText
+                            variant='captionMedium'
+                            style={styles.label}
+                        >
+                            {t('onramp.form.max')}
+                        </PWText>
+                    </PWTouchableOpacity>
+                </>
+            ) : null}
         </PWView>
     )
 }
