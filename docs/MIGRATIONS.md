@@ -21,16 +21,17 @@ This is the contract the kit is built to, not a description of code that exists:
 
 1. **A secret is deleted only after its replacement is proven to work, or its owner discarded it.**
    In TypeScript migration code, `pera/no-direct-secret-delete` flags a delete of secret material
-   unless it runs in the `remove` callback of `deleteVerified`, in a function whose first parameter
-   is annotated `DeleteAuthorization`, or, for a keystore record, through the `storage` of a keystore
+   unless it runs in the `remove` callback of the imported `deleteVerified` (a local binding of that
+   name does not count), in a function whose first parameter is annotated `DeleteAuthorization`, or, for a keystore record, through the `storage` of a keystore
    revision's `PeraMigrationContext` (the runner supervises that storage). The deletes it recognises
    are the platform wipes, the keystore API deletes (`clearKeystore`, `deleteKey`, `removeSecret`,
    `destroyMasterKey`, `clearAll`, `remove` or `clear` on a `keystore` or `secrets` handle) and
    `remove`, `removeItem` or `delete` of a `k/` or `m/` key. The `DeleteAuthorization` parameter must
    be required and typed exactly that (or `Readonly` of it), so an optional or nullable one does not
-   count. A platform wipe must pass the first parameter of its enclosing callback as the token, and
-   that parameter must belong to the function the call sits in (or a synchronous array callback
-   inside it). Inside a `deleteVerified` `remove` callback, or a function taking a
+   count. A platform wipe must pass, as the token, the first parameter of one of those two functions,
+   and that function must be the one the call sits in (or hold it only through synchronous array
+   callbacks). The `remove` callback of any other call qualifies only by annotating that parameter
+   `DeleteAuthorization`, since an unannotated one can be handed any value. Inside a `deleteVerified` `remove` callback, or a function taking a
    `DeleteAuthorization`, the token may only be handed to a call or read as `.proved`: storing,
    returning or capturing it is an error, so it is not replayed after the gate returns (handing it to
    another function is not tracked). A cast to `DeleteAuthorization` is an error: only the gate mints

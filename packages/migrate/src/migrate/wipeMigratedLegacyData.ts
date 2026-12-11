@@ -461,7 +461,7 @@ const wipeStore = async (
             path: 'store',
             completed,
             chainId,
-            remove: async (authorization, plan) => {
+            remove: async (authorization: DeleteAuthorization, plan) => {
                 await migration.wipeLegacyData(authorization, {
                     secrets: plan.refs,
                     storeLocations,
@@ -494,7 +494,7 @@ const wipeOrphans = async (
             path: 'orphaned-secrets',
             completed,
             chainId,
-            remove: (authorization, plan) =>
+            remove: (authorization: DeleteAuthorization, plan) =>
                 migration.wipeOrphanedLegacySecrets(authorization, plan.refs),
         })
     } finally {

@@ -126,10 +126,28 @@ const objectArgumentCall = fn => {
     return { property, call }
 }
 
-const isRemoveCallback = (fn, isGateOnly) => {
+// A local function named like the gate would mint its own token, so the callee
+// must be the imported `deleteVerified`, not a binding declared in this file.
+const isGateCallee = (callee, sourceCode) => {
+    if (callee.type !== 'Identifier' || callee.name !== GATE) return false
+    let scope = sourceCode.getScope(callee)
+    while (scope) {
+        const variable = scope.set.get(GATE)
+        if (variable) {
+            return variable.defs.every(def => def.type === 'ImportBinding')
+        }
+        scope = scope.upper
+    }
+    return true
+}
+
+const isGateRemoveCallback = (fn, sourceCode) => {
     const found = objectArgumentCall(fn)
-    if (found === null || keyName(found.property) !== 'remove') return false
-    return !isGateOnly || calleeName(found.call.callee) === GATE
+    return (
+        found !== null &&
+        keyName(found.property) === 'remove' &&
+        isGateCallee(found.call.callee, sourceCode)
+    )
 }
 
 const enclosingFunctions = node => {
@@ -140,10 +158,11 @@ const enclosingFunctions = node => {
     return functions
 }
 
-const isAuthorized = node =>
-    enclosingFunctions(node).some(
-        fn => hasAuthorizationParameter(fn) || isRemoveCallback(fn, true),
-    )
+const isAuthorizedFunction = (fn, sourceCode) =>
+    hasAuthorizationParameter(fn) || isGateRemoveCallback(fn, sourceCode)
+
+const isAuthorized = (node, sourceCode) =>
+    enclosingFunctions(node).some(fn => isAuthorizedFunction(fn, sourceCode))
 
 const isIterationCallback = fn => {
     const call = fn.parent
@@ -158,7 +177,10 @@ const isIterationCallback = fn => {
 
 // The token must be the first parameter of the function that owns it, reached
 // only through synchronous array callbacks. A closure made in `remove` and run
-// after the gate returns would otherwise carry the token past the gate.
+// after the gate returns would otherwise carry the token past the gate. Any
+// other call's `remove` callback can be handed any value, so it forwards a
+// token only when its parameter is annotated `DeleteAuthorization`, which only
+// the gate can mint.
 const forwardsOwnAuthorization = (node, sourceCode) => {
     const [argument] = node.arguments
     const token =
@@ -175,7 +197,7 @@ const forwardsOwnAuthorization = (node, sourceCode) => {
         if (fn === owner) {
             return (
                 fn.params[0] === def.name &&
-                (hasAuthorizationParameter(fn) || isRemoveCallback(fn, false))
+                isAuthorizedFunction(fn, sourceCode)
             )
         }
         if (!isIterationCallback(fn)) return false
@@ -353,7 +375,7 @@ export const noDirectSecretDelete = {
                 'Delete secret material in migration code only behind the verified-delete gate',
         },
         messages: {
-            wipe: "A platform wipe needs the gate's proof: call {{method}} inside the `remove` callback of `deleteVerified` with that callback's own authorization as the first argument.",
+            wipe: "A platform wipe needs the gate's proof: call {{method}} with the first parameter of the `remove` callback of the imported `deleteVerified`, or of a function whose first parameter is annotated `DeleteAuthorization`.",
             discard:
                 '{{method}} discards every secret the owner has. Run it inside the `remove` callback of `deleteVerified`, or in a function whose first parameter is a `DeleteAuthorization`.',
             keystoreDelete:
@@ -391,7 +413,7 @@ export const noDirectSecretDelete = {
             const [first] = fn.params
             if (
                 first?.type !== 'Identifier' ||
-                !(hasAuthorizationParameter(fn) || isRemoveCallback(fn, true)) ||
+                !isAuthorizedFunction(fn, sourceCode) ||
                 !isInScope(fn)
             ) {
                 return
@@ -441,11 +463,11 @@ export const noDirectSecretDelete = {
                     const isOwnBinding =
                         innermost !== undefined &&
                         functionName(innermost) === name
-                    if (!isOwnBinding && !isAuthorized(node)) report('discard')
+                    if (!isOwnBinding && !isAuthorized(node, sourceCode)) report('discard')
                     return
                 }
                 if (KEYSTORE_DELETE_CALLS.includes(name)) {
-                    if (!isAuthorized(node)) report('keystoreDelete')
+                    if (!isAuthorized(node, sourceCode)) report('keystoreDelete')
                     return
                 }
                 if (!isMember) return
@@ -456,7 +478,7 @@ export const noDirectSecretDelete = {
                 ) {
                     if (
                         !isMapOrSet(receiver, sourceCode) &&
-                        !isAuthorized(node)
+                        !isAuthorized(node, sourceCode)
                     ) {
                         report('keystoreDelete', `${name}()`)
                     }
@@ -468,7 +490,7 @@ export const noDirectSecretDelete = {
                     key !== undefined &&
                     isKeystoreKey(key, sourceCode) &&
                     !isMapOrSet(receiver, sourceCode) &&
-                    !isAuthorized(node) &&
+                    !isAuthorized(node, sourceCode) &&
                     !(
                         isSupervisedRevision(filename) &&
                         isRevisionContextStorage(receiver, sourceCode)

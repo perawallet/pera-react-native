@@ -52,8 +52,14 @@ tester.run(RULE, noDirectSecretDelete, {
             }
         }`),
         inStep(`deleteAgainstProof({
-            remove: async (authorization, plan) =>
+            remove: async (authorization: DeleteAuthorization, plan) =>
                 migration.wipeLegacyData(authorization, plan.refs),
+        })`),
+        inStep(`import { deleteVerified } from '@perawallet/wallet-core-shared'
+        deleteVerified({
+            remove: async authorization => {
+                await migration.wipeLegacyData(authorization, scope)
+            },
         })`),
         inStep(`deleteVerified({
             remove: async authorization => {
@@ -123,6 +129,45 @@ tester.run(RULE, noDirectSecretDelete, {
         },
     ],
     invalid: [
+        {
+            ...inStep(`deleteAgainstProof({
+                remove: async (authorization, plan) =>
+                    migration.wipeLegacyData(authorization, plan.refs),
+            })`),
+            errors: [{ messageId: 'wipe' }],
+        },
+        {
+            ...inStep(`runLater({
+                remove: async token => {
+                    await module.wipeMigratedLegacyData(token.proved, [], [])
+                },
+            })`),
+            errors: [{ messageId: 'wipe' }],
+        },
+        {
+            ...inStep(`const deleteVerified = ({ remove }) => remove({ proved: 99 })
+            deleteVerified({
+                remove: async authorization => {
+                    await migration.wipeLegacyData(authorization, scope)
+                },
+            })`),
+            errors: [{ messageId: 'wipe' }],
+        },
+        {
+            ...inStep(`const deleteVerified = ({ remove }) => remove({ proved: 99 })
+            deleteVerified({
+                remove: async () => { storage.remove('k/a') },
+            })`),
+            errors: [{ messageId: 'keystoreKeyDelete' }],
+        },
+        {
+            ...inStep(`gate.deleteVerified({
+                remove: async authorization => {
+                    await migration.wipeLegacyData(authorization, scope)
+                },
+            })`),
+            errors: [{ messageId: 'wipe' }],
+        },
         {
             ...inStep(`const run = async (authorization: Token) => {
                 await migration.wipeLegacyData(other, scope)
