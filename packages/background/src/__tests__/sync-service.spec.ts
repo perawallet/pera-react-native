@@ -256,6 +256,9 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         },
         isPeraNetworkError: (error: unknown) =>
             error instanceof Error && error.name === 'PeraNetworkError',
+        isIntegrityRequiredError: (error: unknown) =>
+            error instanceof Error && error.name === 'IntegrityRequiredError',
+        createIntegrityHolds: actualShared.createIntegrityHolds,
         getHttpStatus: actualShared.getHttpStatus,
         registerStore: vi.fn(),
         isChainRefusedError: () => false,
@@ -1033,23 +1036,44 @@ describe('SyncService', () => {
         expect(mockSendShouldRefreshRequest).not.toHaveBeenCalled()
     })
 
-    it('keeps asking after an integrity refusal: it clears once the extension holds a token', async () => {
+    it('holds the change signal after an integrity refusal until the token changes, then asks again', async () => {
+        const { setIntegrityTokenProvider } = await vi.importActual<
+            typeof import('@perawallet/wallet-core-shared')
+        >('@perawallet/wallet-core-shared')
+        const { logger } = await import('@perawallet/wallet-core-shared')
         mockSendShouldRefreshRequest.mockRejectedValue(
             Object.assign(new Error('[integrity] 401'), {
                 name: 'IntegrityRequiredError',
                 status: 401,
+                hadToken: false,
             }),
         )
 
-        service.start()
-        await vi.advanceTimersByTimeAsync(50) // 1st tick: force-sync
-        await vi.advanceTimersByTimeAsync(3100) // 2nd tick: should-refresh -> refused
-        mockSendShouldRefreshRequest.mockClear()
-        await vi.advanceTimersByTimeAsync(60_000) // past the tick backoff
+        try {
+            service.start()
+            await vi.advanceTimersByTimeAsync(50) // 1st tick: force-sync
+            await vi.advanceTimersByTimeAsync(3100) // 2nd tick: should-refresh -> refused
+            mockSendShouldRefreshRequest.mockClear()
+            await vi.advanceTimersByTimeAsync(60_000) // same (no) token: held
 
-        service.stop()
+            expect(mockSendShouldRefreshRequest).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
 
-        expect(mockSendShouldRefreshRequest).toHaveBeenCalled()
+            // JWT-shaped: a hold names a token by its `exp` claim.
+            setIntegrityTokenProvider(
+                () => `h.${btoa(JSON.stringify({ exp: 2_000_000_000 }))}.s`,
+            )
+            mockSendShouldRefreshRequest.mockResolvedValue({
+                refresh: false,
+                round: null,
+            })
+            await vi.advanceTimersByTimeAsync(3100)
+
+            expect(mockSendShouldRefreshRequest).toHaveBeenCalledTimes(1)
+        } finally {
+            service.stop()
+            setIntegrityTokenProvider(() => null)
+        }
     })
 
     it('treats 403 the same as 401 for the auth backoff', async () => {

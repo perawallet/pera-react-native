@@ -644,6 +644,59 @@ describe('createEthereumAccountStateOps', () => {
             },
         )
 
+        it('follows the RPC head while the extension holds no token, and asks again once it does', async () => {
+            const { config } = await import('@perawallet/wallet-core-config')
+            const { setIntegrityTokenProvider } =
+                await import('@perawallet/wallet-core-shared')
+            const saved = {
+                webIntegrityBearerEnabled: config.webIntegrityBearerEnabled,
+                backendAPIKey: config.backendAPIKey,
+            }
+            let shouldRefreshRequests = 0
+            server.use(
+                // The extension's backend takes the bearer alone, unlike the
+                // keyed fixture's.
+                http.post(`${PERA_URL}${SHOULD_REFRESH_PATH}`, () => {
+                    shouldRefreshRequests += 1
+                    return HttpResponse.json({ refresh: false })
+                }),
+                ...evmRpcHandlers({
+                    rpcUrl: RPC_URL,
+                    responses: { eth_blockNumber: '0x30' },
+                }),
+            )
+            const ops = createEthereumAccountStateOps(
+                contextWith(['blockFollowing']),
+                ETHEREUM,
+            )
+
+            try {
+                Object.assign(config, {
+                    webIntegrityBearerEnabled: true,
+                    backendAPIKey: '',
+                })
+                await expect(
+                    ops.fetchChangeSignal([ADDRESS], SCOPE, 40),
+                ).resolves.toEqual({ changed: true, cursor: 48 })
+                await expect(
+                    ops.fetchChangeSignal([ADDRESS], SCOPE, 48),
+                ).resolves.toEqual({ changed: false, cursor: 48 })
+                expect(shouldRefreshRequests).toBe(0)
+
+                // JWT-shaped: a hold names a token by its `exp` claim.
+                setIntegrityTokenProvider(
+                    () => `h.${btoa(JSON.stringify({ exp: 2_000_000_000 }))}.s`,
+                )
+                await expect(
+                    ops.fetchChangeSignal([ADDRESS], SCOPE, 48),
+                ).resolves.toEqual({ changed: false, cursor: 48 })
+                expect(shouldRefreshRequests).toBe(1)
+            } finally {
+                Object.assign(config, saved)
+                setIntegrityTokenProvider(() => null)
+            }
+        })
+
         it('follows the RPC head without logging a warning once the backend refuses the chain', async () => {
             const { resetPeraScopeRefusals } =
                 await import('@perawallet/wallet-core-config')

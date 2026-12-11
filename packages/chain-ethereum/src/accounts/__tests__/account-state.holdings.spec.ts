@@ -23,7 +23,11 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { getAddress, type Hex } from 'viem'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { logger, PeraNetworkError } from '@perawallet/wallet-core-shared'
+import {
+    isIntegrityRequiredError,
+    logger,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
 import { useHeldListedTokensStore } from '@perawallet/wallet-core-accounts'
 import { createEthereumAccountStateOps } from '../account-state'
 import type { WhitelistItemResponse } from '../../assets/api/schema'
@@ -356,6 +360,44 @@ describe('fetchAccountState token holdings', () => {
             })
         },
     )
+
+    it('reads the native balance and stored tokens when the extension holds no token for the list', async () => {
+        const { config } = await import('@perawallet/wallet-core-config')
+        const saved = {
+            webIntegrityBearerEnabled: config.webIntegrityBearerEnabled,
+            backendAPIKey: config.backendAPIKey,
+        }
+        storedHoldings.ids = ['native', USDC]
+        server.use(
+            ...rpcAtBlock('0x64', erc20CallResponder({ [USDC]: token(60n) })),
+        )
+        const ops = createEthereumAccountStateOps(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        try {
+            Object.assign(config, {
+                webIntegrityBearerEnabled: true,
+                backendAPIKey: '',
+            })
+            const state = await ops.fetchAccountState(ADDRESS, SCOPE, HINT)
+
+            expect(
+                state.holdings.map(h => [h.assetId, h.amount.toFixed()]),
+            ).toEqual([
+                ['native', '1'],
+                [USDC, '60'],
+            ])
+            expect(
+                isIntegrityRequiredError(
+                    state.unrefreshedHoldings?.fungibles?.error,
+                ),
+            ).toBe(true)
+        } finally {
+            Object.assign(config, saved)
+        }
+    })
 
     it('rejects the whole read when the balance call fails', async () => {
         server.use(
