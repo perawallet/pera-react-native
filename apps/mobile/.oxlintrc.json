@@ -133,6 +133,11 @@
         "no-restricted-properties": [
           "error",
           {
+            "object": "Math",
+            "property": "random",
+            "message": "Draw randomness from crypto.getRandomValues (packages/kms/src/crypto/random.ts has uniform-int and shuffle helpers), never Math.random. A use that needn't be unpredictable (animation, retry jitter) takes an oxlint-disable-next-line comment giving its reason."
+          },
+          {
             "object": "StyleSheet",
             "property": "create",
             "message": "Style with makeStyles from @rneui/themed, in a styles.ts beside the component."
@@ -166,6 +171,11 @@
       "rules": {
         "no-restricted-properties": [
           "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Draw randomness from crypto.getRandomValues (packages/kms/src/crypto/random.ts has uniform-int and shuffle helpers), never Math.random. A use that needn't be unpredictable (animation, retry jitter) takes an oxlint-disable-next-line comment giving its reason."
+          },
           {
             "object": "StyleSheet",
             "property": "create",
