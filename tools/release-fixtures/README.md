@@ -54,7 +54,11 @@ passkey records.
 Every account is derived from the one public mnemonic in `testSeed.ts`. The capture
 fails if a stored key is not derived from it.
 
-## Adding a driver
+## Adding a tag or a driver
+
+A tag whose persistence layout an existing driver still boots only needs adding to that driver's
+`tags` in `RELEASE_FIXTURE_DRIVERS` (`drivers/index.ts`). The capture's account-kind, seed and
+network checks fail the run if the driver does not actually fit.
 
 A tag whose persisted format or runtime wiring differs from `chain-canary21` needs its own driver
 under `drivers/<id>/` and an entry in `RELEASE_FIXTURE_DRIVERS` (`drivers/index.ts`) naming the tags
