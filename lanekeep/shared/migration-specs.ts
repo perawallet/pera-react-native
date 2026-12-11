@@ -21,7 +21,6 @@ export const SQL_MIGRATION_INDEX = 'packages/database/src/migrations/index.ts'
  * entry once a spec names it.
  */
 export const SQL_MIGRATIONS_WITHOUT_SPEC: readonly string[] = [
-    '0000_initial',
     '0001_add_balance_impacts',
     '0002_add_close_amount',
     '0003_add_is_frozen',
