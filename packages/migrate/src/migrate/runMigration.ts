@@ -35,6 +35,7 @@ import {
 } from './runExtrasMigration'
 import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
+import { useMigrationGateStore } from '../store'
 import {
     getPendingSteps,
     getStepTargetVersions,
@@ -80,6 +81,7 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
             pending,
         })
     } catch (err) {
+        // allow-swallow: only logs the step versions
         logger.error('[Migration] failed to log step versions', {
             error: toError(err),
         })
@@ -103,7 +105,7 @@ const reportAccountsStep = (
             ...result,
         })
     } catch {
-        // Reporting never changes how the migration ends.
+        // allow-swallow: reporting never changes how the migration ends
     }
 }
 
@@ -116,10 +118,20 @@ const reportAccountsLoopResult = (
         changed: result.imported,
         downgraded: result.downgraded,
         failed: result.failed.length,
+        skipped: result.skipped,
     }
-    if (result.failed.length > 0) {
+    const unreadReason = result.failed.flatMap(f =>
+        f.cause.kind === 'unread' ? [f.cause.reason] : [],
+    )[0]
+    if (result.failed.some(f => f.cause.kind === 'threw')) {
         reportAccountsStep(
             { outcome: 'failed', reason: 'threw' },
+            counts,
+            result.importedByKind,
+        )
+    } else if (unreadReason !== undefined) {
+        reportAccountsStep(
+            { outcome: 'deferred', reason: unreadReason },
             counts,
             result.importedByKind,
         )
@@ -254,6 +266,7 @@ const runMigrationWithLegacyData = async (
         failed: [],
         downgraded: 0,
         importedByKind: {},
+        results: {},
     }
     const seen = data.accounts.length + data.undecodableAccounts.length
     if (accountsPending) {
@@ -281,6 +294,9 @@ const runMigrationWithLegacyData = async (
                 error,
             }
         }
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults(accountResult.results)
         // Before the extras run, so an extras failure never changes this event.
         reportAccountsLoopResult(seen, accountResult)
     }
@@ -294,6 +310,7 @@ const runMigrationWithLegacyData = async (
             walletConnectSessionKeys,
         })
     } catch (err) {
+        // allow-swallow: returned below as `extras-threw`; the sentinel stays unset and the import runs again
         const error = toError(err)
         logger.error(
             '[Migration] runExtrasMigration threw; sentinel not set, will retry next launch',
@@ -302,6 +319,7 @@ const runMigrationWithLegacyData = async (
         await recordSucceededSteps(migration, {
             accountsSucceeded:
                 accountsPending && accountResult.failed.length === 0,
+            hasAccountFailures: accountResult.failed.length > 0,
             extras: null,
             pendingExtras,
         })
@@ -317,6 +335,7 @@ const runMigrationWithLegacyData = async (
 
     await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
+        hasAccountFailures: accountResult.failed.length > 0,
         extras: extrasResult,
         pendingExtras,
     })
@@ -362,6 +381,7 @@ const runMigrationWithLegacyData = async (
     try {
         await migration.markMigrationComplete(sourcePlatform)
     } catch (err) {
+        // allow-swallow: returned below as `mark-complete-threw`; the sentinel stays unset and the import runs again
         const error = toError(err)
         logger.error(
             '[Migration] markMigrationComplete threw; sentinel not set, will retry next launch',
@@ -396,6 +416,7 @@ const recordSucceededSteps = async (
     migration: MigrationService,
     args: {
         accountsSucceeded: boolean
+        hasAccountFailures: boolean
         extras: Nullable<ExtrasMigrationResult>
         pendingExtras: ExtrasMigrationStepName[]
     },
@@ -405,6 +426,8 @@ const recordSucceededSteps = async (
     if (args.extras) {
         const failedSteps = new Set(args.extras.failed.map(f => f.step))
         for (const step of args.pendingExtras) {
+            // A passkey whose account failed this run was skipped, so it runs again once the account imports.
+            if (step === 'passkeys' && args.hasAccountFailures) continue
             if (!failedSteps.has(step)) succeeded.push(step)
         }
     }
@@ -418,6 +441,7 @@ const recordSucceededSteps = async (
         }
         await migration.setCompletedStepVersions(next)
     } catch (err) {
+        // allow-swallow: unrecorded step versions make the steps run again next launch
         logger.error('[Migration] failed to record step versions', {
             error: toError(err),
         })

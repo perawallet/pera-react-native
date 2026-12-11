@@ -19,9 +19,10 @@ import type {
 } from '@perawallet/wallet-extension-platform'
 import { algorandAddressOf } from '../../accounts/vocabulary'
 import { hdWalletEntropyToIndices } from './legacyKeyConversion'
-import type {
-    ImportedHdRoot,
-    MigrateAccountArgs,
+import {
+    LegacyKeyUnreadError,
+    type ImportedHdRoot,
+    type MigrateAccountArgs,
 } from '@perawallet/wallet-core-migrate'
 
 export const migrateHdAccount = async (
@@ -55,16 +56,12 @@ const lookupHdParentAndChild = ({
     const walletId = account.hdSeedId
     if (!walletId) throw new Error('HD account missing hdSeedId')
 
+    // A wallet or key entry the reader dropped is a read fault, not a missing account.
     const parent = hdSeedsById.get(walletId)
-    if (!parent)
-        throw new Error(`HD parent wallet ${walletId} not found in payload`)
+    if (!parent) throw new LegacyKeyUnreadError('corrupt')
 
     const childKey = parent.keys.find(k => k.address === account.address)
-    if (!childKey) {
-        throw new Error(
-            `HD parent ${walletId} has no key entry for ${account.address}`,
-        )
-    }
+    if (!childKey) throw new LegacyKeyUnreadError('corrupt')
 
     return { parent, childKey }
 }

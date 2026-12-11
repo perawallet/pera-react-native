@@ -66,6 +66,7 @@ export const CardSignInScreen = () => {
                                     'peraCard.sign_in.email_placeholder',
                                 )}
                                 keyboardType='email-address'
+                                autoComplete='username'
                                 autoCapitalize='none'
                                 autoCorrect={false}
                                 returnKeyType='next'

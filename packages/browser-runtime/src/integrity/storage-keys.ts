@@ -26,3 +26,6 @@ export const INTEGRITY_LAST_FAILURE_SESSION_KEY = 'integrity:last-failure'
 export const INTEGRITY_REVOCATIONS_SESSION_KEY = 'integrity:revocations'
 /** chrome.storage.session: user-initiated enrolment retries this session. */
 export const INTEGRITY_USER_RETRIES_SESSION_KEY = 'integrity:user-retries'
+/** chrome.storage.session: `at` of the last enrolment failure an extension page reported. Pages write it, not the worker. */
+export const INTEGRITY_ENROL_FAILURE_REPORTED_SESSION_KEY =
+    'integrity:enrol-failure-reported'

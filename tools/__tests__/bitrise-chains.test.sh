@@ -12,15 +12,15 @@ PIPELINES_YML="$ROOT_DIR/ci/pipelines.yml"
 failures=0
 
 # The Pera services the backend serves for every EVM network; change them only
-# with the backend. NFTs are served for Ethereum alone: the backend
-# answers 422 `nft_not_supported` on any other network that lists `nfts`.
+# with the backend. NFTs are served on every mainnet, whose Alchemy NFT API the
+# backend checked live, and on Ethereum Sepolia; the other testnets don't list
+# them until the backend's testnet deployment is checked for them.
 # Approvals are served on mainnets but Avalanche, whose getLogs range cap the
 # backend's history sweep can't work within; the rest answer 422
 # `approvals_not_supported`.
 EVM_STAGING_SERVICES="prices,assets,history,blockFollowing,contracts,simulations,tokenSearch"
-ETHEREUM_STAGING_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch"
-EVM_APPROVALS_SERVICES="prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch"
-ETHEREUM_APPROVALS_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch"
+EVM_NFT_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch"
+EVM_NFT_APPROVALS_SERVICES="prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch"
 
 # Every build-gated chain and network, from the table generate-config.sh bakes
 # from. The expectations below are chain-ethereum's; another chain package
@@ -117,10 +117,11 @@ for source in bitrise pipelines; do
         done <<< "$EVM_RPC_URL_ENVS"
         while read -r services_env; do
             expected="$EVM_STAGING_SERVICES"
-            [[ "$services_env" == ETHEREUM_* ]] && expected="$ETHEREUM_STAGING_SERVICES"
+            if [[ "$services_env" == ETHEREUM_* || "$services_env" == *_MAINNET_* ]]; then
+                expected="$EVM_NFT_SERVICES"
+            fi
             if [[ "$services_env" == *_MAINNET_* && "$services_env" != AVALANCHE_* ]]; then
-                expected="$EVM_APPROVALS_SERVICES"
-                [[ "$services_env" == ETHEREUM_* ]] && expected="$ETHEREUM_APPROVALS_SERVICES"
+                expected="$EVM_NFT_APPROVALS_SERVICES"
             fi
             check "${job} lists the ${services_env}" \
                 "$expected" "$("$env_of" "$job" "$services_env")"

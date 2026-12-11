@@ -73,6 +73,8 @@ describe('useMigrationSimulatorStore', () => {
             storeInAppSandbox: false,
             keyFault: 'none',
             includeEmptyStoreBeside: false,
+            keystoreFault: 'none',
+            corruptAccountsDatabase: false,
         })
         const state = useMigrationSimulatorStore.getState()
         expect(state.results[0].outcome).toMatchObject({
@@ -113,6 +115,23 @@ describe('useMigrationSimulatorStore', () => {
         )
     })
 
+    it('passes the Keystore fault and the corrupt accounts database through to the simulator', async () => {
+        const devTools = createDevTools()
+        mocks.devTools = devTools
+        await useMigrationSimulatorStore.getState().loadPlansIfNeeded()
+        useMigrationSimulatorStore.getState().setKeystoreFault('invalidated')
+        useMigrationSimulatorStore.getState().setCorruptAccountsDatabase(true)
+
+        await useMigrationSimulatorStore.getState().generate()
+
+        expect(devTools.simulateLegacyDatabase).toHaveBeenCalledWith(
+            expect.objectContaining({
+                keystoreFault: 'invalidated',
+                corruptAccountsDatabase: true,
+            }),
+        )
+    })
+
     it('records a failed simulation as an error row', async () => {
         const devTools = createDevTools()
         vi.mocked(devTools.simulateLegacyDatabase).mockRejectedValue(
@@ -148,10 +167,24 @@ describe('useMigrationSimulatorStore', () => {
 
         await useMigrationSimulatorStore.getState().generatePreSixxAccounts()
 
-        expect(devTools.simulatePreSixxAccounts).toHaveBeenCalledOnce()
+        expect(devTools.simulatePreSixxAccounts).toHaveBeenCalledWith({
+            blobFault: 'none',
+        })
         expect(
             useMigrationSimulatorStore.getState().results[0].outcome,
         ).toMatchObject({ kind: 'done', detail: 'blob written' })
+    })
+
+    it('writes the pre-6.x blob with the chosen blob fault', async () => {
+        const devTools = createDevTools()
+        mocks.devTools = devTools
+        useMigrationSimulatorStore.getState().setPreSixxBlobFault('corrupt')
+
+        await useMigrationSimulatorStore.getState().generatePreSixxAccounts()
+
+        expect(devTools.simulatePreSixxAccounts).toHaveBeenCalledWith({
+            blobFault: 'corrupt',
+        })
     })
 
     it('writes orphaned Keychain secrets through the dev tools', async () => {

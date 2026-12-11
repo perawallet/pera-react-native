@@ -205,6 +205,15 @@ auditConfig:
     # vite, vitest, jest-util), which match our own globs, never user input, and
     # never ship to a device. Drop this entry once patched releases are out.
     - GHSA-fc5q-39xc-vjpf # picomatch: ReDoS through single-branch repeated extglobs
+    # css-what is fixed only in 8.1.0, which is ESM-only, so it cannot be forced
+    # under css-select 5 (requires css-what ^6.1.0); react-native-svg's latest
+    # still asks for css-select ^5. css-select only runs in react-native-svg's
+    # CSS renderers, which the app reaches only through react-native-qrcode-svg's
+    # `logoSVG` prop. No QRCode passes it, and that path parses bundled assets,
+    # never remote SVG. Drop these once react-native-svg moves to css-select 7.
+    - GHSA-4x64-245j-54h4 # css-what: accepts and re-emits raw CSS structural characters
+    - GHSA-2xp8-p559-r942 # css-what: deeply nested selectors overflow the parser
+    - GHSA-9j36-46c5-8qff # css-what: serializing deeply nested selector ASTs exhausts the stack
 
 minimumReleaseAgeExclude:
   # @algorandfoundation/keystore is deliberately NOT listed: nothing in the
@@ -527,6 +536,9 @@ overrides:
   '@walletconnect/utils>ox': 0.14.56
   picomatch@3: 3.0.1
   picomatch@4: 4.0.4
+  # GHSA-vr58-973w-rrxh (unbounded recursion in Any.fromObject), patched in
+  # 7.6.6. Only @grpc/proto-loader under firestore's Node entry pulls it in.
+  protobufjs@<7.6.6: 7.6.6
   react: 19.3.0
   react-dom: 19.3.0
   react-native: 0.88.0

@@ -44,6 +44,7 @@ import { typedDomainErrors } from './rules/typed-domain-errors.js'
 import { queryPendingGated } from './rules/query-pending-gated.js'
 import { componentLogicInHook } from './rules/component-logic-in-hook.js'
 import { noNativeModalPresentation } from './rules/no-native-modal-presentation.js'
+import { noSwallowedMigrationErrors } from './rules/no-swallowed-migration-errors.js'
 
 // A mobile-source rule needs its own override in apps/mobile/.oxlintrc.json:
 // oxlint resolves an inherited override's globs from the extending config's
@@ -85,5 +86,6 @@ export default {
         'query-pending-gated': queryPendingGated,
         'component-logic-in-hook': componentLogicInHook,
         'no-native-modal-presentation': noNativeModalPresentation,
+        'no-swallowed-migration-errors': noSwallowedMigrationErrors,
     },
 }

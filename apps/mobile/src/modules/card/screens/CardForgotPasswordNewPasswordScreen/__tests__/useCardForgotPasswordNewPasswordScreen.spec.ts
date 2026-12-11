@@ -105,6 +105,14 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
         expect(result.current.password).toBe('')
     })
 
+    it("exposes the account's email for password managers", () => {
+        const { result } = renderHook(() =>
+            useCardForgotPasswordNewPasswordScreen(),
+        )
+
+        expect(result.current.email).toBe('typed@x.com')
+    })
+
     describe('confirm submission outcomes', () => {
         const VALID_PASSWORD = 'CorrectHorse7Battery!'
 

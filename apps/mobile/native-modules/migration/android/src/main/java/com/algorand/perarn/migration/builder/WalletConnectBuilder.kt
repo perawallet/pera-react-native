@@ -19,6 +19,7 @@ import com.algorand.perarn.migration.database.WalletConnectV2SessionRow
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
+import org.json.JSONException
 import org.json.JSONObject
 
 internal fun List<WalletConnectV1SessionRow>.toWalletConnectV1Array(): WritableArray {
@@ -81,7 +82,7 @@ private fun parsePeerMeta(json: String): WritableMap {
             }
         }
         map.putArray("icons", icons)
-    } catch (_: Throwable) {
+    } catch (_: JSONException) {
         map.putString("name", "")
         map.putString("url", "")
         map.putString("description", "")

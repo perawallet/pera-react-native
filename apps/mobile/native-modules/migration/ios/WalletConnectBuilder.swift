@@ -64,7 +64,7 @@ enum WalletConnectBuilder {
             "topic": urlMeta.topic,
             "version": urlMeta.version,
         ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+        guard let data = try? JSONSerialization.data(withJSONObject: payload), // allow-swallow: serializes this function's own payload; it falls back to an empty object
               let json = String(data: data, encoding: .utf8) else {
             return "{}"
         }

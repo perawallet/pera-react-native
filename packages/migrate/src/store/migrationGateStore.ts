@@ -18,6 +18,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { MigrationStepVersions } from '@perawallet/wallet-extension-platform'
+import type { LegacyAccountImportResults } from '../migrate/types'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { holdsLegacyAccountKey } from '../migrate/legacyAccountKey'
 
@@ -31,23 +32,36 @@ export type LegacyWipeBlock = {
 }
 
 type MigrationGateState = {
+    /** A gate decision is owed. */
     isChecking: boolean
     needsMigration: boolean
     dismissed: boolean
+    /** The import itself has started this session; set by the splash only. */
     hasStarted: boolean
+    /** A gate check is running; dedupes concurrent subscribers. */
+    isCheckInFlight: boolean
+    /** The last decision was made with the flag off, so it is re-made when the flag activates. */
+    isWaitingOnFlag: boolean
     skipped: boolean
     legacyWipeBlock: Nullable<LegacyWipeBlock>
     /** Addresses the accounts step must leave alone once the user removes them. */
     removedAccountAddresses: string[]
     /** Removed addresses whose signing material was present in the new keystore. */
     removedKeyAddresses: string[]
+    /** How the accounts step left each Pera 6 address on its last run; the wipe's proof. Addresses and result names only. */
+    legacyImportResults: LegacyAccountImportResults
 }
 
 type MigrationGateActions = {
+    setLegacyImportResults: (results: LegacyAccountImportResults) => void
     setLegacyWipeBlock: (block: Nullable<LegacyWipeBlock>) => void
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
     markStarted: () => void
+    beginCheck: () => void
+    waitForFlag: () => void
+    /** Undoes "Do not show again" and asks the gate to decide again. */
+    requestImport: () => void
     setStatus: (input: { needsMigration: boolean }) => void
     dismiss: () => void
     setSkipped: () => void
@@ -62,10 +76,13 @@ const initialState: MigrationGateState = {
     needsMigration: false,
     dismissed: false,
     hasStarted: false,
+    isCheckInFlight: false,
+    isWaitingOnFlag: false,
     skipped: false,
     legacyWipeBlock: null,
     removedAccountAddresses: [],
     removedKeyAddresses: [],
+    legacyImportResults: {},
 }
 
 export const useMigrationGateStore = create<MigrationGateStore>()(
@@ -73,11 +90,33 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         set => ({
             ...initialState,
             markStarted: () => set({ hasStarted: true }),
+            beginCheck: () => set({ isCheckInFlight: true }),
+            waitForFlag: () =>
+                set({
+                    needsMigration: false,
+                    isChecking: false,
+                    isWaitingOnFlag: true,
+                }),
+            requestImport: () =>
+                set({
+                    skipped: false,
+                    dismissed: false,
+                    hasStarted: false,
+                    isWaitingOnFlag: false,
+                    isChecking: true,
+                }),
             setStatus: ({ needsMigration }) =>
-                set({ needsMigration, isChecking: false }),
+                set({
+                    needsMigration,
+                    isChecking: false,
+                    isCheckInFlight: false,
+                    isWaitingOnFlag: false,
+                }),
             dismiss: () => set({ dismissed: true }),
             setSkipped: () => set({ skipped: true }),
             clearSkipped: () => set({ skipped: false }),
+            setLegacyImportResults: results =>
+                set({ legacyImportResults: results }),
             setLegacyWipeBlock: block => set({ legacyWipeBlock: block }),
             recordRemovedAccount: account => {
                 const { custody } = account
@@ -117,14 +156,15 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            // Only `skipped`, the wipe verdict and removals survive cold launches.
+            // Only `skipped`, the wipe verdict, removals and import results survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
-            // hasStarted) re-evaluate on every launch.
+            // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
                 skipped: state.skipped,
                 legacyWipeBlock: state.legacyWipeBlock,
                 removedAccountAddresses: state.removedAccountAddresses,
                 removedKeyAddresses: state.removedKeyAddresses,
+                legacyImportResults: state.legacyImportResults,
             }),
         },
     ),

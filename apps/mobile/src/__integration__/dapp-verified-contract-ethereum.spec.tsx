@@ -357,7 +357,7 @@ describe('Flow: a dApp asks to call a contract whose source is verified', () => 
         useRemoteConfigStore.getState().resetState()
     })
 
-    it("Given a swap on a verified router, when it is reviewed, then it is titled by its function, still says the transaction wasn't checked and leaves the raw call to the technical details, which show the function and its arguments from the verified source and name the user's account", async () => {
+    it("Given a swap on a verified router Pera doesn't curate, when it is reviewed, then it keeps the generic title and still says the transaction wasn't checked, and the technical details show the function, marked as named by the contract's author, with its arguments from the verified source naming the user's account", async () => {
         await review(
             ROUTER,
             SWAP_DATA,
@@ -370,18 +370,31 @@ describe('Flow: a dApp asks to call a contract whose source is verified', () => 
         )
 
         await waitFor(
-            () => expect(reviewTitle()).toBe('Swap exact ETH for tokens'),
+            () =>
+                expect(
+                    screen.getByTestId('ethereum_contract_call_warning'),
+                ).toBeTruthy(),
             { timeout: 15_000 },
         )
-        expect(
-            screen.getByTestId('ethereum_contract_call_warning'),
-        ).toBeTruthy()
         expect(screen.queryByTestId('ethereum_contract_call_data')).toBeNull()
 
         await openSettledTechnicalDetails()
         expect(screen.getByTestId(FUNCTION_ROW).textContent).toContain(
             'swapExactETHForTokens',
         )
+        expect(
+            screen.getByTestId('ethereum_function_named_by_contract'),
+        ).toBeTruthy()
+
+        // Back on the review once the call has decoded, so the title had its chance to change.
+        fireEvent.click(screen.getAllByTestId('navigation_back_button')[0])
+        await waitFor(() => {
+            expect(
+                screen.queryByTestId('transaction_details_screen'),
+            ).toBeNull()
+        })
+        expect(reviewTitle()).toBe('signing.review.title_contract_interaction')
+        await openSettledTechnicalDetails()
         expect(
             screen.queryByTestId('ethereum_verified_call_implementation'),
         ).toBeNull()
@@ -449,6 +462,33 @@ describe('Flow: a dApp asks to call a contract whose source is verified', () => 
             expect(
                 screen.getByTestId('ethereum_known_contract').textContent,
             ).toContain('Example V2 Router')
+        })
+
+        it('Given a call to it with a verified source, when it is reviewed, then it is titled by its function, with no note that the contract named it', async () => {
+            await review(
+                ROUTER,
+                SWAP_DATA,
+                {
+                    [ROUTER.toLowerCase()]: verifiedAbiResponse([
+                        SWAP_EXACT_ETH_FOR_TOKENS,
+                    ]),
+                },
+                '0x2386f26fc10000',
+                { contractMetadata: curated },
+            )
+
+            await waitFor(
+                () => expect(reviewTitle()).toBe('Swap exact ETH for tokens'),
+                { timeout: 15_000 },
+            )
+
+            await openSettledTechnicalDetails()
+            expect(screen.getByTestId(FUNCTION_ROW).textContent).toContain(
+                'swapExactETHForTokens',
+            )
+            expect(
+                screen.queryByTestId('ethereum_function_named_by_contract'),
+            ).toBeNull()
         })
 
         it('Given its project is not verified, when a call to it is reviewed, then it is not named', async () => {

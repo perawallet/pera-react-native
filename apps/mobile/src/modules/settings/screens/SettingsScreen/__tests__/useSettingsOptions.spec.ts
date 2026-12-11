@@ -44,6 +44,14 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
         selector(mockCloudBackupState),
 }))
 
+const { mockLegacyImport } = vi.hoisted(() => ({
+    mockLegacyImport: { isImportAvailable: false },
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useLegacyImportAvailabilityQuery: () => mockLegacyImport,
+}))
+
 vi.mock('@perawallet/wallet-core-config', () => ({
     config: {
         supportBaseUrl: 'https://support.example.com',
@@ -98,6 +106,7 @@ describe('useSettingsOptions', () => {
         ;(useIsCloudBackupEnabled as Mock).mockReturnValue(false)
         mockCloudBackupState.isConfigured = () => false
         mockCloudBackupState.needsCredentialsConfirmation = () => false
+        mockLegacyImport.isImportAvailable = false
         Object.assign(mockCapabilities, {
             discoverTab: true,
             swapTab: true,
@@ -172,6 +181,23 @@ describe('useSettingsOptions', () => {
             icon: 'text-document',
             title: 'settings.main.privacy_title',
             url: 'https://privacy.example.com?lang=de',
+        })
+    })
+
+    it('lists the legacy import action in the Account section only while an import is available', () => {
+        const { result, rerender } = renderHook(() => useSettingsOptions())
+        const accountItems = () => result.current.settingsOptions[0].items
+        expect(accountItems().map(item => item.action)).not.toContain(
+            'importLegacyWallets',
+        )
+
+        mockLegacyImport.isImportAvailable = true
+        rerender()
+
+        expect(accountItems()).toContainEqual({
+            action: 'importLegacyWallets',
+            icon: 'wallet-import',
+            title: 'settings.main.import_legacy_wallets_title',
         })
     })
 
