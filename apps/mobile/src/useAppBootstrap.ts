@@ -51,6 +51,7 @@ import {
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import { queryClient } from './providers/QueryProvider'
+import { databaseRecovery } from './bootstrap/databaseRecovery'
 import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenance'
 import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
 import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
@@ -247,6 +248,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 )
 
                 const databaseBranch = initializeDatabase(provider.database, {
+                    recovery: databaseRecovery,
                     // Lifted now rather than at the backstop, or the message
                     // explaining the wait stays hidden behind the splash.
                     onUpgradeStart: () => {

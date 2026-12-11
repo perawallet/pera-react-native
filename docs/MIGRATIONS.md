@@ -11,7 +11,7 @@ This is the contract the kit is built to, not a description of code that exists:
 
 | Id                | Runner                                                                                                                                               | Done marker                                                                                                         | Marker unchanged by                                                                                                                                                         | Where                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `sqlite`          | `runMigrations` (`packages/database/src/migrator.ts`)                                                                                                | A row in `__drizzle_migrations`, written inside the migration's transaction                                         | The transaction rolling back, tag row included                                                                                                                              | `packages/database/src/migrations/`                                                                                     |
+| `sqlite`          | `initializeDatabase` (`packages/database/src/database.ts`) over `runMigrations` (`packages/database/src/migrator.ts`)                                | A row in `__drizzle_migrations`, written inside the migration's transaction                                         | The transaction rolling back, tag row included                                                                                                                              | `packages/database/src/migrations/`                                                                                     |
 | `persisted-store` | `guardedPersist` (`packages/shared/src/utils/guarded-persist.ts`, built on `createGuardedPersist` in `guarded-persist-core.ts`)                      | The `version` stamped on the stored blob                                                                            | Blocking writes until a later hydration reads the blob, so the stored blob is never overwritten; a `migrate` throw is invariant 3's exception                               | Each store's `migrate` option                                                                                           |
 | `keystore`        | `@algorandfoundation/provider-migrations`, wired in `extensions/provider/src/keystore/withPeraKeystorePreflight.ts` and `withPeraKeystoreRepairs.ts` | The ledger in the `pera-provider-migrations` MMKV instance (`extensions/provider/src/keystore/migrationsLedger.ts`) | `deferRevisionToNextLaunch` (`extensions/provider/src/keystore/migrations/deferredRevisions.ts`), never a `DeclinedRegister` note for a transient cause, which is permanent | `extensions/provider/src/keystore/migrations/preflight/`, `extensions/provider/src/keystore/migrations/repairs/`        |
 | `legacy-import`   | `runMigration` (`packages/migrate/src/migrate/runMigration.ts`)                                                                                      | Step versions under `MIGRATION_STEPS_KEY`, then `MIGRATION_SENTINEL_KEY`                                            | Writing a step's version only after `applied`, or `skipped` for `nothing-to-do`                                                                                             | `packages/migrate/src/migrate/`, `packages/chain-algorand/src/backup/migrate/`, `apps/mobile/native-modules/migration/` |
@@ -51,11 +51,12 @@ This is the contract the kit is built to, not a description of code that exists:
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
    one `run` event for the revision through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back, the keystore runner derives its counts from the supervisor, and a store reports through its
-   `migrationCounts` option; the other runners emit without `counts`. `guardedPersist` emits one
-   `run` event whenever it migrates a stored blob, `applied` only once the migrated blob is written
-   back. A preflight revision also emits one `deferred` event with reason `undecryptable` per record
-   that did not open under the master key, per revision that tried it, so a foreign flat record
+   back, the SQLite runner counts what it applied (`changed`) and what needed a recovery
+   (`recovered`), the keystore runner derives its counts from the supervisor, and a store reports
+   through its `migrationCounts` option; the other runners emit without `counts`. `guardedPersist`
+   emits one `run` event whenever it migrates a stored blob, `applied` only once the migrated blob is
+   written back. A preflight revision also emits one `deferred` event with reason `undecryptable` per
+   record that did not open under the master key, per revision that tried it, so a foreign flat record
    opened by both 0002 and 0004 counts twice. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint.
    `pera/no-outcome-logs-in-migrations` flags `logger.info` and `logger.warn` in migration code (a
@@ -93,13 +94,13 @@ when no copy exists. It then fails the boot instead of showing accounts that can
 
 ## Outcomes
 
-| Outcome    | Meaning                                                                     |
-| ---------- | --------------------------------------------------------------------------- |
-| `applied`  | Changed what it was meant to change.                                        |
-| `skipped`  | Not its turn, or nothing to do: flag off, an earlier step pending, no data. |
-| `deferred` | Should have run and could not, because of a fault. Nothing changed.         |
-| `failed`   | Started, then a write or call threw. Rolled back where the mechanism can.   |
-| `refused`  | The verified-delete gate refused a delete.                                  |
+| Outcome    | Meaning                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `applied`  | Changed what it was meant to change.                                                               |
+| `skipped`  | Not its turn, or nothing to do: flag off, an earlier step pending, no data.                        |
+| `deferred` | Should have run and could not, because of a fault. Nothing changed.                                |
+| `failed`   | Started, then a write or call threw. Rolled back where the mechanism can.                          |
+| `refused`  | The verified-delete gate refused a delete, or the SQLite runner refused a schema it won't migrate. |
 
 A marker advances only on `applied` or on `skipped` with `nothing-to-do`. A skip for `flag-off`,
 `waiting-on-step` or `snapshot-exists` is not done, or a step would never run once its flag turned on.
@@ -162,10 +163,10 @@ what JS receives and how iOS picks the Pera 6 store are in the
 
 ```text
 MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-import' | 'legacy-wipe'
-MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
+MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release' | 'rebuild'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
 MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
-MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped, deferred, declined: number }
+MigrationCounts      = { seen, changed, downgraded, failed, refused, recovered, skipped, deferred, declined: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
@@ -176,12 +177,12 @@ MigrationOutcomeSink = (event: MigrationOutcomeEvent) => void
 `MigrationOutcomeResult` pairs each outcome with the reasons its row allows, so a `skipped` cannot
 say `threw`. `accounts` counts by custody (a `local` account with no seed is `single-key`):
 
-| Outcome    | Reasons                                                                                               |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`, `opted-out`                        |
-| `deferred` | any `ReadFailureReason`, `not-hydrated`, `write-failed`                                               |
-| `failed`   | `threw`, `write-failed`, `timed-out`                                                                  |
-| `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier` |
+| Outcome    | Reasons                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`, `opted-out`                                                           |
+| `deferred` | any `ReadFailureReason`, `not-hydrated`, `write-failed`                                                                                  |
+| `failed`   | `threw`, `write-failed`, `timed-out`                                                                                                     |
+| `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier`, `schema-newer`, `schema-diverged` |
 
 - `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
   events (`MIGRATION_EVENT_BUFFER_LIMIT`), because keystore revisions run before `provider.initialize()`.
@@ -191,7 +192,8 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
   and its argument is built only from code constants. `MigrationId` is a branded string and casting to
   it is banned by `pera/no-migration-id-cast`, as for `I18nKey`.
 
-Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
+Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`), which for a SQLite `run` or `rebuild` is
+the newest bundled tag whatever the run did; `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
 `legacy-import/<step>/v<step version>` and `legacy-import/gate`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
 `keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split`, `master-key`,
@@ -211,10 +213,11 @@ returns the production sink. It sends:
 - Every event to `crashReporting.logBreadcrumb(migrationGroupingKey(event))` and to
   `analytics.logEvent('migration_outcome', payload)`. The payload keys are `mechanism`,
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
-  `refused`, `skipped`, `deferred`, `declined` and `accounts_<kind>` (with `-` replaced by `_`).
+  `refused`, `recovered`, `skipped`, `deferred`, `declined` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
   as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0` or
-  `counts.failed > 0`.
+  `counts.failed > 0` or `counts.recovered > 0`: a shipped migration failing in the field must reach
+  crash reporting.
   `MigrationOutcomeError` is an `Error` whose message is the grouping key and nothing else.
 
 Crash reporting collects on every signed release whatever the analytics consent, so the outcomes that
@@ -295,7 +298,8 @@ parameter: `MigrationService.wipeLegacyData(authorization: DeleteAuthorization):
 
 A snapshot copies store blobs and keystore records only: a way back, not a backup.
 
-- **SQLite, legacy import:** none. The transaction rolls back and the Pera 6 store is the copy.
+- **SQLite, legacy import:** none. The transaction rolls back and the Pera 6 store is the copy. A
+  rebuild keeps the old file as `<name>.aside` (see "SQLite recovery").
 - **Persisted store:** `guardedPersist` injects `persistedStoreSnapshots` into the core, which calls
   `takeSnapshot` before `migrate` when the stored version is below the code version, under
   `snapshotKeyFor(name)` in the same storage. If the copy is not on disk, `migrate` does not run and
@@ -358,6 +362,51 @@ displaces under `displacedKeyFor(snapshotKey)`, where an earlier entry wins, nev
 restores nothing if that save fails or `canDisplace` refuses a value (the keystore refuses a record
 holding a plaintext key, which the note store must never hold), so it destroys no secret. A keystore
 restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
+
+## SQLite recovery
+
+`initializeDatabase` wraps `runMigrations` so a broken local database never keeps the wallet from
+launching and never destroys what the network can't rebuild: the cache is disposable,
+`submission_attempts`, `transaction_batches` and `review_approvals` are not.
+
+- **Tag check.** Applied tags, ordered by id, must be the first n sorted bundled tags, or
+  `runMigrations` throws `DatabaseSchemaMismatchError` before applying anything: `newer` when every
+  tag past the matching prefix is unknown and sorts after the newest bundled one (a downgrade or a
+  restored backup), `diverged` for a gap, an unknown older tag or reordered ids.
+- **Error kinds.** `classifyDatabaseError` reads SQLite's own result text along the `cause` chain:
+  `unreadable` (`file is not a database`, `malformed`), `transient` (disk full, I/O, locked, cannot
+  open) and `rejected` (anything else). A file iOS keeps closed before first unlock fails to open, so
+  it is `transient`: reading it as corrupt would move a healthy database aside.
+- **Ladder.** With a `recovery` policy, a failed run reports, then: a `rejected` failure clears the
+  cache (never `RESET_PRESERVED_TABLES`) and reruns. A failure that survives that, an `unreadable`
+  file and a schema mismatch rebuild the file on a host implementing `moveAside` and `restoreAside`:
+  read the salvage, move the file aside, migrate a fresh one, copy the salvage in, call `onReset`. If
+  the fresh file can't be built, `restoreAside` puts the original back and the original error
+  surfaces. A `transient` error clears nothing and moves nothing; the next launch retries.
+- **Salvage.** The three user-state tables only, copied by the columns both schemas share with a
+  plain `INSERT`, so a row the new schema rejects is counted as `failed`. The phishing lists reseed
+  from the bundled snapshot when empty, and copying them across the bridge would slow the rebuild.
+  A `transient` error while reading or copying aborts the rebuild (the original file goes back)
+  rather than counting rows as dropped. Salvage copies values as they are: a migration that
+  transforms values in a preserved table must also keep reading the old format, or those rows
+  arrive unconverted.
+- **Kept file.** `moveAside` renames `pera.db` with its `-wal` and `-shm` to `pera.db.aside*`, so
+  rows a salvage dropped stay readable. The previous kept copy rotates to `pera.db.aside.prev*`
+  first, because a rebuild whose fresh file fails and can't be undone leaves the original only in
+  the kept slot, and a part-way move puts every file back. The kept copies cost two file sizes
+  until a wipe: Delete All Data and the duress wipe call `discardKeptDatabase`. The browser's
+  service has no aside methods: it gets the tag check and the events, not the rebuild. There a
+  `newer` schema is reported and the handle published without migrating, so a rolled-back build
+  keeps running; `diverged` still fails startup.
+- **Open failures.** A failure before the file opened is rebuilt only when `unreadable`, since no
+  rows were read to salvage; any other kind surfaces and the next launch retries.
+- **Handle.** `getDatabase()` throws until the run and any rebuild finish; `instance` is assigned
+  once, and only if no reset or delete orphaned the run.
+- **Events.** Id is the newest bundled tag. A run that applied migrations is `run` / `applied` with
+  `changed` and `recovered`; an up-to-date launch emits nothing. A failure is `run` / `failed` /
+  `threw`, `deferred` / `corrupt` for an unreadable file, or `refused` / `schema-newer` or
+  `schema-diverged`. A rebuild adds `rebuild` / `applied` with `seen`, `changed` and `failed` rows, or
+  `rebuild` / `failed` / `threw`.
 
 ## Accounts store
 

@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import * as SplashScreen from 'expo-splash-screen'
+import { databaseRecovery } from '../bootstrap/databaseRecovery'
 import { useAppBootstrap } from '../useAppBootstrap'
 
 const mocks = vi.hoisted(() => {
@@ -441,6 +442,22 @@ describe('useAppBootstrap', () => {
         expect(result.current.isUpdatingData).toBe(true)
         expect(result.current.bootstrapped).toBe(false)
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the database with the mobile recovery policy', async () => {
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        expect(mocks.initializeDatabase).toHaveBeenCalledWith(
+            expect.anything(),
+            {
+                recovery: databaseRecovery,
+                onUpgradeStart: expect.any(Function),
+            },
+        )
     })
 
     it('sets initError when database initialization rejects', async () => {

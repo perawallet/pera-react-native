@@ -118,6 +118,26 @@ describe('createMigrationOutcomeSink', () => {
         })
     })
 
+    it('records a non-fatal for an applied event that recovered a migration', () => {
+        const { crashReporting, analytics } = makeServices()
+
+        createMigrationOutcomeSink(
+            crashReporting,
+            analytics,
+        )({
+            ...applied,
+            mechanism: 'sqlite',
+            migrationId: migrationId('0042_example'),
+            counts: { changed: 1, recovered: 1 },
+        })
+
+        expect(crashReporting.recordNonFatalError).toHaveBeenCalledOnce()
+        expect(analytics.logEvent).toHaveBeenCalledWith(
+            'migration_outcome',
+            expect.objectContaining({ changed: 1, recovered: 1 }),
+        )
+    })
+
     it('carries the deferred and declined counts in the payload', () => {
         const { crashReporting, analytics } = makeServices()
 
