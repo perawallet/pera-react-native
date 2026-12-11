@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Key } from '@algorandfoundation/keystore-core'
 import { SIGNING_ACCESS_DOMAIN } from '../../constants'
+import { KeyAccessError } from '../../errors'
 
 const { mockGetProvider, keystoreState, createAlgo25Key, createQuantumKey } =
     vi.hoisted(() => ({
@@ -154,6 +155,133 @@ describe('kmsCore', () => {
 
             await expect(kmsCore.createQuantumKey(params)).resolves.toBe(result)
             expect(createQuantumKey).toHaveBeenCalledWith(store, params)
+        })
+    })
+
+    describe('withSeedMaterial', () => {
+        const ENTROPY = [7, 7, 7, 7]
+        const SEED_BYTES = [1, 2, 3, 4]
+
+        const algo25Seed = (id: string): Key =>
+            ({
+                id,
+                type: 'seed',
+                algorithm: 'raw',
+                extractable: true,
+                metadata: { scheme: 'algo25' },
+            }) as unknown as Key
+
+        const entropyKey = (id: string, parentKeyId: string): Key =>
+            ({
+                id,
+                type: 'secret-key',
+                algorithm: 'raw',
+                extractable: false,
+                metadata: { parentKeyId, entropyKey: true },
+            }) as unknown as Key
+
+        test('hands over the entropy of a bip39 seed, resolved from a derived child', async () => {
+            keystoreState.keys = [
+                seedKey('seed-1'),
+                entropyKey('entropy-1', 'seed-1'),
+                childKey('c-1', 'seed-1'),
+            ]
+            const get = vi.fn(async () => new Uint8Array(ENTROPY))
+            mockGetProvider.mockReturnValue({
+                key: { store: { secrets: { get } } },
+            })
+
+            const copy = await kmsCore.withSeedMaterial(
+                'c-1',
+                SIGNING_ACCESS_DOMAIN,
+                material => Uint8Array.from(material),
+            )
+
+            expect(copy).toEqual(new Uint8Array(ENTROPY))
+            expect(get).toHaveBeenCalledWith('entropy-1')
+        })
+
+        test('hands over the private-key bytes of an algo25 seed and zeroes what it exported', async () => {
+            keystoreState.keys = [
+                algo25Seed('seed-2'),
+                childKey('c-2', 'seed-2'),
+            ]
+            const exported = new Uint8Array(SEED_BYTES)
+            const exportKey = vi.fn(async () => ({ privateKey: exported }))
+            mockGetProvider.mockReturnValue({
+                key: { store: { export: exportKey } },
+            })
+            let seen: Uint8Array | undefined
+
+            const copy = await kmsCore.withSeedMaterial(
+                'c-2',
+                SIGNING_ACCESS_DOMAIN,
+                material => {
+                    seen = material
+                    return Uint8Array.from(material)
+                },
+            )
+
+            expect(copy).toEqual(new Uint8Array(SEED_BYTES))
+            expect(seen?.every(byte => byte === 0)).toBe(true)
+            expect(exported.every(byte => byte === 0)).toBe(true)
+        })
+
+        test('is null for a seed past its expiry, without running the handler', async () => {
+            const handler = vi.fn()
+            keystoreState.keys = [
+                seedKey('seed-1', new Date(NOW.getTime() - 1)),
+                childKey('c-1', 'seed-1'),
+            ]
+
+            await expect(
+                kmsCore.withSeedMaterial('c-1', SIGNING_ACCESS_DOMAIN, handler),
+            ).resolves.toBeNull()
+            expect(handler).not.toHaveBeenCalled()
+        })
+
+        test('is null when the entropy record, the private key or the seed is missing', async () => {
+            const handler = vi.fn()
+            keystoreState.keys = [seedKey('seed-1'), childKey('c-1', 'seed-1')]
+            mockGetProvider.mockReturnValue({ key: { store: {} } })
+            await expect(
+                kmsCore.withSeedMaterial('c-1', SIGNING_ACCESS_DOMAIN, handler),
+            ).resolves.toBeNull()
+
+            keystoreState.keys = [algo25Seed('seed-2')]
+            mockGetProvider.mockReturnValue({
+                key: { store: { export: vi.fn(async () => ({})) } },
+            })
+            await expect(
+                kmsCore.withSeedMaterial(
+                    'seed-2',
+                    SIGNING_ACCESS_DOMAIN,
+                    handler,
+                ),
+            ).resolves.toBeNull()
+
+            keystoreState.keys = []
+            await expect(
+                kmsCore.withSeedMaterial(
+                    'seed-3',
+                    SIGNING_ACCESS_DOMAIN,
+                    handler,
+                ),
+            ).resolves.toBeNull()
+            expect(handler).not.toHaveBeenCalled()
+        })
+
+        test('refuses a domain the seed does not grant', async () => {
+            keystoreState.keys = [algo25Seed('seed-2')]
+            const exportKey = vi.fn()
+            mockGetProvider.mockReturnValue({
+                key: { store: { export: exportKey } },
+            })
+
+            await expect(
+                kmsCore.withSeedMaterial('seed-2', 'other.domain', vi.fn()),
+            ).rejects.toBeInstanceOf(KeyAccessError)
+            expect(exportKey).not.toHaveBeenCalled()
         })
     })
 })

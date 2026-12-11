@@ -13,7 +13,6 @@ package com.algorand.perarn.migration.fixtures
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import com.algorand.perarn.migration.encryption.AesKeystoreEncryptor
 
 internal object FixturesAddressDb {
 

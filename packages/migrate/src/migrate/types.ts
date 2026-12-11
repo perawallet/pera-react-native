@@ -86,6 +86,11 @@ export type MigrationRunOptions = MigrationDeps & {
     chainId: ChainId
 }
 
+/** A Pera 6 secret the wipe is about to delete, for the chain adapter to build a proof from. `bytes` stay the caller's to zero. */
+export type LegacySecretCopy =
+    | { kind: 'account-key'; bytes: Uint8Array }
+    | { kind: 'hd-wallet'; bytes: Uint8Array }
+
 export type ImportedHdRoot = {
     seedKeyId: string
 }

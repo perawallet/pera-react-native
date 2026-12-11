@@ -10,7 +10,11 @@
  limitations under the License
  */
 
-import type { Nullable, ReadResult } from '@perawallet/wallet-core-shared'
+import type {
+    DeleteAuthorization,
+    Nullable,
+    ReadResult,
+} from '@perawallet/wallet-core-shared'
 
 export const LEGACY_MIGRATION_SCHEMA_VERSION = 1
 
@@ -59,19 +63,59 @@ export interface MigrationService {
      * Removes the legacy (v6) secrets and store but keeps the sentinel and step
      * versions, so a migrated install still reads as migrated afterwards. Unlike
      * `resetLegacyData`, it leaves data the app shares with the legacy store (the
-     * iOS App Group defaults) and throws when anything could not be deleted.
+     * iOS App Group defaults) and throws when anything could not be deleted. A
+     * secret outside `scope` deletes nothing and throws `LegacyWipeOutOfScopeError`.
      */
-    wipeLegacyData(): Promise<void>
+    wipeLegacyData(
+        authorization: DeleteAuthorization,
+        scope: LegacyWipeScope,
+    ): Promise<void>
     /**
-     * Deletes legacy (v6) secrets that outlived their store, as iOS leaves them after Pera 6 is
-     * uninstalled. Product treats them as deleted: bringing back accounts the user removed with the
-     * app is unsettling. Does nothing while a store exists in either location.
+     * Deletes exactly `secrets`, the legacy (v6) secrets that outlived their store, as iOS leaves
+     * them after a restore or when Pera 6 is uninstalled. Does nothing while a store exists in
+     * either location. It never lists the Keychain, so a secret outside `secrets` is simply left.
+     * Returns whether anything was deleted.
      */
-    wipeOrphanedLegacySecrets(): Promise<boolean>
+    wipeOrphanedLegacySecrets(
+        authorization: DeleteAuthorization,
+        secrets: LegacySecretRef[],
+    ): Promise<boolean>
+    /**
+     * The legacy (v6) secrets with no store beside them. `absent` while a store exists or nothing
+     * is left; `failed` when the Keychain could not be listed.
+     */
+    getOrphanedLegacySecrets(): Promise<ReadResult<LegacySecretInventory>>
     /** Returns the per-step version record, or `null` when no record has ever been written. */
     getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>>
     /** Persists the per-step version record. */
     setCompletedStepVersions(versions: MigrationStepVersions): Promise<void>
+}
+
+/** A Pera 6 secret a native wipe may delete, named by what owns it; never by value. */
+export type LegacySecretRef =
+    | { kind: 'account-key'; address: string }
+    | { kind: 'hd-wallet'; walletId: string }
+    | { kind: 'hd-address-key'; walletId: string; address: string }
+
+/** What the native wipe may delete: the secrets the proofs cover and, on iOS, the stores the read covered. */
+export interface LegacyWipeScope {
+    secrets: LegacySecretRef[]
+    storeLocations: LegacyStoreLocation[]
+}
+
+export type LegacyAccountKeyCopy = Pick<LegacyAccount, 'address' | 'secretKey'>
+
+export type LegacyHDWalletCopy = Pick<
+    LegacyHDWallet,
+    'walletId' | 'entropy'
+> & {
+    keys: Pick<LegacyHDKey, 'address' | 'privateKey'>[]
+}
+
+/** The secrets of a Pera 6 payload; the payload's accounts and wallets satisfy it structurally. */
+export interface LegacySecretInventory {
+    accountKeys: LegacyAccountKeyCopy[]
+    hdWallets: LegacyHDWalletCopy[]
 }
 
 export interface MigrationDevTools {

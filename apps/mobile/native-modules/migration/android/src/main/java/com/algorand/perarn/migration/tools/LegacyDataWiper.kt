@@ -13,7 +13,10 @@ package com.algorand.perarn.migration.tools
 
 import android.content.Context
 import android.util.Log
+import com.algorand.perarn.migration.accounts.LegacySecretRef
 import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.database.LegacyDatabaseReader
 import com.algorand.perarn.migration.database.SchemaMigrationReplay
 import java.io.File
 import java.security.KeyStore
@@ -31,7 +34,13 @@ internal class LegacyDataWiper(private val context: Context) {
     // hasLegacyData checks, and the settings prefs go last among them, so a failed or interrupted
     // wipe is still detected and retried while its data can still be decrypted. The decryption
     // keys go only after the ciphertext they protect: left over on their own they expose nothing.
-    fun wipeMigrated() {
+    // Any secret row in the address database that `secrets` does not name, or that cannot be read to be
+    // checked, deletes nothing and throws before the first delete. The pre-6.x accounts blob is not checked
+    // here: JS refuses on one it could not read. Android has one store and no orphan wipe, so the store
+    // locations JS also sends are not read.
+    fun wipeMigrated(proved: Int, secrets: Set<LegacySecretRef>) {
+        check(proved >= 0) { "[Migration:wipe] no gate authorization" }
+        checkSecretRowsInScope(secrets)
         val failures = mutableListOf<String>()
         deleteCacheFile(LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME)
         SchemaMigrationReplay.cleanupAll(context)
@@ -46,6 +55,24 @@ internal class LegacyDataWiper(private val context: Context) {
             failures += deleteKeystoreAliasesReporting(LegacyMigrationConstants.LEGACY_KEYSTORE_ALIASES)
         }
         check(failures.isEmpty()) { "[Migration:wipe] ${failures.joinToString("; ")}" }
+    }
+
+    // The unproven-secret message is matched in JS: a refusal that retrying cannot change is remembered there.
+    private fun checkSecretRowsInScope(secrets: Set<LegacySecretRef>) {
+        val reader = LegacyDatabaseReader(context)
+        val rows = try {
+            reader.accounts.readSecretRowRefs()
+        } finally {
+            reader.cleanupCacheCopies()
+        }
+        when (rows) {
+            is LegacyRead.Absent -> Unit
+            is LegacyRead.Failed -> throw IllegalStateException("[Migration:wipe] secret rows unreadable")
+            is LegacyRead.Read -> {
+                check(rows.value.skipped == 0) { "[Migration:wipe] secret rows unreadable" }
+                check(rows.value.rows.all { it in secrets }) { "[Migration:wipe] unproven secret" }
+            }
+        }
     }
 
     private fun clearSharedPrefsReporting(name: String): List<String> =

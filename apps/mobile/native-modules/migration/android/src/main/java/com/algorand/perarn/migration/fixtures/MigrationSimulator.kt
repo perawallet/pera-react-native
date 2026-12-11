@@ -18,7 +18,6 @@ import com.algorand.perarn.migration.database.AddressDbMigrations
 import com.algorand.perarn.migration.database.AlgorandDbMigrations
 import com.algorand.perarn.migration.database.MigrationPlan
 import com.algorand.perarn.migration.database.PeraDbMigrations
-import com.algorand.perarn.migration.encryption.AesKeystoreEncryptor
 import java.io.File
 import java.io.RandomAccessFile
 

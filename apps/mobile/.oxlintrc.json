@@ -233,6 +233,13 @@
       }
     },
     {
+      "files": ["src/**"],
+      "excludeFiles": ["src/**/__tests__/**", "src/**/__mocks__/**", "src/**/test-utils/**", "src/**/__integration__/**", "src/**/__fixtures__/**", "src/**/*.spec.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
+      "rules": {
+        "pera/no-direct-secret-delete": "error"
+      }
+    },
+    {
       "files": ["src/**/*.{ts,tsx}"],
       "excludeFiles": ["src/**/__tests__/**", "src/**/__integration__/**", "src/**/*.spec.{ts,tsx}", "src/**/*.test.{ts,tsx}", "src/**/*.web.{ts,tsx}"],
       "rules": {

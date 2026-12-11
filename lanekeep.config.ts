@@ -28,6 +28,7 @@ import noEmptyStyleObjects from './lanekeep/rules/no-empty-style-objects.js'
 import noRawErrorToast from './lanekeep/rules/no-raw-error-toast.js'
 import i18nKeyExists from './lanekeep/rules/i18n-key-exists.js'
 import noI18nIntegritySuppressions from './lanekeep/rules/no-i18n-integrity-suppressions.js'
+import noDirectNativeSecretDelete from './lanekeep/rules/no-direct-native-secret-delete.js'
 import noKeystoreMetaPackage from './lanekeep/rules/no-keystore-meta-package.js'
 import noLegacyNetworkBridge from './lanekeep/rules/no-legacy-network-bridge.js'
 import noModuleComponentSpecs from './lanekeep/rules/no-module-component-specs.js'
@@ -154,6 +155,7 @@ export default defineConfig({
         singleCopyPackages,
         storeInWipeRegistry,
         persistedQuerySerializable,
+        noDirectNativeSecretDelete,
         shippedMigrationsUnchanged,
         migrationHasSpec,
         noSwallowedNativeMigrationErrors,
