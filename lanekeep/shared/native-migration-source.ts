@@ -25,31 +25,11 @@ export const NATIVE_MIGRATION_ROOTS: readonly {
     },
 ]
 
-const EXCLUDED_SEGMENTS: readonly string[] = [
-    'fixtures',
-    '__tests__',
-    '__fixtures__',
-]
-const SIMULATORS: readonly string[] = [
-    'MigrationSimulator.swift',
-    'MigrationSimulator.kt',
-]
-
-export const isExcludedNativeFile = (path: string): boolean => {
-    const segments = path.split('/')
-    const base = segments[segments.length - 1] ?? ''
-    return (
-        base.includes('Fixture') ||
-        SIMULATORS.includes(base) ||
-        segments
-            .slice(0, -1)
-            .some(segment => EXCLUDED_SEGMENTS.includes(segment))
-    )
-}
-
 /**
  * Paths relative to the anchor's directory, sorted. `listDir` marks a
- * directory with a trailing slash.
+ * directory with a trailing slash. Nothing under a root is skipped: the
+ * podspec takes `**` and Android builds all of `src/main`, so fixture and
+ * simulator code ships and the bridge can reach it.
  */
 export const nativeMigrationFiles = (
     listDir: (dir: string) => readonly string[] | undefined,
@@ -63,13 +43,8 @@ export const nativeMigrationFiles = (
         for (const name of [...(listDir(dir) ?? [])].sort()) {
             const path = `${dir}/${name.replace(/\/$/, '')}`
             if (name.endsWith('/')) {
-                if (!EXCLUDED_SEGMENTS.includes(name.slice(0, -1))) {
-                    walk(path, language, extension)
-                }
-            } else if (
-                name.endsWith(extension) &&
-                !isExcludedNativeFile(path)
-            ) {
+                walk(path, language, extension)
+            } else if (name.endsWith(extension)) {
                 found.push({ path, language })
             }
         }

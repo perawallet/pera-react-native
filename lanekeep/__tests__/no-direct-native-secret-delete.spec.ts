@@ -6,7 +6,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-    isExcludedNativeFile,
     maskCommentsAndStrings,
     nativeMigrationFiles,
 } from '../shared/native-migration-source.js'
@@ -309,13 +308,76 @@ describe('findNativeSecretDeletes in the bridge', () => {
 })
 
 describe('NATIVE_DELETE_ALLOWLIST', () => {
-    it('names only the keychain probe, with one reason', () => {
+    it('names the keychain probe and each simulator delete site, each with its reason', () => {
+        const simulatorOnly = expect.stringContaining(
+            'refuse the production app',
+        )
+
         expect(NATIVE_DELETE_ALLOWLIST).toEqual([
             {
                 file: 'LegacyKeychainAccessGroup.swift',
                 function: 'defaultAccessGroup',
                 reason: expect.stringContaining('probe'),
             },
+            {
+                file: 'MigrationSimulator.swift',
+                function: 'deleteStoreFiles',
+                reason: simulatorOnly,
+            },
+            {
+                file: 'KeychainFixture.swift',
+                function: 'delete',
+                reason: simulatorOnly,
+            },
+            {
+                file: 'KeychainFixture.swift',
+                function: 'write',
+                reason: simulatorOnly,
+            },
+            {
+                file: 'AesKeystoreEncryptor.kt',
+                function: 'deleteKey',
+                reason: simulatorOnly,
+            },
+            {
+                file: 'FixturesSharedPrefs.kt',
+                function: 'applyAuthState',
+                reason: simulatorOnly,
+            },
+        ])
+    })
+
+    it('lets a simulator site delete only in its named function', () => {
+        const swiftText = [
+            'enum KeychainFixture {',
+            '    private static func delete(service: String) {',
+            '        SecItemDelete(query as CFDictionary)',
+            '    }',
+            '    static func generate() {',
+            '        SecItemDelete(query as CFDictionary)',
+            '    }',
+            '}',
+        ].join('\n')
+        const kotlinText = [
+            'internal class AesKeystoreEncryptor {',
+            '    fun deleteKey() {',
+            '        keyStore.deleteEntry(KEY_ALIAS)',
+            '    }',
+            '    fun rotate() {',
+            '        keyStore.deleteEntry(KEY_ALIAS)',
+            '    }',
+            '}',
+        ].join('\n')
+
+        expect(swift(swiftText, 'KeychainFixture.swift')).toEqual([
+            { line: 6, kind: 'keychain-delete' },
+        ])
+        expect(kotlin(kotlinText, 'AesKeystoreEncryptor.kt')).toEqual([
+            { line: 6, kind: 'keystore-entry-delete' },
+        ])
+        expect(kotlin(kotlinText, 'AesKeystoreDecryptor.kt')).toEqual([
+            { line: 3, kind: 'keystore-entry-delete' },
+            { line: 6, kind: 'keystore-entry-delete' },
         ])
     })
 
@@ -402,21 +464,8 @@ describe('maskCommentsAndStrings', () => {
     })
 })
 
-describe('isExcludedNativeFile', () => {
-    it.each([
-        ['ios/KeychainFixture.swift', true],
-        ['ios/MigrationSimulator.swift', true],
-        ['android/src/main/java/x/fixtures/FixturesPeraDb.kt', true],
-        ['android/src/main/java/x/MigrationSimulator.kt', true],
-        ['ios/LegacyDataWiper.swift', false],
-        ['android/src/main/java/x/tools/LegacyDataWiper.kt', false],
-    ])('%s -> %s', (path, expected) => {
-        expect(isExcludedNativeFile(path)).toBe(expected)
-    })
-})
-
 describe('nativeMigrationFiles', () => {
-    it('walks both native roots, keeping source files and dropping the excluded ones', () => {
+    it('walks both native roots whole, fixtures and simulators included, keeping only source files', () => {
         const tree: Record<string, string[]> = {
             [IOS]: ['A.swift', 'KeychainFixture.swift', 'Pod.podspec', 'sub/'],
             [`${IOS}/sub`]: ['B.swift'],
@@ -436,14 +485,19 @@ describe('nativeMigrationFiles', () => {
                 path: 'apps/mobile/native-modules/migration/android/src/main/java/C.kt',
                 language: 'kotlin',
             },
+            {
+                path: 'apps/mobile/native-modules/migration/android/src/main/java/fixtures/D.kt',
+                language: 'kotlin',
+            },
             { path: `${IOS}/A.swift`, language: 'swift' },
+            { path: `${IOS}/KeychainFixture.swift`, language: 'swift' },
             { path: `${IOS}/sub/B.swift`, language: 'swift' },
         ])
     })
 })
 
 describe('pera/no-direct-native-secret-delete', () => {
-    it('reports the in-scope native files at the fixture lines and nothing else', async () => {
+    it('reports every shipped native file, fixtures and simulators included, and nothing outside the roots', async () => {
         const files = {
             [WORKSPACE]: 'packages:\n  - packages/*\n',
             [`${IOS}/AccountsBuilder.swift`]: BAD_SWIFT,
@@ -470,13 +524,19 @@ describe('pera/no-direct-native-secret-delete', () => {
 
         const swiftLines = [6, 10, 14, 18, 22, 26]
         const kotlinLines = [8, 12, 13, 14, 18, 20, 23, 24, 27, 32, 32, 36]
+        const swiftFiles = [
+            'AccountsBuilder.swift',
+            'KeychainFixture.swift',
+            'MigrationSimulator.swift',
+        ]
+        const kotlinFiles = ['AccountsReader.kt', 'fixtures/AccountsReader.kt']
         expect([...found].sort()).toEqual(
             [
-                ...swiftLines.map(
-                    line => `${IOS}/AccountsBuilder.swift:${line}`,
+                ...swiftFiles.flatMap(file =>
+                    swiftLines.map(line => `${IOS}/${file}:${line}`),
                 ),
-                ...kotlinLines.map(
-                    line => `${ANDROID}/AccountsReader.kt:${line}`,
+                ...kotlinFiles.flatMap(file =>
+                    kotlinLines.map(line => `${ANDROID}/${file}:${line}`),
                 ),
             ].sort(),
         )
@@ -511,6 +571,11 @@ describe('pera/no-direct-native-secret-delete', () => {
                 `${IOS}/LegacyKeychainAccessGroup.swift`,
                 `${ANDROID_REAL}/tools/LegacyDataWiper.kt`,
                 `${ANDROID_REAL}/bridge/LegacyMigrationModule.kt`,
+                `${IOS}/MigrationSimulator.swift`,
+                `${IOS}/KeychainFixture.swift`,
+                `${ANDROID_REAL}/fixtures/MigrationSimulator.kt`,
+                `${ANDROID_REAL}/fixtures/AesKeystoreEncryptor.kt`,
+                `${ANDROID_REAL}/fixtures/FixturesSharedPrefs.kt`,
             ]),
         )
         expect(found).toEqual([])

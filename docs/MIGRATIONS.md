@@ -21,24 +21,23 @@ This is the contract the kit is built to, not a description of code that exists:
 
 1. **A secret is deleted only after its replacement is proven to work, or its owner discarded it.**
    In TypeScript migration code, `pera/no-direct-secret-delete` flags a delete of secret material
-   unless it runs in the `remove` callback of the imported `deleteVerified` (a local binding of that
-   name does not count), in a function whose first parameter is annotated `DeleteAuthorization`, or, for a keystore record, through the `storage` of a keystore
-   revision's `PeraMigrationContext` (the runner supervises that storage). The deletes it recognises
-   are the platform wipes, the keystore API deletes (`clearKeystore`, `deleteKey`, `removeSecret`,
-   `destroyMasterKey`, `clearAll`, `remove` or `clear` on a `keystore` or `secrets` handle) and
-   `remove`, `removeItem` or `delete` of a `k/` or `m/` key. The `DeleteAuthorization` parameter must
-   be required and typed exactly that (or `Readonly` of it), so an optional or nullable one does not
-   count. A platform wipe must pass, as the token, the first parameter of one of those two functions,
-   and that function must be the one the call sits in (or hold it only through synchronous array
-   callbacks). The `remove` callback of any other call qualifies only by annotating that parameter
-   `DeleteAuthorization`, since an unannotated one can be handed any value. Inside a `deleteVerified` `remove` callback, or a function taking a
-   `DeleteAuthorization`, the token may only be handed to a call or read as `.proved`: storing,
-   returning or capturing it is an error, so it is not replayed after the gate returns (handing it to
-   another function is not tracked). A cast to `DeleteAuthorization` is an error: only the gate mints
-   one. `resetLegacyData` (Delete all data, where the owner discards everything) stays token-less.
+   unless it runs in the `remove` callback of the imported `deleteVerified`, in a function whose
+   first parameter is annotated `DeleteAuthorization`, or, for a keystore record, through the
+   `storage` of a keystore revision's `PeraMigrationContext` (the runner supervises that storage).
+   The deletes it recognises are the platform wipes, the keystore API deletes (`clearKeystore`,
+   `deleteKey`, `removeSecret`, `destroyMasterKey`, `clearAll`, `remove` or `clear` on a `keystore`
+   or `secrets` handle) and `remove`, `removeItem` or `delete` of a `k/` or `m/` key. The
+   `DeleteAuthorization` parameter must be required and typed exactly that (or `Readonly` of it). A
+   platform wipe must pass as its token the first parameter of one of those two functions, held only
+   through synchronous array callbacks; another call's `remove` callback counts only if it annotates
+   that parameter, since an unannotated one can be handed any value. Inside either function the
+   token may only be handed to a call or read as `.proved`: storing, returning or capturing it is an
+   error, so it is not replayed after the gate returns (handing it to another function is not
+   tracked). A cast to `DeleteAuthorization` is an error: only the gate mints one. `resetLegacyData`
+   (Delete all data, where the owner discards everything) stays token-less.
 
     Native code is checked by `pera/no-direct-native-secret-delete` (lanekeep, text-level; the
-    deletes, the `LegacyDataWiper` entry-point shape and the one probe-delete exception are in
+    deletes, the `LegacyDataWiper` entry-point shape and the allowlisted sites are in
     `lanekeep/README.md`).
 
     Not checked: IndexedDB deletes, raw-storage deletes of flat records with no `k/` or `m/` prefix,
@@ -109,9 +108,9 @@ The lint rules apply to these paths, and to nothing else:
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
 | Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
 
-Excluded: `__tests__/`, `__fixtures__/`, Swift files named `*Fixture*`, the iOS and Android
-`MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
-folder, where the gate, reader and snapshot work.
+Excluded from the TypeScript rules: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, and the
+kit's own `src/migration/` folder, where the gate, reader and snapshot work. The native folders ship
+whole, simulator and fixtures included, so nothing under them is excluded.
 
 ## Read result
 

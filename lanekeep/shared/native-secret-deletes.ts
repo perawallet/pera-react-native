@@ -41,6 +41,11 @@ export const GATED_WIPER_ENTRIES: readonly string[] = [
 // Delete all data: the owner discards every secret, so no gate proof exists to pass.
 export const DISCARD_WIPER_ENTRY = 'forceClear'
 
+const SIMULATOR_ONLY =
+    'reached only through `MigrationSimulator`, whose bridge entries refuse the production app before seeding'
+
+// The simulator ships with the module and replaces the legacy stores with
+// fixtures, so each of its deletes is a named site, never a skipped folder.
 export const NATIVE_DELETE_ALLOWLIST: readonly {
     file: string
     function: string
@@ -50,6 +55,31 @@ export const NATIVE_DELETE_ALLOWLIST: readonly {
         file: 'LegacyKeychainAccessGroup.swift',
         function: 'defaultAccessGroup',
         reason: 'deletes only the throwaway probe item it adds to read the access group back',
+    },
+    {
+        file: 'MigrationSimulator.swift',
+        function: 'deleteStoreFiles',
+        reason: `clears the legacy store files before seeding fixtures; ${SIMULATOR_ONLY}`,
+    },
+    {
+        file: 'KeychainFixture.swift',
+        function: 'delete',
+        reason: `removes the seeded account key for the \`missing\` key fault; ${SIMULATOR_ONLY}`,
+    },
+    {
+        file: 'KeychainFixture.swift',
+        function: 'write',
+        reason: `deletes the item it re-adds, so a reseed replaces it; ${SIMULATOR_ONLY}`,
+    },
+    {
+        file: 'AesKeystoreEncryptor.kt',
+        function: 'deleteKey',
+        reason: `drops the fixture AES key for the \`missing\` and \`invalidated\` keystore faults; ${SIMULATOR_ONLY}`,
+    },
+    {
+        file: 'FixturesSharedPrefs.kt',
+        function: 'applyAuthState',
+        reason: `resets the auth-state keys a previous seed left; ${SIMULATOR_ONLY}`,
     },
 ]
 
