@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useNetworkStore } from '../network-store'
 import v1 from '../__fixtures__/network-store/v1.json'
@@ -19,14 +19,35 @@ import v2 from '../__fixtures__/network-store/v2.json'
 import v3 from '../__fixtures__/network-store/v3.json'
 
 describe('network-store migration', () => {
-    it.each([v1, v2, v3])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useNetworkStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([
+        {
+            fixture: v1,
+            expected: {
+                mode: 'developer',
+                selectedNetworkByChain: {},
+                customNetworksByChain: { algorand: [] },
+                endpointOverridesByChain: {},
+            },
+        },
+        {
+            fixture: v2,
+            expected: {
+                mode: 'developer',
+                selectedNetworkByChain: { algorand: 'custom' },
+                customNetworksByChain: v2.state.customNetworksByChain,
+                endpointOverridesByChain: {},
+            },
+        },
+        { fixture: v3, expected: v3.state },
+    ])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useNetworkStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

@@ -10,22 +10,37 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useDeviceStore } from '../store'
 import v1 from '../__fixtures__/device-store/v1.json'
 import v2 from '../__fixtures__/device-store/v2.json'
 
 describe('device-store migration', () => {
-    it.each([v1, v2])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useDeviceStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([
+        {
+            fixture: v1,
+            expected: {
+                deviceIDs: {
+                    'algorand/mainnet': 'device-id-main',
+                    'algorand/testnet': 'device-id-test',
+                },
+                deviceIdOrigins: { 'algorand/mainnet': 'migrated' },
+                pushToken: 'push-token-1',
+                mutedChainIds: [],
+            },
+        },
+        { fixture: v2, expected: v2.state },
+    ])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useDeviceStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

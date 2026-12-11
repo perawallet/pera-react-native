@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { expect } from 'vitest'
 import {
     readQuarantinedStates,
     type QuarantinableStorage,
@@ -34,8 +35,6 @@ export type HydratableStore<S> = {
 export type StoreFixtureHydration = {
     /** The slice after hydration: through `partialize`, without function values. */
     persisted: unknown
-    /** The same slice of `getInitialState()`. */
-    defaults: unknown
     quarantined: QuarantinedState[]
 }
 
@@ -54,11 +53,7 @@ const dataOnly = (state: unknown): unknown =>
         ),
     )
 
-/**
- * Runs a frozen persisted blob through the store's real read path
- * (deserialize, `migrate`, `merge`). A fixture parses as the current state when
- * nothing is quarantined and `persisted` differs from `defaults`.
- */
+/** Runs a frozen persisted blob through the store's real read path (deserialize, `migrate`, `merge`). */
 export const hydrateStoreFixture = async <S>({
     store,
     storage,
@@ -79,7 +74,25 @@ export const hydrateStoreFixture = async <S>({
 
     return {
         persisted: slice(store.getState()),
-        defaults: slice(store.getInitialState()),
         quarantined: readQuarantinedStates(storage, name),
     }
+}
+
+export type ExpectStoreFixtureParams<S> = HydrateStoreFixtureParams<S> & {
+    /**
+     * The whole persisted slice the fixture must hydrate to: every field it
+     * carries, as `migrate` and `merge` should leave it. Comparing against the
+     * defaults instead would pass a `migrate` that drops or mis-maps a field.
+     */
+    expected: unknown
+}
+
+export const expectStoreFixture = async <S>({
+    expected,
+    ...params
+}: ExpectStoreFixtureParams<S>): Promise<void> => {
+    const { persisted, quarantined } = await hydrateStoreFixture(params)
+
+    expect(quarantined).toEqual([])
+    expect(persisted).toStrictEqual(expected)
 }

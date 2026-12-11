@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it, vi } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useCollectiblePreferencesStore } from '../collectible-preferences-store'
 import v1 from '../__fixtures__/collectible-preferences-store/v1.json'
@@ -32,14 +32,15 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 
 describe('collectible-preferences-store migration', () => {
-    it.each([v1])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useCollectiblePreferencesStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([{ fixture: v1, expected: v1.state }])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useCollectiblePreferencesStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

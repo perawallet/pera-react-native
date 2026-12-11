@@ -149,7 +149,7 @@ export default defineRule({
         message:
             'a persisted store lacks the fixtures or migrate that keep its stored state readable',
         remediation:
-            'Add `__fixtures__/<store name>/v<N>.json` beside the store for the version it writes (and one for each older version back to the oldest released one, with no gap), a `migrate` once an older fixture exists, and import every fixture in `__tests__/<store name>.migration.spec.ts`, running each through `hydrateStoreFixture` from `@perawallet/wallet-core-shared/test-utils`. A fixture is the `{ "state": …, "version": N }` blob the store wrote, hand-written as JSON. State a reset loses nothing of (refetched or rebuilt on demand) sets `isCache: true` in the persist options instead.',
+            'Add `__fixtures__/<store name>/v<N>.json` beside the store for the version it writes (and one for each older version back to the oldest released one, with no gap), a `migrate` once an older fixture exists, and import every fixture in `__tests__/<store name>.migration.spec.ts`, checking each with `expectStoreFixture` from `@perawallet/wallet-core-shared/test-utils` against the whole state it should migrate to (not merely one that differs from the defaults). A fixture is the `{ "state": …, "version": N }` blob the store wrote, hand-written as JSON. State a reset loses nothing of (refetched or rebuilt on demand) sets `isCache: true` in the persist options instead.',
         examples: {
             bad: "guardedPersist(initializer, { name: 'notes-store', version: 2, storage }) // no v2.json, no migrate",
             good: "guardedPersist(initializer, { name: 'notes-store', version: 2, migrate, storage }) // v1.json and v2.json, imported by notes-store.migration.spec.ts",
@@ -278,10 +278,12 @@ export default defineRule({
                     )
                 }
             }
-            if (!specText.includes('hydrateStoreFixture')) {
+            // Calling hydrateStoreFixture alone lets a spec settle for "differs from
+            // the defaults", which a migrate that drops or mis-maps a field passes.
+            if (!specText.includes('expectStoreFixture(')) {
                 ctx.report(
                     specAt,
-                    `${specPath} never runs its fixtures through hydrateStoreFixture`,
+                    `${specPath} never checks its fixtures with expectStoreFixture against the state each should migrate to`,
                 )
             }
         }

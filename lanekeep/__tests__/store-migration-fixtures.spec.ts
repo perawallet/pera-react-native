@@ -48,10 +48,22 @@ const store = (version: number): string =>
 const fixture = (version: number): string =>
     `${JSON.stringify({ state: { n: version }, version })}\n`
 
-const spec = (versions: number[], hydrates = true): string =>
+type SpecCheck = 'expected' | 'not-defaults' | 'none'
+
+const SPEC_CHECKS: Record<SpecCheck, string> = {
+    expected: 'expectStoreFixture({ fixture: v1, expected: v1.state })\n',
+    'not-defaults': [
+        'const { persisted, defaults } = hydrateStoreFixture({ fixture: v1 })',
+        'expect(persisted).not.toEqual(defaults)',
+        '',
+    ].join('\n'),
+    none: '',
+}
+
+const spec = (versions: number[], check: SpecCheck = 'expected'): string =>
     versions
         .map(k => `import v${k} from '../__fixtures__/demo-store/v${k}.json'\n`)
-        .join('') + (hydrates ? 'hydrateStoreFixture({ fixture: v1 })\n' : '')
+        .join('') + SPEC_CHECKS[check]
 
 const DIR = 'packages/demo/src/store'
 
@@ -172,16 +184,26 @@ describe('pera/store-migration-fixtures', () => {
                 await write(
                     scratch,
                     `${DIR}/__tests__/demo-store.migration.spec.ts`,
-                    spec([1, 2, 3], false),
+                    spec([1, 2, 3], 'none'),
                 )
                 expect((await runner.run()).map(v => v.message)).toEqual([
-                    expect.stringContaining('never runs its fixtures'),
-                    expect.stringContaining('never runs its fixtures'),
+                    expect.stringContaining('never checks its fixtures'),
+                    expect.stringContaining('never checks its fixtures'),
+                ])
+
+                await write(
+                    scratch,
+                    `${DIR}/__tests__/demo-store.migration.spec.ts`,
+                    spec([1, 2, 3], 'not-defaults'),
+                )
+                expect((await runner.run()).map(v => v.message)).toEqual([
+                    expect.stringContaining('never checks its fixtures'),
+                    expect.stringContaining('never checks its fixtures'),
                 ])
             } finally {
                 await runner.dispose()
             }
         })
-        // Five rule runs across a re-created scratch tree; the default 5s is too tight under full-suite load.
+        // Six rule runs across a re-created scratch tree; the default 5s is too tight under full-suite load.
     }, 30_000)
 })

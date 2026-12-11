@@ -10,21 +10,22 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useBannersStore } from '../store'
 import v0 from '../__fixtures__/banners-store/v0.json'
 
 describe('banners-store migration', () => {
-    it.each([v0])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useBannersStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([{ fixture: v0, expected: v0.state }])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useBannersStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

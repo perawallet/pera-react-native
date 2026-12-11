@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { beforeAll, describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { beforeAll, describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { rehydrateSigningStore, useSigningStore } from '../store'
 import v1 from '../__fixtures__/signing-store/v1.json'
@@ -24,14 +24,40 @@ describe('signing-store migration', () => {
         rehydrateSigningStore({ unstampedRequestChainId: 'algorand' }),
     )
 
-    it.each([v1, v2, v3])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useSigningStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([
+        {
+            fixture: v1,
+            expected: {
+                pendingSignRequests: [
+                    {
+                        ...v1.state.pendingSignRequests[0],
+                        chainId: 'algorand',
+                        transport: 'network',
+                    },
+                ],
+            },
+        },
+        {
+            fixture: v2,
+            expected: {
+                pendingSignRequests: [
+                    {
+                        ...v2.state.pendingSignRequests[0],
+                        transport: 'network',
+                    },
+                ],
+            },
+        },
+        { fixture: v3, expected: v3.state },
+    ])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useSigningStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

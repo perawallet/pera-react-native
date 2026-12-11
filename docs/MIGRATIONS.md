@@ -397,7 +397,8 @@ event and advances the marker. Then, per mechanism:
 - **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
   run `pnpm lock:migrations`.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it, the
-  new version's `__fixtures__/<name>/v<n>.json`, and its import in `<name>.migration.spec.ts`.
+  new version's `__fixtures__/<name>/v<n>.json`, its row in `<name>.migration.spec.ts`, and the
+  older rows' `expected` state changed to what each now migrates to.
 - **Keystore:** append the next id to the module's array, format the new file (the formatter skips
   `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
   defers to next launch.

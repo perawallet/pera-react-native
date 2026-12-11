@@ -10,22 +10,46 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useSwapHandoffStore } from '../swapHandoffStore'
 import v1 from '../__fixtures__/swap-handoff-store/v1.json'
 import v2 from '../__fixtures__/swap-handoff-store/v2.json'
 
 describe('swap-handoff-store migration', () => {
-    it.each([v1, v2])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useSwapHandoffStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([
+        {
+            fixture: v1,
+            expected: {
+                handoffs: {
+                    'sr-1': {
+                        swapIdStr: 'order-1',
+                        signRequestId: 'sr-1',
+                        multisigAddress:
+                            '7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
+                        deviceId: 'device-1',
+                        msigMetadata: v1.state.handoffs['sr-1'].msigMetadata,
+                        plan: v1.state.handoffs['sr-1'].plan,
+                        expectedRawTransactionsBase64: [
+                            'iaNhbXTNA+ijZmVlzQPoomZ2ZA==',
+                        ],
+                        registeredAt: 1760000000000,
+                        scope: { chainId: 'algorand', networkId: 'mainnet' },
+                    },
+                },
+            },
+        },
+        { fixture: v2, expected: v2.state },
+    ])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useSwapHandoffStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })

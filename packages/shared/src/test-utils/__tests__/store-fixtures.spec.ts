@@ -17,7 +17,7 @@ import {
     type GuardedPersistOptions,
     type QuarantinableStorage,
 } from '../../utils/guarded-persist-core'
-import { hydrateStoreFixture } from '../store-fixtures'
+import { expectStoreFixture, hydrateStoreFixture } from '../store-fixtures'
 
 const NAME = 'demo-store'
 
@@ -77,7 +77,6 @@ describe('hydrateStoreFixture', () => {
 
         expect(result.quarantined).toEqual([])
         expect(result.persisted).toEqual({ items: ['a'] })
-        expect(result.defaults).toEqual({ items: [] })
     })
 
     it('runs an older fixture through migrate', async () => {
@@ -109,7 +108,7 @@ describe('hydrateStoreFixture', () => {
         expect(result.quarantined).toEqual([
             expect.objectContaining({ reason: 'missing-migrate' }),
         ])
-        expect(result.persisted).toEqual(result.defaults)
+        expect(result.persisted).toEqual({ items: [] })
     })
 
     it('carries no quarantine entry over from an earlier call', async () => {
@@ -151,5 +150,74 @@ describe('hydrateStoreFixture', () => {
         })
 
         expect(result.persisted).toEqual({ items: ['a'] })
+    })
+})
+
+describe('expectStoreFixture', () => {
+    const migrate = (state: unknown) => ({
+        items: (state as { list: string[] }).list,
+    })
+
+    it('passes when the fixture hydrates to exactly the expected slice', async () => {
+        const storage = createMemoryStorage()
+        const store = createDemoStore(storage, { migrate })
+
+        const check = expectStoreFixture({
+            store,
+            storage,
+            fixture: { state: { list: ['a', 'b'] }, version: 1 },
+            expected: { items: ['a', 'b'] },
+        })
+
+        await expect(check).resolves.toBeUndefined()
+    })
+
+    it('fails when migrate drops a value the expected slice carries', async () => {
+        const storage = createMemoryStorage()
+        const store = createDemoStore(storage, {
+            migrate: state => ({
+                items: (state as { list: string[] }).list.slice(1),
+            }),
+        })
+
+        const check = expectStoreFixture({
+            store,
+            storage,
+            fixture: { state: { list: ['a', 'b'] }, version: 1 },
+            expected: { items: ['a', 'b'] },
+        })
+
+        await expect(check).rejects.toThrow(/strictly equal/)
+    })
+
+    it('fails when the fixture is quarantined, even if the expected slice is the defaults', async () => {
+        const storage = createMemoryStorage()
+        const store = createDemoStore(storage, {})
+
+        const check = expectStoreFixture({
+            store,
+            storage,
+            fixture: { state: { items: ['a'] }, version: 1 },
+            expected: { items: [] },
+        })
+
+        await expect(check).rejects.toThrow(/deeply equal \[\]/)
+    })
+
+    it('fails when the hydrated slice has a field the expected slice lacks', async () => {
+        const storage = createMemoryStorage()
+        const store = createDemoStore(storage, {
+            migrate: state => ({ ...(state as object), items: ['a'] }),
+            partialize: state => state as unknown as { items: string[] },
+        })
+
+        const check = expectStoreFixture({
+            store,
+            storage,
+            fixture: { state: { stale: true }, version: 1 },
+            expected: { items: ['a'] },
+        })
+
+        await expect(check).rejects.toThrow(/stale/)
     })
 })

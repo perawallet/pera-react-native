@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { hydrateStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
+import { describe, it } from 'vitest'
+import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useContactsStore } from '../store'
 import v1 from '../__fixtures__/contacts-store/v1.json'
@@ -19,14 +19,47 @@ import v2 from '../__fixtures__/contacts-store/v2.json'
 import v3 from '../__fixtures__/contacts-store/v3.json'
 
 describe('contacts-store migration', () => {
-    it.each([v1, v2, v3])('hydrates the v$version fixture', async fixture => {
-        const { persisted, defaults, quarantined } = await hydrateStoreFixture({
-            store: useContactsStore,
-            storage: getProvider().keyValueStorage,
-            fixture,
-        })
-
-        expect(quarantined).toEqual([])
-        expect(persisted).not.toEqual(defaults)
-    })
+    it.each([
+        {
+            fixture: v1,
+            expected: {
+                contacts: [
+                    {
+                        id: 'algorand:7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
+                        name: 'Alice',
+                        addresses: {
+                            algorand:
+                                '7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            fixture: v2,
+            expected: {
+                contacts: [
+                    {
+                        id: 'algorand:7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
+                        name: 'Alice',
+                        addresses: {
+                            algorand:
+                                '7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
+                        },
+                    },
+                ],
+            },
+        },
+        { fixture: v3, expected: v3.state },
+    ])(
+        'hydrates the v$fixture.version fixture to its migrated state',
+        async ({ fixture, expected }) => {
+            await expectStoreFixture({
+                store: useContactsStore,
+                storage: getProvider().keyValueStorage,
+                fixture,
+                expected,
+            })
+        },
+    )
 })
