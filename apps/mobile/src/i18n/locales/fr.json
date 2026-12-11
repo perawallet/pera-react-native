@@ -4091,6 +4091,7 @@
             "contract": "Contrat",
             "contract_help": "Le code auquel vous envoyez cette transaction.",
             "not_decoded": "Pera n’a pas pu décoder cette fonction et affiche donc le sélecteur brut.",
+            "named_by_contract": "Ce nom a été choisi par l’auteur du contrat. Pera n’a pas vérifié ce que fait la fonction.",
             "known_match": "Contrat connu · correspond à {{domain}}",
             "amount_sent": "Montant envoyé",
             "transaction": "Transaction"

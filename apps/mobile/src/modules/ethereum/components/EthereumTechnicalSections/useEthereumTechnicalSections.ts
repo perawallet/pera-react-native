@@ -40,6 +40,8 @@ export type UseEthereumTechnicalSectionsResult = {
     /** The decoded function's name, else the call's 4-byte selector. */
     functionName?: string
     isDecoded: boolean
+    /** Set when the decoded name is the only description and comes from the author of a contract Pera doesn't know. */
+    isNamedByContract: boolean
     arguments: EvmAbiArgument[]
     /** Set when the contract is a proxy: the address of the code it runs. */
     implementation?: string
@@ -101,6 +103,8 @@ export const useEthereumTechnicalSections = (
         isLoading: isLookedUp && isPending,
         functionName: call?.functionName ?? view.selector ?? undefined,
         isDecoded: !!call,
+        isNamedByContract:
+            !!call && !knownContract && !view.call && !view.action,
         arguments: call?.arguments ?? NO_ARGUMENTS,
         implementation: call?.proxy?.implementation,
         handleCopyAddress,

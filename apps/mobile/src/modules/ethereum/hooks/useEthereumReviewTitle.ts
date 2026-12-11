@@ -23,7 +23,11 @@ const REVIEW_TITLE_KEYS: Partial<Record<string, string>> = {
     [CONTRACT_CALL_TITLE_KEY]: 'signing.review.title_contract_interaction',
 }
 
-/** The action's verb, or a verified call's function name. */
+/**
+ * The action's verb, or a verified call's function name on a contract Pera
+ * knows. Anyone can publish a contract's source, so an unknown contract's
+ * function name is its author's wording, never the wallet's headline.
+ */
 export const useEthereumReviewTitle = (
     presentation: Pick<
         EthereumTransactionPresentation,
@@ -33,16 +37,25 @@ export const useEthereumReviewTitle = (
         | 'standardCall'
         | 'contractAction'
         | 'isTransfer'
+        | 'knownContract'
     >,
 ): string => {
     const { t } = useLanguage()
-    const { view, scope, titleKey, standardCall, contractAction, isTransfer } =
-        presentation
+    const {
+        view,
+        scope,
+        titleKey,
+        standardCall,
+        contractAction,
+        isTransfer,
+        knownContract,
+    } = presentation
     const verifiedCall = useEthereumVerifiedCall(view, scope, true)
 
     return useMemo(() => {
         if (
             verifiedCall.status === 'decoded' &&
+            !!knownContract &&
             !standardCall &&
             !contractAction &&
             !isTransfer
@@ -50,5 +63,13 @@ export const useEthereumReviewTitle = (
             return humaniseFunctionName(verifiedCall.call.functionName)
         }
         return t(REVIEW_TITLE_KEYS[titleKey] ?? titleKey)
-    }, [titleKey, verifiedCall, standardCall, contractAction, isTransfer, t])
+    }, [
+        titleKey,
+        verifiedCall,
+        knownContract,
+        standardCall,
+        contractAction,
+        isTransfer,
+        t,
+    ])
 }

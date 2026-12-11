@@ -4091,6 +4091,7 @@
             "contract": "Sözleşme",
             "contract_help": "Bu işlemi gönderdiğin kod.",
             "not_decoded": "Pera bu fonksiyonu çözemedi, bu yüzden ham seçiciyi gösteriyor.",
+            "named_by_contract": "Bu adı sözleşmenin yazarı seçti. Pera bu fonksiyonun ne yaptığını kontrol etmedi.",
             "known_match": "Bilinen sözleşme · eşleşen site: {{domain}}",
             "amount_sent": "Gönderilen tutar",
             "transaction": "İşlem"

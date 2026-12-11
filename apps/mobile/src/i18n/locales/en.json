@@ -4091,6 +4091,7 @@
             "contract": "Contract",
             "contract_help": "The code you're sending this transaction to.",
             "not_decoded": "Pera couldn't decode this function, so it shows the raw selector.",
+            "named_by_contract": "The contract's author chose this name. Pera hasn't checked what the function does.",
             "known_match": "Known contract · matches {{domain}}",
             "amount_sent": "Amount sent",
             "transaction": "Transaction"
