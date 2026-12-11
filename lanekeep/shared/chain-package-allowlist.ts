@@ -75,6 +75,10 @@ export const TEST_PATHS: ExemptPath[] = [
         reason: 'conformance harness: runs the real chain code against LocalNet, never bundled',
     },
     {
+        glob: '**/tools/release-fixtures/drivers/**',
+        reason: "release-fixture drivers: copied into a release tag's worktree, where they drive that tag's own chain code to capture what it persists, never bundled",
+    },
+    {
         glob: '**/conformance-evm/src/**',
         reason: 'EVM conformance harness: runs the real chain code against Anvil, never bundled',
     },

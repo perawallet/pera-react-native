@@ -20,6 +20,19 @@ Run the `Release / Stable` workflow from the Actions tab. It tags the most recen
 
 It tags the rc's _commit_, not `main`: that commit is what was built and put in front of QA. No version bump is needed afterwards: `create-prerelease-tag.sh` sees the new stable tag and rolls subsequent prereleases to the next patch.
 
+### Capturing release fixtures
+
+After a stable tag is cut, capture what that release writes to disk so the upgrade harness can replay it:
+
+```sh
+pnpm capture:release-fixtures --tag v8.0.0
+pnpm lock:migrations --fixture release-fixtures/v8.0.0/manifest.json
+```
+
+The first command boots the tag's own code headless in a temporary worktree and writes `release-fixtures/<tag>/` (the persisted MMKV, Keychain and SQLite state for every platform and account-kind scenario). The second pins the set, so a later edit to a captured file fails `check:migration-lock`. A committed set is never overwritten; `--verify` captures again and lists every file that differs. A tag with no driver in `tools/release-fixtures/drivers/` is refused. See `tools/release-fixtures/README.md` for the layout and for adding a driver.
+
+The capture installs and builds the tag, so it needs network access and write access to the repository's `.git/worktrees`. It does not run in CI.
+
 ### Moving to a new minor or major version
 
 Push the first prerelease of the new version by hand (`git tag -a v7.2.0-rc.1 -m v7.2.0-rc.1 && git push origin v7.2.0-rc.1`). `create-prerelease-tag.sh` follows the highest prerelease base it finds, so the nightlies and the biweekly rc continue as `v7.2.0-alpha.N` and `v7.2.0-rc.N` with no `package.json` bump. The marketing version comes from the tag, not `package.json`. A mistyped higher tag captures every channel until it is deleted from origin.

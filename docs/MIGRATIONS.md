@@ -68,7 +68,8 @@ This is the contract the kit is built to, not a description of code that exists:
    the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which
    `pera/shipped-migrations-unchanged` holds the files to and `tools/check-migration-lock.mjs`
    rejects a changed or removed line of, relative to a base ref. A released-version fixture is a
-   `fixture <path> <sha256>` line. The hash reads CRLF as LF and drops a leading licence block
+   `fixture <path> <sha256>` line, written for a captured set (`pnpm capture:release-fixtures`) over its
+   `manifest.json`, which pins every file of the set by hash. The hash reads CRLF as LF and drops a leading licence block
    comment, so the yearly header bump is not an edit. The hash covers the SQL file and the keystore
    preflight or repairs module file. Store migrations (inline or `<store>.v<n>.migration.ts`) and
    upstream `keystore-core` revisions are not covered by the rule. A legacy-import step is fixed in
