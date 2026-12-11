@@ -29,140 +29,159 @@ import {
 
 const SECURITY_PIN_SETUP_PROMPT_KEY = 'security_pin_setup_prompt'
 
+/** Returns how many Pera 6 values it wrote. */
 export const migratePreferences = (
     preferences: LegacyPreferences,
     chainId: ChainId,
     mode: PreferenceWriteMode = 'overwrite',
-): void => {
-    applyAppearance(preferences, mode)
-    applyCurrency(preferences, mode)
-    applyAssetFilters(preferences, mode)
-    applyCollectiblePreferences(preferences, mode)
-    applyAccountSort(preferences, mode)
-    applyPromptDismissals(preferences, mode)
+): number =>
+    applyAppearance(preferences, mode) +
+    applyCurrency(preferences, mode) +
+    applyAssetFilters(preferences, mode) +
+    applyCollectiblePreferences(preferences, mode) +
+    applyAccountSort(preferences, mode) +
+    applyPromptDismissals(preferences, mode) +
     applyMiscFlags(preferences, chainId, mode)
-}
 
 const applyAppearance = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     const settings = useSettingsStore.getState()
+    let written = 0
     if (
         preferences.theme !== null &&
         canWrite(useSettingsStore, s => s.theme, mode)
     ) {
         settings.setTheme(preferences.theme)
+        written++
     }
     if (
         preferences.privacyMode !== null &&
         canWrite(useSettingsStore, s => s.privacyMode, mode)
     ) {
         settings.setPrivacyMode(preferences.privacyMode)
+        written++
     }
+    return written
 }
 
 const applyCurrency = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
-    if (!preferences.currency) return
-    if (!canWrite(useCurrenciesStore, s => s.preferredCurrency, mode)) return
+): number => {
+    if (!preferences.currency) return 0
+    if (!canWrite(useCurrenciesStore, s => s.preferredCurrency, mode)) return 0
     useCurrenciesStore.getState().setPreferredCurrency(preferences.currency)
+    return 1
 }
 
 const applyAssetFilters = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     const store = useAssetPreferencesStore.getState()
     const writable = (select: (s: typeof store) => unknown) =>
         canWrite(useAssetPreferencesStore, select, mode)
+    let written = 0
     if (
         preferences.assetFilterZeroBalance !== null &&
         writable(s => s.hideZeroBalance)
     ) {
         store.setHideZeroBalance(preferences.assetFilterZeroBalance)
+        written++
     }
     if (
         preferences.assetFilterDisplayNFT !== null &&
         writable(s => s.displayNfts)
     ) {
         store.setDisplayNfts(preferences.assetFilterDisplayNFT)
+        written++
     }
     if (
         preferences.assetFilterDisplayOptedInNFT !== null &&
         writable(s => s.displayOptedInNfts)
     ) {
         store.setDisplayOptedInNfts(preferences.assetFilterDisplayOptedInNFT)
+        written++
     }
     if (
         preferences.assetSortPreference !== null &&
         writable(s => s.assetSortMode)
     ) {
         store.setAssetSortMode(preferences.assetSortPreference)
+        written++
     }
+    return written
 }
 
 const applyCollectiblePreferences = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     const store = useCollectiblePreferencesStore.getState()
     const writable = (select: (s: typeof store) => unknown) =>
         canWrite(useCollectiblePreferencesStore, select, mode)
+    let written = 0
     if (
         preferences.collectibleFilterNotOwned !== null &&
         writable(s => s.showOptedIn)
     ) {
         store.setShowOptedIn(!preferences.collectibleFilterNotOwned)
+        written++
     }
     if (
         preferences.nftFilterDisplayWatchAccountNFTs !== null &&
         writable(s => s.showWatchAccounts)
     ) {
         store.setShowWatchAccounts(preferences.nftFilterDisplayWatchAccountNFTs)
+        written++
     }
     if (
         preferences.nftListingViewType !== null &&
         writable(s => s.galleryLayout)
     ) {
         store.setGalleryLayout(preferences.nftListingViewType)
+        written++
     }
     if (
         preferences.collectibleSortPreference !== null &&
         writable(s => s.collectibleSortMode)
     ) {
         store.setCollectibleSortMode(preferences.collectibleSortPreference)
+        written++
     }
+    return written
 }
 
 const applyAccountSort = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     if (
-        preferences.accountSortPreference !== null &&
-        canWrite(useAccountsStore, s => s.sortMode, mode)
+        preferences.accountSortPreference === null ||
+        !canWrite(useAccountsStore, s => s.sortMode, mode)
     ) {
-        useAccountsStore
-            .getState()
-            .setSortMode(preferences.accountSortPreference)
+        return 0
     }
+    useAccountsStore.getState().setSortMode(preferences.accountSortPreference)
+    return 1
 }
 
 const applyPromptDismissals = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     if (
-        preferences.pinSetupPromptDismissed === true &&
-        canWritePreference(SECURITY_PIN_SETUP_PROMPT_KEY, mode)
+        preferences.pinSetupPromptDismissed !== true ||
+        !canWritePreference(SECURITY_PIN_SETUP_PROMPT_KEY, mode)
     ) {
-        useSettingsStore
-            .getState()
-            .setPreference(SECURITY_PIN_SETUP_PROMPT_KEY, true)
+        return 0
     }
+    useSettingsStore
+        .getState()
+        .setPreference(SECURITY_PIN_SETUP_PROMPT_KEY, true)
+    return 1
 }
 
 const LEGACY_NAMESPACE = 'legacy.'
@@ -178,14 +197,16 @@ const applyMiscFlags = (
     preferences: LegacyPreferences,
     chainId: ChainId,
     mode: PreferenceWriteMode,
-): void => {
+): number => {
     const settings = useSettingsStore.getState()
+    let written = 0
 
     const writeIfPresent = (key: string, value: Maybe<Persistable>): void => {
         if (value == null) return
         const fullKey = `${LEGACY_NAMESPACE}${key}`
         if (!canWritePreference(fullKey, mode)) return
         settings.setPreference(fullKey, value)
+        written++
     }
 
     writeIfPresent('termsAcceptedVersion', preferences.termsAcceptedVersion)
@@ -206,4 +227,5 @@ const applyMiscFlags = (
     for (const [key, value] of Object.entries(preferences.rawFlags)) {
         if (isPersistable(value)) writeIfPresent(`rawFlags.${key}`, value)
     }
+    return written
 }

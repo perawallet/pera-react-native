@@ -158,6 +158,18 @@ export const EthereumTechnicalSections = ({
                                             {section.functionName}
                                         </PWText>
                                     )}
+                                    {section.isNamedByContract && (
+                                        <PWText
+                                            variant='captionMedium'
+                                            weight={400}
+                                            style={styles.muted}
+                                            testID='ethereum_function_named_by_contract'
+                                        >
+                                            {t(
+                                                'signing.technical.named_by_contract',
+                                            )}
+                                        </PWText>
+                                    )}
                                     {!section.isDecoded && (
                                         <PWText
                                             variant='captionMedium'

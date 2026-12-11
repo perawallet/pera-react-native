@@ -48,7 +48,7 @@ import { useSubmitMailingAddressMutation } from '../useSubmitMailingAddressMutat
 import { useSubmitConsentMutation } from '../useSubmitConsentMutation'
 import { useCardStore } from '../../store'
 import { OnboardingPhase, OnboardingStep } from '../../models'
-import { getLoginPassword } from '../../store/login-password'
+import { withLoginPassword } from '../../store/login-password'
 
 const SCOPES: ChainScope[] = [
     { chainId: 'algorand', networkId: 'mainnet' } as const,
@@ -141,8 +141,10 @@ describe.each(SCOPES)('onboarding mutation hooks ($chainId)', SCOPE => {
             }),
         )
         expect(useCardStore.getState().onboardingId).toBe('ob_new')
-        // Held in memory for the login that creates the session after KYC.
-        expect(getLoginPassword()).toBe('pw')
+        // Kept in the keystore for the login that creates the session after KYC.
+        expect(
+            await withLoginPassword(password => Promise.resolve(password)),
+        ).toBe('pw')
         // email/verify only stores the onboarding id — it doesn't advance the
         // step. The phone/send and phone/verify calls that follow move it on.
         expect(useCardStore.getState().onboardingStep).toBe(
@@ -432,7 +434,7 @@ describe.each(SCOPES)('onboarding mutation hooks ($chainId)', SCOPE => {
 
     it('useSubmitAddressMutation links the stashed consent once a token names the user', async () => {
         useCardStore.getState().setConsentSetId('cs_1')
-        useCardStore.getState().setPassword('pw')
+        await useCardStore.getState().setPassword('pw')
         const { result } = renderHook(() => useSubmitAddressMutation(SCOPE), {
             wrapper,
         })

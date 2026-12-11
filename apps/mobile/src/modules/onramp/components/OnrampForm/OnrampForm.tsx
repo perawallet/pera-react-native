@@ -91,7 +91,9 @@ export const OnrampForm = ({
                 isReceiveLoading={isQuoting}
                 onSourceAmountTextChange={setSourceAmountText}
                 onMinPress={() => void handleMinPress()}
-                onMaxPress={() => void handleMaxPress()}
+                // A fiat source's maximum is only the provider's cap, often a no-limit placeholder the
+                // quote then refuses, and the app can't see a card's balance: there is nothing to fill.
+                onMaxPress={isMeld ? undefined : () => void handleMaxPress()}
                 onOpenSource={handleOpenSource}
                 onOpenDestination={handleOpenDestination}
             />

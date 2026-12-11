@@ -1266,6 +1266,7 @@ describe('queryClient', () => {
             setProvider(() => null)
             setIntegrityTokenWaiter(null)
             vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+            vi.mocked(scopedConfig).backendAPIKey = 'test-api-key'
         })
 
         it('throws IntegrityRequiredError for a Pera refusal and tells the realm', async () => {
@@ -1365,12 +1366,18 @@ describe('queryClient', () => {
         })
 
         it('waits for the realm before a guarded request it holds no token for', async () => {
-            const { queryClient, setIntegrityTokenWaiter, scopedConfig } =
-                await load()
+            const {
+                queryClient,
+                setIntegrityTokenWaiter,
+                setIntegrityTokenProvider: setProvider,
+                scopedConfig,
+            } = await load()
             vi.mocked(scopedConfig).webIntegrityBearerEnabled = true
+            vi.mocked(scopedConfig).backendAPIKey = ''
             const order: string[] = []
             setIntegrityTokenWaiter(async () => {
                 order.push('wait')
+                setProvider(() => 'jwt')
             })
             mockKy.mockImplementationOnce(async () => {
                 order.push('request')
@@ -1380,6 +1387,43 @@ describe('queryClient', () => {
             await queryClient(peraRequest())
 
             expect(order).toEqual(['wait', 'request'])
+        })
+
+        it('refuses on the device a keyless request still without a token after the wait, and tells the realm', async () => {
+            const {
+                queryClient,
+                setIntegrityTokenWaiter,
+                setOnIntegrityRefused,
+                isIntegrityRequiredError,
+                scopedConfig,
+            } = await load()
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = true
+            vi.mocked(scopedConfig).backendAPIKey = ''
+            const waiter = vi.fn(async () => {})
+            setIntegrityTokenWaiter(waiter)
+            const handler = vi.fn()
+            const unsubscribe = setOnIntegrityRefused(handler)
+
+            const error = await queryClient(peraRequest()).catch(
+                (thrown: unknown) => thrown,
+            )
+            unsubscribe()
+
+            expect(waiter).toHaveBeenCalled()
+            expect(mockKy).not.toHaveBeenCalled()
+            expect(isIntegrityRequiredError(error)).toBe(true)
+            expect(error).toMatchObject({ status: 401, hadToken: false })
+            expect(handler).toHaveBeenCalledWith(error)
+        })
+
+        it('still sends a keyed request without a token: the key is its credential', async () => {
+            const { queryClient, scopedConfig } = await load()
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = true
+            mockJson.mockResolvedValue({ ok: true })
+
+            await queryClient(peraRequest())
+
+            expect(mockKy).toHaveBeenCalled()
         })
 
         it.each([
@@ -1412,6 +1456,76 @@ describe('queryClient', () => {
             await queryClient(peraRequest())
 
             expect(waiter).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('the error log for integrity refusals', () => {
+        type ErrorHook = (state: unknown) => Error
+        // Each client's hooks are reached through the config the mocked
+        // ky.create captured, from a fresh module so the clients are built here.
+        const buildClients = async () => {
+            vi.resetModules()
+            mockKy.create.mockClear()
+            const { updateBackendHeaders } = await import('../query-client')
+            const { config: scopedConfig } =
+                await import('@perawallet/wallet-core-config')
+            updateBackendHeaders(new Map())
+            const errorHookOf = (prefix: string): ErrorHook =>
+                (
+                    findClientConfig(prefix) as unknown as {
+                        hooks: { beforeError: ErrorHook[] }
+                    }
+                ).hooks.beforeError[0]!
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = true
+            return {
+                scopedConfig,
+                peraHook: errorHookOf(backendUrlByNetwork.mainnet!),
+                backupHook: errorHookOf(scopedConfig.backupBaseUrl),
+            }
+        }
+        const refusedWithToken = () =>
+            Object.assign(new MockHTTPError(401), {
+                data: undefined,
+                request: {
+                    headers: new Headers({ Authorization: 'Bearer jwt' }),
+                },
+            })
+        const stateFor = (error: Error) => ({
+            request: { url: 'https://mainnet.pera.algo/v1/assets' },
+            options: { context: { startTime: Date.now() } },
+            error,
+        })
+
+        afterEach(async () => {
+            const { config: scopedConfig } =
+                await import('@perawallet/wallet-core-config')
+            vi.mocked(scopedConfig).webIntegrityBearerEnabled = false
+        })
+
+        it('logs a Pera request refused for its integrity token at info, not error', async () => {
+            const { peraHook } = await buildClients()
+            const error = refusedWithToken()
+
+            expect(peraHook(stateFor(error))).toBe(error)
+            expect(mockLogger.info).toHaveBeenCalledWith(
+                'Request refused for its integrity token',
+                expect.objectContaining({
+                    status: 401,
+                    isCredentialSent: true,
+                }),
+            )
+            expect(mockLogger.error).not.toHaveBeenCalled()
+        })
+
+        it('still reports a backup 401 at error: that service signs its own requests', async () => {
+            const { backupHook } = await buildClients()
+
+            backupHook(stateFor(refusedWithToken()))
+
+            expect(mockLogger.error).toHaveBeenCalledWith(
+                'Request error encountered',
+                expect.objectContaining({ status: 401 }),
+            )
         })
     })
 

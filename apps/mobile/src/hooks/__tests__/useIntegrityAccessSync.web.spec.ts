@@ -19,6 +19,7 @@ import {
 } from '@perawallet/wallet-core-browser-runtime'
 import {
     IntegrityRequiredError,
+    logger,
     setIntegrityTokenWaiter,
     setOnIntegrityRefused,
 } from '@perawallet/wallet-core-shared'
@@ -105,6 +106,30 @@ describe('useIntegrityAccessSync', () => {
                 useIntegrityAccessStore.getState().snapshot?.lastFailure
                     ?.status,
             ).toBe(503),
+        )
+    })
+
+    it('reports an enrolment failure the worker recorded, since the worker has no crash reporter', async () => {
+        await fake.chrome.storage.session.set({
+            [INTEGRITY_LAST_FAILURE_SESSION_KEY]: {
+                phase: 'enrol',
+                code: 'TURNSTILE_ERROR',
+                at: Date.now(),
+                isTransport: false,
+            },
+        })
+
+        renderHook(() => useIntegrityAccessSync())
+
+        await waitFor(() =>
+            expect(logger.error).toHaveBeenCalledWith(
+                'Web integrity enrolment failed',
+                expect.objectContaining({
+                    error: expect.objectContaining({
+                        message: 'TURNSTILE_ERROR',
+                    }),
+                }),
+            ),
         )
     })
 

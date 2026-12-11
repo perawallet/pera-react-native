@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 
 const store = new Map<string, string>()
 
@@ -30,3 +30,30 @@ vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({ keyValueStorage }),
 }))
+
+// An in-memory keystore for the secrets the store and session write (the
+// onboarding password, the session tokens). Specs that assert on the keystore
+// calls mock the package themselves.
+const secrets = new Map<string, Uint8Array>()
+
+vi.mock('@perawallet/wallet-core-kms', () => ({
+    commitSecret: async ({ id, bytes }: { id: string; bytes: Uint8Array }) => {
+        secrets.set(id, new Uint8Array(bytes))
+    },
+    removeSecret: async (id: string) => {
+        secrets.delete(id)
+    },
+    hasSecret: (id: string) => secrets.has(id),
+    withSecret: async <T>(
+        id: string,
+        handler: (bytes: Uint8Array) => T | Promise<T>,
+    ) => {
+        const bytes = secrets.get(id)
+        return bytes ? handler(new Uint8Array(bytes)) : null
+    },
+    zeroBytes: (bytes: Uint8Array) => bytes.fill(0),
+}))
+
+beforeEach(() => {
+    secrets.clear()
+})

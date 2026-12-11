@@ -78,7 +78,12 @@ export {
     INTEGRITY_LAST_FAILURE_SESSION_KEY,
     INTEGRITY_REVOCATIONS_SESSION_KEY,
     INTEGRITY_USER_RETRIES_SESSION_KEY,
+    INTEGRITY_ENROL_FAILURE_REPORTED_SESSION_KEY,
 } from './integrity/storage-keys'
+export {
+    IntegrityEnrolmentFailedError,
+    reportEnrolFailureOnce,
+} from './integrity/enrol-failure-report'
 export * from './integrity/check-wire'
 export {
     INTEGRITY_PENDING_GRACE_MS,

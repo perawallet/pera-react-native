@@ -4092,6 +4092,7 @@
             "contract": "Contrato",
             "contract_help": "El código al que envías esta transacción.",
             "not_decoded": "Pera no pudo decodificar esta función, así que muestra el selector sin procesar.",
+            "named_by_contract": "El autor del contrato eligió este nombre. Pera no ha comprobado lo que hace la función.",
             "known_match": "Contrato conocido · coincide con {{domain}}",
             "amount_sent": "Importe enviado",
             "transaction": "Transacción"

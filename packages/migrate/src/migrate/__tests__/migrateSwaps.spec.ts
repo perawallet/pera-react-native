@@ -47,7 +47,7 @@ beforeEach(() => {
 
 describe('migrateSwaps', () => {
     it('does nothing when every swap field is null', () => {
-        migrateSwaps(buildPreferences())
+        expect(migrateSwaps(buildPreferences())).toBe(0)
 
         expect(swapsMock.setSlippage).not.toHaveBeenCalled()
         expect(settingsMock.setPreference).not.toHaveBeenCalled()
@@ -97,7 +97,7 @@ describe('migrateSwaps', () => {
     })
 
     it('writes every swap field when all are present', () => {
-        migrateSwaps(
+        const written = migrateSwaps(
             buildPreferences({
                 swapSlippageTolerance: 1.25,
                 swapTermsAccepted: true,
@@ -111,5 +111,6 @@ describe('migrateSwaps', () => {
         expect(calls).toContainEqual(['swap-introduction-seen', true])
         expect(calls).toContainEqual(['legacy.swap.lastUsedAddress', 'ADDR_Y'])
         expect(calls).toContainEqual(['legacy.swap.useLocalCurrency', true])
+        expect(written).toBe(4)
     })
 })

@@ -165,11 +165,11 @@ export const useCardLoginMutation = (
             store.recordLoginAttempt({ isAutomatic: false, at: Date.now() })
             // Mid-onboarding: bridge userId -> onboardingId so the resumed
             // onboarding/KYC screens (keyed on onboardingId) can read state and
-            // start KYC. The password is held, memory only, for the login that
-            // creates the session once KYC verifies.
+            // start KYC. The password is kept in the keystore for the login
+            // that creates the session once KYC verifies.
             if (result.phase !== null && result.userId !== null) {
                 store.setOnboardingId(result.userId)
-                store.setPassword(password)
+                await store.setPassword(password)
                 if (store.countryIso === null && result.countryOfResidence) {
                     store.setCountryIso(result.countryOfResidence)
                 }

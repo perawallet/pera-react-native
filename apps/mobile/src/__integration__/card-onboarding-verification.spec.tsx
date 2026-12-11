@@ -171,7 +171,7 @@ describe('Flow: Card onboarding — identity verification', () => {
     })
 
     it('Given KYC verifies, then the login with the password from email verification creates the session and Connect Funds unlocks', async () => {
-        useCardStore.getState().setPassword('Correct-Horse-1234')
+        await useCardStore.getState().setPassword('Correct-Horse-1234')
         let loginBody: Record<string, unknown> | undefined
         mockStartVerification()
         mockOnboardingDetails('VERIFIED')
@@ -215,7 +215,7 @@ describe('Flow: Card onboarding — identity verification', () => {
     })
 
     it('Given the post-KYC login answers that the account is locked, then the checklist says so and never logs in again', async () => {
-        useCardStore.getState().setPassword('Correct-Horse-1234')
+        await useCardStore.getState().setPassword('Correct-Horse-1234')
         const loginSpy = vi.fn()
         mockStartVerification()
         mockOnboardingDetails('VERIFIED')
@@ -245,7 +245,7 @@ describe('Flow: Card onboarding — identity verification', () => {
     })
 
     it('Given the post-KYC login finds the account not created yet, then the checklist says the account is being set up, with no retry yet', async () => {
-        useCardStore.getState().setPassword('Correct-Horse-1234')
+        await useCardStore.getState().setPassword('Correct-Horse-1234')
         const loginSpy = vi.fn()
         mockStartVerification()
         mockOnboardingDetails('VERIFIED')

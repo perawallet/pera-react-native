@@ -11,6 +11,7 @@
  */
 
 import type { IntegrityRequiredError } from '../errors/integrity'
+import { readBearerExpiry } from '../utils/jwt'
 
 type IntegrityTokenProvider = () => string | null
 type IntegrityTokenWaiter = () => Promise<void>
@@ -35,6 +36,45 @@ export const readIntegrityToken = (): string | null => {
         return provider?.() ?? null
     } catch {
         return null
+    }
+}
+
+export type IntegrityHolds = {
+    /** True while this realm still holds the token, or the lack of one, that `key` was refused with. */
+    isHeld: (key: string) => boolean
+    hold: (key: string, refusal: IntegrityRequiredError) => void
+}
+
+// A token is named by its expiry, the one part of it a refusal records.
+const currentTokenExpiry = (): number | null => {
+    const token = readIntegrityToken()
+    return token === null ? null : readBearerExpiry(token)
+}
+
+/**
+ * Keys whose requests were refused for their integrity token, each held until
+ * this realm's token changes. Not until a restart, unlike a refused API key:
+ * enrolling or a renewal brings a token the backend may take.
+ */
+export const createIntegrityHolds = (): IntegrityHolds => {
+    const refusedTokenExpiry = new Map<string, number | null>()
+    return {
+        isHeld: key => {
+            if (!refusedTokenExpiry.has(key)) return false
+            if (refusedTokenExpiry.get(key) === currentTokenExpiry()) {
+                return true
+            }
+            refusedTokenExpiry.delete(key)
+            return false
+        },
+        hold: (key, refusal) => {
+            refusedTokenExpiry.set(
+                key,
+                refusal.hadToken
+                    ? (refusal.tokenExpiresAt ?? currentTokenExpiry())
+                    : null,
+            )
+        },
     }
 }
 

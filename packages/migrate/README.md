@@ -72,3 +72,11 @@ result. Any other existing record is skipped only once its key is in the keystor
 none); otherwise, if Pera 6's key reads, it is replaced, and restored if the reimport fails. A failed passkey fails the `passkeys` step, which also
 stays pending while accounts failed, since a passkey whose account did not migrate is skipped. A source
 collection whose read `failed` fails its step instead of recording an empty one.
+
+## `legacy-import` extras steps
+
+Each other step emits one `run` event with `counts.changed`, the records or values it carried over
+(`extrasStepChanges` in `packages/migrate/src/migrate/runExtrasMigration.ts`). As for accounts, a step
+that carried something over is `applied` and one that carried nothing is `skipped` with
+`nothing-to-do`; a step that threw or whose source read failed is `failed` with `threw`. `passkeys` is
+`skipped` with `waiting-on-step` while accounts failed, since its marker stays unset.

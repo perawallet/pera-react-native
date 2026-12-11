@@ -53,7 +53,7 @@ export const useNeedsMigration = (): UseNeedsMigrationResult => {
         if (!isDecisionOwed) return
 
         if (store.skipped) {
-            logger.info(
+            logger.debug(
                 '[Migration] gate skipped (user opted out via "do not show again")',
             )
             reportLegacyImportGateDecision('skipped')
@@ -62,7 +62,7 @@ export const useNeedsMigration = (): UseNeedsMigrationResult => {
         }
 
         if (!isMigrationFeatureEnabled) {
-            logger.info(
+            logger.debug(
                 '[Migration] gate waiting (pera_7_migration flag disabled)',
             )
             reportLegacyImportGateDecision('flag-off')

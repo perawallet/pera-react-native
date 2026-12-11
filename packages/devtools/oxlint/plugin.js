@@ -45,6 +45,8 @@ import { queryPendingGated } from './rules/query-pending-gated.js'
 import { componentLogicInHook } from './rules/component-logic-in-hook.js'
 import { noNativeModalPresentation } from './rules/no-native-modal-presentation.js'
 import { noDirectSecretDelete } from './rules/no-direct-secret-delete.js'
+import { noOutcomeLogsInMigrations } from './rules/no-outcome-logs-in-migrations.js'
+import { migrationRunnersReport } from './rules/migration-runners-report.js'
 import { noSwallowedMigrationErrors } from './rules/no-swallowed-migration-errors.js'
 
 // A mobile-source rule needs its own override in apps/mobile/.oxlintrc.json:
@@ -88,6 +90,8 @@ export default {
         'component-logic-in-hook': componentLogicInHook,
         'no-native-modal-presentation': noNativeModalPresentation,
         'no-direct-secret-delete': noDirectSecretDelete,
+        'no-outcome-logs-in-migrations': noOutcomeLogsInMigrations,
+        'migration-runners-report': migrationRunnersReport,
         'no-swallowed-migration-errors': noSwallowedMigrationErrors,
     },
 }

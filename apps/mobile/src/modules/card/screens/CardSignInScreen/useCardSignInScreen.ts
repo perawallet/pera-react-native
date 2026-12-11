@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm, type Control, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
@@ -231,8 +231,14 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
     // `isOtpRequired`, which triggers the OTP send and reveals the code input;
     // the second carries the code and completes the OAuth exchange. The session
     // is persisted inside the mutation's `onSuccess`.
+    // The code input's auto-submit and the keyboard's done key can both fire
+    // before `isPending` re-renders. A second login spends the single-use code
+    // (flagging it invalid) and counts toward Baanx's lockout.
+    const isLoggingInRef = useRef(false)
     const performLogin = useCallback(
         async (email: string, password: string, otp?: string) => {
+            if (isLoggingInRef.current) return
+            isLoggingInRef.current = true
             try {
                 const result = await login.mutateAsync({
                     email,
@@ -340,6 +346,8 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
                     t('peraCard.sign_in.error_title'),
                     t('peraCard.sign_in.error_body'),
                 )
+            } finally {
+                isLoggingInRef.current = false
             }
         },
         [

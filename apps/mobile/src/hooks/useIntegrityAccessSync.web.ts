@@ -20,6 +20,7 @@ import {
     deriveIntegrityAccessState,
     onIntegritySnapshotChanged,
     readIntegritySnapshot,
+    reportEnrolFailureOnce,
     sendIntegrityControl,
 } from '@perawallet/wallet-core-browser-runtime'
 import {
@@ -112,6 +113,7 @@ export const useIntegrityAccessSync = (): void => {
                     useIntegrityAccessStore
                         .getState()
                         .applySnapshot(next, Date.now())
+                    void reportEnrolFailureOnce(next.lastFailure)
                 }
             } catch (error) {
                 logger.warn('Reading the integrity facts failed', { error })

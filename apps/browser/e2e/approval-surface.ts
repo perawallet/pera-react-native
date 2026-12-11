@@ -205,17 +205,25 @@ const TAP_TO_CONFIRM_GAP_MS = 400 + 100
 /**
  * Arms an approval-window action: input inside the window, then the delay.
  * A bare `click()` would deadlock, as Playwright waits for the control to be
- * enabled before it moves the pointer that enables it. `force` for the same
- * reason: a disabled react-native-web touchable is `pointer-events: none`, so
- * hover's hit-test never passes, while the move still reaches the window.
+ * enabled before it moves the pointer that enables it.
+ *
+ * Arming listens for input on the whole window, so the pointer moves over a
+ * corner rather than the control: the control remounts on every disabled flip
+ * and has no box mid-remount. Moves repeat until it arms, because a blur
+ * disarms the window and a move that lands before the listeners mount is lost.
  */
 export const armApprovalAction = async (
     approvalPage: Page,
     control: Locator,
 ): Promise<void> => {
-    await control.hover({ force: true })
-    await approvalPage.waitForTimeout(APPROVAL_ARMING_DELAY_MS)
-    await expect(control).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(control).toBeVisible()
+    await expect(async () => {
+        await approvalPage.mouse.move(4, 4)
+        await approvalPage.mouse.move(8, 8)
+        await expect(control).not.toHaveAttribute('aria-disabled', 'true', {
+            timeout: APPROVAL_ARMING_DELAY_MS * 2,
+        })
+    }).toPass({ timeout: 15_000 })
 }
 
 /** Taps the review's "more below" hint: signing holds Confirm until a review that overflows is read to its end. */
@@ -225,7 +233,12 @@ export const scrollReviewToEnd = async (approvalPage: Page): Promise<void> => {
     await expect(hint).toBeHidden()
 }
 
-/** Arms the web tap-to-confirm, then taps twice with the required gap. */
+/**
+ * Arms the web tap-to-confirm, then taps twice with the required gap. Each tap
+ * re-arms first: a blur between the taps disarms the window, and a tap on the
+ * disarmed control is swallowed. The re-arm fits inside the armed state's
+ * timeout (`TAP_TO_CONFIRM_WEB_ARMED_TIMEOUT`, 3s).
+ */
 export const tapToConfirm = async (
     approvalPage: Page,
     control: Locator,
@@ -233,6 +246,7 @@ export const tapToConfirm = async (
     await armApprovalAction(approvalPage, control)
     await control.click()
     await approvalPage.waitForTimeout(TAP_TO_CONFIRM_GAP_MS)
+    await armApprovalAction(approvalPage, control)
     await control.click()
 }
 

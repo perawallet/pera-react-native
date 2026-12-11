@@ -229,13 +229,18 @@ Account Name Should Be
     Open Account Options
     Wait Until Page Contains    ${name}    timeout=10s
 
+Skip If Ethereum Known Absent
+    [Documentation]    Skips once an earlier case in this run has found the build offers no Ethereum,
+    ...                so a case can skip before slow setup such as a seed import.
+    Skip If    $ETHEREUM_OFFERED is False
+    ...    The account cannot be put on Ethereum: this build is not multichain (CHAINS without ethereum).
+
 Ensure Account On Ethereum
     [Documentation]    Leaves the account options open with the selected account on Ethereum, adding
     ...                the network when the build offers it and skipping when it does not. What a
     ...                multichain screen lacks cannot tell a build without Ethereum from a broken
     ...                screen; this sheet can.
-    Skip If    $ETHEREUM_OFFERED is False
-    ...    The account cannot be put on Ethereum: this build is not multichain (CHAINS without ethereum).
+    Skip If Ethereum Known Absent
     Open Account Options
     # The passphrase action sits in the sheet's top row, which the scroll below takes out of
     # Android's tree, so it is read first.

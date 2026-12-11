@@ -551,6 +551,28 @@ describe('useCardSignInScreen', () => {
             return result
         }
 
+        it('logs in once when auto-submit and the done key both fire for the same code', async () => {
+            const result = await signInRequiringOtp('+905551234567')
+            mockMutateAsync.mockClear()
+            mockMutateAsync.mockResolvedValue({
+                accessToken: 'token',
+                userId: 'user-1',
+                isOtpRequired: false,
+                phoneNumber: null,
+                phase: null,
+                verificationState: null,
+                isLinked: true,
+            })
+
+            await act(async () => {
+                result.current.handleSignIn('123456')
+                result.current.handleSignIn('123456')
+            })
+
+            expect(mockMutateAsync).toHaveBeenCalledTimes(1)
+            expect(result.current.otpError).toBeUndefined()
+        })
+
         it('masks the number Baanx sent the code to', async () => {
             const result = await signInRequiringOtp('+905551234567')
 
