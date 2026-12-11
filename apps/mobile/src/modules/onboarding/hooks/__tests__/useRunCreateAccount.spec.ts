@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { ensureAccountsWritable } from '@perawallet/wallet-core-accounts'
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useRunCreateAccount } from '../useRunCreateAccount'
@@ -56,6 +57,22 @@ describe('useRunCreateAccount', () => {
         )
     })
 
+    it('creates nothing, and shows the error, when the accounts store cannot save', async () => {
+        const error = new Error('storage unavailable')
+        vi.mocked(ensureAccountsWritable).mockRejectedValueOnce(error)
+        const create = vi.fn(async () => ACCOUNT as never)
+        const { result } = renderHook(() => useRunCreateAccount())
+
+        await act(async () => {
+            result.current.runCreateAccount(create)
+        })
+
+        expect(create).not.toHaveBeenCalled()
+        expect(mockShowError).toHaveBeenCalledWith(error, expect.any(String))
+        expect(mockPush).not.toHaveBeenCalled()
+        expect(result.current.isCreatingAccount).toBe(false)
+    })
+
     it('names the created account, then hides the progress overlay', async () => {
         const { result } = renderHook(() => useRunCreateAccount())
 
@@ -97,7 +114,7 @@ describe('useRunCreateAccount', () => {
         )
         const { result } = renderHook(() => useRunCreateAccount())
 
-        act(() => {
+        await act(async () => {
             result.current.runCreateAccount(create)
             result.current.runCreateAccount(create)
         })

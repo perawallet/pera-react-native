@@ -81,6 +81,7 @@ export const useNeedsMigration = (): UseNeedsMigrationResult => {
                     .setStatus({ needsMigration: isImportOwed })
             })
             .catch(error => {
+                // allow-swallow: reported as `check-failed`, and the check runs again next launch
                 logger.error('[Migration] gate check failed', { error })
                 reportLegacyImportGateDecision('check-failed')
                 useMigrationGateStore

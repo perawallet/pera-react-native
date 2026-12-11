@@ -227,6 +227,7 @@ export const runMigrationLoop = async (
             summary.importedByKind[kind] =
                 (summary.importedByKind[kind] ?? 0) + 1
         } catch (e) {
+            // allow-swallow: recorded through `fail` below, and the removed record is restored
             if (removedForReconcile !== null) {
                 // Restore the record we removed for reconciliation so a
                 // transient reimport failure never leaves the user's account

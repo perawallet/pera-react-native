@@ -263,7 +263,7 @@ const reportLegacyWipe = ({
             ...result,
         })
     } catch {
-        // Reporting never changes what the wipe returns.
+        // allow-swallow: reporting never changes what the wipe returns
     }
 }
 

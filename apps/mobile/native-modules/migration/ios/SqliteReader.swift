@@ -141,7 +141,7 @@ final class SqliteReader {
     private static func jsonObject(_ data: Data) -> [String: Any]? {
         do {
             return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        } catch {
+        } catch { // allow-swallow: an unparseable blob returns nil, which the caller counts in `skipped`
             return nil
         }
     }

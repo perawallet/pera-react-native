@@ -13,6 +13,10 @@
 import type { MigrationLedger } from '@algorandfoundation/provider-migrations'
 
 const heldFrom = new Map<string, number>()
+const deferredExactly = new Set<string>()
+
+const revisionKey = (module: string, revision: number): string =>
+    `${module}#${revision}`
 
 /**
  * Keeps `module`'s ledger cursor below `revision` for the rest of this launch,
@@ -26,14 +30,22 @@ export const deferRevisionToNextLaunch = (
 ): void => {
     const held = heldFrom.get(module)
     if (held === undefined || revision < held) heldFrom.set(module, revision)
+    deferredExactly.add(revisionKey(module, revision))
 }
 
 /** Whether any revision of `module` was deferred this launch. */
 export const isModuleDeferred = (module: string): boolean =>
     heldFrom.has(module)
 
+/** Whether `deferRevisionToNextLaunch` was called with exactly this revision this launch. */
+export const isRevisionDeferred = (module: string, revision: number): boolean =>
+    deferredExactly.has(revisionKey(module, revision))
+
 /** Tests only: each simulated launch starts with nothing deferred. */
-export const resetDeferredRevisions = (): void => heldFrom.clear()
+export const resetDeferredRevisions = (): void => {
+    heldFrom.clear()
+    deferredExactly.clear()
+}
 
 export const withDeferredRevisions = (
     ledger: MigrationLedger,

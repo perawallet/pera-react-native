@@ -26,7 +26,7 @@ jobs:
       # fallback, so it can only hit when node_modules below does too, and it
       # was a second 1 GB copy per PR in a repo cache that is already full.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -96,7 +96,7 @@ jobs:
       # exist fails the job with "Path Validation Error", *after* the real
       # work has already passed.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -137,7 +137,7 @@ jobs:
 
       # No `cache: pnpm` here — see the audit job's Setup Node.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -226,7 +226,7 @@ jobs:
 
       # No `cache: pnpm` here — see the audit job's Setup Node.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -291,7 +291,7 @@ jobs:
 
       # No `cache: pnpm` here — see the audit job's Setup Node.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -427,7 +427,7 @@ jobs:
 
       # No `cache: pnpm` here — see the audit job's Setup Node.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -569,7 +569,7 @@ jobs:
       # No `cache: pnpm` here — see the audit job's Setup Node.
       - name: Setup Node
         if: steps.changes.outputs.affected == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 
@@ -820,7 +820,7 @@ jobs:
       # No `cache: pnpm` here — same reasoning as the audit job above: this
       # job never runs `pnpm install`, so there is no store to cache.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
 

@@ -10,16 +10,13 @@
  limitations under the License
  */
 
-import { PREFLIGHT_MODULE_ID } from './migrations/preflight'
-import { REPAIRS_MODULE_ID } from './migrations/repairs'
+import {
+    PREFLIGHT_MODULE_ID,
+    REPAIRS_MODULE_ID,
+    UPSTREAM_KEYSTORE_MODULE_ID,
+} from './migrations/moduleIds'
 
-/**
- * Upstream keystore-core's module id — a private literal inside
- * `@algorandfoundation/react-native-keystore`. The preflight gate keys on it, so
- * drift silently drops that gate; `preflightGate.spec.ts` pins it to upstream.
- */
-export const UPSTREAM_KEYSTORE_MODULE_ID =
-    '@algorandfoundation/react-native-keystore'
+export { UPSTREAM_KEYSTORE_MODULE_ID }
 
 export type KeystoreMigrationModuleDescriptor = { id: string; label: string }
 

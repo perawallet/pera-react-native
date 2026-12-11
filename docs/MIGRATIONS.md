@@ -12,7 +12,7 @@ This is the contract the kit is built to, not a description of code that exists:
 | Id                | Runner                                                                                                                                               | Done marker                                                                                                         | Marker unchanged by                                                                                                                                                         | Where                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `sqlite`          | `runMigrations` (`packages/database/src/migrator.ts`)                                                                                                | A row in `__drizzle_migrations`, written inside the migration's transaction                                         | The transaction rolling back, tag row included                                                                                                                              | `packages/database/src/migrations/`                                                                                     |
-| `persisted-store` | `guardedPersist` (`packages/shared/src/utils/guarded-persist.ts`, built on `createGuardedPersist` in `guarded-persist-core.ts`)                      | The `version` stamped on the stored blob                                                                            | Blocking writes for the session, so the stored blob is never overwritten; a `migrate` throw is invariant 3's exception                                                      | Each store's `migrate` option                                                                                           |
+| `persisted-store` | `guardedPersist` (`packages/shared/src/utils/guarded-persist.ts`, built on `createGuardedPersist` in `guarded-persist-core.ts`)                      | The `version` stamped on the stored blob                                                                            | Blocking writes until a later hydration reads the blob, so the stored blob is never overwritten; a `migrate` throw is invariant 3's exception                               | Each store's `migrate` option                                                                                           |
 | `keystore`        | `@algorandfoundation/provider-migrations`, wired in `extensions/provider/src/keystore/withPeraKeystorePreflight.ts` and `withPeraKeystoreRepairs.ts` | The ledger in the `pera-provider-migrations` MMKV instance (`extensions/provider/src/keystore/migrationsLedger.ts`) | `deferRevisionToNextLaunch` (`extensions/provider/src/keystore/migrations/deferredRevisions.ts`), never a `DeclinedRegister` note for a transient cause, which is permanent | `extensions/provider/src/keystore/migrations/preflight/`, `extensions/provider/src/keystore/migrations/repairs/`        |
 | `legacy-import`   | `runMigration` (`packages/migrate/src/migrate/runMigration.ts`)                                                                                      | Step versions under `MIGRATION_STEPS_KEY`, then `MIGRATION_SENTINEL_KEY`                                            | Writing a step's version only after `applied`, or `skipped` for `nothing-to-do`                                                                                             | `packages/migrate/src/migrate/`, `packages/chain-algorand/src/backup/migrate/`, `apps/mobile/native-modules/migration/` |
 | `legacy-wipe`     | `wipeMigratedLegacyData` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`)                                                                  | None; runs each launch while Pera 6 data exists, behind the remote flag `pera_7_legacy_wipe`                        | Leaving the Pera 6 store as it is                                                                                                                                           | Same as `legacy-import`                                                                                                 |
@@ -28,29 +28,47 @@ This is the contract the kit is built to, not a description of code that exists:
    two `LegacyDataWiper` files, whose entry points reject a call without `proved`. Call sites that
    exist today sit in the rule's baseline by file and function, which only shrinks: they remove no
    secret (done markers, quarantine, the journal rollback in `sealing.ts`, the keychain probe) or wait
-   to move behind the gate. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a
-   lanekeep rule); the gate's specs.
+   to move behind the gate. Keystore repairs and preflight revisions run under a supervisor
+   (`extensions/provider/src/keystore/migrations/supervision.ts`) that holds every `remove` of a flat
+   copy or `m/` entry and every `k/` rewrite that drops a secret, then drains them through
+   `deleteVerified`; a refusal keeps the copy. A refused preflight revision waits for the next
+   launch, except the HD-root shadow retirement, which declines the shadow and hides it from
+   adoption. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a lanekeep rule);
+   the gate's specs.
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
-   read that decides a deletion or a done marker. Checked by: lint (catch-and-return-empty, `try?`,
-   `.orEmpty()`, `?? []` on a read); the `parseBridgedRead` spec.
+   read that decides a deletion or a done marker. Checked by: lint, with `pera/no-swallowed-migration-errors`
+   (oxlint, TypeScript) and `pera/no-swallowed-native-migration-errors` (lanekeep, Swift and Kotlin).
+   Both flag a catch that drops the failure, and a default of `[]`, `{}` or `null` (`.orEmpty()` in
+   native code) on a read; Swift `try?` is flagged too. A genuinely optional read takes
+   `// allow-swallow: <reason>` on the reported line (or first in a TypeScript catch block, where the
+   formatter moves it). Locked keystore steps cannot take the marker, so the TypeScript rule skips
+   them. Also checked by the `parseBridgedRead` spec.
 3. **A transient failure is retried, never recorded as a decision.** A run that ends `deferred`,
    `failed` or `refused` leaves its done marker unchanged and runs again next launch. The one stated
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
    quarantine and in the snapshot. Checked by: harness fault injection (marker unchanged, retry runs).
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
-   exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
+   one `run` event for the revision through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back; the other runners emit without `counts`. Nothing is emitted for a set marker, a legacy
+   back, the keystore runner derives its counts from the supervisor, and a store reports through its
+   `migrationCounts` option; the other runners emit without `counts`. `guardedPersist` emits one
+   `run` event whenever it migrates a stored blob, `applied` only once the migrated blob is written
+   back. A preflight revision also emits one `deferred` event with reason `undecryptable` per record
+   that did not open under the master key, per revision that tried it, so a foreign flat record
+   opened by both 0002 and 0004 counts twice. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
-   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
-   if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
-   module file, or a store's `<store>.v<n>.migration.ts` file. Inline store migrations that shipped
-   before the file convention and upstream `keystore-core` revisions are not hashed; the lock starts
-   with the next migration of each. A legacy-import step is fixed in place and re-run by bumping its
-   version in `stepVersions.ts`, so instead of a hash CI rejects a step-file change without a bump.
+   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which
+   `pera/shipped-migrations-unchanged` holds the files to and `tools/check-migration-lock.mjs`
+   rejects a changed or removed line of, relative to a base ref. A released-version fixture is a
+   `fixture <path> <sha256>` line. The hash reads CRLF as LF and drops a leading licence block
+   comment, so the yearly header bump is not an edit. The hash covers the SQL file and the keystore
+   preflight or repairs module file. Store migrations (inline or `<store>.v<n>.migration.ts`) and
+   upstream `keystore-core` revisions are not covered by the rule. A legacy-import step is fixed in
+   place and re-run by bumping its version in `stepVersions.ts`, so instead of a hash CI rejects a
+   step-file change without a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
    signs after it.** Checked by: the harness, replaying from every release under "Decided questions".
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
@@ -61,9 +79,12 @@ This is the contract the kit is built to, not a description of code that exists:
 8. **No event carries a secret, address, name, key id or raw error message.** Checked by: the closed
    event type (a type test); `pera/no-secret-in-logs`.
 
-The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial` and the passkey split run outside
-the ledger (`runKeystoreMaintenance` in `extensions/provider/src/singleton.ts`). They belong to
-`keystore` as `keystore-maintenance/<pass>`, are not locked, and their caller is their runner.
+The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial`, the passkey split and the
+master-key check run outside the ledger (`runKeystoreMaintenance` in
+`extensions/provider/src/singleton.ts`). They belong to `keystore` as `keystore-maintenance/<pass>`,
+are not locked, and their caller is their runner. The master-key check emits only when sealed
+material exists and no copy of the key reads: `deferred` with the read's reason, or `undecryptable`
+when no copy exists. It then fails the boot instead of showing accounts that cannot sign.
 
 ## Outcomes
 
@@ -91,7 +112,7 @@ The lint rules apply to these paths, and to nothing else:
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
 | Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
 
-Excluded: `__tests__/`, `__fixtures__/`, Swift files named `*Fixture*`, the iOS and Android
+Excluded: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, the iOS and Android
 `MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
 folder, where the gate, reader and snapshot work.
 
@@ -136,7 +157,7 @@ MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-impor
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
 MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
-MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped: number }
+MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped, deferred, declined: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
@@ -165,7 +186,7 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
 `legacy-import/<step>/v<step version>` and `legacy-import/gate`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
-`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair` or `passkey-split`.
+`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split` or `master-key`.
 
 ### What never appears in an event
 
@@ -181,9 +202,10 @@ returns the production sink. It sends:
 - Every event to `crashReporting.logBreadcrumb(migrationGroupingKey(event))` and to
   `analytics.logEvent('migration_outcome', payload)`. The payload keys are `mechanism`,
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
-  `refused`, `skipped` and `accounts_<kind>` (with `-` replaced by `_`).
+  `refused`, `skipped`, `deferred`, `declined` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
-  as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0`.
+  as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0` or
+  `counts.failed > 0`.
   `MigrationOutcomeError` is an `Error` whose message is the grouping key and nothing else.
 
 Crash reporting collects on every signed release whatever the analytics consent, so the outcomes that
@@ -240,6 +262,11 @@ Both thunks return the same derivation, the replacement's coming from actually u
 | `passkey-credential` | The private key bytes                                                                                         |
 | `master-key`         | The plaintext of one record sealed under the kept key, opened with each copy (works for non-extractable keys) |
 | `session-key`        | The bytes                                                                                                     |
+
+For keystore records the `signing-key` comparison is on canonical material: a 64-byte libsodium
+secret key stored flat and the PKCS#8 re-encoding in `m/` count as the same key. A repair that
+proves a copy different, or has no replacement for it, keeps the copy and notes the record as
+declined. One whose proof cannot be read keeps the copy and defers the revision to the next launch.
 
 A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify` and
 `holdsSameMaterial` in `extensions/provider/src/keystore/migrations/sealing.ts`.
@@ -334,6 +361,31 @@ restores nothing if that save fails or `canDisplace` refuses a value (the keysto
 holding a plaintext key, which the note store must never hold), so it destroys no secret. A keystore
 restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
 
+## Accounts store
+
+A legacy record the store's `migrate` cannot decode, or can only decode as a keyless watch account,
+is kept as persisted in `preservedRecords`, which has no retention window, unlike the snapshot. The
+run event counts them as `failed` and `downgraded`. Only a payload stored at v0 to v4 decodes records.
+
+A hydration whose read or snapshot failed blocks the store's writes, since the stored blob is then
+the only copy. `ensureAccountsWritable()` retries a failed hydration once and otherwise throws
+`AccountsStorageUnavailableError`; `setAccounts` throws it for an added account meanwhile, so no
+account a restart would lose is created.
+
+## Key-value file
+
+`mmkv.default` opens with `recoveryStrategy: 'recover-on-error'`. MMKV's default discards the file
+when its length or CRC check fails, so a truncated file reads as an empty store: onboarding shows
+and the next write buries the old bytes. Recovery keeps every pair that decodes before the first
+broken one.
+
+Recovery rewrites the file in place, so `PeraKeyValueIntegrity` runs MMKV's own validity check
+before JS opens it and copies a damaged file to `<mmkv dir>/preserved/` first (layout and MMKVCore
+version: `apps/mobile/native-modules/key-value-integrity/README.md`). The event is a
+`persisted-store` `run` under `key-value-file/<instance id>`: `deferred`/`corrupt` when copied,
+`failed`/`write-failed` when the copy failed (the file still opens), none otherwise. Reset All Data
+removes the copies. The keystore and migration-ledger instances keep MMKV's discard default.
+
 ## Where the kit lives
 
 | Piece                                                 | Home                                                                                                                                                                            |
@@ -353,9 +405,12 @@ Every migration takes its id from code constants through `migrationId`, reads th
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
 event and advances the marker. Then, per mechanism:
 
-- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`.
+- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
+  run `pnpm lock:migrations`.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
-- **Keystore:** append the next id to the module's array; a transient cause defers to next launch.
+- **Keystore:** append the next id to the module's array, format the new file (the formatter skips
+  `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
+  defers to next launch.
 - **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
 
 ## Decided questions

@@ -264,13 +264,29 @@ describe('keystore preflight snapshot', () => {
             )
             expect(after[REPAIRS_MODULE_ID]).toBeUndefined()
             expect(after[LATER_MODULE_ID]?.id).toBe(1)
-            expect(sink).toHaveBeenCalledExactlyOnceWith({
-                mechanism: 'keystore',
-                migrationId: 'keystore-snapshot',
-                operation: 'snapshot',
-                outcome: 'deferred',
-                reason: 'write-failed',
-            })
+            expect(sink.mock.calls.map(([event]) => event)).toEqual([
+                {
+                    mechanism: 'keystore',
+                    migrationId: 'keystore-snapshot',
+                    operation: 'snapshot',
+                    outcome: 'deferred',
+                    reason: 'write-failed',
+                },
+                {
+                    mechanism: 'keystore',
+                    migrationId: 'keystore-core/1',
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'write-failed',
+                },
+                {
+                    mechanism: 'keystore',
+                    migrationId: 'keystore-repairs/1',
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'write-failed',
+                },
+            ])
         })
 
         it("leaves the keystore as it was and defers preflight's own revisions", async () => {

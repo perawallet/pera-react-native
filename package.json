@@ -56,6 +56,8 @@
     "check:layer-tiers": "node tools/check-layer-tiers.mjs",
     "check:expo-aar-runtime": "node tools/check-expo-aar-runtime.mjs",
     "check:hidden-chars": "node tools/check-hidden-chars.mjs",
+    "check:migration-lock": "node tools/check-migration-lock.mjs",
+    "lock:migrations": "tsx tools/lock-migrations.ts",
     "fallow": "fallow --skip health"
   },
   "devDependencies": {

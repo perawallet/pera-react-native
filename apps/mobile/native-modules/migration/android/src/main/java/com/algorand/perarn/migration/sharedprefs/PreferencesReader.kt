@@ -99,7 +99,7 @@ internal class PreferencesReader(private val prefs: SharedPreferences) {
                     // Stringify to avoid Long precision loss across the RN bridge.
                     ids.pushString(arr.opt(i)?.toString() ?: continue)
                 }
-            } catch (_: JSONException) {
+            } catch (_: JSONException) { // allow-swallow: dismissed banners are cosmetic; an unreadable list reads as none
             }
         }
         map.putArray("bannerIds", ids)

@@ -103,8 +103,27 @@ export type WalletCandidates = {
     reachedLimits?: HdIndexLimit[]
 }
 
+export type PreservedRecordReason = 'undecodable' | 'downgraded'
+
+/** A legacy account record kept as it was persisted, because the migration could not carry it over intact. */
+export interface PreservedAccountRecord {
+    /** The entry JSON-encoded as persisted; this package never parses it back. */
+    raw: string
+    /** The store version the entry was persisted at. */
+    storedVersion: number
+    reason: PreservedRecordReason
+    /** The account the record became; absent when it became none. */
+    accountId?: string
+}
+
 export type AccountsState = BaseStoreState & {
     accounts: WalletAccount[]
+    /**
+     * Legacy records the migration downgraded or could not decode, kept so
+     * recovery can still read them. Unlike the pre-migration snapshot, they are
+     * not released after a retention window.
+     */
+    preservedRecords: PreservedAccountRecord[]
     selectedAccountId: Nullable<string>
     sortMode: AccountSortMode
     /** Account ids in the user's order. */

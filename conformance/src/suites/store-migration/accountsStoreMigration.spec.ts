@@ -95,6 +95,7 @@ type PersistedState = {
     manualAccountOrder?: string[]
     authorities?: Record<string, Record<string, string>>
     unscopedAuthorities?: Record<string, string>
+    preservedRecords?: unknown[]
 }
 
 const addressOf = (account: WalletAccount): string | undefined =>
@@ -297,13 +298,15 @@ describe('accounts-store migration conformance', () => {
         expect(manualAccountOrder).toEqual(accounts.map(account => account.id))
         // An unnamed account stores the name it showed: its HD position, or
         // its truncated address.
-        expect(accounts.map(account => account.name)).toEqual([
-            'Main',
-            'Account #1',
-            ...[quantum, rekeyed, fixtureAccounts.watch].map(account =>
-                truncateAlgorandAddress(account.address),
-            ),
-        ])
+        expect(accounts.map(account => account.name)).toEqual(
+            fixture.names ?? [
+                'Main',
+                'Account #1',
+                ...[quantum, rekeyed, fixtureAccounts.watch].map(account =>
+                    truncateAlgorandAddress(account.address),
+                ),
+            ],
+        )
         for (const account of accounts) {
             for (const entry of Object.values(account.chains)) {
                 expect(entry?.enabledBy).toBe('created')
@@ -346,6 +349,10 @@ describe('accounts-store migration conformance', () => {
         expect(persisted.authorities?.[toScopeKey(scope)]).toEqual({
             [rekeyed.address]: algo25.address,
         })
+        // A record the migration could not decode is kept beside the accounts, and counted once.
+        expect((persisted.preservedRecords ?? []).length).toBe(
+            fixture.preservedRecordCount ?? 0,
+        )
         expect(persisted).not.toHaveProperty('selectedAccountAddress')
         expect(persisted.selectedAccountId).toBe(fixtureAccounts.algo25.id)
     }
