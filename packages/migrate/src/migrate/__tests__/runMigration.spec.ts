@@ -16,6 +16,7 @@ import {
     readAbsent,
     setMigrationOutcomeSink,
     type MigrationOutcomeEvent,
+    type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
 import {
     LegacyStoreReadError,
@@ -25,6 +26,7 @@ import {
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { useMigrationGateStore } from '../../store'
 
 const emptyLegacyData = (): LegacyMigrationData =>
     ({
@@ -94,7 +96,20 @@ const successfulAccountResult = {
     failed: [],
     downgraded: 0,
     importedByKind: { 'single-key': 1 },
+    results: { ADDR: 'carried-over-with-key' },
 }
+const unreadFailure = (address: string, reason: ReadFailureReason) => ({
+    address,
+    name: 'x',
+    reason: 'unread',
+    cause: { kind: 'unread', reason },
+})
+const threwFailure = (address: string) => ({
+    address,
+    name: 'x',
+    reason: 'threw',
+    cause: { kind: 'threw' },
+})
 const successfulExtrasResult = {
     preferences: true,
     swaps: true,
@@ -108,7 +123,7 @@ const successfulExtrasResult = {
     },
     stashed: { walletConnectHistoryBlobStashed: false },
     walletConnect: { imported: 0, skipped: 0 },
-    passkeys: { imported: 0, skipped: 0 },
+    passkeys: { imported: 0, skipped: 0, failed: 0 },
     failed: [],
 }
 
@@ -178,7 +193,8 @@ describe('runMigration', () => {
         mockedRunMigrationLoop.mockResolvedValue({
             imported: 4,
             skipped: 0,
-            failed: [{ address: 'ADDR_FAIL', name: 'x', reason: 'unroutable' }],
+            failed: [unreadFailure('ADDR_FAIL', 'locked')],
+            results: { ADDR_FAIL: 'failed' },
         })
         const migration = buildMigrationService()
 
@@ -483,6 +499,68 @@ describe('step-version orchestration', () => {
         expect(service.markMigrationComplete).not.toHaveBeenCalled()
     })
 
+    it('leaves the accounts step pending when a read fault failed an account', async () => {
+        const service = buildMigrationService()
+        mockedRunMigrationLoop.mockResolvedValue({
+            ...successfulAccountResult,
+            failed: [unreadFailure('LOCKED', 'locked')],
+            results: { LOCKED: 'failed' },
+        })
+
+        const result = await runMigration(service, buildDeps())
+
+        expect(result.completed).toBe(false)
+        expect(result.incompleteReason).toBe('accounts-failed')
+        const written = (
+            service.setCompletedStepVersions as ReturnType<typeof vi.fn>
+        ).mock.calls[0][0]
+        expect(written.accounts).toBeUndefined()
+        expect(service.markMigrationComplete).not.toHaveBeenCalled()
+    })
+
+    it('does not record passkeys while the accounts step failed in the same run', async () => {
+        const service = buildMigrationService()
+        mockedRunMigrationLoop.mockResolvedValue({
+            ...successfulAccountResult,
+            failed: [unreadFailure('LOCKED', 'locked')],
+            results: { LOCKED: 'failed' },
+        })
+
+        await runMigration(service, buildDeps())
+
+        const written = (
+            service.setCompletedStepVersions as ReturnType<typeof vi.fn>
+        ).mock.calls[0][0]
+        expect(written.passkeys).toBeUndefined()
+        expect(written.contacts).toBe(MIGRATION_STEP_TARGET_VERSIONS.contacts)
+    })
+
+    it('records passkeys when the accounts step succeeded', async () => {
+        const service = buildMigrationService()
+
+        await runMigration(service, buildDeps())
+
+        expect(service.setCompletedStepVersions).toHaveBeenCalledWith(
+            expect.objectContaining({
+                passkeys: MIGRATION_STEP_TARGET_VERSIONS.passkeys,
+            }),
+        )
+    })
+
+    it('leaves every step version unwritten when the Pera 6 store could not be read', async () => {
+        const service = buildMigrationService({
+            getLegacyData: vi
+                .fn()
+                .mockRejectedValue(new LegacyStoreReadError('unavailable')),
+        })
+
+        const result = await runMigration(service, buildDeps())
+
+        expect(result.completed).toBe(false)
+        expect(service.setCompletedStepVersions).not.toHaveBeenCalled()
+        expect(mockedRunMigrationLoop).not.toHaveBeenCalled()
+    })
+
     it('writes the sentinel only when every step reached its target', async () => {
         const service = buildMigrationService()
         mockedRunMigrationLoop.mockResolvedValue(successfulAccountResult)
@@ -491,6 +569,97 @@ describe('step-version orchestration', () => {
         expect(result.completed).toBe(true)
         expect(service.setCompletedStepVersions).toHaveBeenCalled()
         expect(service.markMigrationComplete).toHaveBeenCalledOnce()
+    })
+})
+
+describe('legacy import results', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useMigrationGateStore.getState().resetState()
+        mockedRunMigrationLoop.mockResolvedValue(successfulAccountResult)
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+    })
+
+    it('persists the loop results to the gate store before the extras run', async () => {
+        mockedRunExtrasMigration.mockImplementation(async () => {
+            expect(
+                useMigrationGateStore.getState().legacyImportResults,
+            ).toEqual({ ADDR: 'carried-over-with-key' })
+            return successfulExtrasResult
+        })
+
+        await runMigration(buildMigrationService(), buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalled()
+    })
+
+    it('replaces the previous run record', async () => {
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults({ OLD: 'failed' })
+
+        await runMigration(buildMigrationService(), buildDeps())
+
+        expect(useMigrationGateStore.getState().legacyImportResults).toEqual({
+            ADDR: 'carried-over-with-key',
+        })
+    })
+
+    it('persists nothing when the loop throws', async () => {
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults({ OLD: 'failed' })
+        mockedRunMigrationLoop.mockRejectedValue(new Error('kms exploded'))
+
+        await runMigration(buildMigrationService(), buildDeps())
+
+        expect(useMigrationGateStore.getState().legacyImportResults).toEqual({
+            OLD: 'failed',
+        })
+    })
+
+    it('persists nothing when the accounts step is not pending', async () => {
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults({ OLD: 'failed' })
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                deviceIdentifiers: 0,
+            }),
+        })
+
+        await runMigration(service, buildDeps())
+
+        expect(useMigrationGateStore.getState().legacyImportResults).toEqual({
+            OLD: 'failed',
+        })
+    })
+
+    it('carries no name, secret or address in the reported event or the persisted record', async () => {
+        const sink = vi.fn<(event: MigrationOutcomeEvent) => void>()
+        setMigrationOutcomeSink(vi.fn())
+        setMigrationOutcomeSink(sink)
+        mockedRunMigrationLoop.mockResolvedValue({
+            ...successfulAccountResult,
+            failed: [
+                {
+                    ...unreadFailure('SECRETADDR', 'locked'),
+                    name: 'Savings Wallet',
+                },
+            ],
+            results: { SECRETADDR: 'failed' },
+        })
+
+        await runMigration(buildMigrationService(), buildDeps())
+        setMigrationOutcomeSink(null)
+
+        const events = JSON.stringify(sink.mock.calls)
+        expect(events).not.toContain('Savings Wallet')
+        expect(events).not.toContain('SECRETADDR')
+        const persisted = useMigrationGateStore.getState().legacyImportResults
+        expect(Object.values(persisted)).toEqual(['failed'])
+        expect(JSON.stringify(persisted)).not.toContain('Savings Wallet')
     })
 })
 
@@ -536,7 +705,8 @@ describe('step-version health logging', () => {
         mockedRunMigrationLoop.mockResolvedValue({
             imported: 4,
             skipped: 0,
-            failed: [{ address: 'ADDR_FAIL', name: 'x', reason: 'unroutable' }],
+            failed: [unreadFailure('ADDR_FAIL', 'locked')],
+            results: { ADDR_FAIL: 'failed' },
         })
         const service = buildMigrationService()
         await runMigration(service, buildDeps())
@@ -705,9 +875,10 @@ describe('step-version health logging', () => {
             mockedRunMigrationLoop.mockResolvedValue({
                 imported: 2,
                 skipped: 0,
-                failed: [{ address: 'A', name: 'n', reason: 'r' }],
+                failed: [threwFailure('A')],
                 downgraded: 1,
                 importedByKind: { hd: 1, watch: 1 },
+                results: { A: 'failed' },
             })
 
             await runMigration(buildMigrationService(), buildDeps())
@@ -719,10 +890,68 @@ describe('step-version health logging', () => {
                     operation: 'run',
                     outcome: 'failed',
                     reason: 'threw',
-                    counts: { seen: 0, changed: 2, downgraded: 1, failed: 1 },
+                    counts: {
+                        seen: 0,
+                        changed: 2,
+                        downgraded: 1,
+                        failed: 1,
+                        skipped: 0,
+                    },
                     accounts: { hd: 1, watch: 1 },
                 },
             ])
+        })
+
+        it('defers with the first unread reason when accounts failed only on reads', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 1,
+                skipped: 0,
+                failed: [
+                    unreadFailure('A', 'locked'),
+                    unreadFailure('B', 'corrupt'),
+                ],
+                downgraded: 0,
+                importedByKind: { hd: 1 },
+                results: { A: 'failed', B: 'failed' },
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(accountsEvents()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'locked',
+                    counts: {
+                        seen: 0,
+                        changed: 1,
+                        downgraded: 0,
+                        failed: 2,
+                        skipped: 0,
+                    },
+                    accounts: { hd: 1 },
+                },
+            ])
+        })
+
+        it('fails when any account threw, even alongside unread ones', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 0,
+                skipped: 0,
+                failed: [unreadFailure('A', 'locked'), threwFailure('B')],
+                downgraded: 0,
+                importedByKind: {},
+                results: { A: 'failed', B: 'failed' },
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(reportedImports()[0]).toMatchObject({
+                outcome: 'failed',
+                reason: 'threw',
+            })
         })
 
         it('applies with full counts and the custody breakdown', async () => {
@@ -732,6 +961,7 @@ describe('step-version health logging', () => {
                 failed: [],
                 downgraded: 1,
                 importedByKind: { 'single-key': 2, watch: 1 },
+                results: {},
             })
 
             await runMigration(buildMigrationService(), buildDeps())
@@ -742,7 +972,13 @@ describe('step-version health logging', () => {
                     migrationId: accountsId,
                     operation: 'run',
                     outcome: 'applied',
-                    counts: { seen: 0, changed: 3, downgraded: 1, failed: 0 },
+                    counts: {
+                        seen: 0,
+                        changed: 3,
+                        downgraded: 1,
+                        failed: 0,
+                        skipped: 1,
+                    },
                     accounts: { 'single-key': 2, watch: 1 },
                 },
             ])
@@ -755,6 +991,7 @@ describe('step-version health logging', () => {
                 failed: [],
                 downgraded: 0,
                 importedByKind: {},
+                results: {},
             })
 
             await runMigration(buildMigrationService(), buildDeps())
@@ -766,7 +1003,13 @@ describe('step-version health logging', () => {
                     operation: 'run',
                     outcome: 'skipped',
                     reason: 'nothing-to-do',
-                    counts: { seen: 0, changed: 0, downgraded: 0, failed: 0 },
+                    counts: {
+                        seen: 0,
+                        changed: 0,
+                        downgraded: 0,
+                        failed: 0,
+                        skipped: 2,
+                    },
                 },
             ])
         })

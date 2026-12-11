@@ -71,6 +71,7 @@ const isCredentialIdShaped = (key: string): boolean => {
         try {
             return coder.decode(padded).length === CREDENTIAL_ID_BYTES
         } catch {
+            // allow-swallow: a key that does not decode is not credential-id shaped, so it is no candidate
             return false
         }
     })
@@ -95,6 +96,7 @@ const normalizeSplitCredentials = (storage: KeychainStorage): string[] => {
             storage.set(key, JSON.stringify(lifted))
             normalized.push(key.slice(METADATA_PREFIX.length))
         } catch (error) {
+            // allow-swallow: the record is left as found and the next launch retries
             safeWarn(
                 `${LOG_PREFIX}: ${key} left as found: ${safeErrorMessage(error)}`,
             )
@@ -107,6 +109,7 @@ const removeFlat = (storage: KeychainStorage, key: string): void => {
     try {
         storage.remove(key)
     } catch (error) {
+        // allow-swallow: the flat copy stays and the warning below is logged
         // `k/` already verified, so the provider serves the credential from the
         // split layout; the next launch takes the resume path for this copy.
         safeWarn(
@@ -135,7 +138,7 @@ const splitOne = async (
         try {
             flat = await openFlatProviderRecord(deps.subtle, masterKey, payload)
         } catch {
-            // Not sealed with this master key, or not a record at all.
+            // allow-swallow: not sealed with this master key, or not a record at all; it stays as found
             return
         }
         if (!isPasskeyCredentialType(flat.type)) return
@@ -177,6 +180,7 @@ const splitOne = async (
         removeFlat(deps.storage, key)
         result.split.push(key)
     } catch (error) {
+        // allow-swallow: `fail` records the failure on the result and the record stays as found
         fail(safeErrorMessage(error))
     } finally {
         wipeSecrets(flat)
@@ -223,6 +227,7 @@ export const splitFlatPasskeyCredentials = async (
         try {
             masterKey = await deps.masterKeyForRead()
         } catch (error) {
+            // allow-swallow: logged below, and the pass retries next launch
             // Flat records exist, so a missing key is worth a trace too: those
             // credentials stay hidden from the chooser until it can be read.
             const reason =
@@ -243,6 +248,7 @@ export const splitFlatPasskeyCredentials = async (
             wipeBytes(masterKey)
         }
     } catch (error) {
+        // allow-swallow: logged, and every flat copy stays as found for the next launch
         safeWarn(`${LOG_PREFIX}: pass aborted: ${safeErrorMessage(error)}`)
     }
     return result

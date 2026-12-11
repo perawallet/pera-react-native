@@ -30,6 +30,7 @@ export const safeErrorMessage = (error: unknown): string => {
     try {
         return String(error instanceof Error ? error.message : error)
     } catch {
+        // allow-swallow: formatting a failed error must not fail the logging; the fallback text says so
         return '<unstringifiable error>'
     }
 }
@@ -42,6 +43,6 @@ export const safeWarn = (message: string): void => {
     try {
         logger.debug(message)
     } catch {
-        // no-op
+        // allow-swallow: a broken logger must not escape
     }
 }

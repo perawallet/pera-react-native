@@ -58,7 +58,7 @@ const resolveStores = (
 })
 
 const asStorage = (store: KeychainStorage): QuarantinableStorage => ({
-    getItem: key => store.getString(key) ?? null,
+    getItem: key => store.getString(key) ?? null, // allow-swallow: `getString` returns undefined only for an absent key; a failed read throws
     setItem: (key, value) => {
         store.set(key, value)
     },
@@ -90,6 +90,7 @@ const isSealedPayload = (value: string): boolean => {
             typeof (parsed as Record<string, unknown>).content === 'string'
         )
     } catch {
+        // allow-swallow: unparseable text is not a sealed payload, so it is left out of the snapshot
         return false
     }
 }
@@ -102,6 +103,7 @@ const isSecretFreeMetadata = (value: string): boolean => {
         decoded = decode(value)
         return !carriesSecretName(decoded)
     } catch {
+        // allow-swallow: an undecodable record is left out of the snapshot, never copied
         return false
     } finally {
         // `decode` turns a plaintext key's fields into bytes.
@@ -151,6 +153,7 @@ export const ensureKeystoreSnapshot = (
         takeKeystoreSnapshot(stores)
         return true
     } catch {
+        // allow-swallow: returns false, which defers the keystore migrations
         // No error text: it could quote a key.
         safeWarn(
             '[provider] keystore snapshot could not be taken; keystore migrations deferred',
@@ -211,6 +214,6 @@ export const maintainKeystoreSnapshot = (
             isHealthy: () => checks.isHealthy,
         })
     } catch {
-        // Retention bookkeeping must not fail startup.
+        // allow-swallow: retention bookkeeping must not fail startup
     }
 }

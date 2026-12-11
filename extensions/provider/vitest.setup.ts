@@ -77,6 +77,9 @@ const mockPlatformServices = {
         getNumberValue(_: string, f?: number) {
             return f ?? 0
         },
+        addActivationListener() {
+            return () => {}
+        },
     },
     pushNotification: {
         isSupported: () => true,

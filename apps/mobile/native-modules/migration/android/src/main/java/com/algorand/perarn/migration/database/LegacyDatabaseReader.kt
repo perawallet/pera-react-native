@@ -12,9 +12,15 @@
 package com.algorand.perarn.migration.database
 
 import android.content.Context
+import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.failedRead
 import com.algorand.perarn.migration.encryption.AesKeystoreDecryptor
 
-internal class LegacyDatabaseReader(context: Context) {
+/** One Pera 6 database file and the schema version it was read at (after any replay). */
+internal data class DatabaseRead(val dbName: String, val schemaVersion: LegacyRead<Int>)
+
+internal class LegacyDatabaseReader(private val context: Context) {
     private val decryptor = AesKeystoreDecryptor()
     private val coordinator = SchemaMigrationCoordinator(context)
 
@@ -26,6 +32,23 @@ internal class LegacyDatabaseReader(context: Context) {
     val customInfo = CustomInfoReader(coordinator)
 
     fun replayResults(): Map<String, ReplayResult> = coordinator.snapshot()
+
+    fun openStatus(dbName: String): LegacyRead<Int> = when (dbName) {
+        LegacyMigrationConstants.ADDRESS_DB_NAME -> coordinator.resolve(AddressDbMigrations.PLAN).toSchemaRead()
+        LegacyMigrationConstants.PERA_DB_NAME -> coordinator.resolve(PeraDbMigrations.PLAN).toSchemaRead()
+        LegacyMigrationConstants.ALGORAND_DB_NAME -> coordinator.resolve(AlgorandDbMigrations.PLAN).toSchemaRead()
+        else -> unplannedOpenStatus(dbName)
+    }
+
+    // passkey_db and pera-wc-v2-db are read in place, with no schema to replay.
+    private fun unplannedOpenStatus(dbName: String): LegacyRead<Int> {
+        val file = context.getDatabasePath(dbName)
+        if (!file.exists()) return LegacyRead.Absent
+        return SchemaMigrationReplay.readUserVersion(file).fold(
+            onSuccess = { version -> LegacyRead.Read(version) },
+            onFailure = { cause -> failedRead(dbName, cause) },
+        )
+    }
 
     fun cleanupCacheCopies() {
         coordinator.cleanup()

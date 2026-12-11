@@ -40,6 +40,7 @@ import noSecretInLogs from './lanekeep/rules/no-secret-in-logs.js'
 import noSecretStrings from './lanekeep/rules/no-secret-strings.js'
 import noSnapshotTests from './lanekeep/rules/no-snapshot-tests.js'
 import noSplitSentences from './lanekeep/rules/no-split-sentences.js'
+import noSwallowedNativeMigrationErrors from './lanekeep/rules/no-swallowed-native-migration-errors.js'
 import noTypographyInStyles from './lanekeep/rules/no-typography-in-styles.js'
 import noUnusedStyleKeys from './lanekeep/rules/no-unused-style-keys.js'
 import noUnusedTranslationKeys from './lanekeep/rules/no-unused-translation-keys.js'
@@ -65,7 +66,8 @@ export default defineConfig({
     // repo-wide rules need tests and tooling in view. pnpm-workspace.yaml is
     // here only as the anchor of catalog-versions, single-copy-packages and
     // shipped-migrations-unchanged; they read the manifests, the lockfile and
-    // migrations.lock from beside it.
+    // migrations.lock from beside it. no-swallowed-native-migration-errors reads
+    // the native migration sources from beside it too.
     include: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,py}', 'pnpm-workspace.yaml'],
     // lanekeep also skips gitignored files on top of the excludes below, so a generated
     // file like packages/config/src/generated-env.ts can match `include` and still never
@@ -154,5 +156,6 @@ export default defineConfig({
         persistedQuerySerializable,
         shippedMigrationsUnchanged,
         migrationHasSpec,
+        noSwallowedNativeMigrationErrors,
     ],
 })

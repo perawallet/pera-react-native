@@ -276,6 +276,12 @@ describe(RULE, () => {
                 { runners: ['wipeMigratedLegacyData'] },
             ],
             [
+                [
+                    'packages/migrate/src/migrate/reportLegacyImportGateDecision.ts',
+                ],
+                { runners: ['reportLegacyImportGateDecision'] },
+            ],
+            [
                 ['extensions/provider/src/singleton.ts'],
                 { runners: ['assertMasterKeyReadable'] },
             ],

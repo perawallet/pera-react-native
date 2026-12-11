@@ -49,7 +49,7 @@ final class UserDefaultsReader {
         guard let data = defaults.data(
             forKey: LegacyMigrationConstants.DefaultsKey.announcementState
         ) else { return [] }
-        guard let parsed = try? JSONSerialization.jsonObject(with: data),
+        guard let parsed = try? JSONSerialization.jsonObject(with: data), // allow-swallow: dismissed banners are cosmetic; an unreadable list reads as none
               let dict = parsed as? [String: [String: Any]]
         else { return [] }
         return dict.compactMap { (id, meta) -> String? in
@@ -266,7 +266,7 @@ final class UserDefaultsReader {
     // Pera 6's `@UserDefault` wrapper stores values as JSON-encoded Data (`true`, `"ADDR"`), unlike its Storable keys.
     private func jsonFragment(_ key: String) -> Any? {
         guard let data = defaults.data(forKey: key) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+        return try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) // allow-swallow: an unparseable preference reads as unset
     }
 
     private func optionalInt(_ key: String) -> Int? {

@@ -46,6 +46,7 @@ import { componentLogicInHook } from './rules/component-logic-in-hook.js'
 import { noNativeModalPresentation } from './rules/no-native-modal-presentation.js'
 import { noOutcomeLogsInMigrations } from './rules/no-outcome-logs-in-migrations.js'
 import { migrationRunnersReport } from './rules/migration-runners-report.js'
+import { noSwallowedMigrationErrors } from './rules/no-swallowed-migration-errors.js'
 
 // A mobile-source rule needs its own override in apps/mobile/.oxlintrc.json:
 // oxlint resolves an inherited override's globs from the extending config's
@@ -89,5 +90,6 @@ export default {
         'no-native-modal-presentation': noNativeModalPresentation,
         'no-outcome-logs-in-migrations': noOutcomeLogsInMigrations,
         'migration-runners-report': migrationRunnersReport,
+        'no-swallowed-migration-errors': noSwallowedMigrationErrors,
     },
 }

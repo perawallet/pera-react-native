@@ -261,7 +261,7 @@ export const materialProofs = async (
             type = String(record.type)
             kind = secretKindOf(record)
         } catch {
-            // The replacement read below reports it.
+            // allow-swallow: the replacement read below reports it
         } finally {
             wipeSecrets(record)
         }
@@ -309,6 +309,7 @@ const droppedIndices = (
             try {
                 after = decodeNow(next, id)
             } catch {
+                // allow-swallow: an undecodable replacement keeps no secret, so every lifted secret counts as dropped and the change is held
                 after = undefined
             }
         }

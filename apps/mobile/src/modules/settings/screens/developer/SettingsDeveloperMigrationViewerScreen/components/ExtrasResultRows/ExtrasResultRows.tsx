@@ -65,6 +65,10 @@ export const ExtrasResultRows = ({ extras }: ExtrasResultRowsProps) => (
             value={extras.passkeys.skipped}
         />
         <MigrationDataRow
+            label='passkeys failed'
+            value={extras.passkeys.failed}
+        />
+        <MigrationDataRow
             label='wc history blob stashed'
             value={extras.stashed.walletConnectHistoryBlobStashed}
         />

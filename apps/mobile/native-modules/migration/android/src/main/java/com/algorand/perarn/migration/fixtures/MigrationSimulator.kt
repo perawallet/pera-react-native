@@ -20,15 +20,49 @@ import com.algorand.perarn.migration.database.MigrationPlan
 import com.algorand.perarn.migration.database.PeraDbMigrations
 import com.algorand.perarn.migration.encryption.AesKeystoreEncryptor
 import java.io.File
+import java.io.RandomAccessFile
+
+/** What to do to the AES Keystore key after the address_database rows are encrypted under it. */
+internal enum class KeystoreFault(val wire: String) {
+    NONE("none"),
+    MISSING("missing"),
+    INVALIDATED("invalidated"),
+    ;
+
+    companion object {
+        fun fromWire(value: String): KeystoreFault =
+            entries.firstOrNull { it.wire == value }
+                ?: throw IllegalArgumentException("unknown keystoreFault: $value")
+    }
+}
+
+internal enum class PreSixxBlobFault(val wire: String) {
+    NONE("none"),
+    CORRUPT("corrupt"),
+    PARTLY_PARSEABLE("partlyParseable"),
+    ;
+
+    companion object {
+        fun fromWire(value: String): PreSixxBlobFault =
+            entries.firstOrNull { it.wire == value }
+                ?: throw IllegalArgumentException("unknown blobFault: $value")
+    }
+}
 
 internal object MigrationSimulator {
 
+    // An SQLite file starts with a 100-byte header; zeroing it makes the file read as "not a database".
+    private const val SQLITE_HEADER_BYTES = 100
+
+    // keystoreFault and corruptAccountsDatabase apply to address_database only.
     fun generate(
         context: Context,
         dbName: String,
         version: Int,
         includeUnroutable: Boolean,
         includeAuthState: Boolean,
+        keystoreFault: KeystoreFault,
+        corruptAccountsDatabase: Boolean,
     ) {
         requireNotProductionApp(context)
         val plan = planFor(dbName)
@@ -63,11 +97,31 @@ internal object MigrationSimulator {
             throw t
         }
         db.close()
+
+        if (dbName == LegacyMigrationConstants.ADDRESS_DB_NAME) {
+            when (keystoreFault) {
+                KeystoreFault.NONE -> Unit
+                KeystoreFault.MISSING -> encryptor.deleteKey()
+                KeystoreFault.INVALIDATED -> encryptor.replaceKey()
+            }
+            if (corruptAccountsDatabase) corruptDatabase(context, dbName)
+        }
     }
 
-    fun generatePreSixxAccounts(context: Context) {
+    fun generatePreSixxAccounts(context: Context, fault: PreSixxBlobFault) {
         requireNotProductionApp(context)
-        FixturesPreSixxAccounts.apply(context)
+        FixturesPreSixxAccounts.apply(context, fault)
+    }
+
+    private fun corruptDatabase(context: Context, dbName: String) {
+        val main = context.getDatabasePath(dbName)
+        RandomAccessFile(main, "rw").use { file ->
+            file.seek(0)
+            file.write(ByteArray(SQLITE_HEADER_BYTES))
+        }
+        for (suffix in listOf("-wal", "-shm", "-journal")) {
+            File(main.parentFile, main.name + suffix).delete()
+        }
     }
 
     // Deletes the real legacy databases and plants accounts whose keys derive

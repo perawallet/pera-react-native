@@ -12,8 +12,8 @@
 package com.algorand.perarn.migration.sharedprefs
 
 import android.content.SharedPreferences
-import android.util.Log
-import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.BridgeReadFailure
+import com.algorand.perarn.migration.bridge.LegacyReadLog
 import com.algorand.perarn.migration.bridge.putBoolOrNull
 import com.algorand.perarn.migration.bridge.putDoubleOrNull
 import com.algorand.perarn.migration.bridge.putIntOrNull
@@ -99,7 +99,7 @@ internal class PreferencesReader(private val prefs: SharedPreferences) {
                     // Stringify to avoid Long precision loss across the RN bridge.
                     ids.pushString(arr.opt(i)?.toString() ?: continue)
                 }
-            } catch (_: JSONException) {
+            } catch (_: JSONException) { // allow-swallow: dismissed banners are cosmetic; an unreadable list reads as none
             }
         }
         map.putArray("bannerIds", ids)
@@ -206,8 +206,8 @@ internal class PreferencesReader(private val prefs: SharedPreferences) {
         val out = Arguments.createMap()
         val all = try {
             prefs.all
-        } catch (t: Throwable) {
-            Log.w(LegacyMigrationConstants.LOG_TAG, "Failed to enumerate SharedPreferences", t)
+        } catch (e: Exception) {
+            LegacyReadLog.failed("shared preferences", BridgeReadFailure.forThrowable(e), e)
             return out
         }
 

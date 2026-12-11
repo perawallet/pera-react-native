@@ -12,13 +12,22 @@
 package com.algorand.perarn.migration.database
 
 import android.content.Context
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.LegacyReadLog
 
 internal class SchemaMigrationCoordinator(private val context: Context) {
 
     private val results = mutableMapOf<String, ReplayResult>()
 
     fun resolve(plan: MigrationPlan): ReplayResult =
-        results.getOrPut(plan.dbName) { SchemaMigrationReplay.run(context, plan) }
+        results.getOrPut(plan.dbName) { SchemaMigrationReplay.run(context, plan).also { logIfFailed(plan.dbName, it) } }
+
+    private fun logIfFailed(dbName: String, result: ReplayResult) {
+        val read = result.toSchemaRead()
+        if (read is LegacyRead.Failed) {
+            LegacyReadLog.failed(dbName, read.reason, (result as? ReplayResult.Failed)?.cause)
+        }
+    }
 
     fun snapshot(): Map<String, ReplayResult> = results.toMap()
 

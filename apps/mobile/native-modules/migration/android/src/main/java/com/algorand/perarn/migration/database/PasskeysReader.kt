@@ -13,6 +13,7 @@ package com.algorand.perarn.migration.database
 
 import android.content.Context
 import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
 
 internal data class PasskeyRow(
     val credentialId: String,
@@ -27,31 +28,24 @@ internal data class PasskeyRow(
 
 internal class PasskeysReader(private val context: Context) {
 
-    fun readPasskeys(): List<PasskeyRow> =
+    fun readPasskeys(): LegacyRead<ReadRows<PasskeyRow>> =
         context.openLegacyDatabaseReadOnly(LegacyMigrationConstants.PASSKEY_DB_NAME) { db ->
-            val rows = ArrayList<PasskeyRow>()
-            db.rawQuery(
+            db.readRows<PasskeyRow>(
+                "passkey_table",
                 "SELECT p.credential_id, p.bip44_address, p.user_id, p.user_name, " +
                     "p.user_display_name, p.last_used_time_ms, s.url, s.name " +
                     "FROM passkey_table p JOIN sites s ON p.site_id = s.id",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val credentialId = c.optString("credential_id") ?: continue
-                    val address = c.optString("bip44_address") ?: continue
-                    val siteUrl = c.optString("url") ?: continue
-                    rows += PasskeyRow(
-                        credentialId = credentialId,
-                        address = address,
-                        userId = c.optString("user_id"),
-                        userName = c.optString("user_name"),
-                        userDisplayName = c.optString("user_display_name"),
-                        lastUsedAtMs = c.optLong("last_used_time_ms"),
-                        siteUrl = siteUrl,
-                        siteName = c.optString("name"),
-                    )
-                }
+            ) { c ->
+                PasskeyRow(
+                    credentialId = c.optString("credential_id") ?: return@readRows null,
+                    address = c.optString("bip44_address") ?: return@readRows null,
+                    userId = c.optString("user_id"),
+                    userName = c.optString("user_name"),
+                    userDisplayName = c.optString("user_display_name"),
+                    lastUsedAtMs = c.optLong("last_used_time_ms"),
+                    siteUrl = c.optString("url") ?: return@readRows null,
+                    siteName = c.optString("name"),
+                )
             }
-            rows
-        }.orEmpty()
+        }
 }

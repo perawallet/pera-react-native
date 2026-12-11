@@ -39,6 +39,8 @@ export type UseTrustedCounterpartiesQueryResult = {
 type TrustedCounterpartyRead = {
     counterparties: TrustedCounterparty[]
     isTimedOut: boolean
+    /** False until a read of this account has delivered at least one page. */
+    hasReadAnyPage: boolean
 }
 
 // History only grows, so a timed-out refetch must not forget a payee an
@@ -57,14 +59,15 @@ const unionCounterparties = (
     }))
 }
 
-// The race releases Confirm even while page valuation is still in flight.
+// The race releases Confirm even while page valuation is still in flight. A
+// read with no page by then means no sender history, not a failed query.
 const withDeadline = async (
     read: (
         signal: AbortSignal,
         onPage: (counterparties: TrustedCounterparty[]) => void,
     ) => Promise<TrustedCounterparty[]>,
     querySignal: AbortSignal,
-    previous: TrustedCounterparty[],
+    previous: Optional<TrustedCounterpartyRead>,
 ): Promise<TrustedCounterpartyRead> => {
     querySignal.throwIfAborted()
     const controller = new AbortController()
@@ -72,23 +75,28 @@ const withDeadline = async (
     querySignal.addEventListener('abort', abort)
     let partial: Optional<TrustedCounterparty[]>
     let timer: Optional<ReturnType<typeof setTimeout>>
-    const deadline = new Promise<TrustedCounterpartyRead>((resolve, reject) => {
+    const deadline = new Promise<TrustedCounterpartyRead>(resolve => {
         timer = setTimeout(() => {
-            if (partial === undefined) {
-                reject(new Error('Trusted counterparty lookup timed out'))
-            } else {
-                resolve({
-                    counterparties: unionCounterparties(previous, partial),
-                    isTimedOut: true,
-                })
-            }
+            resolve({
+                counterparties: unionCounterparties(
+                    previous?.counterparties ?? [],
+                    partial ?? [],
+                ),
+                isTimedOut: true,
+                hasReadAnyPage:
+                    partial !== undefined || !!previous?.hasReadAnyPage,
+            })
             controller.abort()
         }, TRUSTED_COUNTERPARTIES_DEADLINE_MS)
     })
     try {
         const result = read(controller.signal, counterparties => {
             partial = counterparties
-        }).then(counterparties => ({ counterparties, isTimedOut: false }))
+        }).then(counterparties => ({
+            counterparties,
+            isTimedOut: false,
+            hasReadAnyPage: true,
+        }))
         return await Promise.race([result, deadline])
     } finally {
         clearTimeout(timer)
@@ -137,7 +145,7 @@ export const useTrustedCounterpartiesQuery = ({
                           signal,
                           queryClient.getQueryData<TrustedCounterpartyRead>(
                               queryKey,
-                          )?.counterparties ?? [],
+                          ),
                       ),
                   staleTime: query =>
                       query.state.data?.isTimedOut
@@ -153,10 +161,14 @@ export const useTrustedCounterpartiesQuery = ({
         queries,
         // Only the sender's own history holds Confirm. A partial read can
         // identify known payees without claiming their history finished.
+        // A retry after a read that never got a page holds Confirm again,
+        // as the first read did.
         combine: results => {
             const sender = results.find((_, index) =>
                 isSender(readAddresses[index]),
             )
+            const isRetryingUnread =
+                !!sender?.isFetching && sender.data?.hasReadAnyPage === false
             return {
                 data: results.flatMap(
                     result => result.data?.counterparties ?? [],
@@ -164,7 +176,7 @@ export const useTrustedCounterpartiesQuery = ({
                 isPending:
                     isEnabled &&
                     !!sender &&
-                    sender.isPending &&
+                    (sender.isPending || isRetryingUnread) &&
                     !sender.isPaused,
                 hasSenderHistory:
                     !!sender?.isSuccess && !sender.data.isTimedOut,

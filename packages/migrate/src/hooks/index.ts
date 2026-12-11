@@ -14,3 +14,7 @@ export {
     useNeedsMigration,
     type UseNeedsMigrationResult,
 } from './useNeedsMigration'
+export {
+    useLegacyImportAvailabilityQuery,
+    type UseLegacyImportAvailabilityQueryResult,
+} from './useLegacyImportAvailabilityQuery'

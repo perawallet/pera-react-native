@@ -328,6 +328,18 @@
         "**/test-utils/**",
         "**/__integration__/**",
         "**/*.spec.{ts,tsx}",
+        "**/*.test.{ts,tsx}"
+      ],
+      "rules": { "pera/no-swallowed-migration-errors": "error" }
+    },
+    {
+      "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "**/test-utils/**",
+        "**/__integration__/**",
+        "**/*.spec.{ts,tsx}",
         "**/*.test.{ts,tsx}",
         "packages/shared/src/**",
         "packages/chain-contract/src/**",
@@ -435,6 +447,10 @@
     {
       "files": ["packages/migrate/src/migrate/wipeMigratedLegacyData.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["wipeMigratedLegacyData"] }] }
+    },
+    {
+      "files": ["packages/migrate/src/migrate/reportLegacyImportGateDecision.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportLegacyImportGateDecision"] }] }
     },
     {
       "files": ["extensions/provider/src/singleton.ts"],

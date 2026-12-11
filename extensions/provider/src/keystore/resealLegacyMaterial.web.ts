@@ -42,8 +42,8 @@ const tryOpen = async (
     try {
         return await open(subtle, key, record)
     } catch {
-        // Did not open under this key. With a valid key this is an
-        // AES-GCM authentication failure: sealed under a different key.
+        // allow-swallow: a record that does not open under this key reads as null, and the caller tries the other key
+        // With a valid key this is an AES-GCM authentication failure.
         return null
     }
 }
@@ -114,6 +114,7 @@ const remintChild = async (
     try {
         seed = (await deps.keystore.export(parentKeyId)).privateKey
     } catch {
+        // allow-swallow: recorded in `report.unrecoverable`
         // An unrecoverable parent is a per-record diagnostic, not a reason to
         // abandon the sweep before the legacy key goes.
         report.unrecoverable.push(record.id)
@@ -146,6 +147,7 @@ const remintChild = async (
         )
         report.reminted += 1
     } catch {
+        // allow-swallow: recorded in `report.unrecoverable`
         report.unrecoverable.push(record.id)
         safeWarn(`keystore child ${record.id} did not re-mint`)
     } finally {

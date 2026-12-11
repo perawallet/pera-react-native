@@ -149,7 +149,7 @@ export const SettingsDeveloperMigrationViewerScreen = () => {
                 />
                 <PWButton
                     variant='secondary'
-                    title='Clear skip permanently'
+                    title='Clear skip'
                     onPress={clearSkipped}
                     isDisabled={isAnyMigrationRunning || !skipped}
                 />
