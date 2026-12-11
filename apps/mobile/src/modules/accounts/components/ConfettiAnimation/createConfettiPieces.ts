@@ -89,19 +89,22 @@ const CULL_START_MAX = 0.56
 const CULL_BAND_MIN = 0.1 // …fully gone within this much further down.
 const CULL_BAND_MAX = 0.16
 
+// oxlint-disable-next-line no-restricted-properties -- confetti layout is purely visual, nothing depends on it being unpredictable
+const random = (): number => Math.random()
+
 const randomInRange = (min: number, max: number): number =>
-    min + Math.random() * (max - min)
+    min + random() * (max - min)
 
 // Triangular distribution on [-1, 1], peaked at 0 — concentrates the mass near centre.
-const triangular = (): number => Math.random() + Math.random() - 1
+const triangular = (): number => random() + random() - 1
 
-const randomSign = (): number => (Math.random() < 0.5 ? -1 : 1)
+const randomSign = (): number => (random() < 0.5 ? -1 : 1)
 
 const pickSize = (): Pick<
     ConfettiPieceConfig,
     'kind' | 'width' | 'height' | 'borderRadius'
 > => {
-    const roll = Math.random()
+    const roll = random()
 
     if (roll < 0.28) {
         // Chunky rectangles.
@@ -167,7 +170,7 @@ export const createConfettiPieces = (
             cullEndY:
                 cullStartY +
                 randomInRange(CULL_BAND_MIN, CULL_BAND_MAX) * height,
-            color: colors[Math.floor(Math.random() * colors.length)],
+            color: colors[Math.floor(random() * colors.length)],
             launchFraction: randomInRange(0.12, 0.18),
             durationMs: randomInRange(2600, 3800),
             delayMs: randomInRange(0, 140),
