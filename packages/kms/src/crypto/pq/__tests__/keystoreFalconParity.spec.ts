@@ -26,8 +26,8 @@ import {
 // pre-hashes the seed, previously-derived quantum addresses stop resolving.
 //
 // Scope: WASM/off-device only. On device, react-native-keystore injects
-// `@joe-p/react-native-falcon` instead (RN cannot load WASM), so native-vs-WASM
-// parity from a given seed is a manual device-checklist item, not covered here.
+// `@joe-p/react-native-falcon` instead (RN cannot load WASM); native-vs-WASM
+// parity is `falconBuildParity.spec.ts`.
 
 const SEED = new Uint8Array(48).fill(7)
 const MESSAGE = new TextEncoder().encode('parity probe payload')
