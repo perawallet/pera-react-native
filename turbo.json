@@ -178,6 +178,40 @@
         "$TURBO_ROOT$/conformance/package.json"
       ]
     },
+    "@perawallet/wallet-core-kms#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "coverage/**"
+      ],
+      "inputs": [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "src/**/*.spec.ts",
+        "src/**/*.spec.tsx",
+        "src/**/*.c",
+        "vitest.config.ts",
+        "vitest.setup.ts"
+      ]
+    },
+    "@perawallet/wallet-core-kms#test:unit": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "coverage/**"
+      ],
+      "inputs": [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "src/**/*.spec.ts",
+        "src/**/*.spec.tsx",
+        "src/**/*.c",
+        "vitest.config.ts",
+        "vitest.setup.ts"
+      ]
+    },
     "test:watch": {
       "cache": false,
       "persistent": true
