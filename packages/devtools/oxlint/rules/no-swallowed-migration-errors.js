@@ -60,9 +60,11 @@ const atEntry = (filename, entry) =>
 
 export const isMigrationSource = filename => {
     const file = normalize(filename)
+    // String tests, not regexes: the regex forms backtrack on crafted paths.
+    const base = file.slice(file.lastIndexOf('/') + 1)
     if (/\/(__tests__|__fixtures__)\//.test(file)) return false
-    if (/\.(spec|test)\.[^/]+$/.test(file)) return false
-    if (/\/[^/]*Fixture[^/]*$/.test(file)) return false
+    if (base.includes('.spec.') || base.includes('.test.')) return false
+    if (base.includes('Fixture')) return false
     if (MIGRATION_LINT_LOCKED_FILES.some(entry => atEntry(file, entry))) {
         return false
     }
@@ -266,8 +268,7 @@ export const noSwallowedMigrationErrors = {
         const declareFunction = (name, fn, declaration) => {
             const parent = declaration.parent
             const top =
-                parent?.type === 'Program' ||
-                parent?.parent?.type === 'Program'
+                parent?.type === 'Program' || parent?.parent?.type === 'Program'
             if (top && isFunction(fn)) namedFunctions.set(name, fn)
         }
 
