@@ -10,7 +10,9 @@
  limitations under the License
  */
 
-// KMS keystore ids for the Baanx tokens. The tokens live ONLY in the encrypted
-// keystore; they are read on demand via `withSecret` at the point of use.
+// KMS keystore ids for the Baanx tokens and the onboarding password. They live
+// ONLY in the encrypted keystore; they are read on demand via `withSecret` at
+// the point of use.
 export const ACCESS_TOKEN_SECRET_ID = 'baanx-access-token'
 export const REFRESH_TOKEN_SECRET_ID = 'baanx-refresh-token'
+export const LOGIN_PASSWORD_SECRET_ID = 'baanx-onboarding-password'

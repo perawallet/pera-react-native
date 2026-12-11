@@ -16,6 +16,10 @@ import {
 } from '@perawallet/wallet-core-kms'
 import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
 import { isRead } from '@perawallet/wallet-core-shared'
+import {
+    LegacyKeyUnreadError,
+    unreadLegacyKeyReason,
+} from '@perawallet/wallet-core-migrate'
 
 export { algo25SecretKeyToIndices }
 
@@ -30,5 +34,5 @@ export const hdWalletEntropyToIndices = (
             entropy.fill(0)
         }
     }
-    throw new Error(`HD wallet ${parent.walletId} has no entropy`)
+    throw new LegacyKeyUnreadError(unreadLegacyKeyReason(parent.entropy))
 }

@@ -53,6 +53,8 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 export type PasskeysMigrationResult = {
     imported: number
     skipped: number
+    /** Passkeys whose import threw, so their credential may be missing. */
+    failed: number
 }
 
 type DerivationInputs = {
@@ -114,7 +116,7 @@ const resolveDerivationInputs = (
 
     const legacyIdBytes = decodeCredentialIdToBytes(passkey.credentialId)
     if (!legacyIdBytes) {
-        logger.warn('[Migration] passkey skipped: unreadable id', {
+        logger.debug('[Migration] passkey skipped: unreadable id', {
             credentialId: passkey.credentialId,
         })
         return null
@@ -200,6 +202,7 @@ const createMigrationContext = (chainId: ChainId): MigrationContext => {
             mainKeyBySeed.set(seedKeyId, pending)
             // A failed keystore read would otherwise skip every passkey on this seed.
             pending.catch(() => {
+                // allow-swallow: only drops a cached rejection; the rejection still reaches the awaiting caller
                 if (mainKeyBySeed.get(seedKeyId) === pending) {
                     mainKeyBySeed.delete(seedKeyId)
                 }
@@ -223,7 +226,7 @@ const logDerivationMismatch = ({
     inputs,
     derived,
 }: PasskeyDerivation): void => {
-    logger.warn('[Migration] passkey skipped: derived credentialId mismatch', {
+    logger.debug('[Migration] passkey skipped: derived credentialId mismatch', {
         credentialId: inputs.credentialId,
         address: passkey.address,
         legacyCredentialId: passkey.credentialId,
@@ -244,7 +247,7 @@ const persistMigratedPasskey = async (
     // legacy row lost it — the credential is still written (it can sign in at
     // RPs that don't match on userHandle) but flagged.
     if (passkey.userHandle == null) {
-        logger.warn(
+        logger.debug(
             '[Migration] passkey has no WebAuthn user.id; assertion userHandle will be empty',
             { credentialId: inputs.credentialId, address: passkey.address },
         )
@@ -290,7 +293,7 @@ const migrateSinglePasskey = async (
     }
 
     if (!ctx.hasAccount(passkey.address)) {
-        logger.warn('[Migration] passkey skipped: account not migrated', {
+        logger.debug('[Migration] passkey skipped: account not migrated', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })
@@ -299,7 +302,7 @@ const migrateSinglePasskey = async (
 
     const seedKeyId = ctx.resolveSeedKeyId(passkey.address)
     if (!seedKeyId) {
-        logger.warn('[Migration] passkey skipped: unresolved HD seed', {
+        logger.debug('[Migration] passkey skipped: unresolved HD seed', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })
@@ -308,7 +311,7 @@ const migrateSinglePasskey = async (
 
     const derivedMainKey = await ctx.getMainKey(seedKeyId)
     if (!derivedMainKey) {
-        logger.warn('[Migration] passkey skipped: seed has no entropy', {
+        logger.debug('[Migration] passkey skipped: seed has no entropy', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })
@@ -353,7 +356,11 @@ export const migratePasskeys = async (
     passkeys: LegacyPasskey[],
     chainId: ChainId,
 ): Promise<PasskeysMigrationResult> => {
-    const result: PasskeysMigrationResult = { imported: 0, skipped: 0 }
+    const result: PasskeysMigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+    }
     if (passkeys.length === 0) return result
 
     const ctx = createMigrationContext(chainId)
@@ -369,11 +376,12 @@ export const migratePasskeys = async (
                 )
                 result[outcome] += 1
             } catch (err) {
+                // allow-swallow: counted in `result.failed` and logged
                 logger.error('[Migration] passkey import failed', {
                     credentialId: passkey.credentialId,
                     error: err,
                 })
-                result.skipped += 1
+                result.failed += 1
             }
         }
 

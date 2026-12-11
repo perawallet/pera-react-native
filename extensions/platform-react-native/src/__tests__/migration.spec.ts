@@ -35,8 +35,7 @@ const nativeModulesMock = vi.hoisted(() => ({
 const platformMock = vi.hoisted(() => ({ OS: 'ios' as 'ios' | 'android' }))
 
 const loggerMock = vi.hoisted(() => ({
-    info: vi.fn(),
-    warn: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
 }))
 
@@ -145,6 +144,25 @@ const buildRawReads = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 })
 
+const buildRawAndroidReads = (overrides: Record<string, unknown> = {}) =>
+    buildRawReads({
+        storeCandidates: [],
+        selectedStore: null,
+        android: {
+            databases: [
+                { dbName: 'address_database', schemaVersion: bridgedRead(7) },
+                { dbName: 'algorand-db', schemaVersion: BRIDGED_ABSENT },
+            ],
+            preSixxAccounts: BRIDGED_ABSENT,
+            skippedAccountRows: {
+                addressDatabase: 0,
+                hdSeeds: 0,
+                preSixxBlob: 0,
+            },
+        },
+        ...overrides,
+    })
+
 const buildRawAccount = (overrides: Record<string, unknown> = {}) => ({
     address: 'A1',
     name: 'Acc',
@@ -242,7 +260,7 @@ describe('RNMigrationService', () => {
 
         test('returns false when the native module is not registered', async () => {
             expect(await service.hasLegacyData()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('not registered'),
             )
         })
@@ -315,7 +333,8 @@ describe('RNMigrationService', () => {
             // base64 'AQID' === bytes [1,2,3]
             const raw = buildRawPayload({
                 sourcePlatform: 'android',
-                auth: { pin: 'AQID' },
+                reads: buildRawAndroidReads(),
+                auth: { pin: bridgedRead(KEY_B64) },
                 accounts: [
                     {
                         address: 'A1',
@@ -323,7 +342,7 @@ describe('RNMigrationService', () => {
                         type: 'standard',
                         preferredOrder: 0,
                         isBackedUp: true,
-                        secretKey: 'AQID',
+                        secretKey: bridgedRead(KEY_B64),
                         hdWalletId: null,
                         ledger: null,
                         joint: null,
@@ -333,7 +352,7 @@ describe('RNMigrationService', () => {
                     {
                         walletId: 'W1',
                         name: 'Wallet',
-                        entropy: 'AQID',
+                        entropy: bridgedRead(KEY_B64),
                         keys: [
                             {
                                 address: 'K1',
@@ -341,7 +360,7 @@ describe('RNMigrationService', () => {
                                 change: 0,
                                 keyIndex: 0,
                                 derivationType: 1,
-                                privateKey: 'AQID',
+                                privateKey: bridgedRead(KEY_B64),
                             },
                         ],
                     },
@@ -416,7 +435,7 @@ describe('RNMigrationService', () => {
             expect(data.hdSeeds[0].keys[0].privateKey).toEqual(
                 readValue(KEY_BYTES),
             )
-            expect(data.reads).toBeNull()
+            expect(data.reads?.android?.databases).toHaveLength(2)
             expect(data.walletConnectV1[0].dateTimestampMs).toBe(1700000000000)
             expect(data.walletConnectV1[0].clientId).toBe('client-1')
             expect(data.walletConnectV1[0].peerId).toBe('peer-1')
@@ -435,23 +454,12 @@ describe('RNMigrationService', () => {
             expect(data.contacts).toHaveLength(1)
         })
 
-        test('Android: a non-string key is not understood, and an empty string is an empty key', async () => {
+        test('Android: a bare string or number where a bridged read belongs is a failed read', async () => {
             const raw = buildRawPayload({
                 sourcePlatform: 'android',
+                reads: buildRawAndroidReads(),
                 auth: { pin: '' },
-                accounts: [
-                    {
-                        address: 'A',
-                        name: '',
-                        type: 'standard',
-                        preferredOrder: 0,
-                        isBackedUp: false,
-                        secretKey: 42,
-                        hdWalletId: null,
-                        ledger: null,
-                        joint: null,
-                    },
-                ],
+                accounts: [buildRawAccount({ secretKey: 42 })],
             })
             nativeModulesMock.LegacyMigration = createNativeModule({
                 getLegacyData: vi.fn().mockResolvedValue(raw),
@@ -459,7 +467,7 @@ describe('RNMigrationService', () => {
 
             const data = await service.getLegacyData()
 
-            expect(data.auth.pin).toEqual(readValue(new Uint8Array(0)))
+            expect(data.auth.pin).toEqual(readFailed('unknown'))
             expect(data.accounts[0].secretKey).toEqual(readFailed('unknown'))
         })
 
@@ -624,7 +632,7 @@ describe('RNMigrationService', () => {
 
             await service.getLegacyData()
 
-            const summaryCall = loggerMock.info.mock.calls.find(call =>
+            const summaryCall = loggerMock.debug.mock.calls.find(call =>
                 String(call[0]).includes('decoded'),
             )
             expect(summaryCall).toBeDefined()
@@ -847,11 +855,31 @@ describe('RNMigrationService', () => {
                 )
             })
 
-            test('Android: bare base64 is a read, null is absent, and there is no read report', async () => {
+            test.each([
+                ['none', readValue(KEY_BYTES)],
+                ['missing', readAbsent()],
+                ['wrongLength', readFailed('corrupt')],
+                ['locked', readFailed('locked')],
+            ] as const)(
+                'decodes every Android key read the same way as iOS (%s)',
+                async (fault, expected) => {
+                    const data = await decodeWith({
+                        ...walletPayload(fault),
+                        sourcePlatform: 'android',
+                        reads: buildRawAndroidReads(),
+                    })
+
+                    expect(data.accounts[0].secretKey).toEqual(expected)
+                    expect(data.hdSeeds[0].entropy).toEqual(expected)
+                    expect(data.auth.pin).toEqual(expected)
+                },
+            )
+
+            test('Android: a bare value or null where a bridged read belongs is a failed read, never absent', async () => {
                 const data = await decodeWith(
                     buildRawPayload({
                         sourcePlatform: 'android',
-                        reads: undefined,
+                        reads: buildRawAndroidReads(),
                         auth: { pin: null },
                         accounts: [
                             buildRawAccount({
@@ -867,29 +895,312 @@ describe('RNMigrationService', () => {
                 )
 
                 expect(data.accounts.map(a => a.secretKey)).toEqual([
-                    readValue(KEY_BYTES),
-                    readAbsent(),
+                    readFailed('unknown'),
+                    readFailed('unknown'),
                 ])
-                expect(data.auth.pin).toEqual(readAbsent())
-                expect(data.reads).toBeNull()
+                expect(data.auth.pin).toEqual(readFailed('unknown'))
             })
 
-            test('Android: corrupt base64 is failed/corrupt and the account is still decoded', async () => {
+            test('Android: decodes the per-database report and the skipped account rows', async () => {
                 const data = await decodeWith(
                     buildRawPayload({
                         sourcePlatform: 'android',
-                        auth: { pin: 'AQI' },
-                        accounts: [buildRawAccount({ secretKey: 'AQI' })],
+                        reads: buildRawAndroidReads({
+                            android: {
+                                databases: [
+                                    {
+                                        dbName: 'address_database',
+                                        schemaVersion: bridgedFailed('corrupt'),
+                                    },
+                                    {
+                                        dbName: 'algorand-db',
+                                        schemaVersion: bridgedRead(3),
+                                    },
+                                ],
+                                preSixxAccounts: bridgedRead(2),
+                                skippedAccountRows: {
+                                    addressDatabase: 1,
+                                    hdSeeds: 0,
+                                    preSixxBlob: 3,
+                                },
+                            },
+                        }),
+                        accounts: [buildRawAccount()],
                     }),
                 )
 
-                expect(data.accounts[0].secretKey).toEqual(
-                    readFailed('corrupt'),
-                )
-                expect(data.auth.pin).toEqual(readFailed('corrupt'))
-                expect(data.undecodableAccounts).toEqual([])
-                expect(loggerMock.warn).toHaveBeenCalled()
+                expect(data.reads?.android).toEqual({
+                    databases: [
+                        {
+                            dbName: 'address_database',
+                            schemaVersion: readFailed('corrupt'),
+                        },
+                        {
+                            dbName: 'algorand-db',
+                            schemaVersion: readValue(3),
+                        },
+                    ],
+                    preSixxAccounts: readValue(2),
+                    skippedAccountRows: {
+                        addressDatabase: 1,
+                        hdSeeds: 0,
+                        preSixxBlob: 3,
+                    },
+                })
+                expect(data.reads?.storeCandidates).toEqual([])
+                expect(data.reads?.selectedStore).toBeNull()
             })
+
+            test('Android: rejects with the failure reason and the database statuses when the accounts read failed', async () => {
+                const raw = buildRawPayload({
+                    sourcePlatform: 'android',
+                    reads: buildRawAndroidReads({
+                        accounts: bridgedFailed('corrupt'),
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('corrupt')
+                expect(error.storeCandidates).toEqual([])
+                const logged = JSON.stringify(loggerMock.error.mock.calls)
+                expect(logged).toContain('address_database: read')
+            })
+
+            test('Android: an unopenable address_database rejects with reason corrupt and names the failed file', async () => {
+                const raw = buildRawPayload({
+                    sourcePlatform: 'android',
+                    reads: buildRawAndroidReads({
+                        accounts: bridgedFailed('corrupt'),
+                        android: {
+                            databases: [
+                                {
+                                    dbName: 'address_database',
+                                    schemaVersion: bridgedFailed('corrupt'),
+                                },
+                            ],
+                            preSixxAccounts: BRIDGED_ABSENT,
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('corrupt')
+                expect(JSON.stringify(loggerMock.error.mock.calls)).toContain(
+                    'address_database: failed',
+                )
+            })
+
+            test.each(['missing', 'invalidated'])(
+                'Android: a %s Keystore key fails every encrypted key as undecryptable and leaves watch keys absent',
+                async () => {
+                    const data = await decodeWith(
+                        buildRawPayload({
+                            sourcePlatform: 'android',
+                            reads: buildRawAndroidReads(),
+                            auth: { pin: bridgedFailed('undecryptable') },
+                            accounts: [
+                                buildRawAccount({
+                                    address: 'STD',
+                                    secretKey: bridgedFailed('undecryptable'),
+                                }),
+                                buildRawAccount({
+                                    address: 'WATCH',
+                                    type: 'watch',
+                                    secretKey: BRIDGED_ABSENT,
+                                }),
+                            ],
+                            hdWallets: [
+                                {
+                                    walletId: 'W1',
+                                    name: null,
+                                    entropy: bridgedFailed('undecryptable'),
+                                    keys: [
+                                        {
+                                            address: 'K1',
+                                            account: 0,
+                                            change: 0,
+                                            keyIndex: 0,
+                                            derivationType: 32,
+                                            privateKey:
+                                                bridgedFailed('undecryptable'),
+                                        },
+                                    ],
+                                },
+                            ],
+                        }),
+                    )
+
+                    expect(data.accounts.map(a => a.secretKey)).toEqual([
+                        readFailed('undecryptable'),
+                        readAbsent(),
+                    ])
+                    expect(data.hdSeeds[0].entropy).toEqual(
+                        readFailed('undecryptable'),
+                    )
+                    expect(data.hdSeeds[0].keys[0].privateKey).toEqual(
+                        readFailed('undecryptable'),
+                    )
+                    expect(data.auth.pin).toEqual(readFailed('undecryptable'))
+                },
+            )
+
+            test('Android: a corrupt pre-6 blob rejects with reason corrupt', async () => {
+                const raw = buildRawPayload({
+                    sourcePlatform: 'android',
+                    reads: buildRawAndroidReads({
+                        accounts: bridgedFailed('corrupt'),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: bridgedFailed('corrupt'),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('corrupt')
+            })
+
+            test('Android: a partly parseable pre-6 blob resolves and reports what was lost', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        reads: buildRawAndroidReads({
+                            accounts: bridgedRead(3),
+                            android: {
+                                databases: [],
+                                preSixxAccounts: bridgedRead(3),
+                                skippedAccountRows: {
+                                    addressDatabase: 0,
+                                    hdSeeds: 0,
+                                    preSixxBlob: 3,
+                                },
+                            },
+                        }),
+                    }),
+                )
+
+                expect(data.reads?.android?.preSixxAccounts).toEqual(
+                    readValue(3),
+                )
+                expect(
+                    data.reads?.android?.skippedAccountRows.preSixxBlob,
+                ).toBe(3)
+            })
+
+            test('Android: the summary log carries the database labels and no key material', async () => {
+                const keyBytes = new Uint8Array(64).fill(0xcd)
+                const keyB64 = Buffer.from(keyBytes).toString('base64')
+                const keyHex = Buffer.from(keyBytes).toString('hex')
+                const pinDigits = '735108'
+
+                await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        reads: buildRawAndroidReads(),
+                        auth: {
+                            pin: bridgedRead(
+                                Buffer.from(pinDigits).toString('base64'),
+                            ),
+                        },
+                        accounts: [
+                            buildRawAccount({
+                                secretKey: bridgedRead(keyB64),
+                            }),
+                        ],
+                    }),
+                )
+
+                const summaryCall = loggerMock.debug.mock.calls.find(call =>
+                    String(call[0]).includes('decoded'),
+                )
+                expect(JSON.stringify(summaryCall)).toContain(
+                    'address_database: read',
+                )
+                const logged = JSON.stringify([
+                    ...loggerMock.debug.mock.calls,
+                    ...loggerMock.error.mock.calls,
+                ])
+                expect(logged).not.toContain(keyB64)
+                expect(logged).not.toContain(keyHex)
+                expect(logged).not.toContain(pinDigits)
+            })
+
+            test.each([
+                ['missing', undefined],
+                ['without the android section', buildRawReads()],
+                [
+                    'holding a database with no name',
+                    buildRawAndroidReads({
+                        android: {
+                            databases: [
+                                { dbName: '', schemaVersion: bridgedRead(1) },
+                            ],
+                            preSixxAccounts: BRIDGED_ABSENT,
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                ],
+                [
+                    'holding a negative skipped count',
+                    buildRawAndroidReads({
+                        android: {
+                            databases: [],
+                            preSixxAccounts: BRIDGED_ABSENT,
+                            skippedAccountRows: {
+                                addressDatabase: -1,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                ],
+            ])(
+                'Android: rejects with reason unknown when the reads are %s',
+                async (_label, reads) => {
+                    nativeModulesMock.LegacyMigration = createNativeModule({
+                        getLegacyData: vi.fn().mockResolvedValue(
+                            buildRawPayload({
+                                sourcePlatform: 'android',
+                                reads,
+                            }),
+                        ),
+                    })
+
+                    const error = await service.getLegacyData().catch(e => e)
+
+                    expect(error).toBeInstanceOf(LegacyStoreReadError)
+                    expect(error.reason).toBe('unknown')
+                },
+            )
 
             test('decodes the read report', async () => {
                 const data = await decodeWith(
@@ -923,6 +1234,7 @@ describe('RNMigrationService', () => {
                         walletConnectV1: 1,
                     },
                     accountTypes: { missing: 0, unknown: 0 },
+                    android: null,
                 })
             })
 
@@ -1096,7 +1408,7 @@ describe('RNMigrationService', () => {
 
                 await decodeWith(raw)
 
-                const summaryCall = loggerMock.info.mock.calls.find(call =>
+                const summaryCall = loggerMock.debug.mock.calls.find(call =>
                     String(call[0]).includes('decoded'),
                 )
                 const summary = summaryCall![1] as Record<string, unknown>
@@ -1144,8 +1456,7 @@ describe('RNMigrationService', () => {
                 await decodeWith(raw)
 
                 const logged = JSON.stringify([
-                    ...loggerMock.info.mock.calls,
-                    ...loggerMock.warn.mock.calls,
+                    ...loggerMock.debug.mock.calls,
                     ...loggerMock.error.mock.calls,
                 ])
                 expect(logged).not.toContain(keyB64)
@@ -1174,7 +1485,7 @@ describe('RNMigrationService', () => {
             storage.setItem(MIGRATION_SENTINEL_KEY, 'not-json')
 
             expect(await service.isMigrationComplete()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('non-JSON sentinel'),
                 expect.objectContaining({ raw: 'not-json' }),
             )
@@ -1187,7 +1498,7 @@ describe('RNMigrationService', () => {
             )
 
             expect(await service.isMigrationComplete()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('malformed sentinel value'),
                 expect.objectContaining({
                     raw: expect.stringContaining('web'),
@@ -1288,7 +1599,9 @@ describe('RNMigrationService', () => {
     describe('devTools.simulatePreSixxAccounts', () => {
         test('is a no-op when the native module is missing', async () => {
             await expect(
-                service.devTools.simulatePreSixxAccounts(),
+                service.devTools.simulatePreSixxAccounts({
+                    blobFault: 'none',
+                }),
             ).resolves.toBeUndefined()
         })
 
@@ -1297,18 +1610,24 @@ describe('RNMigrationService', () => {
                 simulatePreSixxAccounts: undefined,
             })
             await expect(
-                service.devTools.simulatePreSixxAccounts(),
+                service.devTools.simulatePreSixxAccounts({
+                    blobFault: 'none',
+                }),
             ).resolves.toBeUndefined()
         })
 
-        test('calls the native method and clears the sentinel', async () => {
+        test('forwards the blob fault to the native method and clears the sentinel', async () => {
             storage.setItem(MIGRATION_SENTINEL_KEY, 'x')
             const module = createNativeModule()
             nativeModulesMock.LegacyMigration = module
 
-            await service.devTools.simulatePreSixxAccounts()
+            await service.devTools.simulatePreSixxAccounts({
+                blobFault: 'partlyParseable',
+            })
 
-            expect(module.simulatePreSixxAccounts).toHaveBeenCalledOnce()
+            expect(module.simulatePreSixxAccounts).toHaveBeenCalledWith({
+                blobFault: 'partlyParseable',
+            })
             expect(storage.getItem(MIGRATION_SENTINEL_KEY)).toBeNull()
         })
     })

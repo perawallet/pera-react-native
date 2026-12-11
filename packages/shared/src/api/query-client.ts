@@ -54,6 +54,7 @@ import {
 } from '../errors/network'
 import { PeraServiceUnavailableError } from '../errors/pera-service'
 import {
+    IntegrityRequiredError,
     isIntegrityRequiredError,
     toIntegrityRequiredError,
 } from '../errors/integrity'
@@ -270,6 +271,23 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
     return error
 }
 
+// Expected and handled by the realm, so not reported. The backup client keeps
+// logError: that service answers 401 for its own signed-request checks.
+const logPeraError = (state: BeforeErrorState): Error => {
+    const refusal = config.webIntegrityBearerEnabled
+        ? toIntegrityRequiredError(state.error)
+        : null
+    if (!refusal) return logError(state)
+    logger.info('Request refused for its integrity token', {
+        url: state.request?.url,
+        status: refusal.status,
+        code: refusal.code,
+        // Not `hadToken`: the logger redacts any key naming a token.
+        isCredentialSent: refusal.hadToken,
+    })
+    return state.error
+}
+
 const logRetry = ({ request, error, retryCount }: BeforeRetryState) => {
     logger.debug('Retrying request', {
         url: request.url,
@@ -288,6 +306,25 @@ const shouldWaitForIntegrityToken = (
     config.webIntegrityBearerEnabled &&
     !INTEGRITY_PUBLIC_PATH.test(requestConfig.url ?? '') &&
     readIntegrityToken() === null
+
+// The backend refuses a keyless request without a token on every route but the
+// integrity ones; the extension's offscreen document never holds one.
+const refuseWithoutToken = (
+    requestConfig: RequestConfiguration<unknown>,
+): void => {
+    if (config.backendAPIKey?.length) return
+    if (!shouldWaitForIntegrityToken(requestConfig)) return
+    const refusal = new IntegrityRequiredError({
+        code: null,
+        status: 401,
+        hadToken: false,
+    })
+    logger.debug('Request held back: no integrity token', {
+        url: requestConfig.url,
+    })
+    notifyIntegrityRefused(refusal)
+    throw refusal
+}
 
 const createFetchClient = () => {
     return async <TData, TVariables = unknown>(
@@ -310,6 +347,7 @@ const createFetchClient = () => {
 
         if (shouldWaitForIntegrityToken(requestConfig)) {
             await waitForIntegrityToken()
+            refuseWithoutToken(requestConfig)
         }
 
         try {
@@ -526,6 +564,7 @@ const createPeraClient = (backendUrl: string): KyInstance =>
         hooks: {
             ...standardHooks,
             beforeRequest: [setStandardHeaders, ...standardHooks.beforeRequest],
+            beforeError: [logPeraError],
         },
         prefix: backendUrl,
         retry: peraRetryConfig,

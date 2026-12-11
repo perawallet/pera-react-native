@@ -11,6 +11,8 @@
  */
 package com.algorand.perarn.migration.database
 
+import com.algorand.perarn.migration.bridge.LegacyRead
+
 internal data class ContactRow(
     val name: String,
     val address: String,
@@ -21,22 +23,18 @@ internal class ContactsReader(
     private val coordinator: SchemaMigrationCoordinator,
 ) {
 
-    fun readContacts(): List<ContactRow> =
+    fun readContacts(): LegacyRead<ReadRows<ContactRow>> =
         openLegacyDatabaseReadOnly(coordinator, AlgorandDbMigrations.PLAN) { db ->
-            val rows = ArrayList<ContactRow>()
-            db.rawQuery("SELECT name, public_key, uri FROM User", null).use { c ->
-                while (c.moveToNext()) {
-                    val name = c.optString("name") ?: continue
-                    val address = c.optString("public_key") ?: continue
-                    rows += ContactRow(
-                        name = name,
-                        address = address,
-                        avatar = normalizeContactAvatarUri(c.optString("uri")),
-                    )
-                }
+            db.readRows<ContactRow>("User", "SELECT name, public_key, uri FROM User") { c ->
+                val name = c.optString("name") ?: return@readRows null
+                val address = c.optString("public_key") ?: return@readRows null
+                ContactRow(
+                    name = name,
+                    address = address,
+                    avatar = normalizeContactAvatarUri(c.optString("uri")),
+                )
             }
-            rows
-        }.orEmpty()
+        }
 
     // Legacy MediaStore/PhotoPicker URIs lack persistable permission and die with the legacy process; drop them to avoid SecurityException.
     private fun normalizeContactAvatarUri(raw: String?): String? = when {

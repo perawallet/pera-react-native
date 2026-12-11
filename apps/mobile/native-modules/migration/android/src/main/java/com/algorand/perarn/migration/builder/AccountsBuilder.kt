@@ -12,8 +12,10 @@
 package com.algorand.perarn.migration.builder
 
 import com.algorand.perarn.migration.accounts.LegacyAccountType
-import com.algorand.perarn.migration.bridge.putBytesOrNull
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.putBytesRead
 import com.algorand.perarn.migration.bridge.putStringOrNull
+import com.algorand.perarn.migration.bridge.zero
 import com.algorand.perarn.migration.database.Algo25Row
 import com.algorand.perarn.migration.database.CustomAccountInfoRow
 import com.algorand.perarn.migration.database.HdKeyRow
@@ -99,14 +101,12 @@ private fun Algo25Row.toBridgeMap(
 ): WritableMap {
     // Pera 6 flagged rekeyed-away accounts as no_auth, but signability in
     // Pera 7 is derived from the synced on-chain auth-addr — keep the key.
-    val map = newAccountMap(
+    return newAccountMap(
         address = address,
         type = LegacyAccountType.Standard,
         info = info,
-        secretKey = decryptedSecretKey,
+        secretKey = secretKey,
     )
-    decryptedSecretKey?.fill(0)
-    return map
 }
 
 private fun LedgerBleRow.toBridgeMap(info: CustomAccountInfoRow?): WritableMap {
@@ -150,16 +150,12 @@ private fun PreSixxAccountRow.toBridgeMap(post6xInfo: CustomAccountInfoRow?): Wr
         isBackedUp = isBackedUp,
     )
     return when (this) {
-        is PreSixxAccountRow.Standard -> {
-            val map = newAccountMap(
-                address = address,
-                type = LegacyAccountType.Standard,
-                info = info,
-                secretKey = secretKey,
-            )
-            secretKey?.fill(0)
-            map
-        }
+        is PreSixxAccountRow.Standard -> newAccountMap(
+            address = address,
+            type = LegacyAccountType.Standard,
+            info = info,
+            secretKey = secretKey,
+        )
         is PreSixxAccountRow.Ledger -> newAccountMap(
             address = address,
             type = LegacyAccountType.Ledger,
@@ -182,7 +178,7 @@ private fun newAccountMap(
     address: String,
     type: LegacyAccountType,
     info: CustomAccountInfoRow?,
-    secretKey: ByteArray? = null,
+    secretKey: LegacyRead<ByteArray> = LegacyRead.Absent,
     hdWalletId: String? = null,
     ledger: WritableMap? = null,
     joint: WritableMap? = null,
@@ -193,7 +189,8 @@ private fun newAccountMap(
     map.putString(Fields.TYPE, type.rnValue)
     map.putInt(Fields.PREFERRED_ORDER, info?.orderIndex ?: -1)
     map.putBoolean(Fields.IS_BACKED_UP, info?.isBackedUp ?: false)
-    map.putBytesOrNull(Fields.SECRET_KEY, secretKey)
+    map.putBytesRead(Fields.SECRET_KEY, secretKey)
+    secretKey.zero()
     map.putStringOrNull(Fields.HD_WALLET_ID, hdWalletId)
     if (ledger != null) map.putMap(Fields.LEDGER, ledger) else map.putNull(Fields.LEDGER)
     if (joint != null) map.putMap(Fields.JOINT, joint) else map.putNull(Fields.JOINT)

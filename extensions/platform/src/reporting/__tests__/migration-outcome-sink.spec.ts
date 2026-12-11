@@ -97,7 +97,7 @@ describe('createMigrationOutcomeSink', () => {
             ...applied,
             mechanism: 'legacy-import',
             migrationId: migrationId('legacy-import/accounts/v2'),
-            counts: { seen: 3, changed: 3, downgraded: 1 },
+            counts: { seen: 3, changed: 3, downgraded: 1, skipped: 2 },
             accounts: { 'post-quantum': 1, 'single-key': 1, watch: 1 },
         })
 
@@ -111,6 +111,7 @@ describe('createMigrationOutcomeSink', () => {
             seen: 3,
             changed: 3,
             downgraded: 1,
+            skipped: 2,
             accounts_single_key: 1,
             accounts_post_quantum: 1,
             accounts_watch: 1,

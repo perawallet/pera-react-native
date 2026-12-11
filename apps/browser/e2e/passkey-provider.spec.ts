@@ -435,7 +435,10 @@ const attemptDeclineFallThrough = async (): Promise<{
 
     const declineButton = approvalPage.getByTestId('dapp-passkey-decline')
     await expect(declineButton).toBeVisible()
-    await declineButton.click()
+    // Decline ends in window.close(), which can land before click() returns.
+    await declineButton.click().catch((error: unknown) => {
+        if (!approvalPage.isClosed()) throw error
+    })
 
     const resolved = await expect
         .poll(() => dappPage.locator('#create-credential-id').textContent(), {

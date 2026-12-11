@@ -11,7 +11,14 @@
  */
 
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { logger, toError } from '@perawallet/wallet-core-shared'
+import {
+    isFailed,
+    logger,
+    toError,
+    type Optional,
+    type ReadFailureReason,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
 import type {
     LegacyMigrationData,
@@ -38,9 +45,10 @@ import {
 import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
-    preferences: boolean
-    swaps: boolean
-    deviceIdentifiers: boolean
+    /** Pera 6 values written; 0 when the step failed or had nothing to write. */
+    preferences: number
+    swaps: number
+    deviceIdentifiers: number
     contacts: ContactMigrationResult
     notifications: NotificationsMigrationResult
     auth: AuthMigrationResult
@@ -53,6 +61,8 @@ export type ExtrasMigrationResult = {
 export type ExtrasMigrationStepFailure = {
     step: ExtrasMigrationStepName
     reason: string
+    /** Set when the step's Pera 6 source could not be read, so the step never ran. */
+    unread?: ReadFailureReason
 }
 
 // Defined as the complement of 'accounts' (rather than a hand-listed union)
@@ -91,9 +101,9 @@ export const runExtrasMigration = async (
     const writeMode = (step: ExtrasMigrationStepName): PreferenceWriteMode =>
         rerun.has(step) ? 'fillDefaults' : 'overwrite'
     const result: ExtrasMigrationResult = {
-        preferences: false,
-        swaps: false,
-        deviceIdentifiers: false,
+        preferences: 0,
+        swaps: 0,
+        deviceIdentifiers: 0,
         contacts: { imported: 0, skipped: 0 },
         notifications: { muted: 0 },
         auth: {
@@ -102,34 +112,36 @@ export const runExtrasMigration = async (
             lockoutMigrated: false,
         },
         walletConnect: { imported: 0, skipped: 0 },
-        passkeys: { imported: 0, skipped: 0 },
+        passkeys: { imported: 0, skipped: 0, failed: 0 },
         stashed: { walletConnectHistoryBlobStashed: false },
         failed: [],
     }
 
     if (enabled.has('preferences'))
         runStep(result, 'preferences', () => {
-            migratePreferences(
+            result.preferences = migratePreferences(
                 data.preferences,
                 options.chainId,
                 writeMode('preferences'),
             )
-            result.preferences = true
         })
 
     if (enabled.has('swaps'))
         runStep(result, 'swaps', () => {
-            migrateSwaps(data.preferences, writeMode('swaps'))
-            result.swaps = true
+            result.swaps = migrateSwaps(data.preferences, writeMode('swaps'))
         })
 
     if (enabled.has('deviceIdentifiers'))
         runStep(result, 'deviceIdentifiers', () => {
-            migrateDeviceIdentifiers(data.deviceIdentifiers)
-            result.deviceIdentifiers = true
+            result.deviceIdentifiers = migrateDeviceIdentifiers(
+                data.deviceIdentifiers,
+            )
         })
 
-    if (enabled.has('contacts'))
+    if (
+        enabled.has('contacts') &&
+        !failStepIfSourceUnread(result, 'contacts', data.reads?.contacts)
+    )
         runStep(result, 'contacts', () => {
             result.contacts = migrateContacts(data.contacts)
         })
@@ -149,7 +161,14 @@ export const runExtrasMigration = async (
     // data.walletConnectV2 is deliberately not migrated — the legacy payload
     // lacks the WC v2 keychain/session material and Pera RN has no WC v2
     // client. See LegacyWalletConnectV2Session.
-    if (enabled.has('walletConnect'))
+    if (
+        enabled.has('walletConnect') &&
+        !failStepIfSourceUnread(
+            result,
+            'walletConnect',
+            data.reads?.walletConnectV1,
+        )
+    )
         await runAsyncStep(result, 'walletConnect', async () => {
             result.walletConnect = await migrateWalletConnect(
                 data.walletConnectV1,
@@ -158,15 +177,30 @@ export const runExtrasMigration = async (
             )
         })
 
-    if (enabled.has('passkeys'))
+    if (
+        enabled.has('passkeys') &&
+        !failStepIfSourceUnread(result, 'passkeys', data.reads?.passkeys)
+    )
         await runAsyncStep(result, 'passkeys', async () => {
             result.passkeys = await migratePasskeys(
                 data.passkeys,
                 options.chainId,
             )
+            if (result.passkeys.failed > 0) {
+                throw new Error(
+                    `${result.passkeys.failed} passkeys could not be imported`,
+                )
+            }
         })
 
-    if (enabled.has('stashed'))
+    if (
+        enabled.has('stashed') &&
+        !failStepIfSourceUnread(
+            result,
+            'stashed',
+            data.reads?.walletConnectHistory,
+        )
+    )
         runStep(result, 'stashed', () => {
             result.stashed = migrateStashed({
                 walletConnectHistoryBlob: data.walletConnectHistoryBlob,
@@ -174,6 +208,25 @@ export const runExtrasMigration = async (
         })
 
     return result
+}
+
+/**
+ * A collection whose read failed arrives empty, which a step would record as
+ * done. Fails the step instead, so it runs again next launch.
+ */
+const failStepIfSourceUnread = (
+    result: ExtrasMigrationResult,
+    step: ExtrasMigrationStepName,
+    read: Optional<ReadResult<number>>,
+): boolean => {
+    if (read === undefined || !isFailed(read)) return false
+    captureFailure(
+        result,
+        step,
+        new Error(`Pera 6 source could not be read: ${read.reason}`),
+        read.reason,
+    )
+    return true
 }
 
 const runStep = (
@@ -184,6 +237,7 @@ const runStep = (
     try {
         fn()
     } catch (err) {
+        // allow-swallow: `captureFailure` records the step as failed
         captureFailure(result, step, err)
     }
 }
@@ -196,6 +250,7 @@ const runAsyncStep = async (
     try {
         await fn()
     } catch (err) {
+        // allow-swallow: `captureFailure` records the step as failed
         captureFailure(result, step, err)
     }
 }
@@ -204,8 +259,11 @@ const captureFailure = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     err: unknown,
+    unread?: ReadFailureReason,
 ): void => {
     const reason = toError(err).message
     logger.error('Legacy extras migration failed', { step, error: err })
-    result.failed.push({ step, reason })
+    result.failed.push(
+        unread === undefined ? { step, reason } : { step, reason, unread },
+    )
 }

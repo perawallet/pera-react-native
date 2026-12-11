@@ -11,7 +11,10 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { IntegrityRequiredError } from '../../errors/integrity'
+import { readBearerExpiry } from '../../utils/jwt'
 import {
+    createIntegrityHolds,
     readIntegrityToken,
     setIntegrityTokenProvider,
 } from '../integrity-token-provider'
@@ -39,5 +42,57 @@ describe('integrity token provider', () => {
         // This runs inside a beforeRequest hook on EVERY request. A throwing
         // provider must degrade to "no token", never break the request path.
         expect(readIntegrityToken()).toBeNull()
+    })
+})
+
+describe('integrity holds', () => {
+    // A JWT-shaped token: holds name a token by its `exp` claim.
+    const tokenExpiringAt = (exp: number) =>
+        `h.${btoa(JSON.stringify({ exp }))}.s`
+    const refusedWith = (token: string | null) =>
+        new IntegrityRequiredError({
+            code: null,
+            status: 401,
+            hadToken: token !== null,
+            tokenExpiresAt: token === null ? null : readBearerExpiry(token),
+        })
+
+    afterEach(() => {
+        setIntegrityTokenProvider(() => null)
+    })
+
+    it('holds a key refused without a token until one arrives', () => {
+        const holds = createIntegrityHolds()
+        holds.hold('ethereum/mainnet', refusedWith(null))
+
+        expect(holds.isHeld('ethereum/mainnet')).toBe(true)
+        expect(holds.isHeld('base/mainnet')).toBe(false)
+
+        setIntegrityTokenProvider(() => tokenExpiringAt(2_000))
+
+        expect(holds.isHeld('ethereum/mainnet')).toBe(false)
+    })
+
+    it('holds a key refused with a token until that token is replaced', () => {
+        let token = tokenExpiringAt(1_000)
+        setIntegrityTokenProvider(() => token)
+        const holds = createIntegrityHolds()
+        holds.hold('ethereum/mainnet', refusedWith(token))
+
+        expect(holds.isHeld('ethereum/mainnet')).toBe(true)
+
+        token = tokenExpiringAt(2_000)
+
+        expect(holds.isHeld('ethereum/mainnet')).toBe(false)
+    })
+
+    it('does not hold the token that replaced the refused one while the request was out', () => {
+        const refused = tokenExpiringAt(1_000)
+        setIntegrityTokenProvider(() => tokenExpiringAt(2_000))
+        const holds = createIntegrityHolds()
+
+        holds.hold('ethereum/mainnet', refusedWith(refused))
+
+        expect(holds.isHeld('ethereum/mainnet')).toBe(false)
     })
 })

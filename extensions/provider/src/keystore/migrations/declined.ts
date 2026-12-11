@@ -29,12 +29,11 @@ export type NoteStore = {
  * these revisions resolve by design — failing the module would reject
  * `keystore.ready` and stop the app booting. So a record the revision declined
  * is normally never revisited: `report.failed` stays empty, `utils.log` reaches
- * no registered logger, and `console.warn` reaches Metro in dev and the platform
- * log (`logcat`/`os_log`) in release — retrievable from an attached device,
- * but not from a user in the field, who is never going to plug in and send a
- * log capture. Without a note on disk it is permanently un-migrated,
- * permanently unflagged, and invisible to anyone who can't get the device on
- * a bench.
+ * no registered logger, and `logger.debug` reaches at most Metro when debug
+ * logging is enabled — retrievable from an attached device, but not from a
+ * user in the field, who is never going to plug in and send a log capture.
+ * Without a note on disk it is permanently un-migrated, permanently unflagged,
+ * and invisible to anyone who can't get the device on a bench.
  *
  * Storage keys only, never key material — the same identifiers already written
  * to the console.
@@ -77,10 +76,9 @@ const parseIds = (raw: Optional<string>): string[] => {
             ? parsed.filter((id): id is string => typeof id === 'string')
             : []
     } catch {
-        // A corrupt note can't be parsed, so `ids` can't be unioned against
-        // it. This overwrites it — including any ids a truncated note
-        // (`["cred-a","cred-b`) still held — rather than preserving it the
-        // way the unreadable-note branch below does.
+        // allow-swallow: a corrupt note reads as no ids, and the next `record` or `forget` rewrites it from that
+        // Unlike the unreadable-note branch below this does not preserve the
+        // note, so a truncated one (`["cred-a","cred-b`) loses the ids it held.
         return []
     }
 }
@@ -104,6 +102,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
         try {
             return { ok: true, raw: store.getString(noteKey(module)) }
         } catch (error) {
+            // allow-swallow: returned as `{ ok: false }`; `read` logs it and then reports no ids
             return { ok: false, error }
         }
     }
@@ -141,6 +140,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
             try {
                 store.set(noteKey(module), JSON.stringify(kept))
             } catch (error) {
+                // allow-swallow: a failed ledger write is logged and the ids stay noted
                 safeWarn(
                     `[provider] declined-register: ledger write failed for ${module}, ${ids.length} id(s) left noted: ${safeErrorMessage(error)}`,
                 )
@@ -170,6 +170,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
             try {
                 store.set(noteKey(module), JSON.stringify([...merged]))
             } catch (error) {
+                // allow-swallow: a failed ledger write is logged and the ids go unrecorded
                 // This same MMKV instance backs the migration ledger too
                 // (`migrationsLedger.ts`), so a failing write here usually
                 // means the ledger's own write fails right after — the module

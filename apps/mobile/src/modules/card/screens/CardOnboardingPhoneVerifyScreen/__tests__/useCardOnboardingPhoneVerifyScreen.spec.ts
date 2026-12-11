@@ -161,6 +161,45 @@ describe('useCardOnboardingPhoneVerifyScreen', () => {
         })
     })
 
+    it('verifies once when auto-submit and the done key both fire for the same code', async () => {
+        let resolveVerify: () => void = () => undefined
+        mockVerifyMutateAsync.mockReturnValue(
+            new Promise<void>(resolve => {
+                resolveVerify = resolve
+            }),
+        )
+        const { result } = renderVerifyHook()
+
+        act(() => result.current.onChangeCode(VALID_CODE))
+        await act(async () => {
+            result.current.handleConfirm(VALID_CODE)
+            result.current.handleConfirm()
+            resolveVerify()
+        })
+
+        expect(mockVerifyMutateAsync).toHaveBeenCalledTimes(1)
+        expect(mockSetCodeVerificationError).not.toHaveBeenCalled()
+        expect(mockGoToNextStep).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets the user try again after a rejected code', async () => {
+        mockVerifyMutateAsync.mockRejectedValueOnce({
+            response: { status: 422 },
+        })
+        const { result } = renderVerifyHook()
+
+        act(() => result.current.onChangeCode(VALID_CODE))
+        await act(async () => {
+            result.current.handleConfirm()
+        })
+        await act(async () => {
+            result.current.handleConfirm()
+        })
+
+        expect(mockVerifyMutateAsync).toHaveBeenCalledTimes(2)
+        expect(mockGoToNextStep).toHaveBeenCalledTimes(1)
+    })
+
     it('flags the code as invalid (no toast) when verification rejects it (422)', async () => {
         mockVerifyMutateAsync.mockRejectedValue({ response: { status: 422 } })
         const { result } = renderVerifyHook()

@@ -15,7 +15,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 /**
  * Baanx counts every login that does not yield a session as a failed attempt
  * and locks the account after repeated ones, so the onboarding logins are
- * budgeted. Memory only, like the password they use.
+ * budgeted. The counts reset each app run; only `lastAt` is persisted.
  */
 export type LoginAttempts = {
     /** Logins the app started on its own this onboarding session. */

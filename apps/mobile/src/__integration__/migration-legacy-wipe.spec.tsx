@@ -48,7 +48,7 @@ import {
     installStubMigrationService,
     legacyAlgo25Account,
 } from './__fixtures__/migration'
-import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
+import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { SLOW_WAIT_TIMEOUT_MS } from './__fixtures__/timeouts'
 
 const migrateOneAlgo25Account = async (
@@ -187,10 +187,11 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         )
     })
 
-    it('reports a downgrade when a legacy account holds no signing material', async () => {
+    it('reports a downgrade when a legacy account was rekeyed and held no key of its own', async () => {
         await migrateOneAlgo25Account(
             legacyAlgo25Account(ALGO25_TEST_ADDRESS, {
                 secretKey: readAbsent(),
+                authAddress: HD_TEST_ADDRESS,
             }),
         )
 

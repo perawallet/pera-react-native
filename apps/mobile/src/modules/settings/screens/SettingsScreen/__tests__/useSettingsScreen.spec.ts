@@ -26,6 +26,7 @@ import { useWebView } from '@modules/webview'
 import { clearAccountsStore, useDeleteAllData } from '@hooks/useDeleteAllData'
 import { trackEvent, SettingsEvent } from '@analytics'
 import { routeCapabilities } from '@routes/capabilities'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
@@ -124,6 +125,26 @@ describe('useSettingsScreen', () => {
         expect(result.current.openDeleteConfirm).toBeDefined()
         expect(result.current.settingsOptions).toBeDefined()
         expect(result.current.handleTapEvent).toBeDefined()
+    })
+
+    it('asks the migration gate for the import and does not navigate when the legacy import is tapped', () => {
+        useMigrationGateStore.setState({ skipped: true, isChecking: false })
+        const { result } = renderHook(() => useSettingsScreen())
+
+        act(() => {
+            result.current.handleTapEvent({
+                title: 'Import',
+                icon: 'wallet-import',
+                action: 'importLegacyWallets',
+            })
+        })
+
+        expect(useMigrationGateStore.getState()).toMatchObject({
+            skipped: false,
+            isChecking: true,
+        })
+        expect(mockPush).not.toHaveBeenCalled()
+        expect(mockNavigate).not.toHaveBeenCalled()
     })
 
     it('navigates to settings page when route is provided', () => {

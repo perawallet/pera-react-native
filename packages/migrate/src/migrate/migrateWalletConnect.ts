@@ -56,6 +56,7 @@ const parseSessionMeta = (json: string): ParsedSessionMeta => {
             topic: typeof meta.topic === 'string' ? meta.topic : null,
         }
     } catch {
+        // allow-swallow: an unparseable session meta leaves no bridge, key or topic, so the session is rejected as invalid
         return { bridge: null, key: null, topic: null }
     }
 }
@@ -231,6 +232,7 @@ export const migrateWalletConnect = async (
             seenTopics.add(reconstructed.topic)
             result.imported += 1
         } catch (error) {
+            // allow-swallow: the first failure is kept and rethrown below
             firstFailure ??= toError(error)
         }
     }

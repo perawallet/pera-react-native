@@ -20,14 +20,14 @@ import org.json.JSONObject
 
 internal object FixturesPreSixxAccounts {
 
-    fun apply(context: Context) {
+    fun apply(context: Context, fault: PreSixxBlobFault) {
         val prefs = context.getSharedPreferences(
             LegacyMigrationConstants.SETTINGS_PREFS_FILE,
             Context.MODE_PRIVATE,
         )
-        val plaintext = buildBlobJson().toByteArray(Charsets.UTF_8)
+        val plaintext = buildBlobJson(fault).toByteArray(Charsets.UTF_8)
         val ciphertext = try {
-            TinkAeadProvider.open(context).encrypt(plaintext, null)
+            TinkAeadProvider.openForFixtures(context).encrypt(plaintext, null)
         } finally {
             plaintext.fill(0)
         }
@@ -38,12 +38,42 @@ internal object FixturesPreSixxAccounts {
         prefs.edit().putString(KEY_ALGORAND_ACCOUNTS, encoded).commit()
     }
 
-    private fun buildBlobJson(): String =
-        JSONArray()
+    private fun buildBlobJson(fault: PreSixxBlobFault): String {
+        val blob = JSONArray()
             .put(standardAccount())
             .put(watchAccount())
             .put(preThreeZeroTwoAccount())
-            .toString()
+        return when (fault) {
+            PreSixxBlobFault.NONE -> blob.toString()
+            // A strict prefix of a JSON array never parses.
+            PreSixxBlobFault.CORRUPT -> blob.toString().let { it.substring(0, it.length / 2) }
+            PreSixxBlobFault.PARTLY_PARSEABLE -> blob
+                .put(42)
+                .put(accountWithBadAddress())
+                .put(ledgerWithoutBluetoothAddress())
+                .toString()
+        }
+    }
+
+    private fun accountWithBadAddress(): JSONObject =
+        JSONObject().apply {
+            put("type", "WATCH")
+            put("publicKey", "NOT-AN-ADDRESS")
+            put("accountName", "Pre-6.x Bad Address")
+            put("isBackedUp", true)
+            put("index", "3")
+            put("detail", JSONObject())
+        }
+
+    private fun ledgerWithoutBluetoothAddress(): JSONObject =
+        JSONObject().apply {
+            put("type", "LEDGER")
+            put("publicKey", LEDGER_NO_BLUETOOTH_ADDRESS)
+            put("accountName", "Pre-6.x Ledger Without Bluetooth")
+            put("isBackedUp", true)
+            put("index", "4")
+            put("detail", JSONObject())
+        }
 
     private fun standardAccount(): JSONObject =
         JSONObject().apply {
@@ -99,6 +129,9 @@ internal object FixturesPreSixxAccounts {
     }
 
     private const val KEY_ALGORAND_ACCOUNTS = "algorand_accounts"
+
+    // Well-formed, so the entry is skipped for its missing Bluetooth address and not for its address.
+    private val LEDGER_NO_BLUETOOTH_ADDRESS = "B".repeat(58)
 
     // Deterministic keypairs derived from fixed seeds, intentionally distinct
     // from the address_database fixtures so these accounts are appended rather

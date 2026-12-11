@@ -36,7 +36,7 @@ const mockFinalize = vi.fn(
             mockOutcome === 'otp-required' ||
             mockOutcome === 'password-required'
         ) {
-            useCardStore.getState().setPassword(null)
+            await useCardStore.getState().setPassword(null)
         }
         return mockOutcome
     },
@@ -106,13 +106,13 @@ const advance = async (ms: number) => {
 }
 
 describe('useFinishRegistrationOnVerified', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.useFakeTimers()
         vi.clearAllMocks()
         mockIsFocused = true
         mockOutcome = 'not-ready'
         useCardStore.getState().resetState()
-        useCardStore.getState().setPassword('Correct-Horse-1234')
+        await useCardStore.getState().setPassword('Correct-Horse-1234')
     })
     afterEach(() => {
         vi.useRealTimers()
@@ -290,7 +290,7 @@ describe('useFinishRegistrationOnVerified', () => {
     })
 
     it('never loops logins without a password, even after leaving and returning to the checklist', async () => {
-        useCardStore.getState().setPassword(null)
+        await useCardStore.getState().setPassword(null)
         const { rerender } = renderFinish(VERIFIED)
         await flush()
         expect(mockNavigate).toHaveBeenCalledTimes(1)

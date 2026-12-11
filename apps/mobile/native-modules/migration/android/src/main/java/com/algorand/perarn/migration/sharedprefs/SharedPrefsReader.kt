@@ -13,16 +13,22 @@ package com.algorand.perarn.migration.sharedprefs
 
 import android.content.Context
 import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.encryption.TinkAeadProvider
 import com.facebook.react.bridge.WritableMap
+import com.google.crypto.tink.Aead
 
 internal class SharedPrefsReader(context: Context) {
 
     private val prefs = context.getSharedPreferences(LegacyMigrationConstants.SETTINGS_PREFS_FILE, Context.MODE_PRIVATE)
 
+    // Opened at most once, and only when the PIN or the pre-6 blob is stored.
+    private val aead: Lazy<LegacyRead<Aead>> = lazy { TinkAeadProvider.openExisting(context) }
+
     val preferences = PreferencesReader(prefs)
-    val auth = AuthReader(prefs, context)
+    val auth = AuthReader(prefs, aead)
     val deviceIdentifiers = DeviceIdentifiersReader(prefs)
-    val accountsBlob = LegacyAccountsBlobReader(prefs, context)
+    val accountsBlob = LegacyAccountsBlobReader(prefs, aead)
 
     data class Result(
         val preferences: WritableMap,

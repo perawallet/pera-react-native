@@ -3624,6 +3624,7 @@
             "security_title": "Sécurité",
             "notifications_title": "Notifications",
             "scan_rekeyed_title": "Rechercher les comptes rekeyés",
+            "import_legacy_wallets_title": "Importer les wallets de la version précédente",
             "wallet_connect_title": "Sessions WalletConnect",
             "passkeys_title": "Passkeys",
             "connections_title": "Connexions",
@@ -4091,6 +4092,7 @@
             "contract": "Contrat",
             "contract_help": "Le code auquel vous envoyez cette transaction.",
             "not_decoded": "Pera n’a pas pu décoder cette fonction et affiche donc le sélecteur brut.",
+            "named_by_contract": "Ce nom a été choisi par l’auteur du contrat. Pera n’a pas vérifié ce que fait la fonction.",
             "known_match": "Contrat connu · correspond à {{domain}}",
             "amount_sent": "Montant envoyé",
             "transaction": "Transaction"
@@ -5458,8 +5460,12 @@
     "migration": {
         "splash": {
             "running_message": "Transfert de vos comptes vers la nouvelle Pera Wallet. Cela peut prendre une minute, veuillez garder l’application ouverte.",
-            "failure_message_one": "Échec de la migration de {{count}} compte",
-            "failure_message_other": "Échec de la migration de {{count}} comptes",
+            "failure_wallets_message_one": "{{count}} wallet n’a pas pu être importé",
+            "failure_wallets_message_other": "{{count}} wallets n’ont pas pu être importés",
+            "failure_generic_message": "L’import n’a pas pu se terminer.",
+            "failure_kept_message": "Vos données précédentes sont toujours sur cet appareil. Réessayez maintenant, ou touchez Continuer pour réessayer à la prochaine ouverture de l’application. Si vous touchez Ne plus afficher, vous pourrez toujours lancer l’import depuis les Paramètres.",
+            "failure_kept_message_no_accounts": "Vos données précédentes sont toujours sur cet appareil. Réessayez maintenant, ou touchez Continuer pour réessayer à la prochaine ouverture de l’application.",
+            "retry": "Réessayer",
             "continue": "Continuer",
             "do_not_show_again": "Ne plus afficher"
         }

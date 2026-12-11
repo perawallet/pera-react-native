@@ -110,6 +110,18 @@ describe('useAccountSwitcherActions', () => {
         })
     })
 
+    it('reports the card as opening in a tab only for the dashboard', () => {
+        const { result } = renderHook(() => useAccountSwitcherActions())
+        expect(result.current.opensPeraCardInTab()).toBe(true)
+
+        mocks.cardState.escrowCardApproved = false
+        expect(result.current.opensPeraCardInTab()).toBe(false)
+
+        mocks.cardState.escrowCardApproved = true
+        mocks.hasCardSession.mockReturnValue(false)
+        expect(result.current.opensPeraCardInTab()).toBe(false)
+    })
+
     it('opens the sort sheet as a modal that cannot be panned away', async () => {
         const { result } = renderHook(() => useAccountSwitcherActions())
 

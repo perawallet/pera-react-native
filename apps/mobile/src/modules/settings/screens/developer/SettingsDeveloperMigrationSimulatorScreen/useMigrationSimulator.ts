@@ -13,6 +13,8 @@
 import { useEffect } from 'react'
 import type {
     LegacyKeyFault,
+    LegacyKeystoreFault,
+    LegacyPreSixxBlobFault,
     MigrationPlanSummary,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -38,6 +40,12 @@ type UseMigrationSimulatorResult = {
     setKeyFault: (value: LegacyKeyFault) => void
     includeEmptyStoreBeside: boolean
     setIncludeEmptyStoreBeside: (value: boolean) => void
+    keystoreFault: LegacyKeystoreFault
+    setKeystoreFault: (value: LegacyKeystoreFault) => void
+    corruptAccountsDatabase: boolean
+    setCorruptAccountsDatabase: (value: boolean) => void
+    preSixxBlobFault: LegacyPreSixxBlobFault
+    setPreSixxBlobFault: (value: LegacyPreSixxBlobFault) => void
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -84,6 +92,24 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
     const setIncludeEmptyStoreBeside = useMigrationSimulatorStore(
         state => state.setIncludeEmptyStoreBeside,
     )
+    const keystoreFault = useMigrationSimulatorStore(
+        state => state.keystoreFault,
+    )
+    const setKeystoreFault = useMigrationSimulatorStore(
+        state => state.setKeystoreFault,
+    )
+    const corruptAccountsDatabase = useMigrationSimulatorStore(
+        state => state.corruptAccountsDatabase,
+    )
+    const setCorruptAccountsDatabase = useMigrationSimulatorStore(
+        state => state.setCorruptAccountsDatabase,
+    )
+    const preSixxBlobFault = useMigrationSimulatorStore(
+        state => state.preSixxBlobFault,
+    )
+    const setPreSixxBlobFault = useMigrationSimulatorStore(
+        state => state.setPreSixxBlobFault,
+    )
     const lastGenerated = useMigrationSimulatorStore(
         state => state.lastGenerated,
     )
@@ -124,6 +150,12 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
         setKeyFault,
         includeEmptyStoreBeside,
         setIncludeEmptyStoreBeside,
+        keystoreFault,
+        setKeystoreFault,
+        corruptAccountsDatabase,
+        setCorruptAccountsDatabase,
+        preSixxBlobFault,
+        setPreSixxBlobFault,
         lastGenerated,
         results,
         isWorking,

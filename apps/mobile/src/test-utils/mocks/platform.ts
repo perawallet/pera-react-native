@@ -135,6 +135,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                     .mockImplementation(
                         (_key: string, fallback?: number) => fallback ?? 0,
                     ),
+                addActivationListener: vi.fn(() => () => {}),
                 // Firebase-style remnants retained for any callers that haven't
                 // migrated to the RemoteConfigService API.
                 fetchAndActivate: vi.fn().mockResolvedValue(true),
@@ -273,6 +274,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
             getStringValue: vi.fn().mockReturnValue(''),
             getBooleanValue: vi.fn().mockReturnValue(false),
             getNumberValue: vi.fn().mockReturnValue(0),
+            addActivationListener: vi.fn(() => () => {}),
         },
         chains,
         // A real (empty) registry, as `WithHardwareWalletExtension` supplies in

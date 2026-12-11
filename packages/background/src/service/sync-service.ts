@@ -33,8 +33,10 @@ import {
 import {
     logger,
     calculateBackoff,
+    createIntegrityHolds,
     deferToNextCycle,
     isBackoffDue,
+    isIntegrityRequiredError,
     mapWithConcurrency,
     isPeraNetworkError,
     nextBackoff,
@@ -143,6 +145,8 @@ export class SyncService {
     // config-level problem retrying every tick can't fix. Reset on
     // start()/restart() so a rebuilt or reconfigured session recovers.
     private authRefusedScopes = new Set<ChainScopeKey>()
+    // Refused for this realm's integrity token; lifts when the token changes.
+    private integrityHolds = createIntegrityHolds()
     // Pacing for a scope that failed its last pass, so one unhealthy endpoint
     // costs only its own scope. Cleared on restart() and on reconnect, and an
     // entry goes once its scope stops syncing (network switched).
@@ -675,13 +679,24 @@ export class SyncService {
         const key = toScopeKey(scope)
         // This backs off the signal REQUEST only: the account reads use other
         // credentials, so a never-synced scope still needs its force-sync.
-        if (this.authRefusedScopes.has(key)) {
+        if (
+            this.authRefusedScopes.has(key) ||
+            this.integrityHolds.isHeld(key)
+        ) {
             return { changed: cursor === null, cursor: null }
         }
 
         try {
             return await adapter.fetchChangeSignal(addresses, scope, cursor)
         } catch (error) {
+            if (isIntegrityRequiredError(error)) {
+                this.integrityHolds.hold(key, error)
+                logger.info(
+                    'Change signal refused for its integrity token; held until the token changes',
+                    { scope, isCredentialSent: error.hadToken },
+                )
+                return { changed: cursor === null, cursor: null }
+            }
             const isRefused = isRefusedCredential(error)
             if (isRefused) {
                 this.authRefusedScopes.add(key)

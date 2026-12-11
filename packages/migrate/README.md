@@ -1,0 +1,74 @@
+# Pera 6 import and wipe
+
+`runMigration` imports Pera 6 data and `wipeMigratedLegacyData` deletes it once imported. Both follow
+the contract in [MIGRATIONS.md](../../docs/MIGRATIONS.md); this records how their results map onto
+migration events. What the native readers send is in the
+[migration native module's README](../../apps/mobile/native-modules/migration/README.md).
+
+## `legacy-wipe` mapping
+
+`LegacyWipeOutcome` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`) maps to events with id
+`legacy-wipe/store`, except `orphaned-secrets-wiped`, which uses `legacy-wipe/orphaned-secrets`. Once the
+wipe goes through `deleteVerified`, the `delete` and `run` events carry the gate's result, and a gate
+refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
+
+| `LegacyWipeOutcome`                                                         | Outcome    | Reason            |
+| --------------------------------------------------------------------------- | ---------- | ----------------- |
+| `wiped`                                                                     | `applied`  |                   |
+| `orphaned-secrets-wiped`                                                    | `applied`  |                   |
+| `no-legacy-data`                                                            | none       | no event          |
+| `disabled`                                                                  | `skipped`  | `flag-off`        |
+| `steps-pending`                                                             | `skipped`  | `waiting-on-step` |
+| `accounts-not-hydrated`                                                     | `deferred` | `not-hydrated`    |
+| `undecodable-accounts`                                                      | `refused`  | `source-unread`   |
+| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`  |
+| `still-blocked`                                                             | `refused`  | `refused-earlier` |
+| `failed`                                                                    | `failed`   | `threw`           |
+
+## `legacy-import` gate mapping
+
+`useNeedsMigration` and the import splash report each gate decision through
+`reportLegacyImportGateDecision` (`packages/migrate/src/migrate/reportLegacyImportGateDecision.ts`)
+with id `legacy-import/gate`:
+
+| Decision       | Outcome   | Reason      |
+| -------------- | --------- | ----------- |
+| `shown`        | `applied` |             |
+| `skipped`      | `skipped` | `opted-out` |
+| `flag-off`     | `skipped` | `flag-off`  |
+| `check-failed` | `failed`  | `threw`     |
+| `timed-out`    | `failed`  | `timed-out` |
+
+A `flag-off` decision is provisional: it is re-made when `pera_7_migration` activates, until the
+import starts. Settings → Import wallets from the previous version clears the opt-out and runs the
+gate again.
+
+## `legacy-import` accounts
+
+The accounts step persists one result per Pera 6 address in `useMigrationGateStore`
+(`legacyImportResults`, replaced each run), as the proof the wipe reads. Never a name or an error.
+
+| Result                      | Meaning                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `carried-over-with-key`     | Imported, and its key is in the keystore                                                           |
+| `carried-over-without-key`  | Carried over without a key: Pera 6 held none, or its key is `absent`; not proof for the wipe       |
+| `skipped-existing-verified` | Already in the store with its key, or Pera 6 held no key                                           |
+| `skipped-removed`           | The user removed it in Pera 7                                                                      |
+| `failed`                    | Not carried over; the step stays pending (the run is `deferred`, or `failed` when something threw) |
+
+A key that reads `failed` or empty is `failed`: it can recover, so the import retries. An `absent` key
+never recovers (a missing keychain item or Android row), so a standard account whose key is `absent` is
+carried over keyless as a watch account, counted as `downgraded` in the step's one `run` event, with
+result `carried-over-without-key`. An existing record whose Pera 6 key is `absent` gets the same
+result. Any other existing record is skipped only once its key is in the keystore (or when Pera 6 held
+none); otherwise, if Pera 6's key reads, it is replaced, and restored if the reimport fails. A failed passkey fails the `passkeys` step, which also
+stays pending while accounts failed, since a passkey whose account did not migrate is skipped. A source
+collection whose read `failed` fails its step instead of recording an empty one.
+
+## `legacy-import` extras steps
+
+Each other step emits one `run` event with `counts.changed`, the records or values it carried over
+(`extrasStepChanges` in `packages/migrate/src/migrate/runExtrasMigration.ts`). As for accounts, a step
+that carried something over is `applied` and one that carried nothing is `skipped` with
+`nothing-to-do`; a step that threw or whose source read failed is `failed` with `threw`. `passkeys` is
+`skipped` with `waiting-on-step` while accounts failed, since its marker stays unset.

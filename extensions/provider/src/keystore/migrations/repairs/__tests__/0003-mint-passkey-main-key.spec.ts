@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { base64 } from '@scure/base'
 import {
     createSecretScratch,
@@ -243,7 +244,7 @@ describe('0003-mint-passkey-main-key', () => {
         masterKeyForRead = vi.fn(async () => MASTER_KEY.slice())
         noteStore = {}
         logWarn = vi.fn()
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
         vi.mocked(openData).mockReset()
         vi.mocked(openData).mockImplementation(realOpenData)
         vi.mocked(deferRevisionToNextLaunch).mockClear()
@@ -399,7 +400,7 @@ describe('0003-mint-passkey-main-key', () => {
         // drops an empty id list (`declined.ts:123`), so the warning is the
         // only observable difference if the early return goes.
         expect(noteStore).toEqual({})
-        expect(console.warn).not.toHaveBeenCalled()
+        expect(logger.debug).not.toHaveBeenCalled()
     })
 
     // Two entropy children of one root is not a shape any writer produces, but
@@ -579,7 +580,7 @@ describe('0003-mint-passkey-main-key', () => {
         const storage = fakeStorage({})
         await bip39Wallet(storage)
         storage.remove(MATERIAL_PREFIX + 'ent-1')
-        const consoleWarn = vi.mocked(console.warn)
+        const consoleWarn = vi.mocked(logger.debug)
 
         await expect(
             migration.up(context(storage), utils()),

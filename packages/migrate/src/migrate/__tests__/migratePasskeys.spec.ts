@@ -30,7 +30,7 @@ const {
 } = vi.hoisted(() => ({
     keystoreState: { keys: [] as Array<Record<string, unknown>> },
     accountsState: { accounts: [] as WalletAccount[] },
-    loggerMock: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+    loggerMock: { debug: vi.fn(), error: vi.fn() },
     deriveMainKeyMock: vi.fn(),
     deriveCredentialMock: vi.fn(),
     entryExistsMock: vi.fn(),
@@ -151,7 +151,7 @@ const derivedFor = (idBytes: Uint8Array) => ({
 
 beforeEach(() => {
     platformMock.OS = 'android'
-    loggerMock.warn.mockReset()
+    loggerMock.debug.mockReset()
     loggerMock.error.mockReset()
     deriveMainKeyMock.mockReset().mockResolvedValue(new Uint8Array(64))
     deriveCredentialMock.mockReset().mockResolvedValue(derivedFor(ID_BYTES))
@@ -206,7 +206,7 @@ describe('migratePasskeys', () => {
     it('writes a native credential when the derived id matches the legacy id', async () => {
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 1, skipped: 0 })
+        expect(result).toEqual({ imported: 1, skipped: 0, failed: 0 })
         // dp256 derives against the full WebAuthn origin, not the bare host.
         expect(deriveCredentialMock).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -245,7 +245,7 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
         expect(derived.privateKey.every(byte => byte === 0)).toBe(true)
     })
@@ -293,7 +293,7 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 0, failed: 1 })
         expect(indices.every(value => value === 0)).toBe(true)
         expect(phrase.every(byte => byte === 0)).toBe(true)
     })
@@ -303,7 +303,7 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 0, failed: 1 })
         expect(disposeMock).toHaveBeenCalledTimes(1)
     })
 
@@ -352,7 +352,7 @@ describe('migratePasskeys', () => {
     it('returns zero and writes nothing for an empty list', async () => {
         const result = await migratePasskeys([], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 0 })
+        expect(result).toEqual({ imported: 0, skipped: 0, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
     })
 
@@ -361,7 +361,7 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
     })
@@ -372,7 +372,7 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
     })
 
@@ -382,9 +382,9 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalled()
+        expect(loggerMock.debug).toHaveBeenCalled()
     })
 
     it('skips (without deriving) a passkey whose account did not migrate', async () => {
@@ -393,10 +393,10 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('account not migrated'),
             expect.objectContaining({ address: 'UNKNOWN_ADDR' }),
         )
@@ -409,10 +409,10 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('unresolved HD seed'),
             expect.anything(),
         )
@@ -430,11 +430,11 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveMainKeyMock).not.toHaveBeenCalled()
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('seed has no entropy'),
             expect.anything(),
         )
@@ -447,9 +447,9 @@ describe('migratePasskeys', () => {
 
         const result = await migratePasskeys([buildPasskey()], 'algorand')
 
-        expect(result).toEqual({ imported: 0, skipped: 1 })
+        expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalled()
+        expect(loggerMock.debug).toHaveBeenCalled()
     })
 
     it('does not write the same credential twice within one batch', async () => {
@@ -458,7 +458,7 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 1, skipped: 1 })
+        expect(result).toEqual({ imported: 1, skipped: 1, failed: 0 })
         expect(writeEntryMock).toHaveBeenCalledTimes(1)
     })
 
@@ -485,7 +485,7 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 2, skipped: 0 })
+        expect(result).toEqual({ imported: 2, skipped: 0, failed: 0 })
         expect(deriveMainKeyMock).toHaveBeenCalledTimes(1)
         expect(deriveCredentialMock).toHaveBeenCalledTimes(2)
     })
@@ -512,7 +512,7 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 1, skipped: 1 })
+        expect(result).toEqual({ imported: 1, skipped: 0, failed: 1 })
         expect(withSecretMock).toHaveBeenCalledTimes(2)
         expect(writeEntryMock).toHaveBeenCalledTimes(1)
         expect(writeEntryMock).toHaveBeenCalledWith(
@@ -522,7 +522,7 @@ describe('migratePasskeys', () => {
         )
     })
 
-    it('counts a failed write as skipped without breaking the batch', async () => {
+    it('counts a failed write as failed without breaking the batch', async () => {
         const idB = new Uint8Array(32).fill(0x20)
         deriveCredentialMock.mockImplementation(async ({ origin }) =>
             derivedFor(origin === 'https://fail.example' ? ID_BYTES : idB),
@@ -545,7 +545,7 @@ describe('migratePasskeys', () => {
             'algorand',
         )
 
-        expect(result).toEqual({ imported: 1, skipped: 1 })
+        expect(result).toEqual({ imported: 1, skipped: 0, failed: 1 })
         expect(loggerMock.error).toHaveBeenCalled()
     })
 
@@ -555,7 +555,7 @@ describe('migratePasskeys', () => {
         expect(writeEntryMock).toHaveBeenCalledWith(
             expect.objectContaining({ userId: '' }),
         )
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('no WebAuthn user.id'),
             expect.objectContaining({ credentialId: CRED_ID_B64 }),
         )
