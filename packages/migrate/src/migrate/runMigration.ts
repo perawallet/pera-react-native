@@ -28,6 +28,7 @@ import {
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { extrasStepChanges } from './extrasStepChanges'
 import {
     runExtrasMigration,
     type ExtrasMigrationResult,
@@ -113,20 +114,35 @@ const reportImportSteps = (
     for (const step of steps) reportImportStep(step, result)
 }
 
-// The extras steps share one result, so a step that finished reports `applied`
-// even when it imported nothing: there is no per-step change count.
+// Mirrors `recordSucceededSteps`: a step reports `applied` or `nothing-to-do` only when its marker advances.
+const extrasStepOutcome = (
+    step: ExtrasMigrationStepName,
+    changed: number,
+    hasAccountFailures: boolean,
+): MigrationOutcomeResult => {
+    if (step === 'passkeys' && hasAccountFailures)
+        return { outcome: 'skipped', reason: 'waiting-on-step' }
+    if (changed > 0) return { outcome: 'applied' }
+    return { outcome: 'skipped', reason: 'nothing-to-do' }
+}
+
 const reportExtrasResult = (
     steps: readonly ExtrasMigrationStepName[],
-    extras: Nullable<ExtrasMigrationResult>,
+    extras: ExtrasMigrationResult,
+    hasAccountFailures: boolean,
 ): void => {
-    const failed = new Set(extras?.failed.map(failure => failure.step))
+    const failed = new Set(extras.failed.map(failure => failure.step))
+    const changes = extrasStepChanges(extras)
     for (const step of steps) {
-        const isFailed = extras === null || failed.has(step)
+        if (failed.has(step)) {
+            reportImportStep(step, { outcome: 'failed', reason: 'threw' })
+            continue
+        }
+        const changed = changes[step]
         reportImportStep(
             step,
-            isFailed
-                ? { outcome: 'failed', reason: 'threw' }
-                : { outcome: 'applied' },
+            extrasStepOutcome(step, changed, hasAccountFailures),
+            { changed },
         )
     }
 }
@@ -348,7 +364,7 @@ const runMigrationWithLegacyData = async (
             '[Migration] runExtrasMigration threw; sentinel not set, will retry next launch',
             { error },
         )
-        reportExtrasResult(pendingExtras, null)
+        reportImportSteps(pendingExtras, { outcome: 'failed', reason: 'threw' })
         await recordSucceededSteps(migration, {
             accountsSucceeded:
                 accountsPending && accountResult.failed.length === 0,
@@ -366,7 +382,11 @@ const runMigrationWithLegacyData = async (
         }
     }
 
-    reportExtrasResult(pendingExtras, extrasResult)
+    reportExtrasResult(
+        pendingExtras,
+        extrasResult,
+        accountResult.failed.length > 0,
+    )
     await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
         hasAccountFailures: accountResult.failed.length > 0,

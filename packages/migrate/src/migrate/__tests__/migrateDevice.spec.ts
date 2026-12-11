@@ -64,7 +64,7 @@ beforeEach(() => {
 
 describe('migrateDeviceIdentifiers', () => {
     it('does nothing when every identifier is null', () => {
-        migrateDeviceIdentifiers(buildIdentifiers())
+        expect(migrateDeviceIdentifiers(buildIdentifiers())).toBe(0)
 
         expect(deviceStoreMock.setDeviceID).not.toHaveBeenCalled()
         expect(deviceStoreMock.setDeviceIdOrigin).not.toHaveBeenCalled()
@@ -102,12 +102,16 @@ describe('migrateDeviceIdentifiers', () => {
     })
 
     it('persists notificationUserId and lastSeenNotificationId as preferences', () => {
-        migrateDeviceIdentifiers(
+        const written = migrateDeviceIdentifiers(
             buildIdentifiers({
+                mainnetDeviceId: 'M',
+                testnetDeviceId: 'T',
                 notificationUserId: 'user-1',
                 lastSeenNotificationId: 42,
             }),
         )
+
+        expect(written).toBe(4)
 
         expect(settingsStoreMock.setPreference).toHaveBeenCalledWith(
             'legacy.device.notificationUserId',
@@ -211,8 +215,11 @@ describe('migrateDeviceIdentifiers', () => {
         deviceStoreMock.deviceIDs.set('algorand/mainnet', 'RECREATED-1')
         deviceStoreMock.deviceIdOrigins = { 'algorand/mainnet': 'migrated' }
 
-        migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
+        const written = migrateDeviceIdentifiers(
+            buildIdentifiers({ mainnetDeviceId: 'M1' }),
+        )
 
+        expect(written).toBe(0)
         expect(deviceStoreMock.setDeviceID).not.toHaveBeenCalled()
         expect(deviceStoreMock.setDeviceIdOrigin).toHaveBeenCalledWith(
             'live',
@@ -241,8 +248,11 @@ describe('migrateDeviceIdentifiers', () => {
         deviceStoreMock.deviceIDs.set('algorand/mainnet', 'RECREATED-1')
         deviceStoreMock.deviceIdOrigins = { 'algorand/mainnet': 'recreated' }
 
-        migrateDeviceIdentifiers(buildIdentifiers({ mainnetDeviceId: 'M1' }))
+        const written = migrateDeviceIdentifiers(
+            buildIdentifiers({ mainnetDeviceId: 'M1' }),
+        )
 
+        expect(written).toBe(0)
         expect(deviceStoreMock.setDeviceID).not.toHaveBeenCalled()
         expect(deviceStoreMock.setDeviceIdOrigin).not.toHaveBeenCalled()
     })

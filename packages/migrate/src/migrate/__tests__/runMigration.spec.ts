@@ -111,10 +111,27 @@ const threwFailure = (address: string) => ({
     cause: { kind: 'threw' },
 })
 const successfulExtrasResult = {
-    preferences: true,
-    swaps: true,
-    deviceIdentifiers: true,
-    contacts: { imported: 0, skipped: 0 },
+    preferences: 3,
+    swaps: 1,
+    deviceIdentifiers: 2,
+    contacts: { imported: 2, skipped: 0 },
+    notifications: { muted: 1 },
+    auth: {
+        pinMigrated: true,
+        biometricMigrated: false,
+        lockoutMigrated: false,
+    },
+    stashed: { walletConnectHistoryBlobStashed: true },
+    walletConnect: { imported: 1, skipped: 0 },
+    passkeys: { imported: 1, skipped: 0, failed: 0 },
+    failed: [],
+}
+
+const emptyExtrasResult = {
+    preferences: 0,
+    swaps: 0,
+    deviceIdentifiers: 0,
+    contacts: { imported: 0, skipped: 2 },
     notifications: { muted: 0 },
     auth: {
         pinMigrated: false,
@@ -122,8 +139,8 @@ const successfulExtrasResult = {
         lockoutMigrated: false,
     },
     stashed: { walletConnectHistoryBlobStashed: false },
-    walletConnect: { imported: 0, skipped: 0 },
-    passkeys: { imported: 0, skipped: 0, failed: 0 },
+    walletConnect: { imported: 0, skipped: 1 },
+    passkeys: { imported: 0, skipped: 1, failed: 0 },
     failed: [],
 }
 
@@ -584,7 +601,9 @@ describe('legacy import results', () => {
         mockedRunExtrasMigration.mockImplementation(async () => {
             expect(
                 useMigrationGateStore.getState().legacyImportResults,
-            ).toEqual({ ADDR: 'carried-over-with-key' })
+            ).toEqual({
+                ADDR: 'carried-over-with-key',
+            })
             return successfulExtrasResult
         })
 
@@ -1043,6 +1062,104 @@ describe('step-version health logging', () => {
             )
         })
 
+        it('skips each extras step that imported nothing as nothing-to-do, as the accounts step does', async () => {
+            mockedRunExtrasMigration.mockResolvedValue(emptyExtrasResult)
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(extrasEvents()).toEqual(
+                EXTRAS_STEPS.map(step => ({
+                    mechanism: 'legacy-import',
+                    migrationId: stepId(step),
+                    operation: 'run',
+                    outcome: 'skipped',
+                    reason: 'nothing-to-do',
+                    counts: { changed: 0 },
+                })),
+            )
+        })
+
+        it.each([
+            ['preferences', { preferences: 2 }, 2],
+            ['swaps', { swaps: 1 }, 1],
+            ['deviceIdentifiers', { deviceIdentifiers: 1 }, 1],
+            ['contacts', { contacts: { imported: 3, skipped: 0 } }, 3],
+            ['notifications', { notifications: { muted: 2 } }, 2],
+            [
+                'auth',
+                {
+                    auth: {
+                        pinMigrated: true,
+                        biometricMigrated: true,
+                        lockoutMigrated: false,
+                    },
+                },
+                2,
+            ],
+            [
+                'walletConnect',
+                { walletConnect: { imported: 1, skipped: 0 } },
+                1,
+            ],
+            [
+                'passkeys',
+                { passkeys: { imported: 2, skipped: 0, failed: 0 } },
+                2,
+            ],
+            [
+                'stashed',
+                { stashed: { walletConnectHistoryBlobStashed: true } },
+                1,
+            ],
+        ] as const)(
+            'applies the %s step only when it carried something over',
+            async (step, changes, changed) => {
+                mockedRunExtrasMigration.mockResolvedValue({
+                    ...emptyExtrasResult,
+                    ...changes,
+                })
+
+                await runMigration(buildMigrationService(), buildDeps())
+
+                expect(
+                    extrasEvents().map(event => [
+                        event.migrationId,
+                        event.outcome,
+                        event.counts,
+                    ]),
+                ).toEqual(
+                    EXTRAS_STEPS.map(s =>
+                        s === step
+                            ? [stepId(s), 'applied', { changed }]
+                            : [stepId(s), 'skipped', { changed: 0 }],
+                    ),
+                )
+            },
+        )
+
+        it('skips the passkeys step as waiting-on-step while accounts failed, since its marker stays unset', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 0,
+                skipped: 0,
+                failed: [unreadFailure('A', 'locked')],
+                downgraded: 0,
+                importedByKind: {},
+                results: { A: 'failed' },
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(
+                extrasEvents().find(
+                    event => event.migrationId === stepId('passkeys'),
+                ),
+            ).toMatchObject({
+                outcome: 'skipped',
+                reason: 'waiting-on-step',
+                counts: { changed: 1 },
+            })
+        })
+
         it('reports a failed extras step as failed and the others as applied', async () => {
             mockedRunExtrasMigration.mockResolvedValue({
                 ...successfulExtrasResult,
@@ -1123,6 +1240,7 @@ describe('step-version health logging', () => {
                     migrationId: stepId('deviceIdentifiers'),
                     operation: 'run',
                     outcome: 'applied',
+                    counts: { changed: 2 },
                 },
             ])
         })
