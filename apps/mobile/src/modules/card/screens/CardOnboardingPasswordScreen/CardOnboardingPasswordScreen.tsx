@@ -13,6 +13,7 @@
 import { Controller } from 'react-hook-form'
 import { PWButton, PWInput, PWScreen, PWView } from '@components/core'
 import { CardConsentCheckboxRow } from '@modules/card/components/CardConsentCheckboxRow'
+import { CardAutofillUsername } from '@modules/card/components/CardAutofillUsername'
 import { PasswordRequirements } from '@modules/card/components/PasswordRequirements'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCardOnboardingPasswordScreen } from './useCardOnboardingPasswordScreen'
@@ -24,6 +25,7 @@ export const CardOnboardingPasswordScreen = () => {
     const {
         control,
         errors,
+        email,
         password,
         isValid,
         isSubmitting,
@@ -38,6 +40,11 @@ export const CardOnboardingPasswordScreen = () => {
         <PWScreen testID='card-onboarding-password'>
             <PWView style={styles.content}>
                 <PWView style={styles.fields}>
+                    <CardAutofillUsername
+                        email={email}
+                        testID='card-onboarding-password-username'
+                    />
+
                     <Controller
                         control={control}
                         name='password'
