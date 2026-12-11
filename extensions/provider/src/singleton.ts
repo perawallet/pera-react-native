@@ -404,8 +404,10 @@ export class KeystoreMasterKeyError extends AppError {
  * outcome vocabulary's word for ciphertext present and key gone.
  */
 const assertMasterKeyReadable = async (): Promise<void> => {
+    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: no sealed material
     if (!hasSealedMaterial()) return
     const { result, copyFaults } = await readMasterKeyStatus()
+    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: the master key reads
     if (result.status === 'read') return
 
     const reason: MasterKeyFault =

@@ -58,9 +58,6 @@ export const setCardFundingSourceAddress = (address: Nullable<string>): void =>
 export const setCardFundingType = (type: Nullable<FundingType>): void =>
     useCardStore.getState().setSelectedFundingType(type)
 
-export const clearCardLoginSecrets = (): void =>
-    useCardStore.getState().clearLoginSecrets()
-
 export const resetCardOnboardingProgress = (): void =>
     useCardStore.getState().resetOnboardingProgress()
 

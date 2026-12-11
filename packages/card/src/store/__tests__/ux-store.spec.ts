@@ -14,10 +14,27 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { CardStatus, FundingType, OnboardingStep } from '../../models'
-import { getLoginPassword } from '../login-password'
+import { withLoginPassword } from '../login-password'
 
 const ALGORAND_TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
 const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+
+const readStoredPassword = () =>
+    withLoginPassword(password => Promise.resolve(password))
+
+const persistedState = (store: unknown) =>
+    (
+        store as {
+            persist: {
+                getOptions: () => {
+                    partialize?: (state: unknown) => Record<string, unknown>
+                }
+            }
+            getState: () => unknown
+        }
+    ).persist
+        .getOptions()
+        .partialize?.((store as { getState: () => unknown }).getState())
 
 // Stores register once, at import, and vitest clears mock calls before every
 // test, so registrations are kept here rather than on a vi.fn().
@@ -104,29 +121,32 @@ describe('useCardStore', () => {
         expect(persisted).not.toHaveProperty('verificationCode')
     })
 
-    test('the password is memory only and cleared when onboarding restarts', async () => {
+    test('the password lives in the keystore, survives a restart and clears when onboarding restarts', async () => {
         const { useCardStore } = await import('../ux-store')
         const { result } = renderHook(() => useCardStore())
 
-        act(() => {
-            result.current.setPassword('Correct-Horse-1234')
-        })
+        await act(() => result.current.setPassword('Correct-Horse-1234'))
 
-        expect(getLoginPassword()).toBe('Correct-Horse-1234')
-        const persisted = (
-            useCardStore as unknown as {
-                persist: {
-                    getOptions: () => {
-                        partialize?: (state: unknown) => Record<string, unknown>
-                    }
-                }
-            }
-        ).persist
-            .getOptions()
-            .partialize?.(useCardStore.getState())
-        expect(persisted).not.toHaveProperty('hasPassword')
+        expect(await readStoredPassword()).toBe('Correct-Horse-1234')
+        const persisted = persistedState(useCardStore)
+        expect(persisted).toHaveProperty('hasPassword', true)
+        expect(JSON.stringify(persisted)).not.toContain('Correct-Horse-1234')
 
         act(() => result.current.resetOnboardingProgress())
+        expect(result.current.hasPassword).toBe(false)
+        expect(await readStoredPassword()).toBeNull()
+    })
+
+    test('a password the keystore refuses is not reported as held', async () => {
+        const kms = await import('@perawallet/wallet-core-kms')
+        vi.spyOn(kms, 'commitSecret').mockRejectedValueOnce(
+            new Error('keystore locked'),
+        )
+        const { useCardStore } = await import('../ux-store')
+        const { result } = renderHook(() => useCardStore())
+
+        await act(() => result.current.setPassword('Correct-Horse-1234'))
+
         expect(result.current.hasPassword).toBe(false)
     })
 
@@ -156,8 +176,8 @@ describe('useCardStore', () => {
         const { useCardStore } = await import('../ux-store')
         const { result } = renderHook(() => useCardStore())
 
+        await act(() => result.current.setPassword('Correct-Horse-1234'))
         act(() => {
-            result.current.setPassword('Correct-Horse-1234')
             result.current.recordLoginAttempt({ isAutomatic: true, at: 1000 })
             result.current.recordLoginAttempt({ isAutomatic: false, at: 2000 })
         })
@@ -178,11 +198,18 @@ describe('useCardStore', () => {
         ).persist
             .getOptions()
             .partialize?.(useCardStore.getState())
-        expect(persisted).not.toHaveProperty('loginAttempts')
+        // Only the spacing survives a restart; the counts start over.
+        expect(persisted).toHaveProperty('loginAttempts', {
+            automatic: 0,
+            total: 0,
+            lastAt: 2000,
+            isLocked: false,
+        })
 
         act(() => result.current.markLoginLocked())
         expect(result.current.loginAttempts.isLocked).toBe(true)
         expect(result.current.hasPassword).toBe(false)
+        expect(await readStoredPassword()).toBeNull()
 
         act(() => result.current.clearLoginSecrets())
         expect(result.current.loginAttempts).toEqual({

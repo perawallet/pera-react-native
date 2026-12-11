@@ -42,7 +42,7 @@ vi.mock('../migrateContacts', () => ({
 }))
 
 vi.mock('../migrateDevice', () => ({
-    migrateDeviceIdentifiers: vi.fn(),
+    migrateDeviceIdentifiers: vi.fn(() => 2),
 }))
 
 vi.mock('../migrateNotifications', () => ({
@@ -50,7 +50,7 @@ vi.mock('../migrateNotifications', () => ({
 }))
 
 vi.mock('../migratePreferences', () => ({
-    migratePreferences: vi.fn(),
+    migratePreferences: vi.fn(() => 5),
 }))
 
 vi.mock('../migratePasskeys', () => ({
@@ -66,7 +66,7 @@ vi.mock('../migrateStashed', () => ({
 }))
 
 vi.mock('../migrateSwaps', () => ({
-    migrateSwaps: vi.fn(),
+    migrateSwaps: vi.fn(() => 1),
 }))
 
 vi.mock('../migrateWalletConnect', () => ({
@@ -157,9 +157,9 @@ describe('runExtrasMigration > happy path', () => {
         const result = await runExtrasMigration(data, OPTIONS)
 
         expect(result).toEqual({
-            preferences: true,
-            swaps: true,
-            deviceIdentifiers: true,
+            preferences: 5,
+            swaps: 1,
+            deviceIdentifiers: 2,
             contacts: { imported: 2, skipped: 1 },
             notifications: { muted: 3 },
             auth: {
@@ -240,7 +240,7 @@ describe('runExtrasMigration > step failures', () => {
 
         const result = await runExtrasMigration(buildData(), OPTIONS)
 
-        expect(result.preferences).toBe(false)
+        expect(result.preferences).toBe(0)
         expect(result.failed).toEqual([
             { step: 'preferences', reason: 'prefs broke' },
         ])
@@ -455,7 +455,13 @@ describe('runExtrasMigration > source reads', () => {
                 OPTIONS,
             )
 
-            expect(result.failed.map(f => f.step)).toEqual([step])
+            expect(result.failed).toEqual([
+                {
+                    step,
+                    reason: 'Pera 6 source could not be read: locked',
+                    unread: 'locked',
+                },
+            ])
             expect(migrate).not.toHaveBeenCalled()
         },
     )
@@ -494,8 +500,8 @@ describe('runExtrasMigration > step filtering', () => {
         expect(migrateDeviceIdentifiers).toHaveBeenCalledOnce()
         expect(migratePreferences).not.toHaveBeenCalled()
         expect(migrateContacts).not.toHaveBeenCalled()
-        expect(result.deviceIdentifiers).toBe(true)
-        expect(result.preferences).toBe(false)
+        expect(result.deviceIdentifiers).toBe(2)
+        expect(result.preferences).toBe(0)
     })
 
     it('runs every step when no filter is provided (back-compat)', async () => {

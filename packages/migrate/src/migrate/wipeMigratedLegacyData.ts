@@ -12,6 +12,8 @@
 
 import {
     chainAccountOf,
+    isAccountsStoreTrustedForDeletion,
+    isNamedByPreservedRecord,
     isWatchAccount,
     useAccountsStore,
     type WalletAccount,
@@ -104,7 +106,16 @@ const accountBlockReason = (
 ): Nullable<BlockingReason> => {
     if (!migrated || isWatchAccount(migrated)) {
         const { removedKeyAddresses } = useMigrationGateStore.getState()
-        if (removedKeyAddresses.includes(address)) return null
+        // A record the store could not decode may still be this address's account.
+        if (
+            removedKeyAddresses.includes(address) &&
+            !isNamedByPreservedRecord(
+                address,
+                useAccountsStore.getState().preservedRecords,
+            )
+        ) {
+            return null
+        }
         return migrated ? 'keys-held-as-watch' : 'keyed-account-removed'
     }
     return holdsLegacyAccountKey(
@@ -267,7 +278,11 @@ const resolveAndWipe = async (
                     : 'no-legacy-data',
             }
         }
-        if (!(await accountsHydrated())) {
+        // A failed load leaves the defaults in place and still reads as hydrated.
+        if (
+            !(await accountsHydrated()) ||
+            !isAccountsStoreTrustedForDeletion()
+        ) {
             return { outcome: 'accounts-not-hydrated' }
         }
         // Until its metadata loads, every key would read as missing.

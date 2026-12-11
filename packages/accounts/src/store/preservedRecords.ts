@@ -11,7 +11,17 @@
  */
 
 import type { Maybe, MigrationCounts } from '@perawallet/wallet-core-shared'
-import type { AccountsState } from '../models'
+import type { AccountsState, PreservedAccountRecord } from '../models'
+
+/**
+ * True when a preserved record names `value`. The record is searched as text,
+ * never parsed: it is what could not be decoded. The quotes keep `key-1` from
+ * matching inside `key-10`.
+ */
+export const isNamedByPreservedRecord = (
+    value: string,
+    records: readonly PreservedAccountRecord[],
+): boolean => records.some(({ raw }) => raw.includes(JSON.stringify(value)))
 
 /** The ids of held accounts a migration downgraded, in `accounts` order. */
 export const accountIdsNeedingAttention = ({

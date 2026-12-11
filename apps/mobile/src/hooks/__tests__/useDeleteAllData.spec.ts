@@ -43,6 +43,7 @@ const mockGetItem = vi.fn((key: string) => kvItems.get(key) ?? null)
 const mockTrim = vi.fn()
 const mockClearKeystore = vi.fn().mockResolvedValue(undefined)
 const mockClearDatabase = vi.fn().mockResolvedValue(undefined)
+const mockDiscardKeptDatabase = vi.fn().mockResolvedValue(undefined)
 const mockResetLegacyData = vi.fn().mockResolvedValue(undefined)
 const mockClearPasskeyCredentials = vi.fn().mockResolvedValue(undefined)
 const mockClearConnections = vi.fn().mockResolvedValue(undefined)
@@ -67,6 +68,8 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 vi.mock('@perawallet/wallet-core-database', () => ({
     clearDatabase: (...args: unknown[]) => mockClearDatabase(...args),
+    discardKeptDatabase: (...args: unknown[]) =>
+        mockDiscardKeptDatabase(...args),
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -181,6 +184,7 @@ describe('useDeleteAllData', () => {
         // connection, which would free the native handle out from under any
         // in-flight statement and crash libexpo-sqlite.so.
         expect(mockClearDatabase).toHaveBeenCalledTimes(1)
+        expect(mockDiscardKeptDatabase).toHaveBeenCalledTimes(1)
         expect(mockResetLegacyData).toHaveBeenCalledTimes(1)
         expect(clearAllStores).toHaveBeenCalledWith()
     })
@@ -704,6 +708,20 @@ describe('useDeleteAllData', () => {
         })
 
         expect(readPendingWipe()).toBeNull()
+        expect(clearAllStores).toHaveBeenCalledWith()
+    })
+
+    it('completes the wipe and clears the marker when discarding the kept database copies fails', async () => {
+        mockDiscardKeptDatabase.mockRejectedValueOnce(new Error('disk error'))
+
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(readPendingWipe()).toBeNull()
+        expect(mockResetLegacyData).toHaveBeenCalledTimes(1)
         expect(clearAllStores).toHaveBeenCalledWith()
     })
 

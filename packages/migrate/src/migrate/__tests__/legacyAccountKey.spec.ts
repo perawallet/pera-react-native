@@ -13,19 +13,94 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
-const { hasSecret, getSecretMetadata, entropyChildIdOf } = vi.hoisted(() => ({
-    hasSecret: vi.fn<(id: string) => boolean>(),
-    getSecretMetadata: vi.fn<() => Record<string, string>>(),
-    entropyChildIdOf: vi.fn<() => string | undefined>(),
-}))
+const { entropyChildIdOfMock, getSecretMetadataMock, hasSecretMock, keys } =
+    vi.hoisted(() => ({
+        entropyChildIdOfMock: vi.fn(),
+        getSecretMetadataMock: vi.fn(),
+        hasSecretMock: vi.fn(),
+        keys: [{ id: 'key-record' }],
+    }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
-    hasSecret,
-    getSecretMetadata,
-    entropyChildIdOf,
+    entropyChildIdOf: entropyChildIdOfMock,
+    getSecretMetadata: getSecretMetadataMock,
+    hasSecret: hasSecretMock,
 }))
 
-import { walletAccountHoldsLegacyKey } from '../legacyAccountKey'
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    getKeystoreStore: () => ({ state: { keys } }),
+}))
+
+import {
+    holdsLegacyAccountKey,
+    walletAccountHoldsLegacyKey,
+} from '../legacyAccountKey'
+
+const KEY = 'key-id'
+const PARENT = 'parent-id'
+
+const heldSecrets = (...ids: string[]) =>
+    hasSecretMock.mockImplementation((id: string) => ids.includes(id))
+
+describe('holdsLegacyAccountKey', () => {
+    beforeEach(() => {
+        vi.resetAllMocks()
+        getSecretMetadataMock.mockReturnValue(undefined)
+    })
+
+    it('holds nothing when the account has no key id', () => {
+        expect(holdsLegacyAccountKey(undefined, false)).toBe(false)
+        expect(holdsLegacyAccountKey('', true)).toBe(false)
+        expect(hasSecretMock).not.toHaveBeenCalled()
+    })
+
+    it('holds nothing when the keystore has no secret for the key', () => {
+        heldSecrets()
+
+        expect(holdsLegacyAccountKey(KEY, false)).toBe(false)
+    })
+
+    it('holds a non-HD key that has no parent', () => {
+        heldSecrets(KEY)
+
+        expect(holdsLegacyAccountKey(KEY, false)).toBe(true)
+    })
+
+    it('holds nothing for an HD account whose key has no parent seed', () => {
+        heldSecrets(KEY)
+
+        expect(holdsLegacyAccountKey(KEY, true)).toBe(false)
+    })
+
+    it('holds nothing when the key parent is missing from the keystore', () => {
+        heldSecrets(KEY)
+        getSecretMetadataMock.mockReturnValue({ parentKeyId: PARENT })
+
+        expect(holdsLegacyAccountKey(KEY, true)).toBe(false)
+        expect(holdsLegacyAccountKey(KEY, false)).toBe(false)
+    })
+
+    it('holds an HD account only while the seed has an entropy child', () => {
+        heldSecrets(KEY, PARENT)
+        getSecretMetadataMock.mockReturnValue({ parentKeyId: PARENT })
+        entropyChildIdOfMock.mockReturnValue('entropy-id')
+
+        expect(holdsLegacyAccountKey(KEY, true)).toBe(true)
+        expect(entropyChildIdOfMock).toHaveBeenCalledWith(PARENT, keys)
+
+        entropyChildIdOfMock.mockReturnValue(undefined)
+
+        expect(holdsLegacyAccountKey(KEY, true)).toBe(false)
+    })
+
+    it('needs no entropy child for a non-HD key with a held parent', () => {
+        heldSecrets(KEY, PARENT)
+        getSecretMetadataMock.mockReturnValue({ parentKeyId: PARENT })
+
+        expect(holdsLegacyAccountKey(KEY, false)).toBe(true)
+        expect(entropyChildIdOfMock).not.toHaveBeenCalled()
+    })
+})
 
 const account = (custody: unknown) =>
     ({
@@ -36,9 +111,10 @@ const account = (custody: unknown) =>
 
 describe('walletAccountHoldsLegacyKey', () => {
     beforeEach(() => {
-        hasSecret.mockReturnValue(false)
-        getSecretMetadata.mockReturnValue({})
-        entropyChildIdOf.mockReturnValue(undefined)
+        vi.resetAllMocks()
+        hasSecretMock.mockReturnValue(false)
+        getSecretMetadataMock.mockReturnValue({})
+        entropyChildIdOfMock.mockReturnValue(undefined)
     })
 
     it.each([
@@ -47,7 +123,7 @@ describe('walletAccountHoldsLegacyKey', () => {
     ])(
         'is false for a %s account, whatever the keystore holds',
         (_, custody) => {
-            hasSecret.mockReturnValue(true)
+            hasSecretMock.mockReturnValue(true)
 
             expect(
                 walletAccountHoldsLegacyKey(account(custody), 'algorand'),
@@ -56,7 +132,7 @@ describe('walletAccountHoldsLegacyKey', () => {
     )
 
     it('is true for a local account whose key is held', () => {
-        hasSecret.mockReturnValue(true)
+        hasSecretMock.mockReturnValue(true)
 
         expect(
             walletAccountHoldsLegacyKey(
@@ -76,7 +152,7 @@ describe('walletAccountHoldsLegacyKey', () => {
     })
 
     it('is false for an account with no entry on the chain', () => {
-        hasSecret.mockReturnValue(true)
+        hasSecretMock.mockReturnValue(true)
 
         expect(
             walletAccountHoldsLegacyKey(
@@ -87,8 +163,8 @@ describe('walletAccountHoldsLegacyKey', () => {
     })
 
     it('is false for an HD account whose seed entropy is missing', () => {
-        hasSecret.mockReturnValue(true)
-        getSecretMetadata.mockReturnValue({ parentKeyId: 'parent-1' })
+        hasSecretMock.mockReturnValue(true)
+        getSecretMetadataMock.mockReturnValue({ parentKeyId: 'parent-1' })
 
         expect(
             walletAccountHoldsLegacyKey(
@@ -99,9 +175,9 @@ describe('walletAccountHoldsLegacyKey', () => {
     })
 
     it('is true for an HD account whose key, seed and entropy are held', () => {
-        hasSecret.mockReturnValue(true)
-        getSecretMetadata.mockReturnValue({ parentKeyId: 'parent-1' })
-        entropyChildIdOf.mockReturnValue('entropy-1')
+        hasSecretMock.mockReturnValue(true)
+        getSecretMetadataMock.mockReturnValue({ parentKeyId: 'parent-1' })
+        entropyChildIdOfMock.mockReturnValue('entropy-1')
 
         expect(
             walletAccountHoldsLegacyKey(

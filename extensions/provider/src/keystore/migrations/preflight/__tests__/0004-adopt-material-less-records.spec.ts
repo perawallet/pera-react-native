@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     createSecretScratch,
     validateMigrations,
@@ -116,7 +117,7 @@ describe('0004-adopt-material-less-records', () => {
         masterKeyForRead = vi.fn(async () => MASTER_KEY.slice())
         noteStore = {}
         logWarn = vi.fn()
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
     })
 
     afterEach(() => {
@@ -397,9 +398,9 @@ describe('0004-adopt-material-less-records', () => {
     })
 
     // The `left flat` warn sits in a `catch` with no enclosing `try` between
-    // it and `up`'s body, so an unguarded `console.warn` that throws (RN
+    // it and `up`'s body, so an unguarded `logger.debug` that throws (RN
     // patches it in dev) escapes `up` verbatim and bricks boot.
-    it('does not reject up when console.warn itself throws during the left-flat log', async () => {
+    it('does not reject up when logger.debug itself throws during the left-flat log', async () => {
         const storage = await seeded({
             id: 'watch-1',
             type: 'ed25519',
@@ -410,8 +411,8 @@ describe('0004-adopt-material-less-records', () => {
         storage.set = () => {
             throw new Error('MMKV write failed')
         }
-        vi.spyOn(console, 'warn').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
+            throw new Error('logger is not ready')
         })
 
         await expect(
@@ -437,7 +438,7 @@ describe('0004-adopt-material-less-records', () => {
                 },
             }
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),

@@ -48,3 +48,24 @@ export const QUANTUM_SEED_LENGTH = 32
  */
 export const SIGNING_ACCESS_DOMAIN = 'pera.accounts'
 export const BACKUP_ACCESS_DOMAIN = 'backup-flow'
+
+/**
+ * Keystore entry `type`s of a secp256k1 key, spelled exactly as the engine
+ * writes them. Here rather than with the other key types so a chain package
+ * that imports only this entry can tell its own keys apart.
+ */
+export const SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1'
+export const SECP256K1_IMPORTED_KEY_TYPE = 'secp256k1'
+
+/**
+ * A bip39 wallet's root is stored as `hd-root-key` — canary.14's
+ * `deriveFromSeed` rejects any parent that is not typed that way — but it is
+ * still the entry that owns the scheme and the recovery material, so it counts
+ * as a root here alongside the `seed` types. Here rather than in `utils` so a
+ * chain package that imports only this entry can recognise a root.
+ */
+export const SEED_BEARING_KEY_TYPES: ReadonlySet<string> = new Set([
+    'seed',
+    'hd-seed',
+    'hd-root-key',
+])

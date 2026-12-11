@@ -30,7 +30,8 @@ export type OnrampAmountFieldsProps = {
     isReceiveLoading: boolean
     onSourceAmountTextChange: (text: string) => void
     onMinPress: () => void
-    onMaxPress: () => void
+    /** Absent for a source without a MAX; the pill then shows MIN alone. */
+    onMaxPress?: () => void
     onOpenSource: () => void
     onOpenDestination: () => void
 }

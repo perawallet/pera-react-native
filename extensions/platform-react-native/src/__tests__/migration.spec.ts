@@ -35,8 +35,7 @@ const nativeModulesMock = vi.hoisted(() => ({
 const platformMock = vi.hoisted(() => ({ OS: 'ios' as 'ios' | 'android' }))
 
 const loggerMock = vi.hoisted(() => ({
-    info: vi.fn(),
-    warn: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
 }))
 
@@ -261,7 +260,7 @@ describe('RNMigrationService', () => {
 
         test('returns false when the native module is not registered', async () => {
             expect(await service.hasLegacyData()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('not registered'),
             )
         })
@@ -633,7 +632,7 @@ describe('RNMigrationService', () => {
 
             await service.getLegacyData()
 
-            const summaryCall = loggerMock.info.mock.calls.find(call =>
+            const summaryCall = loggerMock.debug.mock.calls.find(call =>
                 String(call[0]).includes('decoded'),
             )
             expect(summaryCall).toBeDefined()
@@ -1136,15 +1135,14 @@ describe('RNMigrationService', () => {
                     }),
                 )
 
-                const summaryCall = loggerMock.info.mock.calls.find(call =>
+                const summaryCall = loggerMock.debug.mock.calls.find(call =>
                     String(call[0]).includes('decoded'),
                 )
                 expect(JSON.stringify(summaryCall)).toContain(
                     'address_database: read',
                 )
                 const logged = JSON.stringify([
-                    ...loggerMock.info.mock.calls,
-                    ...loggerMock.warn.mock.calls,
+                    ...loggerMock.debug.mock.calls,
                     ...loggerMock.error.mock.calls,
                 ])
                 expect(logged).not.toContain(keyB64)
@@ -1410,7 +1408,7 @@ describe('RNMigrationService', () => {
 
                 await decodeWith(raw)
 
-                const summaryCall = loggerMock.info.mock.calls.find(call =>
+                const summaryCall = loggerMock.debug.mock.calls.find(call =>
                     String(call[0]).includes('decoded'),
                 )
                 const summary = summaryCall![1] as Record<string, unknown>
@@ -1458,8 +1456,7 @@ describe('RNMigrationService', () => {
                 await decodeWith(raw)
 
                 const logged = JSON.stringify([
-                    ...loggerMock.info.mock.calls,
-                    ...loggerMock.warn.mock.calls,
+                    ...loggerMock.debug.mock.calls,
                     ...loggerMock.error.mock.calls,
                 ])
                 expect(logged).not.toContain(keyB64)
@@ -1488,7 +1485,7 @@ describe('RNMigrationService', () => {
             storage.setItem(MIGRATION_SENTINEL_KEY, 'not-json')
 
             expect(await service.isMigrationComplete()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('non-JSON sentinel'),
                 expect.objectContaining({ raw: 'not-json' }),
             )
@@ -1501,7 +1498,7 @@ describe('RNMigrationService', () => {
             )
 
             expect(await service.isMigrationComplete()).toBe(false)
-            expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect(loggerMock.debug).toHaveBeenCalledWith(
                 expect.stringContaining('malformed sentinel value'),
                 expect.objectContaining({
                     raw: expect.stringContaining('web'),

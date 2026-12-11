@@ -38,11 +38,11 @@ export const useVerifyEmailMutation = (
         mutationFn: variables => verifyEmail({ ...variables, scope }),
         // Guard on both: a contradictory { hasAccount, onboardingId } must not
         // persist an id while the caller routes to sign-in. The password is
-        // held, memory only, for the login after KYC verifies.
-        onSuccess: ({ onboardingId, hasAccount }, { password }) => {
+        // kept in the keystore for the login after KYC verifies.
+        onSuccess: async ({ onboardingId, hasAccount }, { password }) => {
             if (onboardingId && !hasAccount) {
                 useCardStore.getState().setOnboardingId(onboardingId)
-                useCardStore.getState().setPassword(password)
+                await useCardStore.getState().setPassword(password)
             }
         },
         throwOnError: false,

@@ -220,7 +220,7 @@ describe('migrateLegacyAccount dispatch', () => {
     })
 
     it('migrates a rekeyed account with no key as a watch account, with its authority recorded and the downgrade flagged', async () => {
-        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
         const account = buildAccount({
             address: 'ADDR_REKEYED',
             authAddress: 'AUTH',
@@ -236,13 +236,13 @@ describe('migrateLegacyAccount dispatch', () => {
         })
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)
         expect(migrateAlgo25Account).not.toHaveBeenCalled()
-        expect(warn).toHaveBeenCalledWith(
+        expect(debug).toHaveBeenCalledWith(
             expect.any(String),
             expect.objectContaining({
                 detail: expect.stringContaining('secretKey=absent'),
             }),
         )
-        warn.mockRestore()
+        debug.mockRestore()
     })
 
     it('migrates a standard account whose key is absent as a watch account with the downgrade flagged', async () => {

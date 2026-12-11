@@ -10,53 +10,28 @@
  limitations under the License
  */
 
-import type { Key, KeyId, KeyStoreAPI } from '@algorandfoundation/keystore-core'
-import {
-    getKeystoreStore,
-    PASSKEY_MAIN_KEY_SCHEME,
-    passkeyMainKeyId,
-} from '@perawallet/wallet-extension-provider'
-import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
+import type { KeyId } from '@algorandfoundation/keystore-core'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { entropyChildIdOf } from '../utils'
 import { KeyManagementError } from '../errors'
+import {
+    findPasskeyMainKey,
+    generatePasskeyMainKey,
+    isPasskeyMainKey,
+    PASSKEY_MAIN_KEY_SCHEME,
+    passkeyMainKeyId,
+} from '../core/passkeyMainKey'
 import { useKMSService } from './useKMSServices'
 
 // Shared with `repairs/0003-mint-passkey-main-key`, which back-fills the same
 // key for wallets that predate this hook.
-export { PASSKEY_MAIN_KEY_SCHEME, passkeyMainKeyId }
-
-export const isPasskeyMainKey = (key: Key): boolean =>
-    key.type === 'hd-root-key' &&
-    (key.metadata as Optional<{ scheme?: unknown }>)?.scheme ===
-        PASSKEY_MAIN_KEY_SCHEME
-
-/**
- * The device's passkey main key, or `null`. Not scoped to a seed: the native
- * credential providers pick the first `pbkdf2-p256` root they find
- * (`selectParentKey`, `PasskeyCredentialStore.swift:99`), so a second one would
- * be ambiguous rather than additive.
- */
-export const findPasskeyMainKey = (): Nullable<Key> =>
-    getKeystoreStore().state.keys.find(isPasskeyMainKey) ?? null
-
-/** Mints `seedKeyId`'s main key from its BIP39 entropy child, without the device-wide short-circuit. */
-export const generatePasskeyMainKey = (
-    keyStore: KeyStoreAPI,
-    seedKeyId: KeyId,
-    entropyChildId: KeyId,
-): Promise<KeyId> =>
-    keyStore.generate({
-        // `algorithm: 'P256'` is what routes this to `generateDP256Main`
-        // rather than the XHD `generateHDRoot` — both are `hd-root-key`.
-        type: 'hd-root-key',
-        algorithm: 'P256',
-        extractable: false,
-        keyUsages: ['deriveBits', 'deriveKey'],
-        params: {
-            parentKeyId: entropyChildId,
-            id: passkeyMainKeyId(seedKeyId),
-        },
-    })
+export {
+    findPasskeyMainKey,
+    generatePasskeyMainKey,
+    isPasskeyMainKey,
+    PASSKEY_MAIN_KEY_SCHEME,
+    passkeyMainKeyId,
+}
 
 export type UsePasskeyMainKeyResult = {
     ensurePasskeyMainKey: (seedKeyId: KeyId) => Promise<KeyId>

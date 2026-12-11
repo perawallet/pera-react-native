@@ -184,6 +184,14 @@ test('a dApp signing request from the quantum account returns a valid Falcon pqs
     const dappPageErrors = trackPageErrors(dappPage)
     await dappPage.goto(dappOrigin)
     await dappPage.waitForFunction(() => typeof window.pera === 'object')
+    // The fixture connects without a gesture on load, and window.pera shares
+    // one in-flight connect(): a click before that settles joins the refused
+    // request. It settles late on a fresh profile, behind the phishing-list seed.
+    await expect
+        .poll(() => dappPage.locator('#load-connect-error').textContent(), {
+            timeout: 30_000,
+        })
+        .not.toBe('')
 
     await dappPage.getByTestId('connect').click()
     const connect = await openApprovalSurface({ context, page, extensionId })

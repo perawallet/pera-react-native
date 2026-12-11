@@ -10,15 +10,5 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
-import { clearCardLoginSecrets } from '@perawallet/wallet-core-card'
-
-/** Drops the in-memory onboarding password and its login budget once the flow unmounts. */
-export const useClearPasswordOnExit = (): void => {
-    useEffect(
-        () => () => {
-            clearCardLoginSecrets()
-        },
-        [],
-    )
-}
+export { AccountKeyMissingNotice } from './AccountKeyMissingNotice'
+export type { AccountKeyMissingNoticeProps } from './AccountKeyMissingNotice'

@@ -410,6 +410,67 @@
     {
       "files": ["**/__tests__/**", "**/__mocks__/**", "**/__integration__/**", "**/test-utils/**", "**/*.spec.{ts,tsx,js}", "**/*.test.{ts,tsx,js}", "apps/browser/e2e/**"],
       "rules": { "no-nested-ternary": "off" }
+    },
+    {
+      "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**", "**/test-utils/**", "**/__integration__/**", "**/*.spec.{ts,tsx}", "**/*.test.{ts,tsx}", "packages/shared/src/migration/**"],
+      "rules": {
+        "pera/migration-runners-report": "error",
+        "pera/no-outcome-logs-in-migrations": ["error", { "scope": "store-migrate" }]
+      }
+    },
+    {
+      "files": [
+        "packages/database/src/migrations/**",
+        "packages/database/src/migrator.ts",
+        "packages/migrate/src/**",
+        "packages/chain-algorand/src/backup/migrate/**",
+        "extensions/platform-react-native/src/services/migration.ts",
+        "extensions/provider/src/keystore/migrations/**",
+        "extensions/provider/src/keystore/withPeraKeystorePreflight.ts",
+        "extensions/provider/src/keystore/withPeraKeystoreRepairs.ts",
+        "extensions/provider/src/keystore/repairQuantumMaterial.ts",
+        "extensions/provider/src/keystore/passkeyCredentials/**",
+        "extensions/provider/src/keystore/resealLegacyMaterial.web.ts",
+        "packages/shared/src/utils/guarded-persist-core.ts",
+        "**/*.migration.ts"
+      ],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**", "**/test-utils/**", "**/__integration__/**", "**/*.spec.{ts,tsx}", "**/*.test.{ts,tsx}", "**/__fixtures__/**"],
+      "rules": { "pera/no-outcome-logs-in-migrations": "error" }
+    },
+    {
+      "files": ["packages/migrate/src/migrate/runMigration.ts"],
+      "rules": {
+        "pera/migration-runners-report": ["error", { "runners": ["runMigration", "runMigrationWithLegacyData"] }]
+      }
+    },
+    {
+      "files": ["packages/migrate/src/migrate/wipeMigratedLegacyData.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["wipeMigratedLegacyData"] }] }
+    },
+    {
+      "files": ["packages/migrate/src/migrate/reportLegacyImportGateDecision.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportLegacyImportGateDecision"] }] }
+    },
+    {
+      "files": ["extensions/provider/src/singleton.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["assertMasterKeyReadable"] }] }
+    },
+    {
+      "files": ["extensions/platform-react-native/src/services/key-value-file-integrity.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportKeyValueFileIntegrity"] }] }
+    },
+    {
+      "files": ["extensions/provider/src/keystore/withPeraKeystorePreflight.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportRun"] }] }
+    },
+    {
+      "files": ["packages/accounts/src/reconcile/reconcileAccountsAndKeys.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
+    },
+    {
+      "files": ["packages/database/src/database.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportDatabaseOutcome"] }] }
     }
   ]
 }

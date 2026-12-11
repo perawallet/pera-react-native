@@ -245,8 +245,9 @@ A new scenario needs its row in [COVERAGE.md](COVERAGE.md); `test_suite_contract
 Sepolia self-send must reach History as pending and then confirmed.
 
 - The build must be a staging E2E build that ships Ethereum (`CHAINS` and the `ETHEREUM_*` variables, as in
-  the staging jobs of `ci/pipelines.yml`). For local runs against an Algorand-only build, pass
-  `--exclude ethereum` to the runner.
+  the staging jobs of `ci/pipelines.yml`). On an Algorand-only build both cases skip with the reason. Only
+  the account sheet tells, so the first case still imports its seed before skipping unless an earlier case
+  in the run already found no Ethereum; pass `--exclude ethereum` to the runner to save that import.
 - The send case needs one dedicated Universal wallet per platform, its first account holding Sepolia ETH, in
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.

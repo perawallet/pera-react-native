@@ -10,15 +10,71 @@
  limitations under the License
  */
 
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    commitSecret,
+    removeSecret,
+    withSecret,
+    zeroBytes,
+} from '@perawallet/wallet-core-kms'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { LOGIN_PASSWORD_SECRET_ID } from '../session/secret-ids'
 
-// The onboarding password for the post-KYC login lives here rather than in the
-// card store, so no store subscriber, devtools or serialiser can read it. The
-// store only mirrors whether one is held. Not exported from the package.
-let loginPassword: Nullable<string> = null
+// The onboarding password for the post-KYC login. Baanx issues no session until
+// registration completes, so without it a restarted app can only finish by
+// asking the user to sign in again. Like the session tokens it lives only in
+// the encrypted keystore; the card store mirrors whether one is held. Not
+// exported from the package.
 
-export const setLoginPassword = (password: Nullable<string>): void => {
-    loginPassword = password
+const textEncoder = new TextEncoder()
+const textDecoder = new TextDecoder()
+
+// Writes and removals run in call order, so a removal still in flight can't
+// delete a password stored after it.
+let queue: Promise<unknown> = Promise.resolve()
+const enqueue = <T>(op: () => Promise<T>): Promise<T> => {
+    const result = queue.then(op, op)
+    queue = result.catch(() => undefined)
+    return result
 }
 
-export const getLoginPassword = (): Nullable<string> => loginPassword
+/** Returns whether the password is now held; a keystore failure is logged, not thrown. */
+export const storeLoginPassword = (password: string): Promise<boolean> =>
+    enqueue(async () => {
+        const bytes = textEncoder.encode(password)
+        try {
+            await commitSecret({ id: LOGIN_PASSWORD_SECRET_ID, bytes })
+            return true
+        } catch (error) {
+            logger.warn('Card onboarding password could not be stored', {
+                error,
+            })
+            return false
+        } finally {
+            zeroBytes(bytes)
+        }
+    })
+
+export const discardLoginPassword = (): Promise<void> =>
+    enqueue(async () => {
+        try {
+            await removeSecret(LOGIN_PASSWORD_SECRET_ID)
+        } catch (error) {
+            logger.warn('Card onboarding password could not be removed', {
+                error,
+            })
+        }
+    })
+
+/**
+ * Runs `handler` with the decoded password; null, without calling it, when none
+ * is held. Errors from `handler` propagate.
+ */
+export const withLoginPassword = <T>(
+    handler: (password: string) => Promise<T>,
+): Promise<Nullable<T>> =>
+    enqueue(() =>
+        withSecret(LOGIN_PASSWORD_SECRET_ID, bytes =>
+            // lanekeep-ignore-next-line pera/no-secret-strings reason: the login request body takes a string
+            handler(textDecoder.decode(bytes)),
+        ),
+    )

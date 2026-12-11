@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { BackHandler } from 'react-native'
+import * as Reanimated from 'react-native-reanimated'
 
 import { useAccountDrawer } from '../useAccountDrawer'
 
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     goToSearch: vi.fn(),
     goToPeraCardActivation: vi.fn(),
     openPeraCard: vi.fn(),
+    opensPeraCardInTab: vi.fn(() => false),
     openSort: vi.fn(() => Promise.resolve()),
 }))
 
@@ -31,6 +33,8 @@ vi.mock('@modules/accounts/hooks/useAccountSwitcherActions', () => ({
 describe('useAccountDrawer', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        vi.spyOn(Reanimated, 'withSpring')
+        mocks.opensPeraCardInTab.mockReturnValue(false)
     })
 
     it('opens and closes', () => {
@@ -70,6 +74,23 @@ describe('useAccountDrawer', () => {
             expect(mocks[expectedAction]).toHaveBeenCalledTimes(1)
         },
     )
+
+    it('springs the drawer shut while opening the card dashboard, which the tabs host under it', () => {
+        vi.useFakeTimers()
+        mocks.opensPeraCardInTab.mockReturnValue(true)
+        const { result } = renderHook(() => useAccountDrawer())
+        act(() => result.current.openDrawer())
+        vi.mocked(Reanimated.withSpring).mockClear()
+
+        act(() => result.current.handlePeraCardOpen())
+
+        expect(result.current.isOpen).toBe(false)
+        expect(mocks.openPeraCard).toHaveBeenCalledTimes(1)
+        expect(Reanimated.withSpring).toHaveBeenCalledWith(0, expect.anything())
+        // The panel animates away instead of waiting on a post-push snap.
+        expect(vi.getTimerCount()).toBe(0)
+        vi.useRealTimers()
+    })
 
     it('keeps the drawer open while sorting, since the sheet layers over it', () => {
         const { result } = renderHook(() => useAccountDrawer())

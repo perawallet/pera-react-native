@@ -13,12 +13,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { logger } from '@perawallet/wallet-core-shared'
 import { invalidateAssetQueries } from '@perawallet/wallet-core-assets'
-import { useKMS } from '@perawallet/wallet-core-kms'
-import { useAccountsStore } from '../store'
-import type { WalletAccount } from '../models'
-import { isKeyReferenced } from '../credentials'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
+import { useAccountRemovalTombstoneStore, useAccountsStore } from '../store'
+import {
+    deleteAccountKeys,
+    planAccountKeyRemoval,
+} from '../reconcile/accountKeyRemoval'
 import { cleanupRemovedAccountData } from '../cleanup'
-import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import {
     invalidateAccountQueries,
     removeAccountQueriesForAddresses,
@@ -26,60 +27,56 @@ import {
 
 export const useRemoveAccount = () => {
     const accounts = useAccountsStore(state => state.accounts)
-    const { deleteKey, seedIdOf, removeKeyAndChildren } = useKMS({
-        getPasskeyAnchorSeedIds,
-    })
     const setAccounts = useAccountsStore(state => state.setAccounts)
     const queryClient = useQueryClient()
 
     return async (id: string) => {
         const account = accounts.find(a => a.id === id)
         const remaining = accounts.filter(a => a.id !== id)
-        const keyIdsOf = (a: WalletAccount) =>
-            Object.values(a.chains).flatMap(entry => entry?.keyPairId ?? [])
-
-        const keyIds = account ? keyIdsOf(account) : []
-        // Resolve every seed first: deleting a child drops its parent link.
-        const childKeys = keyIds.flatMap(childKeyId => {
-            const seedId = seedIdOf(childKeyId)
-            return seedId ? [{ childKeyId, seedId }] : []
-        })
-        // A standalone account's raw key has no seed above it, so nothing
-        // else would sweep it.
-        const rawKeys =
-            account?.custody.kind === 'local' && account.custody.seed === null
-                ? keyIds.filter(
-                      keyId =>
-                          !childKeys.some(
-                              ({ childKeyId }) => childKeyId === keyId,
-                          ) && !isKeyReferenced(remaining, keyId),
-                  )
-                : []
-        for (const keyId of rawKeys) {
-            await deleteKey(keyId)
-        }
-        // This account's own derived children: no other account references them.
-        for (const { childKeyId } of childKeys) {
-            await deleteKey(childKeyId)
-        }
-        // A seed no remaining account hangs off goes too, with any orphan
-        // derivation entries.
-        const seeds = new Set(childKeys.map(({ seedId }) => seedId))
-        for (const seedId of seeds) {
-            const sharedSeed = remaining.some(a =>
-                keyIdsOf(a).some(keyId => seedIdOf(keyId) === seedId),
-            )
-            if (!sharedSeed) {
-                await removeKeyAndChildren(seedId)
-            }
-        }
+        const plan = account
+            ? planAccountKeyRemoval(
+                  account,
+                  {
+                      accounts: remaining,
+                      preservedRecords:
+                          useAccountsStore.getState().preservedRecords,
+                  },
+                  getKeystoreStore().state.keys,
+              )
+            : undefined
+        const tombstone =
+            plan && plan.keyIds.length + plan.seedIds.length > 0
+                ? plan
+                : undefined
+        const tombstones = useAccountRemovalTombstoneStore.getState()
 
         const addresses = account
             ? Object.values(account.chains).flatMap(
                   entry => entry?.address ?? [],
               )
             : []
-        setAccounts([...remaining], addresses)
+        // The record goes before its keys: an interruption between the two
+        // leaves a key the tombstone lets the next boot finish deleting, not
+        // a record whose key is gone.
+        if (tombstone) tombstones.addTombstone(tombstone)
+        try {
+            setAccounts([...remaining], addresses)
+        } catch (error) {
+            if (tombstone) tombstones.clearTombstone(tombstone.accountId)
+            throw error
+        }
+        if (tombstone) {
+            try {
+                await deleteAccountKeys(tombstone, useAccountsStore.getState())
+                tombstones.clearTombstone(tombstone.accountId)
+            } catch (error) {
+                // The account is already gone, so failing the removal would be
+                // the bigger lie; the next boot finishes the delete.
+                logger.error('Account key deletion was interrupted', {
+                    error,
+                })
+            }
+        }
         // Async, non-blocking: drop the account's holdings + balance and prune
         // any now-orphaned assets/prices, then refresh caches so search stops
         // showing the removed account's assets. Failures must not surface to

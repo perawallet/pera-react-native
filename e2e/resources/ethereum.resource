@@ -14,9 +14,6 @@ ${ETHEREUM_VECTOR_ADDRESS}         0x03Af7750c3F180Ba5c220da098147902cbF215a6
 ${ETHEREUM_FUNDED_MNEMONIC}        %{E2E_ETHEREUM_FUNDED_MNEMONIC=}
 ${ETHER_SEND_AMOUNT}               0.0001
 
-${ETHEREUM_NETWORK_ROW}            tid=account_network_ethereum
-${ETHEREUM_NETWORK_ADD}            tid=account_network_ethereum_add
-${ETHEREUM_NETWORK_COPY}           tid=account_network_ethereum_copy
 ${SEPOLIA_RADIO}                   tid=node_settings_ethereum_sepolia_radio
 ${SEND_CHAIN_ETHEREUM}             tid=send_chain_row_ethereum
 ${SEND_ETHER_ROW}                  tid=asset-list-item-native
@@ -28,31 +25,24 @@ ${HISTORY_FILTER_ETHEREUM}         tid=history_network_filter_ethereum
 
 *** Keywords ***
 Import Ethereum Test Vector
+    Skip If Ethereum Known Absent
     Set Environment Variable    E2E_ETHEREUM_VECTOR_MNEMONIC    ${ETHEREUM_VECTOR_MNEMONIC}
     Import From Welcome    ${RECOVER_UNIVERSAL_WALLET}    E2E_ETHEREUM_VECTOR_MNEMONIC
 
 Import Funded Ethereum Wallet
     Skip If    not $ETHEREUM_FUNDED_MNEMONIC
     ...    Set E2E_ETHEREUM_FUNDED_MNEMONIC to run the Sepolia send.
+    Skip If Ethereum Known Absent
     Import From Welcome    ${RECOVER_UNIVERSAL_WALLET}    E2E_ETHEREUM_FUNDED_MNEMONIC
 
 Ethereum Address Of Selected Account
     [Documentation]    The 0x address the account-options sheet shows for Ethereum, enabling the
     ...                chain first (which derives the key in the native keystore) when it is not yet.
-    Open Account Options
-    ${listed}=    Run Keyword And Return Status    Scroll Until Tappable    ${ETHEREUM_NETWORK_ROW}
-    IF    not ${listed}
-        Fail    No Ethereum row in the account options: the build must ship Ethereum (CHAINS) with it switched on.
-    END
-    ${needs_adding}=    Is Shown    ${ETHEREUM_NETWORK_ADD}
-    IF    ${needs_adding}
-        Tap    ${ETHEREUM_NETWORK_ADD}
-        Unlock With Known Pins
-        Wait Until Page Contains Element    ${ETHEREUM_NETWORK_COPY}    timeout=60s
-    END
+    ...                Skips on a build that is not multichain.
+    Ensure Account On Ethereum
     # The row prints the address shortened (0x03Af...15a6); its copy action hands over all of it.
-    Scroll Until Tappable    ${ETHEREUM_NETWORK_COPY}
-    Tap    ${ETHEREUM_NETWORK_COPY}
+    Scroll Until Tappable    ${OPTION_ETHEREUM_COPY}
+    Tap    ${OPTION_ETHEREUM_COPY}
     ${text}=    AppiumLibrary.Get Clipboard Text
     ${address}=    Evaluate    (__import__('re').fullmatch(r'0x[0-9a-fA-F]{40}', $text.strip()) or [None])[0]
     Should Not Be Equal    ${address}    ${None}
@@ -120,4 +110,7 @@ Pull To Refresh
 
 Leave Sepolia
     Capture Failure Screenshot
-    IF    $ETHEREUM_FUNDED_MNEMONIC    Set Testnet    ${False}    ${SEPOLIA_RADIO}
+    # A build without Ethereum never switched to Sepolia, so there is nothing to leave.
+    IF    $ETHEREUM_FUNDED_MNEMONIC and $ETHEREUM_OFFERED is not False
+        Set Testnet    ${False}    ${SEPOLIA_RADIO}
+    END

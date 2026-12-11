@@ -684,12 +684,15 @@ jobs:
           path: apps/browser/screenshots/
           retention-days: 14
 
-      - name: Upload traces on failure
-        if: failure() && steps.changes.outputs.affected == 'true' && matrix.shard != 'no-evm'
+      # Also on success: a retry that passes is reported flaky, and the failed
+      # attempt's trace is the only record of why.
+      - name: Upload traces of failed attempts
+        if: always() && steps.changes.outputs.affected == 'true' && matrix.shard != 'no-evm'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: extension-e2e-traces-${{ matrix.shard }}
           path: apps/browser/test-results/
+          if-no-files-found: ignore
           retention-days: 7
 
   # Tells the reviewer which device e2e suites the PR touches (e2e/tools/affected_flows.py) and

@@ -60,6 +60,7 @@ export const useAccountDrawer = (): UseAccountDrawerResult => {
         goToSearch,
         goToPeraCardActivation,
         openPeraCard,
+        opensPeraCardInTab,
         openSort,
     } = useAccountSwitcherActions()
 
@@ -131,6 +132,21 @@ export const useAccountDrawer = (): UseAccountDrawerResult => {
         [progress, clearPendingReset],
     )
 
+    // A screen the drawer's own tabs host is pushed underneath the panel, so
+    // nothing covers it: navigating first would leave the panel standing over
+    // the new screen until the reset. The panel springs shut on the UI thread
+    // while the destination mounts on the JS thread, so the close hides the
+    // mount cost instead of the screen waiting for the close to settle.
+    const closeAlongside = useCallback(
+        (action: () => void) => {
+            clearPendingReset()
+            progress.value = withSpring(0, PWDRAWER_SPRING_CONFIG)
+            setIsOpen(false)
+            action()
+        },
+        [progress, clearPendingReset],
+    )
+
     const handleAddAccount = useCallback(
         () => closeThen(goToAddAccount),
         [closeThen, goToAddAccount],
@@ -144,8 +160,11 @@ export const useAccountDrawer = (): UseAccountDrawerResult => {
         [closeThen, goToPeraCardActivation],
     )
     const handlePeraCardOpen = useCallback(
-        () => closeThen(openPeraCard),
-        [closeThen, openPeraCard],
+        () =>
+            opensPeraCardInTab()
+                ? closeAlongside(openPeraCard)
+                : closeThen(openPeraCard),
+        [opensPeraCardInTab, closeAlongside, closeThen, openPeraCard],
     )
 
     // Sorting doesn't navigate: the sheet is a portal above the drawer, so the

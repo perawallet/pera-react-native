@@ -12,7 +12,7 @@
 
 import { useMutation } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { loginRequest } from '../api/auth'
 import {
     getCardApiError,
@@ -22,7 +22,7 @@ import {
 } from '../api/errors'
 import type { LoginResult } from '../models'
 import { useCardStore } from '../store'
-import { getLoginPassword } from '../store/login-password'
+import { withLoginPassword } from '../store/login-password'
 import { finalizeCardRegistration } from './finalizeCardRegistration'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
@@ -31,7 +31,7 @@ import { toCardMutationResult, type CardMutationResult } from './types'
  * - `not-ready`: Baanx has not created the account yet, or the login failed
  *   for a reason that is not the user's (network, 5xx); try again later.
  * - `otp-required` / `password-required`: the user has to sign in to finish,
- *   because Baanx wants a 2FA code or the in-memory password is gone or wrong.
+ *   because Baanx wants a 2FA code or the stored password is gone or wrong.
  * - `locked`: Baanx locked the account after repeated failed logins; only
  *   support can unlock it, so nothing retries.
  */
@@ -77,8 +77,8 @@ const outcomeWithoutToken = (
 
 /**
  * Baanx creates the account only once KYC verifies, and only a verified user
- * can log in, so the session is minted here with the password held in memory
- * since email/verify. One call is exactly one login: the caller owns the
+ * can log in, so the session is minted here with the password held in the
+ * keystore since email/verify. One call is exactly one login: the caller owns the
  * budget, and every call is recorded against it.
  */
 export const useFinalizeRegistrationMutation = (
@@ -90,17 +90,18 @@ export const useFinalizeRegistrationMutation = (
         FinalizeRegistrationParams
     >({
         mutationFn: async ({ email, isAutomatic }) => {
-            const password = getLoginPassword()
-            if (password === null) return 'password-required'
             const { recordLoginAttempt } = useCardStore.getState()
-            recordLoginAttempt({ isAutomatic, at: Date.now() })
 
-            let login: LoginResult
+            let login: Nullable<LoginResult>
             try {
-                login = await loginRequest({ email, password, scope })
+                login = await withLoginPassword(password => {
+                    recordLoginAttempt({ isAutomatic, at: Date.now() })
+                    return loginRequest({ email, password, scope })
+                })
             } catch (error) {
                 return outcomeOfRefusal(error)
             }
+            if (login === null) return 'password-required'
             if (login.accessToken === null) return outcomeWithoutToken(login)
             await finalizeCardRegistration({
                 accessToken: login.accessToken,
@@ -111,15 +112,13 @@ export const useFinalizeRegistrationMutation = (
         },
         // The password is kept only for a retry; the sign-in fallback asks
         // for it again.
-        onSuccess: outcome => {
+        onSuccess: async outcome => {
             if (outcome === 'locked') useCardStore.getState().markLoginLocked()
             else if (outcome !== 'not-ready') {
-                useCardStore.getState().setPassword(null)
+                await useCardStore.getState().setPassword(null)
             }
         },
-        onError: () => {
-            useCardStore.getState().setPassword(null)
-        },
+        onError: () => useCardStore.getState().setPassword(null),
         throwOnError: false,
     })
 

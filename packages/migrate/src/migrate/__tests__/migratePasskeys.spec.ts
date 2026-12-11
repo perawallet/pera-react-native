@@ -30,7 +30,7 @@ const {
 } = vi.hoisted(() => ({
     keystoreState: { keys: [] as Array<Record<string, unknown>> },
     accountsState: { accounts: [] as WalletAccount[] },
-    loggerMock: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+    loggerMock: { debug: vi.fn(), error: vi.fn() },
     deriveMainKeyMock: vi.fn(),
     deriveCredentialMock: vi.fn(),
     entryExistsMock: vi.fn(),
@@ -151,7 +151,7 @@ const derivedFor = (idBytes: Uint8Array) => ({
 
 beforeEach(() => {
     platformMock.OS = 'android'
-    loggerMock.warn.mockReset()
+    loggerMock.debug.mockReset()
     loggerMock.error.mockReset()
     deriveMainKeyMock.mockReset().mockResolvedValue(new Uint8Array(64))
     deriveCredentialMock.mockReset().mockResolvedValue(derivedFor(ID_BYTES))
@@ -384,7 +384,7 @@ describe('migratePasskeys', () => {
 
         expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalled()
+        expect(loggerMock.debug).toHaveBeenCalled()
     })
 
     it('skips (without deriving) a passkey whose account did not migrate', async () => {
@@ -396,7 +396,7 @@ describe('migratePasskeys', () => {
         expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('account not migrated'),
             expect.objectContaining({ address: 'UNKNOWN_ADDR' }),
         )
@@ -412,7 +412,7 @@ describe('migratePasskeys', () => {
         expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('unresolved HD seed'),
             expect.anything(),
         )
@@ -434,7 +434,7 @@ describe('migratePasskeys', () => {
         expect(deriveMainKeyMock).not.toHaveBeenCalled()
         expect(deriveCredentialMock).not.toHaveBeenCalled()
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('seed has no entropy'),
             expect.anything(),
         )
@@ -449,7 +449,7 @@ describe('migratePasskeys', () => {
 
         expect(result).toEqual({ imported: 0, skipped: 1, failed: 0 })
         expect(writeEntryMock).not.toHaveBeenCalled()
-        expect(loggerMock.warn).toHaveBeenCalled()
+        expect(loggerMock.debug).toHaveBeenCalled()
     })
 
     it('does not write the same credential twice within one batch', async () => {
@@ -555,7 +555,7 @@ describe('migratePasskeys', () => {
         expect(writeEntryMock).toHaveBeenCalledWith(
             expect.objectContaining({ userId: '' }),
         )
-        expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect(loggerMock.debug).toHaveBeenCalledWith(
             expect.stringContaining('no WebAuthn user.id'),
             expect.objectContaining({ credentialId: CRED_ID_B64 }),
         )

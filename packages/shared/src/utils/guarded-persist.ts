@@ -18,6 +18,7 @@ import { logger } from './logging'
 export {
     PersistedStateQuarantinedError,
     quarantineKeyFor,
+    readQuarantine,
     readQuarantinedStates,
     type GuardedPersistOptions,
     type PersistedStoreRunReporter,

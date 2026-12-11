@@ -16,6 +16,7 @@ import {
     logger,
     toError,
     type Optional,
+    type ReadFailureReason,
     type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
@@ -44,9 +45,10 @@ import {
 import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
-    preferences: boolean
-    swaps: boolean
-    deviceIdentifiers: boolean
+    /** Pera 6 values written; 0 when the step failed or had nothing to write. */
+    preferences: number
+    swaps: number
+    deviceIdentifiers: number
     contacts: ContactMigrationResult
     notifications: NotificationsMigrationResult
     auth: AuthMigrationResult
@@ -59,6 +61,8 @@ export type ExtrasMigrationResult = {
 export type ExtrasMigrationStepFailure = {
     step: ExtrasMigrationStepName
     reason: string
+    /** Set when the step's Pera 6 source could not be read, so the step never ran. */
+    unread?: ReadFailureReason
 }
 
 // Defined as the complement of 'accounts' (rather than a hand-listed union)
@@ -97,9 +101,9 @@ export const runExtrasMigration = async (
     const writeMode = (step: ExtrasMigrationStepName): PreferenceWriteMode =>
         rerun.has(step) ? 'fillDefaults' : 'overwrite'
     const result: ExtrasMigrationResult = {
-        preferences: false,
-        swaps: false,
-        deviceIdentifiers: false,
+        preferences: 0,
+        swaps: 0,
+        deviceIdentifiers: 0,
         contacts: { imported: 0, skipped: 0 },
         notifications: { muted: 0 },
         auth: {
@@ -115,24 +119,23 @@ export const runExtrasMigration = async (
 
     if (enabled.has('preferences'))
         runStep(result, 'preferences', () => {
-            migratePreferences(
+            result.preferences = migratePreferences(
                 data.preferences,
                 options.chainId,
                 writeMode('preferences'),
             )
-            result.preferences = true
         })
 
     if (enabled.has('swaps'))
         runStep(result, 'swaps', () => {
-            migrateSwaps(data.preferences, writeMode('swaps'))
-            result.swaps = true
+            result.swaps = migrateSwaps(data.preferences, writeMode('swaps'))
         })
 
     if (enabled.has('deviceIdentifiers'))
         runStep(result, 'deviceIdentifiers', () => {
-            migrateDeviceIdentifiers(data.deviceIdentifiers)
-            result.deviceIdentifiers = true
+            result.deviceIdentifiers = migrateDeviceIdentifiers(
+                data.deviceIdentifiers,
+            )
         })
 
     if (
@@ -221,6 +224,7 @@ const failStepIfSourceUnread = (
         result,
         step,
         new Error(`Pera 6 source could not be read: ${read.reason}`),
+        read.reason,
     )
     return true
 }
@@ -255,8 +259,11 @@ const captureFailure = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     err: unknown,
+    unread?: ReadFailureReason,
 ): void => {
     const reason = toError(err).message
     logger.error('Legacy extras migration failed', { step, error: err })
-    result.failed.push({ step, reason })
+    result.failed.push(
+        unread === undefined ? { step, reason } : { step, reason, unread },
+    )
 }

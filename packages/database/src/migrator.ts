@@ -13,6 +13,8 @@
 import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import type { Database } from '@perawallet/wallet-extension-platform'
+import { logger } from '@perawallet/wallet-core-shared'
+import { classifyDatabaseError, DatabaseSchemaMismatchError } from './errors'
 
 export type MigrationConfig = Record<string, string>
 
@@ -32,11 +34,18 @@ const DRAIN_ATTEMPTS = 10
  * into per migration.
  */
 export type MigrationRecovery = {
-    /** True for a failure no retry outlasts, such as a per-statement timeout. */
+    /**
+     * True for a failure a cache clear and rerun fixes, such as a
+     * per-statement timeout. Never asked about a transient error, and the
+     * runner also asks it whether a rebuild is worth trying.
+     */
     isRecoverable: (error: unknown) => boolean
     /** Empties the cache tables; the migration then reruns on what is left. */
     clear: (db: Database) => Promise<void>
-    /** Runs after the rerun commits, so its caller can resync and notify. */
+    /**
+     * Runs after the rerun commits, so its caller can resync and notify. Also
+     * runs after a rebuild, with the newest bundled tag.
+     */
     onReset: (tag: string) => Promise<void> | void
 }
 
@@ -83,6 +92,13 @@ const applyMigration = async (
     }
 }
 
+// A full disk or a locked file would fail the rerun too, so no host policy
+// can opt a transient error into a clear.
+const canClear = (error: unknown, recovery?: MigrationRecovery): boolean =>
+    recovery !== undefined &&
+    classifyDatabaseError(error) !== 'transient' &&
+    recovery.isRecoverable(error)
+
 // A timed-out statement keeps running behind the timeout, and the ROLLBACK
 // above queues behind it and may time out too. Once a trivial query answers,
 // both have run; the second ROLLBACK covers one that never reached the
@@ -96,7 +112,7 @@ const drainConnection = async (
             await db.run(sql.raw('SELECT 1'))
             break
         } catch (error) {
-            if (!recovery.isRecoverable(error) || attempt >= DRAIN_ATTEMPTS) {
+            if (!canClear(error, recovery) || attempt >= DRAIN_ATTEMPTS) {
                 throw error
             }
         }
@@ -108,11 +124,43 @@ const drainConnection = async (
     }
 }
 
+export type MigrationRunResult = {
+    /** Migrations applied by this run, including those that needed a recovery. */
+    applied: number
+    /** Those among them that applied only after `recovery.clear`. */
+    recovered: number
+}
+
+// Applied tags must be the first n bundled tags in order: a database written
+// by a newer build, or one whose history differs, can't be migrated forward.
+const assertAppliedPrefix = (
+    appliedTags: readonly string[],
+    bundledTags: readonly string[],
+): void => {
+    let matching = 0
+    while (
+        matching < appliedTags.length &&
+        matching < bundledTags.length &&
+        appliedTags[matching] === bundledTags[matching]
+    ) {
+        matching++
+    }
+    const tail = appliedTags.slice(matching)
+    if (tail.length === 0) return
+
+    const bundled = new Set(bundledTags)
+    const newest = bundledTags.at(-1)
+    const isNewer = tail.every(
+        tag => !bundled.has(tag) && (newest === undefined || tag > newest),
+    )
+    throw new DatabaseSchemaMismatchError(isNewer ? 'newer' : 'diverged')
+}
+
 export const runMigrations = async (
     db: Database,
     migrations: MigrationConfig,
     { recovery, onUpgradeStart }: RunMigrationsOptions = {},
-): Promise<void> => {
+): Promise<MigrationRunResult> => {
     await db.run(sql`
         CREATE TABLE IF NOT EXISTS __drizzle_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,29 +169,40 @@ export const runMigrations = async (
         )
     `)
 
-    const applied = await db
+    const appliedRows = await db
         .select({ tag: drizzleMigrations.tag })
         .from(drizzleMigrations)
+        .orderBy(drizzleMigrations.id)
         .all()
+    const appliedTags = appliedRows.map(row => row.tag)
 
-    const appliedSet = new Set(applied.map(row => row.tag))
+    const bundledTags = Object.keys(migrations).sort()
+    assertAppliedPrefix(appliedTags, bundledTags)
 
-    const pending = Object.keys(migrations)
-        .sort()
-        .filter(tag => !appliedSet.has(tag))
-    if (appliedSet.size > 0 && pending.length > 0) onUpgradeStart?.()
+    const pending = bundledTags.slice(appliedTags.length)
+    if (appliedTags.length > 0 && pending.length > 0) onUpgradeStart?.()
 
+    let recovered = 0
     for (const tag of pending) {
         try {
             await applyMigration(db, tag, migrations[tag])
         } catch (error) {
-            if (!recovery?.isRecoverable(error)) {
+            if (!recovery || !canClear(error, recovery)) {
                 throw error
             }
             await drainConnection(db, recovery)
             await recovery.clear(db)
             await applyMigration(db, tag, migrations[tag])
-            await recovery.onReset(tag)
+            recovered++
+            try {
+                await recovery.onReset(tag)
+            } catch (resetError) {
+                // allow-swallow: the file is migrated; a failing hook must not read as a failed migration and get the file rebuilt
+                logger.debug('[Database] reset hook failed', {
+                    error: resetError,
+                })
+            }
         }
     }
+    return { applied: pending.length, recovered }
 }

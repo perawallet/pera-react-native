@@ -28,9 +28,12 @@ const assertSecp256k1 = (opts: DeriveOpts): void => {
     }
 }
 
+/** Part of the stored id of every imported key, which is how a recovered one is told from a stranger's. */
+export const ETHEREUM_RAW_KEY_ID_PREFIX = 'ethereum-raw-'
+
 /** Stable per key, so a re-import collides on one entry instead of adding a second; never carries key bytes. */
 export const ethereumRawKeyId = (privateKey: Uint8Array): string =>
-    `ethereum-raw-${keccak256(privateKey).slice(2, 34)}`
+    `${ETHEREUM_RAW_KEY_ID_PREFIX}${keccak256(privateKey).slice(2, 34)}`
 
 // Every EVM chain derives the same key at the same coordinates under the same
 // id, so one seed's account is one key across them.

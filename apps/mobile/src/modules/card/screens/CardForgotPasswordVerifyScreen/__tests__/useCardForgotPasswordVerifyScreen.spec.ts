@@ -113,6 +113,20 @@ describe('useCardForgotPasswordVerifyScreen', () => {
         )
     })
 
+    it('verifies once when auto-submit and the done key both fire for the same code', async () => {
+        mockVerifyMutateAsync.mockResolvedValue('reset-token-1')
+        const { result } = renderHook(() => useCardForgotPasswordVerifyScreen())
+
+        await act(async () => {
+            result.current.handleVerify('123456')
+            result.current.handleVerify('123456')
+        })
+
+        expect(mockVerifyMutateAsync).toHaveBeenCalledTimes(1)
+        expect(result.current.codeError).toBeUndefined()
+        expect(mockNavigate).toHaveBeenCalledTimes(1)
+    })
+
     it('flags a rejected code inline instead of toasting', async () => {
         mockVerifyMutateAsync.mockRejectedValue(
             Object.assign(new Error('rejected'), { response: { status: 422 } }),

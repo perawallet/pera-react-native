@@ -12,6 +12,7 @@
 
 export { canAccess } from './access'
 export { kmsCore } from './kmsCore'
+export { removeKeyTree } from './removeKeyTree'
 export type {
     KmsDerivationRequest,
     KmsDerivedKey,

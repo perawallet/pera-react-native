@@ -13,6 +13,10 @@
 import type { Key } from '@algorandfoundation/keystore-core'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { KeyManagementError } from '../errors'
+import {
+    SECP256K1_DERIVED_KEY_TYPE,
+    SECP256K1_IMPORTED_KEY_TYPE,
+} from '../constants'
 
 export const AccessControlPermission = {
     ReadPublic: 'read-public',
@@ -107,8 +111,7 @@ export const secp256k1SignKeyId = (
  * `FALCON_CHILD_KEY_TYPE`: every "is this secp256k1?" guard compares against
  * them.
  */
-export const SECP256K1_DERIVED_KEY_TYPE = 'hd-derived-secp256k1'
-export const SECP256K1_IMPORTED_KEY_TYPE = 'secp256k1'
+export { SECP256K1_DERIVED_KEY_TYPE, SECP256K1_IMPORTED_KEY_TYPE }
 export const SECP256K1_KEY_ALGORITHM = 'ECDSA-secp256k1'
 
 export const isSecp256k1Key = (key: Optional<Key>): boolean =>
