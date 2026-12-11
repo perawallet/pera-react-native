@@ -56,6 +56,7 @@ import singleCopyPackages from './lanekeep/rules/single-copy-packages.js'
 import specFileSuffix from './lanekeep/rules/spec-file-suffix.js'
 import specImportsOwnSrc from './lanekeep/rules/spec-imports-own-src.js'
 import storeInWipeRegistry from './lanekeep/rules/store-in-wipe-registry.js'
+import storeMigrationFixtures from './lanekeep/rules/store-migration-fixtures.js'
 import submissionSeam from './lanekeep/rules/submission-seam.js'
 import translationKeyExists from './lanekeep/rules/translation-key-exists.js'
 import vitestPoolConfig from './lanekeep/rules/vitest-pool-config.js'
@@ -153,6 +154,7 @@ export default defineConfig({
         catalogVersions,
         singleCopyPackages,
         storeInWipeRegistry,
+        storeMigrationFixtures,
         persistedQuerySerializable,
         shippedMigrationsUnchanged,
         migrationHasSpec,

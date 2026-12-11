@@ -130,6 +130,8 @@ export const useSyncCursorStore: UseBoundStore<
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
             version: 2,
+            // A reset loses only the cursors, and the next tick re-syncs from scratch.
+            isCache: true,
             migrate: migrateSyncCursorState,
             partialize: state => ({
                 cursors: state.cursors,

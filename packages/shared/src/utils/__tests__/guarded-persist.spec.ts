@@ -106,6 +106,18 @@ describe('guardedPersist', () => {
         expect(logger.critical).not.toHaveBeenCalled()
     })
 
+    it('persists an isCache store as any other and keeps the flag out of persist', () => {
+        const store = createItemsStore(storage, { isCache: true })
+
+        store.getState().add('a')
+
+        expect(JSON.parse(storage.getItem(NAME)!)).toEqual({
+            state: { items: ['a'] },
+            version: 2,
+        })
+        expect(store.persist.getOptions()).not.toHaveProperty('isCache')
+    })
+
     it('quarantines the raw blob when migrate throws, so a later write cannot erase it', () => {
         const raw = stored({ list: ['a', 'b'] }, 1)
         storage.setItem(NAME, raw)

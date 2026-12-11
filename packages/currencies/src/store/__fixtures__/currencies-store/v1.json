@@ -1,0 +1,7 @@
+{
+    "state": {
+        "preferredCurrency": "ALGO",
+        "fallbackCurrency": "EUR"
+    },
+    "version": 1
+}

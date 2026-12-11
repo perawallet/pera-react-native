@@ -75,7 +75,8 @@ This is the contract the kit is built to, not a description of code that exists:
    place and re-run by bumping its version in `stepVersions.ts`, so instead of a hash CI rejects a
    step-file change without a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
-   signs after it.** Checked by: the harness, replaying from every release under "Decided questions".
+   signs after it.** Checked by: the harness, replaying from every release under "Decided questions";
+   lint (`pera/store-migration-fixtures`) for persisted stores.
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
    first write to a store blob or keystore record.** A later migration while the snapshot is held
    does not copy again, so a restore returns to the earliest state. The one exception is a `k/`
@@ -405,7 +406,9 @@ folders that no colocated spec imports. Then, per mechanism:
 - **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
   run `pnpm lock:migrations`. A spec under `packages/database/src/**/__tests__/` must name its tag;
   `SQL_MIGRATIONS_WITHOUT_SPEC` in `lanekeep/shared/migration-specs.ts` baselines the shipped ones.
-- **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
+- **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it, the
+  new version's `__fixtures__/<name>/v<n>.json`, its row in `<name>.migration.spec.ts`, and the
+  older rows' `expected` state changed to what each now migrates to.
 - **Keystore:** append the next id to the module's array, format the new file (the formatter skips
   `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
   defers to next launch.

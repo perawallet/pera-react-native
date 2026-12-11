@@ -1,0 +1,9 @@
+{
+    "state": {
+        "backupId": "backup-1",
+        "salt": "c2FsdC1mb3ItdGVzdA==",
+        "deviceId": "device-1",
+        "credentialsConfirmed": true
+    },
+    "version": 1
+}

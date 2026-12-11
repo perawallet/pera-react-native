@@ -1,0 +1,11 @@
+{
+    "state": {
+        "theme": "dark",
+        "privacyMode": true,
+        "preferences": {
+            "developer-menu-enabled": true,
+            "launch-count": 12
+        }
+    },
+    "version": 1
+}

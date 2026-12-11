@@ -1,0 +1,9 @@
+{
+    "state": {
+        "dismissedBannerIds": [
+            "banner-1",
+            "banner-2"
+        ]
+    },
+    "version": 0
+}
