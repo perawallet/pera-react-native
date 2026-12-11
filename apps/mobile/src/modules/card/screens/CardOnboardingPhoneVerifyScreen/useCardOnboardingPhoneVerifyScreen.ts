@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
     getCardApiError,
     isInvalidInputError,
@@ -78,6 +78,11 @@ export const useCardOnboardingPhoneVerifyScreen =
         const verifyPhone = useVerifyPhoneMutation(scope)
 
         const [code, setCode] = useState('')
+        // The code input's auto-submit and the keyboard's done key can both
+        // fire for one code, before `isPending` re-renders. The code is single
+        // use, so a second phone/verify answers 400 and flags it invalid even
+        // though the first one passed.
+        const isConfirmingRef = useRef(false)
         const { secondsRemaining, isActive, restart } = useCountdown(
             RESEND_COOLDOWN_SECONDS,
         )
@@ -142,6 +147,7 @@ export const useCardOnboardingPhoneVerifyScreen =
         // is already set and the code is verified directly with a fresh OTP.
         const handleConfirm = useCallback(
             (submittedCode?: string) => {
+                if (isConfirmingRef.current) return
                 const value = (submittedCode ?? code).trim()
                 if (value.length !== CARD_VERIFICATION_CODE_LENGTH) return
                 if (
@@ -166,6 +172,7 @@ export const useCardOnboardingPhoneVerifyScreen =
                     navigation.navigate('CardOnboardingPassword')
                     return
                 }
+                isConfirmingRef.current = true
                 const confirm = async () => {
                     try {
                         await verifyPhone.mutateAsync({
@@ -189,6 +196,8 @@ export const useCardOnboardingPhoneVerifyScreen =
                         } else {
                             await showError(error, apiError)
                         }
+                    } finally {
+                        isConfirmingRef.current = false
                     }
                 }
                 void confirm()

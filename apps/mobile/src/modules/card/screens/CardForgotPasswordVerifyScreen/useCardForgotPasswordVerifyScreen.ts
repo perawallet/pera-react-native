@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     getCardApiError,
@@ -110,15 +110,17 @@ export const useCardForgotPasswordVerifyScreen =
             showError,
         ])
 
+        // The keyboard done-key can fire again while the first verify is still
+        // in flight, before `isPending` re-renders; a single-use code would 400
+        // on the second attempt.
+        const isVerifyingRef = useRef(false)
         const handleVerify = useCallback(
             (submittedCode?: string) => {
-                // The keyboard done-key can fire again while the first
-                // verify is still in flight; a single-use code would 400 on
-                // the second attempt.
-                if (verifyReset.isPending) return
+                if (isVerifyingRef.current) return
                 const value = (submittedCode ?? code).trim()
                 if (value.length !== CARD_VERIFICATION_CODE_LENGTH) return
                 trackEvent(CardEvent.RecoverResetVerifyCode)
+                isVerifyingRef.current = true
                 const verify = async () => {
                     try {
                         const token = await verifyResetAsync({
@@ -138,18 +140,13 @@ export const useCardForgotPasswordVerifyScreen =
                             return
                         }
                         await showError(error, apiError)
+                    } finally {
+                        isVerifyingRef.current = false
                     }
                 }
                 void verify()
             },
-            [
-                verifyResetAsync,
-                verifyReset.isPending,
-                code,
-                email,
-                navigation,
-                showError,
-            ],
+            [verifyResetAsync, code, email, navigation, showError],
         )
 
         return {
