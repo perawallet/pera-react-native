@@ -15,6 +15,7 @@ import { create } from 'zustand'
 import {
     guardedPersist,
     quarantineKeyFor,
+    readQuarantine,
     readQuarantinedStates,
     type GuardedPersistOptions,
     type QuarantinableStorage,
@@ -927,5 +928,59 @@ describe('guardedPersist run reporting', () => {
         )
 
         expect(store.getState().items).toEqual(['a'])
+    })
+})
+
+describe('readQuarantine', () => {
+    const entry = {
+        reason: 'unreadable',
+        storedVersion: 1,
+        codeVersion: 2,
+        quarantinedAt: 10,
+        raw: 'blob',
+    }
+
+    it('reads the entries without writing', () => {
+        const storage = createMemoryStorage()
+        storage.data.set(quarantineKeyFor(NAME), JSON.stringify([entry]))
+        const setItem = vi.spyOn(storage, 'setItem')
+        const removeItem = vi.spyOn(storage, 'removeItem')
+
+        const result = readQuarantine(storage, NAME)
+
+        expect(result).toEqual({ status: 'read', value: [entry] })
+        expect(setItem).not.toHaveBeenCalled()
+        expect(removeItem).not.toHaveBeenCalled()
+    })
+
+    it('is absent when nothing was quarantined', () => {
+        expect(readQuarantine(createMemoryStorage(), NAME)).toEqual({
+            status: 'absent',
+        })
+    })
+
+    it('fails as corrupt when the stored value is not an array', () => {
+        const storage = createMemoryStorage()
+        storage.data.set(quarantineKeyFor(NAME), '{"not":"an array"}')
+
+        expect(readQuarantine(storage, NAME)).toEqual({
+            status: 'failed',
+            reason: 'corrupt',
+        })
+    })
+
+    it('fails as unavailable when the storage throws', () => {
+        const storage: QuarantinableStorage = {
+            getItem: () => {
+                throw new Error('locked')
+            },
+            setItem: vi.fn(),
+            removeItem: vi.fn(),
+        }
+
+        expect(readQuarantine(storage, NAME)).toEqual({
+            status: 'failed',
+            reason: 'unavailable',
+        })
     })
 })

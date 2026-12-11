@@ -44,12 +44,14 @@ import type {
     AccountChains,
     AccountCustody,
     HdIndex,
+    ChainAccount,
     HoldingRestriction,
     LocalCustody,
     WalletAccount,
 } from './models'
 import { deriveClaimedKey, type ClaimOwner } from './key-claims'
 import type { SignerResolution } from './signer-resolution'
+import type { KeystoreSnapshot } from './credentials/credentialScheme'
 
 /**
  * The id a chain gives one of its account kinds (`kindIdOf`). The account
@@ -137,6 +139,15 @@ export type LocalKeyKind = {
     typicalWordCounts?: readonly number[]
     /** False: reachable only from its own import entry, never from a word count. */
     isAutoDetected: boolean
+}
+
+/** One key as the keystore snapshot lists it. */
+export type KeystoreEntry = KeystoreSnapshot[number]
+
+/** What a chain rebuilds of an account record from a signing key it minted. */
+export type RecoveredKeyRecord = {
+    custody: LocalCustody
+    entry: ChainAccount
 }
 
 export type DecodedAccountRecord = {
@@ -451,6 +462,17 @@ export interface AccountsChainAdapter {
      * throws. Absent on a chain whose records never held one.
      */
     decodeLegacyAuthority?(raw: unknown): Optional<DecodedLegacyAuthority>
+    /**
+     * The custody and chain entry of the account `key` signs for, rebuilt from
+     * the keystore alone, or `undefined` for a seed, secret, passkey or any key
+     * another chain minted. Never throws. Absent on a chain whose keys can't be
+     * told from the keystore entry.
+     */
+    recoverKeyRecord?(
+        key: KeystoreEntry,
+        keys: KeystoreSnapshot,
+        scope: ChainScope,
+    ): Optional<RecoveredKeyRecord>
     /** Absent on a chain without multisig accounts. */
     readonly multisigNative?: AccountMultisigNativeOps
     /** Absent on a chain whose only software accounts are HD. */

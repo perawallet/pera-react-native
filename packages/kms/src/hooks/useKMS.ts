@@ -15,7 +15,6 @@ import type { Key } from '@algorandfoundation/keystore-core'
 import type { PQSchemeId } from '../crypto/pq/types'
 import {
     generateOrderedUniqueId,
-    logger,
     type Optional,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
@@ -43,12 +42,7 @@ import { useQuantum } from './useQuantum'
 export type { QuantumKeyResult } from './useQuantum'
 import { useHDWallet } from './useHDWallet'
 export type { HDWalletKeyResult } from './useHDWallet'
-import { isPasskeyMainKey, usePasskeyMainKey } from './usePasskeyMainKey'
-import {
-    getKeystoreStore,
-    hasKeyMaterial,
-    isPasskeyCredentialType,
-} from '@perawallet/wallet-extension-provider'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { useKMSService } from './useKMSServices'
 import { useKeystoreKeys } from './useKeystoreState'
 import { entropyToIndices, isValidBip39Indices } from '../crypto/hdwallet-utils'
@@ -56,6 +50,7 @@ import { algo25SeedToIndices } from '../crypto/algo25-utils'
 import { commitSecret, withSecret } from '../storage/secrets'
 import { resolvePQSigningInfo } from '../crypto/pq/resolvePQSigningInfo'
 import { createKmsCore } from '../core/createKmsCore'
+import { removeKeyTree } from '../core/removeKeyTree'
 
 export type ExecuteWithMnemonicHandler<T> = (
     indices: Uint16Array,
@@ -74,7 +69,6 @@ const useKMSImpl = (options?: UseKMSOptions) => {
         useHDWallet()
     const { deleteKey, keyStore, withExportedKey, checkAccess } =
         useKMSService()
-    const { ensurePasskeyMainKey } = usePasskeyMainKey()
 
     // All seed keys mapped by id for quick lookup. No private data is exposed here
     const seeds = useMemo(() => {
@@ -115,81 +109,10 @@ const useKMSImpl = (options?: UseKMSOptions) => {
         [childToParent],
     )
 
-    /**
-     * Removes a top-level key (typically a seed) and every keystore entry
-     * reachable from it through `metadata.parentKeyId`. Transitive, because the
-     * passkey main key parents on the BIP39 entropy child and a surviving main
-     * key gets adopted by the next wallet, whose passkeys would then derive
-     * from a discarded mnemonic.
-     *
-     * The device has exactly one main key, so this can strip it from every
-     * other wallet. Nothing else would re-mint it (`ensurePasskeyMainKey`'s only
-     * other caller is wallet creation, and `repairs/0003` is ledgered one-shot),
-     * so this does, below.
-     *
-     * Passkey credentials that carry their own sealed material are spared:
-     * every credential the native provider stores, in `k/`+`m/` on Android
-     * and at a bare id on iOS (where it never reaches `liveKeys` at all), keeps
-     * signing after its wallet is gone. The extension's `hd-derived-p256`
-     * records hold no private key of their own and re-derive from the main
-     * key, so they go with it.
-     */
     const removeKeyAndChildren = useCallback(
-        async (rootKeyId: string): Promise<void> => {
-            const liveKeys = getKeystoreStore().state.keys
-            const doomed = new Set<string>([rootKeyId])
-            // Re-sweep until nothing new is found: the store is in no
-            // particular order, so a grandchild may precede its parent.
-            let grew = true
-            while (grew) {
-                grew = false
-                for (const k of liveKeys) {
-                    if (doomed.has(k.id)) continue
-                    if (isPasskeyCredentialType(k.type) && hasKeyMaterial(k.id))
-                        continue
-                    const parentKeyId = (k.metadata as Record<string, unknown>)
-                        ?.parentKeyId
-                    if (
-                        typeof parentKeyId === 'string' &&
-                        doomed.has(parentKeyId)
-                    ) {
-                        doomed.add(k.id)
-                        grew = true
-                    }
-                }
-            }
-
-            for (const id of doomed) {
-                if (id === rootKeyId) continue
-                await keyStore.remove(id)
-            }
-            await keyStore.remove(rootKeyId)
-
-            const survivors = liveKeys.filter(k => !doomed.has(k.id))
-            const lostMainKey =
-                liveKeys.some(k => doomed.has(k.id) && isPasskeyMainKey(k)) &&
-                !survivors.some(isPasskeyMainKey)
-            if (!lostMainKey) return
-
-            // A surviving seed may belong to an old abandoned import.
-            const anchors = getPasskeyAnchorSeedIds?.(survivors)
-            const heir = survivors
-                .filter(k => isSeedKey(k) && anchors?.has(k.id))
-                .map(k => k.id)
-                .sort()
-                .find(id => entropyChildIdOf(id, survivors))
-            if (!heir) return
-
-            try {
-                await ensurePasskeyMainKey(heir)
-            } catch (error) {
-                // The deletion itself succeeded; surfacing a re-mint failure as
-                // a failed wallet removal would be the bigger lie. Passkeys
-                // then fall back to the deprecated XHD-root derivation.
-                logger.error('passkey main key re-mint failed', { error })
-            }
-        },
-        [keyStore, ensurePasskeyMainKey, getPasskeyAnchorSeedIds],
+        (rootKeyId: string): Promise<void> =>
+            removeKeyTree(rootKeyId, getPasskeyAnchorSeedIds),
+        [getPasskeyAnchorSeedIds],
     )
 
     const getKey = useCallback(

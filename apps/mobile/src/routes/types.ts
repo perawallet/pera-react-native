@@ -51,6 +51,7 @@ import type {
 
 export type RootStackParamList = {
     MigrationSplash: undefined
+    FoundWallets: undefined
     Onboarding: NavigatorScreenParams<OnboardingStackParamList>
     TabBar: NavigatorScreenParams<TabBarStackParamList>
     ScanQR: undefined

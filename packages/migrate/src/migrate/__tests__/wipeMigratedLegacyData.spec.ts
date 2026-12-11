@@ -22,7 +22,11 @@ const {
     wipeAllowedMock,
 } = vi.hoisted(() => ({
     wipeAllowedMock: vi.fn(() => true),
-    accountsStoreMock: { accounts: [] as WalletAccount[] },
+    accountsStoreMock: {
+        accounts: [] as WalletAccount[],
+        preservedRecords: [] as { raw: string }[],
+        isTrusted: true,
+    },
     hydrationMock: {
         hasHydrated: vi.fn(() => true),
         finishListeners: [] as (() => void)[],
@@ -52,6 +56,9 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         getState: () => accountsStoreMock,
         persist: hydrationMock,
     },
+    isAccountsStoreTrustedForDeletion: () => accountsStoreMock.isTrusted,
+    isNamedByPreservedRecord: (value: string, records: { raw: string }[]) =>
+        records.some(({ raw }) => raw.includes(JSON.stringify(value))),
     chainAccountOf: (account: WalletAccount, chainId: string) =>
         account.chains[chainId as 'algorand'],
     isWatchAccount: (account: { custody?: { kind?: string } }) =>
@@ -196,6 +203,8 @@ describe('wipeMigratedLegacyData', () => {
         setMigrationOutcomeSink(sink)
         wipeAllowedMock.mockReturnValue(true)
         accountsStoreMock.accounts = [localAccount('ADDR')]
+        accountsStoreMock.preservedRecords = []
+        accountsStoreMock.isTrusted = true
         hydrationMock.hasHydrated.mockReturnValue(true)
         keystoreMock.ids = new Set(['kp-ADDR'])
         keystoreMock.parents = new Map()
@@ -272,6 +281,36 @@ describe('wipeMigratedLegacyData', () => {
         const { service } = buildService()
 
         expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('wiped')
+    })
+
+    it('keeps the legacy store while the accounts store is hydrated but untrusted', async () => {
+        accountsStoreMock.accounts = []
+        accountsStoreMock.isTrusted = false
+        gateMock.removedKeyAddresses = ['ADDR']
+        const { service } = buildService()
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+            'accounts-not-hydrated',
+        )
+        expect(service.getLegacyData).not.toHaveBeenCalled()
+        expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'deferred', reason: 'not-hydrated' }),
+        ])
+    })
+
+    it('keeps the legacy key of a removed address a preserved record names', async () => {
+        accountsStoreMock.accounts = []
+        accountsStoreMock.preservedRecords = [
+            { raw: JSON.stringify({ address: 'ADDR' }) },
+        ]
+        gateMock.removedKeyAddresses = ['ADDR']
+        const { service } = buildService()
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+            'keyed-account-removed',
+        )
+        expect(service.wipeLegacyData).not.toHaveBeenCalled()
     })
 
     it('wipes once every step is done and each key is held by the keystore', async () => {

@@ -38,6 +38,7 @@ import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import {
     backfillAccountRecords,
     hydrateAccountChainStates,
+    reconcileAccountsAndKeys,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -202,10 +203,12 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 // bootstrap: the alternative is presenting an empty wallet,
                 // which is what prompts users to wipe and re-onboard on top of
                 // keys that were still on disk.
+                let undecodableKeyRecordCount = 0
                 const keystoreBranch = runKeystoreMaintenance(
                     keystoreMaintenanceDependencies,
                 )
                     .then(({ repair, passkeySplit, failedDecodeIds }) => {
+                        undecodableKeyRecordCount = failedDecodeIds.length
                         if (failedDecodeIds.length > 0) {
                             // Non-fatal this session, but these exact records
                             // will fail the strict hydration at the next cold
@@ -274,6 +277,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 // Needs the hydrated keystore and accounts store, both awaited above.
                 backfillAccountRecords()
+
+                // Never rejects: a pass that defers or fails leaves the app booting.
+                await reconcileAccountsAndKeys({ undecodableKeyRecordCount })
 
                 // Runs before the splash lifts so signing never reads an unhydrated slice.
                 await hydrateAccountChainStates()

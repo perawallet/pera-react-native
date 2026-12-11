@@ -1471,6 +1471,29 @@ describe('useAccountsStore', () => {
             expect(module.isAccountsStoreWriteBlocked()).toBe(true)
         })
 
+        test('is untrusted for deletion before hydration and after an unreadable load, trusted once a read succeeds', async () => {
+            const kv = getProvider().keyValueStorage
+            kv.setItem(STORE_KEY, persisted)
+            isReadable = false
+            const read = kv.getItem
+            vi.spyOn(kv, 'getItem').mockImplementation(key => {
+                if (key === STORE_KEY && !isReadable) {
+                    throw new Error('locked')
+                }
+                return read(key)
+            })
+            const module = await loadStore()
+            expect(module.isAccountsStoreTrustedForDeletion()).toBe(false)
+
+            await module.rehydrateAccountsStore()
+            expect(module.useAccountsStore.persist.hasHydrated()).toBe(true)
+            expect(module.isAccountsStoreTrustedForDeletion()).toBe(false)
+
+            isReadable = true
+            await module.ensureAccountsWritable()
+            expect(module.isAccountsStoreTrustedForDeletion()).toBe(true)
+        })
+
         test('ensureAccountsWritable resolves at once when nothing failed', async () => {
             getProvider().keyValueStorage.setItem(STORE_KEY, persisted)
             const module = await loadStore()

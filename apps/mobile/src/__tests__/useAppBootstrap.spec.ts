@@ -91,6 +91,7 @@ const mocks = vi.hoisted(() => {
         applyLaunchAccountPreference: vi.fn(),
         hydrateAccountChainStates: vi.fn(),
         backfillAccountRecords: vi.fn(),
+        reconcileAccountsAndKeys: vi.fn(),
     }
 })
 
@@ -160,6 +161,8 @@ vi.mock('@perawallet/wallet-core-settings', () => ({
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     backfillAccountRecords: () => mocks.backfillAccountRecords(),
     hydrateAccountChainStates: () => mocks.hydrateAccountChainStates(),
+    reconcileAccountsAndKeys: (options: unknown) =>
+        mocks.reconcileAccountsAndKeys(options),
     useAccountsStore: {
         getState: () => ({
             applyLaunchAccountPreference: mocks.applyLaunchAccountPreference,
@@ -229,6 +232,8 @@ describe('useAppBootstrap', () => {
         mocks.initializeDatabase.mockResolvedValue(undefined)
         mocks.seedNativeAssets.mockResolvedValue(undefined)
         mocks.hydrateAccountChainStates.mockResolvedValue(undefined)
+        mocks.reconcileAccountsAndKeys.mockReset()
+        mocks.reconcileAccountsAndKeys.mockResolvedValue(undefined)
         mocks.runPasskeyAutofillBootstrap.mockResolvedValue(undefined)
         mocks.configOverrides = {}
         mocks.settingsState.language = 'system'
@@ -264,6 +269,54 @@ describe('useAppBootstrap', () => {
         expect(result.current.persister).toBeDefined()
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
         expect(mocks.backfillAccountRecords).toHaveBeenCalledTimes(1)
+    })
+
+    it('reconciles accounts and keys after the record backfill and before the chain-state slice hydrates', async () => {
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.reconcileAccountsAndKeys).toHaveBeenCalledTimes(1)
+        expect(
+            mocks.backfillAccountRecords.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+            mocks.reconcileAccountsAndKeys.mock.invocationCallOrder[0],
+        )
+        expect(
+            mocks.reconcileAccountsAndKeys.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+            mocks.hydrateAccountChainStates.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('tells the reconciliation how many keystore records could not be decoded', async () => {
+        mocks.runKeystoreMaintenance.mockResolvedValue({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: ['a', 'b'],
+        })
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.reconcileAccountsAndKeys).toHaveBeenCalledWith({
+            undecodableKeyRecordCount: 2,
+        })
+    })
+
+    it('still bootstraps when the reconciliation defers', async () => {
+        mocks.reconcileAccountsAndKeys.mockResolvedValue(undefined)
+
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
     })
 
     it('stays unbootstrapped until the chain-state slice has hydrated', async () => {

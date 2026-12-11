@@ -11,7 +11,10 @@
  */
 
 import { NavigationContainer } from '@react-navigation/native'
-import { useHasAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    useFoundAccounts,
+    useHasAccounts,
+} from '@perawallet/wallet-core-accounts'
 import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { BottomSheetManager } from '@modules/bottom-sheet'
@@ -50,6 +53,7 @@ import { TransactionDetailsScreen } from '@modules/signing/routes'
 import { GroupTransactionListScreen } from '@modules/algorand/routes'
 import { useIsOnboarding } from '@modules/onboarding'
 import { MigrationSplashScreen } from '@modules/migration'
+import { FoundWalletsScreen } from '@modules/account-recovery/routes'
 
 import type { RootStackParamList } from './types'
 import { fullScreenLayout, safeAreaLayout } from '@layouts/index'
@@ -85,6 +89,7 @@ export const MainRoutes = () => {
     const hasAccounts = useHasAccounts()
     const { isOnboarding } = useIsOnboarding()
     const { needsMigration } = useNeedsMigration()
+    const { isOffered: isFoundWalletsOffered } = useFoundAccounts()
     const isPeraCardEnabled = useIsPeraCardEnabled()
     const isAllowed = useCapabilityCheck()
     // A multichain build shows the native Discover, which owns the search
@@ -111,6 +116,12 @@ export const MainRoutes = () => {
                         name='MigrationSplash'
                         component={MigrationSplashScreen}
                         options={{ statusBarStyle: 'dark' }}
+                    />
+                )}
+                {!needsMigration && isFoundWalletsOffered && (
+                    <RootStack.Screen
+                        name='FoundWallets'
+                        component={FoundWalletsScreen}
                     />
                 )}
                 {!needsMigration && showOnboarding && (
