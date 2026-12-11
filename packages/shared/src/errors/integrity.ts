@@ -12,6 +12,7 @@
 
 import { isHTTPError } from 'ky'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { readBearerExpiry } from '../utils/jwt'
 import { AppError, ErrorCategory, ErrorSeverity } from './base'
 
 const INTEGRITY_CODE_PREFIX = 'APP_INTEGRITY_'
@@ -64,20 +65,6 @@ export class IntegrityRequiredError extends AppError {
 export const isIntegrityRequiredError = (
     error: unknown,
 ): error is IntegrityRequiredError => error instanceof IntegrityRequiredError
-
-// The claim is read, never trusted: it only names which token the backend
-// refused, so the worker replaces that token and no newer one.
-const readBearerExpiry = (bearer: string): number | null => {
-    try {
-        const payload = bearer.split('.')[1]
-        if (!payload) return null
-        const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-        const exp = (JSON.parse(json) as { exp?: unknown }).exp
-        return typeof exp === 'number' ? exp * 1000 : null
-    } catch {
-        return null
-    }
-}
 
 /**
  * The integrity refusal a Pera backend HTTP error stands for, or null. Only a

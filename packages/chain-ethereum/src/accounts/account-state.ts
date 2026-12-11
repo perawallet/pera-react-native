@@ -33,7 +33,9 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { upsertAssets } from '@perawallet/wallet-core-assets'
 import {
+    createIntegrityHolds,
     isChainRefusedError,
+    isIntegrityRequiredError,
     isPeraNetworkError,
     isPeraServiceUnavailableError,
     logger,
@@ -891,8 +893,11 @@ const coalescedAccountReads = (
         })
 }
 
+// The extension's refusals arrive as IntegrityRequiredError, not as a 401.
 const isRefusedCredential = (error: unknown): boolean =>
-    isPeraNetworkError(error) && (error.status === 401 || error.status === 403)
+    isIntegrityRequiredError(error) ||
+    (isPeraNetworkError(error) &&
+        (error.status === 401 || error.status === 403))
 
 // A full account pass on every block would hammer a public RPC on a fast chain;
 // the fallback only runs when block following is down, so a slow refresh is the
@@ -924,9 +929,10 @@ const fetchChangeSignal = (
     backfillAccounts: ReadonlySet<string>,
     detection: Detection,
 ): EthereumAccountStateOps['fetchChangeSignal'] => {
-    // A refused key or integrity token won't fix itself before a restart, so
-    // the scope stops asking and follows the RPC head instead.
+    // A refused key or native integrity token won't fix itself before a restart,
+    // so the scope follows the RPC head instead; integrityHolds lift sooner.
     const refusedScopes = new Set<string>()
+    const integrityHolds = createIntegrityHolds()
     return async (addresses, scope, cursor) => {
         const key = `${scope.chainId}/${scope.networkId}`
         // Tokens arrive without touching the address's own activity, so a scan
@@ -958,7 +964,7 @@ const fetchChangeSignal = (
         }
         // Plain JSON-RPC can't say which addresses a block touched, so the
         // head stands in for them, paced by readHeadSignal.
-        if (refusedScopes.has(key)) {
+        if (refusedScopes.has(key) || integrityHolds.isHeld(key)) {
             return readHeadSignal(ctx, chain, scope, cursor)
         }
         const { services } = ctx.getPeraBackend(scope)
@@ -993,7 +999,8 @@ const fetchChangeSignal = (
                 return readHeadSignal(ctx, chain, scope, cursor)
             }
             if (!isRefusedCredential(error)) throw error
-            refusedScopes.add(key)
+            if (isIntegrityRequiredError(error)) integrityHolds.hold(key, error)
+            else refusedScopes.add(key)
             return readHeadSignal(ctx, chain, scope, cursor)
         }
         if (answer.refresh && answer.round !== undefined) {

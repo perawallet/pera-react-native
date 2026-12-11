@@ -11,9 +11,9 @@
  */
 
 // The extension without a valid integrity token: a Pera read refused with an
-// APP_INTEGRITY_* code travels the real request layer as IntegrityRequiredError,
-// and the surface renders the integrity arm for the access state the worker
-// reports, never the generic error. The worker itself is out of scope: its
+// APP_INTEGRITY_* code, or held back for want of any token, travels the real
+// request layer as IntegrityRequiredError, and the surface renders the
+// integrity arm for the access state the worker reports, never the generic error. The worker itself is out of scope: its
 // facts are applied to the UI realm's access store directly. Copy is asserted
 // by key: this project renders i18n keys.
 
@@ -38,6 +38,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
         ...actual,
         config: {
             ...actual.config,
+            backendAPIKey: '',
             webIntegrityMintEnabled: true,
             webIntegrityBearerEnabled: true,
         },
@@ -73,6 +74,8 @@ const { getTheme } = await import('@theme/theme')
 setTestTheme(getTheme('light'))
 const { sendIntegrityControl } =
     await import('@perawallet/wallet-core-browser-runtime')
+const { setIntegrityTokenProvider } =
+    await import('@perawallet/wallet-core-shared')
 const { renderWithNavigation } =
     await import('@test-utils/renderWithNavigation')
 const { useIntegrityCheckFrameStore } =
@@ -99,6 +102,9 @@ const refuseCurrencies = (body: Record<string, unknown>) =>
         ),
     )
 
+// The token the realm would have adopted from the worker.
+const holdToken = (token: string) => setIntegrityTokenProvider(() => token)
+
 const applyWorkerFacts = (snapshot: IntegritySnapshot) =>
     act(() =>
         useIntegrityAccessStore.getState().applySnapshot(snapshot, Date.now()),
@@ -109,9 +115,10 @@ describe('Flow: Pera services without a valid integrity token', () => {
         useIntegrityAccessStore.getState().resetState()
         useIntegrityCheckFrameStore.getState().hide()
         vi.mocked(sendIntegrityControl).mockClear()
+        setIntegrityTokenProvider(() => null)
     })
 
-    it('Given the worker cannot mint, when a Pera read is refused, then the surface says Pera is unavailable and Retry asks the worker', async () => {
+    it('Given the worker cannot mint, when a Pera read is made, then it never leaves the device, the surface says Pera is unavailable and Retry asks the worker', async () => {
         applyWorkerFacts({
             ...EMPTY,
             lastFailure: {
@@ -121,10 +128,13 @@ describe('Flow: Pera services without a valid integrity token', () => {
                 isTransport: false,
             },
         })
-        refuseCurrencies({
-            error: 'App integrity token required',
-            code: 'APP_INTEGRITY_TOKEN_REQUIRED',
-        })
+        const currencyReads = vi.fn()
+        server.use(
+            http.get('*/v1/currencies/', () => {
+                currencyReads()
+                return HttpResponse.json(USD_EUR_GBP)
+            }),
+        )
 
         renderWithNavigation(SettingsCurrencyScreen, 'SettingsCurrency')
 
@@ -136,11 +146,13 @@ describe('Flow: Pera services without a valid integrity token', () => {
             },
         )
         expect(screen.queryByText('common.error.title')).toBeNull()
+        expect(currencyReads).not.toHaveBeenCalled()
         fireEvent.click(screen.getByText('integrityCheck.banner.retry'))
         expect(sendIntegrityControl).toHaveBeenCalledWith({ kind: 'retry' })
     })
 
     it('Given the install must verify, when a Pera read is refused, then the surface offers Verify to the check host', async () => {
+        holdToken('unenrolled-jwt')
         applyWorkerFacts({
             ...EMPTY,
             lastFailure: {
@@ -184,6 +196,7 @@ describe('Flow: Pera services without a valid integrity token', () => {
         )
 
         applyWorkerFacts({ ...EMPTY, tokenExpiresAt: Date.now() + 900_000 })
+        holdToken('enrolled-jwt')
         server.use(mockListCurrencies({ response: USD_EUR_GBP }))
         fireEvent.click(screen.getByText('integrityCheck.banner.retry'))
 
@@ -198,6 +211,7 @@ describe('Flow: Pera services without a valid integrity token', () => {
     })
 
     it('Given a refusal without an integrity code, when the read fails, then it stays a plain error', async () => {
+        holdToken('enrolled-jwt')
         refuseCurrencies({ type: 'PermissionDenied', detail: 'nope' })
 
         renderWithNavigation(SettingsCurrencyScreen, 'SettingsCurrency')
