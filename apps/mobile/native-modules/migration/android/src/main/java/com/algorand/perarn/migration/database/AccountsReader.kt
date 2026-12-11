@@ -150,7 +150,7 @@ internal class AccountsReader(
             )
             LegacyRead.Read(
                 ReadRows(
-                    reads.flatMap { it.valueOrNull()?.rows.orEmpty() },
+                    reads.flatMap { it.valueOrNull()?.rows.orEmpty() }, // allow-swallow: readRows is Read or Absent (a throwing query fails the whole open), and a missing table holds no secret
                     reads.sumOf { it.valueOrNull()?.skipped ?: 0 },
                 ),
             )

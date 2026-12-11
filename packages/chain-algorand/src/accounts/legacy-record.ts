@@ -14,7 +14,7 @@ import type {
     AccountChains,
     AccountCustody,
     ChainAccount,
-    DecodedAccountRecord,
+    DecodedLegacyRecord,
     HardwareWalletDetails,
 } from '@perawallet/wallet-core-accounts'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -112,11 +112,12 @@ const currentCustody = (custody: LegacyCustody): AccountCustody =>
  * An existing `custody` wins over a contradicting `type`, and existing chain
  * entries over the top-level fields. A record whose kind doesn't decode
  * becomes a watch account with no key, since a key left on it would read as
- * signable; the user keeps its address and balance either way.
+ * signable; the user keeps its address and balance either way, and the record
+ * is reported as downgraded.
  */
 export const decodeAlgorandLegacyRecord = (
     raw: unknown,
-): Optional<DecodedAccountRecord> => {
+): Optional<DecodedLegacyRecord> => {
     const record = asLegacyRecord(raw)
     if (!record) return undefined
     const entry = record.chains?.[ALGORAND_CHAIN_ID] ?? entryOf(record)
@@ -128,18 +129,24 @@ export const decodeAlgorandLegacyRecord = (
         // Only a local account signs with a key of its own.
         const { keyPairId, ...keyless } = entry
         return {
-            custody,
-            chains: {
-                ...record.chains,
-                [ALGORAND_CHAIN_ID]:
-                    custody.kind === 'local' && keyPairId
-                        ? { ...keyless, keyPairId }
-                        : keyless,
+            record: {
+                custody,
+                chains: {
+                    ...record.chains,
+                    [ALGORAND_CHAIN_ID]:
+                        custody.kind === 'local' && keyPairId
+                            ? { ...keyless, keyPairId }
+                            : keyless,
+                },
             },
+            isDowngraded: false,
         }
     }
     return {
-        custody: { kind: 'watch' },
-        chains: { [ALGORAND_CHAIN_ID]: { address: entry.address } },
+        record: {
+            custody: { kind: 'watch' },
+            chains: { [ALGORAND_CHAIN_ID]: { address: entry.address } },
+        },
+        isDowngraded: true,
     }
 }

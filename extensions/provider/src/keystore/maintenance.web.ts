@@ -11,6 +11,8 @@
  */
 
 import type { Key } from '@algorandfoundation/keystore-core'
+import { readAbsent } from '@perawallet/wallet-core-shared'
+import type { MasterKeyStatus } from './maintenance'
 import type { QuantumMaterialRepairResult } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
 import type { PasskeySplitResult } from './passkeyCredentials/splitFlatPasskeyCredentials'
@@ -30,6 +32,8 @@ import type { FlatProviderCredential } from './passkeyCredentials/splitProviderC
  * - **Passkey credential split and material lookups** serve the Android
  *   credential provider's records. The extension's passkeys live in
  *   keystore-web and hold no material of their own.
+ * - **Master-key check** reads the Keychain copies of a key web does not have;
+ *   with no sealed material to open it never runs.
  * - **Storage wipe** deletes the MMKV records and master-key copies. Web keeps
  *   its engine key in the vault, which `destroyVault` removes.
  *
@@ -60,6 +64,13 @@ export const runPasskeyCredentialSplit =
     })
 
 export const hasKeyMaterial = (_id: string): boolean => false
+
+export const hasSealedMaterial = (): boolean => false
+
+export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => ({
+    result: readAbsent(),
+    copyFaults: [],
+})
 
 export const writePasskeyCredential = async (
     _masterKey: Uint8Array,

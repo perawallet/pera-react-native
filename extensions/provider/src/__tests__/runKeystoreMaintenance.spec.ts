@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Ordered log of the passes, so the assertions below are about *sequence*, not
 // just "was it called". `keystore.ready` now already sits behind
@@ -24,13 +24,16 @@ const mocks = vi.hoisted(() => ({
     readPersistedKeys: vi.fn(),
     runPasskeyCredentialSplit: vi.fn(),
     maintainKeystoreSnapshot: vi.fn(),
+    hasSealedMaterial: vi.fn(),
+    readMasterKeyStatus: vi.fn(),
+    createEngine: vi.fn(() => ({ ready: Promise.resolve() })),
 }))
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
     WithKeyStore: () => ({ key: { store: {} } }),
-    createReactNativeKeyStore: () => ({ ready: Promise.resolve() }),
+    createReactNativeKeyStore: mocks.createEngine,
     decode: vi.fn(),
     storage: { getAllKeys: () => [], getString: vi.fn() },
 }))
@@ -39,6 +42,8 @@ vi.mock('../keystore/maintenance', () => ({
     runMaterialRepair: mocks.runMaterialRepair,
     readPersistedKeys: mocks.readPersistedKeys,
     runPasskeyCredentialSplit: mocks.runPasskeyCredentialSplit,
+    hasSealedMaterial: mocks.hasSealedMaterial,
+    readMasterKeyStatus: mocks.readMasterKeyStatus,
 }))
 
 vi.mock('../keystore/migrations/keystoreSnapshot', async importOriginal => ({
@@ -69,7 +74,15 @@ vi.mock('before-after-hook', () => ({
     default: { Collection: class {} },
 }))
 
-import { getProvider, runKeystoreMaintenance } from '../singleton'
+import {
+    setMigrationOutcomeSink,
+    type MigrationOutcomeEvent,
+} from '@perawallet/wallet-core-shared'
+import {
+    KeystoreMasterKeyError,
+    getProvider,
+    runKeystoreMaintenance,
+} from '../singleton'
 
 const NO_REPAIR = { repaired: 0, failed: 0 }
 
@@ -82,6 +95,8 @@ describe('runKeystoreMaintenance', () => {
         mocks.readPersistedKeys.mockReset()
         mocks.runPasskeyCredentialSplit.mockReset()
         mocks.maintainKeystoreSnapshot.mockReset()
+        mocks.hasSealedMaterial.mockReset().mockReturnValue(false)
+        mocks.readMasterKeyStatus.mockReset()
 
         mocks.runMaterialRepair.mockImplementation(async () => {
             calls.push('repair')
@@ -252,5 +267,110 @@ describe('runKeystoreMaintenance', () => {
             failed: [],
         })
         warn.mockRestore()
+    })
+})
+
+describe('runKeystoreMaintenance master-key check', () => {
+    const events: MigrationOutcomeEvent[] = []
+
+    beforeEach(() => {
+        calls.length = 0
+        events.length = 0
+        // The singleton's own launch buffers revision events before any sink binds.
+        setMigrationOutcomeSink(() => {})
+        setMigrationOutcomeSink(event => events.push(event))
+        mocks.runMaterialRepair.mockReset().mockImplementation(async () => {
+            calls.push('repair')
+            return NO_REPAIR
+        })
+        mocks.readPersistedKeys.mockReset().mockImplementation(() => {
+            calls.push('reconcile')
+            return { keys: [{ id: 'k1' }], failedIds: [] }
+        })
+        mocks.runPasskeyCredentialSplit
+            .mockReset()
+            .mockResolvedValue({ split: [], normalized: [], failed: [] })
+        mocks.maintainKeystoreSnapshot.mockReset()
+        mocks.hasSealedMaterial.mockReset().mockReturnValue(true)
+        mocks.readMasterKeyStatus.mockReset().mockResolvedValue({
+            result: { status: 'read', value: true },
+            copyFaults: [],
+        })
+    })
+
+    afterEach(() => {
+        setMigrationOutcomeSink(null)
+    })
+
+    const expectNothingRan = () => {
+        expect(calls).toEqual([])
+        expect(mocks.maintainKeystoreSnapshot).not.toHaveBeenCalled()
+    }
+
+    test('does not read the master key when no sealed material exists', async () => {
+        mocks.hasSealedMaterial.mockReturnValue(false)
+
+        await runKeystoreMaintenance(deps)
+
+        expect(mocks.readMasterKeyStatus).not.toHaveBeenCalled()
+        expect(events).toEqual([])
+    })
+
+    test('carries on without an event when the master key reads', async () => {
+        await runKeystoreMaintenance(deps)
+
+        expect(calls).toEqual(['reconcile', 'repair'])
+        expect(events).toEqual([])
+    })
+
+    test('fails the boot and reports it when the master key is missing', async () => {
+        mocks.readMasterKeyStatus.mockResolvedValue({
+            result: { status: 'absent' },
+            copyFaults: ['missing'],
+        })
+
+        const failure = await runKeystoreMaintenance(deps).catch(error => error)
+
+        expect(failure).toBeInstanceOf(KeystoreMasterKeyError)
+        expect(failure.reason).toBe('missing')
+        expect(events).toEqual([
+            {
+                mechanism: 'keystore',
+                migrationId: 'keystore-maintenance/master-key',
+                operation: 'run',
+                outcome: 'deferred',
+                reason: 'undecryptable',
+            },
+        ])
+        expectNothingRan()
+    })
+
+    test('fails the boot with the read reason when the key is unavailable', async () => {
+        mocks.readMasterKeyStatus.mockResolvedValue({
+            result: { status: 'failed', reason: 'locked' },
+            copyFaults: ['locked'],
+        })
+
+        const failure = await runKeystoreMaintenance(deps).catch(error => error)
+
+        expect(failure).toBeInstanceOf(KeystoreMasterKeyError)
+        expect(failure.reason).toBe('locked')
+        expect(events).toEqual([expect.objectContaining({ reason: 'locked' })])
+        expectNothingRan()
+    })
+
+    test('boots on the next call without rebuilding the engine once the key reads', async () => {
+        mocks.readMasterKeyStatus.mockResolvedValueOnce({
+            result: { status: 'failed', reason: 'locked' },
+            copyFaults: ['locked'],
+        })
+        await expect(runKeystoreMaintenance(deps)).rejects.toBeInstanceOf(
+            KeystoreMasterKeyError,
+        )
+        const enginesBuilt = mocks.createEngine.mock.calls.length
+
+        await expect(runKeystoreMaintenance(deps)).resolves.toBeDefined()
+
+        expect(mocks.createEngine).toHaveBeenCalledTimes(enginesBuilt)
     })
 })

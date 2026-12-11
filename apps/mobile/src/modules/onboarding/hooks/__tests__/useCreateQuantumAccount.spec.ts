@@ -25,6 +25,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     >('@perawallet/wallet-core-accounts')
     return {
         ...actual,
+        ensureAccountsWritable: async () => {},
         postQuantumKeyKindOf: (chainId: ChainId) =>
             chainState.mintsPostQuantumKind
                 ? actual.postQuantumKeyKindOf(chainId)
@@ -175,7 +176,7 @@ describe('useCreateQuantumAccount', () => {
         )
         const { result } = render()
 
-        act(() => {
+        await act(async () => {
             result.current.createQuantumAccount()
             result.current.createQuantumAccount()
         })

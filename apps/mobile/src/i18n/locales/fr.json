@@ -161,7 +161,11 @@
             "support_failed": "Rendez-vous sur {{url}} dans votre navigateur pour contacter l’assistance.",
             "keystore": {
                 "title": "Erreur de données du wallet",
-                "body": "Pera n’a pas pu lire une partie des données du wallet stockées sur cet appareil et ne peut donc pas démarrer en toute sécurité. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et pourraient être perdues. Contactez l’assistance.\n\nSi vous avez votre passphrase de récupération, vos fonds sont en sécurité sur la blockchain."
+                "body": "Pera n’a pas pu lire une partie des données du wallet stockées sur cet appareil et ne peut donc pas démarrer en toute sécurité. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et pourraient être perdues. Contactez l’assistance.\n\nSi vous avez votre passphrase de récupération, vos fonds sont en sécurité sur la blockchain. Vous pouvez restaurer votre wallet sur un autre appareil : ouvrez Pera, choisissez « Importer un wallet », puis « Récupérer avec une passphrase »."
+            },
+            "keystore_locked": {
+                "title": "Déverrouillez votre appareil",
+                "body": "Pera ne peut pas lire les clés de vos portefeuilles tant que cet appareil est verrouillé. Déverrouillez votre appareil, puis appuyez sur « Réessayer ».\n\nNe supprimez pas et ne réinstallez pas l’application, et n’effacez pas ses données : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
             }
         }
     },
@@ -1472,7 +1476,8 @@
             "body": "Un problème semble être survenu. Veuillez réessayer et contacter l’assistance si le problème persiste.",
             "generic": "Une erreur est survenue lors du traitement de ce compte.",
             "no_hd_wallet": "Impossible de trouver l’Universal Wallet de ce compte.",
-            "token_unreadable": "Pera n’a pas pu lire les informations de ce token. Vérifiez l’adresse et réessayez."
+            "token_unreadable": "Pera n’a pas pu lire les informations de ce token. Vérifiez l’adresse et réessayez.",
+            "storage_unavailable": "Pera n’a pas pu lire vos comptes enregistrés et ne peut donc pas en enregistrer un nouveau pour le moment. Fermez Pera, rouvrez-la, puis réessayez."
         },
         "blockchain": {
             "generic": "Un problème est survenu lors de l’accès à la blockchain."

@@ -15,6 +15,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+    readMasterKey: vi.fn(),
     getAllKeys: vi.fn(() => [] as string[]),
     getString: vi.fn(),
     decode: vi.fn(),
@@ -26,8 +27,9 @@ vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
     METADATA_PREFIX: 'k/',
     MATERIAL_PREFIX: 'm/',
+    MasterKeyNotFoundError: class MasterKeyNotFoundError extends Error {},
     decode: mocks.decode,
-    readMasterKey: vi.fn(),
+    readMasterKey: mocks.readMasterKey,
     storage: {
         getAllKeys: mocks.getAllKeys,
         getString: mocks.getString,
@@ -35,11 +37,17 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
     },
 }))
 
+import { MasterKeyNotFoundError } from '@algorandfoundation/react-native-keystore'
 import {
     hasKeyMaterial,
+    hasSealedMaterial,
+    readMasterKeyStatus,
     readPersistedKeys,
     writePasskeyCredential,
 } from '../maintenance'
+
+const keychainError = (code: string): Error =>
+    Object.assign(new Error('raw keychain message'), { code })
 
 describe('readPersistedKeys', () => {
     beforeEach(() => {
@@ -120,5 +128,103 @@ describe('writePasskeyCredential', () => {
             }),
         ).rejects.toThrow('cannot be stored in the split layout')
         expect(mocks.set).not.toHaveBeenCalled()
+    })
+})
+
+describe('hasSealedMaterial', () => {
+    beforeEach(() => {
+        mocks.getAllKeys.mockReset().mockReturnValue([])
+    })
+
+    test('is true only when an m/ record exists', () => {
+        mocks.getAllKeys.mockReturnValue(['k/a', 'k/b'])
+        expect(hasSealedMaterial()).toBe(false)
+
+        mocks.getAllKeys.mockReturnValue(['k/a', 'm/a'])
+        expect(hasSealedMaterial()).toBe(true)
+    })
+})
+
+describe('readMasterKeyStatus', () => {
+    beforeEach(() => {
+        mocks.readMasterKey.mockReset()
+    })
+
+    test('reports a readable key and zeroes the buffer it read', async () => {
+        const key = Buffer.alloc(32, 7)
+        mocks.readMasterKey.mockResolvedValue(key)
+
+        const status = await readMasterKeyStatus()
+
+        expect(status).toEqual({
+            result: { status: 'read', value: true },
+            copyFaults: [],
+        })
+        expect(key.every(byte => byte === 0)).toBe(true)
+    })
+
+    test('reports a missing key as absent', async () => {
+        mocks.readMasterKey.mockRejectedValue(new MasterKeyNotFoundError())
+
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'absent' },
+            copyFaults: ['missing'],
+        })
+    })
+
+    test.each([
+        ['-25308', 'locked'],
+        ['-34018', 'unavailable'],
+        ['-26275', 'corrupt'],
+        ['E_CRYPTO_FAILED', 'undecryptable'],
+        ['E_KEYSTORE_ACCESS_ERROR', 'unavailable'],
+        ['SOMETHING_ELSE', 'unknown'],
+        ['constructor', 'unknown'],
+    ])('maps Keychain code %s to %s', async (code, reason) => {
+        mocks.readMasterKey.mockRejectedValue(keychainError(code))
+
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'failed', reason },
+            copyFaults: [reason],
+        })
+    })
+
+    test('reports the failed copy when the other copy is missing', async () => {
+        mocks.readMasterKey.mockRejectedValue(
+            Object.assign(new Error('every copy'), {
+                errors: [
+                    keychainError('E_CRYPTO_FAILED'),
+                    new MasterKeyNotFoundError(),
+                ],
+            }),
+        )
+
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'failed', reason: 'undecryptable' },
+            copyFaults: ['undecryptable', 'missing'],
+        })
+    })
+
+    test('prefers locked when any copy is locked', async () => {
+        mocks.readMasterKey.mockRejectedValue(
+            Object.assign(new Error('every copy'), {
+                errors: [
+                    keychainError('E_CRYPTO_FAILED'),
+                    keychainError('-25308'),
+                ],
+            }),
+        )
+
+        const { result } = await readMasterKeyStatus()
+
+        expect(result).toEqual({ status: 'failed', reason: 'locked' })
+    })
+
+    test('never carries the raw Keychain message', async () => {
+        mocks.readMasterKey.mockRejectedValue(keychainError('-25308'))
+
+        const status = await readMasterKeyStatus()
+
+        expect(JSON.stringify(status)).not.toContain('raw keychain message')
     })
 })

@@ -20,16 +20,21 @@ import {
     AppError,
     ErrorCategory,
     logger,
+    migrationId,
+    reportMigrationOutcome,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { subtle } from './keystore/subtle'
 import { createPeraKeystore } from './keystore/createKeystore'
 import {
     clearKeystoreStorage,
+    hasSealedMaterial,
+    readMasterKeyStatus,
     readPersistedKeys,
     runMaterialRepair,
     runPasskeyCredentialSplit,
     wipeKeystoreStorage,
+    type MasterKeyFault,
 } from './keystore/maintenance'
 import type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
 import type { QuantumMaterialRepairResult } from './keystore/repairQuantumMaterial'
@@ -367,6 +372,54 @@ export class KeystoreHydrationError extends AppError {
     }
 }
 
+/**
+ * Sealed records exist but no master key copy can open them. Reported as a
+ * boot failure rather than left to surface as a failed signature, and carries
+ * only fault names: never key bytes or a raw Keychain message.
+ */
+export class KeystoreMasterKeyError extends AppError {
+    readonly reason: MasterKeyFault
+    readonly copyFaults: readonly MasterKeyFault[]
+
+    constructor(reason: MasterKeyFault, copyFaults: readonly MasterKeyFault[]) {
+        super(
+            `keystore master key unreadable while sealed material exists: ${reason}` +
+                (copyFaults.length > 1
+                    ? ` (copies: ${copyFaults.join(', ')})`
+                    : ''),
+            {
+                category: ErrorCategory.KMS,
+                reportCode: `keystore.master_key.${reason}`,
+            },
+        )
+        this.name = 'KeystoreMasterKeyError'
+        this.reason = reason
+        this.copyFaults = copyFaults
+    }
+}
+
+/**
+ * Never mints a key: with sealed records present, a new master key would
+ * orphan them for good. `missing` is reported as `undecryptable`, the
+ * outcome vocabulary's word for ciphertext present and key gone.
+ */
+const assertMasterKeyReadable = async (): Promise<void> => {
+    if (!hasSealedMaterial()) return
+    const { result, copyFaults } = await readMasterKeyStatus()
+    if (result.status === 'read') return
+
+    const reason: MasterKeyFault =
+        result.status === 'absent' ? 'missing' : result.reason
+    reportMigrationOutcome({
+        mechanism: 'keystore',
+        migrationId: migrationId('keystore-maintenance/master-key'),
+        operation: 'run',
+        outcome: 'deferred',
+        reason: reason === 'missing' ? 'undecryptable' : reason,
+    })
+    throw new KeystoreMasterKeyError(reason, copyFaults)
+}
+
 export type KeystoreMaintenanceResult = {
     repair: QuantumMaterialRepairResult
     /** What the Android passkey-credential split did this launch; empty elsewhere. */
@@ -389,6 +442,10 @@ export type KeystoreMaintenanceResult = {
  *
  * The ordering that remains is not incidental:
  *
+ * - The master key is checked right after `ready`, before anything reconciles
+ *   or repairs, and a launch that fails it is never recorded as healthy.
+ *   `ready` reads only MMKV, so a locked Keychain fails here rather than in
+ *   `ready`, and Retry after unlocking re-runs the check in the same process.
  * - `reconcileKeystore` runs first to pick up anything the Android passkey
  *   credential provider wrote from its own process while this process was not
  *   yet reading — `ready`'s hydration runs once per launch and nothing else
@@ -405,9 +462,10 @@ export type KeystoreMaintenanceResult = {
  *   something, since it re-reads every entry and paying that cost on a launch
  *   where nothing changed is pure cost.
  *
- * Throws if the keystore cannot hydrate. That is deliberate — the alternative
- * is presenting an empty wallet, which is what prompts users to wipe and
- * re-onboard on top of keys that are still on disk.
+ * Throws if the keystore cannot hydrate, or if sealed records exist and the
+ * master key cannot be read. That is deliberate — the alternative is an empty
+ * wallet, or accounts that only fail when signing, and both prompt users to
+ * wipe and re-onboard on top of keys that are still on disk.
  *
  * On web this is inert: `maintenance.web.ts` returns a zeroed repair result,
  * so nothing reconciles and callers need no platform branch.
@@ -428,6 +486,8 @@ export const runKeystoreMaintenance = async (
         }
         throw err
     }
+
+    await assertMasterKeyReadable()
 
     const failedDecodeIds = new Set((await reconcileKeystore()).failedIds)
     maintainKeystoreSnapshot({ isHealthy: failedDecodeIds.size === 0 })

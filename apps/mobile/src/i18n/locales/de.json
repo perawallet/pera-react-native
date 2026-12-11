@@ -161,7 +161,11 @@
             "support_failed": "Besuche {{url}} in deinem Browser, um den Support zu kontaktieren.",
             "keystore": {
                 "title": "Wallet-Datenfehler",
-                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher."
+                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher. Du kannst deine Wallet auf einem anderen Gerät wiederherstellen: Öffne Pera, wähle „Wallet importieren“ und dann „Mit Passphrase wiederherstellen“."
+            },
+            "keystore_locked": {
+                "title": "Entsperre dein Gerät",
+                "body": "Pera kann die Schlüssel deiner Wallets nicht lesen, solange dieses Gerät gesperrt ist. Entsperre dein Gerät und tippe dann auf „Erneut versuchen“.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel deiner Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
             }
         }
     },
@@ -1464,7 +1468,8 @@
             "body": "Es scheint ein Fehler aufgetreten zu sein. Bitte versuche es erneut und wende dich an den Support, falls das Problem weiterhin besteht.",
             "generic": "Bei der Verarbeitung dieses Kontos ist ein Fehler aufgetreten.",
             "no_hd_wallet": "Das Universal Wallet für dieses Konto konnte nicht gefunden werden.",
-            "token_unreadable": "Pera konnte die Details dieses Tokens nicht lesen. Prüfe die Adresse und versuche es erneut."
+            "token_unreadable": "Pera konnte die Details dieses Tokens nicht lesen. Prüfe die Adresse und versuche es erneut.",
+            "storage_unavailable": "Pera konnte deine gespeicherten Konten nicht lesen und kann deshalb gerade kein neues speichern. Schließe Pera, öffne es erneut und versuche es noch einmal."
         },
         "blockchain": {
             "generic": "Beim Zugriff auf die Blockchain ist ein Fehler aufgetreten."

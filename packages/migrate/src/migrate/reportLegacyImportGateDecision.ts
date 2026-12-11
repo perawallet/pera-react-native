@@ -56,6 +56,6 @@ export const reportLegacyImportGateDecision = (
             ...resultOf(decision),
         })
     } catch {
-        // Reporting never changes how the gate decides.
+        // allow-swallow: reporting never changes how the gate decides
     }
 }

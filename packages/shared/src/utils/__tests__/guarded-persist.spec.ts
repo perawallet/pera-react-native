@@ -603,3 +603,329 @@ describe('guardedPersist snapshots', () => {
         expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
     })
 })
+
+describe('guardedPersist writes blocked', () => {
+    let storage: ReturnType<typeof createMemoryStorage>
+    const v1Raw = stored({ list: ['a'] }, 1)
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        storage = createMemoryStorage()
+    })
+
+    it('reports an unreadable blob', () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        const onWritesBlocked = vi.fn()
+        const unreadable: QuarantinableStorage = {
+            ...storage,
+            getItem: () => {
+                throw new Error('decrypt failed')
+            },
+        }
+
+        createItemsStore(unreadable, { onWritesBlocked })
+
+        expect(onWritesBlocked).toHaveBeenCalledExactlyOnceWith('unreadable')
+    })
+
+    it('reports a quarantine copy that could not be written', () => {
+        storage.setItem(NAME, v1Raw)
+        const onWritesBlocked = vi.fn()
+        const failingCopy: QuarantinableStorage = {
+            ...storage,
+            setItem: (key, value) => {
+                if (key === quarantineKeyFor(NAME)) throw new Error('full')
+                storage.setItem(key, value)
+            },
+        }
+
+        createItemsStore(failingCopy, {
+            onWritesBlocked,
+            migrate: () => {
+                throw new Error('bad shape')
+            },
+        })
+
+        expect(onWritesBlocked).toHaveBeenCalledExactlyOnceWith(
+            'quarantine-failed',
+        )
+    })
+
+    it('reports a snapshot that could not be taken', () => {
+        storage.setItem(NAME, v1Raw)
+        const onWritesBlocked = vi.fn()
+        const full: QuarantinableStorage = {
+            ...storage,
+            setItem: (key, value) => {
+                if (key === snapshotKeyFor(NAME)) throw new Error('disk full')
+                storage.setItem(key, value)
+            },
+        }
+
+        createItemsStore(full, {
+            onWritesBlocked,
+            migrate: () => ({ items: [] }),
+        })
+
+        expect(onWritesBlocked).toHaveBeenCalledExactlyOnceWith(
+            'snapshot-failed',
+        )
+    })
+
+    it('does not fail hydration when the observer throws', () => {
+        storage.setItem(NAME, stored({ items: ['a'] }, 2))
+        const unreadable: QuarantinableStorage = {
+            ...storage,
+            getItem: () => {
+                throw new Error('decrypt failed')
+            },
+        }
+
+        const store = createItemsStore(unreadable, {
+            onWritesBlocked: () => {
+                throw new Error('observer')
+            },
+        })
+
+        expect(store.persist.hasHydrated()).toBe(true)
+    })
+
+    it('writes again once a later hydration reads the blob', async () => {
+        const raw = stored({ items: ['a'] }, 2)
+        storage.setItem(NAME, raw)
+        let isReadable = false
+        const flaky: QuarantinableStorage = {
+            ...storage,
+            getItem: key => {
+                if (key === NAME && !isReadable) throw new Error('locked')
+                return storage.getItem(key)
+            },
+        }
+        const store = createItemsStore(flaky, {})
+        store.getState().add('lost')
+        expect(storage.getItem(NAME)).toBe(raw)
+
+        isReadable = true
+        await store.persist.rehydrate()
+        store.getState().add('kept')
+
+        expect(JSON.parse(storage.getItem(NAME)!).state.items).toEqual([
+            'a',
+            'kept',
+        ])
+    })
+})
+
+describe('guardedPersist run reporting', () => {
+    let storage: ReturnType<typeof createMemoryStorage>
+    const v1Raw = stored({ list: ['a'] }, 1)
+    const migrateList = (state: unknown) => ({
+        items: (state as { list: string[] }).list,
+    })
+    const quiet = { critical: vi.fn(), warn: vi.fn() }
+    const kit = {
+        take: vi.fn(),
+        noteLaunch: vi.fn(),
+        releaseIfDue: vi.fn(),
+        discard: vi.fn(),
+    }
+
+    const createStore = (
+        reportRun: ReturnType<typeof vi.fn>,
+        options: Partial<
+            GuardedPersistOptions<ItemsState, { items: string[] }>
+        >,
+        snapshots: typeof kit | undefined = kit,
+    ) =>
+        create<ItemsState>()(
+            createGuardedPersist(
+                quiet,
+                snapshots,
+                reportRun,
+            )(
+                set => ({
+                    items: [],
+                    add: item =>
+                        set(state => ({ items: [...state.items, item] })),
+                }),
+                {
+                    name: NAME,
+                    storage: () => storage,
+                    version: 2,
+                    partialize: state => ({ items: state.items }),
+                    ...options,
+                },
+            ),
+        )
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        storage = createMemoryStorage()
+    })
+
+    it('reports applied with the counts the store supplies', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        createStore(reportRun, {
+            migrate: migrateList,
+            migrationCounts: (persisted, migrated, from) => ({
+                seen: (persisted as { list: string[] }).list.length,
+                changed: migrated.items.length + from,
+            }),
+        })
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(
+            NAME,
+            2,
+            { outcome: 'applied' },
+            { seen: 1, changed: 2 },
+        )
+    })
+
+    it('still reports applied, without counts, when the counts throw', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        const store = createStore(reportRun, {
+            migrate: migrateList,
+            migrationCounts: () => {
+                throw new Error('bad counts')
+            },
+        })
+
+        expect(store.getState().items).toEqual(['a'])
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'applied',
+        })
+    })
+
+    it('reports failed when migrate throws', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        createStore(reportRun, {
+            migrate: () => {
+                throw new Error('bad shape')
+            },
+        })
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'failed',
+            reason: 'threw',
+        })
+    })
+
+    it('reports failed when an async migrate rejects', async () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        const store = createStore(reportRun, {
+            migrate: () => Promise.reject(new Error('bad shape')),
+        })
+        await vi.waitFor(() => expect(store.persist.hasHydrated()).toBe(true))
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'failed',
+            reason: 'threw',
+        })
+    })
+
+    it('reports applied with counts when an async migrate resolves', async () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        const store = createStore(reportRun, {
+            migrate: state => Promise.resolve(migrateList(state)),
+            migrationCounts: () => ({ seen: 7 }),
+        })
+        await vi.waitFor(() => expect(store.persist.hasHydrated()).toBe(true))
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(
+            NAME,
+            2,
+            { outcome: 'applied' },
+            { seen: 7 },
+        )
+    })
+
+    it('reports failed, not applied, when the migrated state cannot be written back', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+        const write = storage.setItem
+        vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+            if (key === NAME) throw new Error('disk full')
+            return write(key, value)
+        })
+
+        createStore(reportRun, {
+            migrate: migrateList,
+            migrationCounts: () => ({ seen: 1 }),
+        })
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'failed',
+            reason: 'write-failed',
+        })
+    })
+
+    it('reports failed when the store has no migrate', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+
+        createStore(reportRun, {})
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'failed',
+            reason: 'threw',
+        })
+    })
+
+    it('reports deferred when the snapshot could not be taken', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+        const migrate = vi.fn(migrateList)
+
+        createStore(
+            reportRun,
+            { migrate },
+            {
+                ...kit,
+                take: () => {
+                    throw new Error('disk full')
+                },
+            },
+        )
+
+        expect(migrate).not.toHaveBeenCalled()
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'deferred',
+            reason: 'write-failed',
+        })
+    })
+
+    it.each([
+        ['at the code version', stored({ items: [] }, 2)],
+        ['from a newer build', stored({ items: [] }, 3)],
+    ])('reports nothing when the blob is %s', (_name, raw) => {
+        storage.setItem(NAME, raw)
+        const reportRun = vi.fn()
+
+        createStore(reportRun, { migrate: state => state as ItemsState })
+
+        expect(reportRun).not.toHaveBeenCalled()
+    })
+
+    it('does not let a throwing reporter fail the migration', () => {
+        storage.setItem(NAME, v1Raw)
+
+        const store = createStore(
+            vi.fn(() => {
+                throw new Error('reporter')
+            }),
+            { migrate: migrateList },
+        )
+
+        expect(store.getState().items).toEqual(['a'])
+    })
+})

@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
-import { decodeAlgorandLegacyRecord } from '../legacy-record'
+import { decodeAlgorandLegacyRecord as decodeLegacyRecord } from '../legacy-record'
 
 const ADDRESS = 'ADDR'
 
@@ -24,6 +24,9 @@ const DEVICE = {
 } as const
 
 const onAlgorand = (entry: object) => ({ [ALGORAND_CHAIN_ID]: entry })
+
+const decodeAlgorandLegacyRecord = (raw: unknown) =>
+    decodeLegacyRecord(raw)?.record
 
 describe('decodeAlgorandLegacyRecord', () => {
     it.each([
@@ -270,6 +273,48 @@ describe('decodeAlgorandLegacyRecord', () => {
                     ethereum: { address: '0xabc' },
                 },
             })
+        })
+    })
+
+    describe('isDowngraded', () => {
+        it.each([
+            [
+                'an HD record without details',
+                { type: 'hdWallet', address: ADDRESS, keyPairId: 'kp' },
+            ],
+            [
+                'a hardware record without details',
+                { type: 'hardware', address: ADDRESS },
+            ],
+            [
+                'an unknown type',
+                { type: 'mystery', address: ADDRESS, keyPairId: 'kp' },
+            ],
+            ['a record with no type', { address: ADDRESS, keyPairId: 'kp' }],
+        ])('is true for %s', (_, raw) => {
+            expect(decodeLegacyRecord(raw)?.isDowngraded).toBe(true)
+        })
+
+        it.each([
+            ['a watch type', { type: 'watch', address: ADDRESS }],
+            [
+                'a standalone record',
+                { type: 'standalone', address: ADDRESS, keyPairId: 'kp' },
+            ],
+            [
+                'a multisig record without details',
+                { type: 'multisig', address: ADDRESS },
+            ],
+            [
+                'an existing custody over a contradicting type',
+                {
+                    type: 'mystery',
+                    address: ADDRESS,
+                    custody: { kind: 'watch' },
+                },
+            ],
+        ])('is false for %s', (_, raw) => {
+            expect(decodeLegacyRecord(raw)?.isDowngraded).toBe(false)
         })
     })
 })

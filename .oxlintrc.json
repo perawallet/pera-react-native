@@ -328,6 +328,18 @@
         "**/test-utils/**",
         "**/__integration__/**",
         "**/*.spec.{ts,tsx}",
+        "**/*.test.{ts,tsx}"
+      ],
+      "rules": { "pera/no-swallowed-migration-errors": "error" }
+    },
+    {
+      "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "**/test-utils/**",
+        "**/__integration__/**",
+        "**/*.spec.{ts,tsx}",
         "**/*.test.{ts,tsx}",
         "packages/shared/src/**",
         "packages/chain-contract/src/**",

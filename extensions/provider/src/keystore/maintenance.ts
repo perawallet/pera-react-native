@@ -14,17 +14,29 @@ import type { Key } from '@algorandfoundation/keystore-core'
 import {
     MATERIAL_PREFIX,
     METADATA_PREFIX,
+    MasterKeyNotFoundError,
     decode,
     destroyMasterKey,
     readMasterKey,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    readAbsent,
+    readFailed,
+    readValue,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import {
     repairQuantumMaterial,
     type QuantumMaterialRepairResult,
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
+import {
+    masterKeyCopyFaults,
+    masterKeyReadReason,
+    type MasterKeyFault,
+} from './migrations/keychainFault'
 import { subtle } from './subtle'
 import {
     splitFlatPasskeyCredentials,
@@ -35,6 +47,8 @@ import {
     type FlatProviderCredential,
 } from './passkeyCredentials/splitProviderCredential'
 import { writeSplitProviderCredential } from './passkeyCredentials/splitCredentialStorage'
+
+export type { MasterKeyFault } from './migrations/keychainFault'
 
 /**
  * One-off repairs of the on-disk keystore, and the only place in the provider
@@ -107,6 +121,38 @@ export const runPasskeyCredentialSplit = (): Promise<PasskeySplitResult> =>
         subtle,
         masterKeyForRead: () => readMasterKey(),
     })
+
+export type MasterKeyStatus = {
+    readonly result: ReadResult<true>
+    /** The fault of each copy the read gave up on, in read order. */
+    readonly copyFaults: readonly MasterKeyFault[]
+}
+
+/** Whether any sealed `m/` record is in keystore storage. */
+export const hasSealedMaterial = (): boolean =>
+    keystoreStorage.getAllKeys().some(key => key.startsWith(MATERIAL_PREFIX))
+
+/**
+ * Reads the master key only to learn whether it can be read, and zeroes it
+ * before returning. Never mints one: it calls `readMasterKey` and nothing else.
+ */
+export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
+    let masterKey: Uint8Array
+    try {
+        masterKey = await readMasterKey()
+    } catch (error) {
+        if (error instanceof MasterKeyNotFoundError) {
+            return { result: readAbsent(), copyFaults: ['missing'] }
+        }
+        const copyFaults = masterKeyCopyFaults(error)
+        return {
+            result: readFailed(masterKeyReadReason(copyFaults)),
+            copyFaults,
+        }
+    }
+    masterKey.fill(0)
+    return { result: readValue(true), copyFaults: [] }
+}
 
 /** Whether `id` has sealed material of its own under `m/<id>`. */
 export const hasKeyMaterial = (id: string): boolean =>

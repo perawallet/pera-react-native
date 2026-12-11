@@ -11,7 +11,10 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    ensureAccountsWritable,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import {
     i18nKey,
     type ChainId,
@@ -78,6 +81,8 @@ export const useRunCreateAccount = (): UseRunCreateAccountResult => {
             openCreatingAccount()
             void deferToNextCycle(async () => {
                 try {
+                    // Before any key is minted: an account the store cannot save would be lost on restart.
+                    await ensureAccountsWritable()
                     const newAccount = await create()
                     if (!isMounted()) return
                     if (!newAccount) return

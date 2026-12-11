@@ -202,6 +202,7 @@ const createMigrationContext = (chainId: ChainId): MigrationContext => {
             mainKeyBySeed.set(seedKeyId, pending)
             // A failed keystore read would otherwise skip every passkey on this seed.
             pending.catch(() => {
+                // allow-swallow: only drops a cached rejection; the rejection still reaches the awaiting caller
                 if (mainKeyBySeed.get(seedKeyId) === pending) {
                     mainKeyBySeed.delete(seedKeyId)
                 }
@@ -375,6 +376,7 @@ export const migratePasskeys = async (
                 )
                 result[outcome] += 1
             } catch (err) {
+                // allow-swallow: counted in `result.failed` and logged
                 logger.error('[Migration] passkey import failed', {
                     credentialId: passkey.credentialId,
                     error: err,

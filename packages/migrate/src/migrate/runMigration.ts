@@ -81,6 +81,7 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
             pending,
         })
     } catch (err) {
+        // allow-swallow: only logs the step versions
         logger.error('[Migration] failed to log step versions', {
             error: toError(err),
         })
@@ -104,7 +105,7 @@ const reportAccountsStep = (
             ...result,
         })
     } catch {
-        // Reporting never changes how the migration ends.
+        // allow-swallow: reporting never changes how the migration ends
     }
 }
 
@@ -309,6 +310,7 @@ const runMigrationWithLegacyData = async (
             walletConnectSessionKeys,
         })
     } catch (err) {
+        // allow-swallow: returned below as `extras-threw`; the sentinel stays unset and the import runs again
         const error = toError(err)
         logger.error(
             '[Migration] runExtrasMigration threw; sentinel not set, will retry next launch',
@@ -379,6 +381,7 @@ const runMigrationWithLegacyData = async (
     try {
         await migration.markMigrationComplete(sourcePlatform)
     } catch (err) {
+        // allow-swallow: returned below as `mark-complete-threw`; the sentinel stays unset and the import runs again
         const error = toError(err)
         logger.error(
             '[Migration] markMigrationComplete threw; sentinel not set, will retry next launch',
@@ -438,6 +441,7 @@ const recordSucceededSteps = async (
         }
         await migration.setCompletedStepVersions(next)
     } catch (err) {
+        // allow-swallow: unrecorded step versions make the steps run again next launch
         logger.error('[Migration] failed to record step versions', {
             error: toError(err),
         })

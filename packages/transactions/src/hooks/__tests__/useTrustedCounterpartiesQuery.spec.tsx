@@ -201,7 +201,7 @@ describe('useTrustedCounterpartiesQuery', () => {
             vi.useRealTimers()
         })
 
-        it("stops holding Confirm once the sender's read runs past the deadline", async () => {
+        it('stops holding Confirm without a query error when no page arrives by the deadline', async () => {
             let readSignal: AbortSignal | undefined
             vi.mocked(fetchTrustedCounterparties).mockImplementation(
                 ({ signal }) => {
@@ -220,7 +220,17 @@ describe('useTrustedCounterpartiesQuery', () => {
             })
 
             await waitFor(() => expect(result.current.isPending).toBe(false))
-            expect(result.current.hasSenderHistory).toBe(false)
+            expect(result.current).toEqual({
+                data: [],
+                isPending: false,
+                hasSenderHistory: false,
+            })
+            expect(
+                queryClient
+                    .getQueryCache()
+                    .getAll()
+                    .map(query => query.state.error),
+            ).toEqual([null])
             expect(readSignal?.aborted).toBe(true)
         })
 
@@ -277,6 +287,79 @@ describe('useTrustedCounterpartiesQuery', () => {
                 paid('PAGE-ONE-PAYEE'),
                 paid('PAGE-TWO-PAYEE'),
             ])
+        })
+
+        it('keeps a payee an earlier complete read found when a refetch gets no page by the deadline', async () => {
+            vi.mocked(fetchTrustedCounterparties).mockResolvedValueOnce([
+                paid('EARLIER-PAYEE'),
+            ])
+            const { result } = render(['A'])
+            await waitFor(() =>
+                expect(result.current.hasSenderHistory).toBe(true),
+            )
+
+            vi.mocked(fetchTrustedCounterparties).mockImplementation(never)
+            void queryClient.refetchQueries()
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    TRUSTED_COUNTERPARTIES_DEADLINE_MS,
+                )
+            })
+
+            await waitFor(() =>
+                expect(result.current.hasSenderHistory).toBe(false),
+            )
+            expect(result.current.data).toEqual([paid('EARLIER-PAYEE')])
+        })
+
+        it('holds a reopened Confirm for the retry when no page has ever arrived, until the deadline', async () => {
+            vi.mocked(fetchTrustedCounterparties).mockImplementation(never)
+            const first = render(['A'])
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    TRUSTED_COUNTERPARTIES_DEADLINE_MS,
+                )
+            })
+            await waitFor(() =>
+                expect(first.result.current.isPending).toBe(false),
+            )
+            first.unmount()
+
+            const { result } = render(['A'])
+
+            expect(result.current.isPending).toBe(true)
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    TRUSTED_COUNTERPARTIES_DEADLINE_MS,
+                )
+            })
+            await waitFor(() => expect(result.current.isPending).toBe(false))
+            expect(result.current.hasSenderHistory).toBe(false)
+        })
+
+        it('does not hold a reopened Confirm for the retry once a page has arrived', async () => {
+            vi.mocked(fetchTrustedCounterparties).mockImplementation(
+                ({ onPage }) => {
+                    onPage?.([paid('EARLIER-PAYEE')])
+                    return never()
+                },
+            )
+            const first = render(['A'])
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    TRUSTED_COUNTERPARTIES_DEADLINE_MS,
+                )
+            })
+            await waitFor(() =>
+                expect(first.result.current.isPending).toBe(false),
+            )
+            first.unmount()
+
+            const { result } = render(['A'])
+
+            expect(fetchTrustedCounterparties).toHaveBeenCalledTimes(2)
+            expect(result.current.isPending).toBe(false)
+            expect(result.current.data).toEqual([paid('EARLIER-PAYEE')])
         })
     })
 
