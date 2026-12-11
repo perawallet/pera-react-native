@@ -117,19 +117,16 @@ const reportDatabaseOutcome = (
     result: MigrationOutcomeResult,
     counts?: Partial<MigrationCounts>,
 ): void => {
-    try {
-        const tag = newestTag()
-        if (tag === undefined) return
-        reportMigrationOutcome({
-            mechanism: 'sqlite',
-            migrationId: migrationId(tag),
-            operation,
-            ...(counts === undefined ? {} : { counts }),
-            ...result,
-        })
-    } catch {
-        // Reporting never throws into a launch.
-    }
+    const tag = newestTag()
+    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: no SQL migration ships
+    if (tag === undefined) return
+    reportMigrationOutcome({
+        mechanism: 'sqlite',
+        migrationId: migrationId(tag),
+        operation,
+        ...(counts === undefined ? {} : { counts }),
+        ...result,
+    })
 }
 
 // A failure while opening says nothing about the file's tables, so only an

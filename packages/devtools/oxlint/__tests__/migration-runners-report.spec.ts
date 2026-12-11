@@ -297,6 +297,14 @@ describe(RULE, () => {
                 ],
                 { runners: ['reportRun'] },
             ],
+            [
+                ['packages/accounts/src/reconcile/reconcileAccountsAndKeys.ts'],
+                { runners: ['report'] },
+            ],
+            [
+                ['packages/database/src/database.ts'],
+                { runners: ['reportDatabaseOutcome'] },
+            ],
         ])
     })
 
