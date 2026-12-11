@@ -20,21 +20,39 @@ This is the contract the kit is built to, not a description of code that exists:
 ## Invariants
 
 1. **A secret is deleted only after its replacement is proven to work, or its owner discarded it.**
-   In migration code, `remove`, `removeItem`, `delete`, `clearAll` and `clearKeystore` on a receiver
-   declared as a storage, keystore or IndexedDB handle (not a `Map` or `Set`) appear only in the
-   `remove` callback of `deleteVerified` or in a function whose first parameter is a
-   `DeleteAuthorization`. In native code, `SecItemDelete`, `KeyStore.deleteEntry`,
-   `SharedPreferences.Editor.clear`, `deleteDatabase` and `FileManager.removeItem` appear only in the
-   two `LegacyDataWiper` files, whose entry points reject a call without `proved`. Call sites that
-   exist today sit in the rule's baseline by file and function, which only shrinks: they remove no
-   secret (done markers, quarantine, the journal rollback in `sealing.ts`, the keychain probe) or wait
-   to move behind the gate. Keystore repairs and preflight revisions run under a supervisor
+   In TypeScript migration code, `pera/no-direct-secret-delete` flags a delete of secret material
+   unless it runs in the `remove` callback of the imported `deleteVerified`, in a function whose
+   first parameter is annotated `DeleteAuthorization`, or, for a keystore record, through the
+   `storage` of a keystore revision's `PeraMigrationContext` (the runner supervises that storage).
+   The deletes it recognises are the platform wipes, the keystore API deletes (`clearKeystore`,
+   `deleteKey`, `removeSecret`, `destroyMasterKey`, `clearAll`, `remove` or `clear` on a `keystore`
+   or `secrets` handle) and `remove`, `removeItem` or `delete` of a `k/` or `m/` key. The
+   `DeleteAuthorization` parameter must be required and typed exactly that (or `Readonly` of it). A
+   platform wipe must pass as its token the first parameter of one of those two functions, held only
+   through synchronous array callbacks; another call's `remove` callback counts only if it annotates
+   that parameter, since an unannotated one can be handed any value. Inside either function the
+   token may only be handed to a call or read as `.proved`: storing, returning or capturing it is an
+   error, so it is not replayed after the gate returns (handing it to another function is not
+   tracked). A cast to `DeleteAuthorization` is an error: only the gate mints one. `resetLegacyData`
+   (Delete all data, where the owner discards everything) stays token-less. Keystore repairs and
+   preflight revisions run under a supervisor
    (`extensions/provider/src/keystore/migrations/supervision.ts`) that holds every `remove` of a flat
    copy or `m/` entry and every `k/` rewrite that drops a secret, then drains them through
    `deleteVerified`; a refusal keeps the copy. A refused preflight revision waits for the next
    launch, except the HD-root shadow retirement, which declines the shadow and hides it from
-   adoption. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a lanekeep rule);
-   the gate's specs.
+   adoption.
+
+    Native code is checked by `pera/no-direct-native-secret-delete` (lanekeep, text-level; the
+    deletes, the `LegacyDataWiper` entry-point shape and the allowlisted sites are in
+    `lanekeep/README.md`).
+
+    Not checked: IndexedDB deletes, raw-storage deletes of flat records with no `k/` or `m/` prefix,
+    wipe calls and `DeleteAuthorization` casts outside the migration folders, and the text-level
+    limits of the native rule (an editor handed between functions, Kotlin `File(dir, "x.db").delete()`,
+    `with(prefs.edit()) { clear() }`, a bridge passing a literal `val proved = 1`). No exception is a
+    suppression comment: each is a named, spec-pinned constant in the rule. Checked by: lint; each
+    rule's spec.
+
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
    read that decides a deletion or a done marker. Checked by: lint, with `pera/no-swallowed-migration-errors`
@@ -112,9 +130,11 @@ The lint rules apply to these paths, and to nothing else:
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
 | Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
 
-Excluded: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, the iOS and Android
-`MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
-folder, where the gate, reader and snapshot work.
+Excluded from the TypeScript rules: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, and the
+kit's own `src/migration/` folder, where the gate, reader and snapshot work. In the native folders,
+`pera/no-swallowed-native-migration-errors` skips files named `*Fixture*`, the iOS and Android
+`MigrationSimulator` files and the Android `fixtures/` package. `pera/no-direct-native-secret-delete`
+excludes nothing there, since those folders ship whole, simulator and fixtures included.
 
 ## Read result
 
