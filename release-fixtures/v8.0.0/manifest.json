@@ -1,0 +1,299 @@
+{
+  "capture": {
+    "clockEpochMs": 1795792532000,
+    "command": "pnpm capture:release-fixtures",
+    "driver": "chain-canary21"
+  },
+  "commit": "c43587c1c172139373df41a09d9eb837e65f8b42",
+  "formatVersion": 1,
+  "sets": [
+    {
+      "absent": [
+        "algo25",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "ios/hd/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/hd/keychain.json": "745e3ba0cd12fa6942946ee323212a8d3924601c241afe5ee71c1101d83859db",
+        "ios/hd/mmkv/keystore.json": "8ede50ee6cd6723aaa023fa8890f30d71d68f366b51dabac796b730ca1c8f71b",
+        "ios/hd/mmkv/mmkv.default.json": "1fe5e47920743ae39159b4095aec9172ef7ef14c3cb5e6d813d05d9cde259fb2",
+        "ios/hd/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "hd"
+      ],
+      "scenario": "hd"
+    },
+    {
+      "absent": [
+        "hd",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "ios/algo25/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/algo25/keychain.json": "61aaee51999285b38e2b5135b1cdd26a67a2e24b6ffb07adb91aab58a825a285",
+        "ios/algo25/mmkv/keystore.json": "0d9cd80df460ff980ada884ca5b03291feb8e585cf2da3f1b6a375cc8c20b110",
+        "ios/algo25/mmkv/mmkv.default.json": "a18c3f2353d155042e961b50de7924864365f32ee7f0668d8fc3815f1f0cc80d",
+        "ios/algo25/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "algo25"
+      ],
+      "scenario": "algo25"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "ios/watch/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/watch/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "ios/watch/mmkv/mmkv.default.json": "27ded6c269425b2e4258d0102cebca1819cf83dcf207ad44433ae9172e78777b",
+        "ios/watch/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "watch"
+      ],
+      "scenario": "watch"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "watch",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "ios/ledger/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/ledger/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "ios/ledger/mmkv/mmkv.default.json": "78518d25b6093739db46e8a4244f860d409e506189324eca759070ecc9e38d41",
+        "ios/ledger/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "ledger"
+      ],
+      "scenario": "ledger"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "passkey"
+      ],
+      "files": {
+        "ios/joint/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/joint/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "ios/joint/mmkv/mmkv.default.json": "2ff5679cde506decf5b2f4478f899a7dd5e6d0939ae53b80787a3fea05e2ca80",
+        "ios/joint/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "joint"
+      ],
+      "scenario": "joint"
+    },
+    {
+      "absent": [
+        "algo25",
+        "watch",
+        "ledger",
+        "joint"
+      ],
+      "files": {
+        "ios/passkey/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/passkey/keychain.json": "5ea1c38d4d62c85e447871aeb9ab1208a362db4a56c3d88bb08300f71d8527c8",
+        "ios/passkey/mmkv/keystore.json": "26ee235ffd71895522631b66ee10d6f0a1c0453cf8f64cb94b60d0efcf9be039",
+        "ios/passkey/mmkv/mmkv.default.json": "d7bc8a495752973fee21af5e28a1e51f14c6985c9b60cce5b8c30315ccb25ee3",
+        "ios/passkey/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "hd",
+        "passkey"
+      ],
+      "scenario": "passkey"
+    },
+    {
+      "absent": [],
+      "files": {
+        "ios/mix/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "ios/mix/keychain.json": "84adfc23a868dab0e1c5969903e7ffac3b561486300e55e830c704bc6ad26b37",
+        "ios/mix/mmkv/keystore.json": "43cda2a44d75e2c3bb36cb14b0696f7139b0b960b410f9e4476e557f8a598fcc",
+        "ios/mix/mmkv/mmkv.default.json": "7a982dd45ad40cac186bc808af6975dc114cbab11c2fa0d72fd195f133418452",
+        "ios/mix/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "ios",
+      "present": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "scenario": "mix"
+    },
+    {
+      "absent": [
+        "algo25",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "android/hd/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/hd/keychain.json": "ee1397c15cc666056f0be5ec1c8f5cd1d1f4ca355da922967bf81d1ba3618fc3",
+        "android/hd/mmkv/keystore.json": "9faf8b6936bb01fecf2a9acc4f6e45967be970ada238d09ee74952f0e7045f25",
+        "android/hd/mmkv/mmkv.default.json": "7f79ad1ae309021287354b151b9e8fa992fa810a9428d75de4d6030bd0636b68",
+        "android/hd/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "hd"
+      ],
+      "scenario": "hd"
+    },
+    {
+      "absent": [
+        "hd",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "android/algo25/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/algo25/keychain.json": "6ecf180e192f8ed9589c108c7ca9bb6d92c7776fae125ec5e26b3005ab653f51",
+        "android/algo25/mmkv/keystore.json": "aa885a33d55ddfec8219a90300a740c49fae36e0083dd322274f5940e49f6b9f",
+        "android/algo25/mmkv/mmkv.default.json": "316444a74c6172c7c2f003809dd52c157f8b9a9f99d96a2e852c19eed26a69d9",
+        "android/algo25/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "algo25"
+      ],
+      "scenario": "algo25"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "android/watch/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/watch/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "android/watch/mmkv/mmkv.default.json": "1e51c4fc0f7efc99637dd166de7624515fe002e045d62f5ccf1401b51127421a",
+        "android/watch/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "watch"
+      ],
+      "scenario": "watch"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "watch",
+        "joint",
+        "passkey"
+      ],
+      "files": {
+        "android/ledger/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/ledger/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "android/ledger/mmkv/mmkv.default.json": "936fd3eff2f6e6130f7394db117f58f6a2a9d2c4590db91a4fe6f19e9f09cf08",
+        "android/ledger/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "ledger"
+      ],
+      "scenario": "ledger"
+    },
+    {
+      "absent": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "passkey"
+      ],
+      "files": {
+        "android/joint/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/joint/keychain.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "android/joint/mmkv/mmkv.default.json": "e0600741caa5662390a3593af8a2e3191a5406bba38116336a65c1ea3eb840cc",
+        "android/joint/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "joint"
+      ],
+      "scenario": "joint"
+    },
+    {
+      "absent": [
+        "algo25",
+        "watch",
+        "ledger",
+        "joint"
+      ],
+      "files": {
+        "android/passkey/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/passkey/keychain.json": "3acac3e75d0bc1f545d3b14b0032d3af7229ad1facf78f5f249d29f5089e013d",
+        "android/passkey/mmkv/keystore.json": "9c3c721d577f54e5d04f35458736c6e917f8dddffc47eadf912b62ed5275500d",
+        "android/passkey/mmkv/mmkv.default.json": "62530148ede867bc690f32fc6d762ffb7f70a59c22c66a368f87fd6a40be235b",
+        "android/passkey/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "hd",
+        "passkey"
+      ],
+      "scenario": "passkey"
+    },
+    {
+      "absent": [],
+      "files": {
+        "android/mix/database.sql": "c5ec879f7787b3e4a6332a0d5e77bb0ff8dba16f5c5da1fb495b4ecdb9102ac4",
+        "android/mix/keychain.json": "408a6c7294230c889579a9fb3c365d985cb0fae23049d18d6ff29e17d2241474",
+        "android/mix/mmkv/keystore.json": "9c120235dbb909c6835b00014cbaa314d95dd0f21fc79b5d1e6771d2db0b31d3",
+        "android/mix/mmkv/mmkv.default.json": "b46ea3ab0ec10eb0e01a6d74f6f205796434a5f889170cf721b58d271131af85",
+        "android/mix/mmkv/pera-provider-migrations.json": "efea00c82dd12b152ff0e90ed4d8e39eadfc7440f68501ac1116844001f65535"
+      },
+      "platform": "android",
+      "present": [
+        "hd",
+        "algo25",
+        "watch",
+        "ledger",
+        "joint",
+        "passkey"
+      ],
+      "scenario": "mix"
+    }
+  ],
+  "tag": "v8.0.0",
+  "version": "8.0.0"
+}

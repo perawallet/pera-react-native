@@ -20,7 +20,8 @@
     "lint:docs:warn": "node tools/check-doc-hygiene.mjs --warn-only",
     "format": "oxfmt \"**/*.{ts,tsx,md}\"",
     "test": "bash tools/dev/rebuild-native.sh && bash tools/dev/generate-config.sh && turbo run test && pnpm test:lanekeep",
-    "test:lanekeep": "vitest run lanekeep/__tests__",
+    "test:lanekeep": "vitest run lanekeep/__tests__ tools/release-fixtures",
+    "test:release-fixtures": "vitest run tools/release-fixtures",
     "test:unit": "bash tools/dev/rebuild-native.sh && bash tools/dev/generate-config.sh && turbo run test:unit",
     "test:coverage": "bash tools/dev/rebuild-native.sh && bash tools/dev/generate-config.sh && turbo run test -- --coverage",
     "test:integration": "bash tools/dev/rebuild-native.sh && bash tools/dev/generate-config.sh && pnpm --recursive --if-present run test:integration",
@@ -58,6 +59,7 @@
     "check:hidden-chars": "node tools/check-hidden-chars.mjs",
     "check:migration-lock": "node tools/check-migration-lock.mjs",
     "lock:migrations": "tsx tools/lock-migrations.ts",
+    "capture:release-fixtures": "tsx tools/release-fixtures/capture.ts",
     "fallow": "fallow --skip health"
   },
   "devDependencies": {

@@ -1,0 +1,87 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import type { KeychainEntry, MmkvValue } from './drivers/contract.js'
+
+export interface CapturedSnapshot {
+    mmkv: Record<string, Record<string, MmkvValue>>
+    keychain: Record<string, KeychainEntry>
+    databaseSql: string
+}
+
+const MMKV_DIR = 'mmkv'
+const KEYCHAIN_FILE = 'keychain.json'
+const DATABASE_FILE = 'database.sql'
+
+const sortKeys = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sortKeys)
+    if (value !== null && typeof value === 'object') {
+        const sorted: Record<string, unknown> = {}
+        for (const key of Object.keys(value).sort()) {
+            sorted[key] = sortKeys((value as Record<string, unknown>)[key])
+        }
+        return sorted
+    }
+    return value
+}
+
+/** Keys sorted at every depth, 2-space indent, trailing newline. */
+export const serializeJson = (value: unknown): string =>
+    `${JSON.stringify(sortKeys(value), null, 2)}\n`
+
+const write = (dir: string, relative: string, text: string): string => {
+    const path = join(dir, relative)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, text)
+    return relative
+}
+
+/** Returns the written paths, relative to `dir`, sorted. */
+export const writeSnapshot = (
+    dir: string,
+    snapshot: CapturedSnapshot,
+): string[] => {
+    const written = [
+        write(dir, KEYCHAIN_FILE, serializeJson(snapshot.keychain)),
+        write(dir, DATABASE_FILE, snapshot.databaseSql),
+    ]
+    for (const [id, entries] of Object.entries(snapshot.mmkv)) {
+        written.push(
+            write(
+                dir,
+                `${MMKV_DIR}/${encodeURIComponent(id)}.json`,
+                serializeJson(entries),
+            ),
+        )
+    }
+    return written.sort()
+}
+
+export const readSnapshot = (dir: string): CapturedSnapshot => {
+    const mmkv: CapturedSnapshot['mmkv'] = {}
+    for (const name of readdirSync(join(dir, MMKV_DIR)).sort()) {
+        if (!name.endsWith('.json')) continue
+        const id = decodeURIComponent(name.slice(0, -'.json'.length))
+        mmkv[id] = JSON.parse(
+            readFileSync(join(dir, MMKV_DIR, name), 'utf8'),
+        ) as Record<string, MmkvValue>
+    }
+    return {
+        mmkv,
+        keychain: JSON.parse(
+            readFileSync(join(dir, KEYCHAIN_FILE), 'utf8'),
+        ) as Record<string, KeychainEntry>,
+        databaseSql: readFileSync(join(dir, DATABASE_FILE), 'utf8'),
+    }
+}
