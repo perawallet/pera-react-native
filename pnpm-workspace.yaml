@@ -527,6 +527,9 @@ overrides:
   '@walletconnect/utils>ox': 0.14.56
   picomatch@3: 3.0.1
   picomatch@4: 4.0.4
+  # GHSA-vr58-973w-rrxh (unbounded recursion in Any.fromObject), patched in
+  # 7.6.6. Only @grpc/proto-loader under firestore's Node entry pulls it in.
+  protobufjs@<7.6.6: 7.6.6
   react: 19.3.0
   react-dom: 19.3.0
   react-native: 0.88.0
