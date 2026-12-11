@@ -248,6 +248,25 @@ describe('useEthereumTransactionReview', () => {
         })
     })
 
+    it("doesn't headline a verified call to a contract Pera doesn't know with the name its author chose", () => {
+        vi.mocked(useEthereumSimulationSection).mockReturnValue({
+            status: 'hidden',
+        })
+        mockVerifiedCall.current = {
+            status: 'decoded',
+            call: { functionName: 'Security_Update' },
+        }
+
+        const { title, target } = review()
+
+        expect(title).toBe('signing.review.title_contract_interaction')
+        expect(target).toEqual({
+            label: 'short:0xcontract',
+            status: 'unverified',
+        })
+        mockVerifiedCall.current = { status: 'idle' }
+    })
+
     it('titles a verified call by its function name and a known contract by its label', () => {
         vi.mocked(useEthereumSimulationSection).mockReturnValue({
             status: 'hidden',

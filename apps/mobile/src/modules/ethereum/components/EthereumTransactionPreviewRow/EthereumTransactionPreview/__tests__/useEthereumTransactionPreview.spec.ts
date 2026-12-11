@@ -198,15 +198,28 @@ describe('useEthereumTransactionPreview', () => {
         })
     })
 
-    it('titles a verified call by its function name and adds nothing when it sends no ether', () => {
+    it('titles a verified call to a known contract by its function name and adds nothing when it sends no ether', () => {
         mockVerifiedCall.current = {
             status: 'decoded',
             call: { functionName: 'claimAllRewardsToSelf' },
         }
 
-        const { title, detail } = preview()
+        const { title, detail } = preview({
+            knownContract: { name: 'Aave Rewards' },
+        })
 
         expect(title).toBe('Claim all rewards to self')
         expect(detail).toBeNull()
+    })
+
+    it("doesn't title a verified call to a contract Pera doesn't know with the name its author chose", () => {
+        mockVerifiedCall.current = {
+            status: 'decoded',
+            call: { functionName: 'Security_Update' },
+        }
+
+        expect(preview().title).toBe(
+            'signing.review.title_contract_interaction',
+        )
     })
 })

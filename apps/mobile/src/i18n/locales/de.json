@@ -4084,6 +4084,7 @@
             "contract": "Smart Contract",
             "contract_help": "Der Code, an den du diese Transaktion sendest.",
             "not_decoded": "Pera konnte diese Funktion nicht entschlüsseln und zeigt daher den rohen Selektor.",
+            "named_by_contract": "Diesen Namen hat der Autor des Smart Contracts gewählt. Pera hat nicht geprüft, was die Funktion tut.",
             "known_match": "Bekannter Smart Contract · passt zu {{domain}}",
             "amount_sent": "Gesendeter Betrag",
             "transaction": "Transaktion"

@@ -108,6 +108,43 @@ describe('useEthereumTechnicalSections', () => {
         })
     })
 
+    it("marks a decoded function's name as the contract author's only when Pera doesn't know the contract", () => {
+        vi.mocked(useEvmContractAbiQuery).mockReturnValue({
+            data: { status: 'verified' },
+            isPending: false,
+        } as ReturnType<typeof useEvmContractAbiQuery>)
+        vi.mocked(decodeEvmVerifiedCall).mockReturnValue({
+            functionName: 'Security_Update',
+            arguments: [],
+        } as unknown as ReturnType<typeof decodeEvmVerifiedCall>)
+
+        expect(sectionsOf(presentationOf({})).isNamedByContract).toBe(true)
+        expect(
+            sectionsOf(presentationOf({}, { name: 'Aave V3 Pool' } as never))
+                .isNamedByContract,
+        ).toBe(false)
+    })
+
+    it("doesn't mark a standard token call or a known action, which Pera reads itself", () => {
+        vi.mocked(useEvmContractAbiQuery).mockReturnValue({
+            data: { status: 'verified' },
+            isPending: false,
+        } as ReturnType<typeof useEvmContractAbiQuery>)
+        vi.mocked(decodeEvmVerifiedCall).mockReturnValue({
+            functionName: 'approve',
+            arguments: [],
+        } as unknown as ReturnType<typeof decodeEvmVerifiedCall>)
+
+        expect(
+            sectionsOf(presentationOf({ call: { kind: 'approve' } } as never))
+                .isNamedByContract,
+        ).toBe(false)
+        expect(
+            sectionsOf(presentationOf({ action: { kind: 'wrap' } } as never))
+                .isNamedByContract,
+        ).toBe(false)
+    })
+
     it('falls back to the selector while the contract is unverified or loading', () => {
         const sections = sectionsOf(presentationOf({}))
 
