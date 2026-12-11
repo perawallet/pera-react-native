@@ -342,3 +342,41 @@ describe('migratePreferences > re-run', () => {
         settingsState.theme = 'system'
     })
 })
+
+describe('migratePreferences > written count', () => {
+    it('writes nothing and counts zero when every preference is null', () => {
+        expect(migratePreferences(buildPreferences())).toBe(0)
+    })
+
+    it('counts each value it wrote', () => {
+        legacyPreferenceFlags.mockReturnValue({ rekeySupport: true })
+
+        const written = migratePreferences(
+            buildPreferences({
+                theme: 'dark',
+                currency: 'EUR',
+                assetFilterZeroBalance: true,
+                nftListingViewType: 'grid' as never,
+                accountSortPreference: 'manual' as never,
+                pinSetupPromptDismissed: true,
+                copyAddressCount: 4,
+                rawFlags: { kept: 'x', dropped: { nested: 1 } },
+            }),
+        )
+
+        expect(written).toBe(9)
+    })
+
+    it('counts only the fills a re-run makes', () => {
+        settingsState.theme = 'dark'
+
+        const written = migrate(
+            buildPreferences({ theme: 'light', privacyMode: true }),
+            'algorand',
+            'fillDefaults',
+        )
+
+        expect(written).toBe(1)
+        settingsState.theme = 'system'
+    })
+})

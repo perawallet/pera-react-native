@@ -21,10 +21,12 @@ import {
 
 const SWAP_INTRODUCTION_SEEN_KEY = 'swap-introduction-seen'
 
+/** Returns how many Pera 6 values it wrote. */
 export const migrateSwaps = (
     preferences: LegacyPreferences,
     mode: PreferenceWriteMode = 'overwrite',
-): void => {
+): number => {
+    let written = 0
     if (
         preferences.swapSlippageTolerance !== null &&
         canWrite(useSwapsStore, s => s.slippage, mode)
@@ -32,16 +34,19 @@ export const migrateSwaps = (
         useSwapsStore
             .getState()
             .setSlippage(String(preferences.swapSlippageTolerance))
+        written++
     }
 
     const settings = useSettingsStore.getState()
     const write = (key: string, value: string | boolean | null) => {
         if (value === null || !canWritePreference(key, mode)) return
         settings.setPreference(key, value)
+        written++
     }
     if (preferences.swapTermsAccepted === true) {
         write(SWAP_INTRODUCTION_SEEN_KEY, true)
     }
     write('legacy.swap.lastUsedAddress', preferences.swapLastUsedAddress)
     write('legacy.swap.useLocalCurrency', preferences.swapUseLocalCurrency)
+    return written
 }

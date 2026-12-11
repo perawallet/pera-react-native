@@ -20,10 +20,12 @@ import { useSettingsStore } from '@perawallet/wallet-core-settings'
 
 import type { LegacyDeviceIdentifiers } from '@perawallet/wallet-extension-platform'
 
+/** Returns how many Pera 6 values it wrote. */
 export const migrateDeviceIdentifiers = (
     identifiers: LegacyDeviceIdentifiers,
-): void => {
+): number => {
     const device = useDeviceStore.getState()
+    let written = 0
 
     // Idempotent by necessity: a step-version bump replays it for users who
     // already migrated.
@@ -43,7 +45,7 @@ export const migrateDeviceIdentifiers = (
     const applyMigratedDeviceId = (
         deployment: WalletMode,
         migratedId: string,
-    ) => {
+    ): void => {
         const currentId = deviceIdForDeployment(device, deployment)
         const origin = deviceIdOriginFor(device, deployment)
         if (currentId != null && currentId !== migratedId) {
@@ -57,6 +59,7 @@ export const migrateDeviceIdentifiers = (
         }
         device.setDeviceID(deployment, migratedId)
         device.setDeviceIdOrigin(deployment, 'migrated')
+        written++
     }
 
     const mainnetDeviceId =
@@ -82,11 +85,14 @@ export const migrateDeviceIdentifiers = (
             'legacy.device.notificationUserId',
             identifiers.notificationUserId,
         )
+        written++
     }
     if (identifiers.lastSeenNotificationId !== null) {
         settings.setPreference(
             'legacy.device.lastSeenNotificationId',
             identifiers.lastSeenNotificationId,
         )
+        written++
     }
+    return written
 }

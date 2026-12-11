@@ -12,6 +12,7 @@ import domSpecEnvironment from './lanekeep/rules/dom-spec-environment.js'
 import errorParamsMatchCopy from './lanekeep/rules/error-params-match-copy.js'
 import localeKeyParity from './lanekeep/rules/locale-key-parity.js'
 import localePlaceholderSuffix from './lanekeep/rules/locale-placeholder-suffix.js'
+import migrationHasSpec from './lanekeep/rules/migration-has-spec.js'
 import nativeExactPins from './lanekeep/rules/native-exact-pins.js'
 import noAlgorandAccountVocabulary from './lanekeep/rules/no-algorand-account-vocabulary.js'
 import noAlgorandTermsInChainNeutralPackages from './lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.js'
@@ -154,6 +155,7 @@ export default defineConfig({
         storeInWipeRegistry,
         persistedQuerySerializable,
         shippedMigrationsUnchanged,
+        migrationHasSpec,
         noSwallowedNativeMigrationErrors,
     ],
 })

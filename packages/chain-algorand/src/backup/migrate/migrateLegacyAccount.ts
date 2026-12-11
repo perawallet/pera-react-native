@@ -57,7 +57,7 @@ export const migrateLegacyAccount = async (
         }
         case 'keyless':
         case 'absent-key': {
-            logger.warn('Legacy account held no key; migrating as watch', {
+            logger.debug('Legacy account held no key; migrating as watch', {
                 detail: buildKeylessAccountDetail(account),
             })
             return {

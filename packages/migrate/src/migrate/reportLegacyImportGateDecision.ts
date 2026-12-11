@@ -48,14 +48,10 @@ const resultOf = (
 export const reportLegacyImportGateDecision = (
     decision: LegacyImportGateDecision,
 ): void => {
-    try {
-        reportMigrationOutcome({
-            mechanism: 'legacy-import',
-            migrationId: migrationId('legacy-import/gate'),
-            operation: 'run',
-            ...resultOf(decision),
-        })
-    } catch {
-        // allow-swallow: reporting never changes how the gate decides
-    }
+    reportMigrationOutcome({
+        mechanism: 'legacy-import',
+        migrationId: migrationId('legacy-import/gate'),
+        operation: 'run',
+        ...resultOf(decision),
+    })
 }

@@ -80,6 +80,7 @@ export const reportKeyValueFileIntegrity = (
     id: string,
     integrity: KeyValueFileIntegrity,
 ): void => {
+    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: the file is intact, absent or unchecked
     if (integrity !== 'preserved' && integrity !== 'unpreserved') return
     reportMigrationOutcome({
         mechanism: 'persisted-store',

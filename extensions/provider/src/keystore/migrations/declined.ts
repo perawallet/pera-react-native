@@ -29,12 +29,11 @@ export type NoteStore = {
  * these revisions resolve by design — failing the module would reject
  * `keystore.ready` and stop the app booting. So a record the revision declined
  * is normally never revisited: `report.failed` stays empty, `utils.log` reaches
- * no registered logger, and `console.warn` reaches Metro in dev and the platform
- * log (`logcat`/`os_log`) in release — retrievable from an attached device,
- * but not from a user in the field, who is never going to plug in and send a
- * log capture. Without a note on disk it is permanently un-migrated,
- * permanently unflagged, and invisible to anyone who can't get the device on
- * a bench.
+ * no registered logger, and `logger.debug` reaches at most Metro when debug
+ * logging is enabled — retrievable from an attached device, but not from a
+ * user in the field, who is never going to plug in and send a log capture.
+ * Without a note on disk it is permanently un-migrated, permanently unflagged,
+ * and invisible to anyone who can't get the device on a bench.
  *
  * Storage keys only, never key material — the same identifiers already written
  * to the console.

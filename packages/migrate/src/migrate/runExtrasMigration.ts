@@ -44,9 +44,10 @@ import {
 import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
-    preferences: boolean
-    swaps: boolean
-    deviceIdentifiers: boolean
+    /** Pera 6 values written; 0 when the step failed or had nothing to write. */
+    preferences: number
+    swaps: number
+    deviceIdentifiers: number
     contacts: ContactMigrationResult
     notifications: NotificationsMigrationResult
     auth: AuthMigrationResult
@@ -97,9 +98,9 @@ export const runExtrasMigration = async (
     const writeMode = (step: ExtrasMigrationStepName): PreferenceWriteMode =>
         rerun.has(step) ? 'fillDefaults' : 'overwrite'
     const result: ExtrasMigrationResult = {
-        preferences: false,
-        swaps: false,
-        deviceIdentifiers: false,
+        preferences: 0,
+        swaps: 0,
+        deviceIdentifiers: 0,
         contacts: { imported: 0, skipped: 0 },
         notifications: { muted: 0 },
         auth: {
@@ -115,24 +116,23 @@ export const runExtrasMigration = async (
 
     if (enabled.has('preferences'))
         runStep(result, 'preferences', () => {
-            migratePreferences(
+            result.preferences = migratePreferences(
                 data.preferences,
                 options.chainId,
                 writeMode('preferences'),
             )
-            result.preferences = true
         })
 
     if (enabled.has('swaps'))
         runStep(result, 'swaps', () => {
-            migrateSwaps(data.preferences, writeMode('swaps'))
-            result.swaps = true
+            result.swaps = migrateSwaps(data.preferences, writeMode('swaps'))
         })
 
     if (enabled.has('deviceIdentifiers'))
         runStep(result, 'deviceIdentifiers', () => {
-            migrateDeviceIdentifiers(data.deviceIdentifiers)
-            result.deviceIdentifiers = true
+            result.deviceIdentifiers = migrateDeviceIdentifiers(
+                data.deviceIdentifiers,
+            )
         })
 
     if (
