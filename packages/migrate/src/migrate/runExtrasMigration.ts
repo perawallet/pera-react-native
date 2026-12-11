@@ -16,6 +16,7 @@ import {
     logger,
     toError,
     type Optional,
+    type ReadFailureReason,
     type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
@@ -60,6 +61,8 @@ export type ExtrasMigrationResult = {
 export type ExtrasMigrationStepFailure = {
     step: ExtrasMigrationStepName
     reason: string
+    /** Set when the step's Pera 6 source could not be read, so the step never ran. */
+    unread?: ReadFailureReason
 }
 
 // Defined as the complement of 'accounts' (rather than a hand-listed union)
@@ -221,6 +224,7 @@ const failStepIfSourceUnread = (
         result,
         step,
         new Error(`Pera 6 source could not be read: ${read.reason}`),
+        read.reason,
     )
     return true
 }
@@ -255,8 +259,11 @@ const captureFailure = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     err: unknown,
+    unread?: ReadFailureReason,
 ): void => {
     const reason = toError(err).message
     logger.error('Legacy extras migration failed', { step, error: err })
-    result.failed.push({ step, reason })
+    result.failed.push(
+        unread === undefined ? { step, reason } : { step, reason, unread },
+    )
 }
