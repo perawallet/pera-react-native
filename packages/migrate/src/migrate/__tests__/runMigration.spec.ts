@@ -1178,6 +1178,27 @@ describe('step-version health logging', () => {
             )
         })
 
+        it('defers an extras step whose Pera 6 source could not be read, with the read reason', async () => {
+            mockedRunExtrasMigration.mockResolvedValue({
+                ...successfulExtrasResult,
+                failed: [
+                    {
+                        step: 'contacts',
+                        reason: 'Pera 6 source could not be read: locked',
+                        unread: 'locked',
+                    },
+                ],
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(
+                extrasEvents().find(
+                    event => event.migrationId === stepId('contacts'),
+                ),
+            ).toMatchObject({ outcome: 'deferred', reason: 'locked' })
+        })
+
         it('reports a deferral when hasLegacyData throws', async () => {
             const migration = buildMigrationService({
                 hasLegacyData: vi.fn().mockRejectedValue(new Error('boom')),
