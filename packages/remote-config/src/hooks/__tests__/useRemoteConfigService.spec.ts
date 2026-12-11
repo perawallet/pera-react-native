@@ -40,6 +40,7 @@ describe('services/remote-config/platform-service', () => {
             getStringValue: vi.fn(() => 'value'),
             getBooleanValue: vi.fn(() => true),
             getNumberValue: vi.fn(() => 42),
+            addActivationListener: vi.fn(() => () => {}),
         }
 
         vi.mocked(getProvider).mockReturnValue({
@@ -66,6 +67,7 @@ describe('services/remote-config/platform-service', () => {
             getStringValue: vi.fn(() => 'original'),
             getBooleanValue: vi.fn(() => false),
             getNumberValue: vi.fn(() => 0),
+            addActivationListener: vi.fn(() => () => {}),
         }
 
         vi.mocked(getProvider).mockReturnValue({

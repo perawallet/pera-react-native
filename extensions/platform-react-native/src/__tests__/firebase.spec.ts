@@ -251,6 +251,87 @@ describe('RNFirebaseService', () => {
                 })
             })
 
+            describe('activation listeners', () => {
+                it('calls a listener once the fetch resolves', async () => {
+                    const listener = vi.fn()
+                    service.addActivationListener(listener)
+
+                    await service.initializeRemoteConfig()
+
+                    expect(listener).toHaveBeenCalledTimes(1)
+                })
+
+                it('calls a listener for a fetch that lands after initialization stopped waiting', async () => {
+                    vi.useFakeTimers()
+                    try {
+                        vi.mocked(
+                            remoteConfig.getRemoteConfig,
+                        ).mockReturnValueOnce({
+                            setConfigSettings: mockSetConfigSettings,
+                            setDefaults: mockSetDefaults,
+                            fetchTimeMillis: 1_700_000_000_000,
+                        } as any)
+                        let finishFetch = (_: boolean) => {}
+                        mockFetchAndActivate.mockImplementationOnce(
+                            () =>
+                                new Promise<boolean>(resolve => {
+                                    finishFetch = resolve
+                                }),
+                        )
+                        const listener = vi.fn()
+                        service.addActivationListener(listener)
+
+                        const ready = service.initializeRemoteConfig()
+                        await vi.advanceTimersByTimeAsync(1000)
+                        await ready
+                        expect(listener).not.toHaveBeenCalled()
+
+                        finishFetch(true)
+                        await vi.advanceTimersByTimeAsync(0)
+
+                        expect(listener).toHaveBeenCalledTimes(1)
+                    } finally {
+                        vi.useRealTimers()
+                    }
+                })
+
+                it('does not call a listener when the fetch fails', async () => {
+                    mockFetchAndActivate.mockRejectedValueOnce(
+                        new Error('Fetch failed'),
+                    )
+                    const listener = vi.fn()
+                    service.addActivationListener(listener)
+
+                    await service.initializeRemoteConfig()
+
+                    expect(listener).not.toHaveBeenCalled()
+                })
+
+                it('stops calling a listener once it unsubscribes', async () => {
+                    const listener = vi.fn()
+                    const unsubscribe = service.addActivationListener(listener)
+
+                    unsubscribe()
+                    await service.initializeRemoteConfig()
+
+                    expect(listener).not.toHaveBeenCalled()
+                })
+
+                it('lets a throwing listener neither reject initialization nor stop the others', async () => {
+                    const after = vi.fn()
+                    service.addActivationListener(() => {
+                        throw new Error('listener failed')
+                    })
+                    service.addActivationListener(after)
+
+                    await expect(
+                        service.initializeRemoteConfig(),
+                    ).resolves.not.toThrow()
+
+                    expect(after).toHaveBeenCalledTimes(1)
+                })
+            })
+
             it('seeds the bundled defaults so unfetched keys still resolve', async () => {
                 await service.initializeRemoteConfig()
 
@@ -1045,6 +1126,7 @@ describe('RNFirebaseService', () => {
             expect(service.getStringValue).toBeDefined()
             expect(service.getBooleanValue).toBeDefined()
             expect(service.getNumberValue).toBeDefined()
+            expect(service.addActivationListener).toBeDefined()
         })
 
         it('should have notifications initialization method', () => {

@@ -214,6 +214,7 @@ describe('MigrationOutcomeEvent types', () => {
                 'failed',
                 'refused',
                 'recovered',
+                'skipped',
                 'deferred',
                 'declined',
             ]
@@ -226,6 +227,7 @@ describe('MigrationOutcomeEvent types', () => {
                 | 'failed'
                 | 'refused'
                 | 'recovered'
+                | 'skipped'
                 | 'deferred'
                 | 'declined',
                 number

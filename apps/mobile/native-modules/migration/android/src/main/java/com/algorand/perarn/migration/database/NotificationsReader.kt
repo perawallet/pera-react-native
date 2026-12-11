@@ -11,18 +11,16 @@
  */
 package com.algorand.perarn.migration.database
 
+import com.algorand.perarn.migration.bridge.LegacyRead
+
 internal class NotificationsReader(
     private val coordinator: SchemaMigrationCoordinator,
 ) {
 
-    fun readNotificationFilters(): List<String> =
+    fun readNotificationFilters(): LegacyRead<ReadRows<String>> =
         openLegacyDatabaseReadOnly(coordinator, AlgorandDbMigrations.PLAN) { db ->
-            val rows = ArrayList<String>()
-            db.rawQuery("SELECT public_key FROM NotificationFilter", null).use { c ->
-                while (c.moveToNext()) {
-                    c.optString("public_key")?.let { rows += it }
-                }
+            db.readRows<String>("NotificationFilter", "SELECT public_key FROM NotificationFilter") { c ->
+                c.optString("public_key")
             }
-            rows
-        }.orEmpty()
+        }
 }

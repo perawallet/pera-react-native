@@ -13,6 +13,8 @@ package com.algorand.perarn.migration.database
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.algorand.perarn.migration.bridge.BridgeReadFailure
+import com.algorand.perarn.migration.bridge.LegacyRead
 import java.io.File
 
 internal data class BundledMigration(
@@ -65,16 +67,25 @@ internal sealed interface ReplayResult {
     }
 }
 
+/** `TooOld` is a schema the reader cannot read, so it is `corrupt`, never an empty store. */
+internal fun ReplayResult.toSchemaRead(): LegacyRead<Int> = when (this) {
+    is ReplayResult.Missing -> LegacyRead.Absent
+    is ReplayResult.NotNeeded -> LegacyRead.Read(currentVersion)
+    is ReplayResult.Ahead -> LegacyRead.Read(currentVersion)
+    is ReplayResult.Replayed -> LegacyRead.Read(toVersion)
+    is ReplayResult.TooOld -> LegacyRead.Failed(BridgeReadFailure.CORRUPT)
+    is ReplayResult.Failed -> LegacyRead.Failed(BridgeReadFailure.forThrowable(cause))
+}
+
 internal object SchemaMigrationReplay {
 
     fun run(context: Context, plan: MigrationPlan): ReplayResult {
         val original = context.getDatabasePath(plan.dbName)
         if (!original.exists()) return ReplayResult.Missing(plan.dbName)
 
-        val current = readUserVersion(original) ?: return ReplayResult.Failed(
-            cause = IllegalStateException("Failed to read user_version from ${plan.dbName}"),
-            partialVersion = -1,
-        )
+        val current = readUserVersion(original).getOrElse { cause ->
+            return ReplayResult.Failed(cause = cause, partialVersion = -1)
+        }
 
         if (current == plan.targetVersion) {
             return ReplayResult.NotNeeded(original.absolutePath, current)
@@ -108,15 +119,21 @@ internal object SchemaMigrationReplay {
             }
         }
 
-        val copy = stageCacheCopy(context, original) ?: return ReplayResult.Failed(
-            cause = IllegalStateException("Failed to stage cache copy of ${plan.dbName}"),
-            partialVersion = current,
-        )
+        val copy = try {
+            stageCacheCopy(context, original)
+        } catch (e: Exception) {
+            return ReplayResult.Failed(cause = e, partialVersion = current)
+        }
 
         var partialVersion = current
         var db: SQLiteDatabase? = null
         try {
-            db = SQLiteDatabase.openDatabase(copy.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            db = SQLiteDatabase.openDatabase(
+                copy.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                LegacyDatabaseErrorHandler,
+            )
             db.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { }
 
             for (step in steps) {
@@ -139,36 +156,40 @@ internal object SchemaMigrationReplay {
                 fromVersion = current,
                 toVersion = plan.targetVersion,
             )
-        } catch (t: Throwable) {
+        } catch (e: Exception) {
             try {
                 db?.close()
-            } catch (_: Throwable) {
+            } catch (_: Exception) { // allow-swallow: closing a copy that is discarded next; the replay failure is returned below
             }
             discardCacheCopy(copy)
-            return ReplayResult.Failed(cause = t, partialVersion = partialVersion)
+            return ReplayResult.Failed(cause = e, partialVersion = partialVersion)
         }
     }
 
-    private fun readUserVersion(file: File): Int? = try {
-        SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("PRAGMA user_version", null).use { c ->
-                if (c.moveToFirst()) c.getInt(0) else null
+    fun readUserVersion(file: File): Result<Int> = try {
+        SQLiteDatabase
+            .openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY, LegacyDatabaseErrorHandler)
+            .use { db ->
+                db.rawQuery("PRAGMA user_version", null).use { c ->
+                    if (c.moveToFirst()) {
+                        Result.success(c.getInt(0))
+                    } else {
+                        Result.failure(IllegalStateException("PRAGMA user_version returned no row"))
+                    }
+                }
             }
-        }
-    } catch (t: Throwable) {
-        null
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
-    private fun stageCacheCopy(context: Context, original: File): File? = try {
+    private fun stageCacheCopy(context: Context, original: File): File {
         val cacheRoot = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
         val stagedMain = File(cacheRoot, original.name)
         discardCacheCopy(stagedMain)
         original.copyTo(stagedMain, overwrite = true)
         copySidecarIfExists(original, stagedMain, suffix = "-wal")
         copySidecarIfExists(original, stagedMain, suffix = "-shm")
-        stagedMain
-    } catch (t: Throwable) {
-        null
+        return stagedMain
     }
 
     private fun copySidecarIfExists(originalMain: File, stagedMain: File, suffix: String) {

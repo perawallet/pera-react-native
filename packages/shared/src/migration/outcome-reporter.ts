@@ -52,6 +52,7 @@ export const MIGRATION_COUNT_KEYS = [
     'failed',
     'refused',
     'recovered',
+    'skipped',
     'deferred',
     'declined',
 ] as const
@@ -73,13 +74,14 @@ export type MigrationSkipReason =
     | 'flag-off'
     | 'waiting-on-step'
     | 'snapshot-exists'
+    | 'opted-out'
 
 export type MigrationDeferReason =
     | ReadFailureReason
     | 'not-hydrated'
     | 'write-failed'
 
-export type MigrationFailReason = 'threw' | 'write-failed'
+export type MigrationFailReason = 'threw' | 'write-failed' | 'timed-out'
 
 export type MigrationRefuseReason =
     | 'source-unread'

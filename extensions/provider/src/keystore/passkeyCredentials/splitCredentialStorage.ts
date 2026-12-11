@@ -96,6 +96,7 @@ const readSameCredentialMetadata = (
         }
         return written
     } catch {
+        // allow-swallow: an unparseable written copy reads as no match, so the caller writes it again
         return undefined
     }
 }
@@ -123,6 +124,7 @@ export const describesSameCredential = async (
         await openData(deps.subtle, masterKey, sealed)
         return true
     } catch {
+        // allow-swallow: an unopenable `m/` entry is not the same credential, so the caller rewrites it
         return false
     }
 }

@@ -47,6 +47,12 @@ export const useStyles = makeStyles(theme => ({
         textAlign: 'center',
         color: theme.colors.bootsplashContent,
     },
+    failedWallets: {
+        alignSelf: 'stretch',
+        flexGrow: 0,
+        // lanekeep-ignore-next-line pera/no-numeric-sizes reason: room for about four wallet names before the list scrolls, in the absolute footer
+        maxHeight: theme.spacing['3xl'] * 3,
+    },
     continueButton: {
         alignSelf: 'stretch',
     },

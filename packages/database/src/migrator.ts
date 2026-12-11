@@ -86,8 +86,7 @@ const applyMigration = async (
         try {
             await db.run(sql.raw('ROLLBACK'))
         } catch {
-            // The connection may already be unusable; the original
-            // error below is the one that matters.
+            // allow-swallow: the connection may be unusable; the original error is rethrown below
         }
         throw error
     }
@@ -121,7 +120,7 @@ const drainConnection = async (
     try {
         await db.run(sql.raw('ROLLBACK'))
     } catch {
-        // "no transaction is active": the first ROLLBACK already ran.
+        // allow-swallow: no transaction is active: the first ROLLBACK already ran
     }
 }
 
@@ -198,8 +197,7 @@ export const runMigrations = async (
             try {
                 await recovery.onReset(tag)
             } catch (resetError) {
-                // The file is migrated; a failing hook must not read as a
-                // failed migration and get the file rebuilt.
+                // allow-swallow: the file is migrated; a failing hook must not read as a failed migration and get the file rebuilt
                 logger.warn('[Database] reset hook failed', {
                     error: resetError,
                 })

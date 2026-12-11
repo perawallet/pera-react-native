@@ -31,6 +31,8 @@ import { useCardScope } from '../../hooks/useCardScope'
 export type UseCardOnboardingPasswordScreenResult = {
     control: Control<PasswordSetFormValues>
     errors: FieldErrors<PasswordSetFormValues>
+    /** The account's email, for password managers to save with the password. */
+    email: string
     /** Current password value, used to drive the live requirements checklist. */
     password: string
     isValid: boolean
@@ -194,6 +196,7 @@ export const useCardOnboardingPasswordScreen =
         return {
             control,
             errors,
+            email: email ?? '',
             password,
             // Baanx requires SMS consent to register, so it gates submission
             // (marketing stays optional) — mirrors the address step's T&C gating.

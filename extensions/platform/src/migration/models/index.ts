@@ -77,8 +77,8 @@ export interface MigrationService {
 export interface MigrationDevTools {
     /** Materializes a populated legacy DB and clears the migration sentinel. */
     simulateLegacyDatabase(args: SimulateLegacyDatabaseArgs): Promise<void>
-    /** Writes the pre-6.x encrypted account blob and clears the migration sentinel. */
-    simulatePreSixxAccounts(): Promise<void>
+    /** Android: writes the pre-6.x encrypted account blob and clears the migration sentinel. */
+    simulatePreSixxAccounts(args: SimulatePreSixxAccountsArgs): Promise<void>
     /** Writes the legacy Keychain secrets with no store, as an uninstalled Pera 6 leaves them on iOS. */
     simulateOrphanedLegacySecrets(): Promise<void>
 }
@@ -95,9 +95,22 @@ export interface SimulateLegacyDatabaseArgs {
     keyFault?: LegacyKeyFault
     /** iOS: also writes a store with no rows in the other location, as Pera 6's passkey extension can leave. */
     includeEmptyStoreBeside?: boolean
+    /** Android, `address_database` only: what to do to the AES Keystore key after its rows are encrypted. */
+    keystoreFault?: LegacyKeystoreFault
+    /** Android, `address_database` only: zeroes the SQLite header, so the file reads as not a database. */
+    corruptAccountsDatabase?: boolean
 }
 
 export type LegacyKeyFault = 'none' | 'missing' | 'wrongLength' | 'locked'
+
+/** `invalidated` replaces the key, so every blob fails its GCM tag and reads `undecryptable`. */
+export type LegacyKeystoreFault = 'none' | 'missing' | 'invalidated'
+
+export type LegacyPreSixxBlobFault = 'none' | 'corrupt' | 'partlyParseable'
+
+export interface SimulatePreSixxAccountsArgs {
+    blobFault: LegacyPreSixxBlobFault
+}
 
 export interface MigrationPlanSummary {
     dbName: string
@@ -132,7 +145,7 @@ export interface LegacyMigrationData {
     dismissedBanners: LegacyDismissedBanners
     schemaReplayResults?: Record<string, LegacySchemaReplayResult>
     undecodableAccounts: LegacyUndecodableAccount[]
-    /** `null` when the platform's reader does not report read status. */
+    /** `null` only in the empty payload returned when no native module is registered. */
     reads: Nullable<LegacyReadReport>
 }
 
@@ -157,9 +170,34 @@ export interface LegacyAccountTypeCounts {
     unknown: number
 }
 
+/** Pera 6 Android accounts the reader did not use, counted instead of silently dropped. */
+export interface LegacySkippedAccountRows {
+    /** Rows of `hd_keys`, `algo_25`, `no_auth`, `ledger_ble` and the joint tables. */
+    addressDatabase: number
+    hdSeeds: number
+    preSixxBlob: number
+}
+
+/** One Pera 6 Android database file. */
+export interface LegacyDatabaseRead {
+    dbName: string
+    /** The schema version read at, after any replay; `failed` when the file, its replay or a table read from it failed; for `algorand-db` that includes the WalletConnect v1 session store the sessions are joined with. */
+    schemaVersion: ReadResult<number>
+}
+
+export interface LegacyAndroidReadReport {
+    /** In Pera 6's database-file order. */
+    databases: LegacyDatabaseRead[]
+    /** Valued with the entries of the pre-6 account blob that parsed. */
+    preSixxAccounts: ReadResult<number>
+    skippedAccountRows: LegacySkippedAccountRows
+}
+
 /** What the reader could and could not read; the collections it lists still arrive empty when their read failed. */
 export interface LegacyReadReport {
+    /** iOS only: empty on Android. */
     storeCandidates: LegacyStoreCandidate[]
+    /** iOS only: `null` on Android. */
     selectedStore: Nullable<LegacyStoreLocation>
     accounts: ReadResult<number>
     /** Each collection's value is the number of rows read (bytes, for the WalletConnect history). */
@@ -169,6 +207,8 @@ export interface LegacyReadReport {
     walletConnectHistory: ReadResult<number>
     skippedRows: LegacySkippedRows
     accountTypes: LegacyAccountTypeCounts
+    /** `null` on iOS. */
+    android: Nullable<LegacyAndroidReadReport>
 }
 
 export interface LegacyUndecodableAccount {
