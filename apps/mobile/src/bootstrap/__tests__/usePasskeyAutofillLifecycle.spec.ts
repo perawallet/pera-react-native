@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { AppState } from 'react-native'
-import { renderHook } from '@testing-library/react'
+import { AppState, Platform } from 'react-native'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +23,12 @@ const mocks = vi.hoisted(() => ({
     accountsListener: undefined as
         | undefined
         | ((state: object, previous: object) => void),
+    publishLoginIdentities: vi.fn(async () => {}),
+    clearLoginIdentities: vi.fn(async () => {}),
+    isProd: false,
+    isPasswordManagerEnabled: true,
+    keystoreState: { keys: [] as object[] },
+    keystoreListener: (() => undefined) as () => void,
 }))
 
 vi.mock('@perawallet/wallet-core-passkeys', () => ({
@@ -52,8 +58,11 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         },
     }),
     getKeystoreStore: () => ({
-        state: { keys: [] },
-        subscribe: () => ({ unsubscribe: vi.fn() }),
+        state: mocks.keystoreState,
+        subscribe: (listener: () => void) => {
+            mocks.keystoreListener = listener
+            return { unsubscribe: vi.fn() }
+        },
     }),
     reconcileKeystore: mocks.reconcileKeystore,
 }))
@@ -61,6 +70,24 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 vi.mock('@providers/queryClient', () => ({
     queryClient: { invalidateQueries: mocks.invalidateQueries },
 }))
+
+vi.mock('@perawallet/wallet-core-passwords', () => ({
+    publishLoginIdentities: mocks.publishLoginIdentities,
+    clearLoginIdentities: mocks.clearLoginIdentities,
+}))
+vi.mock('@perawallet/wallet-core-config', () => ({
+    get isProd() {
+        return mocks.isProd
+    },
+}))
+vi.mock('@hooks/useIsPasswordManagerEnabled', () => ({
+    useIsPasswordManagerEnabled: () => mocks.isPasswordManagerEnabled,
+}))
+
+const setKeyCount = (count: number) => {
+    mocks.keystoreState.keys = Array.from({ length: count }, () => ({}))
+    mocks.keystoreListener()
+}
 
 import { usePasskeyAutofillLifecycle } from '../passkey-autofill'
 
@@ -70,6 +97,10 @@ describe('usePasskeyAutofillLifecycle', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.liquidAuth = false
+        mocks.isProd = false
+        mocks.isPasswordManagerEnabled = true
+        mocks.keystoreState.keys = []
+        Platform.OS = 'ios'
         mocks.onPasskeyAuthenticated.mockReturnValue({ remove: vi.fn() })
         vi.spyOn(AppState, 'addEventListener').mockImplementation(
             (_event, handler) => {
@@ -127,5 +158,73 @@ describe('usePasskeyAutofillLifecycle', () => {
         appStateListener?.('background')
 
         expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+    })
+
+    it('republishes password identities on foreground when enabled on iOS', () => {
+        renderHook(() => usePasskeyAutofillLifecycle())
+
+        appStateListener?.('active')
+
+        expect(mocks.publishLoginIdentities).toHaveBeenCalledTimes(1)
+        expect(mocks.clearLoginIdentities).not.toHaveBeenCalled()
+    })
+
+    it('publishes an empty set instead when the flag is off', () => {
+        mocks.isPasswordManagerEnabled = false
+        renderHook(() => usePasskeyAutofillLifecycle())
+        mocks.clearLoginIdentities.mockClear()
+
+        appStateListener?.('active')
+
+        expect(mocks.clearLoginIdentities).toHaveBeenCalledTimes(1)
+        expect(mocks.publishLoginIdentities).not.toHaveBeenCalled()
+    })
+
+    it('never touches the vault on Android', () => {
+        Platform.OS = 'android'
+        renderHook(() => usePasskeyAutofillLifecycle())
+
+        appStateListener?.('active')
+
+        expect(mocks.publishLoginIdentities).not.toHaveBeenCalled()
+        expect(mocks.clearLoginIdentities).not.toHaveBeenCalled()
+    })
+
+    it('leaves the OS index alone in production', () => {
+        mocks.isProd = true
+        mocks.isPasswordManagerEnabled = false
+        renderHook(() => usePasskeyAutofillLifecycle())
+
+        appStateListener?.('active')
+
+        expect(mocks.publishLoginIdentities).not.toHaveBeenCalled()
+        expect(mocks.clearLoginIdentities).not.toHaveBeenCalled()
+    })
+
+    it('publishes once when keys hydrate but not on later key-count changes', () => {
+        renderHook(() => usePasskeyAutofillLifecycle())
+
+        act(() => setKeyCount(3))
+        expect(mocks.publishLoginIdentities).toHaveBeenCalledTimes(1)
+
+        act(() => setKeyCount(5))
+        expect(mocks.publishLoginIdentities).toHaveBeenCalledTimes(1)
+        expect(mocks.reconcileKeystore).toHaveBeenCalledTimes(2)
+    })
+
+    it('clears the index when the flag flips off mid-session', () => {
+        const { rerender } = renderHook(() => usePasskeyAutofillLifecycle())
+        mocks.clearLoginIdentities.mockClear()
+
+        mocks.isPasswordManagerEnabled = false
+        rerender()
+
+        expect(mocks.clearLoginIdentities).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not publish an empty set on launch before keys have hydrated', () => {
+        renderHook(() => usePasskeyAutofillLifecycle())
+
+        expect(mocks.publishLoginIdentities).not.toHaveBeenCalled()
     })
 })

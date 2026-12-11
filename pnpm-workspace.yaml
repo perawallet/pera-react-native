@@ -307,7 +307,7 @@ patchedDependencies:
   # version bump must keep both even after upstream can keep a key out of
   # StrongBox, which is when the TEE copy can go.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Seven unrelated reasons, none configurable through plugin options:
+  # Eight unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -332,6 +332,10 @@ patchedDependencies:
   #   master key (its Keystore wrapping key and encrypted mirror) and rejects
   #   when it could not, so a wipe reports a key it left behind. Upstream keeps
   #   the copy and swallows errors.
+  # - The password manager proof of concept: password credentials and an
+  #   Android autofill service read logins from the same keystore records, and
+  #   iOS publishes password identities alongside passkey ones. Upstream is
+  #   passkey-only.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value

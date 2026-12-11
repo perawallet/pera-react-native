@@ -55,6 +55,11 @@ export const routeCapabilities: RouteCapabilities = {
     sharedAccounts: true,
     // Native lists WalletConnect sessions under its own menu entry instead.
     connectionsSettings: false,
+    // Platform gate only: native can host the password manager. The surface
+    // itself stays dark behind useIsPasswordManagerEnabled, which needs the
+    // enable_password_manager remote flag and never opens in production, the
+    // variant whose native credential provider is compiled out.
+    passwordManager: true,
 }
 
 export const routeCapabilityRestrictions: RouteCapabilityRestrictions = {}

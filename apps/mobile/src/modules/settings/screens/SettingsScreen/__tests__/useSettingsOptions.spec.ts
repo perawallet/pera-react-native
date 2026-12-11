@@ -15,6 +15,7 @@ import { renderHook } from '@testing-library/react'
 import { useSettingsOptions } from '../useSettingsOptions'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsLanguageSelectionEnabled } from '@hooks/useIsLanguageSelectionEnabled'
+import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
 import { useIsCloudBackupEnabled } from '@hooks/useIsCloudBackupEnabled'
 import { capabilityState } from '@test-utils/capability-mock'
 
@@ -24,6 +25,10 @@ vi.mock('@hooks/useLanguage', () => ({
 
 vi.mock('@hooks/useIsLanguageSelectionEnabled', () => ({
     useIsLanguageSelectionEnabled: vi.fn(),
+}))
+
+vi.mock('@hooks/useIsPasswordManagerEnabled', () => ({
+    useIsPasswordManagerEnabled: vi.fn(),
 }))
 
 vi.mock('@hooks/useIsCloudBackupEnabled', () => ({
@@ -95,6 +100,7 @@ describe('useSettingsOptions', () => {
             currentLanguage: 'de',
         })
         ;(useIsLanguageSelectionEnabled as Mock).mockReturnValue(false)
+        ;(useIsPasswordManagerEnabled as Mock).mockReturnValue(false)
         ;(useIsCloudBackupEnabled as Mock).mockReturnValue(false)
         mockCloudBackupState.isConfigured = () => false
         mockCloudBackupState.needsCredentialsConfirmation = () => false
@@ -243,6 +249,22 @@ describe('useSettingsOptions', () => {
                 route: 'DeveloperSettings',
                 icon: 'code',
                 title: 'settings.main.developer_title',
+            })
+        })
+
+        it('places Passwords directly below Passkeys when the password manager flag is on', () => {
+            ;(useIsPasswordManagerEnabled as Mock).mockReturnValue(true)
+
+            const { result } = renderHook(() => useSettingsOptions())
+            const accountItems = result.current.settingsOptions[0].items
+
+            const passkeysIndex = accountItems.findIndex(
+                item => item.route === 'PasskeysSettings',
+            )
+            expect(accountItems[passkeysIndex + 1]).toEqual({
+                route: 'PasswordList',
+                icon: 'key',
+                title: 'settings.passwords.title',
             })
         })
 

@@ -16,6 +16,7 @@ export { NotificationSettingsList } from './components/NotificationSettingsList'
 export { PasskeyBiometricRequiredContent } from './components/PasskeyBiometricRequiredContent'
 export { PasskeyHDWalletRequiredContent } from './components/PasskeyHDWalletRequiredContent'
 export type { SettingsStackParamsList } from './routes'
+export { openCredentialProviderSettings } from './screens/SettingsPasskeysScreen/openCredentialProviderSettings'
 export {
     INVALID_ENDPOINT_MESSAGE_KEY,
     isValidEndpoint,

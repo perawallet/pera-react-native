@@ -93,9 +93,10 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 getDeviceModel: () => 'iPhone',
                 getDeviceId: () => 'test-device-id',
                 getVersion: () => '1.0.0',
-                // `getAppVersion` is the name on DeviceInfoService; `getVersion`
-                // above is not on the interface at all.
+                // `getAppVersion`/`getAppBuild` are the names on DeviceInfoService;
+                // `getVersion`/`getBuildNumber` are not on the interface at all.
                 getAppVersion: () => '1.0.0',
+                getAppBuild: () => '1',
                 getBuildNumber: () => '1',
                 getDeviceLocale: () => 'en-US',
                 getDeviceLocales: () => ['en-US'],
@@ -253,6 +254,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
             getDeviceId: () => 'test-device-id',
             getVersion: () => '1.0.0',
             getAppVersion: () => '1.0.0',
+            getAppBuild: () => '1',
             getBuildNumber: () => '1',
             getDeviceLocale: () => 'en-US',
             getDeviceLocales: () => ['en-US'],
@@ -337,6 +339,16 @@ vi.mock('@perawallet/wallet-extension-passkey-autofill', () => {
         refreshCredentialIdentities: vi.fn().mockResolvedValue(undefined),
         isProviderActive: vi.fn().mockResolvedValue(false),
         openProviderSettings: vi.fn().mockResolvedValue(false),
+        replacePasswordCredentialIdentities: vi
+            .fn()
+            .mockResolvedValue(undefined),
+        isAutofillServiceActive: vi.fn().mockResolvedValue(false),
+        openAutofillSettings: vi.fn().mockResolvedValue(false),
+        autofillPickerReady: vi.fn().mockResolvedValue(undefined),
+        requestAutofillUnlock: vi.fn().mockResolvedValue(false),
+        resolveAutofillPick: vi.fn().mockResolvedValue(undefined),
+        cancelAutofillPick: vi.fn().mockResolvedValue(undefined),
+        pruneAppLinks: vi.fn().mockResolvedValue(undefined),
         onPasskeyAdded: vi.fn().mockReturnValue({ remove: vi.fn() }),
         onPasskeyAuthenticated: vi.fn().mockReturnValue({ remove: vi.fn() }),
     }

@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
-import { AppState } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { AppState, Platform } from 'react-native'
 import {
     getPasskeyAnchorSeedIds,
     useAccountsStore,
@@ -27,7 +27,13 @@ import {
     getProvider,
     reconcileKeystore,
 } from '@perawallet/wallet-extension-provider'
+import {
+    clearLoginIdentities,
+    publishLoginIdentities,
+} from '@perawallet/wallet-core-passwords'
+import { isProd } from '@perawallet/wallet-core-config'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
 import { queryClient } from '@providers/queryClient'
 
 const PASSKEY_INTENT_ACTIONS = {
@@ -98,12 +104,49 @@ export const runPasskeyAutofillBootstrap = (): Promise<void> => {
 }
 
 /**
+ * Only iOS has an OS identity index to feed (Android resolves logins at fill
+ * time), and production never publishes one, so neither pays for a vault read.
+ * With the feature off, an empty set stops logins saved earlier from being
+ * offered while the UI to manage them is hidden.
+ */
+const syncLoginIdentities = (
+    service: PasskeyAutofillService,
+    isEnabled: boolean,
+): void => {
+    if (Platform.OS !== 'ios' || isProd) return
+    void (isEnabled
+        ? publishLoginIdentities(service)
+        : clearLoginIdentities(service))
+}
+
+/**
  * Re-bootstraps on keystore store changes (the first cold-start bootstrap can
  * run before hydration populates the seed key), on foreground return (the user
  * may have enabled the credential provider in settings), and when the native
  * side reports a passkey registered or authenticated.
+ *
+ * Login identities are republished on foreground, on keystore hydration and
+ * when the feature flag flips. Saves and deletes publish from their own
+ * mutations, so key-count changes after hydration must not publish again.
  */
 export const usePasskeyAutofillLifecycle = (): void => {
+    const isPasswordManagerEnabled = useIsPasswordManagerEnabled()
+    const isEnabledRef = useRef(isPasswordManagerEnabled)
+    isEnabledRef.current = isPasswordManagerEnabled
+
+    useEffect(() => {
+        const service = getService()
+        if (!service) return
+        // Before hydration an enabled publish would replace the index with an
+        // empty set; the hydration refresh below publishes once keys exist.
+        if (
+            !isPasswordManagerEnabled ||
+            getKeystoreStore().state.keys.length > 0
+        ) {
+            syncLoginIdentities(service, isPasswordManagerEnabled)
+        }
+    }, [isPasswordManagerEnabled])
+
     useEffect(() => {
         const service = getService()
         if (!service) return
@@ -116,7 +159,7 @@ export const usePasskeyAutofillLifecycle = (): void => {
             )
         }
 
-        const handleRefresh = () => {
+        const handleRefresh = (shouldPublishLogins: boolean) => {
             // Keys the credential provider wrote to MMKV out-of-process must be
             // pulled into the reactive store, or Settings misses them until a cold start.
             reconcileKeystore()
@@ -141,6 +184,12 @@ export const usePasskeyAutofillLifecycle = (): void => {
                 queryKey: passkeysQueryKeyRoot,
             })
             refreshBootstrap()
+            // The publishers swallow their own failures; the OS index is a
+            // cache of the keystore, so a missed publish costs autofill
+            // availability rather than data.
+            if (shouldPublishLogins) {
+                syncLoginIdentities(service, isEnabledRef.current)
+            }
         }
 
         // Re-run whenever the number of keystore keys changes — covers the
@@ -150,8 +199,9 @@ export const usePasskeyAutofillLifecycle = (): void => {
         const keystoreSub = getKeystoreStore().subscribe(() => {
             const nextCount = getKeystoreStore().state.keys.length
             if (nextCount !== lastKeyCount) {
+                const isHydration = lastKeyCount === 0
                 lastKeyCount = nextCount
-                handleRefresh()
+                handleRefresh(isHydration)
             }
         })
         const accountsUnsubscribe = useAccountsStore.subscribe(
@@ -160,15 +210,18 @@ export const usePasskeyAutofillLifecycle = (): void => {
                 if (state.accounts !== previous.accounts) refreshBootstrap()
             },
         )
-        const hydrationUnsubscribe =
-            useAccountsStore.persist.onFinishHydration(handleRefresh)
+        const hydrationUnsubscribe = useAccountsStore.persist.onFinishHydration(
+            () => handleRefresh(false),
+        )
 
         const appStateSub = AppState.addEventListener('change', state => {
-            if (state === 'active') handleRefresh()
+            if (state === 'active') handleRefresh(true)
         })
 
-        const addedSub = service.onPasskeyAdded(handleRefresh)
-        const authedSub = service.onPasskeyAuthenticated(handleRefresh)
+        const addedSub = service.onPasskeyAdded(() => handleRefresh(false))
+        const authedSub = service.onPasskeyAuthenticated(() =>
+            handleRefresh(false),
+        )
 
         return () => {
             keystoreSub.unsubscribe()
