@@ -35,7 +35,10 @@ import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { OnboardingStep } from '../../models'
 import { useCardStore } from '../../store'
 import { useFinalizeRegistrationMutation } from '../useFinalizeRegistrationMutation'
-import { getLoginPassword } from '../../store/login-password'
+import { withLoginPassword } from '../../store/login-password'
+
+const readStoredPassword = () =>
+    withLoginPassword(password => Promise.resolve(password))
 
 const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
@@ -71,13 +74,13 @@ describe('useFinalizeRegistrationMutation', () => {
         return outcome
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
         queryClient = new QueryClient({
             defaultOptions: { mutations: { retry: false } },
         })
         vi.clearAllMocks()
         useCardStore.getState().resetState()
-        useCardStore.getState().setPassword('Correct-Horse-1234')
+        await useCardStore.getState().setPassword('Correct-Horse-1234')
         useCardStore.getState().setOnboardingStep(OnboardingStep.Verification)
         loginRequest.mockResolvedValue(LOGIN_RESULT)
         acquireCardSessionTokens.mockResolvedValue({
@@ -88,7 +91,7 @@ describe('useFinalizeRegistrationMutation', () => {
         linkOnboardingConsent.mockResolvedValue(undefined)
     })
 
-    it('logs in with the in-memory password, mints the session and links the consent', async () => {
+    it('logs in with the stored password, mints the session and links the consent', async () => {
         useCardStore.getState().setConsentSetId('cs_1')
 
         await expect(finalize()).resolves.toBe('completed')
@@ -133,7 +136,7 @@ describe('useFinalizeRegistrationMutation', () => {
             lastAt: expect.any(Number),
         })
 
-        useCardStore.getState().setPassword(null)
+        await useCardStore.getState().setPassword(null)
         await finalize()
         expect(loginRequest).toHaveBeenCalledTimes(1)
         expect(useCardStore.getState().loginAttempts.automatic).toBe(1)
@@ -160,7 +163,7 @@ describe('useFinalizeRegistrationMutation', () => {
         await expect(finalize()).resolves.toBe('not-ready')
 
         expect(useCardStore.getState().loginAttempts.isLocked).toBe(false)
-        expect(getLoginPassword()).toBe('Correct-Horse-1234')
+        expect(await readStoredPassword()).toBe('Correct-Horse-1234')
     })
 
     it('keeps the consent stash when the link fails, without failing the finalize', async () => {
@@ -172,8 +175,8 @@ describe('useFinalizeRegistrationMutation', () => {
         expect(useCardStore.getState().consentSetId).toBe('cs_1')
     })
 
-    it('asks for a sign-in when the password is no longer in memory', async () => {
-        useCardStore.getState().setPassword(null)
+    it('asks for a sign-in when the password is no longer stored', async () => {
+        await useCardStore.getState().setPassword(null)
 
         await expect(finalize()).resolves.toBe('password-required')
 
@@ -222,7 +225,7 @@ describe('useFinalizeRegistrationMutation', () => {
 
         await expect(finalize()).resolves.toBe('not-ready')
 
-        expect(getLoginPassword()).toBe('Correct-Horse-1234')
+        expect(await readStoredPassword()).toBe('Correct-Horse-1234')
     })
 
     it('waits when the login names a phase but no token yet', async () => {
@@ -235,7 +238,7 @@ describe('useFinalizeRegistrationMutation', () => {
         await expect(finalize()).resolves.toBe('not-ready')
 
         expect(setCardSession).not.toHaveBeenCalled()
-        expect(getLoginPassword()).toBe('Correct-Horse-1234')
+        expect(await readStoredPassword()).toBe('Correct-Horse-1234')
     })
 
     it('asks for a sign-in when the login answers without a token or phase', async () => {
