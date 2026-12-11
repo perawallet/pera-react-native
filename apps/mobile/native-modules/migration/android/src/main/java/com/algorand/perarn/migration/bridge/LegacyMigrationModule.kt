@@ -13,7 +13,9 @@ package com.algorand.perarn.migration.bridge
 
 import com.algorand.perarn.migration.builder.LegacyDataBuilder
 import com.algorand.perarn.migration.builder.composeMigrationPlanSummaries
+import com.algorand.perarn.migration.fixtures.KeystoreFault
 import com.algorand.perarn.migration.fixtures.MigrationSimulator
+import com.algorand.perarn.migration.fixtures.PreSixxBlobFault
 import com.algorand.perarn.migration.tools.LegacyDataInspector
 import com.algorand.perarn.migration.tools.LegacyDataWiper
 import expo.modules.kotlin.exception.Exceptions
@@ -27,6 +29,12 @@ class SimulateLegacyDatabaseArgs : Record {
   @Field var version: Int = 0
   @Field var includeUnroutableAccounts: Boolean = false
   @Field var includeAuthState: Boolean = false
+  @Field var keystoreFault: String = "none"
+  @Field var corruptAccountsDatabase: Boolean = false
+}
+
+class SimulatePreSixxAccountsArgs : Record {
+  @Field var blobFault: String = "none"
 }
 
 class LegacyMigrationModule : Module() {
@@ -56,11 +64,13 @@ class LegacyMigrationModule : Module() {
         args.version,
         args.includeUnroutableAccounts,
         args.includeAuthState,
+        KeystoreFault.fromWire(args.keystoreFault),
+        args.corruptAccountsDatabase,
       )
     }
 
-    AsyncFunction("simulatePreSixxAccounts") {
-      MigrationSimulator.generatePreSixxAccounts(context)
+    AsyncFunction("simulatePreSixxAccounts") { args: SimulatePreSixxAccountsArgs ->
+      MigrationSimulator.generatePreSixxAccounts(context, PreSixxBlobFault.fromWire(args.blobFault))
     }
 
     AsyncFunction("resetLegacyData") {

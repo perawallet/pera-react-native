@@ -12,6 +12,8 @@
 
 import type {
     LegacyKeyFault,
+    LegacyKeystoreFault,
+    LegacyPreSixxBlobFault,
     MigrationDevTools,
     MigrationPlanSummary,
 } from '@perawallet/wallet-extension-platform'
@@ -45,6 +47,9 @@ type MigrationSimulatorState = {
     storeInAppSandbox: boolean
     keyFault: LegacyKeyFault
     includeEmptyStoreBeside: boolean
+    keystoreFault: LegacyKeystoreFault
+    corruptAccountsDatabase: boolean
+    preSixxBlobFault: LegacyPreSixxBlobFault
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -58,6 +63,9 @@ type MigrationSimulatorActions = {
     setStoreInAppSandbox: (value: boolean) => void
     setKeyFault: (value: LegacyKeyFault) => void
     setIncludeEmptyStoreBeside: (value: boolean) => void
+    setKeystoreFault: (value: LegacyKeystoreFault) => void
+    setCorruptAccountsDatabase: (value: boolean) => void
+    setPreSixxBlobFault: (value: LegacyPreSixxBlobFault) => void
     generate: () => Promise<void>
     generatePreSixxAccounts: () => Promise<void>
     generateOrphanedSecrets: () => Promise<void>
@@ -79,6 +87,9 @@ const initialState: MigrationSimulatorState = {
     storeInAppSandbox: false,
     keyFault: 'none',
     includeEmptyStoreBeside: false,
+    keystoreFault: 'none',
+    corruptAccountsDatabase: false,
+    preSixxBlobFault: 'none',
     lastGenerated: {},
     results: [],
     isWorking: false,
@@ -161,6 +172,10 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
         setKeyFault: value => set({ keyFault: value }),
         setIncludeEmptyStoreBeside: value =>
             set({ includeEmptyStoreBeside: value }),
+        setKeystoreFault: value => set({ keystoreFault: value }),
+        setCorruptAccountsDatabase: value =>
+            set({ corruptAccountsDatabase: value }),
+        setPreSixxBlobFault: value => set({ preSixxBlobFault: value }),
         generate: async () => {
             const {
                 plans,
@@ -170,6 +185,8 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                 storeInAppSandbox,
                 keyFault,
                 includeEmptyStoreBeside,
+                keystoreFault,
+                corruptAccountsDatabase,
             } = get()
             const devTools = getProvider().migration.devTools
             if (!devTools || plans.length === 0) return
@@ -195,6 +212,8 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                         storeInAppSandbox,
                         keyFault,
                         includeEmptyStoreBeside,
+                        keystoreFault,
+                        corruptAccountsDatabase,
                     })
                     const at = Date.now()
                     next.push({
@@ -223,7 +242,10 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                 set,
                 'pre-6.x accounts',
                 'blob written',
-                devTools => devTools.simulatePreSixxAccounts(),
+                devTools =>
+                    devTools.simulatePreSixxAccounts({
+                        blobFault: get().preSixxBlobFault,
+                    }),
             )
         },
         generateOrphanedSecrets: async () => {

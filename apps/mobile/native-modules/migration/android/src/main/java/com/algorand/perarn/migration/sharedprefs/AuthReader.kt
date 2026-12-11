@@ -11,31 +11,28 @@
  */
 package com.algorand.perarn.migration.sharedprefs
 
-import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
-import android.util.Log
-import com.algorand.perarn.migration.bridge.Base64Util
-import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.map
+import com.algorand.perarn.migration.bridge.putBytesRead
+import com.algorand.perarn.migration.bridge.zero
 import com.algorand.perarn.migration.encryption.TinkAeadProvider
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
+import com.google.crypto.tink.Aead
 
 private val LEGACY_LIST_PIN_RE = Regex("""^\[\s*\d+(?:\s*,\s*\d+)*\s*]$""")
 
 internal class AuthReader(
     private val prefs: SharedPreferences,
-    private val context: Context,
+    private val aead: Lazy<LegacyRead<Aead>>,
 ) {
 
     fun build(): WritableMap {
         val auth = Arguments.createMap()
-        val pin = decryptEncryptedPin()?.let(::normalizeLegacyPinString)
-        if (pin != null) {
-            auth.putString("pin", Base64Util.encode(pin.toByteArray(Charsets.UTF_8)))
-        } else {
-            auth.putNull("pin")
-        }
+        val pin = readPin()
+        auth.putBytesRead("pin", pin)
+        pin.zero()
         return auth
     }
 
@@ -49,24 +46,17 @@ internal class AuthReader(
             .joinToString(separator = "") { it.trim() }
     }
 
-    private fun decryptEncryptedPin(): String? {
-        val ciphertextBase64 = prefs.optString("encrypted_pin") ?: return null
-        val ciphertext = try {
-            Base64.decode(ciphertextBase64, Base64.DEFAULT)
-        } catch (t: Throwable) {
-            Log.w(LegacyMigrationConstants.LOG_TAG, "encrypted_pin is not valid base64", t)
-            return null
+    private fun readPin(): LegacyRead<ByteArray> =
+        TinkAeadProvider.decryptPref(prefs, KEY_ENCRYPTED_PIN, aead).map { plaintext ->
+            val pin = try {
+                normalizeLegacyPinString(String(plaintext, Charsets.UTF_8))
+            } finally {
+                plaintext.fill(0)
+            }
+            pin.toByteArray(Charsets.UTF_8)
         }
-        val plaintext = try {
-            TinkAeadProvider.open(context).decrypt(ciphertext, null)
-        } catch (t: Throwable) {
-            Log.w(LegacyMigrationConstants.LOG_TAG, "Tink AEAD decrypt failed for encrypted_pin", t)
-            return null
-        }
-        return try {
-            String(plaintext, Charsets.UTF_8)
-        } finally {
-            plaintext.fill(0)
-        }
+
+    private companion object {
+        const val KEY_ENCRYPTED_PIN = "encrypted_pin"
     }
 }

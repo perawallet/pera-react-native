@@ -77,8 +77,7 @@ const applyMigration = async (
         try {
             await db.run(sql.raw('ROLLBACK'))
         } catch {
-            // The connection may already be unusable; the original
-            // error below is the one that matters.
+            // allow-swallow: the connection may be unusable; the original error is rethrown below
         }
         throw error
     }
@@ -105,7 +104,7 @@ const drainConnection = async (
     try {
         await db.run(sql.raw('ROLLBACK'))
     } catch {
-        // "no transaction is active": the first ROLLBACK already ran.
+        // allow-swallow: no transaction is active: the first ROLLBACK already ran
     }
 }
 

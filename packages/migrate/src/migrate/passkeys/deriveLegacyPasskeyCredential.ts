@@ -68,6 +68,7 @@ export const decodeCredentialIdToBytes = (
         const bytes = decodeFromBase64(normalized)
         return bytes.length === 32 ? bytes : null
     } catch {
+        // allow-swallow: undecodable text is not a valid id; the caller reads null as invalid
         return null
     }
 }

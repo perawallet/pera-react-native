@@ -11,6 +11,11 @@
  */
 
 import {
+    signingKeyOn,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
     entropyChildIdOf,
     getSecretMetadata,
     hasSecret,
@@ -39,3 +44,14 @@ export const holdsLegacyAccountKey = (
             undefined
     )
 }
+
+/** Whether the keystore holds the key of a migrated account, as `holdsLegacyAccountKey` checks it. */
+export const walletAccountHoldsLegacyKey = (
+    account: WalletAccount,
+    chainId: ChainId,
+): boolean =>
+    account.custody.kind === 'local' &&
+    holdsLegacyAccountKey(
+        signingKeyOn(account, chainId),
+        account.custody.seed === 'bip39',
+    )

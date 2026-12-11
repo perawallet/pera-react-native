@@ -25,7 +25,10 @@ import type { MigrateAccountArgs, MigratedAccount } from './migrate/types'
 export interface MigrationChainAdapter {
     chainId: ChainId
     migrateAccount(args: MigrateAccountArgs): Promise<MigratedAccount>
-    /** Keyless accounts import after key-bearing ones, so a delegation target exists first. */
+    /**
+     * True when Pera 6 held no key for the account. Keyless accounts import
+     * after key-bearing ones, so a delegation target exists first.
+     */
     isKeylessAccount(account: LegacyAccount): boolean
     /** Short label for the failure reason and log. */
     classifyAccountRoute(account: LegacyAccount): string

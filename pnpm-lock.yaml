@@ -3693,6 +3693,9 @@ importers:
       '@perawallet/wallet-extension-provider':
         specifier: workspace:*
         version: link:../../extensions/provider
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.101.2(react@19.3.0)
       react:
         specifier: 19.3.0
         version: 19.3.0
