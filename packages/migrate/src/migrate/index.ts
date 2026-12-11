@@ -15,20 +15,30 @@ export {
     type MigrationRunResult,
     type MigrationRunIncompleteReason,
 } from './runMigration'
+export { runMigrationSingleFlight } from './runMigrationSingleFlight'
 export type {
     ImportedHdRoot,
     MigratedAccount,
     MigrateAccountArgs,
+    LegacyAccountImportResult,
+    LegacyAccountImportResults,
     MigrationDeps,
+    MigrationFailure,
+    MigrationFailureCause,
     MigrationResult,
     MigrationRunOptions,
 } from './types'
+export { LegacyKeyUnreadError, unreadLegacyKeyReason } from './legacyKeyUnread'
 export { addKeylessAccountToStore } from './accountStoreOps'
 export { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 export {
     wipeMigratedLegacyData,
     type LegacyWipeOutcome,
 } from './wipeMigratedLegacyData'
+export {
+    reportLegacyImportGateDecision,
+    type LegacyImportGateDecision,
+} from './reportLegacyImportGateDecision'
 export {
     ALL_MIGRATION_STEPS,
     getPendingSteps,

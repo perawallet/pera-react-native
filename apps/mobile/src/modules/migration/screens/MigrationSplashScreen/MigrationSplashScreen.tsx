@@ -16,6 +16,7 @@ import {
     PWButton,
     PWImage,
     PWLoadingIndicator,
+    PWScrollView,
     PWText,
     PWView,
 } from '@components/core'
@@ -30,14 +31,19 @@ export const MigrationSplashScreen = () => {
     const { t } = useLanguage()
     const {
         status,
-        failedAccountCount,
+        failedWallets,
+        isSkipAvailable,
         handleContinue,
-        handleSkipPermanently,
+        handleRetry,
+        handleSkip,
     } = useMigrationSplashScreen()
 
-    const failureMessage = t('migration.splash.failure_message', {
-        count: failedAccountCount,
-    })
+    const failureMessage =
+        failedWallets.length > 0
+            ? t('migration.splash.failure_wallets_message', {
+                  count: failedWallets.length,
+              })
+            : t('migration.splash.failure_generic_message')
 
     return (
         <PWView style={styles.container}>
@@ -74,22 +80,59 @@ export const MigrationSplashScreen = () => {
                         >
                             {failureMessage}
                         </PWText>
+                        {failedWallets.length > 0 && (
+                            <PWScrollView style={styles.failedWallets}>
+                                {failedWallets.map(wallet => (
+                                    <PWText
+                                        key={wallet.address}
+                                        variant='body'
+                                        style={styles.footerMessage}
+                                        testID='migration_splash_failed_wallet'
+                                    >
+                                        {wallet.displayName}
+                                    </PWText>
+                                ))}
+                            </PWScrollView>
+                        )}
+                        <PWText
+                            variant='body'
+                            style={styles.footerMessage}
+                            testID='migration_splash_kept'
+                        >
+                            {isSkipAvailable
+                                ? t('migration.splash.failure_kept_message')
+                                : t(
+                                      'migration.splash.failure_kept_message_no_accounts',
+                                  )}
+                        </PWText>
                         <PWView style={styles.continueButton}>
                             <PWButton
                                 variant='primary'
-                                title={t('migration.splash.continue')}
-                                onPress={handleContinue}
-                                testID='migration_splash_continue'
+                                title={t('migration.splash.retry')}
+                                onPress={handleRetry}
+                                testID='migration_splash_retry'
                             />
                         </PWView>
                         <PWView style={styles.continueButton}>
                             <PWButton
                                 variant='secondary'
-                                title={t('migration.splash.do_not_show_again')}
-                                onPress={handleSkipPermanently}
-                                testID='migration_splash_do_not_show_again'
+                                title={t('migration.splash.continue')}
+                                onPress={handleContinue}
+                                testID='migration_splash_continue'
                             />
                         </PWView>
+                        {isSkipAvailable && (
+                            <PWView style={styles.continueButton}>
+                                <PWButton
+                                    variant='secondary'
+                                    title={t(
+                                        'migration.splash.do_not_show_again',
+                                    )}
+                                    onPress={handleSkip}
+                                    testID='migration_splash_do_not_show_again'
+                                />
+                            </PWView>
+                        )}
                     </>
                 )}
             </PWView>

@@ -53,6 +53,8 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 export type PasskeysMigrationResult = {
     imported: number
     skipped: number
+    /** Passkeys whose import threw, so their credential may be missing. */
+    failed: number
 }
 
 type DerivationInputs = {
@@ -200,6 +202,7 @@ const createMigrationContext = (chainId: ChainId): MigrationContext => {
             mainKeyBySeed.set(seedKeyId, pending)
             // A failed keystore read would otherwise skip every passkey on this seed.
             pending.catch(() => {
+                // allow-swallow: only drops a cached rejection; the rejection still reaches the awaiting caller
                 if (mainKeyBySeed.get(seedKeyId) === pending) {
                     mainKeyBySeed.delete(seedKeyId)
                 }
@@ -353,7 +356,11 @@ export const migratePasskeys = async (
     passkeys: LegacyPasskey[],
     chainId: ChainId,
 ): Promise<PasskeysMigrationResult> => {
-    const result: PasskeysMigrationResult = { imported: 0, skipped: 0 }
+    const result: PasskeysMigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+    }
     if (passkeys.length === 0) return result
 
     const ctx = createMigrationContext(chainId)
@@ -369,11 +376,12 @@ export const migratePasskeys = async (
                 )
                 result[outcome] += 1
             } catch (err) {
+                // allow-swallow: counted in `result.failed` and logged
                 logger.error('[Migration] passkey import failed', {
                     credentialId: passkey.credentialId,
                     error: err,
                 })
-                result.skipped += 1
+                result.failed += 1
             }
         }
 

@@ -21,7 +21,10 @@ const { loggerMock } = vi.hoisted(() => ({
     },
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
     logger: loggerMock,
 }))
@@ -51,7 +54,11 @@ vi.mock('../migratePreferences', () => ({
 }))
 
 vi.mock('../migratePasskeys', () => ({
-    migratePasskeys: vi.fn(async () => ({ imported: 0, skipped: 0 })),
+    migratePasskeys: vi.fn(async () => ({
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+    })),
 }))
 
 vi.mock('../migrateStashed', () => ({
@@ -66,6 +73,11 @@ vi.mock('../migrateWalletConnect', () => ({
     migrateWalletConnect: vi.fn(async () => ({ imported: 0, skipped: 0 })),
 }))
 
+import {
+    readAbsent,
+    readFailed,
+    readValue,
+} from '@perawallet/wallet-core-shared'
 import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
 import {
     runExtrasMigration,
@@ -124,7 +136,11 @@ beforeEach(() => {
     })
     vi.mocked(migrateContacts).mockReturnValue({ imported: 2, skipped: 1 })
     vi.mocked(migrateNotificationMutes).mockReturnValue({ muted: 3 })
-    vi.mocked(migratePasskeys).mockResolvedValue({ imported: 0, skipped: 0 })
+    vi.mocked(migratePasskeys).mockResolvedValue({
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+    })
     vi.mocked(migrateStashed).mockReturnValue({
         walletConnectHistoryBlobStashed: true,
     })
@@ -152,7 +168,7 @@ describe('runExtrasMigration > happy path', () => {
                 lockoutMigrated: false,
             },
             walletConnect: { imported: 0, skipped: 0 },
-            passkeys: { imported: 0, skipped: 0 },
+            passkeys: { imported: 0, skipped: 0, failed: 0 },
             stashed: { walletConnectHistoryBlobStashed: true },
             failed: [],
         })
@@ -375,11 +391,12 @@ describe('runExtrasMigration > passkeys step', () => {
         vi.mocked(migratePasskeys).mockResolvedValue({
             imported: 3,
             skipped: 1,
+            failed: 0,
         })
 
         const result = await runExtrasMigration(buildData(), OPTIONS)
 
-        expect(result.passkeys).toEqual({ imported: 3, skipped: 1 })
+        expect(result.passkeys).toEqual({ imported: 3, skipped: 1, failed: 0 })
         expect(result.failed).toEqual([])
     })
 
@@ -388,9 +405,81 @@ describe('runExtrasMigration > passkeys step', () => {
 
         const result = await runExtrasMigration(buildData(), OPTIONS)
 
-        expect(result.passkeys).toEqual({ imported: 0, skipped: 0 })
+        expect(result.passkeys).toEqual({ imported: 0, skipped: 0, failed: 0 })
         expect(result.failed.map(f => f.step)).toContain('passkeys')
         expect(vi.mocked(migrateStashed)).toHaveBeenCalled()
+    })
+
+    it('fails the step when any passkey failed to import, keeping the counts', async () => {
+        vi.mocked(migratePasskeys).mockResolvedValue({
+            imported: 1,
+            skipped: 0,
+            failed: 2,
+        })
+
+        const result = await runExtrasMigration(buildData(), OPTIONS)
+
+        expect(result.passkeys).toEqual({ imported: 1, skipped: 0, failed: 2 })
+        expect(result.failed.map(f => f.step)).toEqual(['passkeys'])
+    })
+})
+
+describe('runExtrasMigration > source reads', () => {
+    const failedReads = (
+        key:
+            | 'contacts'
+            | 'passkeys'
+            | 'walletConnectV1'
+            | 'walletConnectHistory',
+    ) =>
+        ({
+            reads: {
+                contacts: readValue(0),
+                passkeys: readValue(0),
+                walletConnectV1: readValue(0),
+                walletConnectHistory: readValue(0),
+                [key]: readFailed('locked'),
+            },
+        }) as unknown as Partial<LegacyMigrationData>
+
+    it.each([
+        ['contacts', 'contacts', migrateContacts],
+        ['passkeys', 'passkeys', migratePasskeys],
+        ['walletConnectV1', 'walletConnect', migrateWalletConnect],
+        ['walletConnectHistory', 'stashed', migrateStashed],
+    ] as const)(
+        'fails the %s-backed step without running it when its read failed',
+        async (key, step, migrate) => {
+            const result = await runExtrasMigration(
+                buildData(failedReads(key)),
+                OPTIONS,
+            )
+
+            expect(result.failed.map(f => f.step)).toEqual([step])
+            expect(migrate).not.toHaveBeenCalled()
+        },
+    )
+
+    it('gates nothing when the payload carries no read report', async () => {
+        const result = await runExtrasMigration(
+            buildData({ reads: null }),
+            OPTIONS,
+        )
+
+        expect(result.failed).toEqual([])
+        expect(migratePasskeys).toHaveBeenCalled()
+    })
+
+    it('runs a step whose source read as absent', async () => {
+        const result = await runExtrasMigration(
+            buildData({
+                reads: { passkeys: readAbsent() } as never,
+            }),
+            OPTIONS,
+        )
+
+        expect(result.failed).toEqual([])
+        expect(migratePasskeys).toHaveBeenCalled()
     })
 })
 

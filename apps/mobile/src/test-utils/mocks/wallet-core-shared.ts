@@ -603,6 +603,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
                 if (timerId !== undefined) clearTimeout(timerId)
             })
         },
+        timeoutErrorOf: (operation: string, ms: number): Error => {
+            const error = new Error(`${operation} timed out after ${ms}ms`)
+            error.name = 'TimeoutError'
+            return error
+        },
         // Mirrors the real semantics (packages/shared/src/api/query-client.ts):
         // timeouts, network errors, and 5xx HTTPErrors are transient. ky's own
         // guards match on error name, so name checks are faithful here.
@@ -684,5 +689,16 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         waitForIntegrityToken: vi.fn(async () => undefined),
         setIntegrityTokenWaiter: vi.fn(),
         setOnIntegrityRefused: vi.fn(() => () => undefined),
+        // The real provider's keystore revisions report and gate through these
+        // when a spec boots it; the stubs never destroy anything.
+        reportMigrationOutcome: vi.fn(),
+        migrationId: (value: string) => value,
+        readValue: (value: unknown) => ({ status: 'read', value }),
+        readAbsent: () => ({ status: 'absent' }),
+        readFailed: (reason: string) => ({ status: 'failed', reason }),
+        deleteVerified: vi.fn(async () => ({
+            outcome: 'refused',
+            reason: 'no-replacement',
+        })),
     }
 })

@@ -28,22 +28,35 @@ This is the contract the kit is built to, not a description of code that exists:
    two `LegacyDataWiper` files, whose entry points reject a call without `proved`. Call sites that
    exist today sit in the rule's baseline by file and function, which only shrinks: they remove no
    secret (done markers, quarantine, the journal rollback in `sealing.ts`, the keychain probe) or wait
-   to move behind the gate. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a
-   lanekeep rule); the gate's specs.
+   to move behind the gate. Keystore repairs and preflight revisions run under a supervisor
+   (`extensions/provider/src/keystore/migrations/supervision.ts`) that holds every `remove` of a flat
+   copy or `m/` entry and every `k/` rewrite that drops a secret, then drains them through
+   `deleteVerified`; a refusal keeps the copy. A refused preflight revision waits for the next
+   launch, except the HD-root shadow retirement, which declines the shadow and hides it from
+   adoption. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a lanekeep rule);
+   the gate's specs.
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
-   read that decides a deletion or a done marker. Checked by: lint (catch-and-return-empty, `try?`,
-   `.orEmpty()`, `?? []` on a read); the `parseBridgedRead` spec.
+   read that decides a deletion or a done marker. Checked by: lint, with `pera/no-swallowed-migration-errors`
+   (oxlint, TypeScript) and `pera/no-swallowed-native-migration-errors` (lanekeep, Swift and Kotlin).
+   Both flag a catch that drops the failure, and a default of `[]`, `{}` or `null` (`.orEmpty()` in
+   native code) on a read; Swift `try?` is flagged too. A genuinely optional read takes
+   `// allow-swallow: <reason>` on the reported line (or first in a TypeScript catch block, where the
+   formatter moves it). Locked keystore steps cannot take the marker, so the TypeScript rule skips
+   them. Also checked by the `parseBridgedRead` spec.
 3. **A transient failure is retried, never recorded as a decision.** A run that ends `deferred`,
    `failed` or `refused` leaves its done marker unchanged and runs again next launch. The one stated
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
    quarantine and in the snapshot. Checked by: harness fault injection (marker unchanged, retry runs).
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
-   exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
+   one `run` event for the revision through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back, and a store through its `migrationCounts` option; the other runners emit without `counts`.
-   `guardedPersist` emits one `run` event whenever it migrates a stored blob, `applied` only once
-   the migrated blob is written back. Nothing is emitted for a set marker, a legacy
+   back, the keystore runner derives its counts from the supervisor, and a store reports through its
+   `migrationCounts` option; the other runners emit without `counts`. `guardedPersist` emits one
+   `run` event whenever it migrates a stored blob, `applied` only once the migrated blob is written
+   back. A preflight revision also emits one `deferred` event with reason `undecryptable` per record
+   that did not open under the master key, per revision that tried it, so a foreign flat record
+   opened by both 0002 and 0004 counts twice. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
@@ -99,7 +112,7 @@ The lint rules apply to these paths, and to nothing else:
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
 | Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
 
-Excluded: `__tests__/`, `__fixtures__/`, Swift files named `*Fixture*`, the iOS and Android
+Excluded: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, the iOS and Android
 `MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
 folder, where the gate, reader and snapshot work.
 
@@ -144,7 +157,7 @@ MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-impor
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
 MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
-MigrationCounts      = { seen, changed, downgraded, failed, refused: number }
+MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped, deferred, declined: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
@@ -157,9 +170,9 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`                                     |
+| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`, `opted-out`                        |
 | `deferred` | any `ReadFailureReason`, `not-hydrated`, `write-failed`                                               |
-| `failed`   | `threw`, `write-failed`                                                                               |
+| `failed`   | `threw`, `write-failed`, `timed-out`                                                                  |
 | `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier` |
 
 - `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
@@ -172,7 +185,7 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
-`legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
+`legacy-import/<step>/v<step version>` and `legacy-import/gate`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
 `keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split`, `master-key`,
 `reconcile`, `reconcile-found-keys`, `reconcile-keyless-records` or `reconcile-removals`.
 
@@ -190,7 +203,7 @@ returns the production sink. It sends:
 - Every event to `crashReporting.logBreadcrumb(migrationGroupingKey(event))` and to
   `analytics.logEvent('migration_outcome', payload)`. The payload keys are `mechanism`,
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
-  `refused` and `accounts_<kind>` (with `-` replaced by `_`).
+  `refused`, `skipped`, `deferred`, `declined` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
   as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0` or
   `counts.failed > 0`.
@@ -200,28 +213,10 @@ Crash reporting collects on every signed release whatever the analytics consent,
 explain a lost wallet always arrive; analytics is consent-gated and carries the quiet rates. Not
 `logger`: only `error` and `critical` leave the device (`packages/shared/src/utils/logger.ts`).
 
-### `legacy-wipe` mapping
+### Pera 6 import and wipe
 
-`LegacyWipeOutcome` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`) maps to events with id
-`legacy-wipe/store`, except `orphaned-secrets-wiped`, which uses `legacy-wipe/orphaned-secrets`. Once the
-wipe goes through `deleteVerified`, the `delete` and `run` events carry the gate's result, and a gate
-refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
-
-| `LegacyWipeOutcome`                                                         | Outcome    | Reason            |
-| --------------------------------------------------------------------------- | ---------- | ----------------- |
-| `wiped`                                                                     | `applied`  |                   |
-| `orphaned-secrets-wiped`                                                    | `applied`  |                   |
-| `no-legacy-data`                                                            | none       | no event          |
-| `disabled`                                                                  | `skipped`  | `flag-off`        |
-| `steps-pending`                                                             | `skipped`  | `waiting-on-step` |
-| `accounts-not-hydrated`                                                     | `deferred` | `not-hydrated`    |
-| `undecodable-accounts`                                                      | `refused`  | `source-unread`   |
-| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`  |
-| `still-blocked`                                                             | `refused`  | `refused-earlier` |
-| `failed`                                                                    | `failed`   | `threw`           |
-
-The watch-only downgrade in `packages/chain-algorand/src/backup/migrate/migrateLegacyAccount.ts`
-counts into the accounts step's one `run` event, not one event per account.
+How `legacy-import` and `legacy-wipe` map their results, gate decisions and per-account import results
+onto events is in the [`@perawallet/wallet-core-migrate` README](../packages/migrate/README.md).
 
 ## Verified-delete gate
 
@@ -268,6 +263,11 @@ Both thunks return the same derivation, the replacement's coming from actually u
 | `passkey-credential` | The private key bytes                                                                                         |
 | `master-key`         | The plaintext of one record sealed under the kept key, opened with each copy (works for non-extractable keys) |
 | `session-key`        | The bytes                                                                                                     |
+
+For keystore records the `signing-key` comparison is on canonical material: a 64-byte libsodium
+secret key stored flat and the PKCS#8 re-encoding in `m/` count as the same key. A repair that
+proves a copy different, or has no replacement for it, keeps the copy and notes the record as
+declined. One whose proof cannot be read keeps the copy and defers the revision to the next launch.
 
 A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify` and
 `holdsSameMaterial` in `extensions/provider/src/keystore/migrations/sealing.ts`.

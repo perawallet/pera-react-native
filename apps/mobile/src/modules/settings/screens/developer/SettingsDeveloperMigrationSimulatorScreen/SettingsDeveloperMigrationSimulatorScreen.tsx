@@ -19,6 +19,7 @@ import {
     PWView,
 } from '@components/core'
 import { isAndroid, isIOS } from '@utils/platform'
+import { AndroidFixtureOptions } from './components/AndroidFixtureOptions'
 import { IosFixtureOptions } from './components/IosFixtureOptions'
 import { LegacyDatabaseCard } from './components/LegacyDatabaseCard'
 import { ResultLine } from './components/ResultLine'
@@ -43,6 +44,12 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
         setKeyFault,
         includeEmptyStoreBeside,
         setIncludeEmptyStoreBeside,
+        keystoreFault,
+        setKeystoreFault,
+        corruptAccountsDatabase,
+        setCorruptAccountsDatabase,
+        preSixxBlobFault,
+        setPreSixxBlobFault,
         generatePreSixxAccounts,
         generateOrphanedSecrets,
         lastGenerated,
@@ -242,6 +249,19 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                         }
                         keyFault={keyFault}
                         onKeyFaultChange={setKeyFault}
+                    />
+                )}
+                {isAndroid() && (
+                    <AndroidFixtureOptions
+                        isDisabled={isWorking}
+                        keystoreFault={keystoreFault}
+                        onKeystoreFaultChange={setKeystoreFault}
+                        corruptAccountsDatabase={corruptAccountsDatabase}
+                        onCorruptAccountsDatabaseChange={
+                            setCorruptAccountsDatabase
+                        }
+                        preSixxBlobFault={preSixxBlobFault}
+                        onPreSixxBlobFaultChange={setPreSixxBlobFault}
                     />
                 )}
             </PWView>

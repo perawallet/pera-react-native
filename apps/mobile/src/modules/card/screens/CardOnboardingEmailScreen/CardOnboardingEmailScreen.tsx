@@ -54,6 +54,7 @@ export const CardOnboardingEmailScreen = () => {
                                     'peraCard.create_account.email_placeholder',
                                 )}
                                 keyboardType='email-address'
+                                autoComplete='email'
                                 autoCapitalize='none'
                                 autoCorrect={false}
                                 returnKeyType='next'

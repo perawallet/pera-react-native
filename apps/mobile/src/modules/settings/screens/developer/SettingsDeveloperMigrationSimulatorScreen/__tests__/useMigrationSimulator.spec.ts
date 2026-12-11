@@ -78,4 +78,28 @@ describe('useMigrationSimulator', () => {
         expect(result.current.keyFault).toBe('wrongLength')
         expect(result.current.includeEmptyStoreBeside).toBe(true)
     })
+
+    it('defaults to a readable Keystore key, an openable accounts database and a readable blob', async () => {
+        const { result } = renderHook(() => useMigrationSimulator())
+
+        await waitFor(() => expect(result.current.isLoadingPlans).toBe(false))
+        expect(result.current.keystoreFault).toBe('none')
+        expect(result.current.corruptAccountsDatabase).toBe(false)
+        expect(result.current.preSixxBlobFault).toBe('none')
+    })
+
+    it('exposes setters that move the Android faults', async () => {
+        const { result } = renderHook(() => useMigrationSimulator())
+        await waitFor(() => expect(result.current.isLoadingPlans).toBe(false))
+
+        act(() => {
+            result.current.setKeystoreFault('missing')
+            result.current.setCorruptAccountsDatabase(true)
+            result.current.setPreSixxBlobFault('partlyParseable')
+        })
+
+        expect(result.current.keystoreFault).toBe('missing')
+        expect(result.current.corruptAccountsDatabase).toBe(true)
+        expect(result.current.preSixxBlobFault).toBe('partlyParseable')
+    })
 })

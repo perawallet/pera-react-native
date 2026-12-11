@@ -47,6 +47,7 @@ export const CardForgotPasswordScreen = () => {
                                 'peraCard.forgot_password.email_placeholder',
                             )}
                             keyboardType='email-address'
+                            autoComplete='username'
                             autoCapitalize='none'
                             autoCorrect={false}
                             returnKeyType='done'

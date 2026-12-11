@@ -492,6 +492,31 @@ describe('wipeMigratedLegacyData', () => {
         ])
     })
 
+    it('keeps and remembers the refusal while the Android pre-6 blob could not be read', async () => {
+        const { service } = buildService({
+            data: legacyData({
+                reads: {
+                    android: { preSixxAccounts: readFailed('undecryptable') },
+                },
+            } as unknown as Partial<LegacyMigrationData>),
+        })
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+            'undecodable-accounts',
+        )
+        expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(gateMock.setLegacyWipeBlock).toHaveBeenCalledWith({
+            versions: MIGRATION_STEP_TARGET_VERSIONS,
+            addresses: [],
+        })
+        expect(reported()).toEqual([
+            wipeEvent(
+                { outcome: 'refused', reason: 'source-unread' },
+                { seen: 1, refused: 1 },
+            ),
+        ])
+    })
+
     it.each([
         ['an algo25 key', legacyAccount()],
         [

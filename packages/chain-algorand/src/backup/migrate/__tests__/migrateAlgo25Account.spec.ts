@@ -25,7 +25,10 @@ vi.mock('../legacyKeyConversion', () => ({
 import type { LegacyAccount } from '@perawallet/wallet-extension-platform'
 import { migrateAlgo25Account } from '../migrateAlgo25Account'
 import { algo25SecretKeyToIndices } from '../legacyKeyConversion'
-import type { MigrateAccountArgs } from '@perawallet/wallet-core-migrate'
+import {
+    LegacyKeyUnreadError,
+    type MigrateAccountArgs,
+} from '@perawallet/wallet-core-migrate'
 
 const buildLegacyAccount = (
     overrides: Partial<LegacyAccount> = {},
@@ -78,26 +81,23 @@ beforeEach(() => {
 })
 
 describe('migrateAlgo25Account', () => {
-    it('throws when the legacy account has no secretKey', async () => {
-        const args = buildArgs({
-            account: buildLegacyAccount({ secretKey: readAbsent() }),
-        })
-
-        await expect(migrateAlgo25Account(args)).rejects.toThrow(
-            'Algo25 account is missing secretKey',
-        )
-    })
-
-    it.each([readFailed('locked'), readFailed('corrupt')])(
-        'throws when the key could not be read (%j)',
-        async secretKey => {
+    it.each([
+        [readAbsent(), 'unknown'],
+        [readFailed('locked'), 'locked'],
+        [readFailed('corrupt'), 'corrupt'],
+        [readValue(new Uint8Array(0)), 'corrupt'],
+    ] as const)(
+        'throws LegacyKeyUnreadError with the mapped reason when the key is not a non-empty read (%j)',
+        async (secretKey, reason) => {
             const args = buildArgs({
                 account: buildLegacyAccount({ secretKey }),
             })
 
-            await expect(migrateAlgo25Account(args)).rejects.toThrow(
-                'Algo25 account is missing secretKey',
-            )
+            const error = await migrateAlgo25Account(args).catch(e => e)
+
+            expect(error).toBeInstanceOf(LegacyKeyUnreadError)
+            expect(error.reason).toBe(reason)
+            expect(args.importAccount).not.toHaveBeenCalled()
         },
     )
 

@@ -95,6 +95,7 @@ export const sealAndVerify = async (
                 ? undefined
                 : await openData(subtle, masterKey, written)
     } catch {
+        // allow-swallow: a failed read-back reads as not read back, which throws just below
         reopened = undefined
     }
 
@@ -118,6 +119,7 @@ export const holdsSameMaterial = async (
             (await openData(subtle, masterKey, sealed)) === base64.encode(bytes)
         )
     } catch {
+        // allow-swallow: an unopenable copy is not the same material, so the caller writes its own
         return false
     }
 }

@@ -41,6 +41,20 @@ internal class AesKeystoreEncryptor {
         return generator.generateKey()
     }
 
+    // The decryptor prefers the StrongBox alias, so both go for the key to be missing.
+    fun deleteKey() {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        for (alias in listOf(KEY_ALIAS, STRONG_BOX_ALIAS)) {
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        }
+    }
+
+    // A fresh key makes every blob encrypted under the old one fail its GCM tag, so they read `undecryptable` as under an invalidated key.
+    fun replaceKey() {
+        deleteKey()
+        ensureKey()
+    }
+
     fun encrypt(plaintext: ByteArray): ByteArray {
         val key = ensureKey()
         val cipher = Cipher.getInstance(AES_MODE)
@@ -53,6 +67,7 @@ internal class AesKeystoreEncryptor {
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "PeraAESKey"
+        const val STRONG_BOX_ALIAS = "${KEY_ALIAS}_strongbox"
         const val AES_MODE = "AES/${KeyProperties.BLOCK_MODE_GCM}/${KeyProperties.ENCRYPTION_PADDING_NONE}"
     }
 }

@@ -97,7 +97,7 @@ describe('createMigrationOutcomeSink', () => {
             ...applied,
             mechanism: 'legacy-import',
             migrationId: migrationId('legacy-import/accounts/v2'),
-            counts: { seen: 3, changed: 3, downgraded: 1 },
+            counts: { seen: 3, changed: 3, downgraded: 1, skipped: 2 },
             accounts: { 'post-quantum': 1, 'single-key': 1, watch: 1 },
         })
 
@@ -111,10 +111,30 @@ describe('createMigrationOutcomeSink', () => {
             seen: 3,
             changed: 3,
             downgraded: 1,
+            skipped: 2,
             accounts_single_key: 1,
             accounts_post_quantum: 1,
             accounts_watch: 1,
         })
+    })
+
+    it('carries the deferred and declined counts in the payload', () => {
+        const { crashReporting, analytics } = makeServices()
+
+        createMigrationOutcomeSink(
+            crashReporting,
+            analytics,
+        )({
+            ...applied,
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-repairs/9'),
+            counts: { changed: 2, deferred: 1, declined: 3 },
+        })
+
+        expect(analytics.logEvent).toHaveBeenCalledWith(
+            'migration_outcome',
+            expect.objectContaining({ changed: 2, deferred: 1, declined: 3 }),
+        )
     })
 
     it('records a non-fatal for an applied event that could not decode a record', () => {
