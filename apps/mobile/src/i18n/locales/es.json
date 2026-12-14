@@ -1684,7 +1684,8 @@
             "invalid_key": "La clave de firma de esta cuenta no es válida.",
             "generic": "Algo salió mal al acceder a tu clave de firma.",
             "missing_entropy": "La passphrase de recuperación de esta wallet no se puede leer en este dispositivo. Restáurala desde Ver passphrase.",
-            "passphrase_mismatch": "Esta passphrase no coincide con esta wallet. Revisa cada palabra y su orden e inténtalo de nuevo."
+            "passphrase_mismatch": "Esta passphrase no coincide con esta wallet. Revisa cada palabra y su orden e inténtalo de nuevo.",
+            "master_key_unreadable": "Pera no pudo leer las claves guardadas en este dispositivo. Cierra y vuelve a abrir Pera, y luego inténtalo de nuevo. No elimines ni reinstales la app: las claves de tus billeteras están guardadas en este dispositivo y podrían perderse."
         },
         "connections": {
             "invalid_payload": "Una app envió una solicitud que Pera no pudo entender. Revisa la app y vuelve a intentarlo.",

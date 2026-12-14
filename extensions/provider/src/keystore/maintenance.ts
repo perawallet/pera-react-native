@@ -14,7 +14,6 @@ import type { Key } from '@algorandfoundation/keystore-core'
 import {
     MATERIAL_PREFIX,
     METADATA_PREFIX,
-    MasterKeyNotFoundError,
     decode,
     destroyMasterKey,
     readMasterKey,
@@ -33,7 +32,9 @@ import {
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
 import {
+    isMasterKeyReadError,
     masterKeyCopyFaults,
+    masterKeyDeferReason,
     masterKeyReadReason,
     type MasterKeyFault,
 } from './migrations/keychainFault'
@@ -48,6 +49,7 @@ import {
 } from './passkeyCredentials/splitProviderCredential'
 import { writeSplitProviderCredential } from './passkeyCredentials/splitCredentialStorage'
 
+export { isMasterKeyReadError, masterKeyDeferReason }
 export type { MasterKeyFault } from './migrations/keychainFault'
 
 /**
@@ -141,10 +143,10 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
     try {
         masterKey = await readMasterKey()
     } catch (error) {
-        if (error instanceof MasterKeyNotFoundError) {
-            return { result: readAbsent(), copyFaults: ['missing'] }
-        }
         const copyFaults = masterKeyCopyFaults(error)
+        if (copyFaults.every(fault => fault === 'missing')) {
+            return { result: readAbsent(), copyFaults }
+        }
         return {
             result: readFailed(masterKeyReadReason(copyFaults)),
             copyFaults,
@@ -152,6 +154,44 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
     }
     masterKey.fill(0)
     return { result: readValue(true), copyFaults: [] }
+}
+
+// Faults that mean a copy won't come back; `locked`, `unavailable` and
+// `unknown` can clear, so they never lead to a delete. A `missing` copy next to
+// one of them is fine, but missing alone is no unreadable key at all.
+const BROKEN_MASTER_KEY_FAULTS: ReadonlySet<MasterKeyFault> = new Set([
+    'undecryptable',
+    'corrupt',
+])
+
+/**
+ * Deletes every copy of a master key that can't be decrypted while the keystore
+ * holds no record at all, so the engine's next write mints a new one. A key
+ * that seals nothing has nothing to lose, and the engine mints only on a
+ * missing key, so leaving it would fail every later write. Returns whether it
+ * deleted.
+ *
+ * The entry is the master key (`app-secret-tee`, then `app-secret`), present
+ * with its Keystore key and not empty or half written: "Attempt to get length
+ * of null array" is the platform cipher failing inside AndroidKeyStore.
+ */
+export const discardUnreadableMasterKey = async (): Promise<boolean> => {
+    if (keystoreStorage.getAllKeys().length > 0) return false
+    const { result, copyFaults } = await readMasterKeyStatus()
+    if (result.status !== 'failed') return false
+    const isOnlyBrokenOrMissing = copyFaults.every(
+        fault => fault === 'missing' || BROKEN_MASTER_KEY_FAULTS.has(fault),
+    )
+    if (
+        !isOnlyBrokenOrMissing ||
+        !copyFaults.some(fault => BROKEN_MASTER_KEY_FAULTS.has(fault))
+    ) {
+        return false
+    }
+    // A write during the read seals records under this key.
+    if (keystoreStorage.getAllKeys().length > 0) return false
+    await destroyMasterKey()
+    return true
 }
 
 /** Whether `id` has sealed material of its own under `m/<id>`. */

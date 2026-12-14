@@ -20,6 +20,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
 
 import { MasterKeyNotFoundError } from '@algorandfoundation/react-native-keystore'
 import {
+    isMasterKeyReadError,
     masterKeyCopyFaults,
     masterKeyDeferReason,
     masterKeyReadReason,
@@ -50,6 +51,14 @@ describe('masterKeyCopyFaults', () => {
         expect(masterKeyCopyFaults(new Error('boom'))).toEqual(['unknown'])
     })
 
+    it('maps an error only named MasterKeyNotFoundError to missing', () => {
+        const error = Object.assign(new Error('from another copy'), {
+            name: 'MasterKeyNotFoundError',
+        })
+
+        expect(masterKeyCopyFaults(error)).toEqual(['missing'])
+    })
+
     it('gives one fault per copy of an AggregateError', () => {
         const error = new AggregateError(
             [keychainError('-25308'), new MasterKeyNotFoundError()],
@@ -77,5 +86,33 @@ describe('masterKeyDeferReason', () => {
 
     it('reports a locked Keychain as locked', () => {
         expect(masterKeyDeferReason(keychainError('-25308'))).toBe('locked')
+    })
+})
+
+describe('isMasterKeyReadError', () => {
+    it.each([
+        ['a Keychain crypto failure', keychainError('E_CRYPTO_FAILED')],
+        ['a missing key', new MasterKeyNotFoundError()],
+        [
+            'an error only named MasterKeyNotFoundError',
+            Object.assign(new Error('x'), { name: 'MasterKeyNotFoundError' }),
+        ],
+        [
+            'an AggregateError of Keychain errors',
+            new AggregateError(
+                [keychainError('E_CRYPTO_FAILED'), keychainError('-25308')],
+                'every copy failed',
+            ),
+        ],
+    ])('is true for %s', (_label, error) => {
+        expect(isMasterKeyReadError(error)).toBe(true)
+    })
+
+    it.each([
+        ['a plain Error', new Error('boom')],
+        ['a non-error', 'boom'],
+        ['undefined', undefined],
+    ])('is false for %s', (_label, error) => {
+        expect(isMasterKeyReadError(error)).toBe(false)
     })
 })

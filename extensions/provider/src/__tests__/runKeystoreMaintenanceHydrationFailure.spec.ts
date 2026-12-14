@@ -38,6 +38,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => {
 })
 
 vi.mock('../keystore/maintenance', () => ({
+    discardUnreadableMasterKey: vi.fn().mockResolvedValue(false),
     runMaterialRepair: mocks.runMaterialRepair,
     readPersistedKeys: mocks.readPersistedKeys,
     runPasskeyCredentialSplit: vi.fn(async () => ({

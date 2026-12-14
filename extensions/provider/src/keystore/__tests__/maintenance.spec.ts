@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     readMasterKey: vi.fn(),
+    destroyMasterKey: vi.fn(),
     getAllKeys: vi.fn(() => [] as string[]),
     getString: vi.fn(),
     decode: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
     MATERIAL_PREFIX: 'm/',
     MasterKeyNotFoundError: class MasterKeyNotFoundError extends Error {},
     decode: mocks.decode,
+    destroyMasterKey: mocks.destroyMasterKey,
     readMasterKey: mocks.readMasterKey,
     storage: {
         getAllKeys: mocks.getAllKeys,
@@ -39,6 +41,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
 
 import { MasterKeyNotFoundError } from '@algorandfoundation/react-native-keystore'
 import {
+    discardUnreadableMasterKey,
     hasKeyMaterial,
     hasSealedMaterial,
     readMasterKeyStatus,
@@ -172,6 +175,19 @@ describe('readMasterKeyStatus', () => {
         })
     })
 
+    test('reports a missing key from a duplicated package as absent', async () => {
+        mocks.readMasterKey.mockRejectedValue(
+            Object.assign(new Error('not found'), {
+                name: 'MasterKeyNotFoundError',
+            }),
+        )
+
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'absent' },
+            copyFaults: ['missing'],
+        })
+    })
+
     test.each([
         ['-25308', 'locked'],
         ['-34018', 'unavailable'],
@@ -226,5 +242,97 @@ describe('readMasterKeyStatus', () => {
         const status = await readMasterKeyStatus()
 
         expect(JSON.stringify(status)).not.toContain('raw keychain message')
+    })
+})
+
+describe('discardUnreadableMasterKey', () => {
+    beforeEach(() => {
+        mocks.getAllKeys.mockReset().mockReturnValue([])
+        mocks.readMasterKey.mockReset()
+        mocks.destroyMasterKey.mockReset().mockResolvedValue(undefined)
+    })
+
+    test('leaves the key alone, unread, while a record exists', async () => {
+        mocks.getAllKeys.mockReturnValue(['k/a'])
+
+        await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+
+        expect(mocks.readMasterKey).not.toHaveBeenCalled()
+        expect(mocks.destroyMasterKey).not.toHaveBeenCalled()
+    })
+
+    test.each([['E_CRYPTO_FAILED'], ['-26275']])(
+        'deletes a key that fails with %s when nothing is stored',
+        async code => {
+            mocks.readMasterKey.mockRejectedValue(keychainError(code))
+
+            await expect(discardUnreadableMasterKey()).resolves.toBe(true)
+
+            expect(mocks.destroyMasterKey).toHaveBeenCalledTimes(1)
+        },
+    )
+
+    test('deletes a key whose copies are one undecryptable and one missing', async () => {
+        mocks.readMasterKey.mockRejectedValue(
+            Object.assign(new Error('every copy'), {
+                errors: [
+                    keychainError('E_CRYPTO_FAILED'),
+                    new MasterKeyNotFoundError(),
+                ],
+            }),
+        )
+
+        await expect(discardUnreadableMasterKey()).resolves.toBe(true)
+    })
+
+    test('keeps a key that reads', async () => {
+        mocks.readMasterKey.mockResolvedValue(Buffer.alloc(32, 7))
+
+        await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+
+        expect(mocks.destroyMasterKey).not.toHaveBeenCalled()
+    })
+
+    test.each([
+        ['a missing key', new MasterKeyNotFoundError()],
+        [
+            'a missing key from a duplicated package',
+            Object.assign(new Error('not found'), {
+                name: 'MasterKeyNotFoundError',
+            }),
+        ],
+        ['a locked Keychain', keychainError('-25308')],
+        ['an unavailable Keychain', keychainError('E_KEYSTORE_ACCESS_ERROR')],
+        [
+            'a copy that may clear',
+            new AggregateError(
+                [keychainError('E_CRYPTO_FAILED'), keychainError('SOMETHING')],
+                'every copy',
+            ),
+        ],
+    ])('keeps the key for %s', async (_label, error) => {
+        mocks.readMasterKey.mockRejectedValue(error)
+
+        await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+
+        expect(mocks.destroyMasterKey).not.toHaveBeenCalled()
+    })
+
+    test('keeps the key when a record appears during the read', async () => {
+        mocks.getAllKeys.mockReturnValueOnce([]).mockReturnValue(['m/a'])
+        mocks.readMasterKey.mockRejectedValue(keychainError('E_CRYPTO_FAILED'))
+
+        await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+
+        expect(mocks.destroyMasterKey).not.toHaveBeenCalled()
+    })
+
+    test('rejects when the delete rejects', async () => {
+        mocks.readMasterKey.mockRejectedValue(keychainError('E_CRYPTO_FAILED'))
+        mocks.destroyMasterKey.mockRejectedValue(new Error('delete failed'))
+
+        await expect(discardUnreadableMasterKey()).rejects.toThrow(
+            'delete failed',
+        )
     })
 })

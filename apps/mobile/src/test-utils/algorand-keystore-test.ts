@@ -172,6 +172,13 @@ export const getMasterKeyDestroyCount = (): number => masterKeyDestroyCount
 // is meaningless; the encrypt/decrypt funcs just pass through.
 const TEST_MASTER_KEY = Buffer.alloc(32)
 export const readMasterKey = async (): Promise<Buffer> => TEST_MASTER_KEY
+// The provider's fault classification tests errors against it with `instanceof`.
+export class MasterKeyNotFoundError extends Error {
+    constructor() {
+        super('Master key not found')
+        this.name = 'MasterKeyNotFoundError'
+    }
+}
 export const sealData = async (
     _subtle: SubtleCrypto,
     _key: Buffer | Uint8Array,

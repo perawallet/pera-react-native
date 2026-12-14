@@ -304,6 +304,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
     }
     return {
         getProvider: () => providerValue,
+        isMasterKeyReadError: vi.fn(() => false),
         PeraWalletProvider: ({ children }: { children: React.ReactNode }) =>
             children,
         usePeraProvider: () => providerValue,

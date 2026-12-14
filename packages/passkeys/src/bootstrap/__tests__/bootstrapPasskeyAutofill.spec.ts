@@ -39,6 +39,8 @@ const mocks = vi.hoisted(() => {
 
     return {
         readMasterKey: vi.fn(),
+        isMasterKeyReadError: vi.fn(),
+        masterKeyDeferReason: vi.fn(),
         store,
         storage: {
             getAllKeys: () => [...store.keys()],
@@ -89,6 +91,12 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
                 : value,
         ),
     openData: mocks.openData,
+}))
+
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    isMasterKeyReadError: mocks.isMasterKeyReadError,
+    masterKeyDeferReason: mocks.masterKeyDeferReason,
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -187,6 +195,8 @@ describe('bootstrapPasskeyAutofill', () => {
         __resetBootstrapForTests()
         mocks.store.clear()
         mocks.readMasterKey.mockResolvedValue(Buffer.from(MASTER_KEY))
+        mocks.isMasterKeyReadError.mockReturnValue(false)
+        mocks.masterKeyDeferReason.mockReturnValue('undecryptable')
     })
 
     it('pushes the master key, HD root id, intent actions, then refreshes identities', async () => {
@@ -493,6 +503,37 @@ describe('bootstrapPasskeyAutofill', () => {
             expect(mocks.error).not.toHaveBeenCalled()
         })
 
+        it('warns and falls back to the anchored root when minting cannot read the master key', async () => {
+            const service = makeService()
+            await seedOrphanedMainKey()
+            await seedAnchoredRoot('wallet-a')
+            mocks.isMasterKeyReadError.mockReturnValue(true)
+
+            await expect(
+                bootstrapPasskeyAutofill({
+                    service: service as never,
+                    intentActions,
+                    getPasskeyAnchorSeedIds: () => new Set(['wallet-a']),
+                    mintPasskeyMainKey: vi
+                        .fn()
+                        .mockRejectedValue(new Error('keychain failed')),
+                }),
+            ).resolves.toBe('ready')
+
+            expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+                'wallet-a',
+            )
+            expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), {
+                step: 'mintPasskeyMainKey',
+            })
+            expect(mocks.error).toHaveBeenCalledTimes(1)
+            const [reported] = mocks.error.mock.calls[0]
+            expect(reported.metadata.reportCode).toBe(
+                'passkeys.master_key.undecryptable',
+            )
+            expect(reported.message).not.toContain('keychain failed')
+        })
+
         it('does not mint when an anchored main key already exists', async () => {
             await seedOrphanedMainKey()
             await seedAnchoredRoot('wallet-a')
@@ -797,6 +838,32 @@ describe('bootstrapPasskeyAutofill', () => {
         expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
             step: 'bootstrapPasskeyAutofill',
         })
+        expect(service.setMasterKey).not.toHaveBeenCalled()
+    })
+
+    it('reports the unreadable master key by fault name, once per session, without the raw message', async () => {
+        const service = makeService()
+        mocks.readMasterKey.mockRejectedValue(new Error('keychain failed'))
+        mocks.isMasterKeyReadError.mockReturnValue(true)
+        const run = () =>
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+            })
+
+        await expect(run()).resolves.toBe('failed')
+        await expect(run()).resolves.toBe('failed')
+
+        expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), {
+            step: 'bootstrapPasskeyAutofill',
+        })
+        expect(mocks.error).toHaveBeenCalledTimes(1)
+        const [reported, context] = mocks.error.mock.calls[0]
+        expect(reported.metadata.reportCode).toBe(
+            'passkeys.master_key.undecryptable',
+        )
+        expect(reported.message).not.toContain('keychain failed')
+        expect(context).toEqual({ step: 'bootstrapPasskeyAutofill' })
         expect(service.setMasterKey).not.toHaveBeenCalled()
     })
 

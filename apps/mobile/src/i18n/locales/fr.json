@@ -1684,7 +1684,8 @@
             "invalid_key": "La clé de signature de ce compte est invalide.",
             "generic": "Un problème est survenu lors de l’accès à votre clé de signature.",
             "missing_entropy": "La passphrase de récupération de ce wallet ne peut pas être lue sur cet appareil. Restaurez-la depuis « Voir la passphrase ».",
-            "passphrase_mismatch": "Cette passphrase ne correspond pas à ce wallet. Vérifiez chaque mot et leur ordre, puis réessayez."
+            "passphrase_mismatch": "Cette passphrase ne correspond pas à ce wallet. Vérifiez chaque mot et leur ordre, puis réessayez.",
+            "master_key_unreadable": "Pera n’a pas pu lire les clés stockées sur cet appareil. Fermez puis rouvrez Pera, puis réessayez. Ne supprimez pas et ne réinstallez pas l’application : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
         },
         "connections": {
             "invalid_payload": "Une application a envoyé une demande que Pera n’a pas pu comprendre. Veuillez vérifier l’application, puis réessayer.",
