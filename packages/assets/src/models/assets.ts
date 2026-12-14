@@ -172,6 +172,8 @@ export const getKnownAssetId = (
 export type AssetUsdPrice = {
     assetId: string
     usdPrice: Decimal
+    /** The price's 24h move in percent points (3.18 is +3.18%); absent until a price pass brings one. */
+    usdChange24hPercent?: Decimal
 }
 
 export type AssetPrices = Map<string, AssetUsdPrice>

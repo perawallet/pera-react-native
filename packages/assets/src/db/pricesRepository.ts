@@ -105,6 +105,7 @@ export async function getAssetPricesByIds({
         .select({
             assetId: AssetPricesSchema.assetId,
             usdPrice: AssetPricesSchema.usdPrice,
+            usdChange24hPercent: AssetPricesSchema.usdChange24hPercent,
         })
         .from(AssetPricesSchema)
         .where(
@@ -115,7 +116,10 @@ export async function getAssetPricesByIds({
         )
         .all()
 
-    return rows
+    return rows.map(({ usdChange24hPercent, ...row }) => ({
+        ...row,
+        ...(usdChange24hPercent !== null && { usdChange24hPercent }),
+    }))
 }
 
 type PriceMissesParams = {

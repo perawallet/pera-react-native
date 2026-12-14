@@ -187,6 +187,9 @@ export const AssetMarkets = ({
                                     period={period}
                                     showAbsolute
                                     selectedDataPoint={selectedPoint}
+                                    isPeriodShown={
+                                        hasPriceHistory && chartVisible
+                                    }
                                 />
                             </PWView>
                         )}

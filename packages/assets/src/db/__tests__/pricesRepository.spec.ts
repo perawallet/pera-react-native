@@ -77,6 +77,34 @@ describe('asset prices repository', () => {
             )
         })
 
+        it('reads the 24h move back with each price, and none where none was stored', async () => {
+            await upsertAssetPrices({
+                db,
+                prices: [
+                    {
+                        assetId: '100',
+                        usdPrice: new Decimal('1'),
+                        usdChange24hPercent: new Decimal('2.13'),
+                    },
+                    { assetId: '200', usdPrice: new Decimal('3') },
+                ],
+                scope: MAINNET_SCOPE,
+            })
+
+            const result = await getAssetPricesByIds({
+                db,
+                assetIds: ['100', '200'],
+                scope: MAINNET_SCOPE,
+            })
+
+            expect(
+                result.find(r => r.assetId === '100')?.usdChange24hPercent,
+            ).toEqual(new Decimal('2.13'))
+            expect(
+                result.find(r => r.assetId === '200')?.usdChange24hPercent,
+            ).toBeUndefined()
+        })
+
         it('stores the 24h move, and a later upsert without one clears it', async () => {
             const readMove = async () =>
                 (

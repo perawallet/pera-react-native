@@ -82,6 +82,9 @@ export const useAssetPricesQuery = (
             assetPrices.set(row.assetId, {
                 assetId: row.assetId,
                 usdPrice: row.usdPrice,
+                ...(row.usdChange24hPercent && {
+                    usdChange24hPercent: row.usdChange24hPercent,
+                }),
             })
         })
         return {
