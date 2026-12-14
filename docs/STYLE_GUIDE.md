@@ -1,7 +1,8 @@
 # Style Guide
 
-The enforced rules and their examples live in `CLAUDE.md`, which every agent session loads. This page
-covers the decisions behind them and the few things `CLAUDE.md` doesn't carry.
+The enforced rules and their examples live in `CLAUDE.md`, which every agent session loads, and in
+`.claude/rules/`, which loads by path. This page covers the decisions behind them and the few things
+those don't carry.
 
 ## The rules in one breath
 

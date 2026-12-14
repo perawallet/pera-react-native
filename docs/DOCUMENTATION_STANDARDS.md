@@ -1,11 +1,12 @@
 # Documentation Standards
 
-Documentation lives in three places, split by audience and by how it gets loaded.
+Documentation lives in four places, split by audience and by how it gets loaded.
 
 | Location          | Audience              | Shape                                          |
 | ----------------- | --------------------- | ---------------------------------------------- |
 | `docs/`           | Humans, on demand     | Overviews and decision records                 |
 | `CLAUDE.md`       | Agents, every session | Dense, actionable rules with key examples      |
+| `.claude/rules/`  | Agents, by path       | Rules scoped with `paths:` frontmatter         |
 | `.claude/skills/` | Agents, on demand     | Step-by-step procedures invoked via `/command` |
 
 Naming: `docs/` uses `SCREAMING_SNAKE_CASE.md`, `.claude/skills/` uses kebab-case directories.

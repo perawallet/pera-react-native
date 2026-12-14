@@ -83,6 +83,7 @@ the codebase cannot.
 | ----------------- | ----------------------------------------------------- |
 | `docs/`           | Overviews and decision records, for humans on demand  |
 | `CLAUDE.md`       | Rules, loaded into every agent session, so kept dense |
+| `.claude/rules/`  | Rules for some paths, loaded when an agent hits them  |
 | `.claude/skills/` | Step-by-step procedures, invoked on demand            |
 | Module doc        | Why this file exists and the traps in it              |
 | Inline comment    | Why this line is not what you would expect            |

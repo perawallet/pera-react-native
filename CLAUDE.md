@@ -22,30 +22,7 @@ New lint rules: per-file syntax over linted source goes in oxlint (built-in, or 
 
 ## Hooks (CRITICAL)
 
-### Naming & Suffixes
-
-| Type            | Suffix         | Tech           | Example                    |
-| --------------- | -------------- | -------------- | -------------------------- |
-| Data fetch      | `Query`        | TanStack Query | `useAccountBalancesQuery`  |
-| Data mutate     | `Mutation`     | TanStack Query | `useCreateAccountMutation` |
-| Local state     | `Store`        | Zustand        | `useAccountsStore`         |
-| Component logic | Component name | React          | `useAccountCard`           |
-
-### Locations
-
-| Scope                 | Location                                                   |
-| --------------------- | ---------------------------------------------------------- |
-| Domain-level (shared) | `modules/[mod]/hooks/`                                     |
-| Screen-specific       | Colocated: `modules/[mod]/screens/[Screen]/use[Screen].ts` |
-| Component-specific    | Colocated: `[Component]/use[Component].ts`                 |
-
-### Rules
-
-- **Complex logic MUST be extracted** from component body into a colocated `use[ComponentName]` hook
-- React Query is **REQUIRED** for all async requests; Zustand is **REQUIRED** for all local state
-- Query and mutation hooks live in their domain package's `hooks/` folder (`src/hooks/`, or the sub-domain's); app modules call them. `no-restricted-imports` in `apps/mobile/.oxlintrc.json` blocks the raw TanStack hooks under `src/modules/**` (`useQueryClient` is fine)
-- Cross-domain hooks: keep in origin domain, export via barrel, import via `@modules/[domain]`
-- Declare an explicit `Use[Name]QueryResult` return type; return safe defaults (`data ?? []`) rather than the raw query object
+Naming, locations and the React Query / Zustand rules live in `.claude/rules/hooks.md`, which loads when you work with a hook or a component. Read it before writing a new hook in a folder you haven't opened yet.
 
 ## Numbers & Precision (CRITICAL)
 
@@ -120,33 +97,7 @@ Keep JSDoc on exported package APIs where it earns its place (units, constraints
 
 ## Documentation (CRITICAL)
 
-The same rule as comments, one level up: **record the decision and the reason, never the journey.**
-`pnpm lint:docs` (Markdown, shell, YAML) and the lanekeep rule `pera/no-work-item-refs` (code
-comments, in `pnpm lint`) enforce the mechanical half of this.
-
-**Never write, in a doc or a comment:**
-
-- Ticket, milestone or task references (`PERA-1234`, `PQ-017`, `Task 8`, `M6`). They are unlookupable
-  in six months. State the reason itself.
-- Change narration: what a PR did, what landed when, what was renamed, deleted or retired, which
-  version something shipped in. Git holds that.
-- Status that expires: "currently blocked on", "pending review", "phase 2 will", "not yet started",
-  measured timings, file and test counts.
-- The same fact twice. If a doc and a module doc both explain something, one of them is the source
-  and the other links to it.
-
-**Do write:** why this approach over the obvious one, a trap that will cost someone a day, a
-constraint an external system imposes, units and encodings the type can't express.
-
-If the code is odd because of a production incident, that is **one sentence** of consequence, not
-paragraphs of story. "Android's split-first lookup shadows the flat record, so the pair must be
-removed rather than dual-written" beats a history of how it was discovered.
-
-**Verify before you write.** A doc asserting a path, an export or a dependency is a claim about the
-repo. Check it. Prefer naming a file over quoting a line number, which goes stale silently.
-
-Where things belong: `docs/` for overviews and decision records (aim under 400 lines), `CLAUDE.md`
-for rules loaded every session, `.claude/skills/` for on-demand procedures. Reference, don't repeat.
+Same rule as comments, one level up: **record the decision and the reason, never the journey.** The full rules live in `.claude/rules/documentation.md`, which loads when you work with a Markdown file.
 
 ## Import Order
 
@@ -165,30 +116,7 @@ import { useStyles } from './styles'
 
 ## Testing
 
-**Vitest + React Native Testing Library.** Files use `.spec.tsx` (`.spec.ts` for non-JSX) and live in colocated `__tests__/` folders. Use **AAA** (Arrange, Act, Assert), import `render`/`fireEvent`/`screen` from `@test-utils/render`, and use `renderHook` from `@testing-library/react` for hooks.
-
-### What to test
-
-| Location                                                             | Unit tests?                                                                                                                |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Hooks (`useXxx.ts`), utils, stores, transformers                     | **Yes, required.** This is where behavior lives.                                                                           |
-| Core components (`apps/mobile/src/components/core/PW*/`)             | **Yes.** Behavioral tests (interactions, prop wiring, conditional rendering) plus one smoke test is fine.                  |
-| Shared components (`apps/mobile/src/components/[Name]/`)             | **Yes**, same rules as core: behavioral plus smoke is fine.                                                                |
-| Module-level components & screens (`apps/mobile/src/modules/**/...`) | **No.** These are covered by integration tests in `apps/mobile/src/__integration__/`. Test the hook (`use[Name]`) instead. |
-
-### Avoid
-
-- Tests with no real assertion (`expect(container).toBeTruthy()` after `render()`).
-- Multiple tests in the same file that all just check the same text or count renders. Pick one.
-- Style assertions (color, padding, fontWeight, etc.). Theme/style tokens are caught by reviews, not tests.
-- Re-testing React Native primitives ("renders children", "passes testID through") on every wrapper.
-- Snapshot tests.
-
-### Hook tests are the unit-test backbone for screens
-
-When a screen or module-level component has logic, extract it into a `useXxx` hook and test the hook. Don't test the rendered screen; the integration test exercises the rendered flow.
-
-See `docs/TESTING.md` for the integration test harness, MSW handler factories, and flow-test patterns.
+Unit tests are required for hooks, utils, stores, transformers and core/shared components. Module-level components and screens are covered by integration tests instead, so test their `use[Name]` hook. Conventions and what to avoid live in `.claude/rules/testing.md`, which loads when you work with a spec file.
 
 ## Translations
 
@@ -202,3 +130,7 @@ Before reporting any task complete:
 2. `pnpm test` must pass (the full suite; this is the one point in a task where the full run belongs, and everything before it uses `pnpm test:unit` or a single-file run)
 3. Tests written for any new code
 4. For major changes: `pnpm build` must pass
+
+# Compact instructions
+
+When compacting, keep the ticket id, the path of the plan being executed, the files changed so far and any test or lint failure still open.
