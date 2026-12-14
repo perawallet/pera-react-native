@@ -196,6 +196,7 @@ describe('useSwapQuoteError', () => {
         ['unsupported', 'swap.quote.unsupported'],
         ['restricted', 'swap.quote.restricted'],
         ['unavailable', 'swap.quote.quote_error'],
+        ['unavailable-on-device', 'swap.quote.quote_error'],
     ] as const)('shows the copy for %s', (kind, key) => {
         expect(render({ kind }).message).toBe(key)
     })
@@ -215,6 +216,7 @@ describe('useSwapQuoteError', () => {
         [{ kind: 'restricted' }, false],
         [{ kind: 'network-unavailable' }, false],
         [{ kind: 'unavailable' }, true],
+        [{ kind: 'unavailable-on-device' }, true],
     ] as const)('offers Retry for %j: %s', (failure, canRetry) => {
         expect(render(failure).canRetry).toBe(canRetry)
     })

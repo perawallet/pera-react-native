@@ -158,6 +158,7 @@ export const AddAssetView = ({
                         isOffline={isOffline}
                         isIntegrityBlocked={isIntegrityBlocked}
                         isError={isError}
+                        errorTestID='add_asset_error'
                         isUnavailable={isUnavailable}
                         unavailableTitle={unavailableTitle}
                         unavailableBody={unavailableBody}

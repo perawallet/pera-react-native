@@ -141,6 +141,23 @@ describe('resolveErrorCopy', () => {
         })
     })
 
+    it('maps a device attestation refusal to the generic copy, not unauthorized', () => {
+        const result = resolveErrorCopy(
+            new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+            t,
+            undefined,
+            getNodeErrorMessage,
+        )
+
+        expect(result).toEqual({
+            title: 'errors.general.title',
+            body: 'errors.general.body',
+        })
+    })
+
     it('maps NoConnectionError to the no-connection copy', () => {
         const result = resolveErrorCopy(
             new NoConnectionError(),

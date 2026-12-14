@@ -13,6 +13,7 @@
 import { Decimal } from 'decimal.js'
 import {
     isChainRefusedError,
+    isDeviceAttestationRefusedError,
     isPeraNetworkError,
     type Maybe,
     type Nullable,
@@ -85,6 +86,7 @@ export type SwapQuoteFailure =
     | { kind: 'restricted' }
     | { kind: 'network-unavailable' }
     | { kind: 'unavailable' }
+    | { kind: 'unavailable-on-device' }
 
 const toLimit = (value: Maybe<string>): Nullable<Decimal> =>
     value === null || value === undefined ? null : new Decimal(value)
@@ -99,6 +101,9 @@ const FAILURE_BY_CODE: Readonly<Record<string, SwapQuoteFailure>> = {
 
 /** The one place the app reads a router quote refusal; anything it can't place is `unavailable`, which is retryable. */
 export const swapQuoteFailureOf = (error: unknown): SwapQuoteFailure => {
+    if (isDeviceAttestationRefusedError(error)) {
+        return { kind: 'unavailable-on-device' }
+    }
     const body = resolveRouterErrorBody(error)
     const code =
         body?.code ?? (isPeraNetworkError(error) ? error.backendCode : null)

@@ -157,7 +157,8 @@ export const useSwapQuoteError = ({
             case 'network-unavailable': {
                 return t('swap.quote.network_unavailable', { network })
             }
-            case 'unavailable': {
+            case 'unavailable':
+            case 'unavailable-on-device': {
                 return t('swap.quote.quote_error')
             }
         }
@@ -165,6 +166,9 @@ export const useSwapQuoteError = ({
 
     return {
         message: resolveMessage(),
-        canRetry: failure.kind === 'unavailable',
+        // A guarded call with no token held attests again before it goes out.
+        canRetry:
+            failure.kind === 'unavailable' ||
+            failure.kind === 'unavailable-on-device',
     }
 }

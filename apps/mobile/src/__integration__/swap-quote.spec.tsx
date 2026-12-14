@@ -260,6 +260,27 @@ describe('Flow: Swap quote (router)', () => {
         })
     })
 
+    it('Given the router refuses the device attestation, when the user requests a quote, then the failure is the device being unavailable', async () => {
+        server.use(
+            mockCreateSwapQuotes({
+                response: {
+                    error: 'App integrity token required',
+                    code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                },
+                status: 403,
+            }),
+        )
+
+        const result = requestQuotes()
+
+        await waitFor(() => expect(result.current.isError).toBe(true), {
+            timeout: 5000,
+        })
+        expect(swapQuoteFailureOf(result.current.error)).toEqual({
+            kind: 'unavailable-on-device',
+        })
+    })
+
     it('Given a transport failure, when the quote mutation runs, then the error surfaces through TanStack Query rather than crashing the consumer', async () => {
         server.use(
             http.post('*/api/v4/swap/quotes/', () => HttpResponse.error()),

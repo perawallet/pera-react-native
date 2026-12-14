@@ -266,4 +266,35 @@ describe('Flow: Add Asset with a second EVM chain registered', () => {
         expect(screen.getByText('common.network_unavailable.body')).toBeTruthy()
         expect(screen.queryByText('add_asset.not_listed.title')).toBeNull()
     })
+
+    it("Given Ethereum refuses this device's attestation, when Add Asset opens on Ethereum, then it shows the unavailable state with the generic copy, and Algorand and All still list their assets", async () => {
+        vi.mocked(assetsAdapterFor(ETHEREUM_MAINNET).search!).mockRejectedValue(
+            new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+        )
+        renderAddAsset('ethereum' as ChainId)
+
+        await waitFor(() => {
+            expect(screen.getByText('common.error.title')).toBeTruthy()
+        })
+        expect(screen.getByText('common.error.body')).toBeTruthy()
+        expect(screen.queryByTestId('add_asset_error')).toBeNull()
+
+        fireEvent.click(screen.getByTestId('add_asset_network_filter_algorand'))
+
+        await waitFor(() => {
+            expect(screen.getByText('USD Coin')).toBeTruthy()
+        })
+        expect(screen.queryByText('common.error.title')).toBeNull()
+
+        fireEvent.click(screen.getByTestId('add_asset_network_filter_all'))
+
+        await waitFor(() => {
+            expect(screen.getByText('USD Coin')).toBeTruthy()
+            expect(screen.getByTestId('add_asset_partial_results')).toBeTruthy()
+        })
+        expect(screen.queryByText('common.error.title')).toBeNull()
+    })
 })
