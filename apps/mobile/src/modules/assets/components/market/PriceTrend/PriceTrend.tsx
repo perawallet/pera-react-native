@@ -18,10 +18,8 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import type { AssetPriceHistoryItem } from '@perawallet/wallet-core-assets'
-import { useCurrency } from '@perawallet/wallet-core-currencies'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { TrendIndicator } from '@components/TrendIndicator'
-import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { usePriceTrend } from './usePriceTrend'
 
 export type PriceTrendProps = {
@@ -30,6 +28,7 @@ export type PriceTrendProps = {
     period: HistoryPeriod
     selectedDataPoint?: Nullable<AssetPriceHistoryItem>
     showAbsolute?: boolean
+    isPeriodShown?: boolean
 }
 
 export const PriceTrend = ({
@@ -38,13 +37,23 @@ export const PriceTrend = ({
     period,
     selectedDataPoint,
     showAbsolute = false,
+    isPeriodShown,
 }: PriceTrendProps) => {
-    const currencyScope = useHomeChainScope()
     const styles = useStyles()
-    const { preferredCurrency } = useCurrency(currencyScope)
 
-    const { changePercentage, changeValue, isPositive, isHidden } =
-        usePriceTrend({ assetId, period, selectedDataPoint, scope })
+    const {
+        changePercentage,
+        changeValue,
+        displayCurrency,
+        isPositive,
+        isHidden,
+    } = usePriceTrend({
+        assetId,
+        period,
+        selectedDataPoint,
+        scope,
+        isPeriodShown,
+    })
 
     if (isHidden) {
         return null
@@ -55,7 +64,7 @@ export const PriceTrend = ({
             style={styles.container}
             testID='asset_markets_price_trend'
         >
-            {showAbsolute && (
+            {showAbsolute && changeValue && (
                 <PWText
                     style={isPositive ? styles.itemUp : styles.itemDown}
                     variant='h4'
@@ -64,7 +73,7 @@ export const PriceTrend = ({
                     {formatCurrency(
                         changeValue.abs(),
                         2,
-                        preferredCurrency,
+                        displayCurrency,
                         undefined,
                         true,
                     )}

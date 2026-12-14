@@ -21,6 +21,7 @@ import {
     vi,
 } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Decimal } from 'decimal.js'
 
 import {
     useAccountsStore,
@@ -30,9 +31,12 @@ import {
     erc20CallResponder,
     evmRpcHandlers,
 } from '@perawallet/wallet-core-chain-ethereum/test-handlers'
+import { upsertAssetPrices } from '@perawallet/wallet-core-assets'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import { UserPreferences } from '@constants/user-preferences'
 import {
     resetTestDatabase,
     setupTestDatabase,
@@ -44,6 +48,7 @@ import { useReceiveFundsStore } from '@modules/transactions/hooks/receive-funds/
 import { useSendFundsStore } from '@modules/transactions'
 import { USDC_TEST_ASSET } from './__fixtures__/assets'
 import {
+    ETH_SCOPE,
     ETH_USDC,
     seedHoldings,
     TWO_CHAIN_ACCOUNT,
@@ -105,6 +110,7 @@ describe('Flow: Asset details on its own network', () => {
     beforeEach(async () => {
         await resetTestDatabase()
         useRemoteConfigStore.getState().resetState()
+        useSettingsStore.getState().resetState()
         useReceiveFundsStore.getState().reset()
         useSendFundsStore.getState().resetState()
         useBottomSheetStore.getState().resetState()
@@ -260,7 +266,10 @@ describe('Flow: Asset details on its own network', () => {
         expect(screen.getByText('---')).toBeTruthy()
     })
 
-    it('Given an Ethereum token, when its tabs render, then both show a chart and neither shows an unavailable notice', async () => {
+    it('Given an Ethereum token with the chart shown, when its tabs render, then both show a chart and neither shows an unavailable notice', async () => {
+        useSettingsStore
+            .getState()
+            .setPreference(UserPreferences.chartVisible, true)
         selectAccount(TWO_CHAIN_ACCOUNT)
         renderDetails({ assetId: ETH_USDC, chainId: 'ethereum' })
 
@@ -274,6 +283,24 @@ describe('Flow: Asset details on its own network', () => {
         expect(
             await screen.findByTestId('asset_markets_price_trend'),
         ).toBeTruthy()
+    })
+
+    it("Given the chart is hidden, when a token's Markets tab renders, then its trend is the stored 24h change, not the hidden chart period's", async () => {
+        await upsertAssetPrices({
+            prices: [
+                {
+                    assetId: ETH_USDC,
+                    usdPrice: new Decimal('1'),
+                    usdChange24hPercent: new Decimal('2.13'),
+                },
+            ],
+            scope: ETH_SCOPE,
+        })
+        selectAccount(TWO_CHAIN_ACCOUNT)
+        renderDetails({ assetId: ETH_USDC, chainId: 'ethereum' })
+
+        const trend = await screen.findByTestId('asset_markets_price_trend')
+        expect(trend.textContent).toContain('2.13%')
     })
 
     it('Given an Ethereum token, when its details open, then neither tab shows the price-alert or favorite button', async () => {

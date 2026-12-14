@@ -112,6 +112,28 @@ describe('useAssetPricesQuery', () => {
         )
     })
 
+    it('carries the stored 24h move with each price', async () => {
+        mocks.getAssetPricesByIds.mockReturnValue([
+            {
+                assetId: '123',
+                usdPrice: new Decimal('2.0'),
+                usdChange24hPercent: new Decimal('2.13'),
+            },
+        ])
+
+        const { result } = renderHook(
+            () => useAssetPricesQuery(ALGORAND_MAINNET, ['123']),
+            {
+                wrapper: createWrapper(queryClient),
+            },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.data.get('123')?.usdChange24hPercent).toEqual(
+            new Decimal('2.13'),
+        )
+    })
+
     it('handles assets with zero usd_value', async () => {
         mocks.getAssetPricesByIds.mockReturnValue([
             { assetId: '456', usdPrice: new Decimal('0') },
