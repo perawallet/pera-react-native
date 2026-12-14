@@ -13,6 +13,7 @@
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
+    deferToNextCycle,
     isConnectivityError,
     logger,
     toError,
@@ -22,7 +23,10 @@ import {
 import { requestChallenge, attestDevice } from '../api/integrity'
 import { useAppIntegrityStore } from '../store'
 import type { AppIntegrityStatus, AttestPayload } from '../models'
-import { PlayStoreUnavailableError } from '../errors'
+import {
+    PlayIntegrityInternalError,
+    PlayStoreUnavailableError,
+} from '../errors'
 
 export type RegisterAppIntegrityParams = {
     deployment: WalletMode
@@ -59,6 +63,11 @@ let lastSettledAt = 0
 let lastStatus: Nullable<AppIntegrityStatus> = null
 // Failures in a row that spent an attestation; an offline attempt spends none.
 let failureStreak = 0
+// A -100 opening a streak is logged as expected; the next failure of that streak is the "keeps failing" report.
+let streakOpenedOnInternalError = false
+
+/** Wait before the one retry of a Play Integrity -100. */
+export const PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS = 1000
 
 // Play Integrity -2 and -9, as `@expo/app-integrity` codes them.
 const PLAY_STORE_UNAVAILABLE_CODES: readonly string[] = [
@@ -66,26 +75,66 @@ const PLAY_STORE_UNAVAILABLE_CODES: readonly string[] = [
     'ERR_APP_INTEGRITY_CANNOT_BIND_SERVICE',
 ]
 
-export const readPlayStoreUnavailableCode = (
-    error: unknown,
-): Optional<string> => {
+const PLAY_INTEGRITY_NETWORK_ERROR_CODE = 'ERR_APP_INTEGRITY_NETWORK_ERROR'
+const PLAY_INTEGRITY_INTERNAL_ERROR_CODE = 'ERR_APP_INTEGRITY_INTERNAL_ERROR'
+
+const readNativeIntegrityCode = (error: unknown): Optional<string> => {
     if (!(error instanceof Error)) return undefined
     try {
         const { code } = error as Error & { code?: unknown }
-        return typeof code === 'string' &&
-            PLAY_STORE_UNAVAILABLE_CODES.includes(code)
-            ? code
-            : undefined
+        return typeof code === 'string' ? code : undefined
     } catch {
         // A throwing accessor must not turn a failed registration into a rejected one.
         return undefined
     }
 }
 
-const toFailureReport = (error: unknown, message: string): Error | string => {
+export const readPlayStoreUnavailableCode = (
+    error: unknown,
+): Optional<string> => {
+    const code = readNativeIntegrityCode(error)
+    return code !== undefined && PLAY_STORE_UNAVAILABLE_CODES.includes(code)
+        ? code
+        : undefined
+}
+
+/** Play Integrity -3: the network dropped while Play minted the token. */
+export const isPlayIntegrityNetworkError = (error: unknown): boolean =>
+    readNativeIntegrityCode(error) === PLAY_INTEGRITY_NETWORK_ERROR_CODE
+
+/** Play Integrity -100: Google's own unknown internal error. */
+export const isPlayIntegrityInternalError = (error: unknown): boolean =>
+    readNativeIntegrityCode(error) === PLAY_INTEGRITY_INTERNAL_ERROR_CODE
+
+// The challenge is only hashed into the request on Android and isn't consumed until attestDevice, so it can be attested again as is.
+const withInternalErrorRetry = async <T>(
+    attempt: () => Promise<T>,
+): Promise<T> => {
+    try {
+        return await attempt()
+    } catch (error) {
+        if (!isPlayIntegrityInternalError(error)) throw error
+        logger.error(new PlayIntegrityInternalError(toError(error)), {
+            step: 'registerAppIntegrity',
+            isRetrying: true,
+        })
+        return deferToNextCycle(
+            attempt,
+            PLAY_INTEGRITY_INTERNAL_ERROR_RETRY_DELAY_MS,
+        )
+    }
+}
+
+const toFailureReport = (
+    error: unknown,
+    message: string,
+    isInternalErrorExpected: boolean,
+): Error | string => {
     const code = readPlayStoreUnavailableCode(error)
     if (code !== undefined)
         return new PlayStoreUnavailableError(code, toError(error))
+    if (isInternalErrorExpected && isPlayIntegrityInternalError(error))
+        return new PlayIntegrityInternalError(toError(error))
     return error instanceof Error ? error : message
 }
 
@@ -157,7 +206,9 @@ const runRegistration = async ({
             signal,
         })
 
-        const { attestation, keyId } = await appIntegrity.attest(challenge)
+        const { attestation, keyId } = await withInternalErrorRetry(() =>
+            appIntegrity.attest(challenge),
+        )
 
         let payload: AttestPayload
         if (platform === 'ios') {
@@ -187,10 +238,11 @@ const runRegistration = async ({
             deviceInstallationId,
         })
         failureStreak = 0
+        streakOpenedOnInternalError = false
         return { status: 'success' }
     } catch (error) {
         const message = toError(error).message
-        if (isConnectivityError(error)) {
+        if (isConnectivityError(error) || isPlayIntegrityNetworkError(error)) {
             // The launch's handshake races the network coming up; the next
             // guarded request runs it again, so an offline device needs no
             // attention. The status still goes to the store for the UI.
@@ -202,10 +254,19 @@ const runRegistration = async ({
             // message collapses every distinct cause — native attestation
             // failure, backend rejection, response-schema drift — into one
             // untriageable crash-reporter issue with no stack.
-            logger.error(toFailureReport(error, message), {
+            logger.error(toFailureReport(error, message, true), {
                 step: 'registerAppIntegrity',
             })
+            streakOpenedOnInternalError = isPlayIntegrityInternalError(error)
             failureStreak = 1
+        } else if (streakOpenedOnInternalError) {
+            // -100 kept failing across registrations, so it's no longer Google's blip.
+            logger.error(toFailureReport(error, message, false), {
+                step: 'registerAppIntegrity',
+                failureStreak,
+            })
+            streakOpenedOnInternalError = false
+            failureStreak += 1
         } else {
             // A device that cannot attest fails every reattempt the same way;
             // only the first of a streak goes to the crash reporter.

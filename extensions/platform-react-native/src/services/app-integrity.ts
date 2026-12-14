@@ -16,6 +16,11 @@ import type {
 } from '@perawallet/wallet-extension-platform'
 import * as AppIntegrity from '@expo/app-integrity'
 import { config } from '@perawallet/wallet-core-config'
+import {
+    AppError,
+    ErrorSeverity,
+    withTimeout,
+} from '@perawallet/wallet-core-shared'
 import { Platform } from 'react-native'
 import { Buffer } from 'buffer'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -26,6 +31,31 @@ import { sha256 } from '@noble/hashes/sha2.js'
  */
 const computeRequestHash = (challenge: string): string =>
     Buffer.from(sha256(new TextEncoder().encode(challenge))).toString('base64')
+
+/** Deadline for the whole Android attest (prepare + request); a cold warm-up takes about 700ms. */
+export const PLAY_INTEGRITY_ATTEST_TIMEOUT_MS = 15_000
+
+// Play's API gives no callback when its service dies mid-call, so a call that never answers is the only sign of it.
+export class PlayIntegrityUnresponsiveError extends AppError {
+    constructor() {
+        super('Play Integrity did not answer the attest in time', {
+            severity: ErrorSeverity.MEDIUM,
+            reportCode: 'app_integrity.play_unresponsive',
+        })
+    }
+}
+
+const attestOnAndroid = async (
+    challenge: string,
+): Promise<AppIntegrityAttestation> => {
+    await AppIntegrity.prepareIntegrityTokenProviderAsync(
+        config.playIntegrityCloudProjectNumber,
+    )
+    const attestation = await AppIntegrity.requestIntegrityCheckAsync(
+        computeRequestHash(challenge),
+    )
+    return { attestation }
+}
 
 export class RNAppIntegrityService implements AppIntegrityService {
     isSupported(): Promise<boolean> {
@@ -45,12 +75,11 @@ export class RNAppIntegrityService implements AppIntegrityService {
             return { attestation, keyId }
         }
 
-        await AppIntegrity.prepareIntegrityTokenProviderAsync(
-            config.playIntegrityCloudProjectNumber,
+        return withTimeout(
+            attestOnAndroid(challenge),
+            PLAY_INTEGRITY_ATTEST_TIMEOUT_MS,
+            'Play Integrity attest',
+            () => new PlayIntegrityUnresponsiveError(),
         )
-        const attestation = await AppIntegrity.requestIntegrityCheckAsync(
-            computeRequestHash(challenge),
-        )
-        return { attestation }
     }
 }
