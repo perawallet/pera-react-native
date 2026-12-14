@@ -524,38 +524,43 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
         expect(requests.ethereum).toBeGreaterThan(0)
     })
 
-    it("Given the chart is hidden, when the header renders, then it shows the last 24 hours' change summed over both chains", async () => {
-        serveHistory({
-            algorand: [
-                { datetime: '2026-10-20T00:00:00Z', usd_value: '10' },
-                { datetime: '2026-10-21T00:00:00Z', usd_value: '12' },
-            ],
-            ethereum: [
-                {
-                    timestamp: '2026-10-20T00:00:00Z',
-                    wei: '500000000000000000',
-                },
-                {
-                    timestamp: '2026-10-21T00:00:00Z',
-                    wei: '600000000000000000',
-                },
-            ],
-        })
-
+    it('Given the chart is hidden, when the header renders, then it shows the 24h price change summed over both chains and loads no history', async () => {
+        serveHistory(SUM_HISTORY)
+        await seedAlgorandHolding()
         await seedEthereumHolding('600000000000000000')
+        // Both up 20%: $12 of ALGO was $10, $1,200 of ETH was $1,000.
+        await upsertAssetPrices({
+            prices: [
+                {
+                    assetId: '0',
+                    usdPrice: new Decimal('0.30'),
+                    usdChange24hPercent: new Decimal(20),
+                },
+            ],
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+        })
+        await upsertAssetPrices({
+            prices: [
+                {
+                    assetId: nativeAssetFor('ethereum').assetId,
+                    usdPrice: new Decimal('2000'),
+                    usdChange24hPercent: new Decimal(20),
+                },
+            ],
+            scope: ETH_SCOPE,
+        })
 
         renderHeader(false)
 
-        const trend = await screen.findByTestId('wealth_trend', undefined, {
-            timeout: SLOW_WAIT_TIMEOUT_MS,
-        })
-        expect(trend.textContent).toMatch(/\+.*202\.00.*\(\+20\.00%\)/)
-        expect(requests.algorand).toBeGreaterThan(0)
-        expect(requests.ethereum).toBeGreaterThan(0)
-        await waitFor(() => {
-            expect(periods).toHaveLength(requests.algorand + requests.ethereum)
-        })
-        expect(new Set(periods)).toEqual(new Set(['one-day']))
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('wealth_trend').textContent).toMatch(
+                    /\+.*202\.00.*\(\+20\.00%\)/,
+                )
+            },
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(requests).toEqual({ algorand: 0, ethereum: 0 })
     })
 
     describe('switching the display currency', () => {

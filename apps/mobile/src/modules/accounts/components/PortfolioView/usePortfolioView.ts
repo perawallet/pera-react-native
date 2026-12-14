@@ -24,6 +24,10 @@ import { useCurrency } from '@perawallet/wallet-core-currencies'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { chartEndValueOf } from '@modules/accounts/utils/chartEndValue'
+import {
+    preferredPriceChangeOf,
+    type PriceTrendChange,
+} from '@hooks/usePortfolioTrend'
 import { useAccountDrawerControls } from '../AccountDrawer/AccountDrawerContext'
 
 export type UsePortfolioViewResult = {
@@ -53,6 +57,8 @@ export type UsePortfolioViewResult = {
      * sheet only mounts while open.
      */
     isDrawerOpen: boolean
+    /** The 24h price move of the counted holdings, in the preferred currency; `null` when none has a stored change. */
+    priceChange: Nullable<PriceTrendChange>
 }
 
 export const usePortfolioView = (): UsePortfolioViewResult => {
@@ -68,6 +74,7 @@ export const usePortfolioView = (): UsePortfolioViewResult => {
         isPortfolioFiatValuePartial,
         hasFiatTotal,
         fiatTotalSources,
+        portfolioFiatChange24h,
         isPending,
     } = useAccountValueTotalsQuery(accounts, scope)
     const check = useChainCapabilityCheck()
@@ -78,6 +85,10 @@ export const usePortfolioView = (): UsePortfolioViewResult => {
     const portfolioPreferredValue = useMemo(
         () => usdToPreferred(portfolioFiatValue),
         [portfolioFiatValue, usdToPreferred],
+    )
+    const priceChange = useMemo(
+        () => preferredPriceChangeOf(portfolioFiatChange24h, usdToPreferred),
+        [portfolioFiatChange24h, usdToPreferred],
     )
 
     return {
@@ -96,5 +107,6 @@ export const usePortfolioView = (): UsePortfolioViewResult => {
         hasBalanceHistory,
         isPending,
         isDrawerOpen,
+        priceChange,
     }
 }

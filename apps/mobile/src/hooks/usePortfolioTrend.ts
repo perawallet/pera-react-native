@@ -14,6 +14,7 @@ import { useMemo } from 'react'
 import { Decimal } from 'decimal.js'
 import {
     type AccountHoldingSource,
+    type PriceChange24h,
     usePortfolioHistoryQuery,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -59,6 +60,44 @@ const directionOf = (
     if (change.toDecimalPlaces(places).isZero()) return 'flat'
     return change.isPositive() ? 'up' : 'down'
 }
+
+/** A change measured without history (the stored 24h price move of what is held), in the preferred currency. */
+export type PriceTrendChange = {
+    absolute: Decimal
+    /** Percent points. */
+    percentage: Decimal
+}
+
+/** A USD 24h change in the preferred currency; `null` while the rate is unknown. */
+export const preferredPriceChangeOf = (
+    change: Nullable<PriceChange24h>,
+    usdToPreferred: (usd: Decimal) => Nullable<Decimal>,
+): Nullable<PriceTrendChange> => {
+    const absolute = change ? usdToPreferred(change.usdChange) : null
+    return change && absolute
+        ? { absolute, percentage: change.percentage }
+        : null
+}
+
+/** A trend from a change already measured; `null` shows nothing, as a history with no change does. */
+export const trendOfChange = (
+    change: Nullable<PriceTrendChange>,
+): UsePortfolioTrendResult =>
+    change === null
+        ? {
+              trendAbsolute: new Decimal(0),
+              trendPercentage: new Decimal(0),
+              trendDirection: 'flat',
+              hasNoTrend: true,
+              isPending: false,
+          }
+        : {
+              trendAbsolute: change.absolute,
+              trendPercentage: change.percentage,
+              trendDirection: directionOf(change.absolute, 2),
+              hasNoTrend: false,
+              isPending: false,
+          }
 
 type TrendPoint = {
     datetime: Date

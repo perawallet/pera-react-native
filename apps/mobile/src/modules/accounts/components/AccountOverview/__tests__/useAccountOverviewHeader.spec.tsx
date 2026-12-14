@@ -57,6 +57,8 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
                     {
                         nativeValue: new Decimal('1000'),
                         fiatValue: new Decimal('300'),
+                        usdChange24h: new Decimal(0),
+                        usdValueWithChange24h: new Decimal(0),
                     },
                 ],
             ]),
@@ -66,6 +68,11 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         useCanSignOnAnyChain: vi.fn(() => false),
     }
 })
+
+const NO_CHANGE = {
+    usdChange24h: new Decimal(0),
+    usdValueWithChange24h: new Decimal(0),
+}
 
 const mockIsSyncCatchingUp = vi.hoisted(() => vi.fn(() => false))
 vi.mock('@perawallet/wallet-core-background', () => ({
@@ -157,6 +164,8 @@ describe('useAccountOverviewHeader', () => {
                     {
                         nativeValue: new Decimal('1000'),
                         fiatValue: new Decimal('300'),
+                        usdChange24h: new Decimal(0),
+                        usdValueWithChange24h: new Decimal(0),
                     },
                 ],
             ]),
@@ -169,16 +178,25 @@ describe('useAccountOverviewHeader', () => {
         useAssetListViewStore.setState({ selectedChainId: null })
     })
 
-    const twoChainTotals = async (
-        algo: { nativeValue: Decimal; fiatValue: Decimal },
-        eth: { nativeValue: Decimal; fiatValue: Decimal },
-    ) => {
+    type Totals = {
+        nativeValue: Decimal
+        fiatValue: Decimal
+        usdChange24h?: Decimal
+        usdValueWithChange24h?: Decimal
+    }
+    const twoChainTotals = async (algo: Totals, eth: Totals) => {
         const { useAccountValueTotalsQuery } =
             await import('@perawallet/wallet-core-accounts')
         vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
             accountValueTotals: new Map([
-                [accountValueKey('algorand', 'test-address'), algo],
-                [accountValueKey('ethereum', ETH_ADDRESS), eth],
+                [
+                    accountValueKey('algorand', 'test-address'),
+                    { ...NO_CHANGE, ...algo },
+                ],
+                [
+                    accountValueKey('ethereum', ETH_ADDRESS),
+                    { ...NO_CHANGE, ...eth },
+                ],
             ]),
             isPending: false,
         } as unknown as ReturnType<typeof useAccountValueTotalsQuery>)
@@ -396,6 +414,40 @@ describe('useAccountOverviewHeader', () => {
         ).toEqual(['algorand'])
     })
 
+    it("sums the counted chains' 24h price move while the chart is hidden, and leaves it to the history while shown", async () => {
+        registerEthereumChain()
+        await twoChainTotals(
+            {
+                nativeValue: new Decimal('1000'),
+                fiatValue: new Decimal('300'),
+                usdChange24h: new Decimal('-10'),
+                usdValueWithChange24h: new Decimal('300'),
+            },
+            {
+                nativeValue: new Decimal('1.5'),
+                fiatValue: new Decimal('3000'),
+                usdChange24h: new Decimal('110'),
+                usdValueWithChange24h: new Decimal('2000'),
+            },
+        )
+
+        const hidden = renderHook(
+            () => useAccountOverviewHeader(twoChainAccount, false),
+            { wrapper },
+        )
+        // +$100 on $2300 now: $2200 a day ago.
+        expect(hidden.result.current.priceChange).toEqual({
+            absolute: new Decimal(100),
+            percentage: new Decimal(100).div(2200).times(100),
+        })
+
+        const shown = renderHook(
+            () => useAccountOverviewHeader(twoChainAccount, true),
+            { wrapper },
+        )
+        expect(shown.result.current.priceChange).toBeUndefined()
+    })
+
     it("counts a switched-off chain's synced value in the total, as its RPC balance keeps syncing", async () => {
         registerEthereumChain()
         await twoChainTotals(
@@ -472,6 +524,7 @@ describe('useAccountOverviewHeader', () => {
             const { useAccountValueTotalsQuery } =
                 await import('@perawallet/wallet-core-accounts')
             const entry = (fiat: Decimal) => ({
+                ...NO_CHANGE,
                 nativeValue: fiat,
                 fiatValue: fiat,
             })

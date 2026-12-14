@@ -142,7 +142,8 @@ const HOUR = 3_600_000
 const NOW = Date.now()
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
 
-// 10 ALGO at $0.30 and 1.5 ETH at $2,000 are held now.
+// 10 ALGO at $0.30 and 1.5 ETH at $2,000 are held now; their stored 24h
+// changes put them at $0.20 and $1,000 a day ago, as the served history does.
 const seedBalances = async () => {
     await seedAlgoAsset('mainnet')
     await seedAlgorandAccountState({
@@ -157,7 +158,13 @@ const seedBalances = async () => {
         amount: new Decimal('10000000'),
     })
     await upsertAssetPrices({
-        prices: [{ assetId: '0', usdPrice: new Decimal('0.30') }],
+        prices: [
+            {
+                assetId: '0',
+                usdPrice: new Decimal('0.30'),
+                usdChange24hPercent: new Decimal(50),
+            },
+        ],
         scope: ALGO_SCOPE,
     })
 
@@ -176,7 +183,13 @@ const seedBalances = async () => {
         amount: new Decimal('1500000000000000000'),
     })
     await upsertAssetPrices({
-        prices: [{ assetId: eth.assetId, usdPrice: new Decimal('2000') }],
+        prices: [
+            {
+                assetId: eth.assetId,
+                usdPrice: new Decimal('2000'),
+                usdChange24hPercent: new Decimal(100),
+            },
+        ],
         scope: ETH_SCOPE,
     })
     // Seeded so the empty watch account isn't fetched from an RPC the test doesn't serve.
@@ -518,10 +531,6 @@ describe('Flow: Portfolio account picker', () => {
     it('Given privacy mode, when the picker renders, then the total, the change line and every row balance are hidden', async () => {
         serveHistory()
         useSettingsStore.getState().setPrivacyMode(true)
-        const served: string[] = []
-        server.events.on('response:mocked', ({ request }) => {
-            served.push(request.url)
-        })
 
         renderMenu()
 
@@ -537,17 +546,7 @@ describe('Flow: Portfolio account picker', () => {
             },
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
-        // The line would show once the history it measures has been served.
-        try {
-            await waitFor(
-                () => {
-                    expect(served.some(url => /wealth/.test(url))).toBe(true)
-                },
-                { timeout: SLOW_WAIT_TIMEOUT_MS },
-            )
-        } finally {
-            server.events.removeAllListeners()
-        }
+        // With the chart hidden the line needs only the totals, known once the mask shows.
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(screen.queryByTestId('portfolio_change_line')).toBeNull()
         expect(screen.queryByText(/3,003/)).toBeNull()

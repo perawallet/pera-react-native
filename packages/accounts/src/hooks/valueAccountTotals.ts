@@ -41,6 +41,10 @@ export type ValuedAccountTotals = {
      * is the priced part of the value when it isn't.
      */
     pricedFiatValue: Decimal
+    /** USD the holdings with a stored 24h price change moved over it, at today's amounts. */
+    usdChange24h: Decimal
+    /** Today's USD value of those holdings: the part `usdChange24h` measures. */
+    usdValueWithChange24h: Decimal
 }
 
 /**
@@ -79,6 +83,20 @@ export const valueAccountTotals = (
     }
     const nativeValue = nativeValueOf()
 
+    // A price that fell 100% has no day-ago value to measure against.
+    const storedPercent = totals?.nativeUsdChange24hPercent ?? null
+    const nativeChangePercent =
+        storedPercent !== null && storedPercent.greaterThan(-100)
+            ? storedPercent
+            : null
+    const nativeUsd = nativeAmount.times(price)
+    const nativeChange =
+        nativeChangePercent === null
+            ? new Decimal(0)
+            : nativeUsd
+                  .times(nativeChangePercent)
+                  .div(nativeChangePercent.plus(100))
+
     return {
         nativeAmount,
         nativeValue,
@@ -89,5 +107,34 @@ export const valueAccountTotals = (
         fiatValue:
             nativeUsdPrice === null && !nativeAmount.isZero() ? null : usdTotal,
         pricedFiatValue: usdTotal,
+        usdChange24h: nativeChange.plus(
+            totals?.nonNativeUsdChange24h ?? new Decimal(0),
+        ),
+        usdValueWithChange24h: (nativeChangePercent === null
+            ? new Decimal(0)
+            : nativeUsd
+        ).plus(totals?.nonNativeUsdValueWithChange24h ?? new Decimal(0)),
+    }
+}
+
+export type PriceChange24h = {
+    /** USD, display units. */
+    usdChange: Decimal
+    /** Percent points, over the value a day ago. */
+    percentage: Decimal
+}
+
+/** The 24h price move of holdings worth `valueNow` USD that moved `change` USD; `null` when nothing measured has a stored change. */
+export const priceChange24hOf = (
+    change: Decimal,
+    valueNow: Decimal,
+): Nullable<PriceChange24h> => {
+    if (valueNow.isZero()) return null
+    const dayAgo = valueNow.minus(change)
+    return {
+        usdChange: change,
+        percentage: dayAgo.isZero()
+            ? new Decimal(0)
+            : change.div(dayAgo).times(100),
     }
 }

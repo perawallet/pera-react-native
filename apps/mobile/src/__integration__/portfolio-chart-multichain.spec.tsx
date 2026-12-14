@@ -128,7 +128,13 @@ const seedBalances = async () => {
         amount: new Decimal('10000000'),
     })
     await upsertAssetPrices({
-        prices: [{ assetId: '0', usdPrice: new Decimal('0.30') }],
+        prices: [
+            {
+                assetId: '0',
+                usdPrice: new Decimal('0.30'),
+                usdChange24hPercent: new Decimal(50),
+            },
+        ],
         scope: ALGO_SCOPE,
     })
 
@@ -147,7 +153,13 @@ const seedBalances = async () => {
         amount: new Decimal('1500000000000000000'),
     })
     await upsertAssetPrices({
-        prices: [{ assetId: eth.assetId, usdPrice: new Decimal('2000') }],
+        prices: [
+            {
+                assetId: eth.assetId,
+                usdPrice: new Decimal('2000'),
+                usdChange24hPercent: new Decimal(100),
+            },
+        ],
         scope: ETH_SCOPE,
     })
 }
@@ -279,7 +291,7 @@ describe('Flow: Portfolio chart across Algorand and Ethereum', () => {
         expect(screen.queryByText('common.wealth_chart.empty_body')).toBeNull()
     })
 
-    it('Given the chart is hidden, when the portfolio renders, then the card shows the last 24 hours of change', async () => {
+    it('Given the chart is hidden, when the portfolio renders, then the card shows the 24h price change and loads no balance history', async () => {
         serveAlgorandHistory()
         serveEthereumHistory()
         const requested: string[] = []
@@ -302,11 +314,9 @@ describe('Flow: Portfolio chart across Algorand and Ethereum', () => {
             server.events.removeAllListeners()
         }
 
-        const wealthRequests = requested.filter(url => /wealth/.test(url))
-        expect(wealthRequests.length).toBeGreaterThan(0)
         expect(
-            wealthRequests.every(url => url.includes('period=one-day')),
-        ).toBe(true)
+            requested.filter(url => /wealth|balance-history/.test(url)),
+        ).toEqual([])
     })
 
     it("Given Ethereum's history fails, when the chart is shown, then it plots Algorand, says Ethereum couldn't load with a retry, and shows no change", async () => {

@@ -250,6 +250,44 @@ describe('WealthTrend', () => {
         )
     })
 
+    it('shows a measured change and loads no history while the chart is hidden', () => {
+        mockHistory([100, 120])
+
+        const { getByTestId } = render(
+            <WealthTrend
+                sources={SOURCES}
+                currencyScope={ALGORAND}
+                period='one-day'
+                priceChange={{
+                    absolute: new Decimal(-5),
+                    percentage: new Decimal('-2.5'),
+                }}
+            />,
+        )
+
+        expect(getByTestId('wealth_trend').textContent).toMatch(
+            /^-.*5 \(-2\.50%\) · /,
+        )
+        expect(vi.mocked(usePortfolioHistoryQuery).mock.lastCall?.[3]).toBe(
+            false,
+        )
+    })
+
+    it('shows nothing when no measured change is stored', () => {
+        mockHistory([100, 120])
+
+        const { queryByTestId } = render(
+            <WealthTrend
+                sources={SOURCES}
+                currencyScope={ALGORAND}
+                period='one-day'
+                priceChange={null}
+            />,
+        )
+
+        expect(queryByTestId('wealth_trend')).toBeNull()
+    })
+
     describe('for one holding', () => {
         const renderHoldingTrend = () =>
             render(
