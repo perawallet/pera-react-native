@@ -214,10 +214,15 @@ function buildAppConfig(env) {
         // accelerometer is read only to notice a shake (shake-to-lock).
         NSMotionUsageDescription:
           'Pera reads device motion to notice when you shake your phone, which locks the app straight away.',
-        // No NSLocationWhenInUseUsageDescription / NSMicrophoneUsageDescription
-        // on purpose: nothing reads either one. Only Android needs location for
-        // a BLE scan (ACCESS_FINE_LOCATION below) — CoreBluetooth does not, and
-        // an unbacked location string is review surface for no feature.
+        // The in-app browser's file upload offers "Take Photo or Video" in
+        // Pera's own process, and recording video there reads the microphone:
+        // iOS aborts the app without this key.
+        NSMicrophoneUsageDescription:
+          "Pera uses the microphone when a page you open in Pera's browser asks you to record a video, for example to attach it to a support request.",
+        // No NSLocationWhenInUseUsageDescription on purpose: nothing reads it.
+        // Only Android needs location for a BLE scan (ACCESS_FINE_LOCATION
+        // below) — CoreBluetooth does not, and an unbacked location string is
+        // review surface for no feature.
         // twitter/tg/discord: Linking.canOpenURL checks for the in-app
         // browser's social-media handoff (PWWebView navigation guard).
         LSApplicationQueriesSchemes: ['itms-apps', 'twitter', 'tg', 'com.hammerandchisel.discord'],
@@ -498,21 +503,10 @@ function buildAppConfig(env) {
       // Camera permission is declared directly: ios.infoPlist.NSCameraUsageDescription
       // + android.permissions 'android.permission.CAMERA' above.
       // Image picker for contact photos
-      [
-        'expo-image-picker',
-        {
-          // Permission copy stays in ios.infoPlist above. A truthy option here
-          // silently overwrites it — applyPermissions resolves
-          // `option || infoPlist[key] || pluginDefault` — which is how 7.0.0
-          // shipped "Pera needs access to your camera." over the string this
-          // config declares, and got rejected under 5.1.1(ii).
-          // The picker only ever opens the photo library (there is no
-          // launchCameraAsync call site), so it owns no camera copy; `false`
-          // drops the microphone string and RECORD_AUDIO it would add for a
-          // recorder the app doesn't have.
-          microphonePermission: false,
-        },
-      ],
+      // No options: a truthy one shadows the ios.infoPlist copy above, and
+      // `false` deletes NSMicrophoneUsageDescription. RECORD_AUDIO stays out of
+      // the Android manifest through android.blockedPermissions.
+      'expo-image-picker',
       // Note: The following packages are autolinked and don't require config plugins:
       // - expo-sqlite
       // - react-native-mmkv
@@ -567,6 +561,9 @@ function buildAppConfig(env) {
       // Guard the RN onUserLeaveHint NPE (crash when leaving the app before/after
       // the React host is ready) by overriding it in MainActivity.
       './plugins/withAndroidUserLeaveHintFix',
+
+      // Startup native-lib load failures report the installer and splits.
+      './plugins/withAndroidNativeLibLoadContext',
 
       // Custom plugin for Podfile modifications (RCT-Folly fix for webassembly)
       './plugins/withPodfileModifications.js',
