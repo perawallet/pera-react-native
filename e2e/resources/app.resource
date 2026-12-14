@@ -35,8 +35,10 @@ ${DELETE_ALL_SUCCESS_SHEET}     tid=settings_delete_all_success_bottom_sheet
 # PassphraseGrid. Android blacks these screens out itself; iOS does not, since prevent-screen-capture
 # there stops recording rather than a driver's screenshot.
 ${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or starts-with(@name,'cloud_backup_restore_word_input_') or starts-with(@content-desc,'cloud_backup_restore_word_input_') or starts-with(@resource-id,'cloud_backup_restore_word_input_') or starts-with(@name,'cloud_backup_restore_key_input') or starts-with(@content-desc,'cloud_backup_restore_key_input') or starts-with(@resource-id,'cloud_backup_restore_key_input') or starts-with(@name,'cloud_backup_store_encryption_key_screen') or starts-with(@content-desc,'cloud_backup_store_encryption_key_screen') or starts-with(@resource-id,'cloud_backup_store_encryption_key_screen') or starts-with(@name,'cloud_backup_encryption_key_field') or starts-with(@content-desc,'cloud_backup_encryption_key_field') or starts-with(@resource-id,'cloud_backup_encryption_key_field') or @name='paste-link-input' or @resource-id='paste-link-input']
-# Onboarding (no wallet) or Home (wallet); either means the app has rendered.
-${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1']
+# Onboarding (no wallet), Home (wallet), the lock screen or the found-wallets offer; any means the
+# app has rendered.
+${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button']
+${FOUND_WALLETS_NOT_NOW}          tid=found_wallets_not_now_button
 ${PIN_PAD_KEY}                  tid=numpad_key_1
 ${ACCOUNT_DRAWER_SLIVER}        tid=pw_drawer_gesture_surface
 ${SHEET_BACKDROP}                tid=Bottom sheet backdrop
@@ -71,7 +73,7 @@ Relaunch Pera
     ...                first screen: dev-client intro, updated terms, a new wallet when there is none,
     ...                and the prompts that arrive just after Home.
     Restart Pera
-    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Wait For First Screen
     Dismiss Dev Client Intro
     Unlock With Known Pins
     # An existing wallet meets an "Updated Terms" screen at launch when the terms version moved.
@@ -79,6 +81,18 @@ Relaunch Pera
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    ${onboarding}    Create Wallet
     Wait Clear Of Startup Prompts
+
+Wait For First Screen
+    [Documentation]    After a cold start or an unlock. Keys in the keystore with no account (a wallet
+    ...                whose Finish never landed) raise the found-wallets offer at every boot. Not now
+    ...                keeps the accounts the suite expects; Restore would add one it never made.
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    ${offered}=    Run Keyword And Return Status    Page Should Contain Element    ${FOUND_WALLETS_NOT_NOW}
+    IF    ${offered}
+        Tap    ${FOUND_WALLETS_NOT_NOW}
+        Wait Until Page Does Not Contain Element    ${FOUND_WALLETS_NOT_NOW}    timeout=15s
+        Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    END
 
 Unlock With Known Pins
     FOR    ${pin}    IN    @{E2E_PINS}
@@ -94,7 +108,7 @@ Unlock With Known Pins
         # A Logging in overlay hides the pad while the PIN is checked; a wrong PIN brings the pad
         # back, a right one lands on Home. Then the loop tries the next PIN or returns.
         Run Keyword And Return Status    Wait Until Page Does Not Contain Element    ${PIN_PAD_KEY}    timeout=10s
-        Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+        Wait For First Screen
     END
 
 Go Home
@@ -103,17 +117,37 @@ Go Home
     Load Fixture    home
     # On iOS the reset leaves the account drawer open over Home; tapping its content sliver closes it.
     Tap If Present    ${ACCOUNT_DRAWER_SLIVER}
-    Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
+    ${home}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
+    # A sheet a failed case left up with its keyboard out survives the reset and hides the tab bar
+    # on iOS. Without this, a suite teardown that resets through here fails every case in the suite.
+    IF    not ${home}
+        Close Leftover Sheet
+        ${home}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    ${MENU_TAB}    timeout=10s
+    END
     # The reset only starts the last test's sheet sliding out; a sheet requested before it has
     # gone is dropped with it.
     ${closed}=    Run Keyword And Return Status
     ...    Wait Until Page Does Not Contain Element    ${SHEET_BACKDROP}    timeout=10s
     # A build without the fixture hook (the staging build the smoke gate runs) ignores the link and
     # leaves the sheet up; a relaunch is the only other way back to a bare Home.
-    IF    not ${closed}
+    IF    not ${home} or not ${closed}
         Restart Pera
         Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
         Wait Clear Of Startup Prompts
+    END
+
+Close Leftover Sheet
+    [Documentation]    Up to three stacked sheets, keyboard first: with it up, the backdrop tap types
+    ...                into the focused field instead.
+    Hide Keyboard Over Sheet
+    FOR    ${_}    IN RANGE    3
+        ${open}=    Run Keyword And Return Status    Page Should Contain Element    ${SHEET_BACKDROP}
+        IF    not ${open}    RETURN
+        Close Sheet
+        Run Keyword And Ignore Error
+        ...    Wait Until Page Does Not Contain Element    ${SHEET_BACKDROP}    timeout=5s
     END
 
 Create Wallet
@@ -133,7 +167,7 @@ Create Wallet
     Type Exactly    ${ACCOUNT_NAME_INPUT}    E2E
     # The field takes focus and the keyboard lifts Finish while it settles.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     # The account is written asynchronously after Finish; a fixture fired before Home exists
     # interrupts it and leaves contacts with no wallet, which breaks every later navigation.
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=60s
@@ -233,6 +267,29 @@ Tap Until
         Log    ${locator} did not bring up ${anchor} in ${timeout}; tapping it again.    level=WARN
     END
     Fail    ${locator} did not bring up ${anchor} over three taps.
+
+Tap Until Gone
+    [Documentation]    Tap Until for a control that should take a field or sheet away rather than
+    ...                bring a screen up: a save button, Finish, a sheet's add. Taps again only while
+    ...                the control is still there and enabled; a save in flight disables it, so a
+    ...                second tap cannot send the same save twice. The caller still waits for what follows.
+    ...
+    ...                On iOS a tap right after typing is sometimes lost, with the keyboard up and the
+    ...                control on screen and enabled. Which tap loses varies from run to run, so a
+    ...                long suite hits one in most passes.
+    [Arguments]    ${locator}    ${gone}    ${timeout}=5s
+    FOR    ${attempt}    IN RANGE    3
+        Tap    ${locator}
+        ${left}=    Run Keyword And Return Status
+        ...    Wait Until Page Does Not Contain Element    ${gone}    timeout=${timeout}
+        IF    ${left}    RETURN
+        ${offered}=    Run Keyword And Return Status
+        ...    Expect Element    ${locator}    enabled    timeout=1s    loglevel=NONE
+        IF    not ${offered}    RETURN
+        Log    ${locator} left ${gone} up for ${timeout}; tapping it again.    level=WARN
+        Wait Until Settled    ${locator}
+    END
+    Fail    ${locator} did not take ${gone} away over three taps.
 
 Type Exactly
     [Documentation]    Types into a field and confirms the field holds exactly that before moving on.

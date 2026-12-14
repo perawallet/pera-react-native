@@ -95,7 +95,7 @@ Start Without Wallet
     ...                through Settings > Remove all accounts, the app's own wipe of keys, database
     ...                and stores, which behaves the same on both platforms and keeps the install.
     Restart Pera
-    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Wait For First Screen
     Dismiss Dev Client Intro
     Unlock With Known Pins
     ${welcome}=    Is Shown    ${CREATE_WALLET_BUTTON}
@@ -118,7 +118,7 @@ Create Wallet Named
     # The button rides above the keyboard and drops back as it closes: a tap aimed at where it was
     # lands on nothing, and the screen stays put with no error.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=60s
 
 Accept Terms Until
@@ -339,7 +339,7 @@ Name Account And Finish
     Type Account Name    ${name}
     Dismiss Keyboard
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Does Not Contain Element    ${ACCOUNT_FINISH_BUTTON}    timeout=30s
     Wait Until Page Contains Element    ${ACCOUNT_SELECTION_BUTTON}    timeout=30s
 

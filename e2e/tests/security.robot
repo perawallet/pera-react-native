@@ -7,7 +7,9 @@ Resource            ../resources/security.resource
 
 Suite Setup         Run Keywords    Start Pera With Wallet    AND    Turn Pin Off
 Suite Teardown      Run Keywords    Turn Pin Off    AND    Close Pera
-Test Setup          Start On Security
+# A loaded emulator can time out an adb call or drop the Settings tap; Start On Security resets
+# through Go Home, so a second attempt starts clean.
+Test Setup          Wait Until Keyword Succeeds    2x    0s    Start On Security
 Test Teardown       Capture Failure Screenshot
 Test Timeout        ${E2E_TEST_TIMEOUT}
 Test Tags           security
