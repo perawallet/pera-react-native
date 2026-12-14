@@ -89,6 +89,36 @@ describe('patched readMasterKey retry', () => {
         expect(servicesRead(keychain)).toEqual([TEE, STRONGBOX, STRONGBOX])
     })
 
+    it('reads each copy at most twice when both keep failing', async () => {
+        keychain.items.set(TEE, KEY)
+        keychain.items.set(STRONGBOX, KEY)
+        const failing = (): Error => keychainError('E_CRYPTO_FAILED')
+        failReads(keychain, TEE, [failing(), failing(), failing(), failing()])
+        failReads(keychain, STRONGBOX, [failing(), failing()])
+
+        const failure = await crypto.readMasterKey().catch(error => error)
+
+        expect(failure).toBeInstanceOf(AggregateError)
+        expect(servicesRead(keychain)).toEqual([
+            TEE,
+            TEE,
+            STRONGBOX,
+            STRONGBOX,
+            TEE,
+        ])
+    })
+
+    it('reads the TEE copy at most twice when it fails and no StrongBox copy exists', async () => {
+        keychain.items.set(TEE, KEY)
+        const failing = (): Error => keychainError('E_CRYPTO_FAILED')
+        failReads(keychain, TEE, [failing(), failing(), failing(), failing()])
+        keychain.items.delete(STRONGBOX)
+
+        await crypto.readMasterKey().catch(error => error)
+
+        expect(servicesRead(keychain)).toEqual([TEE, TEE, STRONGBOX, TEE])
+    })
+
     it('does not repeat a read that fails with another code', async () => {
         keychain.items.set(STRONGBOX, KEY)
         failReads(keychain, STRONGBOX, [
