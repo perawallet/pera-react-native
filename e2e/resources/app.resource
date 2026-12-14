@@ -35,8 +35,10 @@ ${DELETE_ALL_SUCCESS_SHEET}     tid=settings_delete_all_success_bottom_sheet
 # PassphraseGrid. Android blacks these screens out itself; iOS does not, since prevent-screen-capture
 # there stops recording rather than a driver's screenshot.
 ${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or starts-with(@name,'cloud_backup_restore_word_input_') or starts-with(@content-desc,'cloud_backup_restore_word_input_') or starts-with(@resource-id,'cloud_backup_restore_word_input_') or starts-with(@name,'cloud_backup_restore_key_input') or starts-with(@content-desc,'cloud_backup_restore_key_input') or starts-with(@resource-id,'cloud_backup_restore_key_input') or starts-with(@name,'cloud_backup_store_encryption_key_screen') or starts-with(@content-desc,'cloud_backup_store_encryption_key_screen') or starts-with(@resource-id,'cloud_backup_store_encryption_key_screen') or starts-with(@name,'cloud_backup_encryption_key_field') or starts-with(@content-desc,'cloud_backup_encryption_key_field') or starts-with(@resource-id,'cloud_backup_encryption_key_field') or @name='paste-link-input' or @resource-id='paste-link-input']
-# Onboarding (no wallet) or Home (wallet); either means the app has rendered.
-${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1']
+# Onboarding (no wallet), Home (wallet), the lock screen or the found-wallets offer; any means the
+# app has rendered.
+${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button']
+${FOUND_WALLETS_NOT_NOW}          tid=found_wallets_not_now_button
 ${PIN_PAD_KEY}                  tid=numpad_key_1
 ${ACCOUNT_DRAWER_SLIVER}        tid=pw_drawer_gesture_surface
 ${SHEET_BACKDROP}                tid=Bottom sheet backdrop
@@ -71,7 +73,7 @@ Relaunch Pera
     ...                first screen: dev-client intro, updated terms, a new wallet when there is none,
     ...                and the prompts that arrive just after Home.
     Restart Pera
-    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Wait For First Screen
     Dismiss Dev Client Intro
     Unlock With Known Pins
     # An existing wallet meets an "Updated Terms" screen at launch when the terms version moved.
@@ -79,6 +81,18 @@ Relaunch Pera
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    ${onboarding}    Create Wallet
     Wait Clear Of Startup Prompts
+
+Wait For First Screen
+    [Documentation]    After a cold start or an unlock. Keys in the keystore with no account (a wallet
+    ...                whose Finish never landed) raise the found-wallets offer at every boot. Not now
+    ...                keeps the accounts the suite expects; Restore would add one it never made.
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    ${offered}=    Run Keyword And Return Status    Page Should Contain Element    ${FOUND_WALLETS_NOT_NOW}
+    IF    ${offered}
+        Tap    ${FOUND_WALLETS_NOT_NOW}
+        Wait Until Page Does Not Contain Element    ${FOUND_WALLETS_NOT_NOW}    timeout=15s
+        Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    END
 
 Unlock With Known Pins
     FOR    ${pin}    IN    @{E2E_PINS}
@@ -94,7 +108,7 @@ Unlock With Known Pins
         # A Logging in overlay hides the pad while the PIN is checked; a wrong PIN brings the pad
         # back, a right one lands on Home. Then the loop tries the next PIN or returns.
         Run Keyword And Return Status    Wait Until Page Does Not Contain Element    ${PIN_PAD_KEY}    timeout=10s
-        Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+        Wait For First Screen
     END
 
 Go Home

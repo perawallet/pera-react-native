@@ -95,7 +95,7 @@ Start Without Wallet
     ...                through Settings > Remove all accounts, the app's own wipe of keys, database
     ...                and stores, which behaves the same on both platforms and keeps the install.
     Restart Pera
-    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
+    Wait For First Screen
     Dismiss Dev Client Intro
     Unlock With Known Pins
     ${welcome}=    Is Shown    ${CREATE_WALLET_BUTTON}
