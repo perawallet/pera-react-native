@@ -19,7 +19,7 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import type { Secp256k1Binding } from './binding'
 import { parseBip32Path } from './binding'
 import { bip39SeedFromEntropy } from './bip39Seed'
-import { bytesOf, extendHost } from '../hostSubtle'
+import { algorithmNameOf, bytesOf, extendHost } from '../hostSubtle'
 
 export const SECP256K1_ALGORITHM = 'ECDSA-secp256k1'
 
@@ -31,9 +31,6 @@ type Secp256k1Params = {
     path?: string
     privateKey?: BufferSource
 }
-
-const algorithmNameOf = (algorithm: AlgorithmIdentifier): string =>
-    typeof algorithm === 'string' ? algorithm : algorithm.name
 
 const paramBytes = (
     algorithm: AlgorithmIdentifier,

@@ -12,7 +12,7 @@
 
 import type { SubtleShim } from '@algorandfoundation/keystore-core'
 import { canonicalMaterial } from '../migrations/canary13'
-import { bytesOf, extendHost } from './hostSubtle'
+import { algorithmNameOf, bytesOf, extendHost } from './hostSubtle'
 
 // The engine's default sign branch falls back to `{ name: key.algorithm }`, and
 // `EdDSA` is a JWK `alg` value, not a WebCrypto name, so the host throws
@@ -21,9 +21,6 @@ import { bytesOf, extendHost } from './hostSubtle'
 export const LEGACY_ED25519_ALGORITHM = 'EdDSA'
 
 const ED25519 = { name: 'Ed25519' }
-
-const algorithmNameOf = (algorithm: AlgorithmIdentifier): string =>
-    typeof algorithm === 'string' ? algorithm : algorithm.name
 
 /**
  * Serves the `EdDSA` name a canary.13 `ed25519` record makes the engine pass

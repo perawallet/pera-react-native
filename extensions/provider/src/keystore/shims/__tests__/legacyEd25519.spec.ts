@@ -35,7 +35,7 @@ const spyHost = (importKey?: SubtleCrypto['importKey']) => {
 }
 
 const callReal = (method: 'importKey' | 'sign', args: unknown[]) =>
-    (real[method] as (...a: unknown[]) => Promise<unknown>).apply(real, args)
+    (real[method] as (...a: unknown[]) => Promise<unknown>).call(real, ...args)
 
 const isZero = (bytes: Uint8Array): boolean => bytes.every(b => b === 0)
 
@@ -46,14 +46,15 @@ describe('withSubtleLegacyEd25519', () => {
         const { libsodiumSecretKey } = await ed25519FromSeed(real, SEED)
         const pkcs8 = canonicalMaterial('ed25519', libsodiumSecretKey)
 
+        const ed25519Algorithm = { name: 'Ed25519' }
         const key = await subtle.importKey(
             'pkcs8',
             pkcs8 as BufferSource,
-            { name: 'Ed25519' },
+            ed25519Algorithm,
             false,
             ['sign'],
         )
-        await subtle.sign({ name: 'Ed25519' }, key, PAYLOAD as BufferSource)
+        await subtle.sign(ed25519Algorithm, key, PAYLOAD as BufferSource)
         const aesKey = new Uint8Array(32)
         await subtle.importKey(
             'raw',
@@ -85,6 +86,9 @@ describe('withSubtleLegacyEd25519', () => {
             key,
             PAYLOAD,
         )
+        expect(host.importKey.mock.calls[0][1]).toBe(pkcs8)
+        expect(host.importKey.mock.calls[0][2]).toBe(ed25519Algorithm)
+        expect(host.sign.mock.calls[0][0]).toBe(ed25519Algorithm)
         expect(host.importKey).toHaveBeenNthCalledWith(
             2,
             'raw',

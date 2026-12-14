@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+export const algorithmNameOf = (algorithm: AlgorithmIdentifier): string =>
+    typeof algorithm === 'string' ? algorithm : algorithm.name
+
 // A view over the caller's buffer, not a copy: zeroing it wipes what the engine
 // injected, as keystore-core's own shims do.
 export const bytesOf = (source: BufferSource): Uint8Array =>
