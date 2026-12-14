@@ -17,9 +17,27 @@ import { PROMPT_REVEAL_MS } from '@constants/ui'
 import type { Prompt } from '../usePromptContainer'
 import { usePromptReveal } from '../usePromptReveal'
 
-const { mockIsReducedMotion } = vi.hoisted(() => ({
-    mockIsReducedMotion: vi.fn(() => false),
+const { mockIsReducedMotion, mockDismissKeyboard, keyboardListeners } =
+    vi.hoisted(() => ({
+        mockIsReducedMotion: vi.fn(() => false),
+        mockDismissKeyboard: vi.fn(() => Promise.resolve()),
+        keyboardListeners: new Map<string, Set<() => void>>(),
+    }))
+
+vi.mock('react-native-keyboard-controller', () => ({
+    KeyboardController: { dismiss: mockDismissKeyboard },
+    KeyboardEvents: {
+        addListener: (event: string, listener: () => void) => {
+            const listeners = keyboardListeners.get(event) ?? new Set()
+            listeners.add(listener)
+            keyboardListeners.set(event, listeners)
+            return { remove: () => listeners.delete(listener) }
+        },
+    },
 }))
+
+const emitKeyboardEvent = (event: string) =>
+    keyboardListeners.get(event)?.forEach(listener => listener())
 
 // The global mock hands out a fresh shared value each render, which re-runs
 // the swap effect and restarts its timer on every rerender.
@@ -58,6 +76,8 @@ describe('usePromptReveal', () => {
         mockIsReducedMotion.mockReturnValue(false)
         dismissPrompt.mockClear()
         hidePrompt.mockClear()
+        mockDismissKeyboard.mockClear()
+        keyboardListeners.clear()
     })
 
     afterEach(() => {
@@ -122,6 +142,37 @@ describe('usePromptReveal', () => {
             vi.advanceTimersByTime(PROMPT_REVEAL_MS / 2)
         })
         expect(result.current.displayed).toBe(promptC)
+    })
+
+    it('closes the keyboard when a prompt comes on screen', () => {
+        renderReveal(promptA)
+
+        expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the keyboard alone while no prompt is shown', () => {
+        renderReveal(undefined)
+
+        expect(mockDismissKeyboard).not.toHaveBeenCalled()
+    })
+
+    it('closes a keyboard that opens while a prompt is up', () => {
+        renderReveal(promptA)
+        mockDismissKeyboard.mockClear()
+
+        emitKeyboardEvent('keyboardWillShow')
+
+        expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets the keyboard open again once no prompt is shown', () => {
+        const { rerender } = renderReveal(promptA)
+        rerender({ nextPrompt: undefined })
+        mockDismissKeyboard.mockClear()
+
+        emitKeyboardEvent('keyboardWillShow')
+
+        expect(mockDismissKeyboard).not.toHaveBeenCalled()
     })
 
     it('resolves the displayed prompt, not its successor, during an exit', () => {

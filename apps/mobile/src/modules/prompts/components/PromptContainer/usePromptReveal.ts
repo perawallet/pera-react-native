@@ -13,6 +13,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ViewStyle } from 'react-native'
 import {
+    KeyboardController,
+    KeyboardEvents,
+} from 'react-native-keyboard-controller'
+import {
     type AnimatedStyle,
     useAnimatedStyle,
     useReducedMotion,
@@ -99,6 +103,21 @@ export const usePromptReveal = ({
         opacity.value = withTiming(1, { duration })
         translateY.value = withTiming(0, { duration })
     }, [displayedId, isReducedMotion, opacity, translateY])
+
+    useEffect(() => {
+        if (!displayedId) return
+
+        // Held closed while a prompt is up, so no prompt can take text input: a
+        // keyboard covers the overlay, and an import shows the consent gate before
+        // the naming screen autofocuses. Not RN's Keyboard, which misses a WebView
+        // field's keyboard on iOS.
+        void KeyboardController.dismiss()
+        const subscription = KeyboardEvents.addListener(
+            'keyboardWillShow',
+            () => void KeyboardController.dismiss(),
+        )
+        return () => subscription.remove()
+    }, [displayedId])
 
     const revealStyle = useAnimatedStyle(() => ({
         opacity: opacity.value,

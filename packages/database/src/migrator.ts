@@ -198,7 +198,7 @@ export const runMigrations = async (
                 await recovery.onReset(tag)
             } catch (resetError) {
                 // allow-swallow: the file is migrated; a failing hook must not read as a failed migration and get the file rebuilt
-                logger.warn('[Database] reset hook failed', {
+                logger.debug('[Database] reset hook failed', {
                     error: resetError,
                 })
             }
