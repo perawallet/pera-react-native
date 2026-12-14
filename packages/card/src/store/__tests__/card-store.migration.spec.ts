@@ -13,6 +13,7 @@
 import { describe, it } from 'vitest'
 import { expectStoreFixture } from '@perawallet/wallet-core-shared/test-utils'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { INITIAL_LOGIN_ATTEMPTS } from '../../models/login-attempts'
 import { useCardStore } from '../ux-store'
 import v0 from '../__fixtures__/card-store/v0.json'
 import v1 from '../__fixtures__/card-store/v1.json'
@@ -23,6 +24,8 @@ describe('card-store migration', () => {
             fixture: v0,
             expected: {
                 onboardingStep: 'PERSONAL_DETAILS',
+                hasPassword: false,
+                loginAttempts: INITIAL_LOGIN_ATTEMPTS,
                 countryIso: 'US',
                 contactVerificationId: 'cv-1',
                 onboardingId: 'ob-1',
@@ -45,7 +48,14 @@ describe('card-store migration', () => {
                 transactionFilters: {},
             },
         },
-        { fixture: v1, expected: v1.state },
+        {
+            fixture: v1,
+            expected: {
+                ...v1.state,
+                hasPassword: false,
+                loginAttempts: INITIAL_LOGIN_ATTEMPTS,
+            },
+        },
     ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {
