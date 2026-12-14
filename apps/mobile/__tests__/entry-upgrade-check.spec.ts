@@ -44,7 +44,14 @@ describe('entry.upgrade-check.js', () => {
             checkEntry.indexOf("from 'expo'"),
         )
         expect(checkEntry.indexOf(TRUNCATE_ON_LAUNCH)).toBeLessThan(
-            checkEntry.indexOf("from '@perawallet/benchmarks'"),
+            checkEntry.indexOf("from '@perawallet/benchmarks/"),
+        )
+    })
+
+    it('takes the check app by deep import so the bench barrel never loads the truncation', () => {
+        expect(checkEntry).not.toContain("from '@perawallet/benchmarks'")
+        expect(read('../benchmarks/src/index.ts')).not.toContain(
+            'upgrade-check',
         )
     })
 

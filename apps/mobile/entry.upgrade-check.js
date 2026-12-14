@@ -17,7 +17,8 @@
  * Keep the polyfills in step with entry.native.js: the check must run on the
  * same ones the shipped app does. truncateOnLaunch comes right after them and
  * before anything that loads the wallet packages, because it cuts an MMKV file
- * short and MMKV maps a file once.
+ * short and MMKV maps a file once. The check app is deep-imported, not taken
+ * from the package barrel, so a plain bench build never loads the truncation.
  */
 
 import './shim'
@@ -28,7 +29,7 @@ import 'fast-text-encoding'
 import '@perawallet/benchmarks/src/upgrade-check/truncateOnLaunch'
 
 import { registerRootComponent } from 'expo'
-import { UpgradeCheckApp } from '@perawallet/benchmarks'
+import { UpgradeCheckApp } from '@perawallet/benchmarks/src/upgrade-check/UpgradeCheckApp'
 import { initRuntime } from './src/bootstrap/preReact'
 
 initRuntime()

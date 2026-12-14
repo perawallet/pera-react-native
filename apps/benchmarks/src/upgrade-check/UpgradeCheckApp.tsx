@@ -10,6 +10,10 @@
  limitations under the License
  */
 
+// Must evaluate before anything that loads MSW; the entry deep-imports this
+// file, so the package barrel's copy of this import does not run.
+import '../mswGlobals'
+
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import * as SplashScreen from 'expo-splash-screen'
