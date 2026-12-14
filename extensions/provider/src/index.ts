@@ -57,6 +57,7 @@ export {
 export {
     hasKeyMaterial,
     isMasterKeyReadError,
+    masterKeyDeferReason,
     writePasskeyCredential,
 } from './keystore/maintenance'
 export { isPasskeyCredentialType } from './keystore/passkeyCredentials/passkeyCredentialTypes'
