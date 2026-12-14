@@ -17,10 +17,12 @@ import {
     logger,
     toError,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { requestChallenge, attestDevice } from '../api/integrity'
 import { useAppIntegrityStore } from '../store'
 import type { AppIntegrityStatus, AttestPayload } from '../models'
+import { PlayStoreUnavailableError } from '../errors'
 
 export type RegisterAppIntegrityParams = {
     deployment: WalletMode
@@ -57,6 +59,35 @@ let lastSettledAt = 0
 let lastStatus: Nullable<AppIntegrityStatus> = null
 // Failures in a row that spent an attestation; an offline attempt spends none.
 let failureStreak = 0
+
+// Play Integrity -2 and -9, as `@expo/app-integrity` codes them.
+const PLAY_STORE_UNAVAILABLE_CODES: readonly string[] = [
+    'ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND',
+    'ERR_APP_INTEGRITY_CANNOT_BIND_SERVICE',
+]
+
+export const readPlayStoreUnavailableCode = (
+    error: unknown,
+): Optional<string> => {
+    if (!(error instanceof Error)) return undefined
+    try {
+        const { code } = error as Error & { code?: unknown }
+        return typeof code === 'string' &&
+            PLAY_STORE_UNAVAILABLE_CODES.includes(code)
+            ? code
+            : undefined
+    } catch {
+        // A throwing accessor must not turn a failed registration into a rejected one.
+        return undefined
+    }
+}
+
+const toFailureReport = (error: unknown, message: string): Error | string => {
+    const code = readPlayStoreUnavailableCode(error)
+    if (code !== undefined)
+        return new PlayStoreUnavailableError(code, toError(error))
+    return error instanceof Error ? error : message
+}
 
 const reattemptCooldownMs = (): number =>
     Math.min(
@@ -171,7 +202,7 @@ const runRegistration = async ({
             // message collapses every distinct cause — native attestation
             // failure, backend rejection, response-schema drift — into one
             // untriageable crash-reporter issue with no stack.
-            logger.error(error instanceof Error ? error : message, {
+            logger.error(toFailureReport(error, message), {
                 step: 'registerAppIntegrity',
             })
             failureStreak = 1
