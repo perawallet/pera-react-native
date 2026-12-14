@@ -2078,6 +2078,30 @@ describe('useConnectionSigningAdapter', () => {
             })
         })
 
+        it('queues a re-delivered send once, leaving the copy unanswered', async () => {
+            const { send } = mount()
+            const first = sendMessage('9')
+            const copy = sendMessage('9')
+            send(first)
+            await vi.waitFor(() =>
+                expect(mockAddSignRequest).toHaveBeenCalled(),
+            )
+
+            send(copy)
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(mockBuild).toHaveBeenCalledTimes(1)
+            expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
+            expect(copy.reject).not.toHaveBeenCalled()
+
+            await addedRequest().approve([], { txIds: ['0xh'] })
+
+            expect(first.respond).toHaveBeenCalledWith({
+                type: 'send-transaction',
+                txId: '0xh',
+            })
+        })
+
         it('throws on approve without a submission, so the transport logs it rather than faking an answer', async () => {
             const { send } = mount()
             const message = sendMessage()

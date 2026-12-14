@@ -19,7 +19,11 @@ import {
     type SignRequestTransport,
 } from '../models'
 import { isUnsignedTransaction } from '../models/guards'
-import { isInteractiveSource, type SourceType } from '../pipeline/types'
+import {
+    isExternalCallbackSource,
+    isInteractiveSource,
+    type SourceType,
+} from '../pipeline/types'
 import {
     gateWritesOnHydration,
     guardedPersist,
@@ -35,6 +39,13 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 
 type PartializedState = { pendingSignRequests: SignRequest[] }
 
+// An external caller's request is never persisted: a restored copy couldn't answer that caller.
+const isPersistableSignRequest = (
+    request: Pick<SignRequest, 'transport' | 'sourceType'>,
+): boolean =>
+    !answersCaller(request.transport) &&
+    !isExternalCallbackSource(request.sourceType)
+
 /**
  * Re-validate a rehydrated sign-request before it is allowed back into the
  * signing actor lifecycle. Rehydrated state is attacker-/corruption-reachable
@@ -43,7 +54,9 @@ type PartializedState = { pendingSignRequests: SignRequest[] }
  *   - malformed shape (missing id/type/transport) → can't drive the machine
  *   - non-interactive sources (`'local'`/undefined) → would sign HEADLESSLY on
  *     a cold start, with no review sheet
- *   - `'deeplink'` → ephemeral; the user re-scans rather than resuming
+ *   - external callers (`walletconnect`, `webview`, `injected`, `deeplink`) →
+ *     the caller is outside the app, so a dApp's connection re-delivers what it
+ *     still holds and a deeplink is re-scanned
  * Interactive, persistable sources (e.g. `multisig-cosign`) are kept.
  */
 export const isResumableRehydratedRequest = (
@@ -58,15 +71,11 @@ export const isResumableRehydratedRequest = (
     if (!isChainId(r.chainId) && !isChainNeutralTransactionRequest(r)) {
         return false
     }
-    // `callback` transports carry in-memory callbacks that cannot survive
-    // serialization; `partialize` already blocks them from being persisted, so
-    // a rehydrated entry claiming `transport: 'callback'` is crafted/corrupted
-    // — reject it here too rather than surface an approval sheet that can only
-    // fail at the transport layer.
     return (
-        !answersCaller(r.transport as SignRequestTransport) &&
-        r.sourceType !== 'deeplink' &&
-        isInteractiveSource(r.sourceType as Optional<SourceType>)
+        isPersistableSignRequest({
+            transport: r.transport as SignRequestTransport,
+            sourceType: r.sourceType as Optional<SourceType>,
+        }) && isInteractiveSource(r.sourceType as Optional<SourceType>)
     )
 }
 
@@ -192,21 +201,12 @@ export const useSigningStore: UseBoundStore<
             migrate: persistedState =>
                 migrateSigningState(persistedState, unstampedRequestChainId),
             partialize: state => ({
-                // Persist only non-callback, non-deeplink requests:
-                //   - callback transports (WalletConnect, webview) carry
-                //     non-serializable approve/reject closures
-                //   - deeplink requests are ephemeral — the user just
-                //     scanned a QR; if anything fails (bad shape, missing
-                //     signer, etc.) they should be able to scan again
-                //     instead of being trapped on the broken sheet.
                 pendingSignRequests: state.pendingSignRequests.filter(
-                    r =>
-                        !answersCaller(r.transport) &&
-                        r.sourceType !== 'deeplink',
+                    isPersistableSignRequest,
                 ),
             }),
             // Re-validate every rehydrated request before it can enter the
-            // signing actor lifecycle. Subsumes the old deeplink strip.
+            // signing actor lifecycle.
             onRehydrateStorage: () => (state, error) => {
                 if (error) {
                     logger.error(
