@@ -99,6 +99,10 @@ export const KeyboardController = {
     dismiss: () => Promise.resolve(),
 }
 
+export const KeyboardEvents = {
+    addListener: () => ({ remove: () => {} }),
+}
+
 export const useKeyboardAnimation = () => ({
     height: { value: 0 },
     progress: { value: 0 },
