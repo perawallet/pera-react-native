@@ -37,6 +37,8 @@ export const CHECK_APP_IDS = {
 
 /** Logcat's tag for `console.log` from Hermes. */
 const LOGCAT_TAG = 'ReactNativeJS'
+const LOGCAT_BUFFER = '16M'
+const LAUNCH_GRACE_MS = 15_000
 
 export class UpgradeCheckDeviceError extends Error {
     constructor(message: string) {
@@ -140,12 +142,27 @@ export type CheckDevice = {
     readRecordLines(): string[]
 }
 
-const run = (command: string, args: string[]): string =>
-    execFileSync(command, args, {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 * 1024 * 1024,
-    })
+const describeFailure = (error: unknown): string => {
+    const { stderr, message } = error as { stderr?: unknown; message?: string }
+    const detail = (typeof stderr === 'string' ? stderr : '').trim()
+    return detail.length > 0 ? detail.slice(-500) : (message ?? String(error))
+}
+
+// A device tool that fails is the device's problem, never a migration's, so it
+// surfaces as the error that makes the run exit 2.
+const run = (command: string, args: string[]): string => {
+    try {
+        return execFileSync(command, args, {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            maxBuffer: 64 * 1024 * 1024,
+        })
+    } catch (error) {
+        throw new UpgradeCheckDeviceError(
+            `${command} ${args.slice(0, 3).join(' ')} failed: ${describeFailure(error)}`,
+        )
+    }
+}
 
 const tryRun = (command: string, args: string[]): string | undefined => {
     const result = spawnSync(command, args, {
@@ -255,14 +272,26 @@ const openEmulator = (serial: string): CheckDevice => {
     const packageName = CHECK_APP_IDS.android
     const adb = (...args: string[]): string =>
         run('adb', ['-s', serial, ...args])
+    const isRunning = (): boolean =>
+        (
+            tryRun('adb', ['-s', serial, 'shell', 'pidof', packageName]) ?? ''
+        ).trim().length > 0
 
     return {
         id: serial,
         resetAppData: () => {
-            adb('shell', 'pm', 'clear', packageName)
+            // `pm clear` exits 0 for a package that is not installed.
+            if (!adb('shell', 'pm', 'clear', packageName).includes('Success')) {
+                throw new UpgradeCheckDeviceError(
+                    `${packageName} is not installed on ${serial}; run without --skip-build`,
+                )
+            }
         },
         launch: () => {
-            // The buffer outlives the process, so it is emptied before each launch.
+            // Logcat is a ring buffer that outlives the process: grow it so a
+            // long phase cannot push its first records out, and empty it so
+            // this launch's reads hold this launch's lines only.
+            tryRun('adb', ['-s', serial, 'logcat', '-G', LOGCAT_BUFFER])
             adb('logcat', '-c')
             adb(
                 'shell',
@@ -273,15 +302,22 @@ const openEmulator = (serial: string): CheckDevice => {
                 'android.intent.category.LAUNCHER',
                 '1',
             )
+            // `monkey` returns before the process is forked; reading "not
+            // running" in that gap would fail a launch that is only starting.
+            const deadline = Date.now() + LAUNCH_GRACE_MS
+            while (!isRunning() && Date.now() < deadline) {
+                spawnSync('sleep', ['0.25'])
+            }
+            if (!isRunning()) {
+                throw new UpgradeCheckDeviceError(
+                    `${packageName} did not start on ${serial}`,
+                )
+            }
         },
         terminate: () => {
             adb('shell', 'am', 'force-stop', packageName)
         },
-        isRunning: () =>
-            (
-                tryRun('adb', ['-s', serial, 'shell', 'pidof', packageName]) ??
-                ''
-            ).trim().length > 0,
+        isRunning,
         readRecordLines: () =>
             recordLinesIn(adb('logcat', '-d', '-v', 'raw', '-s', LOGCAT_TAG)),
     }

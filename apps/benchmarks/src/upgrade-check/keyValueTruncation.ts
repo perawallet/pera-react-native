@@ -104,13 +104,11 @@ export const truncateKeyValueFile = (instanceId: string): TruncationRecord => {
     let usedBytes: number
     try {
         bytesBefore = reader.size ?? 0
-        usedBytes = usedBytesOf(reader.readBytesSync(HEADER_BYTES), metaHeader)
+        const header = reader.readBytesSync(HEADER_BYTES)
+        usedBytes = usedBytesOf(header, metaHeader)
         reader.offset = 0
         kept = reader.readBytesSync(
-            Math.min(
-                bytesBefore,
-                Math.max(HEADER_BYTES, usedBytes - TORN_TAIL_BYTES),
-            ),
+            Math.min(bytesBefore, truncatedLength(header, metaHeader)),
         )
     } finally {
         reader.close()

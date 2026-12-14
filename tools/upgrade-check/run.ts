@@ -25,11 +25,12 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+    nextPhase,
     parseRecordLine,
     type UpgradeCheckPhase,
     type UpgradeCheckRecord,
@@ -41,6 +42,7 @@ import {
     type CheckPlatform,
 } from './device.js'
 
+const FIXTURES_DIR = resolve(import.meta.dirname, '../../release-fixtures')
 const DEFAULT_LAUNCH_TIMEOUT_SECONDS = 900
 const POLL_INTERVAL_MS = 2000
 
@@ -133,10 +135,47 @@ const unfinishedPhase = (
     return last.event === 'phase-done' ? last.next : last.phase
 }
 
-/** `isComplete` is false when a launch died or timed out before its last record. */
+/**
+ * The cases a finished run reports. The fixture tags are the release-fixtures
+ * directories that have a `mix` dump for the platform, which is what the app's
+ * fixture list is pinned to.
+ */
+export const expectedCaseIds = (
+    platform: CheckPlatform,
+    fixturesDir: string = FIXTURES_DIR,
+): string[] => {
+    const tags = readdirSync(fixturesDir)
+        .filter(tag =>
+            existsSync(join(fixturesDir, tag, platform, 'mix', 'database.sql')),
+        )
+        .sort()
+    const phases: UpgradeCheckPhase[] = []
+    for (
+        let phase: UpgradeCheckPhase | undefined = 'sqlite';
+        phase !== undefined;
+        phase = nextPhase(phase)
+    ) {
+        phases.push(phase)
+    }
+    return [
+        'sqlite/empty',
+        ...tags.map(tag => `sqlite/fixture/${tag}`),
+        'sqlite/large',
+        'kv/keystore',
+        'kv/mmkv.default',
+        ...phases.map(phase => `network/${phase}`),
+    ]
+}
+
+/**
+ * `isComplete` is false when a launch died or timed out before its last record.
+ * `expectedCases`, when given, makes a run that reports `done` fail for a case
+ * it never reported: a record lost on the way to the host must not read as a pass.
+ */
 export const summarizeRecords = (
     records: readonly UpgradeCheckRecord[],
     isComplete: boolean,
+    expectedCases: readonly string[] = [],
 ): UpgradeCheckVerdict => {
     const lines: string[] = []
     let passed = true
@@ -163,6 +202,17 @@ export const summarizeRecords = (
     ) {
         lines.push('FAIL the run never reported done')
         passed = false
+    } else if (!records.some(record => record.event === 'error')) {
+        const reported = new Set(
+            records.flatMap(record =>
+                record.event === 'case' ? [record.caseId] : [],
+            ),
+        )
+        for (const caseId of expectedCases) {
+            if (reported.has(caseId)) continue
+            lines.push(`FAIL ${caseId} was never reported`)
+            passed = false
+        }
     }
     return { passed, lines }
 }
@@ -173,20 +223,36 @@ const sleep = (ms: number): Promise<void> =>
 const recordsOf = (lines: readonly string[]): UpgradeCheckRecord[] =>
     lines.flatMap(line => parseRecordLine(line) ?? [])
 
-type LaunchResult = { records: UpgradeCheckRecord[]; isTerminal: boolean }
+export type LaunchResult = {
+    records: UpgradeCheckRecord[]
+    isTerminal: boolean
+}
 
-const waitForLaunch = async (
+export const waitForLaunch = async (
     readLines: () => string[],
     isRunning: () => boolean,
     timeoutMs: number,
 ): Promise<LaunchResult> => {
+    // A device log is a ring buffer: a later read can have lost the lines an
+    // earlier one saw, so lines are kept across reads, first seen first.
+    const seen = new Set<string>()
+    const kept: string[] = []
+    const read = (): UpgradeCheckRecord[] => {
+        for (const line of readLines()) {
+            if (seen.has(line)) continue
+            seen.add(line)
+            kept.push(line)
+        }
+        return recordsOf(kept)
+    }
+
     const deadline = Date.now() + timeoutMs
     for (;;) {
-        const records = recordsOf(readLines())
+        const records = read()
         if (records.some(isTerminal)) return { records, isTerminal: true }
         if (!isRunning()) {
             // One more read: the last records can land as the process exits.
-            const final = recordsOf(readLines())
+            const final = read()
             return { records: final, isTerminal: final.some(isTerminal) }
         }
         if (Date.now() >= deadline) return { records, isTerminal: false }
@@ -210,6 +276,40 @@ const runBuild = (options: UpgradeCheckOptions, deviceId: string): boolean => {
     return true
 }
 
+const reportDeviceError = (error: unknown): number => {
+    if (error instanceof UpgradeCheckDeviceError) {
+        console.error(error.message)
+        return 2
+    }
+    throw error
+}
+
+type Driven = { records: UpgradeCheckRecord[]; isComplete: boolean }
+
+const driveLaunches = async (
+    device: ReturnType<typeof openCheckDevice>,
+    launchTimeoutMs: number,
+): Promise<Driven> => {
+    device.resetAppData()
+
+    const records: UpgradeCheckRecord[] = []
+    for (;;) {
+        device.launch()
+        const launch = await waitForLaunch(
+            device.readRecordLines,
+            device.isRunning,
+            launchTimeoutMs,
+        )
+        device.terminate()
+        records.push(...launch.records)
+
+        if (!launch.isTerminal) return { records, isComplete: false }
+        if (launch.records.at(-1)?.event === 'phase-done') continue
+        // `done` or `error`: an error ends the run, since its phase can't be trusted to have left a usable start for the next.
+        return { records, isComplete: true }
+    }
+}
+
 export const runUpgradeCheck = async (
     options: UpgradeCheckOptions,
 ): Promise<number> => {
@@ -217,46 +317,25 @@ export const runUpgradeCheck = async (
     try {
         device = openCheckDevice(options.platform, options.device)
     } catch (error) {
-        if (error instanceof UpgradeCheckDeviceError) {
-            console.error(error.message)
-            return 2
-        }
-        throw error
+        return reportDeviceError(error)
     }
     console.log(`Running the upgrade check on ${options.platform} ${device.id}`)
 
     if (!options.skipBuild && !runBuild(options, device.id)) return 1
 
+    let driven: Driven
     try {
-        device.resetAppData()
+        driven = await driveLaunches(device, options.launchTimeoutMs)
     } catch (error) {
-        if (error instanceof UpgradeCheckDeviceError) {
-            console.error(error.message)
-            return 2
-        }
-        throw error
+        return reportDeviceError(error)
     }
+    const { records, isComplete } = driven
 
-    const records: UpgradeCheckRecord[] = []
-    let isComplete = false
-    for (;;) {
-        device.launch()
-        const launch = await waitForLaunch(
-            device.readRecordLines,
-            device.isRunning,
-            options.launchTimeoutMs,
-        )
-        device.terminate()
-        records.push(...launch.records)
-
-        if (!launch.isTerminal) break
-        if (launch.records.at(-1)?.event === 'phase-done') continue
-        // `done` or `error`: an error ends the run, since its phase can't be trusted to have left a usable start for the next.
-        isComplete = true
-        break
-    }
-
-    const verdict = summarizeRecords(records, isComplete)
+    const verdict = summarizeRecords(
+        records,
+        isComplete,
+        expectedCaseIds(options.platform),
+    )
     mkdirSync(options.outDir, { recursive: true })
     writeFileSync(
         join(options.outDir, 'report.json'),

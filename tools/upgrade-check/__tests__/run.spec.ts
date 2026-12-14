@@ -10,12 +10,17 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import type { UpgradeCheckRecord } from '../../../apps/benchmarks/src/upgrade-check/protocol.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+    formatRecord,
+    type UpgradeCheckRecord,
+} from '../../../apps/benchmarks/src/upgrade-check/protocol.js'
 import {
     UpgradeCheckArgsError,
+    expectedCaseIds,
     parseUpgradeCheckArgs,
     summarizeRecords,
+    waitForLaunch,
 } from '../run.js'
 
 describe('parseUpgradeCheckArgs', () => {
@@ -164,5 +169,93 @@ describe('summarizeRecords', () => {
         expect(summarizeRecords([], false).lines).toEqual([
             'FAIL phase sqlite ended before its last record',
         ])
+    })
+})
+
+describe('summarizeRecords with expected cases', () => {
+    const done: UpgradeCheckRecord = {
+        event: 'done',
+        phase: 'truncate-default',
+    }
+
+    it('fails a run that reported done without one of its cases', () => {
+        const verdict = summarizeRecords(
+            [caseRecord('sqlite/large', true), done],
+            true,
+            ['sqlite/empty', 'sqlite/large'],
+        )
+
+        expect(verdict.passed).toBe(false)
+        expect(verdict.lines).toEqual([
+            'PASS sqlite/large',
+            'FAIL sqlite/empty was never reported',
+        ])
+    })
+
+    it('passes when every expected case is there', () => {
+        const verdict = summarizeRecords(
+            [caseRecord('sqlite/empty', true), done],
+            true,
+            ['sqlite/empty'],
+        )
+
+        expect(verdict.passed).toBe(true)
+    })
+
+    it('leaves an errored run to its error record', () => {
+        const verdict = summarizeRecords(
+            [{ event: 'error', phase: 'sqlite', message: 'boom' }],
+            true,
+            ['sqlite/empty'],
+        )
+
+        expect(verdict.lines).toEqual(['ERROR sqlite: boom'])
+    })
+})
+
+describe('expectedCaseIds', () => {
+    it('lists every release fixture of the platform and each phase', () => {
+        const ids = expectedCaseIds('android')
+
+        expect(ids).toEqual([
+            'sqlite/empty',
+            'sqlite/fixture/v7.2.3',
+            'sqlite/fixture/v8.0.0',
+            'sqlite/large',
+            'kv/keystore',
+            'kv/mmkv.default',
+            'network/sqlite',
+            'network/truncate-keystore',
+            'network/truncate-default',
+        ])
+    })
+})
+
+describe('waitForLaunch', () => {
+    it('keeps records an earlier read saw when the log has since rotated them out', async () => {
+        vi.useFakeTimers()
+        try {
+            const first = formatRecord(caseRecord('sqlite/empty', false))
+            const last = formatRecord({
+                event: 'done',
+                phase: 'truncate-default',
+            })
+            const reads = [[first], [last]]
+            const waiting = waitForLaunch(
+                () => reads.shift() ?? [],
+                () => true,
+                60_000,
+            )
+            await vi.advanceTimersByTimeAsync(5_000)
+            const launch = await waiting
+
+            expect(launch.isTerminal).toBe(true)
+            expect(launch.records.map(record => record.event)).toEqual([
+                'case',
+                'done',
+            ])
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })

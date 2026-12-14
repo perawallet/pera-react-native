@@ -19,6 +19,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     migrationGroupingKey,
+    migrationId,
     toError,
     type MigrationOutcomeEvent,
 } from '@perawallet/wallet-core-shared'
@@ -32,8 +33,13 @@ const KEYSTORE_ID = 'keystore'
 const DEFAULT_ID = 'mmkv.default'
 
 /** The event `docs/MIGRATIONS.md` (Key-value file) says a damaged `mmkv.default` reports. */
-export const PRESERVED_DEFAULT_EVENT =
-    'migration:persisted-store:key-value-file/mmkv.default:run:deferred:corrupt'
+export const PRESERVED_DEFAULT_EVENT = migrationGroupingKey({
+    mechanism: 'persisted-store',
+    migrationId: migrationId(`key-value-file/${DEFAULT_ID}`),
+    operation: 'run',
+    outcome: 'deferred',
+    reason: 'corrupt',
+})
 
 export type KeyValueObservation = {
     instanceId: string

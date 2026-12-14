@@ -31,10 +31,12 @@ const mirrorToFile = (): void => {
     }
 }
 
-export const emitRecord = (record: UpgradeCheckRecord): void => {
+/** Returns the line it printed, so a caller can show it without formatting twice. */
+export const emitRecord = (record: UpgradeCheckRecord): string => {
     const line = formatRecord(record)
     lines.push(line)
     // oxlint-disable-next-line no-console -- the device log is a channel the host reads
     console.log(line)
     mirrorToFile()
+    return line
 }

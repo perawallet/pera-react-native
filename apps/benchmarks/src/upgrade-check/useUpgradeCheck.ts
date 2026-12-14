@@ -43,7 +43,6 @@ import {
     writeSeedSnapshot,
 } from './phaseFile'
 import {
-    formatRecord,
     nextPhase,
     type UpgradeCheckPhase,
     type UpgradeCheckRecord,
@@ -182,8 +181,8 @@ export const useUpgradeCheck = (): UseUpgradeCheckResult => {
         hasStarted.current = true
 
         const emit: Emit = record => {
-            emitRecord(record)
-            setLines(previous => [...previous, formatRecord(record)])
+            const line = emitRecord(record)
+            setLines(previous => [...previous, line])
         }
         const events: MigrationOutcomeEvent[] = []
         // Events from before the hook mounted wait in the shared buffer and arrive here.

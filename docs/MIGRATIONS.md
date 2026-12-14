@@ -524,7 +524,8 @@ It builds the bench variant with `UPGRADE_CHECK=1`, which swaps the JS entry for
 simulator or emulator (or the `--device` given), and resets the app's data first so a run starts at
 the first phase. It prebuilds `ios/` or `android/` as the bench variant, as `bench:ios` does. Exit 0
 means every case passed, 1 a failed case, build or launch (a launch that dies or outlasts
-`--timeout` counts), 2 a usage or device error. `report.json` in `--out` holds every record.
+`--timeout` counts, and so does a case a finished run never reported), 2 a usage or device error,
+including a failing `simctl` or `adb`. `report.json` in `--out` holds every record.
 
 The app prints one tagged JSON record per case, and the host reads only those. A relaunch is the only
 way MMKV reads a file it has not mapped yet, so each phase is its own launch, with the phase kept in
@@ -540,7 +541,8 @@ the app's Documents folder:
   16 used bytes off the instance's data file (a write torn part-way), then boots the app and records
   pairs, accounts and keys before and after, preserved copies, the outcome events, whether the bench
   bootstrap threw and what `reconcileAccountsAndKeys` found. Only the claims in Key-value file are
-  asserted; the rest is recorded.
+  asserted; the rest is recorded. The bench variant has no App Group, so on iOS its MMKV files sit
+  in `Documents/mmkv`, not in the App Group container the shipped app uses.
 
 **Production size.** The large case loads the `v7.2.3` dump, the oldest committed release, so its
 schema is fixed and the raw-SQL fill stays valid whatever the current schema becomes. It fills the
