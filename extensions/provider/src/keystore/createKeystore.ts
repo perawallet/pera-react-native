@@ -21,6 +21,7 @@ import type { KeyStoreState } from '@algorandfoundation/keystore-core'
 import type { Store } from '@tanstack/store'
 import type { HookCollection } from 'before-after-hook'
 import { secp256k1Shim } from './shims/secp256k1'
+import { legacyEd25519Shim } from './shims/legacyEd25519'
 
 export type PeraKeystoreDeps = {
     /** The provider's reactive store — never a fresh one, or kms reads stale state. */
@@ -42,7 +43,8 @@ export type PeraKeystoreDeps = {
  * supplied. The shim list rebuilds exactly the engine's own default set, with
  * Falcon loaded from `@joe-p/react-native-falcon` and left out when the native
  * module is unavailable (which keeps off-device bundles working), and adds
- * secp256k1 on top.
+ * secp256k1 on top, plus the `EdDSA` alias for records still in canary.13
+ * vocabulary.
  */
 export const createPeraKeystore = (
     deps: PeraKeystoreDeps,
@@ -57,5 +59,6 @@ export const createPeraKeystore = (
                 falcon: await loadDefaultFalconBinding(),
             })),
             secp256k1Shim(),
+            legacyEd25519Shim,
         ],
     })
