@@ -1684,7 +1684,8 @@
             "invalid_key": "Bu hesabın imza anahtarı geçersiz.",
             "generic": "İmza anahtarına erişilirken bir şeyler ters gitti.",
             "missing_entropy": "Bu cüzdanın kurtarma passphrase’i bu cihazda okunamıyor. Passphrase’i görüntüle bölümünden geri yükleyebilirsin.",
-            "passphrase_mismatch": "Bu passphrase bu cüzdanla eşleşmiyor. Her kelimeyi ve sırasını kontrol edip tekrar dene."
+            "passphrase_mismatch": "Bu passphrase bu cüzdanla eşleşmiyor. Her kelimeyi ve sırasını kontrol edip tekrar dene.",
+            "master_key_unreadable": "Pera bu cihazda saklanan anahtarları okuyamadı. Pera’yı kapatıp yeniden açın, ardından tekrar deneyin. Uygulamayı silmeyin veya yeniden yüklemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
         },
         "connections": {
             "invalid_payload": "Bir uygulama, Pera'nın anlayamadığı bir istek gönderdi. Uygulamayı kontrol et ve tekrar dene.",

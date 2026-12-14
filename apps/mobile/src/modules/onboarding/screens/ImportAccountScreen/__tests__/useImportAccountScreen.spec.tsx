@@ -22,6 +22,7 @@ import {
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
+import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 import { useImportAccountScreen } from '../useImportAccountScreen'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { capabilityState } from '@test-utils/capability-mock'
@@ -984,6 +985,36 @@ describe('useImportAccountScreen', () => {
                 )
                 expect(result.current.processing).toBe(false)
                 expect(mockReplace).not.toHaveBeenCalled()
+            })
+
+            it('shows the keystore copy when the import cannot read the master key', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(new Error('keystore'))
+                vi.mocked(isMasterKeyReadError).mockReturnValueOnce(true)
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.failed_title',
+                    'errors.kms.master_key_unreadable',
+                )
+                expect(result.current.processing).toBe(false)
+            })
+
+            it('still shows the already-added toast for a duplicate that reads as a master-key error', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(
+                    new DuplicateAccountError('QUANTUMADDRESS'),
+                )
+                vi.mocked(isMasterKeyReadError).mockReturnValue(true)
+
+                await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.duplicate_account_title',
+                    'onboarding.import_account.duplicate_account_body',
+                )
+                vi.mocked(isMasterKeyReadError).mockReturnValue(false)
             })
 
             it('shows the already-added toast when the quantum account is already in the wallet', async () => {

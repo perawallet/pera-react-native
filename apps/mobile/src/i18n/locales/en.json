@@ -1684,7 +1684,8 @@
             "invalid_key": "The signing key for this account is invalid.",
             "generic": "Something went wrong accessing your signing key.",
             "missing_entropy": "This wallet's recovery passphrase can't be read on this device. Restore it from View passphrase.",
-            "passphrase_mismatch": "This passphrase doesn't match this wallet. Check each word and its order, then try again."
+            "passphrase_mismatch": "This passphrase doesn't match this wallet. Check each word and its order, then try again.",
+            "master_key_unreadable": "Pera couldn't read the keys stored on this device. Close and reopen Pera, then try again. Don't delete or reinstall the app: the keys to your wallets are stored on this device and could be lost."
         },
         "connections": {
             "invalid_payload": "An app sent a request Pera couldn't understand. Please check the app and try again.",

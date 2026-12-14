@@ -81,6 +81,7 @@ vi.mock('@perawallet/wallet-core-dapp', () => ({
 let stored: Connection[] = []
 const list = vi.fn(async () => stored)
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    isMasterKeyReadError: () => false,
     getProvider: () => ({
         // Before bootstrap registers a chain, the scope reads the tier name.
         chains: { has: () => false },
