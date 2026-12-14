@@ -156,7 +156,7 @@ Rename Saves The New Name
     Wait Until Settled    ${RENAME_SAVE_BUTTON}
     Clear Text    ${RENAME_INPUT}
     Type Exactly    ${RENAME_INPUT}    ${name}
-    Tap    ${RENAME_SAVE_BUTTON}
+    Tap Until Gone    ${RENAME_SAVE_BUTTON}    ${RENAME_INPUT}
     Wait Until Page Does Not Contain Element    ${RENAME_INPUT}    timeout=10s
     Go Home
     Account Name Should Be    ${name}

@@ -118,7 +118,7 @@ Create Wallet Named
     # The button rides above the keyboard and drops back as it closes: a tap aimed at where it was
     # lands on nothing, and the screen stays put with no error.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=60s
 
 Accept Terms Until
@@ -339,7 +339,7 @@ Name Account And Finish
     Type Account Name    ${name}
     Dismiss Keyboard
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Does Not Contain Element    ${ACCOUNT_FINISH_BUTTON}    timeout=30s
     Wait Until Page Contains Element    ${ACCOUNT_SELECTION_BUTTON}    timeout=30s
 

@@ -167,7 +167,7 @@ Create Wallet
     Type Exactly    ${ACCOUNT_NAME_INPUT}    E2E
     # The field takes focus and the keyboard lifts Finish while it settles.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     # The account is written asynchronously after Finish; a fixture fired before Home exists
     # interrupts it and leaves contacts with no wallet, which breaks every later navigation.
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=60s
@@ -267,6 +267,29 @@ Tap Until
         Log    ${locator} did not bring up ${anchor} in ${timeout}; tapping it again.    level=WARN
     END
     Fail    ${locator} did not bring up ${anchor} over three taps.
+
+Tap Until Gone
+    [Documentation]    Tap Until for a control that should take a field or sheet away rather than
+    ...                bring a screen up: a save button, Finish, a sheet's add. Taps again only while
+    ...                the control is still there and enabled; a save in flight disables it, so a
+    ...                second tap cannot send the same save twice. The caller still waits for what follows.
+    ...
+    ...                On iOS a tap right after typing is sometimes lost, with the keyboard up and the
+    ...                control on screen and enabled. Which tap loses varies from run to run, so a
+    ...                long suite hits one in most passes.
+    [Arguments]    ${locator}    ${gone}    ${timeout}=5s
+    FOR    ${attempt}    IN RANGE    3
+        Tap    ${locator}
+        ${left}=    Run Keyword And Return Status
+        ...    Wait Until Page Does Not Contain Element    ${gone}    timeout=${timeout}
+        IF    ${left}    RETURN
+        ${offered}=    Run Keyword And Return Status
+        ...    Expect Element    ${locator}    enabled    timeout=1s    loglevel=NONE
+        IF    not ${offered}    RETURN
+        Log    ${locator} left ${gone} up for ${timeout}; tapping it again.    level=WARN
+        Wait Until Settled    ${locator}
+    END
+    Fail    ${locator} did not take ${gone} away over three taps.
 
 Type Exactly
     [Documentation]    Types into a field and confirms the field holds exactly that before moving on.
