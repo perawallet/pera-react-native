@@ -19,6 +19,7 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import type { Secp256k1Binding } from './binding'
 import { parseBip32Path } from './binding'
 import { bip39SeedFromEntropy } from './bip39Seed'
+import { bytesOf, extendHost } from '../hostSubtle'
 
 export const SECP256K1_ALGORITHM = 'ECDSA-secp256k1'
 
@@ -33,13 +34,6 @@ type Secp256k1Params = {
 
 const algorithmNameOf = (algorithm: AlgorithmIdentifier): string =>
     typeof algorithm === 'string' ? algorithm : algorithm.name
-
-// A view over the caller's buffer, not a copy: zeroing it wipes what the engine
-// injected, as keystore-core's own shims do.
-const bytesOf = (source: BufferSource): Uint8Array =>
-    ArrayBuffer.isView(source)
-        ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
-        : new Uint8Array(source)
 
 const paramBytes = (
     algorithm: AlgorithmIdentifier,
@@ -59,22 +53,6 @@ const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
         bytes.byteOffset,
         bytes.byteOffset + bytes.byteLength,
     ) as ArrayBuffer
-
-// keystore-core composes shims through a Proxy that binds the host's methods;
-// its helper isn't exported, so this mirrors it.
-const extendHost = (
-    host: SubtleCrypto,
-    overrides: Partial<SubtleCrypto>,
-): SubtleCrypto =>
-    new Proxy(host, {
-        get(target, property) {
-            if (Object.prototype.hasOwnProperty.call(overrides, property)) {
-                return (overrides as Record<string | symbol, unknown>)[property]
-            }
-            const value = Reflect.get(target, property, target)
-            return typeof value === 'function' ? value.bind(target) : value
-        },
-    })
 
 /**
  * Adds secp256k1 to a host Subtle. Private material only ever arrives through
