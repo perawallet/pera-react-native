@@ -175,6 +175,19 @@ describe('readMasterKeyStatus', () => {
         })
     })
 
+    test('reports a missing key from a duplicated package as absent', async () => {
+        mocks.readMasterKey.mockRejectedValue(
+            Object.assign(new Error('not found'), {
+                name: 'MasterKeyNotFoundError',
+            }),
+        )
+
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'absent' },
+            copyFaults: ['missing'],
+        })
+    })
+
     test.each([
         ['-25308', 'locked'],
         ['-34018', 'unavailable'],
@@ -282,6 +295,12 @@ describe('discardUnreadableMasterKey', () => {
 
     test.each([
         ['a missing key', new MasterKeyNotFoundError()],
+        [
+            'a missing key from a duplicated package',
+            Object.assign(new Error('not found'), {
+                name: 'MasterKeyNotFoundError',
+            }),
+        ],
         ['a locked Keychain', keychainError('-25308')],
         ['an unavailable Keychain', keychainError('E_KEYSTORE_ACCESS_ERROR')],
         [
