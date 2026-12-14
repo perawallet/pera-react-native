@@ -98,12 +98,19 @@ describe('useAssetMarketDataQuery', () => {
         expect(result.current.hasNoMarketData).toBe(false)
     })
 
-    it('is false before the read resolves', () => {
+    it('is false and pending before the read resolves', () => {
         mocks.getPriceMissAssetIds.mockReturnValue(new Promise(() => {}))
 
         const { result } = render(ETHEREUM_MAINNET)
 
         expect(result.current.hasNoMarketData).toBe(false)
+        expect(result.current.isPending).toBe(true)
+    })
+
+    it('stops pending once the stored answer is read', async () => {
+        const { result } = render(ETHEREUM_MAINNET)
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
     })
 
     it('resolves while offline', async () => {

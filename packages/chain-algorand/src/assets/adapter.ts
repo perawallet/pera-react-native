@@ -28,6 +28,7 @@ import { algorandAssetChainData } from './chain-data'
 import { ALGORAND_NATIVE_ASSET } from './native-asset'
 import { searchAssetPage } from './search'
 import { fetchAndPersistAssets } from './sync/asset-syncer'
+import { isAssetTrackable } from './trackability'
 
 export const algorandAssetsAdapter: AssetsChainAdapter = {
     chainId: ALGORAND_CHAIN_ID,
@@ -35,6 +36,7 @@ export const algorandAssetsAdapter: AssetsChainAdapter = {
     maxPriceIdsPerRequest: ASSET_PRICES_MAX_IDS_PER_REQUEST,
     getNativeAsset: () => ALGORAND_NATIVE_ASSET,
     chainData: algorandAssetChainData,
+    isAssetTrackable,
     // Async so a scope or ref that is not Algorand's rejects rather than
     // throwing past a caller's `.catch`.
     syncAssets: async (refs, scope) => {

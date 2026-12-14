@@ -24,6 +24,8 @@ export type UseAssetMarketDataQueryResult = {
      * pending and when the price source could not be asked.
      */
     hasNoMarketData: boolean
+    /** True until the fetch has run and the stored answer has been read. */
+    isPending: boolean
 }
 
 export const useAssetMarketDataQuery = (
@@ -56,5 +58,5 @@ export const useAssetMarketDataQuery = (
         networkMode: 'always',
     })
 
-    return { hasNoMarketData: query.data ?? false }
+    return { hasNoMarketData: query.data ?? false, isPending: query.isPending }
 }

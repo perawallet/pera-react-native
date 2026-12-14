@@ -56,6 +56,8 @@ const mocks = vi.hoisted(() => ({
     showError: vi.fn(),
     isLoading: false,
     deviceId: 'device-1',
+    isTrackable: true as boolean | undefined,
+    useIsAssetTrackable: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -71,6 +73,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     useSelectedScope: () => ({ chainId: 'algorand', networkId: 'betanet' }),
 }))
 vi.mock('@perawallet/wallet-core-assets', () => ({
+    useIsAssetTrackable: mocks.useIsAssetTrackable,
     useToggleAssetFavoriteMutation: () => ({
         toggleAssetFavorite: mocks.toggleAssetFavorite,
         isLoading: mocks.isLoading,
@@ -85,6 +88,8 @@ describe('useAssetFavoriteButton', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isLoading = false
+        mocks.isTrackable = true
+        mocks.useIsAssetTrackable.mockImplementation(() => mocks.isTrackable)
         useRemoteConfigStore.getState().resetState()
         useNetworkStore.getState().resetState()
         mocks.deviceId = 'device-1'
@@ -153,6 +158,43 @@ describe('useAssetFavoriteButton', () => {
 
         expect(result.current.isVisible).toBe(true)
         expect(result.current.isDisabled).toBe(false)
+        expect(result.current.isUnavailableOnNetwork).toBe(true)
+    })
+
+    it('hides the star for an asset the backend refuses to track', () => {
+        mocks.isTrackable = false
+
+        const { result } = renderHook(() =>
+            useAssetFavoriteButton('1290751153', false, MAINNET_SCOPE),
+        )
+
+        expect(result.current.isVisible).toBe(false)
+        expect(mocks.useIsAssetTrackable).toHaveBeenCalledWith(
+            MAINNET_SCOPE,
+            '1290751153',
+        )
+    })
+
+    it('keeps the star, disabled, while it is unknown whether the backend tracks the asset', () => {
+        mocks.isTrackable = undefined
+
+        const { result } = renderHook(() =>
+            useAssetFavoriteButton('123', false, MAINNET_SCOPE),
+        )
+
+        expect(result.current.isVisible).toBe(true)
+        expect(result.current.isDisabled).toBe(true)
+    })
+
+    it('keeps the star on a network with no Pera backend, even for an asset the backend would refuse', () => {
+        restrictAlgorandToBetanet()
+        mocks.isTrackable = false
+
+        const { result } = renderHook(() =>
+            useAssetFavoriteButton('123', false, BETANET_SCOPE),
+        )
+
+        expect(result.current.isVisible).toBe(true)
         expect(result.current.isUnavailableOnNetwork).toBe(true)
     })
 
