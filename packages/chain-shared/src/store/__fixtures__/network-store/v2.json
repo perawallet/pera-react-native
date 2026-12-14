@@ -1,0 +1,21 @@
+{
+    "state": {
+        "globalNetwork": "custom",
+        "selectedNetworkByChain": {
+            "algorand": "custom"
+        },
+        "customNetworksByChain": {
+            "algorand": [
+                {
+                    "id": "custom",
+                    "algodUrl": "http://localhost:4001",
+                    "indexerUrl": "http://localhost:8980",
+                    "genesisHash": "cmFuZG9tLWdlbmVzaXMtaGFzaC1mb3ItdGVzdGluZy1vbmx5LTEyMzQ=",
+                    "genesisId": "sandnet-v1",
+                    "algodToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+            ]
+        }
+    },
+    "version": 2
+}

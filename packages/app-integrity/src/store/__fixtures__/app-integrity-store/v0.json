@@ -1,0 +1,11 @@
+{
+    "state": {
+        "keyId": "key-1",
+        "deviceInstallationId": "install-1",
+        "status": "success",
+        "lastError": null,
+        "lastAttemptAt": "2026-11-01T10:00:00.000Z",
+        "lastSuccessAt": "2026-11-01T10:00:00.000Z"
+    },
+    "version": 0
+}

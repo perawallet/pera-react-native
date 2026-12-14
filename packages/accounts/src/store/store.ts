@@ -116,11 +116,14 @@ import {
     isWatchAccount,
 } from '../utils'
 
+// A literal, so pera/store-migration-fixtures can read the name statically.
+const STORE_NAME = 'accounts-store'
 /** The key the store persists under, and the stem of its quarantine and snapshot keys. */
-export const ACCOUNTS_STORE_NAME = 'accounts-store'
-const STORE_NAME = ACCOUNTS_STORE_NAME
-// Bumping this, or changing `migrateAccountsState`, adds the payload the
-// outgoing version wrote to conformance/src/suites/store-migration/fixtures.ts.
+export const ACCOUNTS_STORE_NAME = STORE_NAME
+// Changing `migrateAccountsState` adds the payload the outgoing version wrote
+// to conformance/src/suites/store-migration/fixtures.ts. Bumping this adds the
+// payload the new version writes, and pera/store-migration-fixtures fails
+// lint without it.
 const STORE_VERSION = 7
 
 type PersistedAccountsState = Pick<

@@ -11,4 +11,5 @@
  */
 
 export * from './mock-persist-storage'
+export * from './store-fixtures'
 export * from './validate-mock-payload'

@@ -1,0 +1,7 @@
+{
+    "state": {
+        "slippage": "0.5",
+        "isLocalCurrencyInput": true
+    },
+    "version": 0
+}

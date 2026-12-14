@@ -32,6 +32,8 @@ export const useBlockchainStore: UseBoundStore<
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
             version: 1,
+            // Persists nothing, so a reset loses nothing.
+            isCache: true,
         },
     ),
 )

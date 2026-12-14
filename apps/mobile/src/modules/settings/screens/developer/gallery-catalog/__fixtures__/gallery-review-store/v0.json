@@ -1,0 +1,13 @@
+{
+    "state": {
+        "visited": {
+            "button": true,
+            "card": true
+        },
+        "good": {
+            "button": true,
+            "card": false
+        }
+    },
+    "version": 0
+}
