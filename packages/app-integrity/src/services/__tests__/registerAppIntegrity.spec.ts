@@ -658,6 +658,29 @@ describe('ensureIntegrityRegistration', () => {
         expect(loggerMocks.warn).toHaveBeenCalledOnce()
     })
 
+    it('does not count a Play Integrity -3 toward the failure streak', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        loggerMocks.warn.mockReset()
+        providerMock.appIntegrity.attest
+            .mockRejectedValueOnce(
+                nativeIntegrityError('ERR_APP_INTEGRITY_NETWORK_ERROR'),
+            )
+            .mockRejectedValueOnce(new Error('denied'))
+        await register({ deployment: 'live' })
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
+        expect(loggerMocks.error).toHaveBeenCalledOnce()
+        expect(isExpectedError(loggerMocks.error.mock.calls[0][0])).toBe(false)
+    })
+
     it('counts a Play Store failure toward the reattempt backoff like any other', async () => {
         const {
             ensureIntegrityRegistration,

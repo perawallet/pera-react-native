@@ -32,7 +32,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 const computeRequestHash = (challenge: string): string =>
     Buffer.from(sha256(new TextEncoder().encode(challenge))).toString('base64')
 
-/** Deadline for the whole Android attest (prepare + request); a cold warm-up takes about 700ms. */
+/** Deadline for the whole Android attest (prepare + request). */
 export const PLAY_INTEGRITY_ATTEST_TIMEOUT_MS = 15_000
 
 // Play's API gives no callback when its service dies mid-call, so a call that never answers is the only sign of it.
