@@ -280,6 +280,7 @@ describe('Flow: Add Asset with a second EVM chain registered', () => {
             expect(screen.getByText('common.error.title')).toBeTruthy()
         })
         expect(screen.getByText('common.error.body')).toBeTruthy()
+        expect(screen.queryByTestId('add_asset_error')).toBeNull()
 
         fireEvent.click(screen.getByTestId('add_asset_network_filter_algorand'))
 

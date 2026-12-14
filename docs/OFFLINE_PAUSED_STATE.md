@@ -119,8 +119,9 @@ own arm between offline and error, `isIntegrityBlocked`, computed by the caller'
 state (`docs/BROWSER_ARCHITECTURE.md` 3.4); native never sets it.
 
 On native, a guarded route refusing the device's attestation (`isDeviceAttestationRefusedError`)
-takes the surface's unavailable arm, not the integrity arm, whose copy and actions are the
-extension's.
+never takes the integrity arm, whose copy and actions are the extension's. A surface may route it to
+its unavailable arm, as Add Asset does, and the others keep their error arm. A retry attests again
+when no token is held, so Retry stays wherever a surface offers it.
 
 `BalanceLineChart` predates the component and keeps its own five-arm `renderState` switch, rendering
 identical copy and icons, and the same integrity arm inside its error arm.

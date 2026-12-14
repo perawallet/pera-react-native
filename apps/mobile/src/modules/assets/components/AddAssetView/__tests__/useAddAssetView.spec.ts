@@ -494,6 +494,7 @@ describe('useAddAssetView', () => {
         )
 
         expect(result.current.isIntegrityBlocked).toBe(isRefusal)
+        expect(result.current.isUnavailable).toBe(false)
     })
 
     it.each([
@@ -544,7 +545,7 @@ describe('useAddAssetView', () => {
         })
 
         const { result } = renderHook(() =>
-            useAddAssetView({ chainId: 'algorand' }),
+            useAddAssetView({ chainId: ETHEREUM_SCOPE.chainId }),
         )
 
         expect(result.current.isUnavailable).toBe(true)

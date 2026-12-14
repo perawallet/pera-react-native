@@ -27,8 +27,7 @@ export type OfflineTolerantViewProps = {
     isOffline: boolean
     /**
      * No Pera backend serves this: the active network has none (BetaNet,
-     * custom nodes), the backend hasn't switched the chain on, or a guarded
-     * route refuses this device's attestation.
+     * custom nodes), or the backend hasn't switched the chain on.
      * Not a connectivity blip — takes precedence over offline and
      * error, and renders with no retry button since retrying can never
      * succeed.
