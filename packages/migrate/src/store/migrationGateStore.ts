@@ -27,8 +27,10 @@ const STORE_NAME = 'migration-gate-store'
 /** A refused legacy wipe: it is re-checked once a step version moves or none of `addresses` blocks any more. */
 export type LegacyWipeBlock = {
     versions: MigrationStepVersions
-    /** Migrated addresses whose key was held only as watch or was missing from the keystore. */
+    /** Addresses whose secrets are held as watch, are missing from the keystore, or lack an import result that proves them. */
     addresses: string[]
+    /** Addresses blocking only for want of a proving import result; the check never reads their secrets. */
+    unprovenAddresses?: string[]
 }
 
 type MigrationGateState = {

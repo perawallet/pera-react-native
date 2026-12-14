@@ -30,6 +30,9 @@ import type {
     CloudFileStore,
     LegacyMigrationData,
     LegacyMigrationSourcePlatform,
+    LegacySecretInventory,
+    LegacySecretRef,
+    LegacyWipeScope,
     MigrationPlanSummary,
     MigrationService,
     MigrationStepVersions,
@@ -37,7 +40,12 @@ import type {
     WalletProvisioningService,
     WalletProvisioningTokenizationStatus,
 } from '@perawallet/wallet-extension-platform'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    readAbsent,
+    type DeleteAuthorization,
+    type Nullable,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 
 /**
  * Chrome has no OS-level biometric API, so this stub always reports
@@ -114,9 +122,20 @@ export class ChromeMigrationService implements MigrationService {
         return []
     }
     async resetLegacyData(): Promise<void> {}
-    async wipeLegacyData(): Promise<void> {}
-    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+    async wipeLegacyData(
+        _authorization: DeleteAuthorization,
+        _scope: LegacyWipeScope,
+    ): Promise<void> {}
+    async wipeOrphanedLegacySecrets(
+        _authorization: DeleteAuthorization,
+        _secrets: LegacySecretRef[],
+    ): Promise<boolean> {
         return false
+    }
+    async getOrphanedLegacySecrets(): Promise<
+        ReadResult<LegacySecretInventory>
+    > {
+        return readAbsent()
     }
     async getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>> {
         return null

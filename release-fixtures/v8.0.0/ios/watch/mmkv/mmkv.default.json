@@ -1,0 +1,3 @@
+{
+  "accounts-store": "{\"state\":{\"accounts\":[{\"id\":\"01a21d93-7220-7336-9200-fc1017aa3b73\",\"name\":\"Watch\",\"custody\":{\"kind\":\"watch\"},\"chains\":{\"algorand\":{\"address\":\"SE3DEKH5K3WJX4ULS4UXUSSUOSAPNQNLTCULWWA2LLYAFFXJXCR3XXQ27Y\",\"enabledAt\":1795792532000,\"enabledBy\":\"created\"}}}],\"selectedAccountId\":\"01a21d93-7220-7336-9200-fc1017aa3b73\",\"sortMode\":\"manual\",\"manualAccountOrder\":[\"01a21d93-7220-7336-9200-fc1017aa3b73\"],\"launchAccountMode\":\"lastUsed\",\"launchAccountId\":null,\"authorities\":{},\"unscopedAuthorities\":{},\"connectionRevokedThrough\":{}},\"version\":7}"
+}

@@ -11,6 +11,7 @@
  */
 package com.algorand.perarn.migration.bridge
 
+import com.algorand.perarn.migration.accounts.LegacySecretRef
 import com.algorand.perarn.migration.builder.LegacyDataBuilder
 import com.algorand.perarn.migration.builder.composeMigrationPlanSummaries
 import com.algorand.perarn.migration.fixtures.KeystoreFault
@@ -35,6 +36,25 @@ class SimulateLegacyDatabaseArgs : Record {
 
 class SimulatePreSixxAccountsArgs : Record {
   @Field var blobFault: String = "none"
+}
+
+/** The bridge shape of a `LegacySecretRef`; `kind` is `account-key`, `hd-wallet` or `hd-address-key`. */
+class LegacySecretRefArg : Record {
+  @Field var kind: String = ""
+  @Field var address: String? = null
+  @Field var walletId: String? = null
+
+  internal fun toRef(): LegacySecretRef {
+    val address = address
+    val walletId = walletId
+    return when {
+      kind == "account-key" && address != null -> LegacySecretRef.AccountKey(address)
+      kind == "hd-wallet" && walletId != null -> LegacySecretRef.HdWallet(walletId)
+      kind == "hd-address-key" && address != null && walletId != null ->
+        LegacySecretRef.HdAddressKey(walletId, address)
+      else -> throw IllegalArgumentException("[Migration:wipe] malformed secret ref")
+    }
+  }
 }
 
 class LegacyMigrationModule : Module() {
@@ -77,8 +97,8 @@ class LegacyMigrationModule : Module() {
       LegacyDataWiper(context).forceClear()
     }
 
-    AsyncFunction("wipeMigratedLegacyData") {
-      LegacyDataWiper(context).wipeMigrated()
+    AsyncFunction("wipeMigratedLegacyData") { proved: Int, secrets: List<LegacySecretRefArg>, _: List<String> ->
+      LegacyDataWiper(context).wipeMigrated(proved, secrets.map { it.toRef() }.toSet())
     }
   }
 }

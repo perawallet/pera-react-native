@@ -40,3 +40,16 @@ export class LegacyStoreReadError extends AppError {
         this.storeCandidates = storeCandidates
     }
 }
+
+/**
+ * The native wipe found a Pera 6 secret outside the scope JS proved and deleted nothing. Retrying
+ * cannot change that: the secret stays until the proof set does.
+ */
+export class LegacyWipeOutOfScopeError extends AppError {
+    constructor() {
+        super('A Pera 6 secret outside the proven scope exists', {
+            category: ErrorCategory.STORAGE,
+        })
+        this.name = 'LegacyWipeOutOfScopeError'
+    }
+}

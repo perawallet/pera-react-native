@@ -39,7 +39,7 @@ describe('injectBackupExclusion', () => {
         const result = injectBackupExclusion(TEMPLATE)
 
         expect(result).toContain(`func ${CALL.replace('()', '')}()`)
-        expect(result).toContain('isExcludedFromBackup = true')
+        expect(result).toContain('isExcludedFromBackup = excluded')
         // Call is inserted as the first statement of the launch handler.
         expect(result).toMatch(
             /\) -> Bool \{\n\s*excludePeraDataFromBackupIfNeeded\(\)/,
@@ -48,6 +48,32 @@ describe('injectBackupExclusion', () => {
         expect(result.indexOf(`func ${CALL.replace('()', '')}`)).toBeLessThan(
             result.indexOf('class AppDelegate'),
         )
+    })
+
+    it('keeps the App Group root in backups while a Pera 6 store is in it', () => {
+        const result = injectBackupExclusion(TEMPLATE)
+
+        for (const entry of [
+            'algorand.sqlite',
+            'algorand.sqlite-wal',
+            'algorand.sqlite-shm',
+            '.algorand_SUPPORT',
+        ]) {
+            expect(result).toContain(`"${entry}"`)
+        }
+        expect(result).toContain('setExcluded(containerURL, false)')
+        expect(result).toContain(
+            'exclude(containerURL.appendingPathComponent("mmkv", isDirectory: true))',
+        )
+        expect(result).toContain(
+            'for entry in entries where !legacyStoreEntries.contains(entry)',
+        )
+    })
+
+    it('excludes the whole App Group container when no store is in it or it cannot be listed', () => {
+        const result = injectBackupExclusion(TEMPLATE)
+
+        expect(result).toMatch(/\} else \{\n\s*exclude\(containerURL\)\n\s*\}/)
     })
 
     it('is idempotent — a second pass makes no further changes', () => {

@@ -10,11 +10,20 @@
  limitations under the License
  */
 
-import { readAbsent } from '@perawallet/wallet-core-shared'
+import {
+    readAbsent,
+    readValue,
+    type DeleteAuthorization,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
     type LegacyMigrationData,
     type LegacyMigrationSourcePlatform,
+    type LegacyReadReport,
+    type LegacySecretInventory,
+    type LegacySecretRef,
+    type LegacyWipeScope,
     type MigrationSentinelValue,
     type MigrationService,
     type MigrationStepVersions,
@@ -89,10 +98,44 @@ export const createEmptyLegacyMigrationData = (
     },
 })
 
+/**
+ * A read report with every collection read and nothing skipped. iOS gets one selected
+ * `appGroup` store counting `accounts`; Android gets no databases and no pre-6 blob.
+ */
+export const createLegacyReadReport = (
+    sourcePlatform: LegacyMigrationSourcePlatform,
+    accounts: ReadResult<number>,
+): LegacyReadReport => ({
+    storeCandidates:
+        sourcePlatform === 'ios'
+            ? [{ location: 'appGroup', accountCount: accounts }]
+            : [],
+    selectedStore: sourcePlatform === 'ios' ? 'appGroup' : null,
+    accounts,
+    contacts: readValue(0),
+    passkeys: readValue(0),
+    walletConnectV1: readValue(0),
+    walletConnectHistory: readValue(0),
+    skippedRows: { contacts: 0, passkeys: 0, walletConnectV1: 0 },
+    accountTypes: { missing: 0, unknown: 0 },
+    android:
+        sourcePlatform === 'android'
+            ? {
+                  databases: [],
+                  preSixxAccounts: readAbsent(),
+                  skippedAccountRows: {
+                      addressDatabase: 0,
+                      hdSeeds: 0,
+                      preSixxBlob: 0,
+                  },
+              }
+            : null,
+})
+
 export class StubMigrationService implements MigrationService {
     private data: LegacyMigrationData
     private hasData: boolean
-    private hasOrphanedSecrets: boolean
+    private orphanedSecrets: ReadResult<LegacySecretInventory>
     private sentinel: MigrationSentinelValue | null = null
     private stepVersions: MigrationStepVersions | null = null
 
@@ -100,12 +143,12 @@ export class StubMigrationService implements MigrationService {
         options: {
             data?: LegacyMigrationData
             hasData?: boolean
-            hasOrphanedSecrets?: boolean
+            orphanedSecrets?: ReadResult<LegacySecretInventory>
         } = {},
     ) {
         this.data = options.data ?? createEmptyLegacyMigrationData()
         this.hasData = options.hasData ?? false
-        this.hasOrphanedSecrets = options.hasOrphanedSecrets ?? false
+        this.orphanedSecrets = options.orphanedSecrets ?? readAbsent()
     }
 
     async hasLegacyData(): Promise<boolean> {
@@ -141,14 +184,26 @@ export class StubMigrationService implements MigrationService {
         this.stepVersions = null
     }
 
-    async wipeLegacyData() {
+    async wipeLegacyData(
+        _authorization: DeleteAuthorization,
+        _scope: LegacyWipeScope,
+    ) {
         this.hasData = false
     }
 
-    async wipeOrphanedLegacySecrets(): Promise<boolean> {
-        if (this.hasData || !this.hasOrphanedSecrets) return false
-        this.hasOrphanedSecrets = false
-        return true
+    async wipeOrphanedLegacySecrets(
+        _authorization: DeleteAuthorization,
+        secrets: LegacySecretRef[],
+    ): Promise<boolean> {
+        if (this.hasData || this.orphanedSecrets.status !== 'read') return false
+        this.orphanedSecrets = readAbsent()
+        return secrets.length > 0
+    }
+
+    async getOrphanedLegacySecrets(): Promise<
+        ReadResult<LegacySecretInventory>
+    > {
+        return this.hasData ? readAbsent() : this.orphanedSecrets
     }
 
     async getCompletedStepVersions(): Promise<MigrationStepVersions | null> {

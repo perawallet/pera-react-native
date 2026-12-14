@@ -1,0 +1,3 @@
+{
+  "accounts-store": "{\"state\":{\"accounts\":[{\"id\":\"01a1d448-b080-7734-b044-e09c873c4efb\",\"name\":\"Ledger\",\"custody\":{\"kind\":\"hardware\",\"device\":{\"manufacturer\":\"ledger\",\"deviceId\":\"release-fixture-ledger\",\"deviceName\":\"Ledger Nano X\",\"transportType\":\"ble\"},\"accountIndex\":0},\"chains\":{\"algorand\":{\"address\":\"BDB4LLM3GUIPLBMVOQX6WWDIDZTIS67UQLE2LBVEUWTI5KBT57JNVI5QKU\",\"enabledAt\":1794562896000,\"enabledBy\":\"created\"}}}],\"selectedAccountId\":\"01a1d448-b080-7734-b044-e09c873c4efb\",\"sortMode\":\"manual\",\"manualAccountOrder\":[\"01a1d448-b080-7734-b044-e09c873c4efb\"],\"launchAccountMode\":\"lastUsed\",\"launchAccountId\":null,\"authorities\":{},\"unscopedAuthorities\":{}},\"version\":7}"
+}

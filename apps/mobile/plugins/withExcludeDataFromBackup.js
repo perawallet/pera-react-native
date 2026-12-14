@@ -34,6 +34,14 @@
  * first launch, before MMKV / expo-sqlite create them. Idempotent and cheap,
  * so it runs every launch. iOS-only.
  *
+ * Exception: while the Pera 6 store still sits in the App Group container, the
+ * container root is left in backups and every other top-level entry is
+ * excluded instead. A restore then brings back an importable store rather than
+ * Keychain keys with no store beside them, which the orphan wipe cannot tell
+ * from keys that were never imported. The Pera 6 store holds addresses and
+ * names but no keys. Once the wipe removes it, the next launch excludes the
+ * whole container again.
+ *
  * On Android it sets `allowBackup=false` AND exclude-all `dataExtractionRules`
  * (API 31+, incl. device-transfer) + `fullBackupContent` (pre-31) so
  * backups/transfers never copy the local stores — parity with native.
@@ -59,37 +67,53 @@ const FUNCTION = `// @pera begin exclude-data-from-backup
 /// before MMKV / expo-sqlite create them.
 func ${CALL.replace('()', '')}() {
   let fileManager = FileManager.default
-  var targets: [URL] = []
 
-  if let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first {
-    // expo-sqlite default dir — holds pera.db and its -wal/-shm sidecars.
-    targets.append(documentsURL.appendingPathComponent("SQLite", isDirectory: true))
-    // MMKV sandbox location used when no App Group is configured.
-    targets.append(documentsURL.appendingPathComponent("mmkv", isDirectory: true))
-  }
-
-  // MMKV roots its stores in the App Group container when AppGroupIdentifier
-  // is set. Exclude the whole container — it
-  // holds only app-private sensitive state.
-  if let appGroupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
-     let containerURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-    targets.append(containerURL)
-  }
-
-  for target in targets {
-    // Create if missing so the flag is set before the store libraries create
-    // the dir on first use. No-op when it already exists (incl. the App Group
-    // container root).
-    try? fileManager.createDirectory(at: target, withIntermediateDirectories: true)
-    guard fileManager.fileExists(atPath: target.path) else { continue }
+  func setExcluded(_ target: URL, _ excluded: Bool) {
     var mutableURL = target
     var resourceValues = URLResourceValues()
-    resourceValues.isExcludedFromBackup = true
+    resourceValues.isExcludedFromBackup = excluded
     do {
       try mutableURL.setResourceValues(resourceValues)
     } catch {
       NSLog("[Pera] exclude-from-backup failed for \\(target.lastPathComponent): \\(error.localizedDescription)")
     }
+  }
+
+  func exclude(_ target: URL) {
+    // Create if missing so the flag is set before the store libraries create
+    // the dir on first use. No-op when it already exists (incl. the App Group
+    // container root).
+    try? fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+    guard fileManager.fileExists(atPath: target.path) else { return }
+    setExcluded(target, true)
+  }
+
+  if let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first {
+    // expo-sqlite default dir — holds pera.db and its -wal/-shm sidecars.
+    exclude(documentsURL.appendingPathComponent("SQLite", isDirectory: true))
+    // MMKV sandbox location used when no App Group is configured.
+    exclude(documentsURL.appendingPathComponent("mmkv", isDirectory: true))
+  }
+
+  // MMKV roots its stores in the App Group container when AppGroupIdentifier
+  // is set, and the Pera 6 store lives there too.
+  guard let appGroupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
+        let containerURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else {
+    return
+  }
+
+  // Keep the root in backups only while a Pera 6 store is in it and the root
+  // lists; any listing failure keeps the whole container excluded.
+  let legacyStoreEntries: Set<String> = ["algorand.sqlite", "algorand.sqlite-wal", "algorand.sqlite-shm", ".algorand_SUPPORT"]
+  if let entries = try? fileManager.contentsOfDirectory(atPath: containerURL.path),
+     entries.contains(where: { legacyStoreEntries.contains($0) }) {
+    setExcluded(containerURL, false)
+    exclude(containerURL.appendingPathComponent("mmkv", isDirectory: true))
+    for entry in entries where !legacyStoreEntries.contains(entry) {
+      setExcluded(containerURL.appendingPathComponent(entry), true)
+    }
+  } else {
+    exclude(containerURL)
   }
 }
 // @pera end exclude-data-from-backup
