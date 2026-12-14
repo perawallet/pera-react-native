@@ -36,7 +36,8 @@ const isLoudOutcome = (event: MigrationOutcomeEvent): boolean =>
     event.outcome === 'failed' ||
     event.outcome === 'refused' ||
     (event.counts?.downgraded ?? 0) > 0 ||
-    (event.counts?.failed ?? 0) > 0
+    (event.counts?.failed ?? 0) > 0 ||
+    (event.counts?.recovered ?? 0) > 0
 
 // Reads named fields only, so nothing the caller added can reach analytics.
 const analyticsPayload = (

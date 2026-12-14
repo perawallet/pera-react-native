@@ -455,7 +455,13 @@ describe('runExtrasMigration > source reads', () => {
                 OPTIONS,
             )
 
-            expect(result.failed.map(f => f.step)).toEqual([step])
+            expect(result.failed).toEqual([
+                {
+                    step,
+                    reason: 'Pera 6 source could not be read: locked',
+                    unread: 'locked',
+                },
+            ])
             expect(migrate).not.toHaveBeenCalled()
         },
     )

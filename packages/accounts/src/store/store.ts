@@ -109,13 +109,16 @@ import {
 } from '../hd-walk'
 import { isKeyClaimed, isKeyClaimedByOthers, trackWalk } from '../key-claims'
 import { useAccountChainStateStore } from './accountChainState'
+import { useAccountRemovalTombstoneStore } from './removalTombstones'
 import {
     isHardwareWalletAccount,
     isSameAddress,
     isWatchAccount,
 } from '../utils'
 
-const STORE_NAME = 'accounts-store'
+/** The key the store persists under, and the stem of its quarantine and snapshot keys. */
+export const ACCOUNTS_STORE_NAME = 'accounts-store'
+const STORE_NAME = ACCOUNTS_STORE_NAME
 // Bumping this, or changing `migrateAccountsState`, adds the payload the
 // outgoing version wrote to conformance/src/suites/store-migration/fixtures.ts.
 const STORE_VERSION = 7
@@ -1034,6 +1037,14 @@ let isWriteBlocked = false
 /** True when the last hydration threw, or could not read or keep the stored blob. */
 export const isAccountsStoreWriteBlocked = (): boolean => isWriteBlocked
 
+/**
+ * Whether what the store holds may decide a deletion. A failed hydration
+ * leaves the defaults in place with `hasHydrated()` true, which would read as
+ * a wallet that uses no key or seed.
+ */
+export const isAccountsStoreTrustedForDeletion = (): boolean =>
+    useAccountsStore.persist.hasHydrated() && !isWriteBlocked
+
 const initialState = {
     accounts: [] as WalletAccount[],
     selectedAccountId: null as Nullable<string>,
@@ -1112,6 +1123,10 @@ export const useAccountsStore: UseBoundStore<
                               }
                             : revokedThrough,
                 })
+
+                useAccountRemovalTombstoneStore
+                    .getState()
+                    .forgetReferencedBy(accounts)
 
                 const accountIds = new Set(accounts.map(a => a.id))
                 if (currentSelected == null && accounts.length) {
@@ -1531,7 +1546,10 @@ export const useAccountsStore: UseBoundStore<
                                         isWalkIncomplete = true
                                         logger.warn(
                                             'Could not add a discovered chain entry',
-                                            { chainId, error },
+                                            {
+                                                chainId,
+                                                error,
+                                            },
                                         )
                                     }
                                     // The failed add's own claim would keep the

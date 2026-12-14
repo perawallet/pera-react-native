@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WalletAccount } from '../../models'
+import type { PreservedAccountRecord, WalletAccount } from '../../models'
 
 const state = vi.hoisted(() => ({
     provisional: [] as string[],
@@ -21,7 +21,8 @@ const state = vi.hoisted(() => ({
         metadata?: { parentKeyId: string }
     }[],
     accounts: [] as WalletAccount[],
-    hydrated: true,
+    isTrusted: true,
+    preserved: [] as PreservedAccountRecord[],
     pending: null as { walletKeyId: string } | null,
 }))
 
@@ -39,12 +40,35 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     isPasskeyCredentialType: (type: unknown) => type === 'hd-derived-p256',
 }))
 
-vi.mock('../../store', () => ({
-    useAccountsStore: {
-        getState: () => ({ accounts: state.accounts }),
-        persist: { hasHydrated: () => state.hydrated },
-    },
-}))
+vi.mock('../../store', async importOriginal => {
+    const original =
+        await importOriginal<typeof import('../../store/preservedRecords')>()
+    return {
+        isNamedByPreservedRecord: original.isNamedByPreservedRecord,
+        isAccountsStoreTrustedForDeletion: () => state.isTrusted,
+        useAccountsStore: {
+            getState: () => ({
+                accounts: state.accounts,
+                preservedRecords: state.preserved,
+            }),
+        },
+    }
+})
+
+const lockSpy = vi.hoisted(() => vi.fn())
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
+    const original =
+        await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
+    return {
+        ...original,
+        withLockIfFree: (
+            ...args: Parameters<typeof original.withLockIfFree>
+        ) => {
+            lockSpy(...args)
+            return original.withLockIfFree(...args)
+        },
+    }
+})
 
 vi.mock('../store', () => ({
     useHDImportSessionStore: { getState: () => ({ pending: state.pending }) },
@@ -77,7 +101,9 @@ describe('sweepAbandonedImportSeeds', () => {
         state.provisional = []
         state.keys = []
         state.accounts = []
-        state.hydrated = true
+        state.isTrusted = true
+        state.preserved = []
+        lockSpy.mockClear()
         state.pending = null
     })
 
@@ -271,15 +297,36 @@ describe('sweepAbandonedImportSeeds', () => {
         expect(getPasskeyAnchorSeedIds(keys).size).toBe(0)
     })
 
-    it('waits for the accounts to load before judging any seed', async () => {
+    it('judges nothing while the accounts store cannot be trusted', async () => {
         state.provisional = ['abandoned']
         state.keys = [{ id: 'abandoned' }]
-        state.hydrated = false
+        state.isTrusted = false
 
         await sweepAbandonedImportSeeds(remove)
 
         expect(remove).not.toHaveBeenCalled()
+        expect(lockSpy).not.toHaveBeenCalled()
         expect(state.provisional).toEqual(['abandoned'])
+    })
+
+    it('keeps a seed a preserved record names', async () => {
+        state.provisional = ['abandoned']
+        state.keys = [
+            { id: 'abandoned' },
+            { id: 'abandoned/sign', metadata: { parentKeyId: 'abandoned' } },
+        ]
+        state.preserved = [
+            {
+                raw: JSON.stringify({ keyPairId: 'abandoned/sign' }),
+                storedVersion: 6,
+                reason: 'undecodable',
+            },
+        ]
+
+        await sweepAbandonedImportSeeds(remove)
+
+        expect(remove).not.toHaveBeenCalled()
+        expect(state.provisional).toEqual([])
     })
 
     it('leaves the seed of an import still in progress', async () => {

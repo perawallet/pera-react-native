@@ -35,7 +35,7 @@ vi.mock('../../import-session', () => ({
     sweepAbandonedImportSeeds: mocks.sweep,
 }))
 vi.mock('../../import-session/provisionalImportSeeds', () => ({
-    getPasskeyAnchorSeedIds: vi.fn(),
+    requirePasskeyAnchorSeedIds: vi.fn(),
 }))
 vi.mock('../../store', () => ({
     useAccountsStore: {

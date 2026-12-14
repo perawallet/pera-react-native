@@ -23,6 +23,7 @@ import { useConnectionsStore } from '../store'
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const { create: createStore } = await import('zustand')
     return {
+        isAccountsStoreTrustedForDeletion: () => true,
         useAccountsStore: Object.assign(
             createStore(() => ({
                 connectionRevokedThrough: { gone: 0 },

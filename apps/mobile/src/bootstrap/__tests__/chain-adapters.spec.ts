@@ -185,10 +185,8 @@ vi.mock('../evm-chain-modules', () => ({
 }))
 
 import {
-    getPasskeyAnchorSeedIds,
-    isAccountsStoreWriteBlocked,
     rehydrateAccountsStore,
-    useAccountsStore,
+    requirePasskeyAnchorSeedIds,
 } from '@perawallet/wallet-core-accounts'
 import { setKeystorePasskeyAnchorResolver } from '@perawallet/wallet-extension-provider'
 import { rehydrateSigningStore } from '@perawallet/wallet-core-signing'
@@ -323,7 +321,7 @@ describe('registerChainAdapters', () => {
     })
 
     it('resolves passkey anchors from the accounts once they have hydrated', async () => {
-        vi.mocked(getPasskeyAnchorSeedIds).mockReturnValueOnce(
+        vi.mocked(requirePasskeyAnchorSeedIds).mockReturnValueOnce(
             new Set(['hd-1']),
         )
         registerChainAdapters()
@@ -333,26 +331,15 @@ describe('registerChainAdapters', () => {
         await expect(resolve([])).resolves.toEqual(new Set(['hd-1']))
     })
 
-    it('rejects passkey anchor resolution when the accounts failed to hydrate', async () => {
-        vi.mocked(useAccountsStore.persist.hasHydrated).mockReturnValueOnce(
-            false,
-        )
+    it('rejects passkey anchor resolution when the accounts store cannot be trusted', async () => {
+        vi.mocked(requirePasskeyAnchorSeedIds).mockImplementationOnce(() => {
+            throw new Error('Accounts store unavailable')
+        })
         registerChainAdapters()
         const resolve = vi.mocked(setKeystorePasskeyAnchorResolver).mock
             .lastCall![0]
 
-        await expect(resolve([])).rejects.toThrow('did not hydrate')
-        expect(getPasskeyAnchorSeedIds).not.toHaveBeenCalled()
-    })
-
-    it('rejects passkey anchor resolution when the accounts store blocked its writes', async () => {
-        vi.mocked(isAccountsStoreWriteBlocked).mockReturnValueOnce(true)
-        registerChainAdapters()
-        const resolve = vi.mocked(setKeystorePasskeyAnchorResolver).mock
-            .lastCall![0]
-
-        await expect(resolve([])).rejects.toThrow('did not hydrate')
-        expect(getPasskeyAnchorSeedIds).not.toHaveBeenCalled()
+        await expect(resolve([])).rejects.toThrow('Accounts store unavailable')
     })
 
     it('rehydrates the signing store, naming the legacy chain for requests stored without one', () => {

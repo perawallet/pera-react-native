@@ -131,11 +131,20 @@ const reportExtrasResult = (
     extras: ExtrasMigrationResult,
     hasAccountFailures: boolean,
 ): void => {
-    const failed = new Set(extras.failed.map(failure => failure.step))
+    const failures = new Map(
+        extras.failed.map(failure => [failure.step, failure]),
+    )
     const changes = extrasStepChanges(extras)
     for (const step of steps) {
-        if (failed.has(step)) {
-            reportImportStep(step, { outcome: 'failed', reason: 'threw' })
+        const failure = failures.get(step)
+        if (failure !== undefined) {
+            // An unread source is a fault the next launch can clear, as for the accounts step.
+            reportImportStep(
+                step,
+                failure.unread === undefined
+                    ? { outcome: 'failed', reason: 'threw' }
+                    : { outcome: 'deferred', reason: failure.unread },
+            )
             continue
         }
         const changed = changes[step]

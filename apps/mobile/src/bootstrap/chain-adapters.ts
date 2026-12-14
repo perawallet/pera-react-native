@@ -11,10 +11,8 @@
  */
 
 import {
-    getPasskeyAnchorSeedIds,
-    isAccountsStoreWriteBlocked,
     rehydrateAccountsStore,
-    useAccountsStore,
+    requirePasskeyAnchorSeedIds,
 } from '@perawallet/wallet-core-accounts'
 import {
     ALGORAND_CHAIN_ID,
@@ -141,16 +139,8 @@ export const registerChainAdapters = (): void => {
     const accountsHydration = rehydrateAccountsStore()
     setKeystorePasskeyAnchorResolver(async keys => {
         await accountsHydration
-        // A failed hydration leaves the store empty, which must not read as
-        // "no account uses a seed". One whose read failed still counts as
-        // hydrated, so the store's own block is checked too.
-        if (
-            !useAccountsStore.persist.hasHydrated() ||
-            isAccountsStoreWriteBlocked()
-        ) {
-            throw new Error('Accounts store did not hydrate')
-        }
-        return getPasskeyAnchorSeedIds(keys)
+        // Throws on a store that failed to load, which would read as no wallet using a seed.
+        return requirePasskeyAnchorSeedIds(keys)
     })
     // Sign requests persisted before requests named their chain were all
     // Algorand ones.

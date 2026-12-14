@@ -313,6 +313,13 @@ Worth knowing because the absence is invisible: if you go looking for a quantum 
 routing or submission, there isn't one, and adding one is a regression. The Falcon libraries are
 confined to `packages/kms/src/crypto/pq` and a test fails CI if they appear anywhere else.
 
+One quantum key signs with two Falcon builds: `@joe-p/react-native-falcon` (native C) on a phone and
+`falcon-1024` (the same C compiled to WASM) in the extension, since neither runtime can load the
+other. Deterministic Falcon leaks the key if two builds sign one message differently, so both must
+use `FALCON_FPEMU` and round identically. `packages/kms/src/crypto/pq/__tests__/falconBuildParity.spec.ts`
+checks that the WASM carries no float instructions and that a host build of the native sources
+matches it byte for byte; it needs a C compiler (`CC`, default `cc`).
+
 ## Each chain reviews its own requests
 
 The signing machine reviews every group with the reviewer registered for the request's chain: its

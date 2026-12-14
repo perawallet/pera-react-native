@@ -13,6 +13,7 @@
 import {
     isDelegatedAccount,
     isWatchAccount,
+    migrationAccountKindOf,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -39,7 +40,6 @@ import {
 import { migrationChainAdapters } from '../chain-adapter'
 import { walletAccountHoldsLegacyKey } from './legacyAccountKey'
 import { LegacyKeyUnreadError, unreadLegacyKeyReason } from './legacyKeyUnread'
-import { migrationAccountKindOf } from './migrationAccountKind'
 import { useMigrationGateStore } from '../store'
 import type {
     ImportedHdRoot,

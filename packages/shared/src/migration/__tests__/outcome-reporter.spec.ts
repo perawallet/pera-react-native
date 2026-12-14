@@ -140,6 +140,7 @@ describe('outcome-reporter', () => {
                 message: 'raw crypto error',
                 counts: {
                     seen: 3,
+                    recovered: 1,
                     changed: '4',
                     refused: Number.NaN,
                     extra: 1,
@@ -155,7 +156,7 @@ describe('outcome-reporter', () => {
                 operation: 'run',
                 outcome: 'refused',
                 reason: 'no-replacement',
-                counts: { seen: 3 },
+                counts: { seen: 3, recovered: 1 },
                 accounts: { hd: 2 },
             })
         })

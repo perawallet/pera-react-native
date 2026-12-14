@@ -16,6 +16,7 @@ export {
     resetDatabase,
     deleteDatabase,
     clearDatabase,
+    discardKeptDatabase,
     type Database,
     type InitializeDatabaseOptions,
 } from './database'
@@ -23,8 +24,15 @@ export {
     runMigrations,
     type MigrationConfig,
     type MigrationRecovery,
+    type MigrationRunResult,
     type RunMigrationsOptions,
 } from './migrator'
+export {
+    classifyDatabaseError,
+    DatabaseSchemaMismatchError,
+    type DatabaseErrorKind,
+    type DatabaseSchemaMismatch,
+} from './errors'
 export { migrations } from './migrations'
 export {
     decimalColumn,

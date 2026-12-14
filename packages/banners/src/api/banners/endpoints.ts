@@ -12,7 +12,7 @@
 
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { queryClient } from '@perawallet/wallet-core-shared'
-import { bannerListResponseSchema, type BannerListResponse } from './schema'
+import { parseBannerListResponse, type BannerListResponse } from './schema'
 
 const getBannersEndpoint = (deviceID: string) =>
     `/v1/devices/${deviceID}/banners/`
@@ -21,12 +21,12 @@ export const fetchBanners = async (
     deployment: WalletMode,
     deviceID: string,
 ): Promise<BannerListResponse> => {
-    const response = await queryClient<BannerListResponse>({
+    const response = await queryClient<unknown>({
         backend: 'pera',
         deployment,
         method: 'GET',
         url: getBannersEndpoint(deviceID),
     })
 
-    return bannerListResponseSchema.parse(response.data)
+    return parseBannerListResponse(response.data)
 }

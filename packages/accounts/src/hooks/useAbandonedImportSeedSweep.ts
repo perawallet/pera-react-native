@@ -14,7 +14,7 @@ import { useEffect, useRef } from 'react'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { logger } from '@perawallet/wallet-core-shared'
 import { sweepAbandonedImportSeeds } from '../import-session'
-import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import { useAccountsStore } from '../store'
 
 /** Runs {@link sweepAbandonedImportSeeds} once a launch, when enabled. */
@@ -23,7 +23,9 @@ export const useAbandonedImportSeedSweep = ({
 }: {
     isEnabled: boolean
 }): void => {
-    const { removeKeyAndChildren } = useKMS({ getPasskeyAnchorSeedIds })
+    const { removeKeyAndChildren } = useKMS({
+        getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds,
+    })
     const removeRef = useRef(removeKeyAndChildren)
     removeRef.current = removeKeyAndChildren
     const hasRunRef = useRef(false)

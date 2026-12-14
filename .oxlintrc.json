@@ -463,6 +463,14 @@
     {
       "files": ["extensions/provider/src/keystore/withPeraKeystorePreflight.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportRun"] }] }
+    },
+    {
+      "files": ["packages/accounts/src/reconcile/reconcileAccountsAndKeys.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
+    },
+    {
+      "files": ["packages/database/src/database.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportDatabaseOutcome"] }] }
     }
   ]
 }
