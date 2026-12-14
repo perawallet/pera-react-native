@@ -60,6 +60,7 @@ export const AccountOverviewHeader = ({
         isPending,
         period,
         trendPeriod,
+        priceChange,
         setPeriod,
         selectedPoint,
         hasBalance,
@@ -133,6 +134,7 @@ export const AccountOverviewHeader = ({
                                     sources={chartSources}
                                     currencyScope={currencyScope}
                                     period={trendPeriod}
+                                    priceChange={priceChange}
                                     currentValue={chartEndValue}
                                     selectedValue={
                                         selectedPoint?.preferredValue
@@ -201,6 +203,7 @@ export const AccountOverviewHeader = ({
         isBalanceComplete,
         period,
         trendPeriod,
+        priceChange,
         isChartShown,
         chartSources,
         currencyScope,

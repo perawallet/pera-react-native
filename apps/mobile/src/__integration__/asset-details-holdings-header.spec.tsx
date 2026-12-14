@@ -23,11 +23,13 @@ import {
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { useRoute } from '@react-navigation/native'
+import { Decimal } from 'decimal.js'
 
 import {
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { upsertAssetPrices } from '@perawallet/wallet-core-assets'
 import { mockTransactionHistory } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { useCurrenciesStore } from '@perawallet/wallet-core-currencies'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
@@ -277,10 +279,21 @@ describe('Flow: Asset details header leads with the fiat value', () => {
         expect(await trend()).toContain('25.00%')
     })
 
-    it("Given the global chart preference is off, when an Algorand asset opens, then the change line shows the last 24 hours' change", async () => {
+    it('Given the global chart preference is off, when an Algorand asset opens, then the change line shows the stored 24h price change', async () => {
         useSettingsStore
             .getState()
             .setPreference(UserPreferences.chartVisible, false)
+        // $2.50 now, $2.40 a day ago.
+        await upsertAssetPrices({
+            prices: [
+                {
+                    assetId: USDC_TEST_ASSET.assetId,
+                    usdPrice: new Decimal('1'),
+                    usdChange24hPercent: new Decimal('4.17'),
+                },
+            ],
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+        })
         selectAccount(ALGORAND_ACCOUNT)
 
         renderDetails({

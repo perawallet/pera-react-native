@@ -18,7 +18,8 @@ import {
     type AccountHoldingSource,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { HistoryPeriod } from '@perawallet/wallet-core-shared'
+import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
+import type { PriceTrendChange } from '@hooks/usePortfolioTrend'
 import { usePortfolioChange } from '../usePortfolioChange'
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
@@ -62,6 +63,7 @@ type Params = {
     isEnabled: boolean
     selectedValue?: Decimal
     currentValue?: Decimal
+    priceChange?: Nullable<PriceTrendChange>
 }
 
 const renderChange = (params: Params) =>
@@ -70,6 +72,7 @@ const renderChange = (params: Params) =>
             usePortfolioChange({
                 chartSources: SOURCES,
                 scope: SCOPE,
+                priceChange: null,
                 ...props,
             }),
         { initialProps: params },
@@ -83,18 +86,33 @@ describe('usePortfolioChange', () => {
         mockHistory()
     })
 
-    it('measures the last 24 hours while the chart is collapsed, whatever period the chart holds', () => {
+    it('shows the 24h price change while the chart is collapsed, loading no history', () => {
         const { result } = renderChange({
             chartPeriod: 'one-year',
             isChartShown: false,
             isEnabled: true,
+            priceChange: {
+                absolute: new Decimal(-5),
+                percentage: new Decimal('-2.5'),
+            },
         })
 
         expect(result.current.changePeriod).toBe('one-day')
-        expect(lastQuery()?.[1]).toBe('one-day')
-        expect(result.current.changeAbsolute).toEqual(new Decimal(20))
-        expect(result.current.changePercentage.toNumber()).toBeCloseTo(20)
+        expect(lastQuery()?.[3]).toBe(false)
+        expect(result.current.changeAbsolute).toEqual(new Decimal(-5))
+        expect(result.current.changePercentage).toEqual(new Decimal('-2.5'))
         expect(result.current.hasChange).toBe(true)
+    })
+
+    it('has no change while the chart is collapsed and no held asset has a 24h change', () => {
+        const { result } = renderChange({
+            chartPeriod: 'one-day',
+            isChartShown: false,
+            isEnabled: true,
+        })
+
+        expect(lastQuery()?.[3]).toBe(false)
+        expect(result.current.hasChange).toBe(false)
     })
 
     it("follows the chart's period while it is expanded, and tracks a period change", () => {
@@ -220,7 +238,7 @@ describe('usePortfolioChange', () => {
 
         const { result } = renderChange({
             chartPeriod: 'one-week',
-            isChartShown: false,
+            isChartShown: true,
             isEnabled: true,
         })
 
@@ -232,7 +250,7 @@ describe('usePortfolioChange', () => {
 
         const { result } = renderChange({
             chartPeriod: 'one-week',
-            isChartShown: false,
+            isChartShown: true,
             isEnabled: true,
         })
 

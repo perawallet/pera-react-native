@@ -139,6 +139,47 @@ describe('useAccountValueTotalsQuery', () => {
         expect(result.current.portfolioUsdValue).toEqual(new Decimal(44))
     })
 
+    it('sums the 24h price move across accounts and reads it over the value a day ago', async () => {
+        mockGetAccountPortfolioTotals.mockImplementation(
+            ({ accountAddress }: { accountAddress: string }) =>
+                Promise.resolve({
+                    ...totals(0, 10),
+                    nonNativeUsdChange24h: new Decimal(
+                        accountAddress === 'A1' ? 2 : -1,
+                    ),
+                    nonNativeUsdValueWithChange24h: new Decimal(10),
+                }),
+        )
+
+        const { result } = renderHook(
+            () =>
+                useAccountValueTotalsQuery(
+                    [makeAccount('A1'), makeAccount('A2')],
+                    SCOPE,
+                ),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+
+        // +$1 on $20 now: $19 a day ago.
+        expect(result.current.portfolioFiatChange24h).toEqual({
+            usdChange: new Decimal(1),
+            percentage: new Decimal(1).div(19).times(100),
+        })
+    })
+
+    it('has no portfolio 24h change when no holding has one stored', async () => {
+        mockGetAccountPortfolioTotals.mockResolvedValue(totals(10, 20))
+
+        const { result } = renderHook(
+            () => useAccountValueTotalsQuery([makeAccount('A1')], SCOPE),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+
+        expect(result.current.portfolioFiatChange24h).toBeNull()
+    })
+
     it('falls back to the raw native amount when no native price is known on a single-chain wallet', async () => {
         mockGetAccountPortfolioTotals.mockResolvedValue(totals(7, 30, null))
 

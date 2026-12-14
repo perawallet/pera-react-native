@@ -43,6 +43,12 @@ export type AccountPortfolioTotals = {
     nativeUsdPrice: Nullable<Decimal>
     /** USD value of all non-native holdings; rows without a price, that aren't counted (see `countedHoldingSql`), or that the user hid, contribute 0. */
     nonNativeUsdValue: Decimal
+    /** The native asset's stored 24h USD price change, in percent points; null until a price pass brings one. */
+    nativeUsdChange24hPercent: Nullable<Decimal>
+    /** USD the counted non-native holdings with a stored 24h change moved over it, at today's amounts. */
+    nonNativeUsdChange24h: Decimal
+    /** Today's USD value of those same holdings: the part `nonNativeUsdChange24h` measures. */
+    nonNativeUsdValueWithChange24h: Decimal
     /** Number of holdings rows (includes the native holding). */
     holdingsCount: number
     /** While > 0 the enrichment pass is in flight and the total is settling. */
@@ -95,6 +101,33 @@ export async function getAccountPortfolioTotals({
                         * CAST(${AssetPricesSchema.usdPrice} AS REAL)
                     ELSE 0 END
             ), 0)`,
+            nativeUsdChange24hPercent: sql<Nullable<string>>`MAX(
+                CASE WHEN ${AccountAssetHoldingsSchema.assetId} = ${native.assetId}
+                    THEN ${AssetPricesSchema.usdChange24hPercent} END
+            )`,
+            // value × p / (100 + p): a price that moved p percent in 24h was value / (1 + p/100) a day ago.
+            nonNativeUsdChange24h: sql<Nullable<number>>`COALESCE(SUM(
+                CASE WHEN ${AccountAssetHoldingsSchema.assetId} <> ${native.assetId}
+                    AND ${AssetsNodeSchema.decimals} IS NOT NULL
+                    AND CAST(${AssetPricesSchema.usdChange24hPercent} AS REAL) > -100
+                    AND ${isCounted}
+                    THEN CAST(${AccountAssetHoldingsSchema.amount} AS REAL)
+                        / CAST('1e' || ${AssetsNodeSchema.decimals} AS REAL)
+                        * CAST(${AssetPricesSchema.usdPrice} AS REAL)
+                        * CAST(${AssetPricesSchema.usdChange24hPercent} AS REAL)
+                        / (100 + CAST(${AssetPricesSchema.usdChange24hPercent} AS REAL))
+                    ELSE 0 END
+            ), 0)`,
+            nonNativeUsdWithChange24h: sql<Nullable<number>>`COALESCE(SUM(
+                CASE WHEN ${AccountAssetHoldingsSchema.assetId} <> ${native.assetId}
+                    AND ${AssetsNodeSchema.decimals} IS NOT NULL
+                    AND CAST(${AssetPricesSchema.usdChange24hPercent} AS REAL) > -100
+                    AND ${isCounted}
+                    THEN CAST(${AccountAssetHoldingsSchema.amount} AS REAL)
+                        / CAST('1e' || ${AssetsNodeSchema.decimals} AS REAL)
+                        * CAST(${AssetPricesSchema.usdPrice} AS REAL)
+                    ELSE 0 END
+            ), 0)`,
             count: sql<number>`COUNT(*)`,
             missingMetadata: sql<number>`COALESCE(SUM(
                 CASE WHEN ${AccountAssetHoldingsSchema.assetId} <> ${native.assetId}
@@ -125,6 +158,14 @@ export async function getAccountPortfolioTotals({
                 ? new Decimal(row.nativeUsdPrice)
                 : null,
         nonNativeUsdValue: new Decimal(row?.nonNativeUsd ?? 0),
+        nativeUsdChange24hPercent:
+            row?.nativeUsdChange24hPercent != null
+                ? new Decimal(row.nativeUsdChange24hPercent)
+                : null,
+        nonNativeUsdChange24h: new Decimal(row?.nonNativeUsdChange24h ?? 0),
+        nonNativeUsdValueWithChange24h: new Decimal(
+            row?.nonNativeUsdWithChange24h ?? 0,
+        ),
         holdingsCount: row?.count ?? 0,
         missingMetadataCount: row?.missingMetadata ?? 0,
     }

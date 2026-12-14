@@ -37,7 +37,11 @@ import {
 } from './accountChainEntries'
 import { getAccountSummaryQueryKey } from './querykeys'
 import { readAccountSummary } from './useAccountSummaryQuery'
-import { valueAccountTotals } from './valueAccountTotals'
+import {
+    priceChange24hOf,
+    valueAccountTotals,
+    type PriceChange24h,
+} from './valueAccountTotals'
 
 export type AccountValueTotals = {
     /**
@@ -56,6 +60,10 @@ export type AccountValueTotals = {
      * unpriced native balance is `null` on every network.
      */
     fiatValue: Nullable<Decimal>
+    /** See `ValuedAccountTotals.usdChange24h`. */
+    usdChange24h: Decimal
+    /** See `ValuedAccountTotals.usdValueWithChange24h`. */
+    usdValueWithChange24h: Decimal
     isPending: boolean
     isFetched: boolean
     isRefetching: boolean
@@ -89,6 +97,8 @@ export type UseAccountValueTotalsQueryResult = {
     portfolioFiatValue: Nullable<Decimal>
     /** `portfolioFiatValue` is a number that leaves out the unpriced native balance of a counted account. */
     isPortfolioFiatValuePartial: boolean
+    /** The 24h price move of what `portfolioFiatValue` sums, in USD; `null` when no counted holding has a stored 24h change. */
+    portfolioFiatChange24h: Nullable<PriceChange24h>
     /** False on a test-tier scope, whose value never counts toward the fiat total. */
     hasFiatTotal: boolean
     /** Every address and scope `portfolioNativeValue` sums over. */
@@ -107,6 +117,7 @@ const EMPTY_RESULT_BASE = {
     portfolioUsdValue: new Decimal(0),
     portfolioFiatValue: new Decimal(0),
     isPortfolioFiatValuePartial: false,
+    portfolioFiatChange24h: null,
     isPending: false,
     isFetched: false,
     isRefetching: false,
@@ -259,17 +270,25 @@ export const useAccountValueTotalsQuery = (
         let portfolioNativeValue: Nullable<Decimal> = new Decimal(0)
         let portfolioUsdValue: Nullable<Decimal> = new Decimal(0)
         let pricedFiatSum = new Decimal(0)
+        let fiatChange24h = new Decimal(0)
+        let fiatValueWithChange24h = new Decimal(0)
         let hasUnpricedFiat = false
         const accountValueTotals: AccountValueTotalsMap = new Map(
             entries.map((entry, i) => {
                 const { address, isHome, scope: accountScope } = entry
                 const r = results[i]
-                const { nativeValue, usdValue, fiatValue, pricedFiatValue } =
-                    valueAccountTotals(
-                        r?.data,
-                        pricedChains.has(accountScope.chainId),
-                        isUnconvertibleUnknown,
-                    )
+                const {
+                    nativeValue,
+                    usdValue,
+                    fiatValue,
+                    pricedFiatValue,
+                    usdChange24h,
+                    usdValueWithChange24h,
+                } = valueAccountTotals(
+                    r?.data,
+                    pricedChains.has(accountScope.chainId),
+                    isUnconvertibleUnknown,
+                )
 
                 // One unknown account makes a portfolio total unknown —
                 // silently summing the rest would understate it.
@@ -290,6 +309,10 @@ export const useAccountValueTotalsQuery = (
                 if (entry.hasFiatTotal) {
                     pricedFiatSum = pricedFiatSum.plus(pricedFiatValue)
                     hasUnpricedFiat ||= fiatValue === null
+                    fiatChange24h = fiatChange24h.plus(usdChange24h)
+                    fiatValueWithChange24h = fiatValueWithChange24h.plus(
+                        usdValueWithChange24h,
+                    )
                 }
 
                 return [
@@ -298,6 +321,8 @@ export const useAccountValueTotalsQuery = (
                         nativeValue,
                         usdValue,
                         fiatValue,
+                        usdChange24h,
+                        usdValueWithChange24h,
                         isPending: r?.isPending ?? false,
                         isFetched: r?.isFetched ?? false,
                         isRefetching: r?.isRefetching ?? false,
@@ -317,6 +342,10 @@ export const useAccountValueTotalsQuery = (
             portfolioFiatValue,
             isPortfolioFiatValuePartial:
                 hasUnpricedFiat && portfolioFiatValue !== null,
+            portfolioFiatChange24h: priceChange24hOf(
+                fiatChange24h,
+                fiatValueWithChange24h,
+            ),
             hasFiatTotal,
             isPending: results.some(r => r.isPending),
             isFetched: results.every(r => r.isFetched),
