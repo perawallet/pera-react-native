@@ -285,6 +285,14 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         )
     }
 
+    // Mirrors isDeviceAttestationRefusedError in packages/shared/src/errors/network.ts.
+    const isDeviceAttestationRefusedError = (error: unknown): boolean =>
+        isPeraNetworkError(error) &&
+        (error.status === 401 || error.status === 403) &&
+        error.backendCode !== undefined &&
+        error.backendCode.startsWith('APP_INTEGRITY_') &&
+        error.backendCode !== 'APP_INTEGRITY_PLATFORM_NOT_ALLOWED'
+
     // Mirrors packages/shared/src/errors/integrity.ts: a sibling of
     // PeraNetworkError, never an instance of it.
     class IntegrityRequiredError extends AppError {
@@ -406,6 +414,9 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         }
 
         if (!isPeraNetworkError(error)) return keysFor('errors.general')
+        if (isDeviceAttestationRefusedError(error)) {
+            return keysFor('errors.general')
+        }
 
         switch (error.kind) {
             case 'offline': {
@@ -628,6 +639,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         PeraNetworkError,
         isPeraNetworkError,
         isChainRefusedError,
+        isDeviceAttestationRefusedError,
         IntegrityRequiredError,
         isIntegrityRequiredError,
         PeraServiceUnavailableError,

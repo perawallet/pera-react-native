@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ScopedAssetSearchResult } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { addsWithoutOptIn, useAddAssetToken } from '../useAddAssetToken'
 
 const ETHEREUM_SCOPE = {
@@ -323,6 +324,28 @@ describe('useAddAssetToken', () => {
 
         expect(mocks.showError).toHaveBeenCalledWith(
             failure,
+            'add_asset.token.add_failed_title',
+        )
+        expect(result.current.isTokenAdded(onEthereum('0xUSDC'))).toBe(false)
+        expect(result.current.isTokenPending(onEthereum('0xUSDC'))).toBe(false)
+    })
+
+    it('hands a device attestation refusal to the error toast, and leaves the token unadded', async () => {
+        const refusal = new PeraNetworkError('client', {
+            status: 403,
+            backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+        })
+        mocks.addToken.mockRejectedValueOnce(refusal)
+        const { result } = render()
+
+        await act(async () => {
+            await result.current.handleAddToken(
+                onEthereum('0xUSDC', 'verified'),
+            )
+        })
+
+        expect(mocks.showError).toHaveBeenCalledWith(
+            refusal,
             'add_asset.token.add_failed_title',
         )
         expect(result.current.isTokenAdded(onEthereum('0xUSDC'))).toBe(false)

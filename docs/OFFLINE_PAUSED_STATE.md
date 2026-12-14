@@ -118,6 +118,10 @@ own arm between offline and error, `isIntegrityBlocked`, computed by the caller'
 (`isError && isIntegrityRequiredError(error)`). Its copy and action follow the extension's access
 state (`docs/BROWSER_ARCHITECTURE.md` 3.4); native never sets it.
 
+On native, a guarded route refusing the device's attestation (`isDeviceAttestationRefusedError`)
+takes the surface's unavailable arm, not the integrity arm, whose copy and actions are the
+extension's.
+
 `BalanceLineChart` predates the component and keeps its own five-arm `renderState` switch, rendering
 identical copy and icons, and the same integrity arm inside its error arm.
 

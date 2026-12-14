@@ -534,6 +534,44 @@ describe('useAddAssetView', () => {
         },
     )
 
+    it('is unavailable with the generic copy when a guarded route refuses the device attestation', () => {
+        mockSearch({
+            isError: true,
+            error: new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+        })
+
+        const { result } = renderHook(() =>
+            useAddAssetView({ chainId: 'algorand' }),
+        )
+
+        expect(result.current.isUnavailable).toBe(true)
+        expect(result.current.unavailableTitle).toBe('common.error.title')
+        expect(result.current.unavailableBody).toBe('common.error.body')
+        expect(result.current.isIntegrityBlocked).toBe(false)
+        expect(result.current.isLoading).toBe(false)
+    })
+
+    it('keeps the extension integrity refusal on its own arm, not the device state', () => {
+        mockSearch({
+            isError: true,
+            error: new IntegrityRequiredError({
+                code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                status: 403,
+                hadToken: false,
+            }),
+        })
+
+        const { result } = renderHook(() =>
+            useAddAssetView({ chainId: 'algorand' }),
+        )
+
+        expect(result.current.isIntegrityBlocked).toBe(true)
+        expect(result.current.isUnavailable).toBe(false)
+    })
+
     it('is offline when the search query is paused (true-offline regime)', () => {
         mockSearch({ isPaused: true })
 
