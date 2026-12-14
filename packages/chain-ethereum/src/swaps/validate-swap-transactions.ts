@@ -43,6 +43,8 @@ import type { EvmSwapCall } from './decode-swap-transaction'
 export type EvmSwapPlan = {
     approval: Nullable<EvmSwapCall>
     swap: EvmSwapCall
+    /** The checksummed source token; null when the swap pays with the native asset. */
+    sourceToken: Nullable<Address>
     /** The contract the swap calls, or the provider's deposit address. */
     counterparty: Address
     /** A deposit: the provider swaps on its side and pays out after it lands. */
@@ -64,9 +66,9 @@ const MAX_MULTICALL_DEPTH = 3
 
 /**
  * Calls that move or grant the caller's assets with no allowance, whatever the
- * contract. The swap's contract changes per order, so this is the wallet's own
- * guard over what it can recognise; it can't be complete, and XO's and Pera's
- * backends check each order too.
+ * contract. The simulation before each signature is the main check on what an
+ * order does; this list can't be complete, so it is what's left when no
+ * simulation answers. XO's and Pera's backends check each order too.
  */
 const REFUSED_SELECTORS: ReadonlySet<Hex> = new Set(
     [
@@ -235,9 +237,10 @@ const tokenDepositRecipientOf = (
  * names a different contract and deposit address per order, so those and the
  * swap's arguments are trusted to XO and checked by its and Pera's backends; the
  * wallet refuses the calls it can see move the account's assets by themselves.
- * Anything it doesn't list passes: a call on a protocol where the account holds
- * a position (a vault, a lending pool, an LP) can move that position, as can a
- * contract the account already gave a larger allowance.
+ * Anything it doesn't list passes here, and only the simulation catches it: a
+ * call on a protocol where the account holds a position (a vault, a lending
+ * pool, an LP) can move that position, as can a contract the account already
+ * gave a larger allowance.
  */
 export const validateEvmSwapTransactions = ({
     calls,
@@ -282,6 +285,7 @@ export const validateEvmSwapTransactions = ({
             return {
                 approval: null,
                 swap,
+                sourceToken: token,
                 counterparty: recipient,
                 isPaidOutLater: true,
             }
@@ -300,6 +304,7 @@ export const validateEvmSwapTransactions = ({
         return {
             approval: null,
             swap,
+            sourceToken: token,
             counterparty: swap.to,
             isPaidOutLater: true,
         }
@@ -310,5 +315,11 @@ export const validateEvmSwapTransactions = ({
     if (approval) {
         assertApproval(approval, { token, swap, sender, amount })
     }
-    return { approval, swap, counterparty: swap.to, isPaidOutLater: false }
+    return {
+        approval,
+        swap,
+        sourceToken: token,
+        counterparty: swap.to,
+        isPaidOutLater: false,
+    }
 }

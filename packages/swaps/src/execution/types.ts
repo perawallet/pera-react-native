@@ -62,6 +62,15 @@ export type SwapExecutionFailure =
     // A step this client can't run, or one on another chain: refused whole.
     | { phase: 'prepare'; reason: 'unsupported-steps' }
     | { phase: 'prepare'; reason: 'quote-mismatch' }
+    // A simulation showed the order taking more from the account than the swap.
+    | {
+          phase: 'prepare'
+          reason: 'simulation-refused'
+          /** The order's approval already landed, so it alone was signed. */
+          isApprovalSent: boolean
+          /** `'swap'` only after the approval, so the title reads as a failed swap. */
+          step?: SwapTransactionStep
+      }
     | { phase: 'signing'; reason: 'quantum-blocked'; translationKey: I18nKey }
     | { phase: 'signing'; reason: 'signing-failed'; step?: SwapTransactionStep }
     | {

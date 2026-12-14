@@ -116,6 +116,7 @@ describe('validateEvmSwapTransactions', () => {
         expect(validate(calls)).toEqual({
             approval: calls[0],
             swap: calls[1],
+            sourceToken: TOKEN,
             counterparty: ROUTER,
             isPaidOutLater: false,
         })
@@ -127,6 +128,7 @@ describe('validateEvmSwapTransactions', () => {
         expect(validate([swap], NATIVE_REQUEST)).toEqual({
             approval: null,
             swap,
+            sourceToken: null,
             counterparty: ROUTER,
             isPaidOutLater: false,
         })
@@ -153,6 +155,7 @@ describe('validateEvmSwapTransactions', () => {
         expect(validate([swap])).toEqual({
             approval: null,
             swap,
+            sourceToken: TOKEN,
             counterparty: STRANGER,
             isPaidOutLater: true,
         })
@@ -164,6 +167,7 @@ describe('validateEvmSwapTransactions', () => {
         expect(validate([swap], NATIVE_REQUEST)).toEqual({
             approval: null,
             swap,
+            sourceToken: null,
             counterparty: STRANGER,
             isPaidOutLater: true,
         })
