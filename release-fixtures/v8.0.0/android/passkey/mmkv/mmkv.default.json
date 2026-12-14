@@ -1,0 +1,3 @@
+{
+  "accounts-store": "{\"state\":{\"accounts\":[{\"id\":\"01a21d93-7220-74a2-b7b9-8f0c2732b840\",\"name\":\"Account #1\",\"custody\":{\"kind\":\"local\",\"seed\":\"bip39\",\"hd\":{\"account\":0,\"keyIndex\":0}},\"chains\":{\"algorand\":{\"address\":\"RP35URKAEVP6PA3WIJGDGA3FZKNV76E7Y2QZPEJ4TDLV72T326B3IOFX7A\",\"keyPairId\":\"01a21d93-7220-74a2-b7b9-894cbb61fc08-acc0-idx0-dt9\",\"enabledAt\":1795792532000,\"enabledBy\":\"created\"}}}],\"selectedAccountId\":\"01a21d93-7220-74a2-b7b9-8f0c2732b840\",\"sortMode\":\"manual\",\"manualAccountOrder\":[\"01a21d93-7220-74a2-b7b9-8f0c2732b840\"],\"launchAccountMode\":\"lastUsed\",\"launchAccountId\":null,\"authorities\":{},\"unscopedAuthorities\":{},\"connectionRevokedThrough\":{}},\"version\":7}"
+}

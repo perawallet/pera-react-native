@@ -52,6 +52,13 @@ paths = [
 ]
 
 [[allowlists]]
+description = "Release fixtures are captured from a fixed throwaway test mnemonic with keys sealed under a deterministic master key, so their hex and base64 values trip the generic-api-key regex; none is a credential"
+paths = [
+    '''^release-fixtures/.*''',
+    '''^tools/release-fixtures/testSeed\.ts$''',
+]
+
+[[allowlists]]
 description = "Generated code from OpenAPI/schema tooling contains type names like 'AddParticipationKey' that trip the generic-api-key regex"
 paths = [
     '''.*/src/api/generated/.*''',

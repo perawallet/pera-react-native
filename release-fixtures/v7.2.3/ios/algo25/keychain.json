@@ -1,0 +1,9 @@
+{
+  "app-secret": {
+    "options": {
+      "service": "app-secret"
+    },
+    "password": "f5baa3556136ea70abe2bd8ac945b2241ab562e6b1fed921e6d645cc73e6d9b2",
+    "username": "master"
+  }
+}
