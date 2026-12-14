@@ -14,6 +14,7 @@ import { HTTPError } from 'ky'
 import { describe, expect, it } from 'vitest'
 import {
     IntegrityRequiredError,
+    isIntegrityRefusalCode,
     isIntegrityRequiredError,
     toIntegrityRequiredError,
 } from '../integrity'
@@ -185,5 +186,22 @@ describe('toIntegrityRequiredError', () => {
             ),
         ).toBeNull()
         expect(toIntegrityRequiredError(new Error('boom'))).toBeNull()
+    })
+})
+
+describe('isIntegrityRefusalCode', () => {
+    it.each(['APP_INTEGRITY_TOKEN_REQUIRED', 'APP_INTEGRITY_TOKEN_INVALID'])(
+        'is true for %s',
+        code => {
+            expect(isIntegrityRefusalCode(code)).toBe(true)
+        },
+    )
+
+    it.each([
+        'APP_INTEGRITY_PLATFORM_NOT_ALLOWED',
+        'chain_not_enabled',
+        undefined,
+    ])('is false for %s', code => {
+        expect(isIntegrityRefusalCode(code)).toBe(false)
     })
 })
