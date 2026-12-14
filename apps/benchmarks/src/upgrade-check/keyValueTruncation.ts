@@ -25,8 +25,14 @@ export const TORN_TAIL_BYTES = 16
 
 const HEADER_BYTES = 4
 const META_BYTES = 32
+// MMKVMetaInfo: sequence (full write-backs) at 8, actual size at 28, and the
+// last confirmed actual size at 32, which MMKV falls back to before it tries
+// recover-on-error.
+const META_CONFIRMED_BYTES = 40
 const META_VERSION_OFFSET = 4
+const META_SEQUENCE_OFFSET = 8
 const META_ACTUAL_SIZE_OFFSET = 28
+const META_LAST_CONFIRMED_SIZE_OFFSET = 32
 // From this meta version on the used size lives in the meta file; the data
 // file's own size field is no longer kept (a device read it as zero).
 const META_SIZE_VERSION = 3
@@ -59,6 +65,28 @@ export const usedBytesOf = (
 }
 
 /** `4 + actualSize - TORN_TAIL_BYTES`, never below the header. */
+export type MetaConfirmation = {
+    fullWritebacks: number
+    lastConfirmedBytes: number
+}
+
+export const metaConfirmationOf = (
+    metaHeader?: Uint8Array,
+): Optional<MetaConfirmation> => {
+    if (
+        metaHeader === undefined ||
+        metaHeader.length < META_CONFIRMED_BYTES ||
+        readU32(metaHeader, META_VERSION_OFFSET) < META_SIZE_VERSION
+    ) {
+        return undefined
+    }
+    return {
+        fullWritebacks: readU32(metaHeader, META_SEQUENCE_OFFSET),
+        lastConfirmedBytes:
+            HEADER_BYTES + readU32(metaHeader, META_LAST_CONFIRMED_SIZE_OFFSET),
+    }
+}
+
 export const truncatedLength = (
     dataHeader: Uint8Array,
     metaHeader?: Uint8Array,
@@ -73,6 +101,7 @@ export type TruncationRecord = {
     bytesBefore: number
     usedBytes: number
     bytesAfter: number
+    meta?: MetaConfirmation
 }
 
 const readHead = (file: File, length: number): Uint8Array => {
@@ -95,7 +124,7 @@ export const truncateKeyValueFile = (instanceId: string): TruncationRecord => {
 
     const meta = new File(Paths.document, 'mmkv', `${instanceId}.crc`)
     const metaHeader: Optional<Uint8Array> = meta.exists
-        ? readHead(meta, META_BYTES)
+        ? readHead(meta, META_CONFIRMED_BYTES)
         : undefined
 
     const reader = file.open(FileMode.ReadOnly)
@@ -128,6 +157,7 @@ export const truncateKeyValueFile = (instanceId: string): TruncationRecord => {
             bytesBefore,
             usedBytes,
             bytesAfter: check.size ?? 0,
+            meta: metaConfirmationOf(metaHeader),
         }
     } finally {
         check.close()

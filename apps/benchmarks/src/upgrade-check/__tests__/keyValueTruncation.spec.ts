@@ -18,7 +18,7 @@ vi.mock('expo-file-system', () => ({
     Paths: {},
 }))
 
-const { TORN_TAIL_BYTES, truncatedLength, usedBytesOf } =
+const { TORN_TAIL_BYTES, metaConfirmationOf, truncatedLength, usedBytesOf } =
     await import('../keyValueTruncation')
 
 // MMKV's data file opens with the used size as a little-endian u32.
@@ -78,6 +78,36 @@ describe('truncatedLength with a meta file', () => {
         expect(truncatedLength(headerFor(300), new Uint8Array(8))).toBe(
             4 + 300 - TORN_TAIL_BYTES,
         )
+    })
+})
+
+const confirmedMetaFor = (
+    version: number,
+    fullWritebacks: number,
+    lastConfirmedSize: number,
+): Uint8Array => {
+    const meta = new Uint8Array(40)
+    meta.set(headerFor(version), 4)
+    meta.set(headerFor(fullWritebacks), 8)
+    meta.set(headerFor(lastConfirmedSize), 32)
+    return meta
+}
+
+describe('metaConfirmationOf', () => {
+    it('reads the write-back count and the last confirmed size, header included', () => {
+        expect(metaConfirmationOf(confirmedMetaFor(3, 2, 300))).toEqual({
+            fullWritebacks: 2,
+            lastConfirmedBytes: 304,
+        })
+    })
+
+    it('is undefined for a meta version that predates the field', () => {
+        expect(metaConfirmationOf(confirmedMetaFor(2, 2, 300))).toBeUndefined()
+    })
+
+    it('is undefined when the meta file is missing or too short', () => {
+        expect(metaConfirmationOf(undefined)).toBeUndefined()
+        expect(metaConfirmationOf(metaFor(3, 300))).toBeUndefined()
     })
 })
 

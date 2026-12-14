@@ -24,8 +24,8 @@ export class RNKeyValueStorageService implements KeyValueStorageService {
 
     constructor() {
         // The check copies a damaged file aside before MMKV opens it, since
-        // recovery rewrites the file in place. Recovery keeps every pair that
-        // still decodes; MMKV's default discards the lot and reads as empty.
+        // MMKV rewrites the file in place. What it reads back depends on the
+        // file's history (docs/MIGRATIONS.md, Key-value file); the copy doesn't.
         const integrity = checkKeyValueFile(DEFAULT_MMKV_ID)
         this.mmkv = createMMKV({
             id: DEFAULT_MMKV_ID,

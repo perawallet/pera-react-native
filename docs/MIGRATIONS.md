@@ -499,8 +499,15 @@ since it keeps the keystore behind the vault unlock.
 
 `mmkv.default` opens with `recoveryStrategy: 'recover-on-error'`. MMKV's default discards the file
 when its length or CRC check fails, so a truncated file reads as an empty store: onboarding shows
-and the next write buries the old bytes. Recovery keeps every pair that decodes before the first
-broken one.
+and the next write buries the old bytes.
+
+Recovery is not the first thing MMKV tries. It first falls back to the size and CRC it recorded at
+its last full write-back, and that range is usually intact because MMKV only appends after it. When
+it checks out, MMKV loads that older state and drops everything appended since, which on a file
+never rewritten since it was created is everything. Only when that check fails too does recovery
+keep every pair that decodes before the first broken one. Device runs saw all three: a full read
+back, a state missing the newest account, and an empty store. So what a damaged `mmkv.default`
+reads back depends on its history, and the preserved copy is what keeps the data.
 
 Recovery rewrites the file in place, so `PeraKeyValueIntegrity` runs MMKV's own validity check
 before JS opens it and copies a damaged file to `<mmkv dir>/preserved/` first (layout and MMKVCore
@@ -539,8 +546,8 @@ the app's Documents folder:
   on a clean database.
 - **`truncate-keystore`**, **`truncate-default`**: before anything opens MMKV, the entry cuts the last
   16 used bytes off the instance's data file (a write torn part-way), then boots the app and records
-  pairs, accounts and keys before and after, preserved copies, the outcome events, whether the bench
-  bootstrap threw and what `reconcileAccountsAndKeys` found. Only the claims in Key-value file are
+  MMKV's last confirmed size, pairs, accounts and keys before and after, preserved copies, the
+  outcome events, whether the bench bootstrap threw and what `reconcileAccountsAndKeys` found. Only the claims in Key-value file are
   asserted; the rest is recorded. The bench variant has no App Group, so on iOS its MMKV files sit
   in `Documents/mmkv`, not in the App Group container the shipped app uses.
 

@@ -168,9 +168,6 @@ export const findKeyValueProblems = (
         if (!events.includes(PRESERVED_DEFAULT_EVENT)) {
             problems.push('mmkv.default reported no deferred/corrupt event')
         }
-        if (pairsAfter < 1) {
-            problems.push('mmkv.default kept no pair after recovery')
-        }
     } else {
         problems.push(`unknown instance ${instanceId}`)
     }
