@@ -77,5 +77,6 @@ export const historyReadRetryDelay = (
         error.retryAfterMs ?? RATE_LIMITED_BASE_DELAY_MS * 2 ** failureCount,
         MAX_RETRY_DELAY_MS,
     )
+    // oxlint-disable-next-line no-restricted-properties -- retry jitter only spreads load, it doesn't need to be unpredictable
     return base + Math.random() * (base / 2)
 }

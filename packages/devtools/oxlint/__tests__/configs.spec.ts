@@ -33,7 +33,7 @@ const restricted = (override: OxlintOverride): string[] =>
         })
 
 describe('no-restricted-properties', () => {
-    it('restricts the fetch properties everywhere, and Math.random too in the key-handling packages, whose override comes later and so restates the fetch ones', () => {
+    it('restricts Math.random and the fetch properties across production source', () => {
         const root = readOxlintConfig('.oxlintrc.json')
         expect(
             overridesWith(root, 'no-restricted-properties').map(o => [
@@ -43,25 +43,12 @@ describe('no-restricted-properties', () => {
         ).toEqual([
             [
                 ['apps/*/src/**', 'packages/*/src/**', 'extensions/*/src/**'],
-                FETCH_PROPERTIES,
-            ],
-            [
-                [
-                    'packages/kms/src/**',
-                    'packages/signing/src/**',
-                    'packages/chain-algorand/src/signing/local-key/**',
-                    'packages/passkeys/src/**',
-                    'packages/backup/src/**',
-                    'extensions/vault-chrome/src/**',
-                    'extensions/provider/src/**',
-                    'extensions/passkey-autofill/src/**',
-                ],
                 ['Math.random', ...FETCH_PROPERTIES],
             ],
         ])
     })
 
-    it('bans StyleSheet.create and the fetch properties in mobile source, and Alert.alert outside developer screens', () => {
+    it('bans Math.random, StyleSheet.create and the fetch properties in mobile source, and Alert.alert outside developer screens', () => {
         const mobile = readOxlintConfig('apps/mobile/.oxlintrc.json')
         expect(
             overridesWith(mobile, 'no-restricted-properties').map(o => [
@@ -71,11 +58,16 @@ describe('no-restricted-properties', () => {
         ).toEqual([
             [
                 ['src/**'],
-                ['StyleSheet.create', 'Alert.alert', ...FETCH_PROPERTIES],
+                [
+                    'Math.random',
+                    'StyleSheet.create',
+                    'Alert.alert',
+                    ...FETCH_PROPERTIES,
+                ],
             ],
             [
                 ['src/modules/settings/screens/developer/**'],
-                ['StyleSheet.create', ...FETCH_PROPERTIES],
+                ['Math.random', 'StyleSheet.create', ...FETCH_PROPERTIES],
             ],
         ])
     })
