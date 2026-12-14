@@ -509,6 +509,50 @@ version: `apps/mobile/native-modules/key-value-integrity/README.md`). The event 
 `failed`/`write-failed` when the copy failed (the file still opens), none otherwise. Reset All Data
 removes the copies. The keystore and migration-ledger instances keep MMKV's discard default.
 
+## Device checks
+
+SQL migrations are unit-tested in Node, on a different SQLite build from the one `expo-sqlite` ships
+and on a handful of rows. A statement can behave differently on device (version-specific SQL, WAL
+with a separate read connection as `RNDatabaseService` sets it up), and a table rewrite that is
+instant on ten rows can outlast the launch watchdog on a long-lived wallet. The device check runs
+them where they ship:
+
+    pnpm test:upgrade-device <ios|android> [--device <id>] [--skip-build] [--out <dir>] [--timeout <seconds>]
+
+It builds the bench variant with `UPGRADE_CHECK=1`, which swaps the JS entry for
+`apps/mobile/entry.upgrade-check.js` (`apps/benchmarks/README.md`), installs it on the one booted
+simulator or emulator (or the `--device` given), and resets the app's data first so a run starts at
+the first phase. It prebuilds `ios/` or `android/` as the bench variant, as `bench:ios` does. Exit 0
+means every case passed, 1 a failed case, build or launch (a launch that dies or outlasts
+`--timeout` counts), 2 a usage or device error. `report.json` in `--out` holds every record.
+
+The app prints one tagged JSON record per case, and the host reads only those. A relaunch is the only
+way MMKV reads a file it has not mapped yet, so each phase is its own launch, with the phase kept in
+the app's Documents folder:
+
+- **`sqlite`**: every migration from an empty database, from each committed release's `mix` dump
+  (`release-fixtures/<tag>/<platform>/mix/database.sql`) and over a production-sized database. Each
+  case checks the applied tags equal the bundled ones in order, `PRAGMA integrity_check` is `ok` and
+  `PRAGMA foreign_key_check` is empty. Migrations run without a `recovery` policy, so a failure
+  surfaces instead of being rebuilt away. The phase ends by creating an HD wallet with two accounts
+  on a clean database.
+- **`truncate-keystore`**, **`truncate-default`**: before anything opens MMKV, the entry cuts the last
+  16 used bytes off the instance's data file (a write torn part-way), then boots the app and records
+  pairs, accounts and keys before and after, preserved copies, the outcome events, whether the bench
+  bootstrap threw and what `reconcileAccountsAndKeys` found. Only the claims in Key-value file are
+  asserted; the rest is recorded.
+
+**Production size.** The large case loads the `v7.2.3` dump, the oldest committed release, so its
+schema is fixed and the raw-SQL fill stays valid whatever the current schema becomes. It fills the
+tables to the profile in `apps/benchmarks/src/upgrade-check/largeDatabase.ts` (the bench XL scale for
+accounts, assets, holdings and history, plus the bundled phishing snapshot's line counts, which a
+fresh install writes), closes the file so the timed run pays the open a launch pays, and times one
+`initializeDatabase`. It fails over 10 s, half of iOS's roughly 20 s launch watchdog, so a phone twice
+as slow as the simulator still makes it, and names the slowest migration, timed from each tag row's
+`created_at`. Anything before `v7.2.3` shipped and cannot change, so the budget covers every
+migration a launch from `v7.2.3` on still runs, future ones included. The counts are the bench's
+scale, not figures from usage data: replace them when real p99s exist.
+
 ## Where the kit lives
 
 | Piece                                                 | Home                                                                                                                                                                            |
