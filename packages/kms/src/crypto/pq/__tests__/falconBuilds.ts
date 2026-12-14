@@ -203,19 +203,17 @@ export const countFloatInstructions = (
                         `unknown 0xfc instruction ${sub} in function ${fn}`,
                     )
                 }
-            } else if (
-                !(
-                    op === 0x00 ||
-                    op === 0x01 ||
-                    op === 0x05 ||
-                    op === 0x0b ||
-                    op === 0x0f ||
-                    op === 0x1a ||
-                    op === 0x1b ||
-                    op === 0xd1 ||
-                    (op >= 0x45 && op <= 0xc4)
-                )
-            ) {
+            } else if (!(
+                op === 0x00 ||
+                op === 0x01 ||
+                op === 0x05 ||
+                op === 0x0b ||
+                op === 0x0f ||
+                op === 0x1a ||
+                op === 0x1b ||
+                op === 0xd1 ||
+                (op >= 0x45 && op <= 0xc4)
+            )) {
                 throw new Error(
                     `unknown opcode 0x${op.toString(16)} in function ${fn}`,
                 )
