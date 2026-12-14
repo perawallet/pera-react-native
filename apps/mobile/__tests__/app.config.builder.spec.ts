@@ -671,7 +671,10 @@ describe('buildAppConfig — bench variant', () => {
         expect(pluginNames).not.toContain(
             './plugins/withAutofillExtensionBundleId',
         )
-        expect(pluginNames).not.toContain('./plugins/withPasskeyAutofillFixes')
+    })
+
+    it('keeps the passkey fixes so Android resolves the still autolinked module', () => {
+        expect(pluginNames).toContain('./plugins/withPasskeyAutofillFixes')
     })
 
     it('leaves out the iCloud and Google sign-in plugins even when their settings are present', () => {
