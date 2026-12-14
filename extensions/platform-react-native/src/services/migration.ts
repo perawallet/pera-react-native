@@ -21,6 +21,7 @@ import {
     parseBridgedRead,
     readAbsent,
     toError,
+    type DeleteAuthorization,
     type Nullable,
     type Optional,
     type ReadResult,
@@ -31,14 +32,19 @@ import {
     LEGACY_ACCOUNT_TYPES,
     LEGACY_MIGRATION_SCHEMA_VERSION,
     LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
     type LegacyAccount,
     type LegacyAccountType,
     type LegacyAndroidReadReport,
     type LegacyDatabaseRead,
     type LegacyHDKey,
     type LegacyHDWallet,
+    type LegacyAccountKeyCopy,
+    type LegacyHDWalletCopy,
     type LegacyMigrationData,
     type LegacyReadReport,
+    type LegacySecretInventory,
+    type LegacySecretRef,
     type LegacySkippedAccountRows,
     type LegacySkippedRows,
     type LegacyStoreCandidate,
@@ -48,6 +54,7 @@ import {
     type LegacyUndecodableAccount,
     type LegacyWalletConnectV1Session,
     type LegacyWalletConnectV2Session,
+    type LegacyWipeScope,
     MIGRATION_SENTINEL_KEY,
     MIGRATION_STEPS_KEY,
     type MigrationDevTools,
@@ -211,24 +218,54 @@ export class RNMigrationService implements MigrationService {
         this.keyValueStorage.removeItem(MIGRATION_STEPS_KEY)
     }
 
-    async wipeLegacyData(): Promise<void> {
+    async wipeLegacyData(
+        authorization: DeleteAuthorization,
+        scope: LegacyWipeScope,
+    ): Promise<void> {
         const module = getNativeModule()
         if (!module || typeof module.wipeMigratedLegacyData !== 'function') {
             throw new Error(
                 'Native LegacyMigration module cannot wipe migrated data',
             )
         }
-        await module.wipeMigratedLegacyData()
+        try {
+            await module.wipeMigratedLegacyData(
+                authorization.proved,
+                scope.secrets,
+                scope.storeLocations,
+            )
+        } catch (err) {
+            if (errorMessage(err).includes(OUT_OF_SCOPE_MARKER)) {
+                throw new LegacyWipeOutOfScopeError()
+            }
+            throw err
+        }
     }
 
-    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+    async wipeOrphanedLegacySecrets(
+        authorization: DeleteAuthorization,
+        secrets: LegacySecretRef[],
+    ): Promise<boolean> {
         const module = getNativeModule()
         // Android removes an app's Keystore keys on uninstall, so only iOS
         // implements this.
         if (!module || typeof module.wipeOrphanedLegacySecrets !== 'function') {
             return false
         }
-        return module.wipeOrphanedLegacySecrets()
+        return module.wipeOrphanedLegacySecrets(authorization.proved, secrets)
+    }
+
+    async getOrphanedLegacySecrets(): Promise<
+        ReadResult<LegacySecretInventory>
+    > {
+        const module = getNativeModule()
+        if (!module || typeof module.getOrphanedLegacySecrets !== 'function') {
+            return readAbsent()
+        }
+        return parseBridgedRead(
+            await module.getOrphanedLegacySecrets(),
+            decodeSecretInventory,
+        )
     }
 
     async getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>> {
@@ -372,12 +409,24 @@ interface NativeLegacyMigrationModule {
 
     resetLegacyData?(): Promise<void>
 
-    wipeMigratedLegacyData?(): Promise<void>
+    wipeMigratedLegacyData?(
+        proved: number,
+        secrets: LegacySecretRef[],
+        storeLocations: LegacyStoreLocation[],
+    ): Promise<void>
 
-    wipeOrphanedLegacySecrets?(): Promise<boolean>
+    wipeOrphanedLegacySecrets?(
+        proved: number,
+        secrets: LegacySecretRef[],
+    ): Promise<boolean>
+
+    getOrphanedLegacySecrets?(): Promise<unknown>
 
     simulateOrphanedLegacySecrets?(): Promise<void>
 }
+
+// Both native wipes put this in the error that refuses a secret outside the scope they were given.
+const OUT_OF_SCOPE_MARKER = 'unproven secret'
 
 const getNativeModule = (): Nullable<NativeLegacyMigrationModule> =>
     requireOptionalNativeModule<NativeLegacyMigrationModule>('LegacyMigration')
@@ -395,6 +444,57 @@ const parseSecretBytes = (value: unknown): Uint8Array => {
 // Both platforms report a status for every secret; a bare value is not that shape, so it is a failed read.
 const decodeBridgedSecret = (raw: unknown): ReadResult<Uint8Array> =>
     parseBridgedRead(raw, parseSecretBytes)
+
+const decodeOrphanedHdKey = (
+    raw: unknown,
+): LegacyHDWalletCopy['keys'][number] => {
+    if (!isRecord(raw) || typeof raw.address !== 'string') {
+        throw new TypeError('A bridged orphan HD key names its address')
+    }
+    return {
+        address: raw.address,
+        privateKey: decodeBridgedSecret(raw.privateKey),
+    }
+}
+
+const decodeOrphanedHdWallet = (raw: unknown): LegacyHDWalletCopy => {
+    if (
+        !isRecord(raw) ||
+        typeof raw.walletId !== 'string' ||
+        !Array.isArray(raw.keys)
+    ) {
+        throw new TypeError('A bridged orphan HD wallet names its id and keys')
+    }
+    return {
+        walletId: raw.walletId,
+        entropy: decodeBridgedSecret(raw.entropy),
+        keys: raw.keys.map(decodeOrphanedHdKey),
+    }
+}
+
+const decodeOrphanedAccountKey = (raw: unknown): LegacyAccountKeyCopy => {
+    if (!isRecord(raw) || typeof raw.address !== 'string') {
+        throw new TypeError('A bridged orphan key names its address')
+    }
+    return {
+        address: raw.address,
+        secretKey: decodeBridgedSecret(raw.secretKey),
+    }
+}
+
+const decodeSecretInventory = (raw: unknown): LegacySecretInventory => {
+    if (
+        !isRecord(raw) ||
+        !Array.isArray(raw.accountKeys) ||
+        !Array.isArray(raw.hdWallets)
+    ) {
+        throw new TypeError('A bridged secret inventory lists its secrets')
+    }
+    return {
+        accountKeys: raw.accountKeys.map(decodeOrphanedAccountKey),
+        hdWallets: raw.hdWallets.map(decodeOrphanedHdWallet),
+    }
+}
 
 const decodeAccountType = (raw: unknown): LegacyAccountType =>
     LEGACY_ACCOUNT_TYPES.find(type => type === raw) ?? 'unknown'

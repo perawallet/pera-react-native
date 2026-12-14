@@ -118,14 +118,18 @@ export const installStubMigrationService = (
     const target = getPlatformServices().migration
     const rebound: MigrationService = {
         hasLegacyData: () => stub.hasLegacyData(),
-        getLegacyData: () => stub.getLegacyData(),
+        // Native reads the store afresh on every call; the import zeroes the payload it was given.
+        getLegacyData: async () => structuredClone(await stub.getLegacyData()),
         isMigrationComplete: () => stub.isMigrationComplete(),
         markMigrationComplete: platform => stub.markMigrationComplete(platform),
         clearMigrationComplete: () => stub.clearMigrationComplete(),
         getMigrationPlans: () => stub.getMigrationPlans(),
         resetLegacyData: () => stub.resetLegacyData(),
-        wipeLegacyData: () => stub.wipeLegacyData(),
-        wipeOrphanedLegacySecrets: () => stub.wipeOrphanedLegacySecrets(),
+        wipeLegacyData: (authorization, scope) =>
+            stub.wipeLegacyData(authorization, scope),
+        wipeOrphanedLegacySecrets: (authorization, secrets) =>
+            stub.wipeOrphanedLegacySecrets(authorization, secrets),
+        getOrphanedLegacySecrets: () => stub.getOrphanedLegacySecrets(),
         getCompletedStepVersions: () => stub.getCompletedStepVersions(),
         setCompletedStepVersions: versions =>
             stub.setCompletedStepVersions(versions),

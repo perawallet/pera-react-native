@@ -71,6 +71,7 @@ describe('kms core import graph', () => {
             'getKey',
             'importRawKey',
             'sign',
+            'withSeedMaterial',
         ])
         expect(graph.files).toEqual(
             expect.arrayContaining([

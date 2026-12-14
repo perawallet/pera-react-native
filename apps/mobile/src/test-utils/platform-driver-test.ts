@@ -35,6 +35,7 @@ import {
     type WalletProvisioningService,
     type CloudFileStorageService,
 } from '@perawallet/wallet-extension-platform'
+import { readAbsent } from '@perawallet/wallet-core-shared'
 import {
     MemoryAppLifecycleService,
     MemoryKeyValueStorage,
@@ -194,6 +195,7 @@ const buildServices = (): PlatformServices => {
         resetLegacyData: async () => {},
         wipeLegacyData: async () => {},
         wipeOrphanedLegacySecrets: async () => false,
+        getOrphanedLegacySecrets: async () => readAbsent(),
         getCompletedStepVersions: async () => null,
         setCompletedStepVersions: async () => {},
     }

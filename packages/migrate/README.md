@@ -8,22 +8,30 @@ migration events. What the native readers send is in the
 ## `legacy-wipe` mapping
 
 `LegacyWipeOutcome` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`) maps to events with id
-`legacy-wipe/store`, except `orphaned-secrets-wiped`, which uses `legacy-wipe/orphaned-secrets`. Once the
-wipe goes through `deleteVerified`, the `delete` and `run` events carry the gate's result, and a gate
-refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
+`legacy-wipe/store`; every outcome of the orphan path (no store file, Keychain keys left) uses
+`legacy-wipe/orphaned-secrets`. Each exit emits one `run` event. The deletes go through `deleteVerified`,
+whose own `delete` event carries the gate's result, and a refusal that retrying cannot change calls
+`setLegacyWipeBlock`, so the next launch is `still-blocked`. Read faults are not remembered: the next
+launch reads again.
 
-| `LegacyWipeOutcome`                                                         | Outcome    | Reason            |
-| --------------------------------------------------------------------------- | ---------- | ----------------- |
-| `wiped`                                                                     | `applied`  |                   |
-| `orphaned-secrets-wiped`                                                    | `applied`  |                   |
-| `no-legacy-data`                                                            | none       | no event          |
-| `disabled`                                                                  | `skipped`  | `flag-off`        |
-| `steps-pending`                                                             | `skipped`  | `waiting-on-step` |
-| `accounts-not-hydrated`                                                     | `deferred` | `not-hydrated`    |
-| `undecodable-accounts`                                                      | `refused`  | `source-unread`   |
-| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`  |
-| `still-blocked`                                                             | `refused`  | `refused-earlier` |
-| `failed`                                                                    | `failed`   | `threw`           |
+| `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
+| ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |
+| `wiped`, `orphaned-secrets-wiped`                                                               | `applied`  |                       |
+| `no-legacy-data`                                                                                | none       | no event              |
+| `disabled`                                                                                      | `skipped`  | `flag-off`            |
+| `steps-pending`                                                                                 | `skipped`  | `waiting-on-step`     |
+| `accounts-not-hydrated`                                                                         | `deferred` | `not-hydrated`        |
+| `store-unread`, `undecodable-accounts`, `keys-unread`                                           | `refused`  | `source-unread`       |
+| `import-not-proven`                                                                             | `refused`  | `no-replacement`      |
+| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed`, `unscoped-secrets` | `refused`  | `no-replacement`      |
+| `gate-refused`                                                                                  | `refused`  | the gate's own reason |
+| `delete-failed`                                                                                 | `failed`   | `write-failed`        |
+| `still-blocked`                                                                                 | `refused`  | `refused-earlier`     |
+| `failed`                                                                                        | `failed`   | `threw`               |
+
+`wiped` and `orphaned-secrets-wiped` count `seen` (the accounts plus the undecodable on the store path,
+the inventory entries on the orphan path), `changed` (secrets proved and deleted) and `skipped`
+(discarded secrets, deleted without a proof).
 
 ## `legacy-import` gate mapping
 

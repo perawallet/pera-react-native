@@ -15,16 +15,20 @@ import {
     readAbsent,
     readFailed,
     readValue,
+    type DeleteAuthorization,
     type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
 import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
     LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
     MIGRATION_SENTINEL_KEY,
     MIGRATION_STEPS_KEY,
     type KeyValueStorageService,
     type LegacyKeyFault,
     type LegacyMigrationData,
+    type LegacySecretRef,
+    type LegacyWipeScope,
     type MigrationSentinelValue,
 } from '@perawallet/wallet-extension-platform'
 
@@ -69,8 +73,13 @@ type NativeModule = {
     resetLegacyData?: ReturnType<typeof vi.fn>
     wipeMigratedLegacyData?: ReturnType<typeof vi.fn>
     wipeOrphanedLegacySecrets?: ReturnType<typeof vi.fn>
+    getOrphanedLegacySecrets?: ReturnType<typeof vi.fn>
     simulateOrphanedLegacySecrets?: ReturnType<typeof vi.fn>
 }
+
+// Only the gate mints these; a test stands one in for it.
+const authorization = (proved: number): DeleteAuthorization =>
+    ({ proved }) as unknown as DeleteAuthorization
 
 const createNativeModule = (
     overrides: Partial<NativeModule> = {},
@@ -83,6 +92,7 @@ const createNativeModule = (
     resetLegacyData: vi.fn().mockResolvedValue(undefined),
     wipeMigratedLegacyData: vi.fn().mockResolvedValue(undefined),
     wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(false),
+    getOrphanedLegacySecrets: vi.fn().mockResolvedValue({ status: 'absent' }),
     simulateOrphanedLegacySecrets: vi.fn().mockResolvedValue(undefined),
     ...overrides,
 })
@@ -1667,8 +1677,18 @@ describe('RNMigrationService', () => {
     })
 
     describe('wipeLegacyData', () => {
+        const scope: LegacyWipeScope = {
+            secrets: [
+                { kind: 'account-key', address: 'ADDR' },
+                { kind: 'hd-wallet', walletId: 'wallet-1' },
+            ],
+            storeLocations: ['appGroup'],
+        }
+
         test('throws when the native module is missing, so nothing reads as wiped', async () => {
-            await expect(service.wipeLegacyData()).rejects.toThrow()
+            await expect(
+                service.wipeLegacyData(authorization(1), scope),
+            ).rejects.toThrow()
         })
 
         test('throws when the native module predates the migrated wipe', async () => {
@@ -1676,18 +1696,22 @@ describe('RNMigrationService', () => {
                 wipeMigratedLegacyData: undefined,
             })
 
-            await expect(service.wipeLegacyData()).rejects.toThrow()
+            await expect(
+                service.wipeLegacyData(authorization(1), scope),
+            ).rejects.toThrow()
         })
 
-        test('wipes natively but keeps the sentinel and step versions', async () => {
+        test('hands native the proof count, the secrets and the stores it may delete', async () => {
             storage.setItem(MIGRATION_SENTINEL_KEY, 'x')
             storage.setItem(MIGRATION_STEPS_KEY, '{"accounts":2}')
             const module = createNativeModule()
             nativeModulesMock.LegacyMigration = module
 
-            await service.wipeLegacyData()
+            await service.wipeLegacyData(authorization(2), scope)
 
-            expect(module.wipeMigratedLegacyData).toHaveBeenCalledOnce()
+            expect(
+                module.wipeMigratedLegacyData,
+            ).toHaveBeenCalledExactlyOnceWith(2, scope.secrets, ['appGroup'])
             expect(module.resetLegacyData).not.toHaveBeenCalled()
             expect(storage.getItem(MIGRATION_SENTINEL_KEY)).toBe('x')
             expect(storage.getItem(MIGRATION_STEPS_KEY)).toBe('{"accounts":2}')
@@ -1700,15 +1724,37 @@ describe('RNMigrationService', () => {
                     .mockRejectedValue(new Error('[Migration:wipe] keychain')),
             })
 
-            await expect(service.wipeLegacyData()).rejects.toThrow('keychain')
+            await expect(
+                service.wipeLegacyData(authorization(1), scope),
+            ).rejects.toThrow('keychain')
+        })
+
+        test('names a native refusal of an unproven secret, so it is not retried as an I/O failure', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                wipeMigratedLegacyData: vi
+                    .fn()
+                    .mockRejectedValue(
+                        new Error(
+                            'Call has failed\n[Migration:wipe] unproven secret',
+                        ),
+                    ),
+            })
+
+            await expect(
+                service.wipeLegacyData(authorization(1), scope),
+            ).rejects.toBeInstanceOf(LegacyWipeOutOfScopeError)
         })
     })
 
     describe('wipeOrphanedLegacySecrets', () => {
+        const secrets: LegacySecretRef[] = [
+            { kind: 'account-key', address: 'ADDR' },
+        ]
+
         test('reports nothing wiped when the native module is missing', async () => {
-            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
-                false,
-            )
+            await expect(
+                service.wipeOrphanedLegacySecrets(authorization(1), secrets),
+            ).resolves.toBe(false)
         })
 
         test('reports nothing wiped where the platform has no orphan wipe (Android)', async () => {
@@ -1716,19 +1762,23 @@ describe('RNMigrationService', () => {
                 wipeOrphanedLegacySecrets: undefined,
             })
 
-            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
-                false,
-            )
+            await expect(
+                service.wipeOrphanedLegacySecrets(authorization(1), secrets),
+            ).resolves.toBe(false)
         })
 
-        test('returns what the native wipe reports', async () => {
-            nativeModulesMock.LegacyMigration = createNativeModule({
+        test('hands native the proof count and exactly the secrets to delete, and returns what it reports', async () => {
+            const module = createNativeModule({
                 wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(true),
             })
+            nativeModulesMock.LegacyMigration = module
 
-            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
-                true,
-            )
+            await expect(
+                service.wipeOrphanedLegacySecrets(authorization(1), secrets),
+            ).resolves.toBe(true)
+            expect(
+                module.wipeOrphanedLegacySecrets,
+            ).toHaveBeenCalledExactlyOnceWith(1, secrets)
         })
 
         test('propagates a native wipe failure', async () => {
@@ -1738,8 +1788,117 @@ describe('RNMigrationService', () => {
                     .mockRejectedValue(new Error('[Migration:wipe] keychain')),
             })
 
-            await expect(service.wipeOrphanedLegacySecrets()).rejects.toThrow(
-                'keychain',
+            await expect(
+                service.wipeOrphanedLegacySecrets(authorization(1), secrets),
+            ).rejects.toThrow('keychain')
+        })
+    })
+
+    describe('getOrphanedLegacySecrets', () => {
+        const base64Of = (...bytes: number[]) =>
+            btoa(String.fromCharCode(...bytes))
+
+        test('reads nothing when the native module is missing or has no orphan read (Android)', async () => {
+            await expect(service.getOrphanedLegacySecrets()).resolves.toEqual(
+                readAbsent(),
+            )
+
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                getOrphanedLegacySecrets: undefined,
+            })
+            await expect(service.getOrphanedLegacySecrets()).resolves.toEqual(
+                readAbsent(),
+            )
+        })
+
+        test('decodes the keys and wallets it read, each secret with its own status', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                getOrphanedLegacySecrets: vi.fn().mockResolvedValue({
+                    status: 'read',
+                    value: {
+                        accountKeys: [
+                            {
+                                address: 'ADDR',
+                                secretKey: {
+                                    status: 'read',
+                                    value: base64Of(1, 2, 3),
+                                },
+                            },
+                        ],
+                        hdWallets: [
+                            {
+                                walletId: 'wallet-1',
+                                entropy: { status: 'absent' },
+                                keys: [
+                                    {
+                                        address: 'HD1',
+                                        privateKey: {
+                                            status: 'failed',
+                                            reason: 'locked',
+                                        },
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                }),
+            })
+
+            await expect(service.getOrphanedLegacySecrets()).resolves.toEqual(
+                readValue({
+                    accountKeys: [
+                        {
+                            address: 'ADDR',
+                            secretKey: readValue(new Uint8Array([1, 2, 3])),
+                        },
+                    ],
+                    hdWallets: [
+                        {
+                            walletId: 'wallet-1',
+                            entropy: readAbsent(),
+                            keys: [
+                                {
+                                    address: 'HD1',
+                                    privateKey: readFailed('locked'),
+                                },
+                            ],
+                        },
+                    ],
+                }),
+            )
+        })
+
+        test.each([
+            ['absent', { status: 'absent' }, readAbsent()],
+            [
+                'failed',
+                { status: 'failed', reason: 'locked' },
+                readFailed('locked'),
+            ],
+            ['a bare value', { accountKeys: [] }, readFailed('unknown')],
+            [
+                'a malformed inventory',
+                { status: 'read', value: { accountKeys: 'x', hdWallets: [] } },
+                readFailed('corrupt'),
+            ],
+            [
+                'a key with no address',
+                {
+                    status: 'read',
+                    value: {
+                        accountKeys: [{ secretKey: { status: 'absent' } }],
+                        hdWallets: [],
+                    },
+                },
+                readFailed('corrupt'),
+            ],
+        ])('maps %s onto a read result', async (_label, raw, expected) => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                getOrphanedLegacySecrets: vi.fn().mockResolvedValue(raw),
+            })
+
+            await expect(service.getOrphanedLegacySecrets()).resolves.toEqual(
+                expected,
             )
         })
     })

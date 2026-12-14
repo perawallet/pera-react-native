@@ -68,12 +68,31 @@ public class LegacyMigrationModule: Module {
       LegacyDataWiper().forceClear()
     }
 
-    AsyncFunction("wipeMigratedLegacyData") { () throws in
-      try LegacyDataWiper().wipeMigrated()
+    AsyncFunction("wipeMigratedLegacyData") {
+      (proved: Int, secrets: [LegacySecretRefArg], storeLocations: [String]) throws in
+      let locations = try storeLocations.map { raw -> LegacyStoreLocation in
+        guard let location = LegacyStoreLocation(rawValue: raw) else {
+          throw LegacyMigrationError.wipe("unknown store location")
+        }
+        return location
+      }
+      try LegacyDataWiper().wipeMigrated(
+        proved: proved,
+        secrets: Set(try secrets.map { try $0.toRef() }),
+        storeLocations: Set(locations)
+      )
     }
 
-    AsyncFunction("wipeOrphanedLegacySecrets") { () throws -> Bool in
-      try LegacyDataWiper().wipeOrphanedSecrets()
+    AsyncFunction("wipeOrphanedLegacySecrets") {
+      (proved: Int, secrets: [LegacySecretRefArg]) throws -> Bool in
+      try LegacyDataWiper().wipeOrphanedSecrets(
+        proved: proved,
+        secrets: Set(try secrets.map { try $0.toRef() })
+      )
+    }
+
+    AsyncFunction("getOrphanedLegacySecrets") { () -> [String: Any] in
+      OrphanedSecretsReader().read()
     }
 
     AsyncFunction("simulateOrphanedLegacySecrets") { () throws in
