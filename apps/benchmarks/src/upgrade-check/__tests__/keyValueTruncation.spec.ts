@@ -53,6 +53,34 @@ describe('truncatedLength', () => {
     })
 })
 
+// Version 3 and later keep the used size at offset 28 of the meta file.
+const metaFor = (version: number, actualSize: number): Uint8Array => {
+    const meta = new Uint8Array(32)
+    meta.set(headerFor(version), 4)
+    meta.set(headerFor(actualSize), 28)
+    return meta
+}
+
+describe('truncatedLength with a meta file', () => {
+    it('reads the used size from the meta file when the version keeps it there', () => {
+        expect(truncatedLength(headerFor(0), metaFor(3, 300))).toBe(
+            4 + 300 - TORN_TAIL_BYTES,
+        )
+    })
+
+    it('reads the data header for a meta version that predates the field', () => {
+        expect(truncatedLength(headerFor(300), metaFor(2, 9999))).toBe(
+            4 + 300 - TORN_TAIL_BYTES,
+        )
+    })
+
+    it('falls back to the data header when the meta file is too short', () => {
+        expect(truncatedLength(headerFor(300), new Uint8Array(8))).toBe(
+            4 + 300 - TORN_TAIL_BYTES,
+        )
+    })
+})
+
 describe('usedBytesOf', () => {
     it('adds the header to the stored size', () => {
         expect(usedBytesOf(headerFor(300))).toBe(304)

@@ -72,6 +72,16 @@ type CreateHdWalletAccount = ReturnType<
 
 type Emit = (record: UpgradeCheckRecord) => void
 
+const SENTINEL_KEY = 'upgrade-check/sentinel'
+const SENTINEL_VALUE = 'kept'
+
+// MMKV appends, so the pair written last is the one the torn tail of
+// `mmkv.default` lands on, which leaves earlier pairs for recovery to keep.
+const snapshotSeedWithTail = (): void => {
+    getProvider().keyValueStorage.setItem(SENTINEL_KEY, SENTINEL_VALUE)
+    writeSeedSnapshot(snapshotSeed())
+}
+
 const platformOf = (): FixturePlatform => {
     if (Platform.OS === 'ios' || Platform.OS === 'android') return Platform.OS
     throw new Error(
@@ -106,7 +116,7 @@ const runSqlitePhase = async (
     await runBenchBootstrap()
     await whenAccountsHydrationSettled()
     await mintWalletWithTwoAccounts(createHdWalletAccount)
-    writeSeedSnapshot(snapshotSeed())
+    snapshotSeedWithTail()
 }
 
 const runTruncationPhase = async (
@@ -135,7 +145,7 @@ const runTruncationPhase = async (
 
     // Whatever the truncation left, the next phase needs keys to exist again.
     await mintWalletWithTwoAccounts(createHdWalletAccount)
-    writeSeedSnapshot(snapshotSeed())
+    snapshotSeedWithTail()
 }
 
 const emitNetworkCase = (
