@@ -14,6 +14,15 @@ import { vi } from 'vitest'
 
 const store = new Map<string, string>()
 
+// The real module pulls in expo-modules-core, which can't load under node.
+vi.mock('expo-file-system', () => ({
+    File: class {
+        exists = false
+        delete() {}
+        async move() {}
+    },
+}))
+
 vi.mock('@perawallet/wallet-extension-platform-driver', () => ({
     getPlatformServices: () => ({
         keyValueStorage: {

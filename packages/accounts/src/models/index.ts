@@ -116,6 +116,19 @@ export interface PreservedAccountRecord {
     accountId?: string
 }
 
+/**
+ * Written before an account's keys are deleted, so a removal an interruption
+ * cut short can be finished at the next boot instead of the keys being offered
+ * back as a found wallet.
+ */
+export interface AccountRemovalTombstone {
+    accountId: string
+    /** Signing keys the removal deletes. */
+    keyIds: string[]
+    /** Their parent seeds, which go with their whole tree. */
+    seedIds: string[]
+}
+
 export type AccountsState = BaseStoreState & {
     accounts: WalletAccount[]
     /**

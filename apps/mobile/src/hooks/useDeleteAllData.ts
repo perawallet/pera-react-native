@@ -15,7 +15,10 @@ import {
     getActiveConnectionRegistry,
     useOptionalConnectionRegistry,
 } from '@perawallet/wallet-core-connections'
-import { clearDatabase } from '@perawallet/wallet-core-database'
+import {
+    clearDatabase,
+    discardKeptDatabase,
+} from '@perawallet/wallet-core-database'
 import { useDeleteDeviceMutation } from '@perawallet/wallet-core-device'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import {
@@ -205,6 +208,16 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             await clearDatabase()
         } catch (e) {
             logger.error('Failed to clear database', { error: e })
+        }
+
+        // A rebuild keeps the file it replaced for diagnosis; emptying the live
+        // tables doesn't touch it.
+        try {
+            await discardKeptDatabase(getProvider().database)
+        } catch (e) {
+            logger.error('Failed to discard the kept database copies', {
+                error: e,
+            })
         }
 
         // 9. Remove legacy (v6) migration data + sentinel so a re-upgrade starts clean.

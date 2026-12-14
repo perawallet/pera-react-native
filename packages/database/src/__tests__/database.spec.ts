@@ -17,8 +17,9 @@ import {
     getDatabase,
     resetDatabase,
     deleteDatabase,
+    discardKeptDatabase,
 } from '../database'
-import { runMigrations } from '../migrator'
+import { runMigrations, type MigrationRunResult } from '../migrator'
 
 vi.mock('../migrator', () => ({
     runMigrations: vi.fn(),
@@ -27,6 +28,8 @@ vi.mock('../migrator', () => ({
 vi.mock('../migrations', () => ({
     migrations: [],
 }))
+
+const UP_TO_DATE: MigrationRunResult = { applied: 0, recovered: 0 }
 
 describe('deleteDatabase', () => {
     const mockDatabaseService: DatabaseService = {
@@ -38,6 +41,7 @@ describe('deleteDatabase', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        vi.mocked(runMigrations).mockResolvedValue(UP_TO_DATE)
         resetDatabase()
     })
 
@@ -68,9 +72,41 @@ describe('deleteDatabase', () => {
     })
 })
 
+describe('discardKeptDatabase', () => {
+    it('asks the host to discard the kept copies of the database, leaving the live handle', async () => {
+        const discardAside = vi.fn().mockResolvedValue(undefined)
+        const service: DatabaseService = {
+            open: vi.fn(),
+            getDatabase: vi.fn().mockResolvedValue({}),
+            close: vi.fn(),
+            delete: vi.fn(),
+            discardAside,
+        }
+        resetDatabase()
+        await initializeDatabase(service)
+
+        await discardKeptDatabase(service)
+
+        expect(discardAside).toHaveBeenCalledExactlyOnceWith('pera.db')
+        expect(service.close).not.toHaveBeenCalled()
+        expect(() => getDatabase()).not.toThrow()
+    })
+
+    it('does nothing on a host that keeps no copies', async () => {
+        const service: DatabaseService = {
+            open: vi.fn(),
+            getDatabase: vi.fn(),
+            close: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        await expect(discardKeptDatabase(service)).resolves.toBeUndefined()
+    })
+})
+
 describe('initializeDatabase', () => {
     type Deferred = {
-        promise: Promise<void>
+        promise: Promise<MigrationRunResult>
         resolve: () => void
         reject: (error: Error) => void
     }
@@ -78,8 +114,8 @@ describe('initializeDatabase', () => {
     const createDeferred = (): Deferred => {
         let resolve!: () => void
         let reject!: (error: Error) => void
-        const promise = new Promise<void>((res, rej) => {
-            resolve = res
+        const promise = new Promise<MigrationRunResult>((res, rej) => {
+            resolve = () => res(UP_TO_DATE)
             reject = rej
         })
         return { promise, resolve, reject }
@@ -130,13 +166,13 @@ describe('initializeDatabase', () => {
         await expect(first).rejects.toBe(failure)
         await expect(second).rejects.toBe(failure)
 
-        vi.mocked(runMigrations).mockResolvedValueOnce(undefined)
+        vi.mocked(runMigrations).mockResolvedValueOnce(UP_TO_DATE)
         await initializeDatabase(service)
         expect(runMigrations).toHaveBeenCalledTimes(2)
     })
 
     it('starts a new run once the previous one resolved', async () => {
-        vi.mocked(runMigrations).mockResolvedValue(undefined)
+        vi.mocked(runMigrations).mockResolvedValue(UP_TO_DATE)
 
         await initializeDatabase(service)
         await initializeDatabase(service)
@@ -148,7 +184,7 @@ describe('initializeDatabase', () => {
         getDatabaseSpy.mockImplementationOnce(() => {
             throw new Error('open failed')
         })
-        vi.mocked(runMigrations).mockResolvedValue(undefined)
+        vi.mocked(runMigrations).mockResolvedValue(UP_TO_DATE)
 
         await expect(initializeDatabase(service)).rejects.toThrow('open failed')
         await initializeDatabase(service)
@@ -217,7 +253,7 @@ describe('initializeDatabase', () => {
         const runA = createDeferred()
         vi.mocked(runMigrations)
             .mockReturnValueOnce(runA.promise)
-            .mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(UP_TO_DATE)
 
         const a = initializeDatabase(service)
         await flush()
@@ -228,5 +264,31 @@ describe('initializeDatabase', () => {
 
         runA.resolve()
         await a
+    })
+
+    it('publishes the handle only after migrations finish', async () => {
+        const migration = createDeferred()
+        vi.mocked(runMigrations).mockReturnValue(migration.promise)
+
+        const run = initializeDatabase(service)
+        await flush()
+        expect(() => getDatabase()).toThrow('Database not initialized')
+
+        migration.resolve()
+        await run
+
+        expect(() => getDatabase()).not.toThrow()
+    })
+
+    it('never publishes the handle of a run whose migration rejected', async () => {
+        vi.mocked(runMigrations).mockRejectedValue(
+            new Error('migration failed'),
+        )
+
+        await expect(initializeDatabase(service)).rejects.toThrow(
+            'migration failed',
+        )
+
+        expect(() => getDatabase()).toThrow('Database not initialized')
     })
 })

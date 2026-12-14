@@ -10,15 +10,5 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { MigrationAccountKind } from '@perawallet/wallet-core-shared'
-
-/** Counts an imported account by custody: a `local` account with no seed holds its own key. */
-export const migrationAccountKindOf = (
-    account: WalletAccount,
-): MigrationAccountKind => {
-    const { custody } = account
-    if (custody.kind !== 'local') return custody.kind
-    if (custody.seed === null) return 'single-key'
-    return custody.seed === 'bip39' ? 'hd' : 'post-quantum'
-}
+export { AccountKeyMissingNotice } from './AccountKeyMissingNotice'
+export type { AccountKeyMissingNoticeProps } from './AccountKeyMissingNotice'

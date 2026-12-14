@@ -23,6 +23,7 @@ import {
 } from './chain-state'
 import { ethereumHdKeyId } from './hd-derivation'
 import { ethereumKindIdOf, ethereumLocalKeyKinds } from './local-key-kinds'
+import { recoverEthereumKeyRecord } from './recover-key-record'
 import type { TokenSightings } from './token-detection'
 import {
     formatEthereumPrivateKey,
@@ -54,6 +55,7 @@ export const createEthereumAccountsAdapter = (
     assertHdPathMatches: assertEthereumBip44PathMatches,
     localKeyKinds: ethereumLocalKeyKinds,
     kindIdOf: ethereumKindIdOf,
+    recoverKeyRecord: recoverEthereumKeyRecord,
     revealPrivateKey: revealEthereumPrivateKey,
     parsePrivateKey: parseEthereumPrivateKey,
     formatPrivateKey: formatEthereumPrivateKey,

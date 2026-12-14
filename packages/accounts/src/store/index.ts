@@ -12,10 +12,15 @@
 
 export * from './store'
 export * from './backfillAccountRecords'
-export { accountIdsNeedingAttention } from './preservedRecords'
+export {
+    accountIdsNeedingAttention,
+    isNamedByPreservedRecord,
+} from './preservedRecords'
 export * from './pendingAccountCreation'
 export * from './pendingImportMnemonic'
 export * from './accountChainState'
+export * from './accountRecovery'
+export * from './removalTombstones'
 export * from './hydrateAccountChainStates'
 export * from './recordAuthority'
 export * from './holdingsRefresh'

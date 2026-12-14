@@ -43,6 +43,12 @@ const V2_PACKAGE = 'io/github/expo/modules/v2/'
 const RUNTIME_ARTIFACT = 'expo-modules-v2-react'
 const DOWNLOAD_ATTEMPTS = 3
 const DOWNLOAD_TIMEOUT_MS = 10_000
+// Maven Central answers GitHub runners with HTTP 429 for long stretches; Google's
+// mirror of it serves the same artifacts and isn't rate limited the same way.
+const MAVEN_CENTRAL_MIRRORS = [
+    'https://repo1.maven.org/maven2',
+    'https://maven-central.storage-download.googleapis.com/maven2',
+]
 
 function fail(message) {
     console.error(`FAIL: ${message}`)
@@ -246,24 +252,29 @@ async function readRuntimeAar(version) {
             }
         }
     }
-    const url = `https://repo1.maven.org/maven2/io/github/expo/${RUNTIME_ARTIFACT}/${version}/${file}`
-    let failure
-    for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
-        try {
-            const response = await fetch(url, {
-                signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-            })
-            if (!response.ok) throw new Error(`HTTP ${response.status}`)
-            return Buffer.from(await response.arrayBuffer())
-        } catch (error) {
-            failure = error
-            if (attempt < DOWNLOAD_ATTEMPTS) {
-                await new Promise(resolve => setTimeout(resolve, 1_000))
+    const path = `io/github/expo/${RUNTIME_ARTIFACT}/${version}/${file}`
+    const failures = []
+    for (const mirror of MAVEN_CENTRAL_MIRRORS) {
+        const url = `${mirror}/${path}`
+        let failure
+        for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
+            try {
+                const response = await fetch(url, {
+                    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+                })
+                if (!response.ok) throw new Error(`HTTP ${response.status}`)
+                return Buffer.from(await response.arrayBuffer())
+            } catch (error) {
+                failure = error
+                if (attempt < DOWNLOAD_ATTEMPTS) {
+                    await new Promise(resolve => setTimeout(resolve, 1_000))
+                }
             }
         }
+        failures.push(`${url}: ${failure.message}`)
     }
     fail(
-        `could not download the v2 runtime AAR ${url} after ${DOWNLOAD_ATTEMPTS} attempts: ${failure.message}`,
+        `could not download the v2 runtime AAR after ${DOWNLOAD_ATTEMPTS} attempts per mirror: ${failures.join('; ')}`,
     )
 }
 

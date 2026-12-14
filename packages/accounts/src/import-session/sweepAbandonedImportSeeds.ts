@@ -16,7 +16,7 @@ import {
 } from '@perawallet/wallet-core-kms'
 import { logger, withLockIfFree } from '@perawallet/wallet-core-shared'
 import { getKeystore } from '@perawallet/wallet-extension-provider'
-import { useAccountsStore } from '../store'
+import { isAccountsStoreTrustedForDeletion } from '../store'
 import { useHDImportSessionStore } from './store'
 import { discardUnclaimedImportSeed } from './provisionalImportSeeds'
 
@@ -30,7 +30,7 @@ export const sweepAbandonedImportSeeds = async (
 ): Promise<void> => {
     if (readProvisionalSeeds().length === 0) return
     // Until both load, every seed would read as unused.
-    if (!useAccountsStore.persist.hasHydrated()) return
+    if (!isAccountsStoreTrustedForDeletion()) return
     await getKeystore().ready
 
     for (const seedId of readProvisionalSeeds()) {

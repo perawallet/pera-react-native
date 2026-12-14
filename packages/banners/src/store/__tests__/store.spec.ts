@@ -96,6 +96,21 @@ describe('banners/store', () => {
         expect(result.current.dismissedBannerIds).toEqual([])
     })
 
+    test("persists real banners' dismissals but not the geo-restricted country banner's negative id", async () => {
+        const { useBannersStore } = await import('../index')
+        act(() => {
+            useBannersStore.getState().dismissBanner('1786243907000000001')
+            useBannersStore.getState().dismissBanner('-4821')
+        })
+
+        const { partialize } = useBannersStore.persist.getOptions()
+
+        expect(partialize?.(useBannersStore.getState())).toEqual({
+            dismissedBannerIds: ['1786243907000000001'],
+        })
+        expect(useBannersStore.getState().isBannerDismissed('-4821')).toBe(true)
+    })
+
     test('markAutoOpened tracks IDs idempotently', async () => {
         const { useBannersStore } = await import('../index')
         const { result } = renderHook(() => useBannersStore())

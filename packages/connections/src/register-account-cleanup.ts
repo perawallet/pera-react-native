@@ -11,6 +11,7 @@
  */
 
 import {
+    isAccountsStoreTrustedForDeletion,
     useAccountsStore,
     whenAccountsHydrationSettled,
 } from '@perawallet/wallet-core-accounts'
@@ -122,6 +123,13 @@ export const disconnectConnectionsOfRemovedAccounts = async (
     store: Pick<ConnectionStoreAPI, 'list'>,
 ): Promise<void> => {
     await waitForAccountsHydration()
+    // A lost revocation map would read as nothing revoked; the next launch retries.
+    if (!isAccountsStoreTrustedForDeletion()) {
+        logger.warn(
+            '[connections] skipping the removed-account sweep: the accounts store was not loaded in full',
+        )
+        return
+    }
     const orphaned = (await store.list()).filter(
         isConnectionRevokedForAccountRemoval,
     )

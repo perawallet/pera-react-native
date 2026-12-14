@@ -23,6 +23,9 @@ import { algorandAddressCodec } from './address-codec'
 import { ALGORAND_HD_DERIVATION_TYPE } from './constants'
 import { algorandHdDerivationRequest } from './hd-derivation'
 
+/** Part of the stored id of every imported key, which is how a recovered one is told from a stranger's. */
+export const ALGORAND_RAW_KEY_ID_PREFIX = 'algorand-raw-'
+
 const ACCOUNT_GAP_LIMIT = 5
 const KEY_INDEX_GAP_LIMIT = 5
 
@@ -60,7 +63,7 @@ export const algorandKeyDerivation: KeyDerivation = {
         assertEd25519(opts)
         // Keyed by a hash of the key so the id is stable across imports and
         // never carries key bytes.
-        const id = `algorand-raw-${bytesToHex(sha512_256(bytes)).slice(0, 32)}`
+        const id = `${ALGORAND_RAW_KEY_ID_PREFIX}${bytesToHex(sha512_256(bytes)).slice(0, 32)}`
         const key = await kms.importRawKey(
             bytes,
             { scheme: opts.scheme, id },

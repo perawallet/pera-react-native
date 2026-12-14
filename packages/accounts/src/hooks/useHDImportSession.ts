@@ -30,7 +30,7 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import { useHDImportSessionStore } from '../import-session'
 import {
     discardUnclaimedImportSeed,
-    getPasskeyAnchorSeedIds,
+    requirePasskeyAnchorSeedIds,
 } from '../import-session/provisionalImportSeeds'
 import {
     discoverAccounts,
@@ -85,7 +85,7 @@ export const useHDImportSession = (
     scope: ChainScope,
 ): UseHDImportSessionResult => {
     const { persistHDMasterKey, mintPasskeyMainKey, removeKeyAndChildren } =
-        useKMS({ getPasskeyAnchorSeedIds })
+        useKMS({ getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds })
     const setAccounts = useAccountsStore(state => state.setAccounts)
 
     // Not surfaced: a failed removal keeps the provisional mark, so the launch
