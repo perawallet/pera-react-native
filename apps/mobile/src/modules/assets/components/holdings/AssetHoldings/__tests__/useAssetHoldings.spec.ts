@@ -128,6 +128,7 @@ describe('useAssetHoldings', () => {
         vi.mocked(useCapability).mockReturnValue(true)
         vi.mocked(useAssetMarketDataQuery).mockReturnValue({
             hasNoMarketData: false,
+            isPending: false,
         })
         vi.mocked(unvettedTierOf).mockReturnValue(null)
         holding('1.5')
@@ -246,6 +247,7 @@ describe('useAssetHoldings', () => {
     it('leaves out the chart for a token with no market data', () => {
         vi.mocked(useAssetMarketDataQuery).mockReturnValue({
             hasNoMarketData: true,
+            isPending: false,
         })
         preferences.set(UserPreferences.chartVisible, true)
 

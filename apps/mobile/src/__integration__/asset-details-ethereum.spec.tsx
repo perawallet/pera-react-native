@@ -31,7 +31,12 @@ import {
     erc20CallResponder,
     evmRpcHandlers,
 } from '@perawallet/wallet-core-chain-ethereum/test-handlers'
-import { upsertAssetPrices } from '@perawallet/wallet-core-assets'
+import { mockAssetPrices } from '@perawallet/wallet-core-chain-algorand/test-handlers'
+import {
+    recordPriceMisses,
+    upsertAssetPrices,
+} from '@perawallet/wallet-core-assets'
+import { useDeviceStore } from '@perawallet/wallet-core-device'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { server } from '@test-utils/msw-server'
@@ -48,6 +53,7 @@ import { useReceiveFundsStore } from '@modules/transactions/hooks/receive-funds/
 import { useSendFundsStore } from '@modules/transactions'
 import { USDC_TEST_ASSET } from './__fixtures__/assets'
 import {
+    ALGO_SCOPE,
     ETH_SCOPE,
     ETH_USDC,
     seedHoldings,
@@ -121,6 +127,7 @@ describe('Flow: Asset details on its own network', () => {
     afterEach(() => {
         useReceiveFundsStore.getState().reset()
         useAccountsStore.getState().setAccounts([])
+        useDeviceStore.getState().resetState()
     })
 
     it('Given an account on Algorand and Ethereum, when an Ethereum token opens, then the Markets tab names the Ethereum network', async () => {
@@ -316,7 +323,17 @@ describe('Flow: Asset details on its own network', () => {
         expect(screen.queryAllByTestId('asset_favorite_button')).toHaveLength(0)
     })
 
-    it('Given an Algorand asset, when its details open, then the price-alert and favorite buttons show', async () => {
+    it('Given a verified, priced Algorand asset, when its details open, then the price-alert and favorite buttons show and can be pressed', async () => {
+        await upsertAssetPrices({
+            prices: [
+                {
+                    assetId: USDC_TEST_ASSET.assetId,
+                    usdPrice: new Decimal('1'),
+                },
+            ],
+            scope: ALGO_SCOPE,
+        })
+        useDeviceStore.getState().setDeviceID('live', 'test-device-id')
         selectAccount(ALGORAND_ACCOUNT)
         renderDetails({
             assetId: USDC_TEST_ASSET.assetId,
@@ -329,6 +346,51 @@ describe('Flow: Asset details on its own network', () => {
         expect(
             await screen.findAllByTestId('asset_favorite_button'),
         ).toHaveLength(2)
+        // Disabled until the backend's rule is known; enabled means it held.
+        await waitFor(() => {
+            const toggles = [
+                ...screen.getAllByTestId('asset_notification_button'),
+                ...screen.getAllByTestId('asset_favorite_button'),
+            ]
+            expect(
+                toggles.map(toggle => toggle.getAttribute('aria-disabled')),
+            ).not.toContain('true')
+        })
+    })
+
+    it('Given an Algorand asset Pera no longer has a price for, when its details open, then neither tab shows the price-alert or favorite button', async () => {
+        // The seeded price row stays behind; the miss is the latest answer.
+        await recordPriceMisses({
+            assetIds: [USDC_TEST_ASSET.assetId],
+            scope: ALGO_SCOPE,
+        })
+        server.use(
+            mockAssetPrices({
+                response: [
+                    {
+                        asset_id: USDC_TEST_ASSET.assetId,
+                        price: null,
+                        currency: 'USD',
+                        last_24_hours_usd_price_change_percentage: null,
+                    },
+                ],
+            }),
+        )
+        selectAccount(ALGORAND_ACCOUNT)
+        renderDetails({
+            assetId: USDC_TEST_ASSET.assetId,
+            chainId: 'algorand',
+        })
+
+        expect(await screen.findByTestId('asset_holdings_header')).toBeTruthy()
+        await waitFor(() => {
+            expect(
+                screen.queryAllByTestId('asset_notification_button'),
+            ).toHaveLength(0)
+            expect(
+                screen.queryAllByTestId('asset_favorite_button'),
+            ).toHaveLength(0)
+        })
     })
 
     it('Given an Algorand asset, when its tabs render, then both show a chart', async () => {

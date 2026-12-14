@@ -465,6 +465,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     // The Ethereum reviewer reads an NFT's stored row to label it.
     getAssetById: vi.fn(async () => null),
     useInvalidateAssetPrices: vi.fn(() => ({ invalidate: vi.fn() })),
+    useIsAssetTrackable: vi.fn(() => true),
     useToggleAssetFavoriteMutation: vi.fn(() => ({
         toggleAssetFavorite: vi.fn(),
         isLoading: false,
