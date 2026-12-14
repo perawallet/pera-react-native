@@ -66,6 +66,7 @@ if (mainChannel) {
             jsonrpc: '2.0',
             method,
             params,
+            // oxlint-disable-next-line no-restricted-properties -- the id only routes the reply; the relay channel is what stops forgery
             id: `bidali-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         })
     }
