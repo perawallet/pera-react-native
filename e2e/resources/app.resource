@@ -103,17 +103,37 @@ Go Home
     Load Fixture    home
     # On iOS the reset leaves the account drawer open over Home; tapping its content sliver closes it.
     Tap If Present    ${ACCOUNT_DRAWER_SLIVER}
-    Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
+    ${home}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
+    # A sheet a failed case left up with its keyboard out survives the reset and hides the tab bar
+    # on iOS. Without this, a suite teardown that resets through here fails every case in the suite.
+    IF    not ${home}
+        Close Leftover Sheet
+        ${home}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    ${MENU_TAB}    timeout=10s
+    END
     # The reset only starts the last test's sheet sliding out; a sheet requested before it has
     # gone is dropped with it.
     ${closed}=    Run Keyword And Return Status
     ...    Wait Until Page Does Not Contain Element    ${SHEET_BACKDROP}    timeout=10s
     # A build without the fixture hook (the staging build the smoke gate runs) ignores the link and
     # leaves the sheet up; a relaunch is the only other way back to a bare Home.
-    IF    not ${closed}
+    IF    not ${home} or not ${closed}
         Restart Pera
         Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
         Wait Clear Of Startup Prompts
+    END
+
+Close Leftover Sheet
+    [Documentation]    Up to three stacked sheets, keyboard first: with it up, the backdrop tap types
+    ...                into the focused field instead.
+    Hide Keyboard Over Sheet
+    FOR    ${_}    IN RANGE    3
+        ${open}=    Run Keyword And Return Status    Page Should Contain Element    ${SHEET_BACKDROP}
+        IF    not ${open}    RETURN
+        Close Sheet
+        Run Keyword And Ignore Error
+        ...    Wait Until Page Does Not Contain Element    ${SHEET_BACKDROP}    timeout=5s
     END
 
 Create Wallet
