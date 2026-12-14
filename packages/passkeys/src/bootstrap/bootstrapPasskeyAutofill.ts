@@ -24,10 +24,17 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import {
+    isMasterKeyReadError,
+    masterKeyDeferReason,
+    PASSKEY_MAIN_KEY_SCHEME,
+} from '@perawallet/wallet-extension-provider'
 import type { PasskeyAutofillService } from '@perawallet/wallet-extension-passkey-autofill'
 import {
     PasskeyAutofillBootstrapError,
+    PasskeyMasterKeyUnreadableError,
     type PasskeyBootstrapStep,
+    type PasskeyMasterKeyStep,
 } from '../errors'
 
 export interface BootstrapPasskeyAutofillOptions {
@@ -68,14 +75,6 @@ const HD_ROOT_KEY_TYPES = new Set<string>([
     'hd-seed',
     'seed',
 ])
-
-/**
- * The deterministic-P256 main key's `metadata.scheme`, restated rather than
- * imported from `@perawallet/wallet-extension-provider`: this file's imports
- * are keystore-level only, and drift between the two copies is pinned on both
- * sides (`bootstrapPasskeyAutofill.spec.ts`, `0003-mint-passkey-main-key.spec.ts`).
- */
-const PASSKEY_MAIN_KEY_SCHEME = 'pbkdf2-p256'
 
 /**
  * `storeDisabled` is the expected state when the user hasn't enabled Pera as
@@ -119,6 +118,23 @@ const abortStep = (step: PasskeyBootstrapStep, err: unknown): never => {
         step,
     })
     throw BOOTSTRAP_ABORT
+}
+
+const reportedUnreadableSteps = new Set<PasskeyMasterKeyStep>()
+
+// The bootstrap re-runs on every foreground, so a persistent fault reports once
+// per session. The raw Keychain message stays out of the report.
+const warnMasterKeyUnreadable = (
+    step: PasskeyMasterKeyStep,
+    err: unknown,
+): void => {
+    logger.warn('Master key unreadable in a passkey step', { step })
+    if (reportedUnreadableSteps.has(step)) return
+    reportedUnreadableSteps.add(step)
+    logger.error(
+        new PasskeyMasterKeyUnreadableError(step, masterKeyDeferReason(err)),
+        { step },
+    )
 }
 
 let activeBootstrap: Nullable<Promise<PasskeyBootstrapOutcome>> = null
@@ -204,6 +220,10 @@ const runBootstrap = async (
                     { step: 'bootstrapPasskeyAutofill' },
                 )
                 return 'skipped'
+            }
+            if (isMasterKeyReadError(err)) {
+                warnMasterKeyUnreadable('bootstrapPasskeyAutofill', err)
+                return 'failed'
             }
             throw err
         }
@@ -420,7 +440,11 @@ const mintAnchoredMainKey = async (
         return true
     } catch (err) {
         // Registration falls back to the anchored root; the next refresh retries.
-        logger.error(err as Error, { step: 'mintPasskeyMainKey' })
+        if (isMasterKeyReadError(err)) {
+            warnMasterKeyUnreadable('mintPasskeyMainKey', err)
+        } else {
+            logger.error(err as Error, { step: 'mintPasskeyMainKey' })
+        }
         return false
     }
 }
@@ -496,4 +520,5 @@ const configureParentKey = async (
  */
 export const __resetBootstrapForTests = (): void => {
     activeBootstrap = null
+    reportedUnreadableSteps.clear()
 }

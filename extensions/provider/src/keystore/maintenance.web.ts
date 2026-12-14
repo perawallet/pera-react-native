@@ -11,7 +11,10 @@
  */
 
 import type { Key } from '@algorandfoundation/keystore-core'
-import { readAbsent } from '@perawallet/wallet-core-shared'
+import {
+    readAbsent,
+    type ReadFailureReason,
+} from '@perawallet/wallet-core-shared'
 import type { MasterKeyStatus } from './maintenance'
 import type { QuantumMaterialRepairResult } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
@@ -71,6 +74,13 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => ({
     result: readAbsent(),
     copyFaults: [],
 })
+
+export const discardUnreadableMasterKey = async (): Promise<boolean> => false
+
+export const isMasterKeyReadError = (_error: unknown): boolean => false
+
+export const masterKeyDeferReason = (_error: unknown): ReadFailureReason =>
+    'unknown'
 
 export const writePasskeyCredential = async (
     _masterKey: Uint8Array,

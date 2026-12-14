@@ -11,21 +11,16 @@
  */
 
 import { useStyles } from './styles'
-import {
-    abbreviateLargeAmount,
-    formatNumber,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { Decimal } from 'decimal.js'
 import { PWText, PWView } from '@components/core'
-import { useMemo } from 'react'
-import { toWholeUnits, type PeraAsset } from '@perawallet/wallet-core-assets'
+import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { AssetSupplyDisplay } from '@modules/assets/types/asset-details-display'
 import { useLanguage } from '@hooks/useLanguage'
 import { InfoButton } from '@components/InfoButton'
-import { UNKNOWN_AMOUNT_PLACEHOLDER } from '@constants/ui'
+import { useAssetMarketStats } from './useAssetMarketStats'
 
 export type AssetMarketStatsProps = {
     assetDetails: PeraAsset
@@ -41,18 +36,7 @@ export const AssetMarketStats = ({
     const styles = useStyles()
     const { t } = useLanguage()
 
-    const supplyText = useMemo(() => {
-        if (supply === null || supply.amount === null) {
-            return UNKNOWN_AMOUNT_PLACEHOLDER
-        }
-
-        const wholeUnits = toWholeUnits(supply.amount, assetDetails)
-        const { amount, unit } = abbreviateLargeAmount(wholeUnits, 2, {
-            from: 'K',
-        })
-        const { integer, fraction } = formatNumber(amount, 2)
-        return `${integer}${fraction}${unit}`
-    }, [supply, assetDetails])
+    const { supplyText } = useAssetMarketStats({ assetDetails, supply })
 
     return (
         <PWView style={styles.container}>

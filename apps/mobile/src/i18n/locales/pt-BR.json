@@ -1684,7 +1684,8 @@
             "invalid_key": "A chave de assinatura desta conta é inválida.",
             "generic": "Algo deu errado ao acessar sua chave de assinatura.",
             "missing_entropy": "Não é possível ler a passphrase de recuperação desta wallet neste dispositivo. Restaure-a em Ver passphrase.",
-            "passphrase_mismatch": "Esta passphrase não corresponde a esta wallet. Confira cada palavra e a ordem delas e tente novamente."
+            "passphrase_mismatch": "Esta passphrase não corresponde a esta wallet. Confira cada palavra e a ordem delas e tente novamente.",
+            "master_key_unreadable": "O Pera não conseguiu ler as chaves armazenadas neste dispositivo. Feche e abra o Pera novamente e tente de novo. Não exclua nem reinstale o app: as chaves das suas carteiras estão armazenadas neste dispositivo e podem ser perdidas."
         },
         "connections": {
             "invalid_payload": "Um app enviou uma solicitação que a Pera não conseguiu entender. Verifique o app e tente novamente.",
@@ -4659,6 +4660,10 @@
             "provider_unavailable_body": "O provedor está indisponível no momento. Tente novamente em instantes.",
             "quote_mismatch_body": "As transações do provedor não correspondiam a esta cotação, então nada foi assinado. Tente novamente ou escolha outro provedor.",
             "quote_mismatch_single_body": "As transações do provedor não correspondiam a esta cotação, então nada foi assinado. Tente novamente mais tarde.",
+            "simulation_refused_body": "A Pera verificou o pedido deste provedor e ele tiraria da sua conta mais do que você está convertendo, então nada foi assinado. Tente outro provedor.",
+            "simulation_refused_single_body": "A Pera verificou o pedido deste provedor e ele tiraria da sua conta mais do que você está convertendo, então nada foi assinado. Tente novamente mais tarde.",
+            "simulation_refused_after_approval_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente outro provedor.",
+            "simulation_refused_after_approval_single_body": "A Pera verificou a conversão deste provedor e ela tiraria da sua conta mais do que você está convertendo, então apenas a aprovação do token foi assinada. Tente novamente mais tarde.",
             "unsupported_order_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Escolha outro provedor.",
             "unsupported_order_single_body": "A Pera não consegue concluir o pedido deste provedor, então nada foi assinado. Tente novamente mais tarde.",
             "signing_failed_body": "Não foi possível assinar a transação, então ela não foi enviada. Tente novamente.",

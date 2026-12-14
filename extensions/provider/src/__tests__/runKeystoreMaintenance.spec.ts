@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     maintainKeystoreSnapshot: vi.fn(),
     hasSealedMaterial: vi.fn(),
     readMasterKeyStatus: vi.fn(),
+    discardUnreadableMasterKey: vi.fn(),
     createEngine: vi.fn(() => ({ ready: Promise.resolve() })),
 }))
 
@@ -44,6 +45,7 @@ vi.mock('../keystore/maintenance', () => ({
     runPasskeyCredentialSplit: mocks.runPasskeyCredentialSplit,
     hasSealedMaterial: mocks.hasSealedMaterial,
     readMasterKeyStatus: mocks.readMasterKeyStatus,
+    discardUnreadableMasterKey: mocks.discardUnreadableMasterKey,
 }))
 
 vi.mock('../keystore/migrations/keystoreSnapshot', async importOriginal => ({
@@ -296,6 +298,7 @@ describe('runKeystoreMaintenance master-key check', () => {
             result: { status: 'read', value: true },
             copyFaults: [],
         })
+        mocks.discardUnreadableMasterKey.mockReset().mockResolvedValue(false)
     })
 
     afterEach(() => {
@@ -314,6 +317,56 @@ describe('runKeystoreMaintenance master-key check', () => {
 
         expect(mocks.readMasterKeyStatus).not.toHaveBeenCalled()
         expect(events).toEqual([])
+    })
+
+    test('reports a delete and carries on when an unreadable key sealed nothing', async () => {
+        mocks.hasSealedMaterial.mockReturnValue(false)
+        mocks.discardUnreadableMasterKey.mockResolvedValue(true)
+
+        await expect(runKeystoreMaintenance(deps)).resolves.toBeDefined()
+
+        expect(events).toEqual([
+            {
+                mechanism: 'keystore',
+                migrationId: 'keystore-maintenance/master-key',
+                operation: 'delete',
+                outcome: 'applied',
+            },
+        ])
+    })
+
+    test('reports a failed delete and still boots when the unreadable key cannot be removed', async () => {
+        mocks.hasSealedMaterial.mockReturnValue(false)
+        mocks.discardUnreadableMasterKey.mockRejectedValue(
+            new Error('raw keychain message'),
+        )
+
+        await expect(runKeystoreMaintenance(deps)).resolves.toBeDefined()
+
+        expect(events).toEqual([
+            {
+                mechanism: 'keystore',
+                migrationId: 'keystore-maintenance/master-key',
+                operation: 'delete',
+                outcome: 'failed',
+                reason: 'threw',
+            },
+        ])
+    })
+
+    test('reports nothing when there is no unreadable key to delete', async () => {
+        mocks.hasSealedMaterial.mockReturnValue(false)
+
+        await runKeystoreMaintenance(deps)
+
+        expect(mocks.discardUnreadableMasterKey).toHaveBeenCalledTimes(1)
+        expect(events).toEqual([])
+    })
+
+    test('never discards the key while sealed material exists', async () => {
+        await runKeystoreMaintenance(deps)
+
+        expect(mocks.discardUnreadableMasterKey).not.toHaveBeenCalled()
     })
 
     test('carries on without an event when the master key reads', async () => {

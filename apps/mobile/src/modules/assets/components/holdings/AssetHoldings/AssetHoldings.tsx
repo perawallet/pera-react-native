@@ -55,6 +55,7 @@ export const AssetHoldings = ({
         isChartShown,
         period,
         trendPeriod,
+        priceChange,
         setPeriod,
         selectedPoint,
         setSelectedPoint,
@@ -165,6 +166,7 @@ export const AssetHoldings = ({
                             }}
                             amountOf={isValueShown ? undefined : asset}
                             period={trendPeriod}
+                            priceChange={priceChange}
                             selectedValue={
                                 isValueShown
                                     ? selectedPoint?.preferredValue

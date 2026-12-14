@@ -156,6 +156,57 @@ describe('account portfolio queries', () => {
             expect(totals.missingMetadataCount).toBe(0)
         })
 
+        it("sums the 24h price move of the holdings that have one, at today's amounts", async () => {
+            await upsertAssetPrices({
+                db,
+                scope: MAINNET_SCOPE,
+                prices: [
+                    {
+                        assetId: '0',
+                        usdPrice: new Decimal('0.2'),
+                        usdChange24hPercent: new Decimal('10'),
+                    },
+                    {
+                        assetId: '100',
+                        usdPrice: new Decimal('1'),
+                        usdChange24hPercent: new Decimal('-20'),
+                    },
+                    // '200' has no stored change, so it stays out of both sums.
+                    { assetId: '200', usdPrice: new Decimal('3') },
+                    {
+                        assetId: '300',
+                        usdPrice: new Decimal('0'),
+                        usdChange24hPercent: new Decimal('5'),
+                    },
+                ],
+            })
+
+            const totals = await getAccountPortfolioTotals({
+                db,
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+            })
+
+            expect(totals.nativeUsdChange24hPercent).toEqual(new Decimal(10))
+            // '100': $2 now after -20%, so $2.50 a day ago: -$0.50.
+            expect(totals.nonNativeUsdChange24h.toNumber()).toBeCloseTo(-0.5, 6)
+            expect(
+                totals.nonNativeUsdValueWithChange24h.toNumber(),
+            ).toBeCloseTo(2, 6)
+        })
+
+        it('reports no 24h change before a price pass stores one', async () => {
+            const totals = await getAccountPortfolioTotals({
+                db,
+                accountAddress: 'ADDR1',
+                scope: MAINNET_SCOPE,
+            })
+
+            expect(totals.nativeUsdChange24hPercent).toBeNull()
+            expect(totals.nonNativeUsdChange24h.isZero()).toBe(true)
+            expect(totals.nonNativeUsdValueWithChange24h.isZero()).toBe(true)
+        })
+
         it('leaves a suspicious token out of the USD value', async () => {
             await upsertAssets({
                 db,

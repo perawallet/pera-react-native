@@ -190,6 +190,43 @@ describe('SigningStore', () => {
         expect(storedValue.state.pendingSignRequests[0].id).toBe('1')
     })
 
+    test('does not persist a dApp or in-app browser send, only the wallet-raised request beside it', async () => {
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
+        const { result } = renderHook(() => useSigningStore())
+
+        act(() => {
+            ;(
+                ['walletconnect', 'injected', 'webview', 'deeplink'] as const
+            ).forEach(sourceType =>
+                result.current.addSignRequest({
+                    id: sourceType,
+                    transport: 'network',
+                    sourceType,
+                    txs: [makeUnsignedTransaction('0xFROM')],
+                    type: 'transactions',
+                }),
+            )
+            result.current.addSignRequest({
+                id: 'cosign',
+                transport: 'network',
+                sourceType: 'multisig-cosign',
+                txs: [makeUnsignedTransaction('0xFROM')],
+                type: 'transactions',
+            })
+        })
+
+        expect(result.current.pendingSignRequests).toHaveLength(5)
+
+        const setItemCalls = mockStorage.setItem.mock.calls
+        const [key, value] = setItemCalls[setItemCalls.length - 1]
+        expect(key).toBe('signing-store')
+        expect(
+            JSON.parse(value).state.pendingSignRequests.map(
+                (r: SignRequest) => r.id,
+            ),
+        ).toEqual(['cosign'])
+    })
+
     test('should reset state to initial values', () => {
         const { result } = renderHook(() => useSigningStore())
 
@@ -215,7 +252,7 @@ describe('SigningStore', () => {
                             id: 'restored-1',
                             type: 'transaction',
                             transport: 'network',
-                            sourceType: 'walletconnect',
+                            sourceType: 'multisig-cosign',
                             txs: [],
                         },
                     ],
@@ -229,6 +266,41 @@ describe('SigningStore', () => {
         // read before an approval sheet re-opens.
         expect(wasRestoredFromStorage('restored-1')).toBe(true)
         expect(wasRestoredFromStorage('fresh-1')).toBe(false)
+    })
+
+    test('drops a dApp send an earlier build persisted, keeping the wallet-raised request beside it', async () => {
+        mockStorage.getItem.mockReturnValueOnce(
+            JSON.stringify({
+                state: {
+                    pendingSignRequests: [
+                        {
+                            id: 'wc-send',
+                            type: 'transactions',
+                            transport: 'network',
+                            sourceType: 'walletconnect',
+                            txs: [makeUnsignedTransaction('0xFROM')],
+                        },
+                        {
+                            id: 'cosign',
+                            type: 'transactions',
+                            transport: 'network',
+                            sourceType: 'multisig-cosign',
+                            chainId: 'algorand',
+                            txs: [],
+                        },
+                    ],
+                },
+                version: 3,
+            }),
+        )
+
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
+
+        expect(
+            useSigningStore.getState().pendingSignRequests.map(r => r.id),
+        ).toEqual(['cosign'])
+        expect(wasRestoredFromStorage('wc-send')).toBe(false)
+        expect(wasRestoredFromStorage('cosign')).toBe(true)
     })
 
     test('stamps a request persisted before requests named their chain with the chain the caller names', async () => {
@@ -437,18 +509,21 @@ describe('isResumableRehydratedRequest', () => {
         expect(isResumableRehydratedRequest({ ...base })).toBe(false)
     })
 
-    test('drops an ephemeral deeplink request', () => {
-        expect(
-            isResumableRehydratedRequest({ ...base, sourceType: 'deeplink' }),
-        ).toBe(false)
-    })
+    test.each(['walletconnect', 'webview', 'injected', 'deeplink'])(
+        'drops a %s request, whose caller is outside the app',
+        sourceType => {
+            expect(isResumableRehydratedRequest({ ...base, sourceType })).toBe(
+                false,
+            )
+        },
+    )
 
     test('drops a crafted callback-transport request (callbacks cannot survive serialization)', () => {
         expect(
             isResumableRehydratedRequest({
                 ...base,
                 transport: 'callback',
-                sourceType: 'walletconnect',
+                sourceType: 'multisig-cosign',
             }),
         ).toBe(false)
     })

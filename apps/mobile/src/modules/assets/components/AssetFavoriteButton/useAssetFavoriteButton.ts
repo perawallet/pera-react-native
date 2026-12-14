@@ -19,7 +19,10 @@ import {
     useChainCapability,
     useIsCapabilityRestricted,
 } from '@perawallet/wallet-core-chain-shared'
-import { useToggleAssetFavoriteMutation } from '@perawallet/wallet-core-assets'
+import {
+    useIsAssetTrackable,
+    useToggleAssetFavoriteMutation,
+} from '@perawallet/wallet-core-assets'
 import {
     PeraServiceUnavailableError,
     type Optional,
@@ -49,8 +52,13 @@ export const useAssetFavoriteButton = (
         scope,
         onLocalWrite: invalidateHoldings,
     })
+    const isTrackable = useIsAssetTrackable(scope, assetId)
     const isUnavailableOnNetwork = isMutationUnavailable || !hasFavorites
-    const isVisible = !isUnavailableOnNetwork || isRestricted
+    // Where the network has favorites, an asset the backend refuses (a 404)
+    // hides the star; one still loading keeps it, disabled.
+    const isVisible = isUnavailableOnNetwork
+        ? isRestricted
+        : isTrackable !== false
 
     const handleToggleFavorite = useCallback(() => {
         // Stays reachable (not truly disabled) so the tap can explain why,
@@ -79,7 +87,11 @@ export const useAssetFavoriteButton = (
     return {
         handleToggleFavorite,
         isVisible,
-        isDisabled: !deviceId || isFavorite === undefined || isLoading,
+        isDisabled:
+            !deviceId ||
+            isFavorite === undefined ||
+            isLoading ||
+            isTrackable === undefined,
         isUnavailableOnNetwork,
     }
 }

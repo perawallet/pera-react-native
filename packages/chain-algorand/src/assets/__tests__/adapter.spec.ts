@@ -37,6 +37,7 @@ vi.mock('../../pricing/provider', () => ({
 
 import { algorandAssetsAdapter } from '../adapter'
 import { ALGORAND_NATIVE_ASSET } from '../native-asset'
+import { isAssetTrackable } from '../trackability'
 
 const testnet: ChainScope = { chainId: 'algorand', networkId: 'testnet' }
 const ref = { chainId: 'algorand', assetId: '1' } as const
@@ -81,6 +82,10 @@ describe('algorandAssetsAdapter', () => {
 
         expect(asset).toBe(ALGORAND_NATIVE_ASSET)
         expect(mocks.fetchAssetFromApis).not.toHaveBeenCalled()
+    })
+
+    it('judges trackability by the backend rule', () => {
+        expect(algorandAssetsAdapter.isAssetTrackable).toBe(isAssetTrackable)
     })
 
     it('passes the scope network to search and the price sources', async () => {

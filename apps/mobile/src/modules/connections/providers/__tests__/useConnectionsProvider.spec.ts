@@ -307,6 +307,7 @@ const chainStub = {
 }
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    isMasterKeyReadError: () => false,
     getProvider: () => ({
         // Before bootstrap registers a chain, the scope reads the tier name.
         chains: {

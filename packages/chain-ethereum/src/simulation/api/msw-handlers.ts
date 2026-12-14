@@ -21,9 +21,14 @@ export type PeraEvmSimulationFixtures = {
     baseUrl?: string
     /**
      * The answer to every simulation. A number fails the request with that
-     * status; `'hang'` never answers. Unset, the backend serves no simulation.
+     * status; `'hang'` never answers; a function answers from the call's `to`
+     * and `data`. Unset, the backend serves no simulation.
      */
-    simulation?: EvmSimulationResponse | number | 'hang'
+    simulation?:
+        | EvmSimulationResponse
+        | number
+        | 'hang'
+        | ((call: { to: string; data: string }) => EvmSimulationResponse)
 }
 
 export const simulationSuccessResponse = (
@@ -75,6 +80,13 @@ export const peraEvmSimulationHandlers = ({
             }
             if (typeof simulation === 'number') {
                 return HttpResponse.json({}, { status: simulation })
+            }
+            if (typeof simulation === 'function') {
+                const { to, data } = (await request.json()) as {
+                    to: string
+                    data: string
+                }
+                return HttpResponse.json(simulation({ to, data }))
             }
             return HttpResponse.json(simulation)
         },

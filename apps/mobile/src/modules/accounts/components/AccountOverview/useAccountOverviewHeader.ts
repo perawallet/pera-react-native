@@ -25,6 +25,7 @@ import {
     useFailedFirstReadChainIds,
     type WalletAccount,
     useAccountScope,
+    priceChange24hOf,
 } from '@perawallet/wallet-core-accounts'
 import { useIsSyncCatchingUp } from '@perawallet/wallet-core-background'
 import {
@@ -42,8 +43,13 @@ import { useSettings } from '@perawallet/wallet-core-settings'
 import { useChartInteraction } from '@hooks/useChartInteraction'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { chartEndValueOf } from '@modules/accounts/utils/chartEndValue'
+import {
+    preferredPriceChangeOf,
+    type PriceTrendChange,
+} from '@hooks/usePortfolioTrend'
 import type {
     HistoryPeriod,
+    Maybe,
     Nullable,
     Optional,
 } from '@perawallet/wallet-core-shared'
@@ -75,6 +81,8 @@ export type UseAccountOverviewHeaderResult = {
     period: HistoryPeriod
     /** The change line's period: the chart's while it's shown; with no chart there is none to follow, so the last 24 hours. */
     trendPeriod: HistoryPeriod
+    /** The change line while the chart is hidden: the 24h price move of the counted holdings, so no history loads. `undefined` while the chart is shown. */
+    priceChange: Maybe<PriceTrendChange>
     setPeriod: (period: HistoryPeriod) => void
     selectedPoint: Nullable<PortfolioValueHistoryItem>
     hasBalance: boolean
@@ -172,6 +180,24 @@ export const useAccountOverviewHeader = (
 
     const trendPeriod = isChartShown ? period : 'one-day'
 
+    const priceChange = useMemo(() => {
+        if (isChartShown) return undefined
+        let change = new Decimal(0)
+        let valueNow = new Decimal(0)
+        for (const source of countedSources) {
+            const totals = accountValueTotals.get(
+                accountValueKey(source.scope.chainId, source.address),
+            )
+            if (!totals) continue
+            change = change.plus(totals.usdChange24h)
+            valueNow = valueNow.plus(totals.usdValueWithChange24h)
+        }
+        return preferredPriceChangeOf(
+            priceChange24hOf(change, valueNow),
+            usdToPreferred,
+        )
+    }, [isChartShown, countedSources, accountValueTotals, usdToPreferred])
+
     const { privacyMode, setPrivacyMode } = useSettings()
     const togglePrivacyMode = useCallback(() => {
         setPrivacyMode(!privacyMode)
@@ -205,6 +231,7 @@ export const useAccountOverviewHeader = (
         isPending,
         period,
         trendPeriod,
+        priceChange,
         setPeriod,
         selectedPoint,
         // Drives the balance-vs-"get started" layout. True for any funded

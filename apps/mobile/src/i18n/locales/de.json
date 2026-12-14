@@ -1676,7 +1676,8 @@
             "invalid_key": "Der Signaturschlüssel für dieses Konto ist ungültig.",
             "generic": "Beim Zugriff auf deinen Signaturschlüssel ist ein Fehler aufgetreten.",
             "missing_entropy": "Die Wiederherstellungsphrase dieser Wallet kann auf diesem Gerät nicht gelesen werden. Stelle sie über „Passphrase anzeigen“ wieder her.",
-            "passphrase_mismatch": "Diese Passphrase passt nicht zu dieser Wallet. Prüfe jedes Wort und die Reihenfolge und versuche es erneut."
+            "passphrase_mismatch": "Diese Passphrase passt nicht zu dieser Wallet. Prüfe jedes Wort und die Reihenfolge und versuche es erneut.",
+            "master_key_unreadable": "Pera konnte die auf diesem Gerät gespeicherten Schlüssel nicht lesen. Schließe Pera, öffne es erneut und versuche es dann noch einmal. Lösche die App nicht und installiere sie nicht neu: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
         },
         "connections": {
             "invalid_payload": "Eine App hat eine Anfrage gesendet, die Pera nicht verstehen konnte. Bitte überprüfe die App und versuche es erneut.",
@@ -4629,6 +4630,10 @@
             "provider_unavailable_body": "Der Anbieter ist gerade nicht verfügbar. Versuche es gleich noch einmal.",
             "quote_mismatch_body": "Die Transaktionen des Anbieters passten nicht zu diesem Angebot, deshalb wurde nichts signiert. Versuche es erneut oder wähle einen anderen Anbieter.",
             "quote_mismatch_single_body": "Die Transaktionen des Anbieters passten nicht zu diesem Angebot, deshalb wurde nichts signiert. Versuche es später erneut.",
+            "simulation_refused_body": "Pera hat den Auftrag dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nichts signiert. Versuche es mit einem anderen Anbieter.",
+            "simulation_refused_single_body": "Pera hat den Auftrag dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nichts signiert. Versuche es später erneut.",
+            "simulation_refused_after_approval_body": "Pera hat den Tausch dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nur die Token-Freigabe signiert. Versuche es mit einem anderen Anbieter.",
+            "simulation_refused_after_approval_single_body": "Pera hat den Tausch dieses Anbieters geprüft und er würde deinem Konto mehr entnehmen, als du tauschst, deshalb wurde nur die Token-Freigabe signiert. Versuche es später erneut.",
             "unsupported_order_body": "Pera kann die Bestellung dieses Anbieters nicht abschließen, deshalb wurde nichts signiert. Wähle einen anderen Anbieter.",
             "unsupported_order_single_body": "Pera kann die Bestellung dieses Anbieters nicht abschließen, deshalb wurde nichts signiert. Versuche es später erneut.",
             "signing_failed_body": "Die Transaktion konnte nicht signiert werden, deshalb wurde sie nicht gesendet. Versuche es erneut.",

@@ -22,6 +22,7 @@ import {
     logger,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 
 export type ErrorCopy = { title: string; body: string }
 
@@ -132,6 +133,14 @@ export const resolveErrorCopy = (
         return {
             title: fallbackTitle ?? t('errors.general.title'),
             body: t('errors.general.body'),
+        }
+    }
+
+    // The launch keystore screen reports the key's state; in a flow, relaunching runs that check.
+    if (isMasterKeyReadError(error)) {
+        return {
+            title: fallbackTitle ?? t(TITLE_KEY_BY_CATEGORY[ErrorCategory.KMS]),
+            body: t('errors.kms.master_key_unreadable'),
         }
     }
 

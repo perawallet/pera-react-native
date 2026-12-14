@@ -184,6 +184,15 @@ export interface AssetsChainAdapter {
     ): Promise<PriceHistoryPoint[]>
     /** Absent on a chain that keeps no asset data of its own. */
     chainData?: AssetChainDataCodec
+    /**
+     * Whether Pera's backend keeps a favorite or a price alert for the asset,
+     * judged from its Pera metadata and its USD price per whole unit (null
+     * when it has none). Absent on a chain whose backend takes any asset.
+     */
+    isAssetTrackable?(
+        asset: DisplayableAsset,
+        usdPrice: Nullable<Decimal>,
+    ): boolean
 }
 
 export const assetsChainAdapters =

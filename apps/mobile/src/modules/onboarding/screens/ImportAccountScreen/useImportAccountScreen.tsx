@@ -34,6 +34,7 @@ import {
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { config } from '@perawallet/wallet-core-config'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 
 import type { OnboardingStackParamList } from '../../routes/types'
 import type { UseImportAccountScreenResult } from './types'
@@ -248,9 +249,17 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                     navigation.replace('SearchAccounts', { account: result })
                 }
             } catch (e) {
-                logger.error('Import account failed', { error: e })
                 const isDuplicate = e instanceof DuplicateAccountError
                 // Not showError: it would show the generic account copy, not the duplicate-specific strings.
+                if (!isDuplicate && isMasterKeyReadError(e)) {
+                    logger.warn('Import account failed: master key unreadable')
+                    errorToast(
+                        t('onboarding.import_account.failed_title'),
+                        t('errors.kms.master_key_unreadable'),
+                    )
+                    return
+                }
+                logger.error('Import account failed', { error: e })
                 errorToast(
                     t(
                         isDuplicate

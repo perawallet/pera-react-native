@@ -21,6 +21,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     useAssetMarketDataQuery,
+    useAssetPricesQuery,
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -51,6 +52,7 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => {
     return {
         ...actual,
         useAssetMarketDataQuery: vi.fn(),
+        useAssetPricesQuery: vi.fn(),
     }
 })
 
@@ -94,6 +96,23 @@ const price = (convertedValue: Decimal | null, isPending = false) =>
         isPending,
     })
 
+const storedChange = (percent: string | null) =>
+    vi.mocked(useAssetPricesQuery).mockReturnValue({
+        data: new Map(
+            percent === null
+                ? []
+                : [
+                      [
+                          'native',
+                          {
+                              usdPrice: new Decimal(2000),
+                              usdChange24hPercent: new Decimal(percent),
+                          },
+                      ],
+                  ],
+        ),
+    } as unknown as ReturnType<typeof useAssetPricesQuery>)
+
 describe('useAssetHoldings', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -109,10 +128,12 @@ describe('useAssetHoldings', () => {
         vi.mocked(useCapability).mockReturnValue(true)
         vi.mocked(useAssetMarketDataQuery).mockReturnValue({
             hasNoMarketData: false,
+            isPending: false,
         })
         vi.mocked(unvettedTierOf).mockReturnValue(null)
         holding('1.5')
         price(new Decimal('3000'))
+        storedChange(null)
     })
 
     it('warns about a suspicious token', () => {
@@ -226,6 +247,7 @@ describe('useAssetHoldings', () => {
     it('leaves out the chart for a token with no market data', () => {
         vi.mocked(useAssetMarketDataQuery).mockReturnValue({
             hasNoMarketData: true,
+            isPending: false,
         })
         preferences.set(UserPreferences.chartVisible, true)
 
@@ -260,6 +282,42 @@ describe('useAssetHoldings', () => {
 
         expect(result.current.isChartShown).toBe(false)
         expect(result.current.trendPeriod).toBe('one-day')
+    })
+
+    it("measures the value's change from the stored 24h price change while the chart is hidden", () => {
+        preferences.set(UserPreferences.chartVisible, false)
+        storedChange('25')
+
+        const { result } = render()
+
+        // $3000 now after +25%: $2400 a day ago.
+        expect(result.current.priceChange).toEqual({
+            absolute: new Decimal(600),
+            percentage: new Decimal(25),
+        })
+        expect(useAssetPricesQuery).toHaveBeenLastCalledWith(
+            SCOPE,
+            ['native'],
+            true,
+        )
+    })
+
+    it('has no change while the chart is hidden and no 24h change is stored', () => {
+        preferences.set(UserPreferences.chartVisible, false)
+
+        expect(render().result.current.priceChange).toBeNull()
+    })
+
+    it('leaves the change to the history while the chart is shown or the amount is', () => {
+        preferences.set(UserPreferences.chartVisible, true)
+        storedChange('25')
+        const shown = render()
+        expect(shown.result.current.priceChange).toBeUndefined()
+
+        preferences.set(UserPreferences.chartVisible, false)
+        const amount = render()
+        act(() => amount.result.current.toggleAmount())
+        expect(amount.result.current.priceChange).toBeUndefined()
     })
 
     it("shows the scrubbed point's token amount while scrubbing", () => {

@@ -33,8 +33,10 @@ import { LIST_MAX_PRECISION } from '@components/CurrencyAmount'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import {
+    trendOfChange,
     useHistoryTrend,
     type PortfolioTrendDirection,
+    type PriceTrendChange,
     type TrendMeasure,
 } from '@hooks/usePortfolioTrend'
 
@@ -49,6 +51,11 @@ export type WealthTrendProps = {
     period: HistoryPeriod
     /** A scrubbed chart point's value (its amount with `amountOf`): the trend then runs from the chart's start to it. */
     selectedValue?: Maybe<Decimal>
+    /**
+     * Set while the chart is hidden: the trend is this already-measured change and no history loads
+     * (`null` shows nothing). Unset, the trend is measured over `period`'s history.
+     */
+    priceChange?: Nullable<PriceTrendChange>
 } & (
     | {
           /** Trended as one summed series. */
@@ -97,7 +104,15 @@ const percentageTextOf = (
 }
 
 export const WealthTrend = (props: WealthTrendProps) => {
-    const { period, holding, amountOf, selectedValue, selectedAt } = props
+    const {
+        period,
+        holding,
+        amountOf,
+        selectedValue,
+        selectedAt,
+        priceChange,
+    } = props
+    const isMeasured = priceChange !== undefined
     const styles = useStyles()
     const { t } = useLanguage()
     const { privacyMode } = useSettings()
@@ -107,7 +122,7 @@ export const WealthTrend = (props: WealthTrendProps) => {
         holding ? NO_SOURCES : props.sources,
         period,
         holding ? holding.scope : props.currencyScope,
-        !holding,
+        !holding && !isMeasured,
         props.currentValue ?? null,
     )
     const holdingHistory = useAccountsAssetsBalanceHistoryQuery(
@@ -115,15 +130,9 @@ export const WealthTrend = (props: WealthTrendProps) => {
         holding?.assetId ?? '',
         period,
         holding ? holding.scope : props.currencyScope,
-        !!holding,
+        !!holding && !isMeasured,
     )
-    const {
-        trendAbsolute,
-        trendPercentage,
-        trendDirection,
-        hasNoTrend,
-        isPending,
-    } = useHistoryTrend(
+    const historyTrend = useHistoryTrend(
         holding ? holdingHistory : portfolioHistory,
         holding
             ? holdingHistory.isUnavailableOnNetwork
@@ -133,6 +142,13 @@ export const WealthTrend = (props: WealthTrendProps) => {
         measureOf(!!holding, !!amountOf),
         selectedAt,
     )
+    const {
+        trendAbsolute,
+        trendPercentage,
+        trendDirection,
+        hasNoTrend,
+        isPending,
+    } = isMeasured ? trendOfChange(priceChange) : historyTrend
 
     if (privacyMode) return null
 

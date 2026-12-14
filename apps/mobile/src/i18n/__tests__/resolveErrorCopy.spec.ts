@@ -23,6 +23,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { SubmissionError, SigningError } from '@perawallet/wallet-core-signing'
+import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 import { resolveErrorCopy } from '../resolveErrorCopy'
 
 const t = (key: string) => key
@@ -137,6 +138,23 @@ describe('resolveErrorCopy', () => {
         expect(result).toEqual({
             title: 'errors.integrity.unavailable.title',
             body: 'errors.integrity.unavailable.body',
+        })
+    })
+
+    it('maps a device attestation refusal to the generic copy, not unauthorized', () => {
+        const result = resolveErrorCopy(
+            new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+            t,
+            undefined,
+            getNodeErrorMessage,
+        )
+
+        expect(result).toEqual({
+            title: 'errors.general.title',
+            body: 'errors.general.body',
         })
     })
 
@@ -343,5 +361,56 @@ describe('resolveErrorCopy generic-banner logging', () => {
             'Unrecognized error shown as generic banner',
             expect.anything(),
         )
+    })
+})
+
+describe('resolveErrorCopy master-key read errors', () => {
+    beforeEach(() => {
+        vi.spyOn(logger, 'error').mockImplementation(() => {})
+        vi.mocked(isMasterKeyReadError).mockReturnValue(true)
+    })
+
+    afterEach(() => {
+        vi.mocked(isMasterKeyReadError).mockReturnValue(false)
+        vi.restoreAllMocks()
+    })
+
+    it('renders the keystore copy under the KMS title without the generic-banner log', () => {
+        const result = resolveErrorCopy(
+            new Error('Wrapped error: Attempt to get length of null array'),
+            t,
+            undefined,
+            getNodeErrorMessage,
+        )
+
+        expect(result).toEqual({
+            title: 'errors.account.title',
+            body: 'errors.kms.master_key_unreadable',
+        })
+        expect(logger.error).not.toHaveBeenCalled()
+    })
+
+    it('keeps the title the caller gave', () => {
+        const result = resolveErrorCopy(
+            new Error('keychain failed'),
+            t,
+            'Could not create account',
+            getNodeErrorMessage,
+        )
+
+        expect(result.title).toBe('Could not create account')
+    })
+
+    it('leaves other errors on the generic banner', () => {
+        vi.mocked(isMasterKeyReadError).mockReturnValue(false)
+
+        const result = resolveErrorCopy(
+            new Error('something else'),
+            t,
+            undefined,
+            getNodeErrorMessage,
+        )
+
+        expect(result.body).toBe('errors.general.body')
     })
 })

@@ -19,7 +19,11 @@ import type {
     Maybe,
     Nullable,
 } from '@perawallet/wallet-core-shared'
-import { usePortfolioTrend } from '@hooks/usePortfolioTrend'
+import {
+    trendOfChange,
+    usePortfolioTrend,
+    type PriceTrendChange,
+} from '@hooks/usePortfolioTrend'
 
 export type UsePortfolioChangeParams = {
     chartSources: AccountHoldingSource[]
@@ -32,6 +36,8 @@ export type UsePortfolioChangeParams = {
     selectedValue?: Maybe<Decimal>
     /** The headline total, in the preferred currency: the change runs to it. */
     currentValue?: Nullable<Decimal>
+    /** The line while the chart is hidden: the 24h price move of what is held, so no history loads. */
+    priceChange: Nullable<PriceTrendChange>
 }
 
 export type UsePortfolioChangeResult = {
@@ -52,18 +58,20 @@ export const usePortfolioChange = ({
     isEnabled,
     selectedValue,
     currentValue,
+    priceChange,
 }: UsePortfolioChangeParams): UsePortfolioChangeResult => {
     const changePeriod: HistoryPeriod = isChartShown ? chartPeriod : 'one-day'
 
+    const historyTrend = usePortfolioTrend(
+        chartSources,
+        changePeriod,
+        scope,
+        isEnabled && isChartShown,
+        selectedValue,
+        currentValue ?? null,
+    )
     const { trendAbsolute, trendPercentage, hasNoTrend, isPending } =
-        usePortfolioTrend(
-            chartSources,
-            changePeriod,
-            scope,
-            isEnabled,
-            selectedValue,
-            currentValue ?? null,
-        )
+        isChartShown ? historyTrend : trendOfChange(priceChange)
 
     // A new period has no cached history until it loads, and dropping the line
     // for that gap resizes the card in the middle of the chart's expand.

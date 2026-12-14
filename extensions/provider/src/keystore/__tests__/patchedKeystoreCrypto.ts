@@ -49,7 +49,7 @@ export const createKeychainFake = () => {
 export type PatchedCrypto = {
     MASTER_KEY_SERVICES: readonly string[]
     destroyMasterKey: () => Promise<void>
-    readMasterKey: () => Promise<Buffer>
+    readMasterKey: (options?: { biometrics?: boolean }) => Promise<Buffer>
     createMasterKey: () => Promise<Buffer>
 }
 

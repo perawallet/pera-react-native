@@ -44,6 +44,7 @@ import { SEARCH_DEBOUNCE_TIME } from '@constants/ui'
 import type { AddAssetContentVariant } from '@modules/assets/components/AddAssetContent'
 import {
     isChainRefusedError,
+    isDeviceAttestationRefusedError,
     isIntegrityRequiredError,
     useDebouncedValue,
     type Nullable,
@@ -86,9 +87,9 @@ type UseAddAssetViewResult = {
     isOffline: boolean
     isIntegrityBlocked: boolean
     isUnavailable: boolean
-    /** Set when the backend refused every searched chain: the default title is about BetaNet and custom nodes, which have no Pera services at all. */
+    /** Set when the backend refused every searched chain, or a guarded route refused this device's attestation: the default title is about BetaNet and custom nodes, which have no Pera services at all. */
     unavailableTitle: Optional<string>
-    /** Set with `unavailableTitle`; a chip names its chain. Unset for a network with no Pera services, so the default copy shows. */
+    /** Set with `unavailableTitle`; a chip names its chain, except when a guarded route refused this device's attestation. Unset for a network with no Pera services, so the default copy shows. */
     unavailableBody: Optional<string>
     isFetchingNextPage: boolean
     hasNextPage: boolean
@@ -209,6 +210,8 @@ export const useAddAssetView = (
         return failedUnavailable ? [failedUnavailable] : []
     }
     const unavailableReasons = unavailableReasonsOf()
+    const isUnavailableOnDevice =
+        isError && isDeviceAttestationRefusedError(error)
     // A missing Pera service (BetaNet, a custom node) says nothing about the
     // chain being listed, so only a backend refusal gets the not-listed copy.
     const isNotListed =
@@ -370,7 +373,13 @@ export const useAddAssetView = (
         return t('add_asset.search_placeholder_all')
     }
 
+    const unavailableTitleOf = () => {
+        if (isUnavailableOnDevice) return t('common.error.title')
+        return isNotListed ? t('add_asset.not_listed.title') : undefined
+    }
+
     const unavailableBodyOf = () => {
+        if (isUnavailableOnDevice) return t('common.error.body')
         if (!isNotListed) return undefined
         if (selectedChainId === null) return t('add_asset.not_listed.body_all')
         return t('add_asset.not_listed.body', {
@@ -393,10 +402,11 @@ export const useAddAssetView = (
         isError,
         isOffline,
         isIntegrityBlocked: isError && isIntegrityRequiredError(error),
-        isUnavailable: offeredChainIds.length === 0 || isSearchUnavailable,
-        unavailableTitle: isNotListed
-            ? t('add_asset.not_listed.title')
-            : undefined,
+        isUnavailable:
+            offeredChainIds.length === 0 ||
+            isSearchUnavailable ||
+            isUnavailableOnDevice,
+        unavailableTitle: unavailableTitleOf(),
         unavailableBody: unavailableBodyOf(),
         isFetchingNextPage,
         hasNextPage,

@@ -32,9 +32,16 @@ const KEYCHAIN_CODE_FAULTS = new Map<string, MasterKeyFault>([
     ['E_KEYSTORE_ACCESS_ERROR', 'unavailable'],
 ])
 
-// Reads only the `code`, so a raw Keychain message can never reach a report.
+// Reads only the `name` and `code`, so a raw Keychain message can never reach a
+// report. The name match covers a duplicated package, which breaks `instanceof`.
 const keychainFault = (error: unknown): MasterKeyFault => {
-    if (error instanceof MasterKeyNotFoundError) return 'missing'
+    if (
+        error instanceof MasterKeyNotFoundError ||
+        (error as Nullable<{ name?: unknown }>)?.name ===
+            'MasterKeyNotFoundError'
+    ) {
+        return 'missing'
+    }
     const code = (error as Nullable<{ code?: unknown }>)?.code
     return (
         (typeof code === 'string' && KEYCHAIN_CODE_FAULTS.get(code)) ||
@@ -53,6 +60,10 @@ export const masterKeyCopyFaults = (
     error: unknown,
 ): readonly MasterKeyFault[] =>
     (nestedErrors(error) ?? [error]).map(keychainFault)
+
+/** Whether `error` is a failed read of the master key, as opposed to any other error. */
+export const isMasterKeyReadError = (error: unknown): boolean =>
+    masterKeyCopyFaults(error).some(fault => fault !== 'unknown')
 
 /** `locked` wins over every other fault, because unlocking the device clears it. */
 export const masterKeyReadReason = (

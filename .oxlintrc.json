@@ -199,42 +199,9 @@
         "no-restricted-properties": [
           "error",
           {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Request through queryClient from @perawallet/wallet-core-shared, which carries the retries, timeouts and typed errors a raw fetch skips. A call that must use fetch itself (another host's client, platform code with no client) takes an oxlint-disable-next-line comment giving its reason."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Request through queryClient from @perawallet/wallet-core-shared, which carries the retries, timeouts and typed errors a raw fetch skips. A call that must use fetch itself (another host's client, platform code with no client) takes an oxlint-disable-next-line comment giving its reason."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Request through queryClient from @perawallet/wallet-core-shared, which carries the retries, timeouts and typed errors a raw fetch skips. A call that must use fetch itself (another host's client, platform code with no client) takes an oxlint-disable-next-line comment giving its reason."
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/kms/src/**",
-        "packages/signing/src/**",
-        "packages/chain-algorand/src/signing/local-key/**",
-        "packages/passkeys/src/**",
-        "packages/backup/src/**",
-        "extensions/vault-chrome/src/**",
-        "extensions/provider/src/**",
-        "extensions/passkey-autofill/src/**"
-      ],
-      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**", "**/test-utils/**", "**/__integration__/**", "**/*.spec.{ts,tsx}", "**/*.test.{ts,tsx}"],
-      "rules": {
-        "no-restricted-properties": [
-          "error",
-          {
             "object": "Math",
             "property": "random",
-            "message": "Key-handling code draws randomness from crypto.getRandomValues, as packages/kms/src/crypto/random.ts does, never Math.random."
+            "message": "Draw randomness from crypto.getRandomValues (packages/kms/src/crypto/random.ts has uniform-int and shuffle helpers), never Math.random. A use that needn't be unpredictable (animation, retry jitter) takes an oxlint-disable-next-line comment giving its reason."
           },
           {
             "object": "globalThis",

@@ -14,8 +14,10 @@
 
 import { describe, expect, test } from 'vitest'
 import {
+    discardUnreadableMasterKey,
     hasKeyMaterial,
     hasSealedMaterial,
+    isMasterKeyReadError,
     readMasterKeyStatus,
     runPasskeyCredentialSplit,
     writePasskeyCredential,
@@ -39,6 +41,11 @@ describe('maintenance (web)', () => {
             result: { status: 'absent' },
             copyFaults: [],
         })
+    })
+
+    test('never discards a master key or classifies an error as a key read', async () => {
+        await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+        expect(isMasterKeyReadError(new Error('boom'))).toBe(false)
     })
 
     test('refuses to write a native passkey credential', async () => {

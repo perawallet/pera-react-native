@@ -1684,7 +1684,8 @@
             "invalid_key": "La clave de firma de esta cuenta no es válida.",
             "generic": "Algo salió mal al acceder a tu clave de firma.",
             "missing_entropy": "La passphrase de recuperación de esta wallet no se puede leer en este dispositivo. Restáurala desde Ver passphrase.",
-            "passphrase_mismatch": "Esta passphrase no coincide con esta wallet. Revisa cada palabra y su orden e inténtalo de nuevo."
+            "passphrase_mismatch": "Esta passphrase no coincide con esta wallet. Revisa cada palabra y su orden e inténtalo de nuevo.",
+            "master_key_unreadable": "Pera no pudo leer las claves guardadas en este dispositivo. Cierra y vuelve a abrir Pera, y luego inténtalo de nuevo. No elimines ni reinstales la app: las claves de tus billeteras están guardadas en este dispositivo y podrían perderse."
         },
         "connections": {
             "invalid_payload": "Una app envió una solicitud que Pera no pudo entender. Revisa la app y vuelve a intentarlo.",
@@ -4637,6 +4638,10 @@
             "provider_unavailable_body": "El proveedor no está disponible en este momento. Inténtalo de nuevo en unos instantes.",
             "quote_mismatch_body": "Las transacciones del proveedor no coincidían con esta cotización, así que no se firmó nada. Inténtalo de nuevo o elige otro proveedor.",
             "quote_mismatch_single_body": "Las transacciones del proveedor no coincidían con esta cotización, así que no se firmó nada. Inténtalo más tarde.",
+            "simulation_refused_body": "Pera revisó el pedido de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que no se firmó nada. Prueba con otro proveedor.",
+            "simulation_refused_single_body": "Pera revisó el pedido de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que no se firmó nada. Inténtalo más tarde.",
+            "simulation_refused_after_approval_body": "Pera revisó el swap de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que solo se firmó la aprobación del token. Prueba con otro proveedor.",
+            "simulation_refused_after_approval_single_body": "Pera revisó el swap de este proveedor y tomaría de tu cuenta más de lo que estás cambiando, así que solo se firmó la aprobación del token. Inténtalo más tarde.",
             "unsupported_order_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Elige otro proveedor.",
             "unsupported_order_single_body": "Pera no puede completar la orden de este proveedor, así que no se firmó nada. Inténtalo más tarde.",
             "signing_failed_body": "No se pudo firmar la transacción, así que no se envió. Inténtalo de nuevo.",

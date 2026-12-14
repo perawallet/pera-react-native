@@ -13,6 +13,7 @@
 export * from './useAssetsQuery'
 export * from './useAssetPricesQuery'
 export * from './useAssetUsdRate'
+export * from './useIsAssetTrackable'
 export * from './useAssetPriceHistoryQuery'
 export * from './useAssetMarketDataQuery'
 export * from './useSingleAssetDetailsQuery'

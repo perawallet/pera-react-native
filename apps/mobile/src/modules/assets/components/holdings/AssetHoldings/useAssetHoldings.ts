@@ -22,11 +22,17 @@ import {
     PeraAssetVerificationTier,
     type PeraAsset,
     useAssetMarketDataQuery,
+    useAssetPricesQuery,
 } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { usePreferences, useSettings } from '@perawallet/wallet-core-settings'
-import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
+import type {
+    HistoryPeriod,
+    Maybe,
+    Nullable,
+} from '@perawallet/wallet-core-shared'
 import { usePreferredAmount } from '@components/PreferredAmount'
+import type { PriceTrendChange } from '@hooks/usePortfolioTrend'
 import { UserPreferences } from '@constants/user-preferences'
 import { useCapability } from '@hooks/useCapability'
 import { useChartInteraction } from '@hooks/useChartInteraction'
@@ -59,6 +65,8 @@ export type UseAssetHoldingsResult = {
     period: HistoryPeriod
     /** The change line's period: the chart's while it's shown; with no chart there is none to follow, so the last 24 hours. */
     trendPeriod: HistoryPeriod
+    /** Set while the chart is hidden and the value is shown: the holding's move from its stored 24h price change, so no history loads (`null` when none is stored). */
+    priceChange: Maybe<PriceTrendChange>
     setPeriod: (period: HistoryPeriod) => void
     selectedPoint: Nullable<AccountAssetBalanceHistoryItem>
     setSelectedPoint: (point: Nullable<AccountAssetBalanceHistoryItem>) => void
@@ -109,6 +117,27 @@ export const useAssetHoldings = ({
     )
     const isPriced = isPending || convertedValue !== null
     const [prefersValue, setPrefersValue] = useState(true)
+    const isValueShown = isPriced && prefersValue
+
+    const isMeasured = !isChartShown && isValueShown
+    const { data: storedPrices } = useAssetPricesQuery(
+        scope,
+        [asset.assetId],
+        isMeasured,
+    )
+    const storedPercent = storedPrices.get(asset.assetId)?.usdChange24hPercent
+    const priceChange = useMemo(() => {
+        if (!isMeasured) return undefined
+        // Rounded as Home's asset rows round it.
+        const percent = storedPercent?.toDecimalPlaces(2)
+        if (!percent || !convertedValue || percent.lessThanOrEqualTo(-100)) {
+            return null
+        }
+        return {
+            absolute: convertedValue.times(percent).div(percent.plus(100)),
+            percentage: percent,
+        }
+    }, [isMeasured, storedPercent, convertedValue])
     const toggleAmount = useCallback(
         () => setPrefersValue(current => !current),
         [],
@@ -139,7 +168,7 @@ export const useAssetHoldings = ({
         holdingAmount,
         tokenAmount,
         isPriced,
-        isValueShown: isPriced && prefersValue,
+        isValueShown,
         toggleAmount,
         amountHint: [
             isPriced && t('asset_details.toggle_amount_hint'),
@@ -151,6 +180,7 @@ export const useAssetHoldings = ({
         isChartShown,
         period,
         trendPeriod,
+        priceChange,
         setPeriod,
         selectedPoint,
         setSelectedPoint,

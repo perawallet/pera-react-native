@@ -46,6 +46,11 @@ export class PasskeyKeyNotFoundError extends AppError {
     }
 }
 
+/** The steps that read the master key outside the native bootstrap calls. */
+export type PasskeyMasterKeyStep =
+    | 'bootstrapPasskeyAutofill'
+    | 'mintPasskeyMainKey'
+
 /** The native bootstrap calls that `bootstrapPasskeyAutofill` can abort on. */
 export type PasskeyBootstrapStep =
     | 'setRegistrationParentKeyId'
@@ -74,5 +79,23 @@ export class PasskeyAutofillBootstrapError extends AppError {
             originalError,
         )
         this.name = 'PasskeyAutofillBootstrapError'
+    }
+}
+
+/**
+ * The master key couldn't be read while a passkey step needed it. Carries only
+ * the fault name, never the raw Keychain message, and the per-reason
+ * `reportCode` is the grouping key.
+ */
+export class PasskeyMasterKeyUnreadableError extends AppError {
+    constructor(
+        public readonly step: PasskeyMasterKeyStep,
+        public readonly reason: string,
+    ) {
+        super(`passkey ${step} could not read the master key: ${reason}`, {
+            category: ErrorCategory.KMS,
+            reportCode: `passkeys.master_key.${reason}`,
+        })
+        this.name = 'PasskeyMasterKeyUnreadableError'
     }
 }

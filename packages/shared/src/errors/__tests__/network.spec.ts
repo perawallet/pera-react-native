@@ -20,6 +20,7 @@ import {
     getNetworkErrorMessageKeys,
     isChainRefusedError,
     isConnectivityError,
+    isDeviceAttestationRefusedError,
     isNotFoundError,
     isPeraNetworkError,
 } from '../network'
@@ -271,6 +272,17 @@ describe('getNetworkErrorMessageKeys', () => {
         ).toEqual(keysFor('errors.integrity.unavailable'))
     })
 
+    it('maps a device attestation refusal → errors.general, ahead of the 403 branch', () => {
+        expect(
+            getNetworkErrorMessageKeys(
+                new PeraNetworkError('client', {
+                    status: 403,
+                    backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                }),
+            ),
+        ).toEqual(keysFor('errors.general'))
+    })
+
     it('maps offline → errors.network.no_connection', () => {
         expect(
             getNetworkErrorMessageKeys(new PeraNetworkError('offline')),
@@ -403,6 +415,62 @@ describe('isChainRefusedError', () => {
         expect(
             isChainRefusedError(new PeraServiceUnavailableError(scope)),
         ).toBe(false)
+    })
+})
+
+describe('isDeviceAttestationRefusedError', () => {
+    it.each([
+        [403, 'APP_INTEGRITY_TOKEN_REQUIRED'],
+        [401, 'APP_INTEGRITY_TOKEN_INVALID'],
+    ])('is true for a %i with code %s', (status, backendCode) => {
+        expect(
+            isDeviceAttestationRefusedError(
+                new PeraNetworkError('client', { status, backendCode }),
+            ),
+        ).toBe(true)
+    })
+
+    it.each([
+        ['a codeless 403', new PeraNetworkError('client', { status: 403 })],
+        [
+            'a 403 for another reason',
+            new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'pair_restricted_in_country',
+            }),
+        ],
+        [
+            'a 403 closed to the platform',
+            new PeraNetworkError('client', {
+                status: 403,
+                backendCode: 'APP_INTEGRITY_PLATFORM_NOT_ALLOWED',
+            }),
+        ],
+        [
+            'a 422 chain refusal',
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'chain_not_enabled',
+            }),
+        ],
+        [
+            'a 500 carrying an integrity code',
+            new PeraNetworkError('server', {
+                status: 500,
+                backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+            }),
+        ],
+        [
+            'the extension integrity error',
+            new IntegrityRequiredError({
+                code: 'APP_INTEGRITY_TOKEN_REQUIRED',
+                status: 403,
+                hadToken: false,
+            }),
+        ],
+        ['a plain error', new Error('APP_INTEGRITY_TOKEN_REQUIRED')],
+    ])('is false for %s', (_label, error) => {
+        expect(isDeviceAttestationRefusedError(error)).toBe(false)
     })
 })
 

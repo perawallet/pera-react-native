@@ -1684,7 +1684,8 @@
             "invalid_key": "La clé de signature de ce compte est invalide.",
             "generic": "Un problème est survenu lors de l’accès à votre clé de signature.",
             "missing_entropy": "La passphrase de récupération de ce wallet ne peut pas être lue sur cet appareil. Restaurez-la depuis « Voir la passphrase ».",
-            "passphrase_mismatch": "Cette passphrase ne correspond pas à ce wallet. Vérifiez chaque mot et leur ordre, puis réessayez."
+            "passphrase_mismatch": "Cette passphrase ne correspond pas à ce wallet. Vérifiez chaque mot et leur ordre, puis réessayez.",
+            "master_key_unreadable": "Pera n’a pas pu lire les clés stockées sur cet appareil. Fermez puis rouvrez Pera, puis réessayez. Ne supprimez pas et ne réinstallez pas l’application : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
         },
         "connections": {
             "invalid_payload": "Une application a envoyé une demande que Pera n’a pas pu comprendre. Veuillez vérifier l’application, puis réessayer.",
@@ -4637,6 +4638,10 @@
             "provider_unavailable_body": "Le fournisseur est indisponible pour le moment. Veuillez réessayer dans un instant.",
             "quote_mismatch_body": "Les transactions du fournisseur ne correspondaient pas à cette cotation, rien n’a donc été signé. Veuillez réessayer ou choisir un autre fournisseur.",
             "quote_mismatch_single_body": "Les transactions du fournisseur ne correspondaient pas à cette cotation, rien n’a donc été signé. Veuillez réessayer plus tard.",
+            "simulation_refused_body": "Pera a vérifié l’ordre de ce fournisseur et il prélèverait sur votre compte plus que ce que vous échangez, rien n’a donc été signé. Veuillez essayer un autre fournisseur.",
+            "simulation_refused_single_body": "Pera a vérifié l’ordre de ce fournisseur et il prélèverait sur votre compte plus que ce que vous échangez, rien n’a donc été signé. Veuillez réessayer plus tard.",
+            "simulation_refused_after_approval_body": "Pera a vérifié le swap de ce fournisseur et il prélèverait sur votre compte plus que ce que vous échangez, seule l’approbation du jeton a donc été signée. Veuillez essayer un autre fournisseur.",
+            "simulation_refused_after_approval_single_body": "Pera a vérifié le swap de ce fournisseur et il prélèverait sur votre compte plus que ce que vous échangez, seule l’approbation du jeton a donc été signée. Veuillez réessayer plus tard.",
             "unsupported_order_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Choisissez un autre fournisseur.",
             "unsupported_order_single_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Veuillez réessayer plus tard.",
             "signing_failed_body": "La transaction n’a pas pu être signée, elle n’a donc pas été envoyée. Veuillez réessayer.",

@@ -169,7 +169,7 @@ Add Account To Wallet
     END
     # The name field takes focus and the keyboard lifts the button; a tap while it moves misses.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Contains Element    ${MORE_BUTTON}    timeout=60s
     # The PIN prompt and banners can come back after an account is added.
     Wait Clear Of Startup Prompts
@@ -364,9 +364,9 @@ Select Watch Account
     Wait Until Page Contains Element    ${WATCH_ADDRESS_INPUT}    timeout=20s
     Type Exactly    ${WATCH_ADDRESS_INPUT}    ${address}
     Dismiss Keyboard
-    Tap    ${WATCH_SUBMIT_BUTTON}
+    Tap Until    ${WATCH_SUBMIT_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Contains Element    ${MORE_BUTTON}    timeout=60s
     Wait Clear Of Startup Prompts
     Go Home

@@ -37,6 +37,7 @@ import type {
 import { createDefaultShims } from '@algorandfoundation/react-native-keystore'
 import { createPeraKeystore } from '../createKeystore'
 import { SECP256K1_ALGORITHM } from '../shims/secp256k1'
+import { legacyEd25519Shim } from '../shims/legacyEd25519'
 
 const deps = () => ({
     store: new Store<KeyStoreState>({ keys: [], status: 'idle' }),
@@ -57,12 +58,13 @@ describe('createPeraKeystore', () => {
         expect(createPeraKeystore(deps())).not.toHaveProperty('falcon')
     })
 
-    // The list must be exactly the engine's own default set plus secp256k1.
+    // The list must be exactly the engine's own default set plus secp256k1 and
+    // the `EdDSA` alias.
     // `createDefaultShims` wraps the bundled dp256 binding in
     // `withSubtleDerivedMainKey` only when no `dp256` override is passed, so
     // anything beyond `{ falcon }` would move the passkey main key onto the
     // pure-JS 210,000-iteration PBKDF2. See `passkeyMainKeyDerivation.spec.ts`.
-    it('builds the default shims with the loaded Falcon binding, then adds secp256k1', async () => {
+    it('builds the default shims with the loaded Falcon binding, then adds secp256k1 and the EdDSA alias', async () => {
         const { shims } = createPeraKeystore(deps()) as unknown as {
             shims: () => Promise<SubtleShim[]>
         }
@@ -72,9 +74,11 @@ describe('createPeraKeystore', () => {
         expect(createDefaultShims).toHaveBeenCalledWith({
             falcon: falconBinding,
         })
-        expect(resolved).toHaveLength(2)
+        expect(resolved).toHaveLength(3)
         expect(resolved[0]).toBe(defaultShim)
         expect(resolved[1].algorithm).toBe(SECP256K1_ALGORITHM)
+        expect(resolved[2]).toBe(legacyEd25519Shim)
+        expect(resolved[2].algorithm).toBeUndefined()
     })
 
     it('wires the caller-owned store and hooks rather than fresh ones', () => {

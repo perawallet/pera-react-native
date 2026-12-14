@@ -139,6 +139,17 @@ describe('swapQuoteFailureOf', () => {
         expect(swapQuoteFailureOf(error)).toEqual(expected)
     })
 
+    it('maps a guarded route refusing the device attestation', () => {
+        const error = new PeraNetworkError('client', {
+            status: 403,
+            backendCode: 'APP_INTEGRITY_TOKEN_REQUIRED',
+        })
+
+        expect(swapQuoteFailureOf(error)).toEqual({
+            kind: 'unavailable-on-device',
+        })
+    })
+
     it('carries the minimum of a too-low refusal as a Decimal', () => {
         const error = routerRefusal(422, {
             error: 'Too low',

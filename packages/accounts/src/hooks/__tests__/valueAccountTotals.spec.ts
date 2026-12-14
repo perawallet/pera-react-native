@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
-import { valueAccountTotals } from '../valueAccountTotals'
+import { priceChange24hOf, valueAccountTotals } from '../valueAccountTotals'
 
 const totals = (
     nativeAmount: Decimal.Value,
@@ -23,6 +23,9 @@ const totals = (
     nativeUsdPrice:
         nativeUsdPrice === null ? null : new Decimal(nativeUsdPrice),
     nonNativeUsdValue: new Decimal(nonNativeUsdValue),
+    nativeUsdChange24hPercent: null,
+    nonNativeUsdChange24h: new Decimal(0),
+    nonNativeUsdValueWithChange24h: new Decimal(0),
     holdingsCount: 2,
     missingMetadataCount: 0,
 })
@@ -83,5 +86,45 @@ describe('valueAccountTotals', () => {
         expect(valued.nativeValue).toEqual(new Decimal(0))
         expect(valued.usdValue).toEqual(new Decimal(0))
         expect(valued.fiatValue).toEqual(new Decimal(0))
+    })
+})
+
+describe('the 24h price change', () => {
+    it('adds the native move, measured from its stored percent, to the non-native one', () => {
+        // 10 native at $2 = $20 after +25%, so $16 a day ago: +$4. Non-native: +$1 on $6.
+        const valued = valueAccountTotals(
+            {
+                ...totals(10, 2, 6),
+                nativeUsdChange24hPercent: new Decimal(25),
+                nonNativeUsdChange24h: new Decimal(1),
+                nonNativeUsdValueWithChange24h: new Decimal(6),
+            },
+            true,
+        )
+
+        expect(valued.usdChange24h).toEqual(new Decimal(5))
+        expect(valued.usdValueWithChange24h).toEqual(new Decimal(26))
+    })
+
+    it('leaves out a native asset with no stored change, or one that fell 100%', () => {
+        for (const percent of [null, new Decimal(-100)]) {
+            const valued = valueAccountTotals(
+                { ...totals(10, 2), nativeUsdChange24hPercent: percent },
+                true,
+            )
+            expect(valued.usdChange24h.isZero()).toBe(true)
+            expect(valued.usdValueWithChange24h.isZero()).toBe(true)
+        }
+    })
+
+    it('reads a change as a percentage of the value a day ago', () => {
+        expect(priceChange24hOf(new Decimal(5), new Decimal(26))).toEqual({
+            usdChange: new Decimal(5),
+            percentage: new Decimal(5).div(21).times(100),
+        })
+    })
+
+    it('has no change when nothing measured has a stored one', () => {
+        expect(priceChange24hOf(new Decimal(0), new Decimal(0))).toBeNull()
     })
 })

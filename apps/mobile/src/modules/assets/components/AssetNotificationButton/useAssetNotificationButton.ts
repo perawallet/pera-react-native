@@ -18,7 +18,10 @@ import {
     useChainCapability,
     useIsCapabilityRestricted,
 } from '@perawallet/wallet-core-chain-shared'
-import { useToggleAssetPriceAlertMutation } from '@perawallet/wallet-core-assets'
+import {
+    useIsAssetTrackable,
+    useToggleAssetPriceAlertMutation,
+} from '@perawallet/wallet-core-assets'
 import {
     PeraServiceUnavailableError,
     type Optional,
@@ -41,8 +44,13 @@ export const useAssetNotificationButton = (
         isLoading,
         isUnavailableOnNetwork: isMutationUnavailable,
     } = useToggleAssetPriceAlertMutation({ scope })
+    const isTrackable = useIsAssetTrackable(scope, assetId)
     const isUnavailableOnNetwork = isMutationUnavailable || !hasPriceAlerts
-    const isVisible = !isUnavailableOnNetwork || isRestricted
+    // Where the network has price alerts, an asset the backend refuses (a 404)
+    // hides the bell; one still loading keeps it, disabled.
+    const isVisible = isUnavailableOnNetwork
+        ? isRestricted
+        : isTrackable !== false
 
     const handleToggleNotifications = useCallback(() => {
         // Stays reachable (not truly disabled) so the tap can explain why,
@@ -72,7 +80,10 @@ export const useAssetNotificationButton = (
         handleToggleNotifications,
         isVisible,
         isDisabled:
-            !deviceId || isNotificationsEnabled === undefined || isLoading,
+            !deviceId ||
+            isNotificationsEnabled === undefined ||
+            isLoading ||
+            isTrackable === undefined,
         isUnavailableOnNetwork,
     }
 }

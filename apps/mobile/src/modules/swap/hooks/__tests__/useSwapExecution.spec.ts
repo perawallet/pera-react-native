@@ -1017,6 +1017,68 @@ describe('useSwapExecution', () => {
         },
     )
 
+    it.each([
+        [
+            {
+                phase: 'prepare',
+                reason: 'simulation-refused',
+                isApprovalSent: false,
+            },
+            true,
+            'swap.execution.simulation_refused_body',
+            'swap.execution.failed_title.prepare',
+        ],
+        [
+            {
+                phase: 'prepare',
+                reason: 'simulation-refused',
+                isApprovalSent: false,
+            },
+            false,
+            'swap.execution.simulation_refused_single_body',
+            'swap.execution.failed_title.prepare',
+        ],
+        [
+            {
+                phase: 'prepare',
+                reason: 'simulation-refused',
+                isApprovalSent: true,
+                step: 'swap',
+            },
+            true,
+            'swap.execution.simulation_refused_after_approval_body',
+            'swap.execution.failed_title.swap',
+        ],
+        [
+            {
+                phase: 'prepare',
+                reason: 'simulation-refused',
+                isApprovalSent: true,
+                step: 'swap',
+            },
+            false,
+            'swap.execution.simulation_refused_after_approval_single_body',
+            'swap.execution.failed_title.swap',
+        ],
+    ] as const)(
+        'maps the refused simulation %o (provider choice: %s) to %s',
+        async (failure, canChooseProvider, message, title) => {
+            failWith(failure)
+            const { result } = renderHook(() =>
+                useSwapExecution({ canChooseProvider }),
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                message,
+                title,
+            })
+        },
+    )
+
     describe('re-pricing a quote that is about to lapse', () => {
         const nearlyExpired = () =>
             makeQuote('quote-old', { fetchedAt: Date.now() - 50_000 })

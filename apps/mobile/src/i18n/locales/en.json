@@ -1684,7 +1684,8 @@
             "invalid_key": "The signing key for this account is invalid.",
             "generic": "Something went wrong accessing your signing key.",
             "missing_entropy": "This wallet's recovery passphrase can't be read on this device. Restore it from View passphrase.",
-            "passphrase_mismatch": "This passphrase doesn't match this wallet. Check each word and its order, then try again."
+            "passphrase_mismatch": "This passphrase doesn't match this wallet. Check each word and its order, then try again.",
+            "master_key_unreadable": "Pera couldn't read the keys stored on this device. Close and reopen Pera, then try again. Don't delete or reinstall the app: the keys to your wallets are stored on this device and could be lost."
         },
         "connections": {
             "invalid_payload": "An app sent a request Pera couldn't understand. Please check the app and try again.",
@@ -4637,6 +4638,10 @@
             "provider_unavailable_body": "The provider is unavailable right now. Try again in a moment.",
             "quote_mismatch_body": "The provider's transactions didn't match this quote, so nothing was signed. Try again or choose another provider.",
             "quote_mismatch_single_body": "The provider's transactions didn't match this quote, so nothing was signed. Try again later.",
+            "simulation_refused_body": "Pera checked this provider's order and it would take more from your account than you're swapping, so nothing was signed. Try another provider.",
+            "simulation_refused_single_body": "Pera checked this provider's order and it would take more from your account than you're swapping, so nothing was signed. Try again later.",
+            "simulation_refused_after_approval_body": "Pera checked this provider's swap and it would take more from your account than you're swapping, so only the token approval was signed. Try another provider.",
+            "simulation_refused_after_approval_single_body": "Pera checked this provider's swap and it would take more from your account than you're swapping, so only the token approval was signed. Try again later.",
             "unsupported_order_body": "Pera can't complete this provider's order, so nothing was signed. Choose another provider.",
             "unsupported_order_single_body": "Pera can't complete this provider's order, so nothing was signed. Try again later.",
             "signing_failed_body": "The transaction couldn't be signed, so it wasn't sent. Try again.",

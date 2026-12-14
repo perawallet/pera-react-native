@@ -156,6 +156,20 @@ const QUOTE_MISMATCH_BODY: FailureBody = {
     singleProviderBody: i18nKey('swap.execution.quote_mismatch_single_body'),
 }
 
+const SIMULATION_REFUSED_BODY: FailureBody = {
+    body: i18nKey('swap.execution.simulation_refused_body'),
+    singleProviderBody: i18nKey(
+        'swap.execution.simulation_refused_single_body',
+    ),
+}
+
+const SIMULATION_REFUSED_AFTER_APPROVAL_BODY: FailureBody = {
+    body: i18nKey('swap.execution.simulation_refused_after_approval_body'),
+    singleProviderBody: i18nKey(
+        'swap.execution.simulation_refused_after_approval_single_body',
+    ),
+}
+
 const UNSUPPORTED_ORDER_BODY: FailureBody = {
     body: i18nKey('swap.execution.unsupported_order_body'),
     singleProviderBody: i18nKey('swap.execution.unsupported_order_single_body'),
@@ -249,6 +263,16 @@ export const useSwapExecution = ({
                 case 'quote-mismatch': {
                     return {
                         message: bodyOf(QUOTE_MISMATCH_BODY),
+                        title: stepTitle,
+                    }
+                }
+                case 'simulation-refused': {
+                    return {
+                        message: bodyOf(
+                            failure.isApprovalSent
+                                ? SIMULATION_REFUSED_AFTER_APPROVAL_BODY
+                                : SIMULATION_REFUSED_BODY,
+                        ),
                         title: stepTitle,
                     }
                 }

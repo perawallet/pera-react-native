@@ -19,7 +19,7 @@ import {
     type ErrorMessageKeys,
 } from './base'
 import { isRawPlatformNetworkError } from './expected'
-import { isIntegrityRequiredError } from './integrity'
+import { isIntegrityRefusalCode, isIntegrityRequiredError } from './integrity'
 import { isPeraServiceUnavailableError } from './pera-service'
 import type { Nullable, Optional } from '../utils/types'
 
@@ -260,6 +260,16 @@ export const isChainRefusedError = (error: unknown): boolean =>
         CHAIN_REFUSAL_CODES.includes(error.backendCode))
 
 /**
+ * A guarded route refused this device's attestation: a 401 or 403 carrying an
+ * `APP_INTEGRITY_*` code the device can't satisfy. Native only, since the web
+ * build raises an `IntegrityRequiredError` for its own refusals instead.
+ */
+export const isDeviceAttestationRefusedError = (error: unknown): boolean =>
+    isPeraNetworkError(error) &&
+    (error.status === 401 || error.status === 403) &&
+    isIntegrityRefusalCode(error.backendCode)
+
+/**
  * True when the failure means the device has no usable connection —
  * a typed offline PeraNetworkError, the fail-fast NoConnectionError thrown
  * by the mutation policy, or a raw ky/fetch network error that was never
@@ -320,6 +330,8 @@ export const getNetworkErrorMessageKeys = (
     if (isIntegrityRequiredError(error)) return INTEGRITY_KEYS
 
     if (!isPeraNetworkError(error)) return GENERAL_KEYS
+    // The refusal is about this device's attestation, not the user's access.
+    if (isDeviceAttestationRefusedError(error)) return GENERAL_KEYS
 
     switch (error.kind) {
         case 'offline': {

@@ -261,7 +261,7 @@ Add Participant
     Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${address}
     ${add}=    Test Id    address-search-add-icon
     Wait Until Page Contains Element    ${add}    timeout=15s
-    Tap    ${add}
+    Tap Until Gone    ${add}    ${ADDRESS_SEARCH_INPUT}
     Wait Until Participant Sheet Closed    20s
 
 Add Own Account As Participant
@@ -465,9 +465,9 @@ Ensure Watch Account
     ${new}=    Run Keyword And Return Status
     ...    Expect Element    ${WATCH_SUBMIT_BUTTON}    enabled    timeout=2s    loglevel=NONE
     IF    not ${new}    RETURN
-    Tap    ${WATCH_SUBMIT_BUTTON}
+    Tap Until    ${WATCH_SUBMIT_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
-    Tap    ${ACCOUNT_FINISH_BUTTON}
+    Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Does Not Contain Element    ${ACCOUNT_FINISH_BUTTON}    timeout=30s
 
 Open Import Link

@@ -13,10 +13,21 @@
 import { isHTTPError } from 'ky'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { readBearerExpiry } from '../utils/jwt'
+import type { Optional } from '../utils/types'
 import { AppError, ErrorCategory, ErrorSeverity } from './base'
 
 const INTEGRITY_CODE_PREFIX = 'APP_INTEGRITY_'
 const PLATFORM_NOT_ALLOWED_CODE = 'APP_INTEGRITY_PLATFORM_NOT_ALLOWED'
+
+/**
+ * True for an `APP_INTEGRITY_*` code refusing the request's integrity
+ * credential. `APP_INTEGRITY_PLATFORM_NOT_ALLOWED` is not one: the route is
+ * closed to the platform and no token opens it.
+ */
+export const isIntegrityRefusalCode = (code: Optional<string>): boolean =>
+    code !== undefined &&
+    code.startsWith(INTEGRITY_CODE_PREFIX) &&
+    code !== PLATFORM_NOT_ALLOWED_CODE
 
 type IntegrityRefusal = {
     /** The backend's `APP_INTEGRITY_*` code; null when it sent none (a bare 401). */
