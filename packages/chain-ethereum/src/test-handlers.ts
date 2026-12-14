@@ -75,6 +75,7 @@ export {
 } from './contracts/api/msw-handlers'
 export type { EvmContractAbiResponse } from './contracts/api/schema'
 export {
+    peraEvmSimulationHandlers,
     simulationRevertedResponse,
     simulationSuccessResponse,
     simulationUnavailableResponse,

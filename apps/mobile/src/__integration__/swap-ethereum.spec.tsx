@@ -66,7 +66,7 @@ vi.mock('react-i18next', async importOriginal => ({
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     const withBackend = await (
         await import('@packages/chain-ethereum/src/__tests__/pera-backend')
-    ).withEthereumPeraBackend(importOriginal)
+    ).withEthereumPeraBackend(importOriginal, ['simulations'])
     return {
         ...withBackend,
         config: {
@@ -109,8 +109,12 @@ const {
     encodeUnsignedEvmCall,
     evmRpcHandlers,
     evmTransactionReceipt,
+    peraEvmSimulationHandlers,
     readRawEvmTransaction,
+    simulationSuccessResponse,
 } = await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
+const { PERA_URL } =
+    await import('@packages/chain-ethereum/src/__tests__/pera-backend')
 const { kmsCore } = await import('@perawallet/wallet-core-kms')
 const { chainOverridesKey, useRemoteConfigStore } =
     await import('@perawallet/wallet-core-remote-config')
@@ -339,6 +343,24 @@ const TOKEN_DEPOSIT_TX = encodeUnsignedEvmCall(
     encodeErc20Transfer(XO_DEPOSIT_ADDRESS, TOKEN_UNITS),
 )
 const ETHER_SWAP_TX = encodeUnsignedEvmCall(ROUTER, SWAP_DATA, WEI)
+// A selector the denylist doesn't list: only a simulation can tell what it does.
+const UNLISTED_BRIDGE_TX = encodeUnsignedEvmCall(ROUTER, '0x1f2a3b4c')
+const HELD_TOKEN = '0x00000000000000000000000000000000000000bb'
+
+const simulatedLoss = (assetAddress: string, amount: bigint) => ({
+    asset_id: `eip155:1/erc20:${assetAddress.toLowerCase()}`,
+    standard: 'erc20' as const,
+    token_id: null,
+    amount: (-amount).toString(),
+})
+
+const simulatedAllowance = (amount: bigint) => ({
+    contract: TOKEN.toLowerCase(),
+    spender: ROUTER.toLowerCase(),
+    token_id: null,
+    collection_wide: false,
+    allowance: amount.toString(),
+})
 
 const lowerCased = (address?: Nullable<string>) => address?.toLowerCase()
 
@@ -509,6 +531,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         await useRemoteConfigStore.persist.rehydrate()
         vi.spyOn(kmsCore, 'sign').mockImplementation(signWithSenderKey)
         runOnFixtureNode()
+        server.use(...peraEvmSimulationHandlers({ baseUrl: PERA_URL }))
     })
     afterEach(() => {
         host = null
@@ -1242,6 +1265,111 @@ describe('Flow: Swap from an Ethereum account', () => {
         })
         expect(sent).toEqual([])
         expect(kmsCore.sign).not.toHaveBeenCalled()
+        await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
+    })
+
+    it('Given an order through a call the denylist does not list that burns another held token, when the swap runs, then the simulation refuses it, nothing is signed and the order is cancelled', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode()
+        server.use(
+            ...peraEvmSimulationHandlers({
+                baseUrl: PERA_URL,
+                simulation: simulationSuccessResponse([
+                    simulatedLoss(TOKEN, TOKEN_UNITS),
+                    simulatedLoss(HELD_TOKEN, 5n),
+                ]),
+            }),
+        )
+        mockEthereumSwapOrder([UNLISTED_BRIDGE_TX])
+        const { reports } = spyOnSwapSubmissionAndReports()
+
+        const outcome = await api.execute(tokenToEtherQuote())
+
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            phase: 'prepare',
+            title: 'swap.execution.failed_title.prepare',
+            message: 'swap.execution.simulation_refused_single_body',
+        })
+        expect(sent).toEqual([])
+        expect(kmsCore.sign).not.toHaveBeenCalled()
+        await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
+    })
+
+    it('Given an approval then a swap that both simulate within the swap, when the swap runs, then the swap is simulated only once the approval is sent', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode()
+        const simulated: Array<{ to: string; sentBefore: number }> = []
+        server.use(
+            ...peraEvmSimulationHandlers({
+                baseUrl: PERA_URL,
+                simulation: ({ to }) => {
+                    simulated.push({ to, sentBefore: sent.length })
+                    return to.toLowerCase() === TOKEN.toLowerCase()
+                        ? simulationSuccessResponse(
+                              [],
+                              [simulatedAllowance(TOKEN_UNITS)],
+                          )
+                        : simulationSuccessResponse(
+                              [simulatedLoss(TOKEN, TOKEN_UNITS)],
+                              [simulatedAllowance(0n)],
+                          )
+                },
+            }),
+        )
+        mockEthereumSwapOrder([APPROVE_TX, TOKEN_SWAP_TX])
+        spyOnSwapSubmissionAndReports()
+
+        const outcome = await api.execute(tokenToEtherQuote())
+
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+        expect(sent).toHaveLength(2)
+        expect(
+            simulated.map(({ to, sentBefore }) => [lowerCased(to), sentBefore]),
+        ).toEqual([
+            [lowerCased(TOKEN), 0],
+            [lowerCased(ROUTER), 1],
+        ])
+    })
+
+    it('Given an approval then a swap that simulates taking more of the token, when the swap runs, then only the approval is sent and the order is cancelled', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode()
+        server.use(
+            ...peraEvmSimulationHandlers({
+                baseUrl: PERA_URL,
+                simulation: ({ to }) =>
+                    to.toLowerCase() === TOKEN.toLowerCase()
+                        ? simulationSuccessResponse(
+                              [],
+                              [simulatedAllowance(TOKEN_UNITS)],
+                          )
+                        : simulationSuccessResponse([
+                              simulatedLoss(TOKEN, 2n * TOKEN_UNITS),
+                          ]),
+            }),
+        )
+        mockEthereumSwapOrder([APPROVE_TX, TOKEN_SWAP_TX])
+        const { reports } = spyOnSwapSubmissionAndReports()
+
+        const outcome = await api.execute(tokenToEtherQuote())
+
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            phase: 'prepare',
+            title: 'swap.execution.failed_title.swap',
+            message:
+                'swap.execution.simulation_refused_after_approval_single_body',
+        })
+        expect(sent.map(({ to }) => lowerCased(to))).toEqual([
+            lowerCased(TOKEN),
+        ])
         await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
     })
 

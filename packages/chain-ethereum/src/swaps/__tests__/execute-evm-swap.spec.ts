@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { MockInstance } from 'vitest'
 import {
     afterAll,
     afterEach,
@@ -30,6 +31,7 @@ import {
     isAddressEqual,
     keccak256,
     numberToHex,
+    parseAbi,
     parseTransaction,
     serializeTransaction,
 } from 'viem'
@@ -40,6 +42,7 @@ import {
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import type { UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
+import { logger } from '@perawallet/wallet-core-shared'
 import {
     getOpenSubmissionAttempts,
     type SubmissionAttempt,
@@ -75,6 +78,8 @@ import {
     submitAndRecordEthereumTransactions,
     waitForEvmReceipt,
 } from '../../transfer/submission'
+import { fetchEvmTransactionSimulation } from '../../simulation/api/endpoints'
+import type { EvmTransactionSimulation } from '../../simulation/types'
 import { executeEvmSwap } from '../execute-evm-swap'
 
 vi.mock('@perawallet/wallet-core-signing', async importOriginal => {
@@ -96,6 +101,12 @@ vi.mock('../../transfer/submission', async importOriginal => {
             actual.submitAndRecordEthereumTransactions,
         ),
     }
+})
+
+vi.mock('../../simulation/api/endpoints', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('../../simulation/api/endpoints')>()
+    return { ...actual, fetchEvmTransactionSimulation: vi.fn() }
 })
 
 const AMOUNT = 1_000_000n
@@ -136,6 +147,34 @@ const TRANSFER_DATA = encodeFunctionData({
 const DEPOSIT_TX = encodeCall(TOKEN, TRANSFER_DATA)
 // A transfer called on another contract: the denylist refuses it.
 const REFUSED_TX = encodeCall(ROUTER, TRANSFER_DATA)
+
+const HELD_TOKEN = getAddress('0x00000000000000000000000000000000000000bb')
+// Not on the denylist: the validator lets it through, so only a simulation can stop it.
+const BRIDGE_TX = encodeCall(
+    ROUTER,
+    encodeFunctionData({
+        abi: parseAbi(['function bridgeOut(address to, uint256 amount)']),
+        functionName: 'bridgeOut',
+        args: [STRANGER, 1n],
+    }),
+)
+
+const simulatedAs = (
+    assetChanges: Array<[string, bigint]>,
+    approvalChanges: Extract<
+        EvmTransactionSimulation,
+        { status: 'success' }
+    >['approvalChanges'] = [],
+): EvmTransactionSimulation => ({
+    status: 'success',
+    blockNumber: 1,
+    assetChanges: assetChanges.map(([assetId, amount]) => ({
+        assetId,
+        standard: 'erc20',
+        amount: new Decimal(amount.toString()),
+    })),
+    approvalChanges,
+})
 
 const orderOf = (transactions: string[]): SwapOrder => ({
     orderId: 'order-1',
@@ -239,6 +278,9 @@ describe('executeEvmSwap', () => {
     afterAll(() => server.close())
 
     beforeEach(async () => {
+        vi.mocked(fetchEvmTransactionSimulation)
+            .mockReset()
+            .mockResolvedValue({ status: 'unavailable' })
         const database = createTestDatabase()
         teardown = database.teardown
         await initializeDatabase({
@@ -836,5 +878,221 @@ describe('executeEvmSwap', () => {
             baseScope,
             baseScope,
         ])
+    })
+
+    describe('simulation', () => {
+        const simulate = vi.mocked(fetchEvmTransactionSimulation)
+        let warn: MockInstance<typeof logger.warn> | undefined
+
+        afterEach(() => {
+            warn?.mockRestore()
+            warn = undefined
+        })
+
+        const ownPair = (amount: bigint) => ({
+            contract: TOKEN,
+            spender: ROUTER,
+            isCollectionWide: false,
+            amount: new Decimal(amount.toString()),
+        })
+
+        it('simulates the approval before it is signed and the swap only after the approval is mined', async () => {
+            fakeNode({ balance: RICH })
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+            vi.mocked(waitForEvmReceipt).mockClear()
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('success')
+            const [onApproval, onSwap] = simulate.mock.invocationCallOrder
+            const [signsApproval] = vi.mocked(context.addSignRequest).mock
+                .invocationCallOrder
+            const [approvalMined] =
+                vi.mocked(waitForEvmReceipt).mock.invocationCallOrder
+            expect(simulate).toHaveBeenCalledTimes(2)
+            expect(onApproval).toBeLessThan(signsApproval)
+            expect(onSwap).toBeGreaterThan(approvalMined)
+            expect(
+                simulate.mock.calls.map(([, , request]) => request.from),
+            ).toEqual([SENDER, SENDER])
+        })
+
+        it('simulates a token deposit and sends it', async () => {
+            fakeNode({ balance: RICH })
+            simulate.mockResolvedValue(simulatedAs([[TOKEN, -AMOUNT]]))
+            const context = contextOf(orderOf([DEPOSIT_TX]))
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('success')
+            expect(simulate).toHaveBeenCalledTimes(1)
+            expect(simulate.mock.calls[0][2].to).toBe(TOKEN)
+        })
+
+        it('refuses a swap through an unlisted bridge that burns a held token, signing nothing', async () => {
+            const node = fakeNode({ balance: RICH })
+            simulate.mockResolvedValue(
+                simulatedAs([
+                    [TOKEN, -AMOUNT],
+                    [HELD_TOKEN, -5n],
+                ]),
+            )
+            const context = contextOf(orderOf([BRIDGE_TX]))
+
+            const result = await run(context)
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: {
+                    phase: 'prepare',
+                    reason: 'simulation-refused',
+                    isApprovalSent: false,
+                },
+            })
+            expect(context.addSignRequest).not.toHaveBeenCalled()
+            expect(node.sentCount()).toBe(0)
+            await flushCancelReport()
+            expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+        })
+
+        it('refuses a swap that takes twice the amount after its approval landed, leaving only the approval', async () => {
+            const node = fakeNode({ balance: RICH })
+            simulate.mockImplementation(async (_scope, _chain, { to }) =>
+                to === TOKEN
+                    ? simulatedAs(
+                          [],
+                          [
+                              {
+                                  contract: TOKEN,
+                                  spender: ROUTER,
+                                  isCollectionWide: false,
+                                  amount: new Decimal(AMOUNT.toString()),
+                              },
+                          ],
+                      )
+                    : simulatedAs([[TOKEN, -2n * AMOUNT]]),
+            )
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            const result = await run(context)
+
+            expect(result).toEqual({
+                kind: 'failed',
+                failure: {
+                    phase: 'prepare',
+                    reason: 'simulation-refused',
+                    isApprovalSent: true,
+                    step: 'swap',
+                },
+            })
+            expect(context.signed.map(tx => tx.summary?.kind)).toEqual([
+                'approval',
+            ])
+            expect(node.sentCount()).toBe(1)
+            await flushCancelReport()
+            expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+        })
+
+        it('retries a swap that reverts right after its approval and sends it once the retry passes', async () => {
+            fakeNode({ balance: RICH })
+            simulate.mockImplementation(async (_scope, _chain, { to }) =>
+                to === TOKEN
+                    ? simulatedAs([], [ownPair(AMOUNT)])
+                    : simulatedAs([[TOKEN, -AMOUNT]]),
+            )
+            simulate.mockResolvedValueOnce(simulatedAs([], [ownPair(AMOUNT)]))
+            simulate.mockResolvedValueOnce({ status: 'reverted' })
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('success')
+            expect(simulate).toHaveBeenCalledTimes(3)
+            expect(context.signed.map(tx => tx.summary?.kind)).toEqual([
+                'approval',
+                'swap',
+            ])
+        }, 15_000)
+
+        it('does not retry an approval that reverts in simulation', async () => {
+            fakeNode({ balance: RICH })
+            simulate.mockResolvedValueOnce({ status: 'reverted' })
+            simulate.mockResolvedValue(simulatedAs([[TOKEN, -AMOUNT]]))
+            const context = contextOf(orderOf([APPROVE_TX, SWAP_TX]))
+
+            await run(context)
+
+            expect(simulate).toHaveBeenCalledTimes(2)
+        })
+
+        it('lets a swap with no approval spend what is left of an allowance it already held', async () => {
+            fakeNode({ balance: RICH, callResult: allowance(5n * AMOUNT) })
+            simulate.mockResolvedValue(
+                simulatedAs([[TOKEN, -AMOUNT]], [ownPair(4n * AMOUNT)]),
+            )
+            const context = contextOf(orderOf([SWAP_TX]))
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('success')
+            expect(context.signed.map(tx => tx.summary?.kind)).toEqual(['swap'])
+        })
+
+        it('refuses a remaining allowance above what the account held', async () => {
+            fakeNode({ balance: RICH, callResult: allowance(5n * AMOUNT) })
+            simulate.mockResolvedValue(
+                simulatedAs([[TOKEN, -AMOUNT]], [ownPair(6n * AMOUNT)]),
+            )
+            const context = contextOf(orderOf([SWAP_TX]))
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('failed')
+            expect(context.addSignRequest).not.toHaveBeenCalled()
+        })
+
+        it('does not refuse a swap over an allowance it could not read', async () => {
+            fakeNode({ balance: RICH })
+            simulate.mockResolvedValue(
+                simulatedAs([[TOKEN, -AMOUNT]], [ownPair(9n * AMOUNT)]),
+            )
+            warn = vi.spyOn(logger, 'warn')
+            const context = contextOf(orderOf([SWAP_TX]))
+
+            const result = await run(context)
+
+            expect(result.kind).toBe('success')
+            expect(warn).toHaveBeenCalledWith(
+                '[swap] allowance read failed',
+                expect.anything(),
+            )
+        })
+
+        it.each([
+            ['no simulation is available', { status: 'unavailable' }],
+            ['the request fails', new Error('timeout')],
+        ])(
+            'goes ahead on the denylist and logs the gap when %s',
+            async (_, answer) => {
+                fakeNode({ balance: RICH })
+                if (answer instanceof Error) {
+                    simulate.mockRejectedValue(answer)
+                } else {
+                    simulate.mockResolvedValue(
+                        answer as EvmTransactionSimulation,
+                    )
+                }
+                warn = vi.spyOn(logger, 'warn')
+                const context = contextOf(orderOf([SWAP_TX]))
+
+                const result = await run(context)
+
+                expect(result.kind).toBe('success')
+                expect(warn).toHaveBeenCalledWith(
+                    '[swap] no simulation, signing on the denylist alone',
+                    expect.objectContaining({ step: 'swap' }),
+                )
+            },
+        )
     })
 })

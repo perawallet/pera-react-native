@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { erc20Abi, getAddress } from 'viem'
+import { erc20Abi, getAddress, maxUint256 } from 'viem'
 import type { Address, Hex, PublicClient } from 'viem'
 import type {
     ChainContext,
@@ -72,6 +72,11 @@ import {
     decodeSwapTransaction,
     type EvmSwapCall,
 } from './decode-swap-transaction'
+import {
+    evmSwapCallLimitsOf,
+    simulateEvmSwapCall,
+    type EvmSwapCallLimits,
+} from './simulate-swap-call'
 import { evmShortfallOf } from './source-cost'
 import {
     validateEvmSwapTransactions,
@@ -186,7 +191,11 @@ const requestSignature = (
     })
 
 /** `maxCost` in wei: what the transaction could spend of the native asset, an OP-stack surcharge with its headroom included. */
-type BuiltCall = { unsigned: UnsignedTransaction; maxCost: bigint }
+type BuiltCall = {
+    unsigned: UnsignedTransaction
+    transaction: EvmPricedTransaction
+    maxCost: bigint
+}
 
 const buildCall = async (
     client: PublicClient,
@@ -222,6 +231,7 @@ const buildCall = async (
     }
     return {
         unsigned: { scope, payload, summary, chainData: { family: 'evm' } },
+        transaction,
         maxCost:
             value +
             fees.gasLimit * maxFeePerGas +
@@ -259,6 +269,7 @@ const buildAndSign = async (
     step: SwapTransactionStep,
     { signingSource }: ExecuteSwapParams,
     { scope, addSignRequest }: SwapExecutionContext,
+    check: { limits: EvmSwapCallLimits; isApprovalSent: boolean },
 ): Promise<SignedCall | ExecuteSwapResult> => {
     let built: BuiltCall
     let shortfall: ReturnType<typeof evmShortfallOf>
@@ -288,6 +299,32 @@ const buildAndSign = async (
             step,
         })
     }
+    const verdict = await simulateEvmSwapCall({
+        scope,
+        chain,
+        sender,
+        transaction: built.transaction,
+        limits: check.limits,
+        isRetriedOnRevert: check.isApprovalSent,
+    })
+    if (verdict.kind === 'overreach') {
+        logger.warn('[swap] simulation refused the order', {
+            step,
+            reason: verdict.reason,
+        })
+        return failed({
+            phase: 'prepare',
+            reason: 'simulation-refused',
+            isApprovalSent: check.isApprovalSent,
+            ...(check.isApprovalSent && { step: 'swap' as const }),
+        })
+    }
+    if (verdict.kind === 'unchecked') {
+        logger.warn('[swap] no simulation, signing on the denylist alone', {
+            step,
+            reason: verdict.reason,
+        })
+    }
     try {
         return {
             unsigned: built.unsigned,
@@ -314,6 +351,7 @@ const sendApproval = async (
     { approval, swap }: EvmSwapPlan & { approval: EvmSwapCall },
     input: ExecuteSwapParams,
     context: SwapExecutionContext,
+    limits: EvmSwapCallLimits,
 ): Promise<string | ExecuteSwapResult> => {
     const standard = decodeEvmStandardCall({ ...approval, from: sender })
     const summary = spendApprovalSummary(sender, swap.to, {
@@ -333,6 +371,7 @@ const sendApproval = async (
         'approval',
         input,
         context,
+        { limits, isApprovalSent: false },
     )
     if (!isSignedCall(outcome)) return outcome
     try {
@@ -373,9 +412,11 @@ const isRefusedUnsent = (error: unknown): boolean =>
 /**
  * Runs a quote through preflight → order → check → approve → swap → report.
  * The approval and the swap go separately because the swap can't be priced
- * until the allowance is mined. Waits for the swap's receipt, unlike the
- * Algorand path that needs no wait: the caller refreshes balances and announces
- * the outcome as soon as this resolves.
+ * until the allowance is mined, which also lets the swap be simulated against
+ * the account as the approval left it. Each transaction is simulated before its
+ * signature, and an order that takes more than the swap is refused. Waits for
+ * the swap's receipt, unlike the Algorand path that needs no wait: the caller
+ * refreshes balances and announces the outcome as soon as this resolves.
  */
 export const executeEvmSwap = async ({
     ctx,
@@ -444,20 +485,36 @@ export const executeEvmSwap = async ({
         return failed({ phase: 'prepare', reason: 'quote-mismatch' })
     }
 
+    const amount = toBigInt(quote.request.sourceAmount)
     let approval: Nullable<EvmSwapCall> = plan.approval
-    if (approval) {
-        // The router may not check: a failed read only costs a second approval,
+    let allowanceBefore = 0n
+    if (plan.sourceToken !== null && !plan.isPaidOutLater) {
+        const token = plan.sourceToken
+        const read = () =>
+            readEvmAllowance(client, {
+                token,
+                owner: sender,
+                spender: plan.swap.to,
+            })
+        // The router may not check, so a failed read only costs a second approval,
         // still bounded by the swap.
-        const allowance = await readEvmAllowance(client, {
-            token: approval.to,
-            owner: sender,
-            spender: plan.swap.to,
-        }).catch((error: unknown) => {
-            logger.warn('[swap] allowance read failed', { error: `${error}` })
-            return 0n
-        })
-        if (allowance >= toBigInt(quote.request.sourceAmount)) {
-            approval = null
+        const held = await read()
+            .catch(() => read())
+            .catch((error: unknown) => {
+                logger.warn('[swap] allowance read failed', {
+                    error: `${error}`,
+                })
+                return null
+            })
+        if (held === null) {
+            // With no approval going out the swap spends an allowance of unknown
+            // size, so its remaining allowance can't be judged against a bound.
+            if (!approval) allowanceBefore = maxUint256
+        } else {
+            allowanceBefore = held
+            if (approval && held >= amount) {
+                approval = null
+            }
         }
     }
 
@@ -476,6 +533,12 @@ export const executeEvmSwap = async ({
             { ...plan, approval },
             input,
             context,
+            evmSwapCallLimitsOf({
+                plan,
+                step: 'approval',
+                amount,
+                allowanceBefore,
+            }),
         )
         if (typeof outcome !== 'string') {
             cancelOrder()
@@ -526,6 +589,15 @@ export const executeEvmSwap = async ({
         'swap',
         input,
         context,
+        {
+            limits: evmSwapCallLimitsOf({
+                plan,
+                step: 'swap',
+                amount,
+                allowanceBefore,
+            }),
+            isApprovalSent: approval !== null,
+        },
     )
     if (!isSignedCall(outcome)) {
         cancelOrder()
