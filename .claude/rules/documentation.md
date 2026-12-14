@@ -1,7 +1,7 @@
 ---
 paths:
-  - '**/*.md'
-  - 'docs/**'
+    - '**/*.md'
+    - 'docs/**'
 ---
 
 # Documentation (CRITICAL)

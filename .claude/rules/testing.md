@@ -1,10 +1,10 @@
 ---
 paths:
-  - '**/__tests__/**'
-  - '**/__integration__/**'
-  - '**/*.spec.ts'
-  - '**/*.spec.tsx'
-  - '**/test-utils/**'
+    - '**/__tests__/**'
+    - '**/__integration__/**'
+    - '**/*.spec.ts'
+    - '**/*.spec.tsx'
+    - '**/test-utils/**'
 ---
 
 # Testing

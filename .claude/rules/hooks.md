@@ -1,8 +1,8 @@
 ---
 paths:
-  - '**/hooks/**'
-  - '**/use*.ts'
-  - '**/*.tsx'
+    - '**/hooks/**'
+    - '**/use*.ts'
+    - '**/*.tsx'
 ---
 
 # Hooks (CRITICAL)
