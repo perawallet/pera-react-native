@@ -24,6 +24,7 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 import type { PasskeyAutofillService } from '@perawallet/wallet-extension-passkey-autofill'
 import {
     PasskeyAutofillBootstrapError,
@@ -71,9 +72,8 @@ const HD_ROOT_KEY_TYPES = new Set<string>([
 
 /**
  * The deterministic-P256 main key's `metadata.scheme`, restated rather than
- * imported from `@perawallet/wallet-extension-provider`: this file's imports
- * are keystore-level only, and drift between the two copies is pinned on both
- * sides (`bootstrapPasskeyAutofill.spec.ts`, `0003-mint-passkey-main-key.spec.ts`).
+ * imported from `@perawallet/wallet-extension-provider`; drift between the two
+ * copies is pinned on both sides (`bootstrapPasskeyAutofill.spec.ts`, `0003-mint-passkey-main-key.spec.ts`).
  */
 const PASSKEY_MAIN_KEY_SCHEME = 'pbkdf2-p256'
 
@@ -204,6 +204,16 @@ const runBootstrap = async (
                     { step: 'bootstrapPasskeyAutofill' },
                 )
                 return 'skipped'
+            }
+            // Launch maintenance already reports the key's state by fault name,
+            // and this re-runs on every foreground, so the raw Keychain message
+            // stays out of the crash reporter.
+            if (isMasterKeyReadError(err)) {
+                logger.warn(
+                    'Master key unreadable; skipping passkey autofill bootstrap',
+                    { step: 'bootstrapPasskeyAutofill' },
+                )
+                return 'failed'
             }
             throw err
         }
@@ -420,7 +430,13 @@ const mintAnchoredMainKey = async (
         return true
     } catch (err) {
         // Registration falls back to the anchored root; the next refresh retries.
-        logger.error(err as Error, { step: 'mintPasskeyMainKey' })
+        if (isMasterKeyReadError(err)) {
+            logger.warn('Master key unreadable; passkey main key not minted', {
+                step: 'mintPasskeyMainKey',
+            })
+        } else {
+            logger.error(err as Error, { step: 'mintPasskeyMainKey' })
+        }
         return false
     }
 }

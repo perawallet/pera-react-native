@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
 
     return {
         readMasterKey: vi.fn(),
+        isMasterKeyReadError: vi.fn(),
         store,
         storage: {
             getAllKeys: () => [...store.keys()],
@@ -89,6 +90,10 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
                 : value,
         ),
     openData: mocks.openData,
+}))
+
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    isMasterKeyReadError: mocks.isMasterKeyReadError,
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -187,6 +192,7 @@ describe('bootstrapPasskeyAutofill', () => {
         __resetBootstrapForTests()
         mocks.store.clear()
         mocks.readMasterKey.mockResolvedValue(Buffer.from(MASTER_KEY))
+        mocks.isMasterKeyReadError.mockReturnValue(false)
     })
 
     it('pushes the master key, HD root id, intent actions, then refreshes identities', async () => {
@@ -490,6 +496,32 @@ describe('bootstrapPasskeyAutofill', () => {
             expect(service.setMainKeyId).toHaveBeenCalledWith(
                 'a-orphan-passkey-main',
             )
+            expect(mocks.error).not.toHaveBeenCalled()
+        })
+
+        it('warns and falls back to the anchored root when minting cannot read the master key', async () => {
+            const service = makeService()
+            await seedOrphanedMainKey()
+            await seedAnchoredRoot('wallet-a')
+            mocks.isMasterKeyReadError.mockReturnValue(true)
+
+            await expect(
+                bootstrapPasskeyAutofill({
+                    service: service as never,
+                    intentActions,
+                    getPasskeyAnchorSeedIds: () => new Set(['wallet-a']),
+                    mintPasskeyMainKey: vi
+                        .fn()
+                        .mockRejectedValue(new Error('keychain failed')),
+                }),
+            ).resolves.toBe('ready')
+
+            expect(service.setRegistrationParentKeyId).toHaveBeenCalledWith(
+                'wallet-a',
+            )
+            expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), {
+                step: 'mintPasskeyMainKey',
+            })
             expect(mocks.error).not.toHaveBeenCalled()
         })
 
@@ -797,6 +829,25 @@ describe('bootstrapPasskeyAutofill', () => {
         expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
             step: 'bootstrapPasskeyAutofill',
         })
+        expect(service.setMasterKey).not.toHaveBeenCalled()
+    })
+
+    it('warns instead of reporting an error when the master key cannot be read', async () => {
+        const service = makeService()
+        mocks.readMasterKey.mockRejectedValue(new Error('keychain failed'))
+        mocks.isMasterKeyReadError.mockReturnValue(true)
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+            }),
+        ).resolves.toBe('failed')
+
+        expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), {
+            step: 'bootstrapPasskeyAutofill',
+        })
+        expect(mocks.error).not.toHaveBeenCalled()
         expect(service.setMasterKey).not.toHaveBeenCalled()
     })
 
