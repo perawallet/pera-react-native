@@ -201,6 +201,7 @@ vi.mock('@modules/bottom-sheet', () => ({
 describe('useImportAccountScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        vi.mocked(isMasterKeyReadError).mockReturnValue(false)
         mockHandoff.shouldHandOff = false
         // Re-establish the default route params so a per-test override (e.g.
         // prefilledMnemonic) can't leak into the next test.
@@ -1014,7 +1015,6 @@ describe('useImportAccountScreen', () => {
                     'onboarding.import_account.duplicate_account_title',
                     'onboarding.import_account.duplicate_account_body',
                 )
-                vi.mocked(isMasterKeyReadError).mockReturnValue(false)
             })
 
             it('shows the already-added toast when the quantum account is already in the wallet', async () => {

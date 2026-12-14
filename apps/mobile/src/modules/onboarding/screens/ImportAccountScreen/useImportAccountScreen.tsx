@@ -252,7 +252,6 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                 const isDuplicate = e instanceof DuplicateAccountError
                 // Not showError: it would show the generic account copy, not the duplicate-specific strings.
                 if (!isDuplicate && isMasterKeyReadError(e)) {
-                    // Launch maintenance reports the key's state; the raw Keychain message stays out.
                     logger.warn('Import account failed: master key unreadable')
                     errorToast(
                         t('onboarding.import_account.failed_title'),
