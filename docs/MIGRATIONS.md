@@ -108,9 +108,11 @@ This is the contract the kit is built to, not a description of code that exists:
 The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial`, the passkey split and the
 master-key check run outside the ledger (`runKeystoreMaintenance` in
 `extensions/provider/src/singleton.ts`). They belong to `keystore` as `keystore-maintenance/<pass>`,
-are not locked, and their caller is their runner. The master-key check emits only when sealed
+are not locked, and their caller is their runner. The master-key check emits when sealed
 material exists and no copy of the key reads: `deferred` with the read's reason, or `undecryptable`
-when no copy exists. It then fails the boot instead of showing accounts that cannot sign.
+when no copy exists. It then fails the boot instead of showing accounts that cannot sign. With no
+keystore record at all, an `undecryptable` or `corrupt` key seals nothing, so the check deletes every
+copy and emits `delete` `applied` (`failed` if the delete throws), and the next write mints a new key.
 
 ## Outcomes
 

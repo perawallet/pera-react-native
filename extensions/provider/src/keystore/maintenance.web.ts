@@ -72,6 +72,10 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => ({
     copyFaults: [],
 })
 
+export const discardUnreadableMasterKey = async (): Promise<boolean> => false
+
+export const isMasterKeyReadError = (_error: unknown): boolean => false
+
 export const writePasskeyCredential = async (
     _masterKey: Uint8Array,
     _id: string,

@@ -22,12 +22,14 @@ import {
     logger,
     migrationId,
     reportMigrationOutcome,
+    type MigrationOutcomeResult,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { subtle } from './keystore/subtle'
 import { createPeraKeystore } from './keystore/createKeystore'
 import {
     clearKeystoreStorage,
+    discardUnreadableMasterKey,
     hasSealedMaterial,
     readMasterKeyStatus,
     readPersistedKeys,
@@ -399,13 +401,40 @@ export class KeystoreMasterKeyError extends AppError {
 }
 
 /**
+ * With no sealed material, a master key that can't be decrypted opens nothing,
+ * and the engine mints a new one only once it is gone. Boot carries on either
+ * way, since nothing depends on the key.
+ */
+const discardMasterKeyThatSealsNothing = async (): Promise<void> => {
+    const report = (result: MigrationOutcomeResult): void =>
+        reportMigrationOutcome({
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-maintenance/master-key'),
+            operation: 'delete',
+            ...result,
+        })
+    let isDiscarded: boolean
+    try {
+        isDiscarded = await discardUnreadableMasterKey()
+    } catch {
+        report({ outcome: 'failed', reason: 'threw' })
+        return
+    }
+    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: no unreadable key
+    if (!isDiscarded) return
+    report({ outcome: 'applied' })
+}
+
+/**
  * Never mints a key: with sealed records present, a new master key would
  * orphan them for good. `missing` is reported as `undecryptable`, the
  * outcome vocabulary's word for ciphertext present and key gone.
  */
 const assertMasterKeyReadable = async (): Promise<void> => {
-    // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: no sealed material
-    if (!hasSealedMaterial()) return
+    if (!hasSealedMaterial()) {
+        await discardMasterKeyThatSealsNothing()
+        return
+    }
     const { result, copyFaults } = await readMasterKeyStatus()
     // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: the master key reads
     if (result.status === 'read') return

@@ -33,6 +33,7 @@ import {
 } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
 import {
+    isMasterKeyReadError,
     masterKeyCopyFaults,
     masterKeyReadReason,
     type MasterKeyFault,
@@ -48,6 +49,7 @@ import {
 } from './passkeyCredentials/splitProviderCredential'
 import { writeSplitProviderCredential } from './passkeyCredentials/splitCredentialStorage'
 
+export { isMasterKeyReadError }
 export type { MasterKeyFault } from './migrations/keychainFault'
 
 /**
@@ -152,6 +154,34 @@ export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
     }
     masterKey.fill(0)
     return { result: readValue(true), copyFaults: [] }
+}
+
+// Faults that mean the key is gone for good; `locked`, `unavailable` and
+// `unknown` can clear, so they never lead to a delete.
+const PERMANENT_MASTER_KEY_FAULTS: ReadonlySet<MasterKeyFault> = new Set([
+    'missing',
+    'undecryptable',
+    'corrupt',
+])
+
+/**
+ * Deletes every copy of a master key that can't be decrypted while the keystore
+ * holds no record at all, so the engine's next write mints a new one. A key
+ * that seals nothing has nothing to lose, and the engine mints only on a
+ * missing key, so leaving it would fail every later write. Returns whether it
+ * deleted.
+ */
+export const discardUnreadableMasterKey = async (): Promise<boolean> => {
+    if (keystoreStorage.getAllKeys().length > 0) return false
+    const { result, copyFaults } = await readMasterKeyStatus()
+    if (result.status !== 'failed') return false
+    if (!copyFaults.every(fault => PERMANENT_MASTER_KEY_FAULTS.has(fault))) {
+        return false
+    }
+    // A write during the read seals records under this key.
+    if (keystoreStorage.getAllKeys().length > 0) return false
+    await destroyMasterKey()
+    return true
 }
 
 /** Whether `id` has sealed material of its own under `m/<id>`. */
