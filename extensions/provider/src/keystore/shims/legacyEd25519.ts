@@ -22,11 +22,8 @@ export const LEGACY_ED25519_ALGORITHM = 'EdDSA'
 
 const ED25519 = { name: 'Ed25519' }
 
-/**
- * Serves the `EdDSA` name a canary.13 `ed25519` record makes the engine pass
- * to the host as `Ed25519`. Signing material is re-encoded to PKCS#8 for the
- * call only; every other algorithm name reaches the host untouched.
- */
+// Signing material is re-encoded to PKCS#8 for the call only; every other
+// algorithm name reaches the host untouched.
 export const withSubtleLegacyEd25519 = (host: SubtleCrypto): SubtleCrypto => {
     // Called as a method: a native Subtle throws when detached from its host.
     const hostImport = (...args: unknown[]): Promise<CryptoKey> =>

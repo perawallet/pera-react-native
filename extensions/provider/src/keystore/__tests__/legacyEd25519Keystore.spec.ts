@@ -80,7 +80,7 @@ const legacyRecord = (publicKey: Uint8Array): Key => ({
 const currentRecord = (publicKey: Uint8Array): Key => ({
     id: KEY_ID,
     type: 'ed25519',
-    algorithm: 'Ed25519',
+    algorithm: 'EdDSA',
     format: 'pkcs8',
     extractable: false,
     keyUsages: ['sign', 'verify'],
