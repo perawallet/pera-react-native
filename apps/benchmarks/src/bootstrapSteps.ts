@@ -23,6 +23,7 @@ import {
 import {
     getProvider,
     runKeystoreMaintenance,
+    type KeystoreMaintenanceResult,
 } from '@perawallet/wallet-extension-provider'
 
 /**
@@ -31,14 +32,16 @@ import {
  * then the account records and chain state that need both. It leaves out
  * everything that reaches Firebase, push or the passkey provider.
  */
-export const runBenchBootstrap = async (): Promise<void> => {
-    const provider = getProvider()
-    await Promise.all([
-        runKeystoreMaintenance({ deriveKeygenSeed: derivePQKeygenSeed }),
-        initializeDatabase(provider.database).then(() =>
-            seedNativeAssets(getDatabase()),
-        ),
-    ])
-    backfillAccountRecords()
-    await hydrateAccountChainStates()
-}
+export const runBenchBootstrap =
+    async (): Promise<KeystoreMaintenanceResult> => {
+        const provider = getProvider()
+        const [maintenance] = await Promise.all([
+            runKeystoreMaintenance({ deriveKeygenSeed: derivePQKeygenSeed }),
+            initializeDatabase(provider.database).then(() =>
+                seedNativeAssets(getDatabase()),
+            ),
+        ])
+        backfillAccountRecords()
+        await hydrateAccountChainStates()
+        return maintenance
+    }

@@ -14,3 +14,4 @@
 import './mswGlobals'
 
 export { BenchApp } from './BenchApp'
+export { UpgradeCheckApp } from './upgrade-check/UpgradeCheckApp'
