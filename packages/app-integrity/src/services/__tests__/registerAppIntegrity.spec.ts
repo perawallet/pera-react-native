@@ -52,12 +52,56 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
     logger: { warn: loggerMocks.warn, error: loggerMocks.error },
 }))
 
-import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import {
+    isExpectedError,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
+import {
+    readPlayStoreUnavailableCode,
     registerAppIntegrity,
     waitForIntegrityRegistration,
 } from '../registerAppIntegrity'
+import { PlayStoreUnavailableError } from '../../errors'
 import { useAppIntegrityStore } from '../../store'
+
+const nativeIntegrityError = (code: string): Error =>
+    Object.assign(new Error(`[ExpoAppIntegrity]: ${code}`), { code })
+
+describe('readPlayStoreUnavailableCode', () => {
+    it.each([
+        ['-2', 'ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND'],
+        ['-9', 'ERR_APP_INTEGRITY_CANNOT_BIND_SERVICE'],
+    ])('returns the code for Play Integrity %s', (_, code) => {
+        expect(readPlayStoreUnavailableCode(nativeIntegrityError(code))).toBe(
+            code,
+        )
+    })
+
+    it.each([
+        ['-100', nativeIntegrityError('ERR_APP_INTEGRITY_INTERNAL_ERROR')],
+        [
+            'an unknown code',
+            nativeIntegrityError('ERR_APP_INTEGRITY_SOMETHING_NEW'),
+        ],
+        ['an error without a code', new Error('boom')],
+        ['a non-string code', Object.assign(new Error('boom'), { code: -2 })],
+        ['a string rejection', 'ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND'],
+    ])('returns undefined for %s', (_, error) => {
+        expect(readPlayStoreUnavailableCode(error)).toBeUndefined()
+    })
+
+    it('returns undefined when reading the code throws', () => {
+        const error = new Error('boom')
+        Object.defineProperty(error, 'code', {
+            get: () => {
+                throw new Error('accessor failed')
+            },
+        })
+
+        expect(() => readPlayStoreUnavailableCode(error)).not.toThrow()
+        expect(readPlayStoreUnavailableCode(error)).toBeUndefined()
+    })
+})
 
 describe('registerAppIntegrity', () => {
     const arrange = () => {
@@ -170,6 +214,48 @@ describe('registerAppIntegrity', () => {
             step: 'registerAppIntegrity',
         })
         expect(loggerMocks.warn).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['-2', 'ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND'],
+        ['-9', 'ERR_APP_INTEGRITY_CANNOT_BIND_SERVICE'],
+    ])(
+        'logs Play Integrity %s as an expected condition and fails the registration as before',
+        async (_, code) => {
+            const native = nativeIntegrityError(code)
+            providerMock.appIntegrity.attest.mockRejectedValueOnce(native)
+
+            const result = await registerAppIntegrity({ deployment: 'live' })
+
+            expect(loggerMocks.error).toHaveBeenCalledOnce()
+            expect(loggerMocks.error).toHaveBeenCalledWith(
+                expect.any(PlayStoreUnavailableError),
+                { step: 'registerAppIntegrity' },
+            )
+            const logged = loggerMocks.error.mock.calls[0][0]
+            expect(logged.originalError).toBe(native)
+            expect(isExpectedError(logged)).toBe(true)
+            expect(loggerMocks.warn).not.toHaveBeenCalled()
+            expect(result).toEqual({ status: 'error', error: native.message })
+            expect(useAppIntegrityStore.getState().lastError).toBe(
+                native.message,
+            )
+        },
+    )
+
+    it.each([
+        ['-100', 'ERR_APP_INTEGRITY_INTERNAL_ERROR'],
+        ['an unknown code', 'ERR_APP_INTEGRITY_SOMETHING_NEW'],
+    ])('still logs %s as an error', async (_, code) => {
+        const native = nativeIntegrityError(code)
+        providerMock.appIntegrity.attest.mockRejectedValueOnce(native)
+
+        await registerAppIntegrity({ deployment: 'live' })
+
+        expect(loggerMocks.error).toHaveBeenCalledWith(native, {
+            step: 'registerAppIntegrity',
+        })
+        expect(isExpectedError(loggerMocks.error.mock.calls[0][0])).toBe(false)
     })
 
     it('keeps an offline boot off the crash reporter', async () => {
@@ -411,6 +497,64 @@ describe('ensureIntegrityRegistration', () => {
 
         expect(loggerMocks.error).toHaveBeenCalledOnce()
         expect(loggerMocks.warn).toHaveBeenCalledOnce()
+    })
+
+    it('counts a Play Store failure toward the reattempt backoff like any other', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+        } = await load()
+        providerMock.appIntegrity.attest.mockRejectedValue(
+            nativeIntegrityError('ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND'),
+        )
+        await register({ deployment: 'live' })
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(2)
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+        expect(providerMock.appIntegrity.attest).toHaveBeenCalledTimes(3)
+    })
+
+    it('logs a later failure in the same streak as a repeat', async () => {
+        const {
+            ensureIntegrityRegistration,
+            registerAppIntegrity: register,
+            INTEGRITY_REATTEMPT_COOLDOWN_MS,
+        } = await load()
+        loggerMocks.error.mockReset()
+        loggerMocks.warn.mockReset()
+        providerMock.appIntegrity.attest
+            .mockRejectedValueOnce(
+                nativeIntegrityError('ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND'),
+            )
+            .mockRejectedValueOnce(
+                nativeIntegrityError('ERR_APP_INTEGRITY_INTERNAL_ERROR'),
+            )
+        await register({ deployment: 'live' })
+
+        vi.advanceTimersByTime(INTEGRITY_REATTEMPT_COOLDOWN_MS)
+        await ensureIntegrityRegistration()
+
+        expect(loggerMocks.error).toHaveBeenCalledOnce()
+        expect(loggerMocks.error).toHaveBeenCalledWith(
+            expect.objectContaining({
+                metadata: expect.objectContaining({ expected: true }),
+            }),
+            { step: 'registerAppIntegrity' },
+        )
+        expect(loggerMocks.warn).toHaveBeenCalledOnce()
+        expect(loggerMocks.warn).toHaveBeenCalledWith(
+            'App integrity registration failed again',
+            expect.objectContaining({ step: 'registerAppIntegrity' }),
+        )
     })
 
     it('goes back to the shortest cooldown after a success', async () => {
