@@ -26,6 +26,7 @@ import {
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
+    isUpgradeCheckBuild,
     isE2eFixturesIncluded,
     readBakedAppEnvironment,
     readBakedChainIds,
@@ -291,5 +292,67 @@ describe('isBenchBuild', () => {
 
     it('stays off for a production bundle that did not ask for it', () => {
         expect(isBenchBuild({ bakedAppEnvironment: 'production' })).toBe(false)
+    })
+})
+
+describe('isUpgradeCheckBuild', () => {
+    it('is on only when UPGRADE_CHECK is exactly 1 on a bench build', () => {
+        expect(
+            isUpgradeCheckBuild({
+                upgradeCheck: '1',
+                bench: '1',
+                bakedAppEnvironment: 'staging',
+            }),
+        ).toBe(true)
+    })
+
+    it.each([undefined, '', '0', 'true', 'yes', ' 1'])(
+        'is off for UPGRADE_CHECK=%s',
+        upgradeCheck => {
+            expect(
+                isUpgradeCheckBuild({
+                    upgradeCheck,
+                    bench: '1',
+                    bakedAppEnvironment: 'staging',
+                }),
+            ).toBe(false)
+        },
+    )
+
+    it.each([
+        ['production', undefined],
+        [undefined, 'production'],
+        ['staging', 'production'],
+    ])(
+        'refuses a production bundle (baked=%s, APP_ENV=%s)',
+        (baked, appEnv) => {
+            expect(() =>
+                isUpgradeCheckBuild({
+                    upgradeCheck: '1',
+                    bench: '1',
+                    bakedAppEnvironment: baked,
+                    appEnv,
+                }),
+            ).toThrow(/production/)
+        },
+    )
+
+    it.each([undefined, '0', 'true'])(
+        'refuses a build without BENCH=1 (BENCH=%s)',
+        bench => {
+            expect(() =>
+                isUpgradeCheckBuild({
+                    upgradeCheck: '1',
+                    bench,
+                    bakedAppEnvironment: 'staging',
+                }),
+            ).toThrow(/BENCH=1/)
+        },
+    )
+
+    it('stays off for a production bundle that did not ask for it', () => {
+        expect(isUpgradeCheckBuild({ bakedAppEnvironment: 'production' })).toBe(
+            false,
+        )
     })
 })

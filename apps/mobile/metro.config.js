@@ -25,6 +25,7 @@ const {
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
+    isUpgradeCheckBuild,
     isE2eFixturesIncluded,
     readBakedAppEnvironment,
     readBakedChainIds,
@@ -268,12 +269,25 @@ console.log(
     `[metro] bench: ${benchBuild ? 'entry swapped' : 'off'} (BENCH=${process.env.BENCH ?? 'unset'})`,
 );
 
+// The upgrade check reuses the bench build's native shell and swaps only the
+// JS entry again.
+const upgradeCheckBuild = isUpgradeCheckBuild({
+    upgradeCheck: process.env.UPGRADE_CHECK,
+    bench: process.env.BENCH,
+    bakedAppEnvironment,
+    appEnv: process.env.APP_ENV,
+});
+
+console.log(
+    `[metro] upgrade check: ${upgradeCheckBuild ? 'entry swapped' : 'off'} (UPGRADE_CHECK=${process.env.UPGRADE_CHECK ?? 'unset'})`,
+);
+
 const buildStubs = {
     ...(benchBuild
         ? {
               [path.resolve(projectRoot, 'entry.native.js')]: path.resolve(
                   projectRoot,
-                  'entry.bench.js',
+                  upgradeCheckBuild ? 'entry.upgrade-check.js' : 'entry.bench.js',
               ),
           }
         : {}),
