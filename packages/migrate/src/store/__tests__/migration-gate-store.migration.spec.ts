@@ -17,7 +17,12 @@ import { useMigrationGateStore } from '../migrationGateStore'
 import v0 from '../__fixtures__/migration-gate-store/v0.json'
 
 describe('migration-gate-store migration', () => {
-    it.each([{ fixture: v0, expected: v0.state }])(
+    it.each([
+        {
+            fixture: v0,
+            expected: { ...v0.state, legacyImportResults: {} },
+        },
+    ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {
             await expectStoreFixture({
