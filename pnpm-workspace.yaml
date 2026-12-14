@@ -310,7 +310,9 @@ patchedDependencies:
   # master key that later reads prefer; the StrongBox copy is never removed.
   # Needs the react-native-keychain patch's TEE storage. `destroyMasterKey`
   # deletes both copies for a wipe; deleting only `app-secret` would leave reads
-  # serving the old key from the TEE. A generation counter makes any read or
+  # serving the old key from the TEE. A read that rejects with `E_CRYPTO_FAILED`
+  # is repeated once, except a biometric read, whose cancelled prompt rejects the
+  # same way. A generation counter makes any read or
   # mint that straddles a wipe throw instead of handing back or re-saving the
   # destroyed key. The wipe depends on `destroyMasterKey` and the counter, so a
   # version bump must keep both even after upstream can keep a key out of
