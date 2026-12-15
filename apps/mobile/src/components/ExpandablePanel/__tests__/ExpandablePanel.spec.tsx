@@ -11,10 +11,24 @@
  */
 
 import { render, screen } from '@test-utils/render'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { ExpandablePanel } from '../ExpandablePanel'
 import { Text } from 'react-native'
+import type { PWViewProps } from '@components/core'
 import { useIsInHiddenContainer } from '@hooks/useIsAnimationVisible'
+
+const viewProps = vi.hoisted(() => [] as PWViewProps[])
+// The test renderer drops `collapsable`, so read it off the props.
+vi.mock('@components/core', async importOriginal => {
+    const actual = await importOriginal<typeof import('@components/core')>()
+    return {
+        ...actual,
+        PWView: (props: PWViewProps) => {
+            viewProps.push(props)
+            return <actual.PWView {...props} />
+        },
+    }
+})
 
 const HiddenProbe = () => (
     <Text>{useIsInHiddenContainer() ? 'hidden' : 'shown'}</Text>
@@ -45,5 +59,25 @@ describe('ExpandablePanel', () => {
             </ExpandablePanel>,
         )
         expect(screen.getByText('shown')).toBeTruthy()
+    })
+
+    it('keeps its native view across expanding, so Android never reparents the content mid-commit', () => {
+        viewProps.length = 0
+        const { rerender } = render(
+            <ExpandablePanel isExpanded={false}>
+                <Text>Panel Content</Text>
+            </ExpandablePanel>,
+        )
+        rerender(
+            <ExpandablePanel isExpanded={true}>
+                <Text>Panel Content</Text>
+            </ExpandablePanel>,
+        )
+
+        const toggled = viewProps.filter(props => props.pointerEvents)
+        expect(toggled.map(props => props.pointerEvents)).toEqual(
+            expect.arrayContaining(['none', 'auto']),
+        )
+        expect(toggled.every(props => props.collapsable === false)).toBe(true)
     })
 })

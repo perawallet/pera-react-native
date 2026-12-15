@@ -49,6 +49,10 @@ export const ExpandablePanel = ({
             ]}
         >
             <PWView
+                // Toggling `pointerEvents` makes Fabric create or drop this view
+                // and reparent the content mid-commit, which crashes Android when
+                // another mount lands then (`addViewAt`), as in AutoLockGuard.
+                collapsable={false}
                 style={styles.wrapper}
                 onLayout={onLayout}
                 pointerEvents={isExpanded ? 'auto' : 'none'}
