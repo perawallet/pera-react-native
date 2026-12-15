@@ -23,6 +23,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { Decimal } from 'decimal.js'
 import { decodeSignedTransaction } from 'algosdk'
+import { Notifier } from 'react-native-notifier'
 
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
@@ -285,6 +286,13 @@ describe('Flow: Remove assets', () => {
         expect(txn.assetTransfer?.closeRemainderTo?.toString()).toBe(
             ASSET_CREATOR,
         )
+
+        await waitFor(() => {
+            const titles = vi
+                .mocked(Notifier.showNotification)
+                .mock.calls.map(call => call[0].title)
+            expect(titles).toContain('asset_opt_out.success')
+        })
 
         await waitFor(async () => {
             const held = await getAccountHoldings({

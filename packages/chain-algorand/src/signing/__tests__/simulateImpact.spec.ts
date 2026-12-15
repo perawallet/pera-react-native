@@ -211,18 +211,17 @@ describe('simulateInnerTransactions', () => {
             ...groupTransactions(Array.from({ length: 9 }, () => payment(2n))),
         ]
         const requestedGroupSizes = () =>
-            mockSimulateTransactions.mock.calls.map(
-                ([request]) =>
-                    (
-                        request as {
-                            txnGroups: { txns: unknown[] }[]
-                        }
-                    ).txnGroups.map(group => group.txns.length),
+            mockSimulateTransactions.mock.calls.map(([request]) =>
+                (
+                    request as {
+                        txnGroups: { txns: unknown[] }[]
+                    }
+                ).txnGroups.map(group => group.txns.length),
             )
 
         it('sends one request per group instead of composing one oversized group', async () => {
             mockSimulateTransactions.mockResolvedValue(innerResponse(5n))
-                await simulateInnerTransactions(twoGroupsOfNine(), ALGORAND_TESTNET)
+            await simulateInnerTransactions(twoGroupsOfNine(), ALGORAND_TESTNET)
 
             expect(requestedGroupSizes()).toEqual([[9], [9]])
             expect(mockAddTransaction).not.toHaveBeenCalled()
@@ -271,9 +270,10 @@ describe('simulateInnerTransactions', () => {
                 ALGORAND_MAINNET,
             )
 
-            expect(
-                result.map(tx => tx.paymentTransaction?.amount),
-            ).toEqual([5n, 7n])
+            expect(result.map(tx => tx.paymentTransaction?.amount)).toEqual([
+                5n,
+                7n,
+            ])
         })
 
         it('rejects with the failure message and skips later groups', async () => {

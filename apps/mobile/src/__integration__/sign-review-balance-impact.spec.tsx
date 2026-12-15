@@ -266,6 +266,8 @@ describe('Flow: balance-impact summary in the review sheet', () => {
             { timeout: 10_000 },
         )
         expect(simulatedGroupSizes.length).toBeGreaterThanOrEqual(2)
-        expect(simulatedGroupSizes.every(sizes => sizes.length === 1)).toBe(true)
+        expect(simulatedGroupSizes.every(sizes => sizes.length === 1)).toBe(
+            true,
+        )
     })
 })

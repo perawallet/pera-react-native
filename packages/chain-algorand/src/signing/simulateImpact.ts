@@ -10,11 +10,7 @@
  limitations under the License
  */
 
-import {
-    AtomicTransactionComposer,
-    modelsv2,
-    SignedTransaction,
-} from 'algosdk'
+import { AtomicTransactionComposer, modelsv2, SignedTransaction } from 'algosdk'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
@@ -113,7 +109,9 @@ const simulateEachGroup = async (
     groupTxs: PeraTransaction[],
     scope: ChainScope,
 ): Promise<PeraDisplayableTransaction[]> => {
-    const { algod } = createWalletAlgorandClient(algorandNetworkOf(scope)).client
+    const { algod } = createWalletAlgorandClient(
+        algorandNetworkOf(scope),
+    ).client
     const inner: PeraDisplayableTransaction[] = []
     for (const group of partitionByGroup(groupTxs)) {
         const request = new modelsv2.SimulateRequest({
