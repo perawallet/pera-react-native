@@ -71,6 +71,7 @@ describe('kms core import graph', () => {
             'getKey',
             'importRawKey',
             'sign',
+            'withSeedEntropy',
             'withSeedMaterial',
         ])
         expect(graph.files).toEqual(

@@ -17,7 +17,7 @@ import type {
     KeyId,
     KeyStoreAPI,
 } from '@algorandfoundation/keystore-core'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     InvalidKeyError,
     KeyManagementError,
@@ -96,6 +96,39 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
             }
             return seed
         })
+
+    /**
+     * The only way to read a seed's BIP39 entropy, which is its recovery phrase
+     * in raw form. Checks `domain` against the seed's ACL, throwing
+     * `KeyAccessError` when it isn't granted, and zeroes the bytes once
+     * `handler` settles, so `handler` must return a copy. `null` when the seed
+     * or its entropy record is missing.
+     */
+    const withSeedEntropy = async <T>(
+        seedKeyId: KeyId,
+        domain: string,
+        handler: (entropy: Uint8Array) => T | Promise<T>,
+    ): Promise<Nullable<T>> => {
+        const keys = deps.keys()
+        const seed = keys.find(k => k.id === seedKeyId)
+        if (!seed) return null
+        checkAccess(seed, domain)
+        const entropyId = entropyChildIdOf(seed.id, keys)
+        if (!entropyId) return null
+        const { secrets } = deps.keyStore()
+        if (!secrets) {
+            throw new KeyManagementError(
+                'Keystore backend does not implement secrets',
+            )
+        }
+        const entropy = await secrets.get(entropyId)
+        if (!entropy) return null
+        try {
+            return await handler(entropy)
+        } finally {
+            zeroBytes(entropy)
+        }
+    }
 
     /** Derives and persists the child, returning only its keystore id. */
     const deriveChild = async (
@@ -285,16 +318,13 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
         // Read it first so an unreadable record fails as missing entropy, which
         // the app can repair, rather than as a generic engine error.
         if (keyStore.secrets) {
-            let entropy: Optional<Uint8Array>
             try {
-                entropy = await keyStore.secrets.get(entropyId)
+                await withSeedEntropy(seed.id, domain, () => undefined)
             } catch (error) {
                 throw new MissingEntropyError(
                     seed.id,
                     error instanceof Error ? error : undefined,
                 )
-            } finally {
-                zeroBytes(entropy)
             }
         }
         const keyPairId = await keyStore.deriveFromSeed(
@@ -416,6 +446,7 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
     }
 
     return {
+        withSeedEntropy,
         deriveChild,
         deriveFromSeed,
         importRawKey,

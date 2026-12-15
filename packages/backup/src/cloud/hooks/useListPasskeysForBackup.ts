@@ -14,10 +14,9 @@ import { useCallback } from 'react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     BACKUP_ACCESS_DOMAIN,
-    canAccess,
-    entropyChildIdOf,
     handOffSecret,
-    withSecret,
+    KeyAccessError,
+    kmsCore,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
 import {
@@ -45,18 +44,18 @@ import type { BackupPasskey, LocalPasskey } from '../sync/types'
 const readSeedEntropy = async (
     seedKeyId: string,
 ): Promise<Nullable<Uint8Array>> => {
-    const keys = getKeystoreStore().state.keys
-    const seedKey = keys.find(key => key.id === seedKeyId)
-    // Gated like the HD seed read, so a seed that denies the backup domain
-    // keeps its credentials out of the backup instead of being read around.
-    if (!seedKey || !canAccess(seedKey, BACKUP_ACCESS_DOMAIN)) return null
-    const entropyId = entropyChildIdOf(seedKeyId, keys)
-    if (!entropyId) return null
-    // `withSecret` zeroes its buffer once the handler returns, so the handler
-    // copies the bytes out rather than handing back the reference itself.
-    return withSecret(entropyId, entropy =>
-        handOffSecret(new Uint8Array(entropy)),
-    )
+    try {
+        return await kmsCore.withSeedEntropy(
+            seedKeyId,
+            BACKUP_ACCESS_DOMAIN,
+            entropy => handOffSecret(new Uint8Array(entropy)),
+        )
+    } catch (error) {
+        // A seed that denies the backup domain keeps its credentials out of
+        // the backup; it doesn't fail the sweep.
+        if (error instanceof KeyAccessError) return null
+        throw error
+    }
 }
 
 type SweepCaches = {

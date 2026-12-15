@@ -380,6 +380,11 @@
       "rules": { "pera/hd-derive-claimed": "error" }
     },
     {
+      "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
+      "excludeFiles": ["packages/kms/src/**"],
+      "rules": { "pera/seed-entropy-guarded-read": "error" }
+    },
+    {
       "files": ["packages/security/src/**", "extensions/vault-chrome/src/vault/**"],
       "excludeFiles": ["**/__tests__/**", "**/*.spec.{ts,tsx}", "**/*.test.{ts,tsx}"],
       "rules": { "pera/monotonic-lockout-clock": "error" }

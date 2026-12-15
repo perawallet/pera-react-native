@@ -16,11 +16,11 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import {
-    entropyChildIdOf,
     entropyToIndices,
     handOffSecret,
     indicesToUtf8Bytes,
-    withSecret,
+    kmsCore,
+    SIGNING_ACCESS_DOMAIN,
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
 import {
@@ -153,17 +153,19 @@ type MigrationContext = {
 const deriveMainKeyFromEntropy = async (
     seedKeyId: string,
 ): Promise<Optional<Uint8Array>> => {
-    const entropyId = entropyChildIdOf(seedKeyId, getKeystoreStore().state.keys)
-    if (!entropyId) return undefined
-    const mainKey = await withSecret(entropyId, async entropy => {
-        const indices = entropyToIndices(entropy)
-        const phrase = indicesToUtf8Bytes(indices)
-        try {
-            return handOffSecret(await deriveMainKey(phrase))
-        } finally {
-            zeroBytes(indices, phrase)
-        }
-    })
+    const mainKey = await kmsCore.withSeedEntropy(
+        seedKeyId,
+        SIGNING_ACCESS_DOMAIN,
+        async entropy => {
+            const indices = entropyToIndices(entropy)
+            const phrase = indicesToUtf8Bytes(indices)
+            try {
+                return handOffSecret(await deriveMainKey(phrase))
+            } finally {
+                zeroBytes(indices, phrase)
+            }
+        },
+    )
     return mainKey ?? undefined
 }
 

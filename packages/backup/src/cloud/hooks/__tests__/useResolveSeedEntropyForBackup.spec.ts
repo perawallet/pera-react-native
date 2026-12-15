@@ -23,23 +23,27 @@ import {
 const {
     keystoreKeys,
     seedReferenceMock,
-    secretBytesById,
-    withSecretMock,
+    entropyBySeedId,
+    withSeedEntropyMock,
     canAccessMock,
 } = vi.hoisted(() => {
-    const secretBytesById = new Map<string, Uint8Array>()
+    const entropyBySeedId = new Map<string, Uint8Array>()
     return {
         canAccessMock: vi.fn((_key: unknown, _domain: string) => true),
         keystoreKeys: vi.fn().mockReturnValue([]),
         seedReferenceMock: vi.fn(),
-        secretBytesById,
-        // Mirrors `withSecret`'s real contract: hands the handler a live
+        entropyBySeedId,
+        // Mirrors `withSeedEntropy`'s real contract: hands the handler a live
         // buffer, then zeroes THAT SAME buffer once the handler returns —
         // so a resolver that returns the reference instead of a copy gets
         // zeros back.
-        withSecretMock: vi.fn(
-            async (id: string, handler: (bytes: Uint8Array) => unknown) => {
-                const bytes = secretBytesById.get(id)
+        withSeedEntropyMock: vi.fn(
+            async (
+                seedKeyId: string,
+                _domain: string,
+                handler: (bytes: Uint8Array) => unknown,
+            ) => {
+                const bytes = entropyBySeedId.get(seedKeyId)
                 if (!bytes) return null
                 try {
                     return await handler(bytes)
@@ -73,8 +77,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
             )
         })?.id,
     handOffSecret: <T>(secret: T) => secret,
-    withSecret: withSecretMock,
-    kmsCore: {},
+    kmsCore: { withSeedEntropy: withSeedEntropyMock },
 }))
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
@@ -83,13 +86,13 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 describe('useResolveSeedEntropyForBackup', () => {
     beforeEach(() => {
-        secretBytesById.clear()
+        entropyBySeedId.clear()
         seedReferenceMock.mockReset()
         backupChainAdapters.reset()
         backupChainAdapters.register(
             fakeBackupAdapter({ seedReference: seedReferenceMock }),
         )
-        withSecretMock.mockClear()
+        withSeedEntropyMock.mockClear()
         canAccessMock.mockClear().mockReturnValue(true)
     })
 
@@ -102,7 +105,7 @@ describe('useResolveSeedEntropyForBackup', () => {
                 metadata: { parentKeyId: 'seed-1', entropyKey: true },
             },
         ])
-        secretBytesById.set('entropy-1', new Uint8Array(32).fill(7))
+        entropyBySeedId.set('seed-1', new Uint8Array(32).fill(7))
         seedReferenceMock.mockResolvedValue('ADDR-9')
 
         const { result } = renderHook(() =>
@@ -114,7 +117,12 @@ describe('useResolveSeedEntropyForBackup', () => {
             expect.anything(),
             'seed-1',
         )
-        // Survives the `withSecret` handler returning: not the same zeroed
+        expect(withSeedEntropyMock).toHaveBeenCalledWith(
+            'seed-1',
+            'backup-flow',
+            expect.any(Function),
+        )
+        // Survives the `withSeedEntropy` handler returning: not the same zeroed
         // buffer, and every byte is still 7.
         expect(resolved).not.toBeNull()
         expect(resolved?.entropy).toEqual(new Uint8Array(32).fill(7))
@@ -135,7 +143,7 @@ describe('useResolveSeedEntropyForBackup', () => {
         const resolved = await result.current('ADDR-NOT-FOUND')
 
         expect(resolved).toBeNull()
-        expect(withSecretMock).not.toHaveBeenCalled()
+        expect(withSeedEntropyMock).not.toHaveBeenCalled()
     })
 
     it('returns null when the matching seed has no entropy child', async () => {
@@ -162,7 +170,7 @@ describe('useResolveSeedEntropyForBackup', () => {
                 metadata: { parentKeyId: 'seed-1', entropyKey: true },
             },
         ])
-        secretBytesById.set('entropy-1', new Uint8Array(32).fill(3))
+        entropyBySeedId.set('seed-1', new Uint8Array(32).fill(3))
         seedReferenceMock.mockResolvedValue('ADDR-9')
 
         const { result } = renderHook(() =>
@@ -185,7 +193,7 @@ describe('useResolveSeedEntropyForBackup', () => {
                 metadata: { parentKeyId: 'local-seed-id', entropyKey: true },
             },
         ])
-        secretBytesById.set('entropy-1', new Uint8Array(32).fill(5))
+        entropyBySeedId.set('local-seed-id', new Uint8Array(32).fill(5))
         seedReferenceMock.mockResolvedValue('ADDR-9')
 
         const { result } = renderHook(() =>
@@ -206,7 +214,7 @@ describe('useResolveSeedEntropyForBackup', () => {
                 metadata: { parentKeyId: 'seed-1', entropyKey: true },
             },
         ])
-        secretBytesById.set('entropy-1', new Uint8Array(32).fill(7))
+        entropyBySeedId.set('seed-1', new Uint8Array(32).fill(7))
         seedReferenceMock.mockResolvedValue('ADDR-9')
         canAccessMock.mockReturnValue(false)
 
@@ -215,7 +223,7 @@ describe('useResolveSeedEntropyForBackup', () => {
         )
 
         expect(await result.current('ADDR-9')).toBeNull()
-        expect(withSecretMock).not.toHaveBeenCalled()
+        expect(withSeedEntropyMock).not.toHaveBeenCalled()
     })
 })
 
@@ -235,7 +243,7 @@ describe('resolveBackupSeedKeyId', () => {
         backupChainAdapters.register(
             fakeBackupAdapter({ seedReference: seedReferenceMock }),
         )
-        withSecretMock.mockClear()
+        withSeedEntropyMock.mockClear()
         canAccessMock.mockClear().mockReturnValue(true)
     })
 
@@ -245,7 +253,7 @@ describe('resolveBackupSeedKeyId', () => {
         expect(await resolveBackupSeedKeyId('ADDR-9', 'algorand')).toBe(
             'seed-1',
         )
-        expect(withSecretMock).not.toHaveBeenCalled()
+        expect(withSeedEntropyMock).not.toHaveBeenCalled()
     })
 
     it('returns null for a seed whose ACL denies the backup domain', async () => {

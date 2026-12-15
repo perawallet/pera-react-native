@@ -22,10 +22,9 @@ import { useProvenPasskeysStore } from '../../store/provenPasskeysStore'
 const keystoreKeys = vi.fn().mockReturnValue([])
 const inputsFor = vi.fn()
 const backupSeedReferenceMock = vi.fn<(seedKeyId: string) => Promise<string>>()
-const entropyChildIdOfMock = vi.fn<() => string | undefined>()
-const withSecretMock = vi.fn<() => Promise<Uint8Array | null>>()
+const withSeedEntropyMock =
+    vi.fn<(seedKeyId: string, domain: string) => Promise<Uint8Array | null>>()
 const zeroBytesMock = vi.fn<(secret: Uint8Array) => void>()
-const canAccessMock = vi.fn<(key: unknown, domain: string) => boolean>()
 const readPrivateKeyMock = vi.fn<(id: string) => Promise<Uint8Array | null>>()
 const disposeReaderMock = vi.fn(async () => {})
 const storedInputsFor = vi.fn()
@@ -36,11 +35,16 @@ vi.mock('../../../chain-adapter', async importOriginal => ({
         backupSeedReferenceMock(seedKeyId),
 }))
 
+const { KeyAccessError } = vi.hoisted(() => ({
+    KeyAccessError: class extends Error {},
+}))
 vi.mock('@perawallet/wallet-core-kms', () => ({
     BACKUP_ACCESS_DOMAIN: 'backup-flow',
-    canAccess: (key: unknown, domain: string) => canAccessMock(key, domain),
-    entropyChildIdOf: () => entropyChildIdOfMock(),
-    withSecret: () => withSecretMock(),
+    KeyAccessError,
+    kmsCore: {
+        withSeedEntropy: (seedKeyId: string, domain: string) =>
+            withSeedEntropyMock(seedKeyId, domain),
+    },
     zeroBytes: (secret: Uint8Array) => zeroBytesMock(secret),
 }))
 
@@ -75,10 +79,8 @@ describe('useListPasskeysForBackup', () => {
         act(() => useProvenPasskeysStore.getState().resetState())
         backupSeedReferenceMock.mockReset().mockResolvedValue('SEED-REF')
         inputsFor.mockReset()
-        entropyChildIdOfMock.mockReset().mockReturnValue(undefined)
-        withSecretMock.mockReset().mockResolvedValue(null)
+        withSeedEntropyMock.mockReset().mockResolvedValue(null)
         zeroBytesMock.mockReset()
-        canAccessMock.mockReset().mockReturnValue(true)
         readPrivateKeyMock.mockReset().mockResolvedValue(null)
         disposeReaderMock.mockClear()
         storedInputsFor.mockReset()
@@ -198,9 +200,8 @@ describe('useListPasskeysForBackup', () => {
             { id: 'b' },
             { id: 'seed-1' },
         ])
-        entropyChildIdOfMock.mockReturnValue('entropy-1')
         const entropy = new Uint8Array([1, 2, 3])
-        withSecretMock.mockResolvedValue(entropy)
+        withSeedEntropyMock.mockResolvedValue(entropy)
         inputsFor.mockImplementation(
             async (
                 key: { id: string },
@@ -216,7 +217,7 @@ describe('useListPasskeysForBackup', () => {
         )
         await result.current()
 
-        expect(withSecretMock).toHaveBeenCalledTimes(1)
+        expect(withSeedEntropyMock).toHaveBeenCalledTimes(1)
         // One cache instance for the whole sweep, or every credential derives
         // its own main key.
         const caches = inputsFor.mock.calls
@@ -227,11 +228,9 @@ describe('useListPasskeysForBackup', () => {
         expect(zeroBytesMock).toHaveBeenCalledWith(entropy)
     })
 
-    it('never reads the entropy of a seed whose ACL denies the backup domain', async () => {
+    it('leaves out the credentials of a seed whose ACL denies the backup domain', async () => {
         keystoreKeys.mockReturnValue([{ id: 'a' }, { id: 'seed-1' }])
-        entropyChildIdOfMock.mockReturnValue('entropy-1')
-        withSecretMock.mockResolvedValue(new Uint8Array([1, 2, 3]))
-        canAccessMock.mockReturnValue(false)
+        withSeedEntropyMock.mockRejectedValue(new KeyAccessError())
         let resolved: unknown
         inputsFor.mockImplementation(
             async (
@@ -248,12 +247,11 @@ describe('useListPasskeysForBackup', () => {
         )
         const passkeys = await result.current()
 
-        expect(canAccessMock).toHaveBeenCalledWith(
-            { id: 'seed-1' },
+        expect(withSeedEntropyMock).toHaveBeenCalledWith(
+            'seed-1',
             'backup-flow',
         )
         expect(resolved).toBeNull()
-        expect(withSecretMock).not.toHaveBeenCalled()
         expect(passkeys).toEqual([])
     })
 

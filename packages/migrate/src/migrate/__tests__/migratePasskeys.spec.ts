@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 const {
     keystoreState,
@@ -25,7 +26,8 @@ const {
     disposeMock,
     entropyToIndicesMock,
     indicesToUtf8BytesMock,
-    withSecretMock,
+    withSeedEntropyMock,
+    KeyAccessErrorMock,
     platformMock,
 } = vi.hoisted(() => ({
     keystoreState: { keys: [] as Array<Record<string, unknown>> },
@@ -38,7 +40,8 @@ const {
     disposeMock: vi.fn(),
     entropyToIndicesMock: vi.fn(),
     indicesToUtf8BytesMock: vi.fn(),
-    withSecretMock: vi.fn(),
+    withSeedEntropyMock: vi.fn(),
+    KeyAccessErrorMock: class extends Error {},
     platformMock: { OS: 'android' as 'android' | 'ios' },
 }))
 
@@ -62,17 +65,8 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
     entropyToIndices: entropyToIndicesMock,
     indicesToUtf8Bytes: indicesToUtf8BytesMock,
     handOffSecret: <T>(secret: T) => secret,
-    // Locate the entropy child by metadata, mirroring the real entropyChildIdOf.
-    entropyChildIdOf: (
-        seedKeyId: string,
-        keys: Array<{ id: string; metadata?: Record<string, unknown> }>,
-    ) =>
-        keys.find(
-            k =>
-                k.metadata?.parentKeyId === seedKeyId &&
-                k.metadata?.entropyKey === true,
-        )?.id,
-    withSecret: withSecretMock,
+    SIGNING_ACCESS_DOMAIN: 'pera.accounts',
+    kmsCore: { withSeedEntropy: withSeedEntropyMock },
     zeroBytes: (
         ...buffers: Array<Uint8Array | Uint16Array | null | undefined>
     ) => {
@@ -164,14 +158,40 @@ beforeEach(() => {
     indicesToUtf8BytesMock
         .mockReset()
         .mockImplementation(() => new TextEncoder().encode('test phrase'))
-    // Hands out the entropy only when that child's entry is in the keystore.
-    withSecretMock
+    // As the real one: checks the seed's access list, then hands out the entropy
+    // only when its record is in the keystore.
+    withSeedEntropyMock
         .mockReset()
         .mockImplementation(
-            async (id: string, handler: (bytes: Uint8Array) => unknown) =>
-                keystoreState.keys.some(k => k.id === id)
+            async (
+                seedKeyId: string,
+                domain: string,
+                handler: (bytes: Uint8Array) => unknown,
+            ) => {
+                const metadataOf = (key?: Record<string, unknown>) =>
+                    key?.metadata as Optional<Record<string, unknown>>
+                const seed = keystoreState.keys.find(k => k.id === seedKeyId)
+                const pera = metadataOf(seed)?.pera as Optional<{
+                    acl: { domains: string[]; permissions: string[] }[]
+                }>
+                const isDenied =
+                    pera !== undefined &&
+                    !pera.acl.some(
+                        entry =>
+                            entry.domains.includes(domain) &&
+                            entry.permissions.includes('read-private'),
+                    )
+                if (isDenied) {
+                    throw new KeyAccessErrorMock()
+                }
+                return keystoreState.keys.some(
+                    k =>
+                        metadataOf(k)?.parentKeyId === seedKeyId &&
+                        metadataOf(k)?.entropyKey === true,
+                )
                     ? handler(Uint8Array.from([0xaa, 0xbb, 0xcc]))
-                    : null,
+                    : null
+            },
         )
 
     accountsState.accounts = [
@@ -440,6 +460,33 @@ describe('migratePasskeys', () => {
         )
     })
 
+    it('counts a passkey as failed, not skipped, when its seed denies the wallet access', async () => {
+        keystoreState.keys = keystoreState.keys.map(key =>
+            key.id === SEED_ID
+                ? {
+                      ...key,
+                      metadata: {
+                          scheme: 'bip39',
+                          pera: {
+                              acl: [
+                                  {
+                                      domains: ['backup-flow'],
+                                      permissions: ['read-private'],
+                                  },
+                              ],
+                          },
+                      },
+                  }
+                : key,
+        )
+
+        const result = await migratePasskeys([buildPasskey()], 'algorand')
+
+        expect(result).toEqual({ imported: 0, skipped: 0, failed: 1 })
+        expect(entropyToIndicesMock).not.toHaveBeenCalled()
+        expect(writeEntryMock).not.toHaveBeenCalled()
+    })
+
     it('skips (does not persist) when the derived id does not match the legacy id', async () => {
         deriveCredentialMock.mockResolvedValue(
             derivedFor(new Uint8Array(32).fill(0xff)),
@@ -496,7 +543,7 @@ describe('migratePasskeys', () => {
         deriveCredentialMock.mockImplementation(async ({ origin }) =>
             derivedFor(origin === 'https://a.example' ? idA : idB),
         )
-        withSecretMock.mockRejectedValueOnce(new Error('keystore busy'))
+        withSeedEntropyMock.mockRejectedValueOnce(new Error('keystore busy'))
 
         const result = await migratePasskeys(
             [
@@ -513,7 +560,7 @@ describe('migratePasskeys', () => {
         )
 
         expect(result).toEqual({ imported: 1, skipped: 0, failed: 1 })
-        expect(withSecretMock).toHaveBeenCalledTimes(2)
+        expect(withSeedEntropyMock).toHaveBeenCalledTimes(2)
         expect(writeEntryMock).toHaveBeenCalledTimes(1)
         expect(writeEntryMock).toHaveBeenCalledWith(
             expect.objectContaining({

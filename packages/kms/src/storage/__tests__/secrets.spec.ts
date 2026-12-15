@@ -212,6 +212,21 @@ describe('secrets', () => {
             expect(mocks.secretsGet).not.toHaveBeenCalled()
         })
 
+        test('refuses a seed entropy record, however its id was found', async () => {
+            mocks.keys.push({
+                id: 'seed-1-entropy',
+                type: 'secret-key',
+                metadata: { parentKeyId: 'seed-1', entropyKey: true },
+            })
+            const handler = vi.fn()
+
+            await expect(withSecret('seed-1-entropy', handler)).rejects.toThrow(
+                'withSeedEntropy',
+            )
+            expect(mocks.secretsGet).not.toHaveBeenCalled()
+            expect(handler).not.toHaveBeenCalled()
+        })
+
         test('reads the material through the secrets API, not export', async () => {
             mocks.keys.push({ id: 'pera.pinCode', type: 'secret-key' })
             mocks.secretsGet.mockResolvedValueOnce(new Uint8Array([1, 2, 3]))

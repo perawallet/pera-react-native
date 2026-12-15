@@ -29,9 +29,9 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
+    BACKUP_ACCESS_DOMAIN,
+    kmsCore,
     useKMS,
-    entropyChildIdOf,
-    withSecret,
 } from '@perawallet/wallet-core-kms'
 import {
     getSelectedScope,
@@ -410,9 +410,11 @@ export const seedPasskey = async (params: {
         origin = 'example.com',
         identity = 'user@example.com',
     } = params
-    const entropyId = entropyChildIdOf(seedKeyId, getKeystoreStore().state.keys)
-    expect(entropyId).toBeTruthy()
-    const entropy = await withSecret(entropyId!, bytes => new Uint8Array(bytes))
+    const entropy = await kmsCore.withSeedEntropy(
+        seedKeyId,
+        BACKUP_ACCESS_DOMAIN,
+        bytes => new Uint8Array(bytes),
+    )
     expect(entropy).not.toBeNull()
 
     const mainKey = await derivePasskeyMainKey(entropy!)
