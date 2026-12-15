@@ -84,7 +84,10 @@ export const sendFlowContractTests = (
             fixtures.optOut?.scope,
             fixtures.optOut &&
                 adapter.assetHolding &&
-                (a => a.assetHolding!.buildOptOutTxs(fixtures.optOut!)),
+                (a =>
+                    a
+                        .assetHolding!.buildOptOutGroups(fixtures.optOut!)
+                        .then(groups => groups.flat())),
         ],
         [
             'a delegation',

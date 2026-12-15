@@ -45,7 +45,7 @@ import {
     buildExpressTransferTxs,
     buildKeyRegistrationTx,
     buildOptInTxs,
-    buildOptOutTxs,
+    buildOptOutGroups,
     buildRekeyTx,
     buildTransferTxs,
 } from '../builders'
@@ -116,7 +116,7 @@ describe('Algorand transaction builders', () => {
             [
                 'opt-out',
                 () =>
-                    buildOptOutTxs({
+                    buildOptOutGroups({
                         scope,
                         optOuts: [{ sender: 'S', assetId: 1n, creator: 'C' }],
                     }),
@@ -303,31 +303,108 @@ describe('Algorand transaction builders', () => {
         })
     })
 
-    it('opts out of every asset in one group, closing each holding to its creator', async () => {
-        await buildOptOutTxs({
-            scope,
-            optOuts: [
-                { sender: 'S', assetId: 1n, creator: 'C1' },
-                { sender: 'S', assetId: 2n, creator: 'C2' },
-            ],
+    describe('buildOptOutGroups', () => {
+        const optOut = (assetId: bigint) => ({
+            sender: 'S',
+            assetId,
+            creator: `C${assetId}`,
+        })
+        const optOuts = (count: number) =>
+            Array.from({ length: count }, (_, i) => optOut(BigInt(i + 1)))
+
+        // One recording composer per newGroup() call, each built once with the
+        // transactions it was handed.
+        const useComposerPerGroup = () => {
+            const composers: Array<{
+                assetIds: bigint[]
+                build: ReturnType<typeof vi.fn>
+            }> = []
+            mocks.createWalletAlgorandClient.mockReturnValue({
+                newGroup: () => {
+                    const composer = {
+                        assetIds: [] as bigint[],
+                        addAssetTransfer: vi.fn(
+                            (params: { assetId: bigint }) => {
+                                composer.assetIds.push(params.assetId)
+                                return composer
+                            },
+                        ),
+                        build: vi.fn(async () => ({
+                            transactions: composer.assetIds.map(assetId => ({
+                                txn: { assetId },
+                            })),
+                        })),
+                    }
+                    composers.push(composer)
+                    return composer
+                },
+                getSuggestedParams: vi
+                    .fn()
+                    .mockResolvedValue({ minFee: 1000n }),
+            })
+            return composers
+        }
+
+        it('closes each holding to its creator', async () => {
+            await buildOptOutGroups({
+                scope,
+                optOuts: [
+                    { sender: 'S', assetId: 1n, creator: 'C1' },
+                    { sender: 'S', assetId: 2n, creator: 'C2' },
+                ],
+            })
+
+            expect(mocks.calls.map(([, p]) => p)).toEqual([
+                {
+                    sender: 'S',
+                    receiver: 'S',
+                    assetId: 1n,
+                    amount: 0n,
+                    closeAssetTo: 'C1',
+                },
+                {
+                    sender: 'S',
+                    receiver: 'S',
+                    assetId: 2n,
+                    amount: 0n,
+                    closeAssetTo: 'C2',
+                },
+            ])
         })
 
-        expect(mocks.calls.map(([, p]) => p)).toEqual([
-            {
-                sender: 'S',
-                receiver: 'S',
-                assetId: 1n,
-                amount: 0n,
-                closeAssetTo: 'C1',
-            },
-            {
-                sender: 'S',
-                receiver: 'S',
-                assetId: 2n,
-                amount: 0n,
-                closeAssetTo: 'C2',
-            },
-        ])
+        it('builds exactly 16 opt-outs as one group', async () => {
+            const composers = useComposerPerGroup()
+
+            const groups = await buildOptOutGroups({
+                scope,
+                optOuts: optOuts(16),
+            })
+
+            expect(groups).toHaveLength(1)
+            expect(groups[0]).toHaveLength(16)
+            expect(composers).toHaveLength(1)
+        })
+
+        it('splits 17 opt-outs into a group of 16 and a group of 1, in order', async () => {
+            const composers = useComposerPerGroup()
+
+            const groups = await buildOptOutGroups({
+                scope,
+                optOuts: optOuts(17),
+            })
+
+            expect(groups.map(group => group.length)).toEqual([16, 1])
+            expect(
+                groups
+                    .flat()
+                    .map(
+                        txn => (txn as unknown as { assetId: bigint }).assetId,
+                    ),
+            ).toEqual(optOuts(17).map(o => o.assetId))
+            expect(composers.map(c => c.build.mock.calls.length)).toEqual([
+                1, 1,
+            ])
+        })
     })
 
     describe('buildRekeyTx', () => {
