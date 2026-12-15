@@ -78,6 +78,7 @@
     "@perawallet/wallet-core-names": "workspace:*",
     "@perawallet/wallet-core-onramp": "workspace:*",
     "@perawallet/wallet-core-passkeys": "workspace:*",
+    "@perawallet/wallet-core-passwords": "workspace:*",
     "@perawallet/wallet-core-projects": "workspace:*",
     "@perawallet/wallet-core-remote-config": "workspace:*",
     "@perawallet/wallet-core-search": "workspace:*",
