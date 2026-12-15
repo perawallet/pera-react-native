@@ -25,7 +25,7 @@ import {
 
 describe('parseUpgradeCheckArgs', () => {
     it('takes the platform and defaults the rest', () => {
-        const options = parseUpgradeCheckArgs(['ios'], { TMPDIR: '/work/tmp' })
+        const options = parseUpgradeCheckArgs(['ios'])
 
         expect(options).toMatchObject({
             platform: 'ios',
@@ -33,24 +33,21 @@ describe('parseUpgradeCheckArgs', () => {
             launchTimeoutMs: 900_000,
         })
         expect(options.device).toBeUndefined()
-        expect(options.outDir).toMatch(/^\/work\/tmp\/upgrade-check-ios-\d+$/)
+        expect(options.outDir).toBeUndefined()
     })
 
     it('reads every flag', () => {
         expect(
-            parseUpgradeCheckArgs(
-                [
-                    'android',
-                    '--device',
-                    'emulator-5554',
-                    '--skip-build',
-                    '--out',
-                    '/results',
-                    '--timeout',
-                    '60',
-                ],
-                {},
-            ),
+            parseUpgradeCheckArgs([
+                'android',
+                '--device',
+                'emulator-5554',
+                '--skip-build',
+                '--out',
+                '/results',
+                '--timeout',
+                '60',
+            ]),
         ).toEqual({
             platform: 'android',
             device: 'emulator-5554',
@@ -68,10 +65,8 @@ describe('parseUpgradeCheckArgs', () => {
         ['a second platform', ['ios', 'android'], /unexpected argument/],
         ['a timeout of zero', ['ios', '--timeout', '0'], /--timeout/],
     ])('rejects %s', (_label, argv, message) => {
-        expect(() => parseUpgradeCheckArgs(argv, {})).toThrow(
-            UpgradeCheckArgsError,
-        )
-        expect(() => parseUpgradeCheckArgs(argv, {})).toThrow(message)
+        expect(() => parseUpgradeCheckArgs(argv)).toThrow(UpgradeCheckArgsError)
+        expect(() => parseUpgradeCheckArgs(argv)).toThrow(message)
     })
 })
 

@@ -63,7 +63,10 @@
     // ios/android (entry.web.js on web). fallow doesn't model Metro's
     // platform-suffix resolution, so this file (and shim.js, only reachable
     // through it) reads as unused.
-    "apps/mobile/entry.native.js"
+    "apps/mobile/entry.native.js",
+    // Metro swaps this in for the JS entry when UPGRADE_CHECK=1 (metro-build-gates.js),
+    // so nothing imports it.
+    "apps/mobile/entry.upgrade-check.js"
   ],
 
   // Dependencies used outside the JS import graph. fallow cannot observe these, so

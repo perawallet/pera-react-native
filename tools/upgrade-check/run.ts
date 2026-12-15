@@ -25,7 +25,13 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -57,13 +63,12 @@ export type UpgradeCheckOptions = {
     platform: CheckPlatform
     device?: string
     skipBuild: boolean
-    outDir: string
+    outDir?: string
     launchTimeoutMs: number
 }
 
 export const parseUpgradeCheckArgs = (
     argv: readonly string[],
-    env: NodeJS.ProcessEnv,
 ): UpgradeCheckOptions => {
     let platform: string | undefined
     let device: string | undefined
@@ -111,14 +116,18 @@ export const parseUpgradeCheckArgs = (
         platform,
         ...(device === undefined ? {} : { device }),
         skipBuild,
-        outDir:
-            outDir ??
-            join(
-                env.TMPDIR ?? tmpdir(),
-                `upgrade-check-${platform}-${Date.now()}`,
-            ),
+        ...(outDir === undefined ? {} : { outDir }),
         launchTimeoutMs: timeoutSeconds * 1000,
     }
+}
+
+// mkdtemp makes a fresh owner-only folder, so nothing else on the machine can plant or read the report.
+const prepareOutDir = (options: UpgradeCheckOptions): string => {
+    if (options.outDir === undefined) {
+        return mkdtempSync(join(tmpdir(), `upgrade-check-${options.platform}-`))
+    }
+    mkdirSync(options.outDir, { recursive: true })
+    return options.outDir
 }
 
 export type UpgradeCheckVerdict = { passed: boolean; lines: string[] }
@@ -336,9 +345,10 @@ export const runUpgradeCheck = async (
         isComplete,
         expectedCaseIds(options.platform),
     )
-    mkdirSync(options.outDir, { recursive: true })
+    const outDir = prepareOutDir(options)
+    const reportPath = join(outDir, 'report.json')
     writeFileSync(
-        join(options.outDir, 'report.json'),
+        reportPath,
         JSON.stringify(
             {
                 platform: options.platform,
@@ -353,7 +363,7 @@ export const runUpgradeCheck = async (
     )
     for (const line of verdict.lines) console.log(line)
     console.log(
-        `${verdict.passed ? 'Passed' : 'Failed'}; report in ${resolve(options.outDir, 'report.json')}`,
+        `${verdict.passed ? 'Passed' : 'Failed'}; report in ${resolve(reportPath)}`,
     )
     return verdict.passed ? 0 : 1
 }
@@ -361,7 +371,7 @@ export const runUpgradeCheck = async (
 const main = async (): Promise<number> => {
     let options: UpgradeCheckOptions
     try {
-        options = parseUpgradeCheckArgs(process.argv.slice(2), process.env)
+        options = parseUpgradeCheckArgs(process.argv.slice(2))
     } catch (error) {
         console.error(error instanceof Error ? error.message : error)
         console.error(
