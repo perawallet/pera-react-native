@@ -29,6 +29,7 @@ import { scaleLineHeight } from '@theme/scaling'
 import { getTestProps } from '@utils/test-id-helper'
 import { useOverflowProbe } from './useOverflowProbe'
 import { PWTextToneContext } from './PWTextToneContext'
+import { hasSoftHyphen } from './hasSoftHyphen'
 
 export type PWTextProps = {
     children?: React.ReactNode
@@ -111,6 +112,12 @@ export const PWText = ({
             maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
             allowFontScaling={allowFontScaling}
             selectable={selectable}
+            // Android skips soft hyphens unless this is on. It also hyphenates by dictionary, so it stays off for other text: a name or note must not gain a hyphen.
+            android_hyphenationFrequency={
+                resolvedNumberOfLines !== 1 && hasSoftHyphen(children)
+                    ? 'normal'
+                    : undefined
+            }
             onPress={onPress}
             onLayout={overflowProbe.onLayout}
             onTextLayout={overflowProbe.onTextLayout}
