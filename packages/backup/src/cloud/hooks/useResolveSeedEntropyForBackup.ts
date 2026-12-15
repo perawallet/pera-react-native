@@ -18,8 +18,8 @@ import {
     canAccess,
     entropyChildIdOf,
     handOffSecret,
+    kmsCore,
     seedSchemeOf,
-    withSecret,
 } from '@perawallet/wallet-core-kms'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -63,17 +63,10 @@ export const useResolveSeedEntropyForBackup = (
             const seedKeyId = await resolveBackupSeedKeyId(seedAddress, chainId)
             if (seedKeyId === null) return null
 
-            const entropyId = entropyChildIdOf(
+            const entropy = await kmsCore.withSeedEntropy(
                 seedKeyId,
-                getKeystoreStore().state.keys,
-            )
-            if (!entropyId) return null
-
-            // `withSecret` zeroes its buffer once the handler returns, so the
-            // handler copies the bytes out rather than handing back the
-            // reference itself.
-            const entropy = await withSecret(entropyId, secret =>
-                handOffSecret(new Uint8Array(secret)),
+                BACKUP_ACCESS_DOMAIN,
+                secret => handOffSecret(new Uint8Array(secret)),
             )
             return entropy == null ? null : { seedKeyId, entropy }
         },

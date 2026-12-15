@@ -79,6 +79,7 @@ const mockKeyStoreSign = vi.fn()
 const mockKeyStoreExport = vi.fn()
 const mockKeyStoreDerive = vi.fn()
 const mockKeyStoreImport = vi.fn()
+const mockSecretsGet = vi.fn()
 const mockCheckAccess = vi.fn()
 vi.mock('../useKMSServices', () => ({
     useKMSService: () => ({
@@ -90,6 +91,7 @@ vi.mock('../useKMSServices', () => ({
             generate: (...args: any[]) => mockKeyStoreGenerate(...args),
             deriveFromSeed: (...args: any[]) => mockKeyStoreDerive(...args),
             import: (...args: any[]) => mockKeyStoreImport(...args),
+            secrets: { get: (id: string) => mockSecretsGet(id) },
         },
         withExportedKey: async (
             keyId: string,
@@ -144,10 +146,8 @@ vi.mock('../../crypto/algo25-utils', () => ({
     algo25SeedToIndices: (...args: any[]) => mockAlgo25SeedToIndices(...args),
 }))
 
-const mockWithSecret = vi.fn()
 const mockCommitSecret = vi.fn()
 vi.mock('../../storage/secrets', () => ({
-    withSecret: (...args: any[]) => mockWithSecret(...args),
     commitSecret: (...args: any[]) => mockCommitSecret(...args),
 }))
 
@@ -391,10 +391,9 @@ describe('useKMS', () => {
         const child = childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
         const entropy = entropyChildOf('hd-1')
         mockEntropyToIndices.mockReturnValue(Uint16Array.from([1, 2, 3]))
-        // withSecret hands the entropy bytes to the handler; the seed's XHD
-        // root is never exported on the bip39 path.
-        mockWithSecret.mockImplementation(async (_id, handler) =>
-            handler(new Uint8Array([0xab, 0xcd, 0xef, 0x01])),
+        // The seed's XHD root is never exported on the bip39 path.
+        mockSecretsGet.mockResolvedValue(
+            new Uint8Array([0xab, 0xcd, 0xef, 0x01]),
         )
 
         const { result } = renderHook(() => useKMS())
@@ -407,10 +406,7 @@ describe('useKMS', () => {
             )
         })
         // The entropy child is resolved by metadata, then read by its id.
-        expect(mockWithSecret).toHaveBeenCalledWith(
-            entropy.id,
-            expect.any(Function),
-        )
+        expect(mockSecretsGet).toHaveBeenCalledWith(entropy.id)
         expect(mockKeyStoreExport).not.toHaveBeenCalled()
         expect(received).toEqual(['ability', 'able', 'about'])
     })
@@ -430,14 +426,14 @@ describe('useKMS', () => {
                 ),
             ).rejects.toThrow(MissingEntropyError)
         })
-        expect(mockWithSecret).not.toHaveBeenCalled()
+        expect(mockSecretsGet).not.toHaveBeenCalled()
     })
 
     it('executeWithMnemonic reports an unreadable bip39 entropy secret as missing entropy', async () => {
         seedBip39Root('hd-1')
         const child = childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
         entropyChildOf('hd-1')
-        mockWithSecret.mockRejectedValue(new Error('decrypt failed'))
+        mockSecretsGet.mockRejectedValue(new Error('decrypt failed'))
 
         const { result } = renderHook(() => useKMS())
         await act(async () => {
@@ -477,8 +473,8 @@ describe('useKMS', () => {
         const child = childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
         entropyChildOf('hd-1')
         mockEntropyToIndices.mockReturnValue(Uint16Array.from([1, 2, 3]))
-        mockWithSecret.mockImplementation(async (_id, handler) =>
-            handler(new Uint8Array([0xab, 0xcd, 0xef, 0x01])),
+        mockSecretsGet.mockResolvedValue(
+            new Uint8Array([0xab, 0xcd, 0xef, 0x01]),
         )
 
         const { result } = renderHook(() => useKMS())
@@ -946,9 +942,20 @@ describe('useKMS restoreHDEntropy', () => {
         mockKeyStoreExport.mockImplementation(async () => ({
             privateKey: ROOT.slice(),
         }))
-        mockWithSecret.mockImplementation(async (_id, handler) =>
-            handler(ENTROPY.slice()),
-        )
+        mockSecretsGet.mockImplementation(async () => ENTROPY.slice())
+        // As the keystore does, so the record can be found and read back.
+        mockCommitSecret.mockImplementation(async ({ id, metadata }) => {
+            mockKeystoreKeys = [
+                ...mockKeystoreKeys.filter(k => k.id !== id),
+                {
+                    id,
+                    type: 'secret-key',
+                    algorithm: 'raw',
+                    extractable: false,
+                    metadata,
+                },
+            ]
+        })
         mockIsValidBip39Indices.mockReturnValue(true)
     })
 
@@ -1027,7 +1034,7 @@ describe('useKMS restoreHDEntropy', () => {
     it('fails as missing entropy when the saved record does not read back', async () => {
         seedBip39Root('hd-1')
         childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
-        mockWithSecret.mockResolvedValue(null)
+        mockSecretsGet.mockResolvedValue(undefined)
 
         await expect(restore('hd-1-c0')).rejects.toThrow(MissingEntropyError)
         expect(mockMintPasskeyMainKey).not.toHaveBeenCalled()

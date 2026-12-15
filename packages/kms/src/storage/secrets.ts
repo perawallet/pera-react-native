@@ -91,12 +91,20 @@ export const getSecretMetadata = (
  * callers can't accidentally retain sensitive material beyond the handler's
  * lifetime. Returns `null` (without invoking `handler`) when the secret
  * doesn't exist. Mirrors the read side of `commitSecret`.
+ *
+ * Throws for a seed's entropy record: nothing here checks who is asking, so
+ * that read goes through `kmsCore.withSeedEntropy`.
  */
 export const withSecret = async <T>(
     id: string,
     handler: (bytes: Uint8Array) => T | Promise<T>,
 ): Promise<Nullable<T>> => {
     if (!hasSecret(id)) return null
+    if (getSecretMetadata(id)?.entropyKey === true) {
+        throw new KeyManagementError(
+            'Seed entropy can only be read with withSeedEntropy',
+        )
+    }
     // Secrets are the one entry kind meant to be read back, and `secrets.get`
     // is that channel: `export` returns public metadata only, so reading a
     // secret through it silently yields nothing.

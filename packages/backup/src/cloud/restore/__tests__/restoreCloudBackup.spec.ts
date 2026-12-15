@@ -29,7 +29,6 @@ const {
     previewBackupAccountsMock,
     keystoreKeysMock,
     secretBytesById,
-    withSecretMock,
     writeNativePasskeyEntryMock,
     nativePasskeyEntryExistsMock,
 } = vi.hoisted(() => {
@@ -42,19 +41,6 @@ const {
         previewBackupAccountsMock: vi.fn().mockReturnValue([]),
         keystoreKeysMock: vi.fn().mockReturnValue([]),
         secretBytesById,
-        // Mirrors `withSecret`'s real contract: hands the handler a live
-        // buffer, then zeroes that same buffer once the handler returns.
-        withSecretMock: vi.fn(
-            async (id: string, handler: (bytes: Uint8Array) => unknown) => {
-                const bytes = secretBytesById.get(id)
-                if (!bytes) return null
-                try {
-                    return await handler(bytes)
-                } finally {
-                    bytes.fill(0)
-                }
-            },
-        ),
         writeNativePasskeyEntryMock: vi.fn(),
         nativePasskeyEntryExistsMock: vi.fn().mockReturnValue(false),
     }
@@ -74,15 +60,15 @@ vi.mock('../pullBackupItems', () => ({
     collectBackupItems: (fetched: unknown) => fetched,
     previewBackupAccounts: previewBackupAccountsMock,
 }))
-// Real `entropyChildIdOf`/`seedSchemeOf`/`SeedScheme`/`zeroBytes`, so the
-// acceptance test below exercises the actual seed-lookup logic; only the
-// secret read (`withSecret`, which needs a real keystore backend) is faked.
-vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    withSecret: withSecretMock,
-}))
+// kms is real, so the acceptance test below exercises the actual seed lookup,
+// access check and entropy read; only the keystore backend is faked.
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({
+        key: {
+            store: {
+                secrets: { get: async (id: string) => secretBytesById.get(id) },
+            },
+        },
         keyValueStorage: { getItem: () => null },
         passkeyAutofill: { refreshCredentialIdentities: async () => {} },
         deviceInfo: { getDevicePlatform: () => 'ios' },

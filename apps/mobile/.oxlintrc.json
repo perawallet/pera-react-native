@@ -375,6 +375,10 @@
       "rules": { "pera/mutation-scope-in-variables": "error" }
     },
     {
+      "files": ["src/**"],
+      "rules": { "pera/seed-entropy-guarded-read": "error" }
+    },
+    {
       "files": ["src/modules/vault/**"],
       "excludeFiles": ["src/**/__tests__/**", "src/**/*.spec.{ts,tsx}"],
       "rules": { "pera/monotonic-lockout-clock": "error" }

@@ -47,7 +47,7 @@ import { useKMSService } from './useKMSServices'
 import { useKeystoreKeys } from './useKeystoreState'
 import { entropyToIndices, isValidBip39Indices } from '../crypto/hdwallet-utils'
 import { algo25SeedToIndices } from '../crypto/algo25-utils'
-import { commitSecret, withSecret } from '../storage/secrets'
+import { commitSecret } from '../storage/secrets'
 import { resolvePQSigningInfo } from '../crypto/pq/resolvePQSigningInfo'
 import { createKmsCore } from '../core/createKmsCore'
 import { removeKeyTree } from '../core/removeKeyTree'
@@ -280,14 +280,13 @@ const useKMSImpl = (options?: UseKMSOptions) => {
             // metadata, not a derived id), so the seed's XHD root is never
             // exported just to recover the phrase. entropy → indices directly:
             // the phrase is never a string on the heap.
-            const entropyId = entropyChildIdOf(seedKey.id, keystoreKeys)
             let indices: Nullable<Uint16Array> = null
             try {
-                indices = entropyId
-                    ? await withSecret(entropyId, entropy =>
-                          handOffSecret(entropyToIndices(entropy)),
-                      )
-                    : null
+                indices = await core.withSeedEntropy(
+                    seedKey.id,
+                    domain,
+                    entropy => handOffSecret(entropyToIndices(entropy)),
+                )
             } catch (error) {
                 throw new MissingEntropyError(
                     seedKey.id,
@@ -367,8 +366,10 @@ const useKMSImpl = (options?: UseKMSOptions) => {
                 bytes: entropy,
                 metadata: entropyChildMetadata(seedKey.id),
             })
-            const isReadBack = await withSecret(entropyId, stored =>
-                equalBytes(stored, entropy),
+            const isReadBack = await core.withSeedEntropy(
+                seedKey.id,
+                domain,
+                stored => equalBytes(stored, entropy),
             )
             if (!isReadBack) {
                 throw new MissingEntropyError(seedKey.id)

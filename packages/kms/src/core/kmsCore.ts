@@ -19,8 +19,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { SeedScheme } from '../constants'
 import { zeroBytes } from '../crypto/secure-memory'
 import { KeyNotFoundError } from '../errors'
-import { withSecret } from '../storage/secrets'
-import { entropyChildIdOf, expiresAtOf, seedSchemeOf } from '../utils'
+import { expiresAtOf, seedSchemeOf } from '../utils'
 import { checkAccess } from './access'
 import { createAlgo25Key, type Algo25KeyParams } from './algo25Key'
 import { createKmsCore } from './createKmsCore'
@@ -82,11 +81,10 @@ const withSeedMaterial = async <T>(
     }
     const expiresAt = expiresAtOf(seed)
     if (expiresAt && Date.now() > expiresAt.getTime()) return null
-    checkAccess(seed, domain)
     if (seedSchemeOf(seed) === SeedScheme.Bip39) {
-        const entropyId = entropyChildIdOf(seed.id, keys)
-        return entropyId ? withSecret(entropyId, handler) : null
+        return core.withSeedEntropy(seed.id, domain, handler)
     }
+    checkAccess(seed, domain)
     const exported = await getProvider().key.store.export(seed.id)
     const { privateKey } = exported
     if (!privateKey) return null
@@ -108,6 +106,7 @@ export const kmsCore = {
     importRawKey: core.importRawKey,
     sign: core.sign,
     getKey,
+    withSeedEntropy: core.withSeedEntropy,
     withSeedMaterial,
     createAlgo25Key: (params?: Algo25KeyParams) =>
         createAlgo25Key(getProvider().key.store, params),
