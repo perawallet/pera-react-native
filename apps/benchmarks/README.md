@@ -25,6 +25,10 @@ pnpm --filter mobile bench:ios      # a release build onto a connected device
 pnpm --filter mobile bench:android
 ```
 
+`UPGRADE_CHECK=1` on top of `BENCH=1` swaps the entry again, for `apps/mobile/entry.upgrade-check.js`:
+a headless run of the SQL migrations and an MMKV truncation check, driven by `pnpm test:upgrade-device`
+(see Device checks in `docs/MIGRATIONS.md`). It uses the same native shell and refuses a production bundle.
+
 Both scripts run a full prebuild first: `prebuild --no-clean` leaves the other variant's identifiers
 behind. Use a release build: a debug build adds dev-mode overhead, shows a banner, and its results
 refuse to compare with a release baseline. Measure on a physical device; a simulator does not

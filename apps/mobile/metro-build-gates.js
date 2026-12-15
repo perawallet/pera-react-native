@@ -135,6 +135,33 @@ const isBenchBuild = ({ bench, bakedAppEnvironment, appEnv }) => {
 }
 
 /**
+ * Opt-in only, like the benchmark app: `UPGRADE_CHECK` must EQUAL '1'. The
+ * check wipes the database and cuts key-value files short, so a production
+ * bundle that asks for it throws. It also needs the bench identity (no
+ * entitlements, its own app id), so it throws without `BENCH=1` too.
+ *
+ * @param {{ upgradeCheck?: string, bench?: string, bakedAppEnvironment?: string, appEnv?: string }} sources
+ * @returns {boolean}
+ */
+const isUpgradeCheckBuild = ({
+    upgradeCheck,
+    bench,
+    bakedAppEnvironment,
+    appEnv,
+}) => {
+    if (upgradeCheck !== '1') return false
+    if (bakedAppEnvironment === 'production' || appEnv === 'production') {
+        throw new Error('UPGRADE_CHECK=1 is refused for a production bundle.')
+    }
+    if (bench !== '1') {
+        throw new Error(
+            'UPGRADE_CHECK=1 needs BENCH=1: the check runs under the bench identity.',
+        )
+    }
+    return true
+}
+
+/**
  * Maps each module's resolved `.ts` path to its sibling `.stub.ts`.
  *
  * @param {string} projectRoot
@@ -155,6 +182,7 @@ module.exports = {
     isChainPackageIncluded,
     isDeveloperGalleryIncluded,
     isBenchBuild,
+    isUpgradeCheckBuild,
     isE2eFixturesIncluded,
     readBakedAppEnvironment,
     readBakedChainIds,

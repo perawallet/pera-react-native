@@ -92,12 +92,13 @@ const slugs = {
 // App ID, and the passkey-autofill extension target needs its own. The iCloud
 // plugin writes its entitlements through a mod that runs after
 // ios.entitlements is cleared, so it has to be left out rather than cleared.
+// withPasskeyAutofillFixes stays: the autofill module is still autolinked, and
+// Android can't resolve its vendored AAR without the repo that plugin adds.
 const BENCH_EXCLUDED_PLUGINS = [
   'react-native-cloud-storage',
   '@react-native-google-signin/google-signin',
   '@algorandfoundation/react-native-passkey-autofill',
   './plugins/withAutofillExtensionBundleId',
-  './plugins/withPasskeyAutofillFixes',
   './plugins/withProductionAssociatedDomains',
 ];
 
