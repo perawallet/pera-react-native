@@ -937,7 +937,7 @@ index 0000000000000000000000000000000000000000..8cad994225bf59f08dbfadab7d5e0d8c
 +class WrappedKeyLostException(cause: Throwable? = null) :
 +    IllegalStateException("The biometric key that wrapped this passkey can no longer unwrap it", cause)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
-index e1b86733f4537225cfb079a594c10b28308762bf..2a208552434aaf357731293f812e85ea31b6c09d 100644
+index e1b86733f4537225cfb079a594c10b28308762bf..a4067fd5d3aa9c6ad1e5157f46e4cf7fbe3fa0f4 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 @@ -8,14 +8,19 @@ data class Credential(
@@ -964,7 +964,7 @@ index e1b86733f4537225cfb079a594c10b28308762bf..2a208552434aaf357731293f812e85ea
      /** The root record this credential's key was derived from, when known. */
      val parentKeyId: String? = null,
      /**
-@@ -38,3 +43,19 @@ data class Credential(
+@@ -38,3 +43,20 @@ data class Credential(
       */
      val derivationVersion: Int = PasskeyDerivation.VERSION_LEGACY_LABEL,
  )
@@ -984,7 +984,7 @@ index e1b86733f4537225cfb079a594c10b28308762bf..2a208552434aaf357731293f812e85ea
 +    val userHandle: String,
 +    val biometricIv: String? = null,
 +    val biometricKeyAlias: String? = null,
-\ No newline at end of file
++)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df80164c1e7 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
