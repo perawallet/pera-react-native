@@ -24,10 +24,20 @@ index 63bb99a7240aeea37547f5842bec90abd748b309..bc9ba2c15ad61751da8bdc480408e4d2
              android:exported="true"
              android:label="@string/passkey_autofill_label"
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f692607ff13f8c 100644
+index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de9d439472 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-@@ -46,6 +46,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -24,7 +24,9 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
+ import androidx.credentials.webauthn.FidoPublicKeyCredential
+ import androidx.credentials.webauthn.PublicKeyCredentialCreationOptions
+ import co.algorand.passkeyautofill.auth.BiometricRequirement
++import co.algorand.passkeyautofill.auth.CreateCeremony
+ import co.algorand.passkeyautofill.auth.UserVerification
++import co.algorand.passkeyautofill.credentials.BiometricWrapRequiredException
+ import co.algorand.passkeyautofill.credentials.CredentialRepository
+ import co.algorand.passkeyautofill.credentials.Credential
+ import co.algorand.passkeyautofill.credentials.MasterKeyUnavailableException
+@@ -46,6 +48,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
  
      companion object {
          const val TAG = "CreatePasskeyActivity"
@@ -35,7 +45,59 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f69260
      }
  
      private var origin: String = "unknown-origin" // Derivation origin (rpId or hash)
-@@ -417,6 +418,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -301,28 +304,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
+         lifecycleScope.launch {
+             // A manual BiometricPrompt this activity showed succeeded.
+             var manualVerified = false
+-            var cipherToUse = systemUnlockedCipher ?: run {
+-                if (biometricPromptResult != null) {
+-                    try {
+-                        val fallback = credentialRepository.getBiometricCipherForEncryption(this@CreatePasskeyActivity, BiometricRequirement.resolve(this@CreatePasskeyActivity))
+-                        PasskeyLog.i(TAG, "Successfully obtained fallback cipher from repository (Single Tap timeout)")
+-                        fallback
+-                    } catch (e: Exception) {
+-                        PasskeyLog.d(TAG, "Fallback cipher failed: ${e.message}")
+-                        null
+-                    }
+-                } else {
+-                    null
+-                }
+-            }
++            // Only a cipher the user unlocked for this operation can wrap the key. A fresh one from the
++            // repository is locked (the key is per-use), so it is never a fallback.
++            var cipherToUse = systemUnlockedCipher
++            val requirement = BiometricRequirement.resolve(this@CreatePasskeyActivity)
+ 
+             // "required" means a verification ceremony MUST run for this
+             // operation. If the system's prompt did not succeed (it was not
+             // shown, failed, or was dismissed), run our own; "preferred" and
+             // "discouraged" proceed without one, and the response says so.
+-            if (UserVerification.normalize(userVerification) == UserVerification.REQUIRED && !systemVerified) {
+-                PasskeyLog.i(TAG, "userVerification is required and the system did not verify; running manual biometrics")
+-                val result = biometrics(true)
++            // A crypto-bound requirement needs a prompt for the wrap itself,
++            // whatever the relying party asked for.
++            if (CreateCeremony.needsPrompt(requirement, userVerification, systemVerified, cipherToUse != null)) {
++                PasskeyLog.i(TAG, "Running manual biometrics (userVerification=$userVerification, systemVerified=$systemVerified)")
++                val result = try {
++                    biometrics(true)
++                } catch (e: BiometricWrapRequiredException) {
++                    failCreation(e)
++                    return@launch
++                }
+                 if (result == null) {
+                     PasskeyLog.w(TAG, "Biometrics failed or was canceled")
+                     setupUI() // Show UI as fallback
+@@ -330,7 +330,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+                     return@launch
+                 }
+                 manualVerified = true
+-                cipherToUse = result.cryptoObject?.cipher ?: cipherToUse
++                cipherToUse = result.cryptoObject?.cipher
+             } else if (!systemVerified) {
+                 PasskeyLog.d(TAG, "userVerification is $userVerification, skipping manual biometrics")
+             }
+@@ -417,6 +417,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
              // android:apk-key-hash: identity. This is independent of `origin`,
              // which stays the derivation origin (rpId) so keys re-derive stably.
              val responseOrigin = privilegedOrigin ?: credentialRepository.getOrigin(req.callingAppInfo)
@@ -50,7 +112,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f69260
              val response = AuthenticatorAttestationResponse(
                  requestOptions = requestOptions,
                  credentialId = credentialId,
-@@ -426,7 +435,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -426,7 +434,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  uv = verification.verified,
                  be = true,
                  bs = true,
@@ -60,7 +122,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f69260
              )
  
              val fidoCredential = FidoPublicKeyCredential(
-@@ -439,30 +449,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -439,30 +448,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val fullJson = JSONObject(fidoCredential.json())
              val respJson = fullJson.getJSONObject("response")
  
@@ -117,7 +179,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f69260
  
              WebAuthn.configuredAaguid(this@CreatePasskeyActivity)?.let { aaguid ->
                  try {
-@@ -473,6 +488,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -473,6 +487,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  }
              }
  
@@ -148,8 +210,56 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..527f7ddd299026751e39aced06f69260
              // WebAuthn `prf` extension (hmac-secret).
              // On registration we advertise `enabled = true` whenever the RP
              // asked for the extension, signalling that the credential can be
+@@ -502,6 +540,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+                 putBoolean("success", true)
+             })
+             finish()
++        } catch (e: BiometricWrapRequiredException) {
++            failCreation(e)
+         } catch (e: MasterKeyUnavailableException) {
+             // Nothing was written. Retrying from the UI cannot help — only the
+             // wallet calling setMasterKey can — so report a definite failure to
+@@ -522,6 +562,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
+     }
+     }
+ 
++    /** Nothing was written and a retry from the sheet cannot help: report a definite failure. */
++    private fun failCreation(e: BiometricWrapRequiredException) {
++        PasskeyLog.e(TAG, "Passkey creation aborted: no biometric cipher to wrap the key", e)
++        val errorIntent = Intent()
++        PendingIntentHandler.setCreateCredentialException(
++            errorIntent,
++            CreateCredentialUnknownException("Passkey could not be protected by the device biometric key"),
++        )
++        setResult(Activity.RESULT_OK, errorIntent)
++        finish()
++    }
++
++    /** @throws BiometricWrapRequiredException under a crypto-bound requirement when no cipher can be built. */
+     private suspend fun biometrics(needsCipher: Boolean): BiometricPrompt.AuthenticationResult? {
+         val requirement = BiometricRequirement.resolve(this)
+         return suspendCoroutine { continuation ->
+@@ -553,13 +606,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
+             val promptInfo = promptInfoBuilder.build()
+ 
+             if (needsCipher && requirement.isCryptoBound) {
+-                try {
+-                    val cipher = credentialRepository.getBiometricCipherForEncryption(this, requirement)
+-                    biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
++                // No fallback to a prompt without a CryptoObject: it would unlock nothing and the key would be saved plain.
++                val cipher = try {
++                    credentialRepository.getBiometricCipherForEncryption(this, requirement)
+                 } catch (e: Exception) {
+-                    PasskeyLog.e(TAG, "Failed to initialize biometric prompt with cipher", e)
+-                    biometricPrompt.authenticate(promptInfo)
++                    throw BiometricWrapRequiredException("Failed to build the biometric cipher", e)
+                 }
++                biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+             } else {
+                 biometricPrompt.authenticate(promptInfo)
+             }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-index 57f9b7c6f01682b537cd0b5b8c188f025965586d..bbf4400076c7675c195f9efa1d03d542dbe68039 100644
+index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d7421dd6a 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 @@ -23,13 +23,14 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
@@ -409,7 +519,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..bbf4400076c7675c195f9efa1d03d542
 +    private fun unlockCipherFor(unlock: AssertionUnlock, requirement: BiometricRequirement): javax.crypto.Cipher? = try {
 +        when (unlock) {
 +            is AssertionUnlock.UnwrapCipher ->
-+                credentialRepository.getBiometricCipherForDecryption(this, unlock.iv, requirement)
++                credentialRepository.getBiometricCipherForDecryption(this, unlock.iv, requirement, unlock.keyAlias)
 +            AssertionUnlock.AuthenticatedCipher ->
 +                credentialRepository.getBiometricCipherForEncryption(this, requirement)
 +            AssertionUnlock.None -> null
@@ -711,12 +821,41 @@ index 0000000000000000000000000000000000000000..f48852f308641bb9a28a62eaeab8c24a
 +            (unlock !is AssertionUnlock.None && !hasUnlockedCipher)
 +    }
 +}
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/auth/CreateCeremony.kt b/android/src/main/java/co/algorand/passkeyautofill/auth/CreateCeremony.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f11ba8479352bb1bf52461c60b370c8748d31052
+--- /dev/null
++++ b/android/src/main/java/co/algorand/passkeyautofill/auth/CreateCeremony.kt
+@@ -0,0 +1,23 @@
++package co.algorand.passkeyautofill.auth
++
++/**
++ * PERA LOCAL PATCH — whether the create activity must show its own prompt.
++ *
++ * Under a crypto-bound requirement every new passkey is wrapped, so a cipher the user unlocked is
++ * needed whatever `userVerification` the relying party asked for.
++ */
++object CreateCeremony {
++    fun needsWrapPrompt(requirement: BiometricRequirement, hasUnlockedCipher: Boolean): Boolean =
++        requirement.isCryptoBound && !hasUnlockedCipher
++
++    fun needsPrompt(
++        requirement: BiometricRequirement,
++        requestedUserVerification: String?,
++        systemVerified: Boolean,
++        hasUnlockedCipher: Boolean,
++    ): Boolean {
++        val verificationRequired =
++            UserVerification.normalize(requestedUserVerification) == UserVerification.REQUIRED
++        return (verificationRequired && !systemVerified) || needsWrapPrompt(requirement, hasUnlockedCipher)
++    }
++}
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c08b47f5cc6e2ca671947a4dc4eae5d3d42c3f59
+index 0000000000000000000000000000000000000000..cb6909d1a400bbc2946d64e913f4a97ca935a4dd
 --- /dev/null
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,53 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import java.security.KeyPair
@@ -735,20 +874,21 @@ index 0000000000000000000000000000000000000000..c08b47f5cc6e2ca671947a4dc4eae5d3
 + * [CredentialRepository.openAssertionKeys] can succeed for a credential.
 + */
 +sealed class AssertionUnlock {
-+    /** The key is stored unwrapped and nothing else is requested: it opens without a ceremony. */
++    /** Nothing to unlock: the requirement is not crypto-bound, so there is no Keystore key to prove against. */
 +    object None : AssertionUnlock()
 +
 +    /**
-+     * The key is re-derived from the parent secret, or the PRF extension needs
-+     * that secret: an encryption-mode cipher on the biometric key, unlocked by
-+     * the user, proves they authenticated.
++     * The key is stored unwrapped, is re-derived from the parent secret, or the
++     * PRF extension needs that secret: an encryption-mode cipher on the
++     * biometric key, unlocked by the user, proves they authenticated.
 +     */
 +    object AuthenticatedCipher : AssertionUnlock()
 +
 +    /** The key is biometric-wrapped: only the decryption cipher for this IV opens it. */
-+    data class UnwrapCipher(val iv: ByteArray) : AssertionUnlock() {
-+        override fun equals(other: Any?): Boolean = other is UnwrapCipher && iv.contentEquals(other.iv)
-+        override fun hashCode(): Int = iv.contentHashCode()
++    data class UnwrapCipher(val iv: ByteArray, val keyAlias: String?) : AssertionUnlock() {
++        override fun equals(other: Any?): Boolean =
++            other is UnwrapCipher && iv.contentEquals(other.iv) && keyAlias == other.keyAlias
++        override fun hashCode(): Int = 31 * iv.contentHashCode() + (keyAlias?.hashCode() ?: 0)
 +    }
 +}
 +
@@ -760,11 +900,20 @@ index 0000000000000000000000000000000000000000..c08b47f5cc6e2ca671947a4dc4eae5d3
 +    message: String,
 +    cause: Throwable? = null,
 +) : IllegalStateException(message, cause)
++
++/**
++ * PERA LOCAL PATCH — a new passkey would have been stored with no biometric wrap although
++ * the configured requirement is crypto-bound.
++ */
++class BiometricWrapRequiredException(
++    message: String,
++    cause: Throwable? = null,
++) : IllegalStateException(message, cause)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
-index e1b86733f4537225cfb079a594c10b28308762bf..231eb4a21b3f5fd967c234d66e08b228b4b0b27c 100644
+index e1b86733f4537225cfb079a594c10b28308762bf..649b5e8ae4f74e5d8e1728372c46df206d4d580e 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
-@@ -8,10 +8,10 @@ data class Credential(
+@@ -8,14 +8,19 @@ data class Credential(
      val publicKey: String,
      /**
       * Base64 private material, or `""` when the credential was read without
@@ -779,7 +928,16 @@ index e1b86733f4537225cfb079a594c10b28308762bf..231eb4a21b3f5fd967c234d66e08b228
       */
      val privateKey: String,
      val count: Int,
-@@ -38,3 +38,19 @@ data class Credential(
+     val biometricIv: String? = null,
++    /**
++     * PERA LOCAL PATCH — which Keystore key wrapped [biometricIv]: `null` is the legacy time-bound
++     * key, [CredentialRepository.PER_USE_KEY_ALIAS_TAG] the per-use one.
++     */
++    val biometricKeyAlias: String? = null,
+     /** The root record this credential's key was derived from, when known. */
+     val parentKeyId: String? = null,
+     /**
+@@ -38,3 +43,20 @@ data class Credential(
       */
      val derivationVersion: Int = PasskeyDerivation.VERSION_LEGACY_LABEL,
  )
@@ -798,9 +956,11 @@ index e1b86733f4537225cfb079a594c10b28308762bf..231eb4a21b3f5fd967c234d66e08b228
 +    val origin: String,
 +    val userHandle: String,
 +    val biometricIv: String? = null,
++    val biometricKeyAlias: String? = null,
 +)
+\ No newline at end of file
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
-index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810ddeac4afe0 100644
+index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df80164c1e7 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 @@ -4,6 +4,7 @@ import android.content.Context
@@ -894,10 +1054,12 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      fun getMainKeyId(context: Context): String?
  
      @Deprecated("The passkey parent is no longer the BIP32-Ed25519 root", ReplaceWith("saveMainKeyId(context, id)"))
-@@ -214,23 +251,6 @@ interface CredentialRepository {
-     fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher
-     fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement): Cipher
+@@ -212,24 +249,12 @@ interface CredentialRepository {
+     fun recordCredentialUsage(context: Context, credentialId: ByteArray)
  
+     fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher
+-    fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement): Cipher
+-
 -    /**
 -     * Resolves the parent secret that domain-specific signing keys and the PRF
 -     * extension's per-credential `credRandom` are derived from.
@@ -906,19 +1068,34 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 -     *   let the preferred (dp256 main key) parent be chosen.
 -     */
 -    fun resolveParentSecret(context: Context, requestedScheme: String? = null): ParentSecretResult
--
--    /**
+ 
+     /**
 -     * The raw parent secret, or `null` when it cannot be resolved.
 -     *
 -     * Kept for callers that only need the bytes; prefer [resolveParentSecret],
 -     * whose failure says which of the three things went wrong.
--     */
++     * PERA LOCAL PATCH — [keyAlias] is the record's `privateKeyEnc.keyAlias`: `null` unwraps with the
++     * legacy time-bound key, [PER_USE_KEY_ALIAS_TAG] with the per-use one.
+      */
 -    fun getHdRootSecret(context: Context): ByteArray?
--
++    fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement, keyAlias: String? = null): Cipher
+ 
      companion object {
          const val TAG = "CredentialRepository"
-         const val PASSKEYS_MMKV_ID = "keystore"
-@@ -250,6 +270,7 @@ interface CredentialRepository {
+@@ -238,7 +263,12 @@ interface CredentialRepository {
+         const val GET_PASSKEY_ACTION_KEY = "get_passkey_action"
+         const val CREATE_PASSKEY_ACTION_KEY = "create_passkey_action"
+         const val MASTER_KEY_ALIAS = "co.algorand.passkeyautofill.masterkey"
++        /** Time-bound (60 s) key. Only unwraps records an earlier build wrapped; never generated again. */
+         const val BIOMETRIC_KEY_ALIAS = "co.algorand.passkeyautofill.biometric.v2"
++
++        /** Per-use key: every wrap, unwrap and proof probe needs its own `CryptoObject` authentication. */
++        const val BIOMETRIC_KEY_ALIAS_PER_USE = "co.algorand.passkeyautofill.biometric.v3"
++        const val PER_USE_KEY_ALIAS_TAG = "v3"
+         const val KEYCHAIN_STORAGE_NAME = "PasskeyAutofillKeychain"
+         const val PASSKEY_AUTOFILL_MMKV_ID = "passkey_autofill"
+ 
+@@ -250,6 +280,7 @@ interface CredentialRepository {
           * main key.
           */
          const val MAIN_KEY_ID_KEY = "main_key_id"
@@ -926,9 +1103,17 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
  
          @Deprecated("Superseded by MAIN_KEY_ID_KEY; still read so installed wallets keep working")
          const val HD_ROOT_KEY_ID_KEY = "hd_root_key_id"
-@@ -269,11 +290,12 @@ interface CredentialRepository {
+@@ -268,12 +299,20 @@ interface CredentialRepository {
+ 
  fun CredentialRepository(): CredentialRepository = Repository()
  
++/** The Keystore alias that wrapped a record: no stored `keyAlias` is the legacy time-bound key. */
++internal fun keystoreAliasFor(keyAlias: String?): String = when (keyAlias) {
++    null -> CredentialRepository.BIOMETRIC_KEY_ALIAS
++    CredentialRepository.PER_USE_KEY_ALIAS_TAG -> CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE
++    else -> throw IllegalStateException("Unknown biometric key alias '$keyAlias' on a stored passkey")
++}
++
  class Repository() : CredentialRepository {
 -    override var keyStore: KeyStore = KeyStore.getInstance("AndroidKeyStore")
 +    // Lazy so the repository constructs where no AndroidKeyStore provider exists (JVM unit tests).
@@ -942,14 +1127,14 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      }
  
      private fun getPasskeysMMKV(context: Context): MMKV {
-@@ -287,35 +309,25 @@ class Repository() : CredentialRepository {
+@@ -287,35 +326,30 @@ class Repository() : CredentialRepository {
          return MMKV.mmkvWithID(CredentialRepository.PASSKEY_AUTOFILL_MMKV_ID, MMKV.MULTI_PROCESS_MODE)
      }
  
 +    // PERA LOCAL PATCH: writes plaintext `k/` plus sealed `m/`, so listing never needs to decrypt.
      override fun saveCredential(context: Context, credential: Credential, biometricCipher: Cipher?) {
          PasskeyLog.d(CredentialRepository.TAG, "saveCredential started")
-         val mmkv = getPasskeysMMKV(context)
+-        val mmkv = getPasskeysMMKV(context)
 -        
 -        // 1. Create KeyData matching @algorandfoundation/keystore
 -        val keyData = JSONObject()
@@ -971,7 +1156,12 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 -        } else {
 -            PasskeyLog.d(CredentialRepository.TAG, "No biometricCipher, saving privateKey in plain (base64 in JSON)")
 -            keyData.put("privateKey", JSONArray(privateKeyBytes.map { it.toInt() and 0xFF }))
--        }
++        // Checked before anything is read or written: a crypto-bound requirement never stores a plain key,
++        // whatever the caller or the relying party's userVerification says.
++        if (biometricCipher == null && BiometricRequirement.resolve(context).isCryptoBound) {
++            throw BiometricWrapRequiredException("A new passkey must be wrapped under the biometric key; no cipher was provided")
+         }
++        val mmkv = getPasskeysMMKV(context)
 +        // No unsealed fallback: without the master key nothing is written and
 +        // creation aborts.
 +        val masterKey = getMasterKey(context) ?: throw MasterKeyUnavailableException()
@@ -993,17 +1183,17 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
          val metadata = JSONObject()
          metadata.put("origin", credential.origin)
          metadata.put("userHandle", credential.userHandle)
-@@ -327,122 +339,69 @@ class Repository() : CredentialRepository {
+@@ -327,122 +361,74 @@ class Repository() : CredentialRepository {
          credential.parentKeyId?.let { metadata.put("parentKeyId", it) }
          credential.derivationScheme?.let { metadata.put("scheme", it) }
          metadata.put("derivationVersion", credential.derivationVersion)
 -        keyData.put("metadata", metadata)
--
++        record.put("metadata", metadata)
+ 
 -        // 2. Encode matching react-native-keystore's encode()
 -        val jsonString = keyData.toString()
 -        val base64urlJson = AndroidBase64.encodeToString(jsonString.toByteArray(Charsets.UTF_8), AndroidBase64.URL_SAFE or AndroidBase64.NO_WRAP)
-+        record.put("metadata", metadata)
- 
+-
 -        // 3. Seal matching react-native-keystore's commit(). There is deliberately
 -        // no unsealed fallback: without the master key the record — which carries
 -        // the P-256 private key — is not written at all and creation aborts.
@@ -1018,7 +1208,12 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +            material = if (biometricCipher != null) {
 +                PasskeyLog.d(CredentialRepository.TAG, "Using biometricCipher for encryption")
 +                // Only the IV goes into plaintext; the ciphertext is sealed in `m/`.
-+                record.put("privateKeyEnc", JSONObject().put("iv", AndroidBase64.encodeToString(biometricCipher.iv, AndroidBase64.NO_WRAP)))
++                record.put(
++                    "privateKeyEnc",
++                    JSONObject()
++                        .put("iv", AndroidBase64.encodeToString(biometricCipher.iv, AndroidBase64.NO_WRAP))
++                        .put("keyAlias", CredentialRepository.PER_USE_KEY_ALIAS_TAG),
++                )
 +                biometricCipher.doFinal(privateKeyBytes)
 +            } else {
 +                privateKeyBytes
@@ -1083,7 +1278,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +                val json = JSONObject(plaintext)
 +                if (!KeystoreRecords.isPasskeyRecordType(json.optString("type", ""))) continue
 +                credentialFromMetadataRecord(json)?.let {
-+                    summaries.add(CredentialSummary(it.credentialId, it.origin, it.userHandle, it.biometricIv))
++                    summaries.add(CredentialSummary(it.credentialId, it.origin, it.userHandle, it.biometricIv, it.biometricKeyAlias))
                  }
 -                // Enumeration: metadata only, the material stays undecoded.
 -                credentialFromLegacyRecord(json, biometricCipher = null, includeMaterial = false)
@@ -1161,11 +1356,12 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
       */
      private fun credentialFromMetadataRecord(json: JSONObject): Credential? {
          val id = json.optString("id").takeUnless { it.isEmpty() } ?: return null
-@@ -457,20 +416,13 @@ class Repository() : CredentialRepository {
+@@ -457,20 +443,14 @@ class Repository() : CredentialRepository {
              publicKey = AndroidBase64.encodeToString(publicKey, AndroidBase64.DEFAULT),
              privateKey = "",
              count = metadata.optInt("count", 0),
 +            biometricIv = json.optJSONObject("privateKeyEnc")?.optString("iv")?.takeUnless { it.isEmpty() },
++            biometricKeyAlias = json.optJSONObject("privateKeyEnc")?.optString("keyAlias")?.takeUnless { it.isEmpty() },
              parentKeyId = metadata.optString("parentKeyId").takeUnless { it.isEmpty() },
              derivationScheme = metadata.optString("scheme").takeUnless { it.isEmpty() },
              derivationVersion = metadata.optInt("derivationVersion", PasskeyDerivation.VERSION_LEGACY_LABEL),
@@ -1183,7 +1379,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      override fun generateCredentialId(keyPair: KeyPair): ByteArray {
          val publicKeyBytes = keyPair.public.encoded
          val messageDigest = MessageDigest.getInstance("SHA-256")
-@@ -483,46 +435,186 @@ class Repository() : CredentialRepository {
+@@ -483,46 +463,186 @@ class Repository() : CredentialRepository {
      override fun getCredentialMetadata(context: Context, credentialId: ByteArray): Credential? =
          readCredential(context, credentialId, biometricCipher = null, includeMaterial = false)
  
@@ -1242,23 +1438,26 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +        getPasskeysMMKV(context).decodeString(KeystoreRecords.materialKey(id)) != null
 +
 +    override fun assertionUnlock(context: Context, credentialId: ByteArray, includePrfSecret: Boolean): AssertionUnlock? {
-+        val (candidate, credential) = findCredentialRecord(context, credentialId) ?: return null
++        val (_, credential) = findCredentialRecord(context, credentialId) ?: return null
 +        credential.biometricIv?.let {
 +            val iv = try {
 +                AndroidBase64.decode(it, AndroidBase64.DEFAULT)
 +            } catch (e: IllegalArgumentException) {
 +                throw IllegalStateException("Stored biometric IV is not valid base64", e)
-+            }
-+            return AssertionUnlock.UnwrapCipher(iv)
-+        }
-+        val needsProof = includePrfSecret || !hasStoredMaterial(context, candidate)
-+        return if (needsProof && BiometricRequirement.resolve(context).isCryptoBound) {
+             }
++            return AssertionUnlock.UnwrapCipher(iv, credential.biometricKeyAlias)
+         }
++        // An unwrapped key (stored plain, or re-derived) has no Keystore gate of its own: prove the user on every use.
++        return if (BiometricRequirement.resolve(context).isCryptoBound) {
 +            AssertionUnlock.AuthenticatedCipher
 +        } else {
 +            AssertionUnlock.None
 +        }
 +    }
-+
+ 
+-        val payload = mmkv.decodeString(id) ?: run {
+-            PasskeyLog.w(CredentialRepository.TAG, "No payload found for credential id")
+-            return null
 +    override fun openAssertionKeys(
 +        context: Context,
 +        credentialId: ByteArray,
@@ -1275,12 +1474,19 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +            // The wrapped key is the credential's only copy; re-deriving would
 +            // sign without the unwrap that proves the user.
 +            throw IllegalStateException("Biometric-wrapped passkey has no stored material")
-+        }
-+        // A wrapped key's unwrap is its own proof; everything else that reaches
-+        // the parent secret proves the user with a separate Keystore operation.
-+        if (!wrapped && (includePrfSecret || !hasMaterial)) {
+         }
+-        val masterKey = getMasterKey(context) ?: run {
+-            PasskeyLog.e(CredentialRepository.TAG, "Master key not found")
+-            return null
++        // A wrapped key's unwrap is its own proof; an unwrapped one, a re-derived one and the
++        // parent secret each prove the user with a separate Keystore operation.
++        if (!wrapped) {
 +            proveUserAuthentication(biometricCipher, requirement)
-+        }
+         }
+-        return try {
+-            val json = KeystoreRecords.decodeLegacyRecord(payload, masterKey)
+-            credentialFromLegacyRecord(json, biometricCipher, includeMaterial)
+-        } catch (e: Exception) {
 +
 +        val keyPair = if (hasMaterial) {
 +            val material = readCredentialMaterial(context, candidate, credential.biometricIv, biometricCipher)
@@ -1295,12 +1501,9 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +                createDomainKeyPair(context, credential.origin, credential.userHandle, pinnedScheme).keyPair
 +            } else {
 +                deriveDomainKeyPair(context, credential.origin, credential.userHandle, pinnedScheme, parentKeyId).keyPair
-             }
-         }
- 
--        val payload = mmkv.decodeString(id) ?: run {
--            PasskeyLog.w(CredentialRepository.TAG, "No payload found for credential id")
--            return null
++            }
++        }
++
 +        val prfParentSecret = if (includePrfSecret) {
 +            val parentKeyId = credential.parentKeyId
 +            val resolved = if (parentKeyId == null) {
@@ -1316,11 +1519,8 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +                }
 +            }
 +        } else {
-+            null
+             null
          }
--        val masterKey = getMasterKey(context) ?: run {
--            PasskeyLog.e(CredentialRepository.TAG, "Master key not found")
--            return null
 +        return AssertionKeys(keyPair, prfParentSecret)
 +    }
 +
@@ -1334,16 +1534,12 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +        if (!requirement.isCryptoBound) return
 +        if (cipher == null) {
 +            throw UserAuthenticationRequiredException("Opening this passkey needs a biometric cipher the user unlocked")
-         }
--        return try {
--            val json = KeystoreRecords.decodeLegacyRecord(payload, masterKey)
--            credentialFromLegacyRecord(json, biometricCipher, includeMaterial)
++        }
 +        val output = try {
 +            cipher.doFinal(ByteArray(PROOF_PROBE_LENGTH))
-         } catch (e: Exception) {
--            null
++        } catch (e: Exception) {
 +            throw UserAuthenticationRequiredException("The biometric cipher did not prove user authentication", e)
-         }
++        }
 +        output.fill(0)
      }
  
@@ -1390,7 +1586,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      }
  
      fun getKeyPairFromCredential(credential: Credential): KeyPair? {
-@@ -592,27 +684,9 @@ class Repository() : CredentialRepository {
+@@ -592,27 +712,9 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1421,7 +1617,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
  
      override fun createDeterministicKeyPair(
          context: Context,
-@@ -626,9 +700,17 @@ class Repository() : CredentialRepository {
+@@ -626,9 +728,17 @@ class Repository() : CredentialRepository {
          origin: String,
          userHandle: String,
          requestedScheme: String?,
@@ -1440,7 +1636,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
          if (resolved is ParentSecretResult.MasterKeyUnavailable) {
              // Typed so the create flow can report a definite failure to the
              // relying party: without the master key nothing can be derived OR
-@@ -640,16 +722,45 @@ class Repository() : CredentialRepository {
+@@ -640,16 +750,45 @@ class Repository() : CredentialRepository {
          }
          val parent = resolved.secret
          PasskeyLog.d(CredentialRepository.TAG, "deriving from parent ${parent.keyId} (${parent.scheme}, ${parent.bytes.size} bytes)")
@@ -1493,7 +1689,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
              ?: return ParentSecretResult.NoParentKey(requestedScheme)
          val bytes = readMaterial(context, selected.keyId, masterKey)
              ?: return ParentSecretResult.MaterialUnavailable(selected.keyId, selected.scheme)
-@@ -666,9 +777,14 @@ class Repository() : CredentialRepository {
+@@ -666,9 +805,14 @@ class Repository() : CredentialRepository {
       * the BIP32-Ed25519 root even once the wallet has moved new keys onto its
       * dp256 main key.
       */
@@ -1509,7 +1705,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
              mmkvAutofill.decodeString(CredentialRepository.MAIN_KEY_ID_KEY),
              @Suppress("DEPRECATION")
              mmkvAutofill.decodeString(CredentialRepository.HD_ROOT_KEY_ID_KEY),
-@@ -737,51 +853,10 @@ class Repository() : CredentialRepository {
+@@ -737,51 +881,10 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1562,7 +1758,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      override fun saveMasterKey(context: Context, secret: ByteArray) {
          // Reject a key that could never seal anything BEFORE touching storage, so
          // a bad key does not replace a working one.
-@@ -878,6 +953,10 @@ class Repository() : CredentialRepository {
+@@ -878,6 +981,10 @@ class Repository() : CredentialRepository {
          mmkv.encode(CredentialRepository.MAIN_KEY_ID_KEY, id)
      }
  
@@ -1573,7 +1769,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
      override fun getMainKeyId(context: Context): String? {
          val mmkv = getAutofillMMKV(context)
          @Suppress("DEPRECATION")
-@@ -913,21 +992,36 @@ class Repository() : CredentialRepository {
+@@ -913,21 +1020,36 @@ class Repository() : CredentialRepository {
  
      override fun clearCredentials(context: Context) {
          try {
@@ -1622,7 +1818,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
          }
      }
  
-@@ -952,26 +1046,28 @@ class Repository() : CredentialRepository {
+@@ -952,26 +1074,28 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1666,8 +1862,17 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
          }
      }
  
-@@ -1012,7 +1108,8 @@ class Repository() : CredentialRepository {
-     private fun getBiometricSecretKey(context: Context, requirement: BiometricRequirement): SecretKey {
+@@ -1009,23 +1133,29 @@ class Repository() : CredentialRepository {
+         return bytes.joinToString("") { "%02x".format(it) }
+     }
+ 
+-    private fun getBiometricSecretKey(context: Context, requirement: BiometricRequirement): SecretKey {
++    private fun getBiometricSecretKey(context: Context, requirement: BiometricRequirement, keyAlias: String? = CredentialRepository.PER_USE_KEY_ALIAS_TAG): SecretKey {
++        if (keystoreAliasFor(keyAlias) == CredentialRepository.BIOMETRIC_KEY_ALIAS) {
++            // Records an earlier build wrapped. Never regenerated here: a fresh key would not unwrap them.
++            return keyStore.getKey(CredentialRepository.BIOMETRIC_KEY_ALIAS, null) as? SecretKey
++                ?: throw IllegalStateException("The legacy biometric key that wrapped this passkey is gone")
++        }
          // The key's auth binding is fixed at creation. If a new build changed the configured
          // level, regenerate the key so the prompt's allowed authenticators stay compatible.
 -        // Passkey private keys are deterministically re-derivable, so this is recoverable.
@@ -1675,8 +1880,52 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +        // passkeys must be registered again.
          val mmkv = getAutofillMMKV(context)
          val storedLevel = mmkv.decodeString(CredentialRepository.BIOMETRIC_KEY_LEVEL_KEY)
-         if (keyStore.containsAlias(CredentialRepository.BIOMETRIC_KEY_ALIAS) &&
-@@ -1079,7 +1176,16 @@ class Repository() : CredentialRepository {
+-        if (keyStore.containsAlias(CredentialRepository.BIOMETRIC_KEY_ALIAS) &&
++        if (keyStore.containsAlias(CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE) &&
+             storedLevel != requirement.name
+         ) {
+             PasskeyLog.i(CredentialRepository.TAG, "Biometric requirement changed ($storedLevel -> ${requirement.name}); regenerating key")
+-            keyStore.deleteEntry(CredentialRepository.BIOMETRIC_KEY_ALIAS)
++            keyStore.deleteEntry(CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE)
+         }
+ 
+-        if (!keyStore.containsAlias(CredentialRepository.BIOMETRIC_KEY_ALIAS)) {
++        if (!keyStore.containsAlias(CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE)) {
+             val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+             val builder = KeyGenParameterSpec.Builder(
+-                CredentialRepository.BIOMETRIC_KEY_ALIAS,
++                CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE,
+                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+             )
+                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+@@ -1033,14 +1163,14 @@ class Repository() : CredentialRepository {
+                 .setKeySize(256)
+                 .setUserAuthenticationRequired(requirement.isCryptoBound)
+ 
+-            // Biometric-enrollment invalidation and auth params only apply to user-auth-bound keys.
++            // Timeout 0 (-1 before API 30) makes the key per-use. Both only apply to user-auth-bound keys.
+             if (requirement.isCryptoBound) {
+                 builder.setInvalidatedByBiometricEnrollment(true)
+                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-                    builder.setUserAuthenticationParameters(60, requirement.keystoreAuthType)
++                    builder.setUserAuthenticationParameters(0, requirement.keystoreAuthType)
+                 } else {
+                     @Suppress("DEPRECATION")
+-                    builder.setUserAuthenticationValidityDurationSeconds(60)
++                    builder.setUserAuthenticationValidityDurationSeconds(-1)
+                 }
+             }
+ 
+@@ -1048,7 +1178,7 @@ class Repository() : CredentialRepository {
+             keyGenerator.generateKey()
+             mmkv.encode(CredentialRepository.BIOMETRIC_KEY_LEVEL_KEY, requirement.name)
+         }
+-        return keyStore.getKey(CredentialRepository.BIOMETRIC_KEY_ALIAS, null) as SecretKey
++        return keyStore.getKey(CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE, null) as SecretKey
+     }
+ 
+     /**
+@@ -1079,13 +1209,22 @@ class Repository() : CredentialRepository {
  
      override fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher {
          val cipher = newAndroidKeyStoreAesGcmCipher()
@@ -1688,14 +1937,22 @@ index fab158d8d072a437ce1518e038cf2479664018a6..6e1bfd2de0f7c29541ea5a829c7810dd
 +            // Without a fresh one, no proof of user authentication could ever pass again;
 +            // keys it wrapped are already unrecoverable.
 +            PasskeyLog.w(CredentialRepository.TAG, "Biometric key permanently invalidated; regenerating")
-+            keyStore.deleteEntry(CredentialRepository.BIOMETRIC_KEY_ALIAS)
++            keyStore.deleteEntry(CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE)
 +            cipher.init(Cipher.ENCRYPT_MODE, getBiometricSecretKey(context, requirement))
 +        }
          return cipher
      }
  
+-    override fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement): Cipher {
++    override fun getBiometricCipherForDecryption(context: Context, iv: ByteArray, requirement: BiometricRequirement, keyAlias: String?): Cipher {
+         val cipher = newAndroidKeyStoreAesGcmCipher()
+-        cipher.init(Cipher.DECRYPT_MODE, getBiometricSecretKey(context, requirement), GCMParameterSpec(128, iv))
++        cipher.init(Cipher.DECRYPT_MODE, getBiometricSecretKey(context, requirement, keyAlias), GCMParameterSpec(128, iv))
+         return cipher
+     }
+ 
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-index 3256e6d20df3e978e4d08e2e52fc118da45c4415..00498495f41112b4f7f77a946f0588a86834a490 100644
+index 3256e6d20df3e978e4d08e2e52fc118da45c4415..996892bfadcb8de435f6d01240018ac0ba0110c5 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 @@ -39,8 +39,12 @@ import kotlinx.coroutines.*
@@ -1722,6 +1979,15 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..00498495f41112b4f7f77a946f0588a8
  
                      // Use a unique requestCode for each PendingIntent to avoid data being overwritten
                      val uniqueRequestCode = (credential.credentialId + option.requestJson).hashCode()
+@@ -289,7 +294,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+                                 val iv = credential.biometricIv
+                                 if (iv != null) {
+                                     val ivBytes = AndroidBase64.decode(iv, AndroidBase64.DEFAULT)
+-                                    val cipher = credentialRepository.getBiometricCipherForDecryption(this, ivBytes, requirement)
++                                    val cipher = credentialRepository.getBiometricCipherForDecryption(this, ivBytes, requirement, credential.biometricKeyAlias)
+                                     biometricPromptDataBuilder.setCryptoObject(BiometricPrompt.CryptoObject(cipher))
+                                 } else {
+                                     // Even if the key isn't locked, provide a CryptoObject to enable Single Tap
 diff --git a/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt b/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f7063f3b6b8
@@ -1755,10 +2021,10 @@ index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f70
 +class PasskeyProviderService : PasskeyAutofillCredentialProviderService()
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0d0f1e00ba916899c30daa72aa9de6b8a5ba39d
+index 0000000000000000000000000000000000000000..8e2336688b1e7aea7446eb1a0b1e74c292710b25
 --- /dev/null
 +++ b/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,90 @@
 +package co.algorand.passkeyautofill.auth
 +
 +import co.algorand.passkeyautofill.credentials.AssertionUnlock
@@ -1767,7 +2033,7 @@ index 0000000000000000000000000000000000000000..e0d0f1e00ba916899c30daa72aa9de6b
 +import org.junit.Test
 +
 +class AssertionCeremonyTest {
-+    private val wrapped = AssertionUnlock.UnwrapCipher(ByteArray(12))
++    private val wrapped = AssertionUnlock.UnwrapCipher(ByteArray(12), null)
 +
 +    @Test
 +    fun `a wrapped credential with no system result and no unlocked cipher prompts`() {
@@ -1794,7 +2060,19 @@ index 0000000000000000000000000000000000000000..e0d0f1e00ba916899c30daa72aa9de6b
 +    }
 +
 +    @Test
-+    fun `an unwrapped key with preferred verification does not prompt`() {
++    fun `an unwrapped crypto-bound key prompts when no cipher is in hand`() {
++        assertTrue(
++            AssertionCeremony.needsManualPrompt(
++                AssertionUnlock.AuthenticatedCipher,
++                UserVerification.PREFERRED,
++                systemVerified = false,
++                hasUnlockedCipher = false,
++            ),
++        )
++    }
++
++    @Test
++    fun `a key with nothing to unlock and preferred verification does not prompt`() {
 +        assertFalse(
 +            AssertionCeremony.needsManualPrompt(
 +                AssertionUnlock.None,
@@ -1837,12 +2115,66 @@ index 0000000000000000000000000000000000000000..e0d0f1e00ba916899c30daa72aa9de6b
 +        )
 +    }
 +}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/auth/CreateCeremonyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/auth/CreateCeremonyTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..baacb92adb8c6e6f2d7df4ecc6efd6bd7f06965a
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/auth/CreateCeremonyTest.kt
+@@ -0,0 +1,48 @@
++package co.algorand.passkeyautofill.auth
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class CreateCeremonyTest {
++    @Test
++    fun `a crypto-bound requirement prompts when no unlocked cipher is in hand`() {
++        for (requirement in listOf(BiometricRequirement.STRONG, BiometricRequirement.STRONG_OR_CREDENTIAL)) {
++            assertTrue(CreateCeremony.needsWrapPrompt(requirement, hasUnlockedCipher = false))
++        }
++    }
++
++    @Test
++    fun `an unlocked cipher satisfies the wrap without a second prompt`() {
++        for (requirement in listOf(BiometricRequirement.STRONG, BiometricRequirement.STRONG_OR_CREDENTIAL)) {
++            assertFalse(CreateCeremony.needsWrapPrompt(requirement, hasUnlockedCipher = true))
++        }
++    }
++
++    @Test
++    fun `a crypto-bound requirement prompts for every userVerification value without a cipher`() {
++        for (uv in listOf(UserVerification.REQUIRED, UserVerification.PREFERRED, UserVerification.DISCOURAGED, null)) {
++            assertTrue(CreateCeremony.needsPrompt(BiometricRequirement.STRONG, uv, systemVerified = false, hasUnlockedCipher = false))
++        }
++    }
++
++    @Test
++    fun `a Single Tap cipher from a verified system prompt needs no second prompt`() {
++        for (uv in listOf(UserVerification.REQUIRED, UserVerification.PREFERRED, UserVerification.DISCOURAGED)) {
++            assertFalse(CreateCeremony.needsPrompt(BiometricRequirement.STRONG, uv, systemVerified = true, hasUnlockedCipher = true))
++        }
++    }
++
++    @Test
++    fun `required verification still prompts without a system result when the requirement is not crypto-bound`() {
++        val weak = BiometricRequirement.WEAK_OR_CREDENTIAL
++        assertTrue(CreateCeremony.needsPrompt(weak, UserVerification.REQUIRED, systemVerified = false, hasUnlockedCipher = false))
++        assertFalse(CreateCeremony.needsPrompt(weak, UserVerification.PREFERRED, systemVerified = false, hasUnlockedCipher = false))
++    }
++
++    @Test
++    fun `a requirement that is not crypto-bound never prompts for a wrap`() {
++        assertFalse(CreateCeremony.needsWrapPrompt(BiometricRequirement.WEAK_OR_CREDENTIAL, hasUnlockedCipher = false))
++        assertFalse(CreateCeremony.needsWrapPrompt(BiometricRequirement.WEAK_OR_CREDENTIAL, hasUnlockedCipher = true))
++    }
++}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006c21db545
+index 0000000000000000000000000000000000000000..698cfbb169af0cb9a83a3bac7248d00d70b8a8bb
 --- /dev/null
 +++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,436 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import android.content.Context
@@ -2004,15 +2336,48 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +    }
 +
 +    @Test
-+    fun `an unwrapped credential opens without a cipher when no PRF secret is asked for`() {
++    fun `an unwrapped credential does not open without a cipher even when no PRF secret is asked for`() {
++        storeMetadata(biometricIv = null)
++        storeMaterial(storedKeyPair.private.encoded)
++
++        assertThrows(UserAuthenticationRequiredException::class.java) {
++            repository.openAssertionKeys(context, credentialId, null, includePrfSecret = false)
++        }
++        verifyNothingDerived()
++    }
++
++    @Test
++    fun `an unwrapped credential does not open with a decrypt-mode cipher`() {
++        storeMetadata(biometricIv = null)
++        storeMaterial(storedKeyPair.private.encoded)
++
++        assertThrows(UserAuthenticationRequiredException::class.java) {
++            repository.openAssertionKeys(context, credentialId, decryptCipher(ByteArray(12)), includePrfSecret = false)
++        }
++    }
++
++    @Test
++    fun `an unwrapped credential opens once a cipher proves the user`() {
++        storeMetadata(biometricIv = null)
++        storeMaterial(storedKeyPair.private.encoded)
++
++        val keys = repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++
++        assertArrayEquals(storedKeyPair.private.encoded, keys!!.keyPair.private.encoded)
++        assertNull(keys.prfParentSecret)
++        verifyNothingDerived()
++    }
++
++    @Test
++    fun `an unwrapped credential opens without a proof when the requirement is not crypto-bound`() {
++        mockkObject(BiometricRequirement.Companion)
++        every { BiometricRequirement.resolve(any()) } returns BiometricRequirement.WEAK_OR_CREDENTIAL
 +        storeMetadata(biometricIv = null)
 +        storeMaterial(storedKeyPair.private.encoded)
 +
 +        val keys = repository.openAssertionKeys(context, credentialId, null, includePrfSecret = false)
 +
 +        assertArrayEquals(storedKeyPair.private.encoded, keys!!.keyPair.private.encoded)
-+        assertNull(keys.prfParentSecret)
-+        verifyNothingDerived()
 +    }
 +
 +    @Test
@@ -2127,7 +2492,17 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +        val iv = storeWrappedCredential()
 +
 +        assertEquals(
-+            AssertionUnlock.UnwrapCipher(iv),
++            AssertionUnlock.UnwrapCipher(iv, null),
++            repository.assertionUnlock(context, credentialId, includePrfSecret = false),
++        )
++    }
++
++    @Test
++    fun `assertionUnlock names the per-use key for a record wrapped under it`() {
++        val iv = storeWrappedCredential(keyAlias = CredentialRepository.PER_USE_KEY_ALIAS_TAG)
++
++        assertEquals(
++            AssertionUnlock.UnwrapCipher(iv, CredentialRepository.PER_USE_KEY_ALIAS_TAG),
 +            repository.assertionUnlock(context, credentialId, includePrfSecret = false),
 +        )
 +    }
@@ -2143,11 +2518,14 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +    }
 +
 +    @Test
-+    fun `assertionUnlock asks for nothing for an unwrapped key unless PRF is requested`() {
++    fun `assertionUnlock asks for an authenticated cipher for an unwrapped key with or without PRF`() {
 +        storeMetadata(biometricIv = null)
 +        storeMaterial(storedKeyPair.private.encoded)
 +
-+        assertEquals(AssertionUnlock.None, repository.assertionUnlock(context, credentialId, includePrfSecret = false))
++        assertEquals(
++            AssertionUnlock.AuthenticatedCipher,
++            repository.assertionUnlock(context, credentialId, includePrfSecret = false),
++        )
 +        assertEquals(
 +            AssertionUnlock.AuthenticatedCipher,
 +            repository.assertionUnlock(context, credentialId, includePrfSecret = true),
@@ -2160,15 +2538,23 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +    }
 +
 +    /** Stores the credential the way `saveCredential` does with a biometric cipher, returning the IV. */
-+    private fun storeWrappedCredential(privateKey: ByteArray = storedKeyPair.private.encoded): ByteArray {
++    private fun storeWrappedCredential(
++        privateKey: ByteArray = storedKeyPair.private.encoded,
++        keyAlias: String? = null,
++    ): ByteArray {
 +        val cipher = encryptCipher()
 +        val iv = cipher.iv
-+        storeMetadata(biometricIv = iv)
++        storeMetadata(biometricIv = iv, keyAlias = keyAlias)
 +        storeMaterial(cipher.doFinal(privateKey))
 +        return iv
 +    }
 +
-+    private fun storeMetadata(biometricIv: ByteArray?, rawIv: String? = null, parentKeyId: String? = null) {
++    private fun storeMetadata(
++        biometricIv: ByteArray?,
++        rawIv: String? = null,
++        parentKeyId: String? = null,
++        keyAlias: String? = null,
++    ) {
 +        val record = JSONObject()
 +            .put("id", storedId)
 +            .put("type", "hd-derived-p256")
@@ -2185,7 +2571,7 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +                    .put("parentKeyId", parentKeyId),
 +            )
 +        (rawIv ?: biometricIv?.let { AndroidBase64.encodeToString(it, AndroidBase64.NO_WRAP) })?.let {
-+            record.put("privateKeyEnc", JSONObject().put("iv", it))
++            record.put("privateKeyEnc", JSONObject().put("iv", it).apply { keyAlias?.let { alias -> put("keyAlias", alias) } })
 +        }
 +        keystoreRecords[KeystoreRecords.metadataKey(storedId)] = record.toString()
 +    }
@@ -2223,6 +2609,193 @@ index 0000000000000000000000000000000000000000..3cbe5e483045c51e97082c5a3e603006
 +    private companion object {
 +        const val ORIGIN = "https://example.com"
 +        const val USER_HANDLE = "alice"
++    }
++}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositorySaveTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositorySaveTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5ddc74536c0a56016cafdd3ff0ff63179c36b4a
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositorySaveTest.kt
+@@ -0,0 +1,150 @@
++package co.algorand.passkeyautofill.credentials
++
++import android.content.Context
++import android.util.Base64 as AndroidBase64
++import co.algorand.passkeyautofill.auth.BiometricRequirement
++import com.tencent.mmkv.MMKV
++import io.mockk.every
++import io.mockk.mockk
++import io.mockk.mockkObject
++import io.mockk.mockkStatic
++import io.mockk.spyk
++import io.mockk.unmockkAll
++import java.security.KeyPair
++import java.security.KeyPairGenerator
++import java.security.spec.ECGenParameterSpec
++import javax.crypto.Cipher
++import javax.crypto.KeyGenerator
++import org.json.JSONObject
++import org.junit.After
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Assert.assertThrows
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++import org.robolectric.annotation.Config
++
++/** The Keystore key is a software AES key and the master key is stubbed; the save rules are the repository's. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class CredentialRepositorySaveTest {
++    private val masterKey = ByteArray(KeystoreRecords.MASTER_KEY_LENGTH) { (it + 1).toByte() }
++    private val keystoreRecords = mutableMapOf<String, String>()
++
++    private lateinit var context: Context
++    private lateinit var repository: Repository
++    private lateinit var keyPair: KeyPair
++    private lateinit var credential: Credential
++
++    @Before
++    fun setUp() {
++        context = RuntimeEnvironment.getApplication()
++        mockkStatic(MMKV::class)
++        every { MMKV.initialize(any<Context>()) } returns "mmkv"
++        val keystore = fakeMmkv(keystoreRecords)
++        val autofill = fakeMmkv(mutableMapOf())
++        every { MMKV.mmkvWithID(any(), any<Int>()) } answers {
++            if (firstArg<String>() == CredentialRepository.PASSKEYS_MMKV_ID) keystore else autofill
++        }
++        repository = spyk(Repository(), recordPrivateCalls = true)
++        every { repository["getMasterKey"](any<Context>()) } answers { masterKey.copyOf() }
++
++        keyPair = KeyPairGenerator.getInstance("EC")
++            .apply { initialize(ECGenParameterSpec("secp256r1")) }
++            .generateKeyPair()
++        credential = Credential(
++            credentialId = AndroidBase64.encodeToString(ByteArray(32) { it.toByte() }, AndroidBase64.NO_WRAP),
++            origin = "https://example.com",
++            userHandle = "alice",
++            userId = "dXNlcg",
++            publicKey = AndroidBase64.encodeToString(keyPair.public.encoded, AndroidBase64.NO_WRAP),
++            privateKey = AndroidBase64.encodeToString(keyPair.private.encoded, AndroidBase64.NO_WRAP),
++            count = 0,
++        )
++    }
++
++    @After
++    fun tearDown() {
++        unmockkAll()
++    }
++
++    @Test
++    fun `a crypto-bound requirement refuses a null cipher and writes nothing`() {
++        for (requirement in listOf(BiometricRequirement.STRONG, BiometricRequirement.STRONG_OR_CREDENTIAL)) {
++            useRequirement(requirement)
++
++            assertThrows(BiometricWrapRequiredException::class.java) {
++                repository.saveCredential(context, credential, null)
++            }
++            assertTrue(keystoreRecords.isEmpty())
++        }
++    }
++
++    @Test
++    fun `a crypto-bound requirement wraps the key and records the iv and key alias`() {
++        useRequirement(BiometricRequirement.STRONG_OR_CREDENTIAL)
++        val cipher = encryptCipher()
++
++        repository.saveCredential(context, credential, cipher)
++
++        val metadata = JSONObject(keystoreRecords.getValue(KeystoreRecords.metadataKey(credential.credentialId)))
++        val enc = metadata.getJSONObject("privateKeyEnc")
++        assertEquals(AndroidBase64.encodeToString(cipher.iv, AndroidBase64.NO_WRAP), enc.getString("iv"))
++        assertEquals(CredentialRepository.PER_USE_KEY_ALIAS_TAG, enc.getString("keyAlias"))
++        val sealed = keystoreRecords.getValue(KeystoreRecords.materialKey(credential.credentialId))
++        val stored = KeystoreRecords.openMaterial(masterKey, sealed)
++        assertTrue(!stored.contentEquals(keyPair.private.encoded))
++    }
++
++    @Test
++    fun `a requirement that is not crypto-bound still saves an unwrapped key`() {
++        useRequirement(BiometricRequirement.WEAK_OR_CREDENTIAL)
++
++        repository.saveCredential(context, credential, null)
++
++        val metadata = JSONObject(keystoreRecords.getValue(KeystoreRecords.metadataKey(credential.credentialId)))
++        assertTrue(!metadata.has("privateKeyEnc"))
++        val sealed = keystoreRecords.getValue(KeystoreRecords.materialKey(credential.credentialId))
++        assertArrayEquals(keyPair.private.encoded, KeystoreRecords.openMaterial(masterKey, sealed))
++    }
++
++    @Test
++    fun `a cipher that fails to wrap leaves nothing written`() {
++        useRequirement(BiometricRequirement.STRONG_OR_CREDENTIAL)
++        val locked = mockk<Cipher> {
++            every { iv } returns ByteArray(12)
++            every { doFinal(any<ByteArray>()) } throws IllegalStateException("User not authenticated")
++        }
++
++        assertThrows(IllegalStateException::class.java) {
++            repository.saveCredential(context, credential, locked)
++        }
++        assertTrue(keystoreRecords.isEmpty())
++        assertNull(keystoreRecords[KeystoreRecords.materialKey(credential.credentialId)])
++    }
++
++    private fun useRequirement(requirement: BiometricRequirement) {
++        mockkObject(BiometricRequirement.Companion)
++        every { BiometricRequirement.resolve(any()) } returns requirement
++    }
++
++    private fun encryptCipher(): Cipher {
++        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
++        return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
++    }
++
++    private fun fakeMmkv(records: MutableMap<String, String>): MMKV = mockk {
++        every { decodeString(any<String>()) } answers { records[firstArg()] }
++        every { allKeys() } answers { records.keys.toTypedArray() }
++        every { encode(any<String>(), any<String>()) } answers {
++            records[firstArg()] = secondArg()
++            true
++        }
++        every { removeValueForKey(any<String>()) } answers { records.remove(firstArg<String>()); Unit }
++    }
++}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreAliasTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreAliasTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d0f465dc7a81a648c0a66135ca11c0f0113a4d7
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/KeystoreAliasTest.kt
+@@ -0,0 +1,25 @@
++package co.algorand.passkeyautofill.credentials
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertThrows
++import org.junit.Test
++
++class KeystoreAliasTest {
++    @Test
++    fun `a record with no key alias unwraps with the legacy time-bound key`() {
++        assertEquals(CredentialRepository.BIOMETRIC_KEY_ALIAS, keystoreAliasFor(null))
++    }
++
++    @Test
++    fun `a record wrapped under the per-use tag unwraps with the per-use key`() {
++        assertEquals(
++            CredentialRepository.BIOMETRIC_KEY_ALIAS_PER_USE,
++            keystoreAliasFor(CredentialRepository.PER_USE_KEY_ALIAS_TAG),
++        )
++    }
++
++    @Test
++    fun `an unknown key alias is an unreadable record`() {
++        assertThrows(IllegalStateException::class.java) { keystoreAliasFor("v9") }
 +    }
 +}
 diff --git a/app.plugin.js b/app.plugin.js
