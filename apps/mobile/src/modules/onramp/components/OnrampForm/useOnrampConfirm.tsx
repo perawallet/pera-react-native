@@ -28,7 +28,6 @@ import {
 } from '@perawallet/wallet-core-onramp'
 import {
     isConnectivityError,
-    ZERO_DECIMAL,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { OnrampEvent } from '@analytics'
@@ -36,12 +35,12 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { openValidatedBrowserUrl } from '@modules/webview'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
-import { OptInConfirmationContent } from '@modules/assets'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
 import { OnrampTermsContent } from '../OnrampTermsContent'
 import { buildPendingXoHistoryItem } from './onrampFormHelpers'
+import { useOnrampOptIn } from './useOnrampOptIn'
 import { useOnrampTerms } from './useOnrampTerms'
 
 type UseOnrampConfirmParams = {
@@ -64,9 +63,9 @@ type UseOnrampConfirmResult = {
 
 /**
  * Owns the "Buy" flow: the one-time Terms gate, destination opt-in (with its
- * confirmation sheet), order creation, and post-order routing (Meld widget vs
- * the XO review sheet). Split out of `useOnrampForm` so each concern reads on
- * its own.
+ * confirmation sheet), order creation, any opt-in the order still asks for, and
+ * post-order routing (Meld widget vs the XO review sheet). Split out of
+ * `useOnrampForm` so each concern reads on its own.
  */
 export const useOnrampConfirm = ({
     selectedPair,
@@ -88,6 +87,8 @@ export const useOnrampConfirm = ({
     const { ensureCanReceive } = useEnsureRampDestination(
         scope?.chainId ?? null,
     )
+    const { confirmOptIn, completeOrderOptIn } =
+        useOnrampOptIn(ensureCanReceive)
 
     const [isConfirming, setIsConfirming] = useState(false)
     // State lags a second tap in the same tick, which would order one quote twice.
@@ -167,20 +168,8 @@ export const useOnrampConfirm = ({
                 address: currentAddress,
                 scope,
                 assetId: destinationAsset.assetId,
-                confirm: async ({ assetId, isSponsored }) => {
-                    const result = await requestBottomSheet<bigint>({
-                        contents: (
-                            <OptInConfirmationContent
-                                assetId={assetId}
-                                accountAddress={currentAddress}
-                                scope={scope}
-                                fee={isSponsored ? ZERO_DECIMAL : undefined}
-                            />
-                        ),
-                        options: { size: 'auto', enablePanDownToClose: true },
-                    })
-                    return result ?? false
-                },
+                confirm: context =>
+                    confirmOptIn(currentAddress, scope, context),
             })
             if (!canReceive) {
                 return
@@ -196,6 +185,7 @@ export const useOnrampConfirm = ({
                 scope,
                 quoteId: selectedQuote.quoteId,
             })
+            if (!(await completeOrderOptIn(order, scope))) return
 
             if (order.kind === 'meld') {
                 // Meld's KYC/payment widget must run in the OS browser, not an
@@ -270,7 +260,9 @@ export const useOnrampConfirm = ({
         isTermsAccepted,
         markTermsAccepted,
         ensureCanReceive,
+        confirmOptIn,
         createOrder,
+        completeOrderOptIn,
         trackOnrampEvent,
         requestBottomSheet,
         errorToast,

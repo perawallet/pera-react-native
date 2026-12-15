@@ -35,6 +35,7 @@ import { useOnrampConfirm } from '../useOnrampConfirm'
 // --- mock fns -------------------------------------------------------------
 
 const mockCreateRampOrder = vi.fn()
+const mockCancelRampOrder = vi.fn()
 const mockRememberDepositInstructions = vi.fn()
 const mockEnsureOptIn = vi.fn()
 const mockErrorToast = vi.fn()
@@ -64,6 +65,9 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
         }),
         useCreateRampOrderMutation: () => ({
             mutateAsync: mockCreateRampOrder,
+        }),
+        useCancelRampOrderMutation: () => ({
+            mutateAsync: mockCancelRampOrder,
         }),
         useOnramp: () => ({
             rememberDepositInstructions: mockRememberDepositInstructions,
@@ -241,6 +245,7 @@ describe('useOnrampConfirm', () => {
         mockNetwork = 'mainnet'
         mockIsQuoteOrdered = false
         mockEnsureOptIn.mockResolvedValue(true)
+        mockCancelRampOrder.mockResolvedValue(undefined)
         mockRequestBottomSheet.mockResolvedValue(undefined)
         vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
     })
@@ -566,5 +571,136 @@ describe('useOnrampConfirm', () => {
 
         const { contents } = mockRequestBottomSheet.mock.calls[0][0]
         expect(contents.props.item.sourceAmount).toEqual(new Decimal(1))
+    })
+    describe('an order that still asks for an opt-in', () => {
+        const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+        const optIn = {
+            scope: MAINNET,
+            address: 'ACCOUNT_ADDRESS',
+            assetIds: ['31566704'],
+        }
+        const meldOrder = {
+            kind: 'meld',
+            orderId: 'order-meld-1',
+            checkoutUrl: 'https://widget.example.com/session',
+            optIn,
+        }
+        const xoOrder = {
+            kind: 'xo',
+            orderId: 'order-xo-1',
+            deposit: { address: 'PAYIN', memo: null },
+            expiresAt: null,
+            optIn,
+        }
+        const xoProps = {
+            ...defaultProps,
+            selectedPair: depositPair,
+            selectedQuote: xoQuote,
+            isMeld: false,
+        }
+        const confirmWith = async (
+            props: Parameters<typeof useOnrampConfirm>[0],
+        ) => {
+            const { result } = renderHook(() => useOnrampConfirm(props))
+            await act(async () => {
+                await result.current.handleConfirm()
+            })
+        }
+
+        it("opts the order's account in before opening the checkout", async () => {
+            mockCreateRampOrder.mockResolvedValueOnce(meldOrder)
+
+            await confirmWith(defaultProps)
+
+            expect(mockEnsureOptIn).toHaveBeenLastCalledWith({
+                address: 'ACCOUNT_ADDRESS',
+                scope: MAINNET,
+                assetId: '31566704',
+                confirm: expect.any(Function),
+            })
+            const optInAt = mockEnsureOptIn.mock.invocationCallOrder.at(-1)!
+            const checkoutAt = vi.mocked(Linking.openURL).mock
+                .invocationCallOrder[0]
+            expect(optInAt).toBeLessThan(checkoutAt)
+            expect(mockCancelRampOrder).not.toHaveBeenCalled()
+        })
+
+        it("opts the order's account in before showing the deposit address", async () => {
+            mockCreateRampOrder.mockResolvedValueOnce(xoOrder)
+
+            await confirmWith(xoProps)
+
+            expect(mockEnsureOptIn).toHaveBeenCalledTimes(2)
+            expect(
+                mockEnsureOptIn.mock.invocationCallOrder.at(-1)!,
+            ).toBeLessThan(
+                mockRememberDepositInstructions.mock.invocationCallOrder[0],
+            )
+        })
+
+        it.each([
+            ['checkout', defaultProps, meldOrder],
+            ['deposit address', xoProps, xoOrder],
+        ])(
+            'shows the opt-in error and no %s when the opt-in fails, and cancels the order',
+            async (_next, props, order) => {
+                mockCreateRampOrder.mockResolvedValueOnce(order)
+                mockEnsureOptIn
+                    .mockResolvedValueOnce(true)
+                    .mockRejectedValueOnce(new RampSponsorUnavailableError())
+
+                await confirmWith(props)
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'errors.fee_delegation.unavailable.title',
+                    'errors.fee_delegation.unavailable.body',
+                )
+                expect(Linking.openURL).not.toHaveBeenCalled()
+                expect(mockRememberDepositInstructions).not.toHaveBeenCalled()
+                expect(mockCancelRampOrder).toHaveBeenCalledWith({
+                    scope: MAINNET,
+                    orderId: order.orderId,
+                })
+            },
+        )
+
+        it('cancels the order quietly when the user declines the opt-in', async () => {
+            mockCreateRampOrder.mockResolvedValueOnce(meldOrder)
+            mockEnsureOptIn
+                .mockResolvedValueOnce(true)
+                .mockResolvedValueOnce(false)
+
+            await confirmWith(defaultProps)
+
+            expect(Linking.openURL).not.toHaveBeenCalled()
+            expect(mockErrorToast).not.toHaveBeenCalled()
+            expect(mockCancelRampOrder).toHaveBeenCalledWith({
+                scope: MAINNET,
+                orderId: 'order-meld-1',
+            })
+        })
+
+        it('refuses an opt-in on another network', async () => {
+            mockCreateRampOrder.mockResolvedValueOnce({
+                ...meldOrder,
+                optIn: {
+                    ...optIn,
+                    scope: { chainId: 'algorand', networkId: 'testnet' },
+                },
+            })
+
+            await confirmWith(defaultProps)
+
+            expect(mockEnsureOptIn).toHaveBeenCalledTimes(1)
+            expect(Linking.openURL).not.toHaveBeenCalled()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                '',
+                'errors.general.body',
+            )
+            expect(mockCancelRampOrder).toHaveBeenCalledWith({
+                scope: MAINNET,
+                orderId: 'order-meld-1',
+            })
+        })
     })
 })

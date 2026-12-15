@@ -83,15 +83,20 @@ export const useSwapConfirmationActions = ({
 }: UseSwapConfirmationActionsParams): UseSwapConfirmationActionsResult => {
     const { resolve, dismiss } = useBottomSheetResult<SwapConfirmationResult>()
     const { invalidate: invalidateSwapHistory } = useSwapHistoryInvalidator()
-    const swapExecution = useSwapExecution({ canChooseProvider })
+    const destinationScope = scopeOfSwapAsset(quote.request.destinationAsset)
+    const { ensureReceivable } = useEnsureSwapDestination(destinationScope)
+    // Also readies the payout account for an opt-in the order itself asks
+    // for, on any route.
+    const swapExecution = useSwapExecution({
+        canChooseProvider,
+        ensureReceivable,
+    })
     const successCloseTimer = useRunAfterDelay()
     const inFlightRef = useRef(false)
     const hasFinishedRef = useRef(false)
     const { t } = useLanguage()
     const { infoToast } = useToast()
     const { playSuccess } = useTransactionOutcomeHaptics()
-    const destinationScope = scopeOfSwapAsset(quote.request.destinationAsset)
-    const { ensureReceivable } = useEnsureSwapDestination(destinationScope)
     const { enableDestinationChain } = useEnableSwapDestinationChain()
 
     const { execute, cancel, reset, status: swapStatus } = swapExecution

@@ -22,6 +22,8 @@ import {
     swapOrderRefusalOf,
     useCreateQuotesMutation,
     useExecuteSwapMutation,
+    SwapDestinationNotReadyError,
+    type EnsureSwapReceivable,
     type ExecuteSwapResult,
     type SwapExecutionFailure,
     type SwapExecutionProgress,
@@ -37,6 +39,7 @@ import {
     formatNumber,
     logger,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useNodeErrorMessage } from '@hooks/useNodeErrorMessage'
 import { useLanguage } from '@hooks/useLanguage'
@@ -178,6 +181,11 @@ const UNSUPPORTED_ORDER_BODY: FailureBody = {
 type UseSwapExecutionOptions = {
     /** True only when the quote set had more than one provider to pick from. */
     canChooseProvider?: boolean
+    /**
+     * Readies the payout account when the order asks for an opt-in; without
+     * it, such an order is refused.
+     */
+    ensureReceivable?: EnsureSwapReceivable
 }
 
 // Status is set synchronously with the returned outcome rather than derived
@@ -196,6 +204,7 @@ const STATUS_BY_RESULT: Record<ExecuteSwapResult['kind'], SwapExecutionStatus> =
 
 export const useSwapExecution = ({
     canChooseProvider = false,
+    ensureReceivable,
 }: UseSwapExecutionOptions = {}): UseSwapExecutionResult => {
     const [status, setRenderedStatus] = useState<SwapExecutionStatus>('idle')
     const statusRef = useRef<SwapExecutionStatus>('idle')
@@ -214,6 +223,24 @@ export const useSwapExecution = ({
         statusRef.current = next
         setRenderedStatus(next)
     }, [])
+
+    // Readying the destination (opt-in, sponsor call) isn't the swap router,
+    // so its errors never read as a provider refusal.
+    const describeDestinationFailure = useCallback(
+        (error: unknown): DisplayedFailure => {
+            const stepTitle = t(FAILED_TITLE_KEY_BY_STEP.prepare)
+            const copy = resolveErrorCopy(error, t, stepTitle, getMessage)
+            // The step title only stands in for errors that don't name their
+            // own (a sponsor outage does).
+            const title =
+                error instanceof AppError &&
+                error.metadata.titleKey !== undefined
+                    ? copy.title
+                    : stepTitle
+            return { message: copy.body, title }
+        },
+        [t, getMessage],
+    )
 
     const describeFailure = useCallback(
         (failure: SwapExecutionFailure): DisplayedFailure => {
@@ -252,6 +279,9 @@ export const useSwapExecution = ({
                 // The order call reached the router, so the refusal code says
                 // what to do about it; anything else keeps the generic copy.
                 case 'prepare-failed': {
+                    if (failure.error instanceof SwapDestinationNotReadyError) {
+                        return describeDestinationFailure(failure.error.reason)
+                    }
                     const refusal = swapOrderRefusalOf(failure.error)
                     return {
                         message: refusal
@@ -312,7 +342,7 @@ export const useSwapExecution = ({
                 }
             }
         },
-        [t, getMessage, canChooseProvider],
+        [t, getMessage, canChooseProvider, describeDestinationFailure],
     )
 
     const execute = useCallback(
@@ -346,23 +376,7 @@ export const useSwapExecution = ({
                         setStatus('idle')
                         return { kind: 'cancelled' }
                     }
-                    // Readying the destination (opt-in, sponsor call) isn't the
-                    // swap router, so its errors never read as a provider refusal.
-                    const stepTitle = t(FAILED_TITLE_KEY_BY_STEP.prepare)
-                    const copy = resolveErrorCopy(
-                        error,
-                        t,
-                        stepTitle,
-                        getMessage,
-                    )
-                    const message = copy.body
-                    // The step title only stands in for errors that don't
-                    // name their own (a sponsor outage does).
-                    const title =
-                        error instanceof AppError &&
-                        error.metadata.titleKey !== undefined
-                            ? copy.title
-                            : stepTitle
+                    const { message, title } = describeDestinationFailure(error)
                     playFailure()
                     setStatus('error')
                     setError({ phase: 'prepare', message })
@@ -413,10 +427,23 @@ export const useSwapExecution = ({
             const progress: { current: SwapExecutionProgress } = {
                 current: 'preparing',
             }
+            // An opt-in the order asks for can send a transaction, so it holds
+            // the sheet open as readying the destination above does.
+            const readyPayout: Optional<EnsureSwapReceivable> =
+                ensureReceivable &&
+                (async params => {
+                    isPreparingDestinationRef.current = true
+                    try {
+                        return await ensureReceivable(params)
+                    } finally {
+                        isPreparingDestinationRef.current = false
+                    }
+                })
             let result: ExecuteSwapResult
             try {
                 result = await executeSwap({
                     quote: quoteToRun,
+                    ensureReceivable: readyPayout,
                     signingSource: {
                         name: t('swap.signing.source_name'),
                         description: t('swap.signing.source_description'),
@@ -466,9 +493,15 @@ export const useSwapExecution = ({
                 }
             }
 
+            const isPayoutDeclined =
+                result.kind === 'failed' &&
+                result.failure.reason === 'prepare-failed' &&
+                result.failure.error instanceof SwapDestinationNotReadyError &&
+                result.failure.error.isDeclined
             if (
-                progress.current === 'preparing' &&
-                cancelRequestedRef.current
+                (progress.current === 'preparing' &&
+                    cancelRequestedRef.current) ||
+                isPayoutDeclined
             ) {
                 setStatus('idle')
                 return { kind: 'cancelled' }
@@ -504,9 +537,11 @@ export const useSwapExecution = ({
         [
             executeSwap,
             createQuotes,
+            ensureReceivable,
             t,
             getMessage,
             describeFailure,
+            describeDestinationFailure,
             handleSubmitError,
             playFailure,
             setStatus,

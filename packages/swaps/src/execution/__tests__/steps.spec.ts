@@ -20,6 +20,7 @@ const signStep = (chainId: 'algorand' | 'ethereum'): SwapOrderStep => ({
     purpose: 'swap',
     transactions: ['tx'],
     presignedTransactions: null,
+    feeDelegation: null,
 })
 
 const order = (steps: SwapOrderStep[]): SwapOrder => ({

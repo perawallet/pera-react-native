@@ -25,6 +25,8 @@ import {
     SwapCosignUnsupportedError,
 } from '../../chain-adapter'
 import { createSwapOrder, reportSwapOrder } from '../../api'
+import { SwapDestinationNotReadyError } from '../../errors'
+import type { SwapOrder } from '../../models'
 import { registerFakeSwapAdapter } from '../../__tests__/fakeSwapAdapter'
 import { makeSwapQuote } from '../../__tests__/swapQuoteFixture'
 import { useExecuteSwapMutation } from '../useExecuteSwapMutation'
@@ -136,6 +138,12 @@ describe('useExecuteSwapMutation', () => {
         })
         mockSwapScope.current = SCOPE
         mockCreateSwapOrder.mockReset()
+        mockCreateSwapOrder.mockResolvedValue({
+            orderId: 'S',
+            status: 'pending',
+            expiresAt: null,
+            steps: [],
+        })
         mockReportSwapOrder.mockReset()
         mockTrackOrder.mockReset()
         mockAddIncomingToken.mockReset()
@@ -228,6 +236,150 @@ describe('useExecuteSwapMutation', () => {
             { status: 'cancelled' },
             SCOPE,
         )
+    })
+
+    describe('an order that asks for an opt-in first', () => {
+        const PAYOUT = { chainId: 'algorand', networkId: 'mainnet' } as const
+        const swapStep = {
+            kind: 'sign-transactions' as const,
+            scope: SCOPE,
+            purpose: 'swap',
+            transactions: ['swap'],
+            presignedTransactions: null,
+            feeDelegation: null,
+        }
+        const orderWithOptIn: SwapOrder = {
+            orderId: 'O',
+            status: 'pending',
+            expiresAt: null,
+            steps: [
+                {
+                    kind: 'sign-transactions',
+                    scope: PAYOUT,
+                    purpose: 'opt_in',
+                    transactions: ['unsigned-opt-in'],
+                    presignedTransactions: null,
+                    feeDelegation: {
+                        account: 'SENDER',
+                        includeAssetOptInMbr: true,
+                        optInAssetIds: ['31566704'],
+                    },
+                },
+                swapStep,
+            ],
+        }
+
+        test('opts the account in before the source chain sees the order, and reports the opt-in with the swap', async () => {
+            mockCreateSwapOrder.mockResolvedValue(orderWithOptIn)
+            const calls: string[] = []
+            const ensureReceivable = vi.fn(
+                async ({
+                    onSubmitted,
+                }: {
+                    onSubmitted?: (txIds: string[]) => void
+                }) => {
+                    calls.push('opt-in')
+                    onSubmitted?.(['OPTIN'])
+                    return true
+                },
+            )
+            vi.mocked(executeSwap).mockImplementation(
+                async (_params, context) => {
+                    const order = await context.createOrder('q')
+                    calls.push(`sign ${order.steps.length} step(s)`)
+                    expect(order.steps).toEqual([swapStep])
+                    await context.reportOrder({
+                        orderId: 'O',
+                        report: {
+                            status: 'sent',
+                            transactions: [
+                                {
+                                    scope: SCOPE,
+                                    txHash: 'SWAP',
+                                    purpose: 'swap',
+                                },
+                            ],
+                        },
+                    })
+                    return { kind: 'success', orderId: 'O', txIds: ['SWAP'] }
+                },
+            )
+            const { result } = renderHook(() => useExecuteSwapMutation(), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await result.current.mutateAsync({
+                    ...variables,
+                    ensureReceivable,
+                })
+            })
+
+            expect(calls).toEqual(['opt-in', 'sign 1 step(s)'])
+            expect(ensureReceivable).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    address: 'SENDER',
+                    scope: PAYOUT,
+                    assetId: '31566704',
+                }),
+            )
+            expect(reportSwapOrder).toHaveBeenCalledWith(
+                'O',
+                {
+                    status: 'sent',
+                    transactions: [
+                        { scope: PAYOUT, txHash: 'OPTIN', purpose: 'opt_in' },
+                        { scope: SCOPE, txHash: 'SWAP', purpose: 'swap' },
+                    ],
+                },
+                SCOPE,
+            )
+        })
+
+        test('cancels the order and hands the source chain the failure when the opt-in fails', async () => {
+            mockCreateSwapOrder.mockResolvedValue(orderWithOptIn)
+            mockReportSwapOrder.mockResolvedValue(undefined)
+            const failure = new Error('sponsor unavailable')
+            let createError: unknown
+            vi.mocked(executeSwap).mockImplementation(
+                async (_params, context) => {
+                    try {
+                        await context.createOrder('q')
+                    } catch (error) {
+                        createError = error
+                        return {
+                            kind: 'failed',
+                            failure: {
+                                phase: 'prepare',
+                                reason: 'prepare-failed',
+                                error,
+                            },
+                        }
+                    }
+                    throw new Error('the order went on past a failed opt-in')
+                },
+            )
+            const { result } = renderHook(() => useExecuteSwapMutation(), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await result.current.mutateAsync({
+                    ...variables,
+                    ensureReceivable: async () => {
+                        throw failure
+                    },
+                })
+            })
+
+            expect(createError).toBeInstanceOf(SwapDestinationNotReadyError)
+            expect(createError).toMatchObject({ reason: failure })
+            expect(reportSwapOrder).toHaveBeenCalledWith(
+                'O',
+                { status: 'cancelled' },
+                SCOPE,
+            )
+        })
     })
 
     test('refuses an account with no swap chain without executing', async () => {

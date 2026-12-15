@@ -43,6 +43,14 @@ const toStep = (
         purpose: parsed.purpose,
         transactions: parsed.transactions,
         presignedTransactions: parsed.signed_transactions ?? null,
+        feeDelegation: parsed.fee_delegation
+            ? {
+                  account: parsed.fee_delegation.account,
+                  includeAssetOptInMbr:
+                      parsed.fee_delegation.include_asset_opt_in_mbr,
+                  optInAssetIds: parsed.fee_delegation.opt_in_asset_ids,
+              }
+            : null,
     }
 }
 

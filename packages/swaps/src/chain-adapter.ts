@@ -44,11 +44,16 @@ export type SwapSourceCost = {
     nativeDecimals: number
 }
 
-/** Readies `address` to hold `assetId`; resolves false when the user declines. */
+/**
+ * Readies `address` to hold `assetId`, resolving once the chain confirms it;
+ * resolves false when the user declines.
+ */
 export type EnsureSwapReceivable = (params: {
     address: string
     scope: ChainScope
     assetId: string
+    /** Called with the ids of the transactions it sends; not called when there was nothing to do. */
+    onSubmitted?: (txIds: string[]) => void
 }) => Promise<boolean>
 
 /** The chain-specific legs of a swap; registered by the chain package. */

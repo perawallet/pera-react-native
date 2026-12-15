@@ -54,6 +54,7 @@ describe('createRampOrder', () => {
             kind: 'meld',
             orderId: 'order-1',
             checkoutUrl: 'https://checkout.example/pay',
+            optIn: null,
         })
     })
 })

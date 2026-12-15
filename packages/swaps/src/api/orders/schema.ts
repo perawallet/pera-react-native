@@ -27,6 +27,13 @@ export const swapStatusSchema = z.enum([
 
 export const createSwapOrderRequestSchema = z.object({ quote_id: z.string() })
 
+/** What `POST /api/v3/fee-delegation` takes for a step a sponsor can pay for. */
+export const feeDelegationSchema = z.object({
+    account: z.string(),
+    include_asset_opt_in_mbr: z.boolean(),
+    opt_in_asset_ids: z.array(z.string()),
+})
+
 export const signTransactionsStepSchema = z.object({
     kind: z.literal('sign_transactions'),
     /** CAIP-2. */
@@ -34,6 +41,7 @@ export const signTransactionsStepSchema = z.object({
     purpose: z.string(),
     transactions: z.array(z.string()),
     signed_transactions: z.array(z.string().nullable()).nullish(),
+    fee_delegation: feeDelegationSchema.nullish(),
 })
 
 // Steps of kinds this client can't run still parse, so the order can be

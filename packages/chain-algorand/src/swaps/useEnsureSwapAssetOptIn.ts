@@ -15,7 +15,11 @@ import { AlgoAmount } from '@algorandfoundation/algokit-utils/types/amount'
 import type { EnsureSwapReceivable } from '@perawallet/wallet-core-swaps'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useAssetOptInMutation } from '@perawallet/wallet-core-transactions'
-import { useAlgorandClient, useMinimumFeeConfig } from '../blockchain'
+import {
+    useAlgorandClient,
+    useMinimumFeeConfig,
+    waitForTransactionConfirmation,
+} from '../blockchain'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { useFeeDelegation } from '../fee-delegation'
 import { isAlgorandNativeAssetId } from '../descriptor'
@@ -37,11 +41,12 @@ const SOURCE = {
 }
 
 /**
- * Readies an account to hold an asset. Already opted in: nothing to do. Enough
- * spare ALGO: a self-funded opt-in. Otherwise a fee-delegated one, built with a
- * zero fee: the sponsor tops the group's fee pool up to the full requirement,
- * and the account can't afford a fee of its own. Throws
- * `FeeDelegationAttestationRequiredError` without a valid attestation.
+ * Readies an account to hold an asset, resolving once algod confirms the
+ * opt-in. Already opted in: nothing to do. Enough spare ALGO: a self-funded
+ * opt-in. Otherwise a fee-delegated one, built with a zero fee: the sponsor
+ * tops the group's fee pool up to the full requirement, and the account can't
+ * afford a fee of its own. Throws `FeeDelegationAttestationRequiredError`
+ * without a valid attestation.
  */
 export const useEnsureAssetOptIn = (): ((
     params: EnsureAssetOptInParams,
@@ -54,7 +59,13 @@ export const useEnsureAssetOptIn = (): ((
     const { assetMbr } = useMinimumFeeConfig()
 
     return useCallback(
-        async ({ address, assetId, confirm, sourceMetadata = SOURCE }) => {
+        async ({
+            address,
+            assetId,
+            confirm,
+            onSubmitted,
+            sourceMetadata = SOURCE,
+        }) => {
             if (isAlgorandNativeAssetId(assetId)) return true
             const asa = BigInt(assetId)
 
@@ -74,8 +85,27 @@ export const useEnsureAssetOptIn = (): ((
             const approval = await confirm?.({ assetId, isSponsored })
             if (approval === false) return false
 
-            if (!isSponsored) {
-                await optIn({
+            let txIds: string[]
+            if (isSponsored) {
+                const composer = algokit.newGroup()
+                composer.addAssetOptIn({
+                    sender: address,
+                    assetId: asa,
+                    staticFee: AlgoAmount.MicroAlgo(0),
+                })
+                const { transactions } = await composer.build()
+                txIds = await submitWithFeeDelegation({
+                    account: address,
+                    transactions: toUnsignedAlgorandTransactions(
+                        transactions.map(t => t.txn),
+                        selectedScope,
+                    ),
+                    includeAssetOptInMbr: true,
+                    optInAssetIds: [asa],
+                    sourceMetadata,
+                })
+            } else {
+                ;({ txIds } = await optIn({
                     sender: address,
                     assetId: asa,
                     maxFee:
@@ -85,28 +115,17 @@ export const useEnsureAssetOptIn = (): ((
                                   address,
                                   BigInt(suggestedParams.minFee),
                               ),
-                })
-                return true
+                }))
             }
+            onSubmitted?.(txIds)
 
-            const composer = algokit.newGroup()
-            composer.addAssetOptIn({
-                sender: address,
-                assetId: asa,
-                staticFee: AlgoAmount.MicroAlgo(0),
-            })
-            const { transactions } = await composer.build()
-
-            await submitWithFeeDelegation({
-                account: address,
-                transactions: toUnsignedAlgorandTransactions(
-                    transactions.map(t => t.txn),
-                    selectedScope,
-                ),
-                includeAssetOptInMbr: true,
-                optInAssetIds: [asa],
-                sourceMetadata,
-            })
+            // Both submits return once the node takes the group. An order placed
+            // before it lands still reads the account as not opted in, and a
+            // payout sent to it then fails.
+            const [txId] = txIds
+            if (txId !== undefined) {
+                await waitForTransactionConfirmation(algokit.client.algod, txId)
+            }
             return true
         },
         [algokit, optIn, submitWithFeeDelegation, assetMbr, selectedScope],

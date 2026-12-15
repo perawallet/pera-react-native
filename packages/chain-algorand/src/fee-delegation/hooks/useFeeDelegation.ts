@@ -68,7 +68,10 @@ export type FeeDelegatedSubmitParams = {
 }
 
 export type UseFeeDelegationResult = {
-    submitWithFeeDelegation: (params: FeeDelegatedSubmitParams) => Promise<void>
+    /** Resolves with the ids of the wallet's own transactions once the node accepts the group. */
+    submitWithFeeDelegation: (
+        params: FeeDelegatedSubmitParams,
+    ) => Promise<string[]>
 }
 
 /**
@@ -155,7 +158,7 @@ export const useFeeDelegation = (): UseFeeDelegationResult => {
             includeAssetOptInMbr = false,
             optInAssetIds = [],
             sourceMetadata,
-        }: FeeDelegatedSubmitParams): Promise<void> => {
+        }: FeeDelegatedSubmitParams): Promise<string[]> => {
             if (!canCallIntegrityGuardedRoute()) {
                 throw new FeeDelegationAttestationRequiredError()
             }
@@ -261,6 +264,7 @@ export const useFeeDelegation = (): UseFeeDelegationResult => {
                 flow: 'fee-delegation',
                 sender: account,
             })
+            return flatSigned.map(signed => signed.id)
         },
         [
             scope,

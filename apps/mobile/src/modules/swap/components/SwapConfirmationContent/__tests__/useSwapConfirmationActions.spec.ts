@@ -131,8 +131,13 @@ describe('useSwapConfirmationActions', () => {
     })
 
     it.each([true, false])(
-        'passes whether another provider exists (%s) to the execution copy',
+        "passes whether another provider exists (%s) and the payout chain's opt-in to the execution",
         canChooseProvider => {
+            const ensureReceivable = vi.fn(async () => true)
+            vi.mocked(useEnsureSwapDestination).mockReturnValue({
+                ensureReceivable,
+            })
+
             renderHook(() =>
                 useSwapConfirmationActions({
                     scope: SCOPE,
@@ -141,8 +146,10 @@ describe('useSwapConfirmationActions', () => {
                 }),
             )
 
+            expect(useEnsureSwapDestination).toHaveBeenCalledWith(SCOPE)
             expect(mockUseSwapExecution).toHaveBeenCalledWith({
                 canChooseProvider,
+                ensureReceivable,
             })
         },
     )

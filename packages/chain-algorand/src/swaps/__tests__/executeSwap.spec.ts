@@ -226,6 +226,7 @@ const signStep = (
     purpose: 'swap',
     transactions,
     presignedTransactions,
+    feeDelegation: null,
 })
 
 const makeOrder = (overrides: Partial<SwapOrder> = {}): SwapOrder => ({

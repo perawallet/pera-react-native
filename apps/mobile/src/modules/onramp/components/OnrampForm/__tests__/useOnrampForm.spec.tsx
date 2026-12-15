@@ -72,6 +72,7 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
         }),
         useCreateRampQuoteMutation: () => ({ mutateAsync: mockCreateQuote }),
         useCreateRampOrderMutation: () => ({ mutateAsync: mockCreateOrder }),
+        useCancelRampOrderMutation: () => ({ mutateAsync: vi.fn() }),
         useRampRegionQuery: () => ({
             data: { countryCode: 'DE', countryName: 'Germany' },
         }),
@@ -236,6 +237,7 @@ const meldOrder: RampOrder = {
     kind: 'meld',
     orderId: 'order-1',
     checkoutUrl: 'https://meld.widget/checkout',
+    optIn: null,
 }
 
 const xoOrder: RampOrder = {
@@ -243,6 +245,7 @@ const xoOrder: RampOrder = {
     orderId: 'order-2',
     deposit: { address: 'PAY_IN', memo: null },
     expiresAt: null,
+    optIn: null,
 }
 
 const belowMinQuoteError = new RampAmountOutOfRangeError(
