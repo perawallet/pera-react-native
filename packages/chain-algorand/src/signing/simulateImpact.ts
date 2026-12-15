@@ -101,10 +101,8 @@ export const ungroupForSimulation = (tx: PeraTransaction): PeraTransaction => {
     return clone
 }
 
-// algod simulates one txn group per request, so a request over the group-size
-// limit is simulated group by group. Each group sees the ledger on its own: a
-// group that depends on an earlier group's effects fails here and the caller
-// falls back to no inner transactions.
+// algod takes one txn group per simulate request, so each group is simulated on
+// its own ledger state; a group that depends on an earlier one fails here.
 const simulateEachGroup = async (
     groupTxs: PeraTransaction[],
     scope: ChainScope,

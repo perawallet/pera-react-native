@@ -280,7 +280,10 @@ describe('Flow: Remove assets', () => {
         await waitFor(() => expect(submissions).toHaveLength(2), {
             timeout: 20_000,
         })
-        // The second submission holds a single signed transaction.
+        // The raw body concatenates the signed transactions, so 16 of them outweigh the lone one.
+        expect(submissions[0].length).toBeGreaterThan(
+            submissions[1].length * 10,
+        )
         const { txn } = decodeSignedTransaction(submissions[1])
         expect(txn.assetTransfer?.amount).toBe(0n)
         expect(txn.assetTransfer?.closeRemainderTo?.toString()).toBe(
