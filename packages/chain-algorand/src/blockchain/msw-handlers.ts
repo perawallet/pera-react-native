@@ -181,6 +181,14 @@ export const mockAlgodSimulate = ({
             modelsv2.SimulateRequest,
         )
         onRequest?.(decoded)
+        if (decoded.txnGroups.length !== 1) {
+            return HttpResponse.json(
+                {
+                    message: `expected 1 transaction group, got ${decoded.txnGroups.length}`,
+                },
+                { status: 400 },
+            )
+        }
         const failure =
             typeof failureMessage === 'function'
                 ? failureMessage(decoded)

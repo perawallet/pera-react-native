@@ -20,6 +20,7 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { within } from '@testing-library/react'
+import { assignGroupID } from 'algosdk'
 
 import { server } from '@test-utils/msw-server'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
@@ -46,6 +47,7 @@ import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import {
     mockAlgodAccountInformation,
+    mockAlgodSimulate,
     mockAlgodTransactionParams,
     mockTransactionHistory,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
@@ -227,5 +229,43 @@ describe('Flow: balance-impact summary in the review sheet', () => {
             },
             { timeout: 10_000 },
         )
+    })
+
+    it('simulates a request of two groups of 9 per group instead of failing on the 16-transaction limit', async () => {
+        await seedAlgo25Signer()
+        server.use(mockTestApp())
+        const simulatedGroupSizes: number[][] = []
+        server.use(
+            mockAlgodSimulate({
+                onRequest: request =>
+                    simulatedGroupSizes.push(
+                        request.txnGroups.map(group => group.txns.length),
+                    ),
+            }),
+        )
+        const first = assignGroupID(
+            Array.from({ length: 9 }, () => buildPaymentTransaction()),
+        )
+        const second = assignGroupID([
+            ...Array.from({ length: 8 }, () => buildPaymentTransaction()),
+            buildApplicationCallTransaction(),
+        ])
+        const { request } = buildTransactionSignRequest({
+            txs: [...first, ...second],
+        })
+
+        renderSignReview(request)
+
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('review_wallet_changes')).toBeTruthy()
+                expect(
+                    screen.queryByTestId('review_preview_unavailable'),
+                ).toBeNull()
+            },
+            { timeout: 10_000 },
+        )
+        expect(simulatedGroupSizes.length).toBeGreaterThanOrEqual(2)
+        expect(simulatedGroupSizes.every(sizes => sizes.length === 1)).toBe(true)
     })
 })

@@ -10,6 +10,11 @@
  limitations under the License
  */
 
+import {
+    AtomicTransactionComposer,
+    modelsv2,
+    SignedTransaction,
+} from 'algosdk'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
@@ -20,6 +25,7 @@ import {
     mapToDisplayableTransaction,
 } from '../blockchain'
 import { algorandNetworkOf } from '../network-id'
+import { partitionByGroup } from './staleRequestGuard'
 import type {
     PeraDisplayableTransaction,
     PeraTransaction,
@@ -99,6 +105,42 @@ export const ungroupForSimulation = (tx: PeraTransaction): PeraTransaction => {
     return clone
 }
 
+// algod simulates one txn group per request, so a request over the group-size
+// limit is simulated group by group. Each group sees the ledger on its own: a
+// group that depends on an earlier group's effects fails here and the caller
+// falls back to no inner transactions.
+const simulateEachGroup = async (
+    groupTxs: PeraTransaction[],
+    scope: ChainScope,
+): Promise<PeraDisplayableTransaction[]> => {
+    const { algod } = createWalletAlgorandClient(algorandNetworkOf(scope)).client
+    const inner: PeraDisplayableTransaction[] = []
+    for (const group of partitionByGroup(groupTxs)) {
+        const request = new modelsv2.SimulateRequest({
+            txnGroups: [
+                new modelsv2.SimulateRequestTransactionGroup({
+                    txns: group.map(
+                        tx =>
+                            new SignedTransaction({
+                                txn: asAlgosdkTransaction(tx),
+                            }),
+                    ),
+                }),
+            ],
+            allowEmptySignatures: true,
+            allowUnnamedResources: true,
+            fixSigners: true,
+        })
+        const response = await algod.simulateTransactions(request).do()
+        const failureMessage = response.txnGroups[0]?.failureMessage
+        if (failureMessage) {
+            throw new Error(failureMessage)
+        }
+        inner.push(...flattenSimulatedInnerTransactions(response))
+    }
+    return inner
+}
+
 /**
  * Inner transactions of an unsigned algod simulation of `groupTxs`. Best
  * effort: a caller that can live without them should catch the rejection.
@@ -107,6 +149,9 @@ export const simulateInnerTransactions = async (
     groupTxs: PeraTransaction[],
     scope: ChainScope,
 ): Promise<PeraDisplayableTransaction[]> => {
+    if (groupTxs.length > AtomicTransactionComposer.MAX_GROUP_SIZE) {
+        return simulateEachGroup(groupTxs, scope)
+    }
     const composer = createWalletAlgorandClient(
         algorandNetworkOf(scope),
     ).newGroup()
