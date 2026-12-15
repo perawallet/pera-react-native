@@ -190,6 +190,17 @@ export type SwapSignTransactionsStep = {
      * transaction where the provider already did. Null when nothing is.
      */
     presignedTransactions: Nullable<Nullable<string>[]>
+    /** What a sponsor would pay for this step; null when the router names none. */
+    feeDelegation: Nullable<SwapFeeDelegation>
+}
+
+export interface SwapFeeDelegation {
+    /** The account the sponsor pays for. */
+    account: string
+    /** Whether the sponsor also funds the minimum balance the new holdings lock. */
+    includeAssetOptInMbr: boolean
+    /** The assets the step opts the account in to, in the chain's own asset-id encoding. */
+    optInAssetIds: string[]
 }
 
 export type SwapOrderStep =

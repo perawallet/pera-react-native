@@ -95,6 +95,7 @@ import {
 } from '@perawallet/wallet-core-onramp/test-handlers'
 import {
     mockAlgodAccountInformation,
+    mockAlgodPendingTransaction,
     mockAssetItems,
     mockAlgodStatus,
     mockAlgodTransactionParams,
@@ -487,6 +488,11 @@ const installDelegatedOptInHandlers = ({
         mockAlgodTransactionParams({ response: { fee: 1000 } }),
         mockAlgodStatus({ response: { 'last-round': 100 } }),
         http.post('*/v2/transactions', sendSpy),
+        // The order waits for the opt-in to land.
+        mockAlgodPendingTransaction({
+            response: { 'confirmed-round': 101 },
+            status: 200,
+        }),
         // Asset metadata lookups (opt-in sheet + post-submit refresh).
         mockAssetItems(),
         ...buildXoPairHandlers(USDC_ASSET),

@@ -187,6 +187,7 @@ const orderOf = (transactions: string[]): SwapOrder => ({
             purpose: 'swap',
             transactions,
             presignedTransactions: null,
+            feeDelegation: null,
         },
     ],
 })
@@ -832,6 +833,7 @@ describe('executeEvmSwap', () => {
                         purpose: 'swap',
                         transactions: [approve, baseCall(ROUTER, '0x3593564c')],
                         presignedTransactions: null,
+                        feeDelegation: null,
                     },
                 ],
             },

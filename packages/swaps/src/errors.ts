@@ -22,6 +22,29 @@ export class SwapQuoteMismatchError extends AppError {
     }
 }
 
+/**
+ * The order asked for its payout account to be opted in first, and that failed
+ * or was declined, so nothing the order prepared was signed.
+ */
+export class SwapDestinationNotReadyError extends AppError {
+    /** What readying the account threw; null when the user declined it. */
+    readonly reason: unknown
+
+    constructor(reason: unknown) {
+        super(
+            'The swap payout account could not be readied',
+            { category: ErrorCategory.TRANSACTIONS },
+            reason instanceof Error ? reason : undefined,
+        )
+        this.reason = reason
+        this.name = 'SwapDestinationNotReadyError'
+    }
+
+    get isDeclined(): boolean {
+        return this.reason === null
+    }
+}
+
 /** The swap account's destination network couldn't be enabled, so the swap never started. */
 export class SwapDestinationChainError extends AppError {
     readonly chainId: ChainId

@@ -27,7 +27,11 @@ export {
     type SwapChainAdapter,
     type SwapSourceCost,
 } from './chain-adapter'
-export { SwapDestinationChainError, SwapQuoteMismatchError } from './errors'
+export {
+    SwapDestinationChainError,
+    SwapDestinationNotReadyError,
+    SwapQuoteMismatchError,
+} from './errors'
 export {
     useSwapsStore,
     useSwapHandoffStore,

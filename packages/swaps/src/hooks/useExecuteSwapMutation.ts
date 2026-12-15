@@ -24,21 +24,37 @@ import {
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeviceIdLookup } from '@perawallet/wallet-core-device'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     swapAdapterFor,
     SwapAccountUnsupportedError,
     SwapCosignUnsupportedError,
+    type EnsureSwapReceivable,
 } from '../chain-adapter'
 import { scopeOfSwapAsset } from '../api/router-ids'
 import type { ExecuteSwapParams, ExecuteSwapResult } from '../execution'
-import type { SwapAsset, SwapQuote, SwapTrackedOrder } from '../models'
+import { readySwapOrderOptIns } from '../execution/optInSteps'
+import type {
+    SwapAsset,
+    SwapQuote,
+    SwapReportedTransaction,
+    SwapTrackedOrder,
+} from '../models'
 import { useSwapHandoffStore, useSwapTrackingStore } from '../store'
 import { useCreateSwapOrderMutation } from './useCreateSwapOrderMutation'
 import { useReportSwapOrderMutation } from './useReportSwapOrderMutation'
 import { useSwapAccount, useSwapSourceScope } from './useSwapScope'
 
-export type ExecuteSwapVariables = Omit<ExecuteSwapParams, 'account' | 'signer'>
+export type ExecuteSwapVariables = Omit<
+    ExecuteSwapParams,
+    'account' | 'signer'
+> & {
+    /**
+     * Readies the payout account when the order asks for an opt-in. Without
+     * it, an order that asks for one is refused.
+     */
+    ensureReceivable?: EnsureSwapReceivable
+}
 
 // TanStack swaps a pending mutation's options on every render, so the account and scope travel in the variables.
 type ExecuteSwapMutationVariables = ExecuteSwapVariables & {
@@ -93,7 +109,12 @@ export const useExecuteSwapMutation = (): UseExecuteSwapMutationResult => {
         Error,
         ExecuteSwapMutationVariables
     >({
-        mutationFn: async ({ account, scope, ...variables }) => {
+        mutationFn: async ({
+            account,
+            scope,
+            ensureReceivable,
+            ...variables
+        }) => {
             if (!account || !scope) {
                 throw new SwapAccountUnsupportedError()
             }
@@ -109,16 +130,61 @@ export const useExecuteSwapMutation = (): UseExecuteSwapMutationResult => {
                       scope.chainId,
                   )
                 : null
+            // The opt-in's hashes go out with the order's one `sent` report,
+            // not in a report of their own.
+            let optInReported: SwapReportedTransaction[] = []
             const result = await adapter.executeSwap(
                 { ...variables, account, signer },
                 {
                     scope,
                     deviceId: deviceIdOf(deploymentOf(scope)),
                     addSignRequest,
-                    createOrder: quoteId =>
-                        createOrderOnScope({ quoteId, scope }),
+                    // The source chain only ever sees an order whose payout
+                    // account can already hold the asset.
+                    createOrder: async quoteId => {
+                        const order = await createOrderOnScope({
+                            quoteId,
+                            scope,
+                        })
+                        try {
+                            const readied = await readySwapOrderOptIns({
+                                order,
+                                destinationScope: scopeOfSwapAsset(
+                                    variables.quote.request.destinationAsset,
+                                ),
+                                ensureReceivable,
+                                isCancelled: variables.isCancelled,
+                            })
+                            optInReported = readied.reported
+                            return readied.order
+                        } catch (error) {
+                            void reportOrderOnScope({
+                                orderId: order.orderId,
+                                report: { status: 'cancelled' },
+                                scope,
+                            }).catch(() => {
+                                logger.warn(
+                                    'Failed to report swap cancellation to backend',
+                                )
+                            })
+                            throw error
+                        }
+                    },
                     reportOrder: ({ orderId, report }) =>
-                        reportOrderOnScope({ orderId, report, scope }),
+                        reportOrderOnScope({
+                            orderId,
+                            report:
+                                report.status === 'sent'
+                                    ? {
+                                          ...report,
+                                          transactions: [
+                                              ...optInReported,
+                                              ...report.transactions,
+                                          ],
+                                      }
+                                    : report,
+                            scope,
+                        }),
                     registerHandoff,
                     // Only an order paid out after the broadcast outlives it: a
                     // cross-chain one, or a deposit the provider swaps itself.

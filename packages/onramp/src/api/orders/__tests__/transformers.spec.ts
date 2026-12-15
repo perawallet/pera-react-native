@@ -10,10 +10,30 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 
+import {
+    FAKE_CHAIN_ID,
+    FAKE_SCOPE,
+    registerFakeChain,
+} from '../../../__tests__/fakeChains'
 import type { RampOrderApiResponse } from '../schema'
 import { transformRampOrder } from '../transformers'
+
+const FAKE_CAIP2 = 'fake:main'
+
+const optInStep = (chain = FAKE_CAIP2) => ({
+    kind: 'sign_transactions',
+    purpose: 'opt_in',
+    chain,
+    fee_delegation: {
+        account: 'RECEIVER',
+        include_asset_opt_in_mbr: true,
+        opt_in_asset_ids: ['31566704'],
+    },
+    transactions: ['unsigned-opt-in'],
+})
 
 const order = (
     steps: RampOrderApiResponse['steps'],
@@ -26,6 +46,11 @@ const order = (
 })
 
 describe('transformRampOrder', () => {
+    beforeEach(() => {
+        getProvider().chains.reset()
+        registerFakeChain({ chainId: FAKE_CHAIN_ID, caip2: FAKE_CAIP2 })
+    })
+
     it('maps a checkout step to a Meld order', () => {
         expect(
             transformRampOrder(
@@ -40,7 +65,45 @@ describe('transformRampOrder', () => {
             kind: 'meld',
             orderId: 'order-1',
             checkoutUrl: 'https://checkout.example/pay',
+            optIn: null,
         })
+    })
+
+    it.each([
+        { kind: 'open_checkout', url: 'https://checkout.example/pay' },
+        { kind: 'deposit_instructions', address: 'PAYIN' },
+    ])('keeps the opt-in the router asks for before a $kind step', nextStep => {
+        const result = transformRampOrder(order([optInStep(), nextStep]))
+
+        expect(result.optIn).toEqual({
+            scope: FAKE_SCOPE,
+            address: 'RECEIVER',
+            assetIds: ['31566704'],
+        })
+    })
+
+    it('refuses an opt-in on a chain the wallet does not run', () => {
+        expect(() =>
+            transformRampOrder(
+                order([
+                    optInStep('nope:1'),
+                    { kind: 'deposit_instructions', address: 'PAYIN' },
+                ]),
+            ),
+        ).toThrow(/unknown chain/)
+    })
+
+    it('refuses an opt-in step that names no account', () => {
+        const { fee_delegation: _omitted, ...withoutDelegation } = optInStep()
+
+        expect(() =>
+            transformRampOrder(
+                order([
+                    withoutDelegation,
+                    { kind: 'deposit_instructions', address: 'PAYIN' },
+                ]),
+            ),
+        ).toThrow()
     })
 
     it('rejects a checkout URL that is not https', () => {
@@ -75,6 +138,7 @@ describe('transformRampOrder', () => {
             orderId: 'order-1',
             deposit: { address: 'PAYIN', memo: '12345' },
             expiresAt: '2026-11-19T12:00:00Z',
+            optIn: null,
         })
     })
 
@@ -102,7 +166,7 @@ describe('transformRampOrder', () => {
         expect(result).toMatchObject({ deposit: { memo: null } })
     })
 
-    it('ignores a signing step beside the deposit instructions', () => {
+    it('ignores a signing step that is not an opt-in beside the deposit instructions', () => {
         const result = transformRampOrder(
             order([
                 { kind: 'sign_transactions', transactions: ['x'] },

@@ -184,7 +184,10 @@ describe('fee-delegation/useFeeDelegation', () => {
         })
 
         const result = renderDelegation()
-        await result.current.submitWithFeeDelegation(baseParams)
+        // The wallet's own transaction, not the sponsor's: that is the opt-in.
+        await expect(
+            result.current.submitWithFeeDelegation(baseParams),
+        ).resolves.toEqual(['optin-id'])
 
         // Request: base64 of the unsigned opt-in + MBR + asset id as string,
         // on the active network.

@@ -52,5 +52,18 @@ export const depositInstructionsStepSchema = z.object({
     memo: z.string().nullish(),
 })
 
+// Only the account and assets are read: the app runs its own opt-in, which a
+// sponsor pays for when the account can't, rather than signing this one.
+export const optInStepSchema = z.object({
+    kind: z.literal('sign_transactions'),
+    purpose: z.literal('opt_in'),
+    /** CAIP-2. */
+    chain: z.string(),
+    fee_delegation: z.object({
+        account: z.string(),
+        opt_in_asset_ids: z.array(z.string()).min(1),
+    }),
+})
+
 export type RampOrderApiResponse = z.infer<typeof createRampOrderResponseSchema>
 export type RampOrderApiInput = z.input<typeof createRampOrderResponseSchema>
