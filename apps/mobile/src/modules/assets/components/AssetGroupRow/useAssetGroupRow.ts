@@ -17,7 +17,7 @@ import {
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { IconName } from '@components/core'
 import type {
     AssetFiatConverter,
@@ -26,12 +26,12 @@ import type {
 import type {
     AssetGroupItem,
     GroupableHolding,
-    GroupedHoldingMember,
 } from '../../utils/groupedHoldings'
 import {
     groupIconMemberOf,
     isNativeGroupHolding,
 } from '../../utils/groupIconMember'
+import { groupPriceMemberOf } from '../../utils/groupPriceMember'
 import {
     toAssetUnitPrice,
     type AssetUnitPrice,
@@ -80,18 +80,6 @@ export type UseAssetGroupRowResult = {
     /** From the native member when priced, else the first priced member; null hides the line. */
     unitPrice: Nullable<AssetUnitPrice>
 }
-
-// A stored 0 is a real price but has nothing to show, so it must not shadow a later member's.
-const hasUsdPrice = <T extends GroupableHolding>(
-    member: GroupedHoldingMember<T>,
-): boolean => member.usdPrice !== null && !member.usdPrice.isZero()
-
-const groupPriceMemberOf = <T extends GroupableHolding>(
-    members: GroupedHoldingMember<T>[],
-): Optional<GroupedHoldingMember<T>> =>
-    members.find(
-        member => isNativeGroupHolding(member.holding) && hasUsdPrice(member),
-    ) ?? members.find(hasUsdPrice)
 
 export const useAssetGroupRow = <T extends GroupableHolding>({
     item,

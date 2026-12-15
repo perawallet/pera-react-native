@@ -69,7 +69,12 @@ const AssetListItemViewBase = ({
         fiatAssetId,
         unitPrice,
         collectibleItem,
-    } = useAssetListItemView({ holding, chainId, convertFiat })
+    } = useAssetListItemView({
+        holding,
+        chainId,
+        convertFiat,
+        groupUsdPrice: group?.usdPrice,
+    })
 
     if (!asset) {
         return <AssetRowSkeleton style={style} />

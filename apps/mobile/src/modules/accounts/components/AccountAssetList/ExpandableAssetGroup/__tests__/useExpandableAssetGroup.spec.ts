@@ -168,5 +168,28 @@ describe('useExpandableAssetGroup', () => {
 
             expect(result.current.memberIdentity.icon).toBeNull()
         })
+
+        it("gives every member the group header's USD price", () => {
+            const { result } = renderHook(() =>
+                useExpandableAssetGroup({
+                    item: groupItem({
+                        members: [
+                            {
+                                ...member('algorand', asset('USDC')),
+                                usdPrice: null,
+                            },
+                            {
+                                ...member('ethereum', asset('USD Coin')),
+                                usdPrice: new Decimal('0.9998'),
+                            },
+                        ],
+                    }),
+                }),
+            )
+
+            expect(result.current.memberIdentity.usdPrice?.toString()).toBe(
+                '0.9998',
+            )
+        })
     })
 })

@@ -11,12 +11,14 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
+import type { Decimal } from 'decimal.js'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { EXPANDABLE_PANEL_ANIMATION_DURATION } from '@constants/ui'
 import {
     groupIconMemberOf,
+    groupPriceMemberOf,
     type AssetGroupItem,
     type GroupableHolding,
 } from '@modules/assets'
@@ -27,6 +29,8 @@ export type AssetGroupMemberIdentity = {
     name: string
     /** The group header's icon; null until its member syncs, leaving members their own. */
     icon: Nullable<{ asset: PeraAsset; chainId: ChainId }>
+    /** USD per whole unit, as the group header prices it; a member at this price leaves its price line to the header. */
+    usdPrice: Nullable<Decimal>
 }
 
 export type UseExpandableAssetGroupParams<T extends GroupableHolding> = {
@@ -66,6 +70,7 @@ export const useExpandableAssetGroup = <T extends GroupableHolding>({
     const iconMember = groupIconMemberOf(members)
     const iconAsset = iconMember?.asset ?? null
     const iconChainId = iconMember?.holding.scope.chainId ?? null
+    const usdPrice = groupPriceMemberOf(members)?.usdPrice ?? null
     const memberIdentity = useMemo(
         (): AssetGroupMemberIdentity => ({
             name: group.name,
@@ -73,8 +78,9 @@ export const useExpandableAssetGroup = <T extends GroupableHolding>({
                 iconAsset && iconChainId
                     ? { asset: iconAsset, chainId: iconChainId }
                     : null,
+            usdPrice,
         }),
-        [group.name, iconAsset, iconChainId],
+        [group.name, iconAsset, iconChainId, usdPrice],
     )
 
     return {
