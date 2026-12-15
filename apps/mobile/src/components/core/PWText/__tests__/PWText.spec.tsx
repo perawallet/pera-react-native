@@ -45,6 +45,46 @@ describe('PWText', () => {
         })
     })
 
+    describe('hyphenation on Android', () => {
+        const hyphenationOf = (testID: string) =>
+            screen
+                .getByTestId(testID)
+                .getAttribute('android_hyphenationfrequency')
+
+        it('is on for text carrying a soft hyphen, also among several children', () => {
+            render(
+                <>
+                    <PWText testID='plain'>{'Gemeinschafts\u00ADkonto'}</PWText>
+                    <PWText testID='mixed'>
+                        {'Gemeinschafts\u00ADkonto'} {2}
+                    </PWText>
+                </>,
+            )
+
+            expect(hyphenationOf('plain')).toBe('normal')
+            expect(hyphenationOf('mixed')).toBe('normal')
+        })
+
+        it('stays off for any other text, so a name or note never gains a hyphen', () => {
+            render(<PWText testID='text'>Gemeinschaftskonto</PWText>)
+
+            expect(hyphenationOf('text')).toBeNull()
+        })
+
+        it('stays off on a single line, which cannot break', () => {
+            render(
+                <PWText
+                    truncate
+                    testID='text'
+                >
+                    {'Gemeinschafts\u00ADkonto'}
+                </PWText>,
+            )
+
+            expect(hyphenationOf('text')).toBeNull()
+        })
+    })
+
     describe('truncate', () => {
         it('defaults numberOfLines to 1 and ellipsizeMode to tail', () => {
             render(<PWText truncate>Long text</PWText>)

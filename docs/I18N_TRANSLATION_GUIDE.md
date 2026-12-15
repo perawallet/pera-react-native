@@ -183,6 +183,19 @@ for a while and reads as the ordinary noun _"a find"_, so the tab bar showed
 `Aufladen`. Words worth the same check before borrowing them: `Gift`, `Bald`,
 `Rat`, `Brand`, `Herd`, `Tag`.
 
+### German: long compounds need a soft hyphen
+
+A compound too wide for its line breaks at an arbitrary letter with no hyphen
+(`Wiederherstellungsph` / `rase`). Give every word of 18 or more letters a soft
+hyphen where its parts join, written as the escape so it shows in a diff and
+passes `check:hidden-chars`: `Wiederherstellungs\u00ADphrase`. It renders as a
+hyphen only where the line breaks.
+
+Leave it out of copy that is saved or sent, such as the default account names
+and the prefilled support mails: names are matched to number the next account,
+and an invisible character would make two equal-looking names differ.
+`softHyphens.spec.ts` checks both halves and lists those keys.
+
 ### Turkish: agglutination is the big one
 
 Case suffixes are chosen by vowel harmony, so a suffix written directly after
