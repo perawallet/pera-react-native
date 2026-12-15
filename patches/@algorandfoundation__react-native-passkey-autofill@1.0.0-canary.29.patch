@@ -259,10 +259,10 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d7421dd6a 100644
+index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0edfd303c4 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-@@ -23,13 +23,14 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
+@@ -23,13 +23,15 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
  import androidx.credentials.webauthn.AuthenticatorAssertionResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialRequestOptions
@@ -276,10 +276,11 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
 -import co.algorand.passkeyautofill.credentials.ParentSecretResult
  import co.algorand.passkeyautofill.credentials.RelyingParty
 +import co.algorand.passkeyautofill.credentials.UserAuthenticationRequiredException
++import co.algorand.passkeyautofill.credentials.WrappedKeyLostException
  import co.algorand.passkeyautofill.utils.PasskeyUtils
  import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
  import java.security.KeyPair
-@@ -388,47 +389,44 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -388,47 +390,44 @@ class GetPasskeyActivity : AppCompatActivity() {
          isHandling = true
          PasskeyLog.d(TAG, "handleAssertion started, userVerification=$userVerification")
          lifecycleScope.launch {
@@ -354,7 +355,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
                          val canUseBiometrics =
                              BiometricManager.from(this@GetPasskeyActivity)
                                  .canAuthenticate(
-@@ -446,13 +444,15 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -446,13 +445,15 @@ class GetPasskeyActivity : AppCompatActivity() {
                          return@launch
                      }
                      manualVerified = true
@@ -371,7 +372,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
  
              try {
                  val req = request ?: throw IllegalStateException("No request found")
-@@ -477,9 +477,6 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -477,9 +478,6 @@ class GetPasskeyActivity : AppCompatActivity() {
                  throw e
              }
  
@@ -381,7 +382,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
              val passkeyRequestJsonObj = JSONObject(passkeyReqJson)
              val challenge = if (passkeyRequestJsonObj.has("challenge")) {
                  passkeyRequestJsonObj.getString("challenge")
-@@ -550,30 +547,22 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -550,30 +548,27 @@ class GetPasskeyActivity : AppCompatActivity() {
                  return@launch
              }
  
@@ -410,7 +411,6 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
 -                     }
 -                } else {
 -                    throw e
--                }
 +            } catch (e: UserAuthenticationRequiredException) {
 +                // The cipher in hand did not prove the user (expired, or not the
 +                // one this record needs): prompt for the right one, once.
@@ -418,15 +418,20 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
 +                val result = biometrics(unlock) ?: throw e
 +                manualVerified = true
 +                finalCipher = cipherAfterPrompt(result, unlock, requirement)
-+                credentialRepository.openAssertionKeys(this@GetPasskeyActivity, credId, finalCipher, includePrfSecret)
-+                    ?: throw IllegalStateException("No keypair found after manual prompt")
++                try {
++                    credentialRepository.openAssertionKeys(this@GetPasskeyActivity, credId, finalCipher, includePrfSecret)
++                        ?: throw IllegalStateException("No keypair found after manual prompt")
++                } catch (lost: UserAuthenticationRequiredException) {
++                    // The user just authenticated, so a wrapped record that still won't unwrap lost its key.
++                    if (unlock is AssertionUnlock.UnwrapCipher) throw WrappedKeyLostException(lost) else throw lost
+                 }
              }
 +            openedPrfSecret = keys.prfParentSecret?.bytes
 +            val keyPair = keys.keyPair
  
              // UV reflects what actually happened in this operation. UP stays set:
              // the user chose this credential's entry in the system chooser (or
-@@ -639,24 +628,30 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -639,24 +634,30 @@ class GetPasskeyActivity : AppCompatActivity() {
                  )
                  val prfInput = Prf.parseInput(passkeyRequestJsonObj, credentialIdB64Url)
                  if (prfInput != null) {
@@ -474,17 +479,30 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
  
                          val prfResults = JSONObject().put("first", Prf.encodeOutput(first))
                          if (second != null) {
-@@ -701,11 +696,69 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -694,6 +695,13 @@ class GetPasskeyActivity : AppCompatActivity() {
+                 putString("credentialId", credentialIdEnc)
+             })
+             finish()
++        } catch (e: WrappedKeyLostException) {
++            PasskeyLog.e(TAG, "Wrapped passkey key is gone", e)
++            setupErrorUI(
++                "This passkey can no longer be unlocked on this device. Register it again with the site or app.",
++                allowRetry = false,
++            )
++            isHandling = false
+         } catch (e: Exception) {
+             PasskeyLog.e(TAG, "Error during passkey assertion", e)
+             setupErrorUI(
+@@ -701,11 +709,69 @@ class GetPasskeyActivity : AppCompatActivity() {
                  allowRetry = true,
              )
              isHandling = false
 +        } finally {
 +            openedPrfSecret?.fill(0)
-         }
-     }
-     }
- 
--    private suspend fun biometrics(iv: String?): BiometricPrompt.AuthenticationResult? {
++        }
++    }
++    }
++
 +    private fun decodeCredentialId(encoded: String): ByteArray? = try {
 +        AndroidBase64.decode(encoded, AndroidBase64.DEFAULT)
 +    } catch (e: IllegalArgumentException) {
@@ -506,11 +524,11 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
 +                AndroidBase64.URL_SAFE or AndroidBase64.NO_WRAP or AndroidBase64.NO_PADDING,
 +            )
 +            Prf.parseInput(publicKeyJson, credentialIdB64Url) != null
-+        }
+         }
 +    } catch (e: Exception) {
 +        PasskeyLog.w(TAG, "Could not read the PRF input; treating the request as not asking for PRF (${e.javaClass.simpleName})")
 +        false
-+    }
+     }
 +
 +    /**
 +     * A fresh cipher of the kind [unlock] names. Without a successful prompt it
@@ -527,8 +545,9 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
 +    } catch (e: Exception) {
 +        PasskeyLog.d(TAG, "Could not build the unlock cipher (${e.javaClass.simpleName})")
 +        null
-+    }
-+
+     }
+ 
+-    private suspend fun biometrics(iv: String?): BiometricPrompt.AuthenticationResult? {
 +    /**
 +     * The cipher a successful prompt unlocked. A prompt shown without a
 +     * CryptoObject (a key that is not crypto-bound, or a cipher that failed to
@@ -545,7 +564,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..28ce9b25479164c16e1e891649e6ba9d
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
              val biometricPrompt = BiometricPrompt(
-@@ -736,15 +789,9 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -736,15 +802,9 @@ class GetPasskeyActivity : AppCompatActivity() {
              }
              val promptInfo = promptInfoBuilder.build()
  
@@ -852,10 +871,10 @@ index 0000000000000000000000000000000000000000..f11ba8479352bb1bf52461c60b370c87
 +}
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb6909d1a400bbc2946d64e913f4a97ca935a4dd
+index 0000000000000000000000000000000000000000..8cad994225bf59f08dbfadab7d5e0d8c61f419d8
 --- /dev/null
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssertionKeys.kt
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,61 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import java.security.KeyPair
@@ -909,8 +928,16 @@ index 0000000000000000000000000000000000000000..cb6909d1a400bbc2946d64e913f4a97c
 +    message: String,
 +    cause: Throwable? = null,
 +) : IllegalStateException(message, cause)
++
++/**
++ * PERA LOCAL PATCH — the Keystore key that wrapped this passkey is gone or invalidated
++ * (a biometric was enrolled, or the screen lock was removed), so it cannot be unwrapped
++ * again. The relying party has to register a new passkey.
++ */
++class WrappedKeyLostException(cause: Throwable? = null) :
++    IllegalStateException("The biometric key that wrapped this passkey can no longer unwrap it", cause)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
-index e1b86733f4537225cfb079a594c10b28308762bf..649b5e8ae4f74e5d8e1728372c46df206d4d580e 100644
+index e1b86733f4537225cfb079a594c10b28308762bf..2a208552434aaf357731293f812e85ea31b6c09d 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 @@ -8,14 +8,19 @@ data class Credential(
@@ -937,7 +964,7 @@ index e1b86733f4537225cfb079a594c10b28308762bf..649b5e8ae4f74e5d8e1728372c46df20
      /** The root record this credential's key was derived from, when known. */
      val parentKeyId: String? = null,
      /**
-@@ -38,3 +43,20 @@ data class Credential(
+@@ -38,3 +43,19 @@ data class Credential(
       */
      val derivationVersion: Int = PasskeyDerivation.VERSION_LEGACY_LABEL,
  )
@@ -957,7 +984,6 @@ index e1b86733f4537225cfb079a594c10b28308762bf..649b5e8ae4f74e5d8e1728372c46df20
 +    val userHandle: String,
 +    val biometricIv: String? = null,
 +    val biometricKeyAlias: String? = null,
-+)
 \ No newline at end of file
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df80164c1e7 100644
