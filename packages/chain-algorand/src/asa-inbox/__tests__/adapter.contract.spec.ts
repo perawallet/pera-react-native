@@ -46,7 +46,7 @@ vi.mock('../../transactions/builders', () => ({
     buildTransferTxs: vi.fn(payment),
     buildExpressTransferTxs: vi.fn(payment),
     buildOptInTxs: vi.fn(payment),
-    buildOptOutTxs: vi.fn(payment),
+    buildOptOutGroups: vi.fn(async () => [await payment()]),
     buildRekeyTx: vi.fn(async () => (await payment())[0]),
 }))
 

@@ -93,7 +93,10 @@ describe('useAssetOptInMutation', () => {
             buildTransferTxs: vi.fn(),
             transactionFee: tx =>
                 new Decimal(String((tx as unknown as { fee: bigint }).fee)),
-            assetHolding: { buildOptInTxs: mockBuild, buildOptOutTxs: vi.fn() },
+            assetHolding: {
+                buildOptInTxs: mockBuild,
+                buildOptOutGroups: vi.fn(),
+            },
         })
         transferChainAdapters.reset()
         transferChainAdapters.register({

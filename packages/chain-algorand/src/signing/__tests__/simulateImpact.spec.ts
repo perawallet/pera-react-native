@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Address, Transaction, TransactionType } from 'algosdk'
 import { groupTransactions } from '../../blockchain'
 import {
@@ -31,7 +31,15 @@ const mockAddTransaction = vi.fn((txn?: { group?: unknown }) => {
         )
     }
 })
+const mockSimulateTransactions = vi.fn()
 const mockCreateClient = vi.fn((_network: string) => ({
+    client: {
+        algod: {
+            simulateTransactions: (request: unknown) => ({
+                do: () => mockSimulateTransactions(request),
+            }),
+        },
+    },
     newGroup: () => ({
         addTransaction: mockAddTransaction,
         simulate: mockSimulate,
@@ -174,5 +182,136 @@ describe('simulateInnerTransactions', () => {
         await expect(
             simulateInnerTransactions([payment(1n)], ALGORAND_MAINNET),
         ).rejects.toThrow('simulate failed')
+    })
+
+    describe('over the group-size limit', () => {
+        beforeEach(() => {
+            mockSimulateTransactions.mockReset()
+            mockSimulate.mockClear()
+            mockAddTransaction.mockClear()
+            mockCreateClient.mockClear()
+        })
+
+        const innerResponse = (amount: bigint, failureMessage?: string) => ({
+            txnGroups: [
+                {
+                    ...(failureMessage ? { failureMessage } : {}),
+                    txnResults: [
+                        {
+                            txnResult: {
+                                innerTxns: [{ txn: { txn: payment(amount) } }],
+                            },
+                        },
+                    ],
+                },
+            ],
+        })
+        const twoGroupsOfNine = () => [
+            ...groupTransactions(Array.from({ length: 9 }, () => payment(1n))),
+            ...groupTransactions(Array.from({ length: 9 }, () => payment(2n))),
+        ]
+        const requestedGroupSizes = () =>
+            mockSimulateTransactions.mock.calls.map(([request]) =>
+                (
+                    request as {
+                        txnGroups: { txns: unknown[] }[]
+                    }
+                ).txnGroups.map(group => group.txns.length),
+            )
+
+        it('sends one request per group instead of composing one oversized group', async () => {
+            mockSimulateTransactions.mockResolvedValue(innerResponse(5n))
+            await simulateInnerTransactions(twoGroupsOfNine(), ALGORAND_TESTNET)
+
+            expect(requestedGroupSizes()).toEqual([[9], [9]])
+            expect(mockAddTransaction).not.toHaveBeenCalled()
+            expect(mockSimulate).not.toHaveBeenCalled()
+            expect(mockCreateClient).toHaveBeenCalledWith('testnet')
+        })
+
+        it('sends each group with its original group id and the simulation flags', async () => {
+            mockSimulateTransactions.mockResolvedValue(innerResponse(5n))
+            const txs = twoGroupsOfNine()
+
+            await simulateInnerTransactions(txs, ALGORAND_MAINNET)
+
+            const [first, second] = mockSimulateTransactions.mock.calls.map(
+                ([request]) => request,
+            )
+            expect(first.allowEmptySignatures).toBe(true)
+            expect(first.allowUnnamedResources).toBe(true)
+            expect(first.fixSigners).toBe(true)
+            expect(first.txnGroups[0].txns[0].txn.group).toEqual(txs[0].group)
+            expect(second.txnGroups[0].txns[0].txn.group).toEqual(txs[9].group)
+            expect(txs[0].group).toBeDefined()
+        })
+
+        it('simulates an ungrouped transaction as its own request, in request order', async () => {
+            mockSimulateTransactions.mockResolvedValue(innerResponse(5n))
+            const txs = [
+                ...groupTransactions(
+                    Array.from({ length: 16 }, () => payment(1n)),
+                ),
+                payment(2n),
+            ]
+
+            await simulateInnerTransactions(txs, ALGORAND_MAINNET)
+
+            expect(requestedGroupSizes()).toEqual([[16], [1]])
+        })
+
+        it('concatenates the inner transactions of every group in request order', async () => {
+            mockSimulateTransactions
+                .mockResolvedValueOnce(innerResponse(5n))
+                .mockResolvedValueOnce(innerResponse(7n))
+
+            const result = await simulateInnerTransactions(
+                twoGroupsOfNine(),
+                ALGORAND_MAINNET,
+            )
+
+            expect(result.map(tx => tx.paymentTransaction?.amount)).toEqual([
+                5n,
+                7n,
+            ])
+        })
+
+        it('rejects with the failure message and skips later groups', async () => {
+            mockSimulateTransactions.mockResolvedValueOnce(
+                innerResponse(5n, 'logic eval error'),
+            )
+
+            await expect(
+                simulateInnerTransactions(twoGroupsOfNine(), ALGORAND_MAINNET),
+            ).rejects.toThrow('logic eval error')
+            expect(mockSimulateTransactions).toHaveBeenCalledTimes(1)
+        })
+
+        it('rejects when algod rejects the request', async () => {
+            mockSimulateTransactions.mockRejectedValueOnce(
+                new Error('algod down'),
+            )
+
+            await expect(
+                simulateInnerTransactions(twoGroupsOfNine(), ALGORAND_MAINNET),
+            ).rejects.toThrow('algod down')
+        })
+
+        it('keeps the composer path for exactly 16 transactions across two groups', async () => {
+            mockSimulate.mockResolvedValue(simulated(5n))
+            const txs = [
+                ...groupTransactions(
+                    Array.from({ length: 8 }, () => payment(1n)),
+                ),
+                ...groupTransactions(
+                    Array.from({ length: 8 }, () => payment(2n)),
+                ),
+            ]
+
+            await simulateInnerTransactions(txs, ALGORAND_MAINNET)
+
+            expect(mockSimulate).toHaveBeenCalledTimes(1)
+            expect(mockSimulateTransactions).not.toHaveBeenCalled()
+        })
     })
 })

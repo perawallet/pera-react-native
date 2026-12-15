@@ -38,7 +38,7 @@ import { mapHistoryItemToTransactionNative } from './history-transaction'
 import {
     buildExpressTransferTxs,
     buildOptInTxs,
-    buildOptOutTxs,
+    buildOptOutGroups,
     buildRekeyTx,
     buildTransferTxs,
 } from './builders'
@@ -72,10 +72,9 @@ export const algorandSendFlowAdapter: SendFlowChainAdapter = {
                 await buildOptInTxs(params),
                 params.scope,
             ),
-        buildOptOutTxs: async params =>
-            toUnsignedAlgorandTransactions(
-                await buildOptOutTxs(params),
-                params.scope,
+        buildOptOutGroups: async params =>
+            (await buildOptOutGroups(params)).map(group =>
+                toUnsignedAlgorandTransactions(group, params.scope),
             ),
     },
     delegation: {

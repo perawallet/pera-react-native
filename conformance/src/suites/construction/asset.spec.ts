@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     buildOptInTxs,
-    buildOptOutTxs,
+    buildOptOutGroups,
     buildTransferTxs,
 } from '@perawallet/wallet-core-chain-algorand/transactions/builders'
 
@@ -160,16 +160,18 @@ describe('asset transfer construction conformance', () => {
         const senderBalanceBefore = await balanceOf(holder.address)
 
         const txn = onlyTxn(
-            await buildOptOutTxs({
-                scope,
-                optOuts: [
-                    {
-                        sender: holder.address,
-                        assetId,
-                        creator: creator.address,
-                    },
-                ],
-            }),
+            (
+                await buildOptOutGroups({
+                    scope,
+                    optOuts: [
+                        {
+                            sender: holder.address,
+                            assetId,
+                            creator: creator.address,
+                        },
+                    ],
+                })
+            ).flat(),
         )
         const signedBytes = await signWithKeystore(keyStore, holder, txn)
         const { txId } = await submitAndConfirm(signedBytes)
@@ -231,7 +233,7 @@ describe('multi-asset opt-out construction conformance', () => {
             expect(await holdingOf(holder.address, assetId)).toBe(0n)
         }
 
-        const txns = await buildOptOutTxs({
+        const groups = await buildOptOutGroups({
             scope,
             optOuts: assetIds.map(assetId => ({
                 sender: holder.address,
@@ -239,6 +241,8 @@ describe('multi-asset opt-out construction conformance', () => {
                 creator: creator.address,
             })),
         })
+        expect(groups).toHaveLength(1)
+        const txns = groups[0]
         expect(txns).toHaveLength(assetIds.length)
 
         const holderBalanceBefore = await balanceOf(holder.address)

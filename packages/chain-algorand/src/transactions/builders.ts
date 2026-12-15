@@ -12,6 +12,7 @@
 
 import { microAlgo } from '@algorandfoundation/algokit-utils'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { AtomicTransactionComposer } from 'algosdk'
 import {
     createWalletAlgorandClient,
     decodeTransaction,
@@ -28,7 +29,7 @@ import {
     type DelegationTxParams,
     type TransferTxsParams,
 } from '@perawallet/wallet-core-transactions'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { partition, type Optional } from '@perawallet/wallet-core-shared'
 import { isAlgorandNativeAssetId } from '../descriptor'
 import { algorandNetworkOf } from '../network-id'
 import type { PeraTransaction } from '../blockchain/models/algosdk-shapes'
@@ -169,23 +170,33 @@ export const buildOptInTxs = ({
     )
 }
 
-export const buildOptOutTxs = ({
+/**
+ * Opt-outs are independent, so they are chunked into groups of at most the
+ * protocol's group size instead of being rejected past it.
+ */
+export const buildOptOutGroups = ({
     scope,
     optOuts,
     allowFeeReview,
-}: AssetOptOutTxsParams): Promise<PeraTransaction[]> => {
+}: AssetOptOutTxsParams): Promise<PeraTransaction[][]> => {
     const client = clientFor(scope)
-    const composer = client.newGroup()
-    for (const { sender, assetId, creator } of optOuts) {
-        composer.addAssetTransfer({
-            sender,
-            receiver: sender,
-            assetId,
-            amount: 0n,
-            closeAssetTo: creator,
-        })
-    }
-    return buildGroup(client, composer, [], allowFeeReview)
+    return Promise.all(
+        partition(optOuts, AtomicTransactionComposer.MAX_GROUP_SIZE).map(
+            chunk => {
+                const composer = client.newGroup()
+                for (const { sender, assetId, creator } of chunk) {
+                    composer.addAssetTransfer({
+                        sender,
+                        receiver: sender,
+                        assetId,
+                        amount: 0n,
+                        closeAssetTo: creator,
+                    })
+                }
+                return buildGroup(client, composer, [], allowFeeReview)
+            },
+        ),
+    )
 }
 
 export const buildRekeyTx = async ({

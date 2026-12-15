@@ -221,9 +221,13 @@ export interface SendFlowChainAdapter {
         buildOptInTxs(
             params: AssetOptInTxsParams,
         ): Promise<UnsignedTransaction[]>
-        buildOptOutTxs(
+        /**
+         * Groups the chain accepts in one submission each. Together they hold
+         * one transaction per `params.optOuts` entry, in order.
+         */
+        buildOptOutGroups(
             params: AssetOptOutTxsParams,
-        ): Promise<UnsignedTransaction[]>
+        ): Promise<UnsignedTransaction[][]>
     }
     delegation?: {
         buildTx(params: DelegationTxParams): Promise<UnsignedTransaction>

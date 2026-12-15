@@ -73,7 +73,7 @@ describe('useAssetOptOutMutation', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockAccountState.mockResolvedValue(baseAccount)
-        mockBuild.mockResolvedValue([{ sender: 'SENDER' }])
+        mockBuild.mockResolvedValue([[{ sender: 'SENDER' }]])
         sendFlowChainAdapters.reset()
         sendFlowChainAdapters.register({
             chainId: 'algorand',
@@ -84,7 +84,7 @@ describe('useAssetOptOutMutation', () => {
                 ),
             assetHolding: {
                 buildOptInTxs: vi.fn(),
-                buildOptOutTxs: mockBuild,
+                buildOptOutGroups: mockBuild,
             },
         })
         mockSubmit.mockResolvedValue({ txIds: ['tx1'] })
@@ -144,7 +144,7 @@ describe('useAssetOptOutMutation', () => {
 
     it('asks for review of the built opt-out when it exceeds the approved fee', async () => {
         const repriced = { sender: 'SENDER', fee: 1500n }
-        mockBuild.mockResolvedValueOnce([repriced])
+        mockBuild.mockResolvedValueOnce([[repriced]])
         const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
             wrapper,
         })
@@ -190,8 +190,7 @@ describe('useAssetOptOutMutation', () => {
 
     it('opts out of multiple assets in a single grouped pipeline request', async () => {
         mockBuild.mockResolvedValueOnce([
-            { sender: 'SENDER' },
-            { sender: 'SENDER' },
+            [{ sender: 'SENDER' }, { sender: 'SENDER' }],
         ])
         mockSubmit.mockResolvedValueOnce({ txIds: ['tx1', 'tx2'] })
         mockAccountState.mockResolvedValueOnce({
@@ -233,7 +232,7 @@ describe('useAssetOptOutMutation', () => {
     it('submits the fee-raised group returned by the minimum-fee calculator', async () => {
         const built = { sender: 'SENDER', fee: 1000n }
         const raised = { sender: 'SENDER', fee: 3000n }
-        mockBuild.mockResolvedValueOnce([built])
+        mockBuild.mockResolvedValueOnce([[built]])
         mockAssignFeeToGroup.mockResolvedValueOnce({
             transactions: [raised],
             adjustments: [
@@ -264,6 +263,115 @@ describe('useAssetOptOutMutation', () => {
         expect(mockSubmit).toHaveBeenCalledWith(
             expect.objectContaining({ unsignedTxs: [raised] }),
         )
+    })
+
+    describe('when the opt-outs span several groups', () => {
+        const heldBy = (...ids: bigint[]) => ({
+            holdings: ids.map(id => holding(id, 0n)),
+        })
+
+        it('signs and submits each group in turn and reconciles once after all of them', async () => {
+            const a = { sender: 'SENDER', id: 'a' }
+            const b = { sender: 'SENDER', id: 'b' }
+            const c = { sender: 'SENDER', id: 'c' }
+            mockBuild.mockResolvedValueOnce([[a, b], [c]])
+            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n, 3n))
+            mockSubmit
+                .mockResolvedValueOnce({ txIds: ['tx1', 'tx2'] })
+                .mockResolvedValueOnce({ txIds: ['tx3'] })
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            let txIds: string[] = []
+            await act(async () => {
+                txIds = (
+                    await result.current.optOut([
+                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 3n, creator: 'C' },
+                    ])
+                ).txIds
+            })
+
+            expect(mockBuild).toHaveBeenCalledTimes(1)
+            expect(mockAssignFeeToGroup).toHaveBeenNthCalledWith(1, {
+                transactions: [a, b],
+            })
+            expect(mockAssignFeeToGroup).toHaveBeenNthCalledWith(2, {
+                transactions: [c],
+            })
+            expect(mockSubmit).toHaveBeenCalledTimes(2)
+            expect(mockSubmit.mock.calls[0][0].unsignedTxs).toEqual([a, b])
+            expect(mockSubmit.mock.calls[1][0].unsignedTxs).toEqual([c])
+            expect(txIds).toEqual(['tx1', 'tx2', 'tx3'])
+            expect(mockDeleteAssetHoldings).toHaveBeenCalledTimes(1)
+            expect(mockDeleteAssetHoldings).toHaveBeenCalledWith({
+                accountAddress: 'SENDER',
+                assetIds: ['1', '2', '3'],
+                scope: SCOPE,
+            })
+            expect(mockInvalidate).toHaveBeenCalledTimes(1)
+        })
+
+        it('asks for fee review only on the group whose transaction is over its approved fee', async () => {
+            const a = { sender: 'SENDER', fee: 1000n }
+            const b = { sender: 'SENDER', fee: 1500n }
+            mockBuild.mockResolvedValueOnce([[a], [b]])
+            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n))
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await result.current.optOut([
+                    {
+                        sender: 'SENDER',
+                        assetId: 1n,
+                        creator: 'C',
+                        maxFee: 1000n,
+                    },
+                    {
+                        sender: 'SENDER',
+                        assetId: 2n,
+                        creator: 'C',
+                        maxFee: 1000n,
+                    },
+                ])
+            })
+
+            expect(mockSubmit.mock.calls[0][0].reviewFee).toBeFalsy()
+            expect(mockSubmit.mock.calls[1][0].reviewFee).toBe(true)
+        })
+
+        it('stops at the group that fails and leaves local holdings alone', async () => {
+            mockBuild.mockResolvedValueOnce([
+                [{ sender: 'SENDER' }],
+                [{ sender: 'SENDER' }],
+                [{ sender: 'SENDER' }],
+            ])
+            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n, 3n))
+            mockSubmit
+                .mockResolvedValueOnce({ txIds: ['tx1'] })
+                .mockRejectedValueOnce(new Error('declined'))
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await expect(
+                    result.current.optOut([
+                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 3n, creator: 'C' },
+                    ]),
+                ).rejects.toThrow('declined')
+            })
+
+            expect(mockSubmit).toHaveBeenCalledTimes(2)
+            expect(mockDeleteAssetHoldings).not.toHaveBeenCalled()
+            expect(mockInvalidate).not.toHaveBeenCalled()
+        })
     })
 
     it('throws NonZeroBalanceError without calling the pipeline', async () => {
@@ -338,7 +446,7 @@ describe('useAssetOptOutMutation', () => {
         mockAccountState.mockResolvedValueOnce({
             holdings: [holding(12345n, 0n)],
         })
-        mockBuild.mockResolvedValueOnce([{ sender: 'SENDER' }])
+        mockBuild.mockResolvedValueOnce([[{ sender: 'SENDER' }]])
         mockSubmit.mockResolvedValueOnce({ txIds: ['tx1'] })
 
         const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {

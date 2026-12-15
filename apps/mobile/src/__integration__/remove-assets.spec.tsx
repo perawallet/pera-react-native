@@ -23,6 +23,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { Decimal } from 'decimal.js'
 import { decodeSignedTransaction } from 'algosdk'
+import { Notifier } from 'react-native-notifier'
 
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
@@ -218,6 +219,93 @@ describe('Flow: Remove assets', () => {
                 USDC_TEST_ASSET_ID,
             )
             expect(holdings.map(h => h.assetId)).toContain(NFT_TEST_ASSET_ID)
+        })
+    })
+
+    it('Given 17 zero-balance assets, when the user selects them all and confirms removal, then they go out as two submissions of 16 and 1 and every holding is deleted', async () => {
+        const assets = Array.from({ length: 17 }, (_, i) => ({
+            ...EMPTY_ASSET,
+            assetId: String(70_000_000 + i),
+            name: `Spam asset ${i}`,
+        }))
+        await seedAssets(assets, 'mainnet')
+        for (const { assetId } of assets) {
+            await insertAssetHolding({
+                accountAddress: ALGO25_TEST_ADDRESS,
+                assetId,
+                scope: MAINNET_SCOPE,
+                amount: new Decimal(0),
+            })
+        }
+        server.use(
+            mockAlgodAccountInformation({
+                address: ALGO25_TEST_ADDRESS,
+                response: {
+                    amount: 5_000_000,
+                    'min-balance': 300_000,
+                    assets: assets.map(({ assetId }) => ({
+                        'asset-id': Number(assetId),
+                        amount: 0,
+                        'is-frozen': false,
+                    })),
+                },
+            }),
+        )
+        const submissions: Uint8Array[] = []
+        server.use(
+            http.post('*/v2/transactions', async ({ request }) => {
+                submissions.push(new Uint8Array(await request.arrayBuffer()))
+                return HttpResponse.json(
+                    {
+                        txId: 'REMOVETXID00000000000000000000000000000000000000000000',
+                    },
+                    { status: 200 },
+                )
+            }),
+        )
+
+        renderWithNavigation(RemoveAssetsScreen, 'RemoveAssets')
+
+        // The harness renders the screen without its navigation header, so
+        // "select all" is not reachable; rows are selected one by one.
+        for (const { assetId } of assets) {
+            fireEvent.click(
+                await screen.findByTestId(`remove_asset_row_${assetId}`),
+            )
+        }
+        fireEvent.click(
+            await findEnabledByTestId('remove_assets_confirm_slide'),
+        )
+
+        await waitFor(() => expect(submissions).toHaveLength(2), {
+            timeout: 20_000,
+        })
+        // The raw body concatenates the signed transactions, so 16 of them outweigh the lone one.
+        expect(submissions[0].length).toBeGreaterThan(
+            submissions[1].length * 10,
+        )
+        const { txn } = decodeSignedTransaction(submissions[1])
+        expect(txn.assetTransfer?.amount).toBe(0n)
+        expect(txn.assetTransfer?.closeRemainderTo?.toString()).toBe(
+            ASSET_CREATOR,
+        )
+
+        await waitFor(() => {
+            const titles = vi
+                .mocked(Notifier.showNotification)
+                .mock.calls.map(call => call[0].title)
+            expect(titles).toContain('asset_opt_out.success')
+        })
+
+        await waitFor(async () => {
+            const held = await getAccountHoldings({
+                accountAddress: ALGO25_TEST_ADDRESS,
+                scope: MAINNET_SCOPE,
+            })
+            const heldIds = held.map(h => h.assetId)
+            for (const { assetId } of assets) {
+                expect(heldIds).not.toContain(assetId)
+            }
         })
     })
 })
