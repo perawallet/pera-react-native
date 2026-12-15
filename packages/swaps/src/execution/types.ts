@@ -138,6 +138,7 @@ export type SwapExecutionContext = {
     scope: ChainScope
     deviceId: Nullable<string>
     addSignRequest: (request: TransactionSignRequest) => void
+    /** The order comes back with no opt-in step left: each ran already, or became an unsupported step. */
     createOrder: (quoteId: string) => Promise<SwapOrder>
     reportOrder: ReportSwapOrderFn
     registerHandoff: (record: SwapHandoffRecord) => void

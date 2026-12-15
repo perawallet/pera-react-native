@@ -88,6 +88,8 @@ export const useEvmContractNamesStore: UseBoundStore<
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
             version: 1,
+            // A reset loses only names the next lookup fetches again.
+            isCache: true,
             partialize: ({ entries }) => ({ entries }),
         },
     ),

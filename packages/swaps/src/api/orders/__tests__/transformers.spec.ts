@@ -14,7 +14,7 @@ import { Decimal } from 'decimal.js'
 import { describe, expect, test } from 'vitest'
 import { registerSecondFakeSwapAdapter } from '../../../__tests__/fakeSwapAdapter'
 import { swapAssetRefOf } from '../../router-ids'
-import { swapOrderItemSchema } from '../schema'
+import { createSwapOrderResponseSchema, swapOrderItemSchema } from '../schema'
 import { transformSwapOrder, transformSwapOrderItem } from '../transformers'
 import {
     routerAsset,
@@ -53,6 +53,7 @@ describe('transformSwapOrder', () => {
                 purpose: 'swap',
                 transactions: ['tx-a'],
                 presignedTransactions: [null],
+                feeDelegation: null,
             },
             {
                 kind: 'sign-transactions',
@@ -60,6 +61,45 @@ describe('transformSwapOrder', () => {
                 purpose: 'bridge',
                 transactions: ['tx-b'],
                 presignedTransactions: null,
+                feeDelegation: null,
+            },
+        ])
+    })
+
+    test("keeps an opt-in step's purpose and fee delegation through the response schema", () => {
+        const order = transformSwapOrder(
+            createSwapOrderResponseSchema.parse({
+                order_id: 'order-1',
+                status: 'pending',
+                expires_at: null,
+                steps: [
+                    {
+                        kind: 'sign_transactions',
+                        purpose: 'opt_in',
+                        chain: 'fake-a:main',
+                        fee_delegation: {
+                            account: 'RECEIVER',
+                            include_asset_opt_in_mbr: true,
+                            opt_in_asset_ids: ['31566704'],
+                        },
+                        transactions: ['unsigned-opt-in'],
+                    },
+                ],
+            }),
+        )
+
+        expect(order.steps).toEqual([
+            {
+                kind: 'sign-transactions',
+                scope: SCOPE_A,
+                purpose: 'opt_in',
+                transactions: ['unsigned-opt-in'],
+                presignedTransactions: null,
+                feeDelegation: {
+                    account: 'RECEIVER',
+                    includeAssetOptInMbr: true,
+                    optInAssetIds: ['31566704'],
+                },
             },
         ])
     })

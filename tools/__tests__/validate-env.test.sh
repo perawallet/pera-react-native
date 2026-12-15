@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Pins that tools/dev/validate-env.sh stops an Android build with no Play
+# Integrity project number, under the per-env name only: an empty number fails
+# every attestation on the device, long after the build has been uploaded.
+#
+# Each case runs the script under `env -i`, so the runner's own env can't
+# satisfy or hide a requirement.
+
+SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/dev/validate-env.sh"
+
+failures=0
+check() { # $1 label  $2 expected  $3 actual
+    if [ "$2" = "$3" ]; then
+        echo "  ok    $1"
+    else
+        echo "  FAIL  $1: expected '$2', got '$3'"
+        failures=$((failures + 1))
+    fi
+}
+
+# Every name the android profile requires, set to a dummy value, for the
+# environment's prefix. Words, one NAME=value per line.
+android_env() { # $1 prefix (STAGING_ | PRODUCTION_)
+    local p="$1" name
+    for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
+        ANDROID_KEY_PASSWORD SLACK_WEBHOOK_URL FIREBASE_SERVICE_ACCOUNT_BASE64 \
+        CARD_AUTODRAW_TEMPLATE_HASH TESTNET_CARD_W3CARD_APP_ID \
+        TESTNET_CARD_KILLSWITCH_APP_ID TESTNET_CARD_AUTODRAW_PROGRAM_HASH; do
+        echo "$name=x"
+    done
+    for name in ANDROID_GOOGLE_SERVICES_BASE64 FIREBASE_APP_ID_ANDROID \
+        MAINNET_BACKEND_URL TESTNET_BACKEND_URL BACKEND_API_KEY; do
+        echo "${p}${name}=x"
+    done
+    if [ "$p" = "PRODUCTION_" ]; then
+        echo "PRODUCTION_REOWN_PROJECT_ID=x"
+    fi
+}
+
+# $1 profile  $2 environment  then NAME=value pairs. Sets $status and $stderr.
+run() {
+    local profile="$1" environment="$2"
+    shift 2
+    stderr=$(env -i PATH="$PATH" VALIDATE_PROFILE="$profile" ENVIRONMENT="$environment" \
+        "$@" bash "$SCRIPT" 2>&1 >/dev/null)
+    status=$?
+}
+
+# Word splitting of android_env's output is intended: no value has a space.
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_) STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x
+check "android/staging with the project number passes" 0 "$status"
+
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_)
+check "android/staging without the project number fails" 1 "$status"
+case "$stderr" in
+    *"  - STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER"*) found=yes ;;
+    *) found=no ;;
+esac
+check "android/staging names the missing prefixed secret" yes "$found"
+
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_) PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x
+check "the bare name does not satisfy it" 1 "$status"
+
+# shellcheck disable=SC2046
+run android production $(android_env PRODUCTION_)
+check "android/production without the project number fails" 1 "$status"
+case "$stderr" in
+    *"  - PRODUCTION_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER"*) found=yes ;;
+    *) found=no ;;
+esac
+check "android/production names the missing prefixed secret" yes "$found"
+
+# shellcheck disable=SC2046
+run android production $(android_env PRODUCTION_) PRODUCTION_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x
+check "android/production with the project number passes" 0 "$status"
+
+run ios staging \
+    APP_STORE_CONNECT_API_KEY_CONTENT=x APP_STORE_CONNECT_API_KEY_ISSUER_ID=x \
+    APP_STORE_CONNECT_API_KEY_KEY_ID=x IOS_TEAM_ID=x SLACK_WEBHOOK_URL=x \
+    STAGING_TESTNET_CARD_USDC_ASSET_ID=x STAGING_IOS_GOOGLE_SERVICE_INFO_BASE64=x \
+    STAGING_IOS_PROVISIONING_PROFILE_NAME=x STAGING_IOS_AUTOFILL_PROVISIONING_PROFILE_NAME=x \
+    STAGING_MAINNET_BACKEND_URL=x STAGING_TESTNET_BACKEND_URL=x STAGING_BACKEND_API_KEY=x \
+    CARD_AUTODRAW_TEMPLATE_HASH=x TESTNET_CARD_W3CARD_APP_ID=x \
+    TESTNET_CARD_KILLSWITCH_APP_ID=x TESTNET_CARD_AUTODRAW_PROGRAM_HASH=x
+check "ios/staging passes with no project number" 0 "$status"
+
+if [ "$failures" -gt 0 ]; then
+    echo "validate-env: ${failures} failure(s)"
+    exit 1
+fi
+echo "validate-env: all checks passed"

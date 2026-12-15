@@ -23,6 +23,8 @@ export default defineConfig(
             'test-utils/index': resolve(__dirname, 'src/test-utils/index.ts'),
             queue: resolve(__dirname, 'src/queue/index.ts'),
         },
+        // Only test-utils imports vitest, and only a test run loads test-utils.
+        external: ['vitest'],
         plugins: [react()],
     }),
 )

@@ -137,6 +137,7 @@ Copy the mirror for a paste in a UTF-8 locale, `LANG=en_US.UTF-8 pbcopy < .bitri
 - `CWS_SERVICE_ACCOUNT_BASE64`, `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`: Chrome Web Store service-account JSON key (base64, from the PeraCI Google Cloud project), publisher and extension item. Without them `web-production` fails at the upload step on an rc tag, after the zip is built.
 - `CWS_CRX_SIGNING_KEY_BASE64`: RSA 2048 private key PEM, base64, that signs the extension CRX. Optional until the store's verified-CRX opt-in; required after it, or every upload is rejected. pera-ci requires the name, so store it empty there until the key exists.
 - `PRODUCTION_FIREBASE_APP_ID_ANDROID`: Firebase Android app ID, aliased to `FIREBASE_APP_ID_ANDROID` by `setup-env-secrets.sh`. Required. If unset, the Firebase step aborts the release with `app: nil` _after_ the AAB is already on Play.
+- `PRODUCTION_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`, `STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`: Google Cloud project number Play Integrity attests against, aliased to `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER` by `setup-env-secrets.sh`. Required for android: empty, every attestation fails.
 - `PRODUCTION_ANDROID_GOOGLE_SERVICES_BASE64`, `PRODUCTION_IOS_GOOGLE_SERVICE_INFO_BASE64`, and the iOS signing/profile secrets, as already used by the production workflows.
 
 ### Ops prerequisite

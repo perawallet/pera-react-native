@@ -1,0 +1,16 @@
+{
+    "state": {
+        "autoLockStartedAt": {
+            "wallNowMs": 1760000000000,
+            "monotonic": {
+                "bootId": "boot-1",
+                "elapsedMs": 120000
+            }
+        },
+        "biometricsDisabledReason": "enrollment-changed",
+        "acknowledgedBiometricsDisabledReason": null,
+        "biometricUnwrapFailures": 2,
+        "isBiometricRearmPending": true
+    },
+    "version": 1
+}

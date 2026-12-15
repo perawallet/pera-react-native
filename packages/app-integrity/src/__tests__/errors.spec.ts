@@ -12,7 +12,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { isExpectedError, reportCodeOf } from '@perawallet/wallet-core-shared'
-import { PlayStoreUnavailableError } from '../errors'
+import {
+    PlayIntegrityInternalError,
+    PlayStoreUnavailableError,
+} from '../errors'
 
 describe('PlayStoreUnavailableError', () => {
     it('is an expected error that keeps the native message, cause and a code of its own', () => {
@@ -29,6 +32,26 @@ describe('PlayStoreUnavailableError', () => {
         expect(isExpectedError(error)).toBe(true)
         expect(reportCodeOf(error)).toBe(
             'app_integrity.ERR_APP_INTEGRITY_PLAY_STORE_NOT_FOUND',
+        )
+        expect(error.message).toBe(native.message)
+        expect(error.originalError).toBe(native)
+    })
+})
+
+describe('PlayIntegrityInternalError', () => {
+    it('is an expected error that keeps the native message, cause and a code of its own', () => {
+        const native = Object.assign(
+            new Error('[ExpoAppIntegrity]: internal'),
+            {
+                code: 'ERR_APP_INTEGRITY_INTERNAL_ERROR',
+            },
+        )
+
+        const error = new PlayIntegrityInternalError(native)
+
+        expect(isExpectedError(error)).toBe(true)
+        expect(reportCodeOf(error)).toBe(
+            'app_integrity.ERR_APP_INTEGRITY_INTERNAL_ERROR',
         )
         expect(error.message).toBe(native.message)
         expect(error.originalError).toBe(native)

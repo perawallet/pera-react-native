@@ -1,0 +1,26 @@
+{
+    "state": {
+        "syncState": {
+            "backupId": "backup-1",
+            "lastKnownBackupHash": "hash-1",
+            "lastSyncedSeq": 7,
+            "lastSyncedAt": 1760000000000,
+            "lastSyncResult": "SUCCESS",
+            "readableChains": [
+                "algorand"
+            ],
+            "items": {
+                "ACCOUNT:acc-1": {
+                    "type": "ACCOUNT",
+                    "knownVer": 3,
+                    "baseVer": 3,
+                    "isDirty": false,
+                    "status": "ACTIVE",
+                    "lastRemoteHash": "item-hash-1",
+                    "good": {}
+                }
+            }
+        }
+    },
+    "version": 1
+}

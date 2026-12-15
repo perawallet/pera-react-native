@@ -155,13 +155,13 @@
         "updating_data": "Deine Daten werden aktualisiert. Das kann eine Minute dauern, bitte lass die App geöffnet.",
         "initialization_failed": {
             "title": "App-Start fehlgeschlagen",
-            "body": "Beim Initialisieren der App ist ein Fehler aufgetreten. Bitte starte die App neu. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Wenn das Problem weiterhin besteht, wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher.",
+            "body": "Beim Initialisieren der App ist ein Fehler aufgetreten. Bitte starte die App neu. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Wenn das Problem weiterhin besteht, wende dich an den Support.\n\nWenn du deine Wiederherstellungs\u00ADphrase hast, ist dein Guthaben auf der Blockchain sicher.",
             "retry": "Erneut versuchen",
             "support": "Support kontaktieren",
             "support_failed": "Besuche {{url}} in deinem Browser, um den Support zu kontaktieren.",
             "keystore": {
                 "title": "Wallet-Datenfehler",
-                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher. Du kannst deine Wallet auf einem anderen Gerät wiederherstellen: Öffne Pera, wähle „Wallet importieren“ und dann „Mit Passphrase wiederherstellen“."
+                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungs\u00ADphrase hast, ist dein Guthaben auf der Blockchain sicher. Du kannst deine Wallet auf einem anderen Gerät wiederherstellen: Öffne Pera, wähle „Wallet importieren“ und dann „Mit Passphrase wiederherstellen“."
             },
             "keystore_locked": {
                 "title": "Entsperre dein Gerät",
@@ -214,13 +214,13 @@
         "confirmation": {
             "title": "Asset wird hinzugefügt",
             "account_label": "Konto",
-            "fee_label": "Transaktionsgebühr",
+            "fee_label": "Transaktions\u00ADgebühr",
             "description": "Bevor du mit einem Asset interagieren kannst, musst du dich von deinem Konto aus dafür anmelden. Dies verhindert, dass dir nicht autorisierte Asset-Transaktionen gesendet werden.",
             "copy_id": "ID kopieren"
         },
         "collectible_title": "Für NFT anmelden",
         "collectible_note": "Du musst dich für die NFT-ASA-ID anmelden, um sie in dein Wallet übertragen zu können. Füge die ASA-ID in die Suchleiste ein.",
-        "collectible_note_multichain": "Für Algorand-NFTs musst du dich anmelden, bevor sie an dich gesendet werden können. Füge die ASA-ID des NFTs in die Suchleiste ein. Jede Anmeldung kostet eine Transaktionsgebühr und erhöht das Mindestguthaben deines Kontos um 0,1 ALGO. NFTs in anderen Netzwerken wie Ethereum brauchen keine Anmeldung.",
+        "collectible_note_multichain": "Für Algorand-NFTs musst du dich anmelden, bevor sie an dich gesendet werden können. Füge die ASA-ID des NFTs in die Suchleiste ein. Jede Anmeldung kostet eine Transaktions\u00ADgebühr und erhöht das Mindestguthaben deines Kontos um 0,1 ALGO. NFTs in anderen Netzwerken wie Ethereum brauchen keine Anmeldung.",
         "collectible_search_placeholder": "Nach Asset-ID oder NFT-Name suchen",
         "token": {
             "added_title": "Token hinzugefügt",
@@ -244,15 +244,15 @@
     },
     "asa_verification_info": {
         "title": "ASA-Verifizierung",
-        "body_1": "Das Algorand Standard Asset (ASA) Verifizierungsprogramm von Pera Wallet ermöglicht es ASA-Erstellern, sich automatisch verifizieren zu lassen, indem nachgewiesen wird, dass sie Eigentümer des Assets sind.",
+        "body_1": "Das Algorand Standard Asset (ASA) Verifizierungs\u00ADprogramm von Pera Wallet ermöglicht es ASA-Erstellern, sich automatisch verifizieren zu lassen, indem nachgewiesen wird, dass sie Eigentümer des Assets sind.",
         "body_2": "Der Hauptzweck der ASA-Verifizierung besteht darin, zu verhindern, dass ein ASA vorgibt, mit einem Projekt verbunden zu sein und als dessen Token zu fungieren, obwohl keine Verbindung besteht.",
-        "body_3": "Die ASA-Verifizierung ist keine Empfehlung des Projekts. Weder Algorand noch Pera nutzen den Verifizierungsprozess, um ein Projekt zu befürworten.",
+        "body_3": "Die ASA-Verifizierung ist keine Empfehlung des Projekts. Weder Algorand noch Pera nutzen den Verifizierungs\u00ADprozess, um ein Projekt zu befürworten.",
         "learn_more": "Mehr erfahren"
     },
     "asset_opt_out": {
         "title": "Asset entfernen",
         "description": "Du bist dabei, das Opt-in für {{assetName}} bei {{accountName}} aufzuheben. Danach kann dieses Konto keine Transaktionen mit diesem Asset mehr durchführen. Um das Asset wieder zu nutzen, ist ein erneutes Opt-in erforderlich.",
-        "fee_label": "Transaktionsgebühr",
+        "fee_label": "Transaktions\u00ADgebühr",
         "keep": "Behalten",
         "copy_id": "ID kopieren",
         "account_label": "Konto",
@@ -282,7 +282,7 @@
         "revoke": "Widerrufen",
         "revoke_unavailable": "Die Token-Details konnten nicht geladen werden, daher ist hier kein Widerruf möglich.",
         "empty_title": "Keine offenen Freigaben",
-        "empty_body": "Für dieses Konto wurden keine offenen Token- oder Sammlungsfreigaben gefunden.",
+        "empty_body": "Für dieses Konto wurden keine offenen Token- oder Sammlungs\u00ADfreigaben gefunden.",
         "preparing_title": "Freigaben werden vorbereitet",
         "preparing_body": "Pera prüft den Verlauf dieses Kontos zum ersten Mal. Das kann bis zu einer Minute dauern.",
         "error_title": "Freigaben konnten nicht geladen werden",
@@ -320,9 +320,9 @@
             "body_walletconnect_timeout": "Keine Antwort von der dApp. Möglicherweise ist die Sitzung abgelaufen oder die dApp ist nicht erreichbar.",
             "title_wc_unsupported": "Verbindungslink nicht unterstützt",
             "body_wc_unsupported": "Dieser WalletConnect-Link kann von Pera nicht verwendet werden. Bitte stelle die Verbindung in der dApp erneut her und versuche es noch einmal.",
-            "title_keyreg": "Schlüsselregistrierung konnte nicht vorbereitet werden",
-            "body_keyreg": "Die Schlüsselregistrierungs-Transaktion konnte nicht erstellt werden.",
-            "body_keyreg_unknown_account": "Diese Schlüsselregistrierung gehört zu einem Konto, das sich nicht in diesem Wallet befindet. Füge das Konto zuerst hinzu und scanne dann erneut.",
+            "title_keyreg": "Schlüssel\u00ADregistrierung konnte nicht vorbereitet werden",
+            "body_keyreg": "Die Schlüssel\u00ADregistrierungs-Transaktion konnte nicht erstellt werden.",
+            "body_keyreg_unknown_account": "Diese Schlüssel\u00ADregistrierung gehört zu einem Konto, das sich nicht in diesem Wallet befindet. Füge das Konto zuerst hinzu und scanne dann erneut.",
             "body_keyreg_cannot_sign": "Dieses Konto kann in Pera keine Transaktionen signieren. Für die Registrierung wird der private Schlüssel des Kontos benötigt, nicht nur eine Beobachtungskopie.",
             "title_network_mismatch": "Falsches Netzwerk",
             "body_network_mismatch": "Wechsle zu {{network}}, um diesen Link zu öffnen.",
@@ -335,8 +335,8 @@
             "title_recover": "Konto konnte nicht importiert werden",
             "body_recover": "Das Konto konnte nicht aus diesem QR-Code importiert werden.",
             "body_recover_duplicate": "Dieses Konto befindet sich bereits in deinem Wallet.",
-            "title_timeout": "Zeitüberschreitung",
-            "body_timeout": "Die Anfrage wurde nicht rechtzeitig abgeschlossen. Überprüfe deine Netzwerkverbindung und versuche es erneut."
+            "title_timeout": "Zeit\u00ADüberschreitung",
+            "body_timeout": "Die Anfrage wurde nicht rechtzeitig abgeschlossen. Überprüfe deine Netzwerk\u00ADverbindung und versuche es erneut."
         },
         "select_chain": {
             "title": "Auf welcher Blockchain ist diese Adresse?"
@@ -401,9 +401,9 @@
     },
     "asset_inbox": {
         "requests": {
-            "empty_title": "Keine ausstehenden Asset-Übertragungsanfragen",
-            "empty_body": "Sobald eine Asset-Übertragungsanfrage vorliegt, kannst du sie hier einsehen. Tippe hier, um mehr über diese Funktion zu erfahren.",
-            "info_title": "Asset-Übertragungsanfragen",
+            "empty_title": "Keine ausstehenden Asset-Übertragungs\u00ADanfragen",
+            "empty_body": "Sobald eine Asset-Übertragungs\u00ADanfrage vorliegt, kannst du sie hier einsehen. Tippe hier, um mehr über diese Funktion zu erfahren.",
+            "info_title": "Asset-Übertragungs\u00ADanfragen",
             "info_body": "Das ist der Posteingang deines Kontos. Hier warten Assets, die ihm auf Algorand gesendet wurden, bevor es sich für sie angemeldet hat, darauf, dass du sie annimmst oder ablehnst, ebenso Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Ein angenommenes Token erscheint in deinen Assets, ein abgelehntes wird ausgeblendet.",
             "reject_all": "Alle ablehnen",
             "reject_all_title": "Alle Tokens ablehnen?",
@@ -488,10 +488,10 @@
             "project_website": "Projekt-Website",
             "open_browser": "Im Browser öffnen",
             "native_description": {
-                "ether": "Ether (ETH) ist der native Coin von Ethereum. Er bezahlt Transaktionsgebühren und sichert das Netzwerk durch Staking. Auch Layer-2-Netzwerke wie Base und Arbitrum nutzen ETH.",
-                "bnb": "BNB ist der native Coin der BNB Chain. Er bezahlt Transaktionsgebühren und sichert das Netzwerk durch Staking.",
-                "avax": "AVAX ist der native Coin von Avalanche. Er bezahlt Transaktionsgebühren und sichert das Netzwerk durch Staking.",
-                "pol": "POL ist der native Coin von Polygon. Er bezahlt Transaktionsgebühren und sichert das Netzwerk durch Staking."
+                "ether": "Ether (ETH) ist der native Coin von Ethereum. Er bezahlt Transaktions\u00ADgebühren und sichert das Netzwerk durch Staking. Auch Layer-2-Netzwerke wie Base und Arbitrum nutzen ETH.",
+                "bnb": "BNB ist der native Coin der BNB Chain. Er bezahlt Transaktions\u00ADgebühren und sichert das Netzwerk durch Staking.",
+                "avax": "AVAX ist der native Coin von Avalanche. Er bezahlt Transaktions\u00ADgebühren und sichert das Netzwerk durch Staking.",
+                "pol": "POL ist der native Coin von Polygon. Er bezahlt Transaktions\u00ADgebühren und sichert das Netzwerk durch Staking."
             }
         },
         "main_screen": {
@@ -510,8 +510,8 @@
             "no_clawback": "Kein Clawback",
             "freeze": "Freeze",
             "clawback": "Clawback",
-            "freeze_info_body": "Eine Freeze-Adresse ist ein Konto, das bestimmte Konten vorübergehend daran hindern kann, das Asset zu übertragen, bis die Sperre aufgehoben wird. Das ist nützlich für Compliance-Prüfungen, Handelsbeschränkungen oder als Reaktion auf Sicherheitsvorfälle.",
-            "clawback_info_body": "Eine Clawback-Adresse ist ein Konto, das das Asset von jedem Inhaber zurückholen und an eine andere Adresse weiterleiten kann. Das ist nützlich, um regulatorische Vorgaben zu erfüllen, Handelsbeschränkungen durchzusetzen oder Assets aus einem kompromittierten Konto zurückzuerlangen.",
+            "freeze_info_body": "Eine Freeze-Adresse ist ein Konto, das bestimmte Konten vorübergehend daran hindern kann, das Asset zu übertragen, bis die Sperre aufgehoben wird. Das ist nützlich für Compliance-Prüfungen, Handels\u00ADbeschränkungen oder als Reaktion auf Sicherheits\u00ADvorfälle.",
+            "clawback_info_body": "Eine Clawback-Adresse ist ein Konto, das das Asset von jedem Inhaber zurückholen und an eine andere Adresse weiterleiten kann. Das ist nützlich, um regulatorische Vorgaben zu erfüllen, Handels\u00ADbeschränkungen durchzusetzen oder Assets aus einem kompromittierten Konto zurückzuerlangen.",
             "freeze_address": "Freeze-Adresse",
             "clawback_address": "Clawback-Adresse",
             "description": "Beschreibung",
@@ -565,12 +565,12 @@
             "not_owner_notice": "Du bist noch nicht der Eigentümer dieses NFT, hast dich jedoch dafür angemeldet. Du kannst es jetzt in dein Konto übertragen."
         },
         "verification_card": {
-            "trusted_title": "Vertrauenswürdiges ASA",
+            "trusted_title": "Vertrauens\u00ADwürdiges ASA",
             "trusted_description": "Dies ist ein bekanntes und etabliertes Projekt im Algorand-Ökosystem.",
             "verified_title": "Verifiziertes ASA",
-            "verified_description": "Dieses ASA wurde automatisch über das Pera ASA-Verifizierungsprogramm verifiziert.",
+            "verified_description": "Dieses ASA wurde automatisch über das Pera ASA-Verifizierungs\u00ADprogramm verifiziert.",
             "suspicious_title": "Verdächtiges ASA",
-            "suspicious_description": "Dieses ASA wurde vom Pera ASA-Verifizierungsprogramm als verdächtig markiert.",
+            "suspicious_description": "Dieses ASA wurde vom Pera ASA-Verifizierungs\u00ADprogramm als verdächtig markiert.",
             "learn_more": "Mehr über die ASA-Verifizierung erfahren"
         },
         "token_warning": {
@@ -583,8 +583,8 @@
     "accounts": {
         "legacyQuantum": {
             "title": "Über dein Quantum-Konto",
-            "body": "Wir haben leider ein Problem in Version 7.1.0 festgestellt: die Art, wie die Adresse für Quantum-Konten aus deinen 25 Wörtern abgeleitet wird, sodass sie nicht mit anderen Tools übereinstimmt.\n\nDein Guthaben ist sicher und dein Konto funktioniert normal.\n\nUm Kompatibilitätsprobleme zu vermeiden, empfehlen wir dennoch, ein neues Quantum-Konto zu erstellen und dein Guthaben dorthin zu verschieben, damit deine Wiederherstellungsphrase überall funktioniert.\n\nWir entschuldigen uns für die Unannehmlichkeiten und danken dir für dein Verständnis.",
-            "bodyWithDependents": "Wir haben leider ein Problem in Version 7.1.0 festgestellt: die Art, wie die Adresse für Quantum-Konten aus deinen 25 Wörtern abgeleitet wird, sodass sie nicht mit anderen Tools übereinstimmt.\n\nDein Guthaben ist sicher und dein Konto funktioniert normal.\n\nEin anderes Konto ist derzeit auf dieses Konto rekeyed, verlasse es also noch nicht – es ist im Moment dessen einziger Signaturgeber. Um Kompatibilitätsprobleme zu vermeiden, empfehlen wir dennoch, ein neues Quantum-Konto zu erstellen und dein Guthaben zu verschieben, sobald das andere Konto rekeyed wurde, damit deine Wiederherstellungsphrase überall funktioniert.\n\nWir entschuldigen uns für die Unannehmlichkeiten und danken dir für dein Verständnis.",
+            "body": "Wir haben leider ein Problem in Version 7.1.0 festgestellt: die Art, wie die Adresse für Quantum-Konten aus deinen 25 Wörtern abgeleitet wird, sodass sie nicht mit anderen Tools übereinstimmt.\n\nDein Guthaben ist sicher und dein Konto funktioniert normal.\n\nUm Kompatibilitäts\u00ADprobleme zu vermeiden, empfehlen wir dennoch, ein neues Quantum-Konto zu erstellen und dein Guthaben dorthin zu verschieben, damit deine Wiederherstellungs\u00ADphrase überall funktioniert.\n\nWir entschuldigen uns für die Unannehm\u00ADlichkeiten und danken dir für dein Verständnis.",
+            "bodyWithDependents": "Wir haben leider ein Problem in Version 7.1.0 festgestellt: die Art, wie die Adresse für Quantum-Konten aus deinen 25 Wörtern abgeleitet wird, sodass sie nicht mit anderen Tools übereinstimmt.\n\nDein Guthaben ist sicher und dein Konto funktioniert normal.\n\nEin anderes Konto ist derzeit auf dieses Konto rekeyed, verlasse es also noch nicht – es ist im Moment dessen einziger Signaturgeber. Um Kompatibilitäts\u00ADprobleme zu vermeiden, empfehlen wir dennoch, ein neues Quantum-Konto zu erstellen und dein Guthaben zu verschieben, sobald das andere Konto rekeyed wurde, damit deine Wiederherstellungs\u00ADphrase überall funktioniert.\n\nWir entschuldigen uns für die Unannehm\u00ADlichkeiten und danken dir für dein Verständnis.",
             "markerLabel": "Über dieses Quantum-Konto",
             "dismiss": "Verstanden"
         },
@@ -637,8 +637,8 @@
             "filter": "Filter",
             "filter_opted_in": "Angemeldete NFTs anzeigen",
             "filter_opted_in_description": "Du kannst NFTs ein- oder ausblenden, für die du angemeldet bist, die du aber nicht besitzt",
-            "filter_watch_accounts": "NFTs von Beobachtungskonten anzeigen",
-            "filter_watch_accounts_description": "Dadurch werden NFTs aus deinen Beobachtungskonten sowie aus deinen eigenen Konten angezeigt",
+            "filter_watch_accounts": "NFTs von Beobachtungs\u00ADkonten anzeigen",
+            "filter_watch_accounts_description": "Dadurch werden NFTs aus deinen Beobachtungs\u00ADkonten sowie aus deinen eigenen Konten angezeigt",
             "filter_suspicious": "Verdächtige NFTs anzeigen",
             "filter_suspicious_description": "Dadurch werden auch NFTs angezeigt, die Pera als wahrscheinlichen Spam oder Betrug markiert hat",
             "filter_hidden": "Ausgeblendete NFTs anzeigen",
@@ -677,7 +677,7 @@
     },
     "account_options": {
         "copy_address": "Adresse kopieren",
-        "shared_account_detail": "Gemeinschaftskonto-Details ({{count}})",
+        "shared_account_detail": "Gemeinschafts\u00ADkonto-Details ({{count}})",
         "show_address": "Adresse anzeigen",
         "undo_rekey": "Rekey rückgängig machen",
         "rekeyed_to": "Rekeyed zu",
@@ -706,13 +706,13 @@
         "remove_confirm": "Entfernen",
         "remove_cancel": "Abbrechen",
         "remove_account_success_message": "Konto erfolgreich entfernt.",
-        "notifications_muted": "Benachrichtigungen stummgeschaltet",
-        "notifications_unmuted": "Benachrichtigungen aktiviert",
+        "notifications_muted": "Benach\u00ADrichtigungen stummgeschaltet",
+        "notifications_unmuted": "Benach\u00ADrichtigungen aktiviert",
         "backup_warning_title": "Hast du dein Konto gesichert?",
-        "backup_warning_message": "Wenn du keine Kopie der Wiederherstellungsphrase dieses Kontos hast und das Konto weder mit einem Ledger-Gerät gesichert noch von einem Auth-Konto verwaltet wird, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
-        "backup_warning_message_with_cloud_backup": "Wenn du keine Kopie der Wiederherstellungsphrase dieses Kontos hast, das Konto weder im Cloud-Backup noch mit einem Ledger-Gerät gesichert ist und auch nicht von einem Auth-Konto verwaltet wird, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
-        "backup_warning_passphrase_message": "Wenn du keine Kopie der Wiederherstellungsphrase dieses Kontos hast, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
-        "backup_warning_passphrase_message_with_cloud_backup": "Wenn du keine Kopie der Wiederherstellungsphrase dieses Kontos hast und das Konto nicht im Cloud-Backup ist, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
+        "backup_warning_message": "Wenn du keine Kopie der Wiederherstellungs\u00ADphrase dieses Kontos hast und das Konto weder mit einem Ledger-Gerät gesichert noch von einem Auth-Konto verwaltet wird, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
+        "backup_warning_message_with_cloud_backup": "Wenn du keine Kopie der Wiederherstellungs\u00ADphrase dieses Kontos hast, das Konto weder im Cloud-Backup noch mit einem Ledger-Gerät gesichert ist und auch nicht von einem Auth-Konto verwaltet wird, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
+        "backup_warning_passphrase_message": "Wenn du keine Kopie der Wiederherstellungs\u00ADphrase dieses Kontos hast, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
+        "backup_warning_passphrase_message_with_cloud_backup": "Wenn du keine Kopie der Wiederherstellungs\u00ADphrase dieses Kontos hast und das Konto nicht im Cloud-Backup ist, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
         "backup_warning_private_key_message": "Wenn du keine Kopie des privaten Schlüssels dieses Kontos hast, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
         "backup_warning_private_key_message_with_cloud_backup": "Wenn du keine Kopie des privaten Schlüssels dieses Kontos hast und das Konto nicht im Cloud-Backup ist, geht der Zugriff auf dieses Konto und sein Guthaben unwiderruflich verloren.",
         "backup_warning_continue": "Ja, fortfahren",
@@ -726,7 +726,7 @@
         "enable_network_success": "{{network}} aktiviert",
         "see_all_networks": "Alle Netzwerke anzeigen",
         "view_passphrase": "Passphrase anzeigen",
-        "write_down_passphrase": "Schreibe auch deine Wiederherstellungsphrase auf",
+        "write_down_passphrase": "Schreibe auch deine Wiederherstellungs\u00ADphrase auf",
         "write_down_passphrase_subtitle": "Empfohlen, nicht erforderlich",
         "network_options": "Weitere Optionen"
     },
@@ -737,7 +737,7 @@
         "scan_new_addresses": "Neue Adressen scannen",
         "scan_new_accounts": "Neue {{network}}-Konten scannen",
         "scan_new_wallet_accounts": "Nach neuen Konten scannen",
-        "universal_wallet_subtitle": "Eine Wiederherstellungsphrase, alle Netzwerke",
+        "universal_wallet_subtitle": "Eine Wiederherstellungs\u00ADphrase, alle Netzwerke",
         "viewing": "Aktuell",
         "wallet_label": "Wallet Nr. {{number}}",
         "account_number": "Konto Nr. {{number}}",
@@ -750,7 +750,7 @@
         "type_watch": "Beobachtungskonto",
         "type_ledger": "Ledger-Konto",
         "ledger_usb_device": "Ledger (USB)",
-        "type_multisig": "Gemeinschaftskonto",
+        "type_multisig": "Gemeinschafts\u00ADkonto",
         "type_multisig_signers": "Gemeinsam · {{threshold}} von {{total}} Signierern",
         "type_quantum": "Quantum-Konto",
         "type_rekeyed": "Rekeyed Konto",
@@ -759,7 +759,7 @@
         "rekey_signer_standard": "einem Standard-Konto",
         "rekey_signer_ledger": "einem Ledger-Konto",
         "rekey_signer_watch": "einem Beobachtungskonto",
-        "rekey_signer_shared": "einem Gemeinschaftskonto",
+        "rekey_signer_shared": "einem Gemeinschafts\u00ADkonto",
         "rekey_signer_quantum": "einem Quantum-Konto",
         "type_no_auth": "Keine Auth",
         "type_unknown": "Unbekanntes Konto"
@@ -776,19 +776,19 @@
         "no_auth_description": "Dein Konto ist zu einem Algorand-Konto rekeyed, das sich nicht in deinem Wallet befindet. Du kannst keine Assets senden oder Transaktionen signieren.",
         "rekeyed_standard_title": "Rekeyed Konto",
         "rekeyed_standard_description": "Dein Konto ist zu einem Standard-Algorand-Konto in deinem Wallet rekeyed. Transaktionen für dieses Konto werden von diesem Konto autorisiert.",
-        "rekeyed_shared_description": "Dein Konto ist zu einem Gemeinschaftskonto rekeyed. Transaktionen für dieses Konto werden vom Gemeinschaftskonto autorisiert.",
+        "rekeyed_shared_description": "Dein Konto ist zu einem Gemeinschafts\u00ADkonto rekeyed. Transaktionen für dieses Konto werden vom Gemeinschafts\u00ADkonto autorisiert.",
         "rekeyed_ledger_description": "Dein Konto ist zu einem Konto auf einem Ledger-Hardware-Gerät rekeyed. Transaktionen für dieses Konto müssen auf dem Ledger-Gerät autorisiert werden.",
         "rekeyed_ledger_to_ledger_description": "Dein Ledger-Konto ist zu einem Konto auf einem anderen Ledger-Hardware-Gerät rekeyed. Transaktionen für dieses Konto werden vom anderen Ledger-Gerät autorisiert.",
         "rekeyed_quantum_description": "Die Algorand-Adresse deines Kontos ist zu einem Quantum-Konto in deinem Wallet rekeyed. Algorand-Transaktionen für dieses Konto werden von diesem Konto mit Post-Quanten-Kryptografie autorisiert.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Ein Wallet, mit dem du neue Konten ableiten kannst, die alle denselben Schlüssel verwenden.",
-        "multisig_title": "Gemeinschaftskonto",
-        "multisig_description": "Dein Konto ist ein Gemeinschaftskonto. Transaktionen für dieses Konto müssen von mehreren Signierern genehmigt werden.",
-        "multisig_no_auth_description": "Dies ist ein Gemeinschaftskonto, aber keines seiner Signier-Konten befindet sich in deinem Wallet. Du kannst keine Transaktionen dafür signieren. Um zu signieren, füge eines seiner Signier-Konten zu deinem Wallet hinzu.",
+        "multisig_title": "Gemeinschafts\u00ADkonto",
+        "multisig_description": "Dein Konto ist ein Gemeinschafts\u00ADkonto. Transaktionen für dieses Konto müssen von mehreren Signierern genehmigt werden.",
+        "multisig_no_auth_description": "Dies ist ein Gemeinschafts\u00ADkonto, aber keines seiner Signier-Konten befindet sich in deinem Wallet. Du kannst keine Transaktionen dafür signieren. Um zu signieren, füge eines seiner Signier-Konten zu deinem Wallet hinzu.",
         "quantum_title": "Quantum-Konto",
         "quantum_description": "Ein Standardkonto, das mit Post-Quanten-Kryptografie geschützt ist und deine Assets auch gegen zukünftige Quantencomputer sicher halten soll.",
         "private_key_title": "Konto mit privatem Schlüssel",
-        "private_key_description": "Dein Konto wurde mit seinem privaten Schlüssel zu deiner Wallet hinzugefügt. Es hat keine Wiederherstellungsphrase, bewahre daher eine Kopie des privaten Schlüssels an einem sicheren Ort auf.",
+        "private_key_description": "Dein Konto wurde mit seinem privaten Schlüssel zu deiner Wallet hinzugefügt. Es hat keine Wiederherstellungs\u00ADphrase, bewahre daher eine Kopie des privaten Schlüssels an einem sicheren Ort auf.",
         "unknown_description": "Pera kann nicht erkennen, um welche Art von Konto es sich handelt.",
         "learn_more": "Mehr erfahren"
     },
@@ -800,13 +800,13 @@
         "acknowledge": {
             "title": "Geheim halten. Sicher aufbewahren.",
             "description": "Bestätige Folgendes:",
-            "scope": "Diese Wiederherstellungsphrase kontrolliert deine Konten in allen Netzwerken: {{networks}}.",
+            "scope": "Diese Wiederherstellungs\u00ADphrase kontrolliert deine Konten in allen Netzwerken: {{networks}}.",
             "row_screen": "Niemand kann meinen Bildschirm sehen.",
-            "row_share": "Ich riskiere den Verlust meines gesamten Guthabens, wenn ich meine Wiederherstellungsphrase mit jemandem teile.",
-            "row_share_all_networks": "Ich riskiere den Verlust meines gesamten Guthabens in allen Netzwerken, wenn ich meine Wiederherstellungsphrase mit jemandem teile.",
-            "row_lose": "Mein Guthaben ist unwiderruflich verloren, wenn ich meine Wiederherstellungsphrase verliere und den Zugriff auf mein Wallet verliere.",
-            "row_pera": "Pera-Mitarbeiter werden NIEMALS nach meiner Wiederherstellungsphrase fragen.",
-            "cta_reveal": "Wiederherstellungsphrase anzeigen",
+            "row_share": "Ich riskiere den Verlust meines gesamten Guthabens, wenn ich meine Wiederherstellungs\u00ADphrase mit jemandem teile.",
+            "row_share_all_networks": "Ich riskiere den Verlust meines gesamten Guthabens in allen Netzwerken, wenn ich meine Wiederherstellungs\u00ADphrase mit jemandem teile.",
+            "row_lose": "Mein Guthaben ist unwiderruflich verloren, wenn ich meine Wiederherstellungs\u00ADphrase verliere und den Zugriff auf mein Wallet verliere.",
+            "row_pera": "Pera-Mitarbeiter werden NIEMALS nach meiner Wiederherstellungs\u00ADphrase fragen.",
+            "cta_reveal": "Wiederherstellungs\u00ADphrase anzeigen",
             "cta_cancel": "Abbrechen"
         },
         "screen": {
@@ -831,11 +831,11 @@
     },
     "restore_passphrase": {
         "unreadable_title": "Deine Passphrase kann auf diesem Gerät nicht gelesen werden",
-        "unreadable_body": "Dein Guthaben ist sicher. Gib deine Wiederherstellungsphrase einmal ein, um sie auf diesem Gerät wiederherzustellen. Deine Konten bleiben unverändert.",
+        "unreadable_body": "Dein Guthaben ist sicher. Gib deine Wiederherstellungs\u00ADphrase einmal ein, um sie auf diesem Gerät wieder\u00ADherzustellen. Deine Konten bleiben unverändert.",
         "start_action": "Passphrase wiederherstellen",
         "screen": {
             "title": "Passphrase wiederherstellen",
-            "body": "Pera kann die Wiederherstellungsphrase dieser Wallet auf diesem Gerät nicht lesen. Gib ihre 24 Wörter in der richtigen Reihenfolge ein, um sie wiederherzustellen. Pera prüft, ob sie zu dieser Wallet gehören, und deine Konten bleiben unverändert.",
+            "body": "Pera kann die Wiederherstellungs\u00ADphrase dieser Wallet auf diesem Gerät nicht lesen. Gib ihre 24 Wörter in der richtigen Reihenfolge ein, um sie wieder\u00ADherzustellen. Pera prüft, ob sie zu dieser Wallet gehören, und deine Konten bleiben unverändert.",
             "restore": "Wiederherstellen",
             "success_title": "Passphrase wiederhergestellt",
             "success_body": "Du kannst die Passphrase dieser Wallet wieder anzeigen und Netzwerke aktivieren.",
@@ -851,10 +851,10 @@
     },
     "backup": {
         "banner": {
-            "text": "Du musst die Wiederherstellungsphrase sichern",
+            "text": "Du musst die Wiederherstellungs\u00ADphrase sichern",
             "cta": "Jetzt sichern",
             "text_with_cloud_backup": "Du musst dieses Konto sichern",
-            "cta_passphrase": "Wiederherstellungsphrase sichern",
+            "cta_passphrase": "Wiederherstellungs\u00ADphrase sichern",
             "cta_turn_on_cloud_backup": "Cloud-Backup aktivieren",
             "cta_fix_cloud_backup": "Cloud-Backup prüfen",
             "cta_confirm_cloud_backup": "Cloud-Backup bestätigen"
@@ -863,39 +863,39 @@
             "cloud_backup": "Gesichert · Cloud-Backup"
         },
         "info": {
-            "title": "Backup der Wiederherstellungsphrase für dein Konto erstellen",
-            "body": "Ein Backup der Wiederherstellungsphrase ermöglicht es dir, dein Konto wiederherzustellen. Ohne die Wiederherstellungsphrase kannst du den Zugriff auf dein Algorand-Konto unwiderruflich verlieren, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst!",
-            "body_all_networks": "Mit einem Backup der Wiederherstellungsphrase kannst du dein Konto in allen Netzwerken wiederherstellen: {{networks}}. Wenn du ohne Backup dein Gerät verlierst, das Konto entfernst oder die App löschst, verlierst du den Zugriff auf dein Guthaben unwiderruflich.",
-            "body_with_cloud_backup": "Mit einem Backup der Wiederherstellungsphrase kannst du dein Algorand-Konto wiederherstellen. Ein Cloud-Backup kann es ebenfalls wiederherstellen. Ohne eines der beiden Backups kannst du den Zugriff auf dein Konto unwiderruflich verlieren, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst.",
-            "body_all_networks_with_cloud_backup": "Mit einem Backup der Wiederherstellungsphrase kannst du dein Konto in allen Netzwerken wiederherstellen: {{networks}}. Ein Cloud-Backup kann es ebenfalls wiederherstellen. Ohne eines der beiden Backups verlierst du den Zugriff auf dein Guthaben unwiderruflich, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst.",
+            "title": "Backup der Wiederherstellungs\u00ADphrase für dein Konto erstellen",
+            "body": "Ein Backup der Wiederherstellungs\u00ADphrase ermöglicht es dir, dein Konto wieder\u00ADherzustellen. Ohne die Wiederherstellungs\u00ADphrase kannst du den Zugriff auf dein Algorand-Konto unwiderruflich verlieren, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst!",
+            "body_all_networks": "Mit einem Backup der Wiederherstellungs\u00ADphrase kannst du dein Konto in allen Netzwerken wiederherstellen: {{networks}}. Wenn du ohne Backup dein Gerät verlierst, das Konto entfernst oder die App löschst, verlierst du den Zugriff auf dein Guthaben unwiderruflich.",
+            "body_with_cloud_backup": "Mit einem Backup der Wiederherstellungs\u00ADphrase kannst du dein Algorand-Konto wiederherstellen. Ein Cloud-Backup kann es ebenfalls wiederherstellen. Ohne eines der beiden Backups kannst du den Zugriff auf dein Konto unwiderruflich verlieren, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst.",
+            "body_all_networks_with_cloud_backup": "Mit einem Backup der Wiederherstellungs\u00ADphrase kannst du dein Konto in allen Netzwerken wiederherstellen: {{networks}}. Ein Cloud-Backup kann es ebenfalls wiederherstellen. Ohne eines der beiden Backups verlierst du den Zugriff auf dein Guthaben unwiderruflich, wenn du dein Gerät verlierst, das Konto entfernst oder die App löschst.",
             "cta": "Ich verstehe"
         },
         "write_down": {
-            "title": "Bereite dich darauf vor, deine Wiederherstellungsphrase aufzuschreiben",
-            "body": "Mit dieser Wiederherstellungsphrase kannst du dein Algorand-Konto wiederherstellen.",
-            "body_all_networks": "Mit dieser Wiederherstellungsphrase kannst du dein Konto und alle seine Adressen in allen Netzwerken wiederherstellen.",
-            "body_with_cloud_backup": "Mit dieser Wiederherstellungsphrase kannst du dein Algorand-Konto wiederherstellen. Das Cloud-Backup ist der andere Weg, es wiederherzustellen.",
-            "body_all_networks_with_cloud_backup": "Mit dieser Wiederherstellungsphrase kannst du dein Konto und alle seine Adressen in allen Netzwerken wiederherstellen. Das Cloud-Backup ist der andere Weg, es wiederherzustellen.",
-            "warning": "Teile diese Wiederherstellungsphrase mit niemandem, da sie vollen Zugriff auf dein Konto gewährt.",
-            "warning_all_networks": "Teile diese Wiederherstellungsphrase mit niemandem. Wer sie hat, kontrolliert dein Guthaben in allen Netzwerken.",
+            "title": "Bereite dich darauf vor, deine Wiederherstellungs\u00ADphrase aufzuschreiben",
+            "body": "Mit dieser Wiederherstellungs\u00ADphrase kannst du dein Algorand-Konto wiederherstellen.",
+            "body_all_networks": "Mit dieser Wiederherstellungs\u00ADphrase kannst du dein Konto und alle seine Adressen in allen Netzwerken wiederherstellen.",
+            "body_with_cloud_backup": "Mit dieser Wiederherstellungs\u00ADphrase kannst du dein Algorand-Konto wiederherstellen. Das Cloud-Backup ist der andere Weg, es wieder\u00ADherzustellen.",
+            "body_all_networks_with_cloud_backup": "Mit dieser Wiederherstellungs\u00ADphrase kannst du dein Konto und alle seine Adressen in allen Netzwerken wiederherstellen. Das Cloud-Backup ist der andere Weg, es wieder\u00ADherzustellen.",
+            "warning": "Teile diese Wiederherstellungs\u00ADphrase mit niemandem, da sie vollen Zugriff auf dein Konto gewährt.",
+            "warning_all_networks": "Teile diese Wiederherstellungs\u00ADphrase mit niemandem. Wer sie hat, kontrolliert dein Guthaben in allen Netzwerken.",
             "cta": "Ich bin bereit zu beginnen"
         },
         "mnemonic": {
-            "title": "Wiederherstellungsphrase",
+            "title": "Wiederherstellungs\u00ADphrase",
             "body": "Notiere diese Wörter unbedingt in der richtigen Reihenfolge anhand der entsprechenden Nummern.",
             "cta_continue": "Weiter",
             "error_title": "Passphrase konnte nicht abgerufen werden",
             "error_body": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
         },
         "verification": {
-            "title": "Wiederherstellungsphrase-Backup überprüfen",
+            "title": "Wiederherstellungs\u00ADphrase-Backup überprüfen",
             "select_word": "Wort Nr. {{number}} auswählen",
             "cta_next": "Weiter",
             "error_message": "Ausgewählte Wörter sind falsch"
         },
         "success": {
             "title": "Passphrase verifiziert",
-            "body": "Bewahre diese Wiederherstellungsphrase an einem sicheren Ort auf, zu dem nur du Zugang hast. Verliere diese Wiederherstellungsphrase nicht.",
+            "body": "Bewahre diese Wiederherstellungs\u00ADphrase an einem sicheren Ort auf, zu dem nur du Zugang hast. Verliere diese Wiederherstellungs\u00ADphrase nicht.",
             "cta_done": "Fertig"
         }
     },
@@ -903,7 +903,7 @@
         "handling_code": "Einen Moment bitte...",
         "no_camera_device_found": {
             "title": "Kein Kameragerät gefunden oder fehlende Berechtigungen.",
-            "body": "Bitte überprüfe in deinen Systemeinstellungen, ob du die Kameraberechtigung für die App aktiviert hast."
+            "body": "Bitte überprüfe in deinen System\u00ADeinstellungen, ob du die Kamera\u00ADberechtigung für die App aktiviert hast."
         },
         "scanner_load_failed": {
             "title": "QR-Scanner konnte nicht geladen werden",
@@ -958,7 +958,7 @@
             "setup_description": "Schütze deine Konten und Kontakte mit sicherer Cloud-Synchronisierung. So kannst du sie mit deinen anderen Geräten synchronisieren.",
             "restore_title": "Backup wiederherstellen/abrufen",
             "restore_description": "Stelle deine Konten und Kontakte in einer frisch installierten App wieder her oder synchronisiere sie mit deinen anderen Geräten.",
-            "storage_note": "Backups werden vollständig verschlüsselt auf den Backup-Servern von Pera gespeichert. Einige nicht sensible Daten werden aus zusätzlichen Sicherheitsgründen außerdem in deinem iCloud-/Google-Drive-Konto gespeichert."
+            "storage_note": "Backups werden vollständig verschlüsselt auf den Backup-Servern von Pera gespeichert. Einige nicht sensible Daten werden aus zusätzlichen Sicherheits\u00ADgründen außerdem in deinem iCloud-/Google-Drive-Konto gespeichert."
         },
         "setup": {
             "title": "Neues Cloud-Backup einrichten",
@@ -989,7 +989,7 @@
         },
         "store_encryption_key": {
             "title": "Backup-Schlüssel speichern",
-            "description": "Bewahre deinen Backup-Schlüssel sicher auf. Zusammen mit deiner Passphrase brauchst du ihn, um dieses Backup wiederherzustellen.",
+            "description": "Bewahre deinen Backup-Schlüssel sicher auf. Zusammen mit deiner Passphrase brauchst du ihn, um dieses Backup wieder\u00ADherzustellen.",
             "checkbox_label": "Ja, ich habe meinen Backup-Schlüssel gespeichert",
             "enable_button": "Cloud-Backup jetzt aktivieren",
             "leave_title": "Cloud-Backup ist noch nicht aktiv",
@@ -1045,8 +1045,8 @@
             "accounts_in_sync": "{{count}} Konten synchronisiert",
             "accounts_in_sync_one": "{{count}} Konto synchronisiert",
             "update_required": "Pera aktualisieren",
-            "update_required_description": "{{count}} Konten in deinem Backup wurden mit einer neueren Version von Pera gespeichert. Aktualisiere die App, um sie wiederherzustellen.",
-            "update_required_description_one": "{{count}} Konto in deinem Backup wurde mit einer neueren Version von Pera gespeichert. Aktualisiere die App, um es wiederherzustellen.",
+            "update_required_description": "{{count}} Konten in deinem Backup wurden mit einer neueren Version von Pera gespeichert. Aktualisiere die App, um sie wieder\u00ADherzustellen.",
+            "update_required_description_one": "{{count}} Konto in deinem Backup wurde mit einer neueren Version von Pera gespeichert. Aktualisiere die App, um es wieder\u00ADherzustellen.",
             "accounts_not_backed_up": "Du hast {{count}} Konten ohne Backup",
             "accounts_not_backed_up_one": "Du hast {{count}} Konto ohne Backup",
             "contacts": "Kontakte",
@@ -1167,7 +1167,7 @@
             "empty_title": "Noch keine Passkeys",
             "empty_body": "Passkeys, die du auf diesem Gerät erstellst, werden durch dein Cloud-Backup geschützt.",
             "unsupported_title": "Diese Passkeys können nicht gesichert werden",
-            "unsupported_body": "Pera kann nur einen Passkey sichern, den es aus der Wiederherstellungsphrase eines Universal Wallets neu erzeugen kann. Die Passkeys auf diesem Gerät sind anders entstanden und bleiben deshalb nur hier.",
+            "unsupported_body": "Pera kann nur einen Passkey sichern, den es aus der Wiederherstellungs\u00ADphrase eines Universal Wallets neu erzeugen kann. Die Passkeys auf diesem Gerät sind anders entstanden und bleiben deshalb nur hier.",
             "review_empty_title": "Nichts zu prüfen",
             "review_empty_body": "Jeder Passkey auf diesem Gerät ist in deinem Cloud-Backup.",
             "back_up_success": "Passkey gesichert",
@@ -1206,7 +1206,7 @@
         "turn_off_at_risk": {
             "summary_one": "Dieses Konto mit <0/> wird nicht mehr gesichert.",
             "summary_other": "Diese {{count}} Konten mit <0/> werden nicht mehr gesichert.",
-            "back_up_first": "Zuerst Wiederherstellungsphrasen sichern",
+            "back_up_first": "Zuerst Wiederherstellungs\u00ADphrasen sichern",
             "turn_off_anyway": "Trotzdem deaktivieren"
         },
         "restore": {
@@ -1252,8 +1252,8 @@
             "success": "Backup wiederhergestellt",
             "partial_success": "{{count}} Konten konnten nicht vollständig wiederhergestellt werden.",
             "partial_success_one": "{{count}} Konto konnte nicht vollständig wiederhergestellt werden.",
-            "update_to_restore": "Aktualisiere Pera, um {{count}} weitere Konten wiederherzustellen.",
-            "update_to_restore_one": "Aktualisiere Pera, um {{count}} weiteres Konto wiederherzustellen."
+            "update_to_restore": "Aktualisiere Pera, um {{count}} weitere Konten wieder\u00ADherzustellen.",
+            "update_to_restore_one": "Aktualisiere Pera, um {{count}} weiteres Konto wieder\u00ADherzustellen."
         },
         "restore_accounts": {
             "title": "Wähle die Konten zum Wiederherstellen",
@@ -1264,8 +1264,8 @@
             "selected_accounts": "Ausgewählte Konten",
             "left_out_hint": "Nicht ausgewählte Konten bleiben im Backup. Du kannst sie später über Cloud-Backup zu diesem Gerät hinzufügen.",
             "device_notice_title": "Deine Konten auf diesem Gerät werden gesichert",
-            "device_notice_body": "Die {{count}} Konten auf diesem Gerät werden zu diesem Backup hinzugefügt. Wer die Passphrase und den Backup-Schlüssel dieses Backups hat, kann auf sie zugreifen, einschließlich ihrer Wiederherstellungsphrasen und privaten Schlüssel.",
-            "device_notice_body_one": "Das Konto auf diesem Gerät wird zu diesem Backup hinzugefügt. Wer die Passphrase und den Backup-Schlüssel dieses Backups hat, kann darauf zugreifen, einschließlich seiner Wiederherstellungsphrase oder seines privaten Schlüssels.",
+            "device_notice_body": "Die {{count}} Konten auf diesem Gerät werden zu diesem Backup hinzugefügt. Wer die Passphrase und den Backup-Schlüssel dieses Backups hat, kann auf sie zugreifen, einschließlich ihrer Wiederherstellungs\u00ADphrasen und privaten Schlüssel.",
+            "device_notice_body_one": "Das Konto auf diesem Gerät wird zu diesem Backup hinzugefügt. Wer die Passphrase und den Backup-Schlüssel dieses Backups hat, kann darauf zugreifen, einschließlich seiner Wiederherstellungs\u00ADphrase oder seines privaten Schlüssels.",
             "restore": "Wiederherstellen"
         },
         "restore_scan": {
@@ -1287,7 +1287,7 @@
             "encryption_description": "Vor dem Hochladen lokal mit deiner Passphrase und deinem Backup-Schlüssel verschlüsselt.",
             "sync_title": "Synchronisierung über alle Geräte",
             "sync_description": "Deine Kontakte und Spitznamen, auf jedem Gerät.",
-            "recovery_title": "Kontowiederherstellung",
+            "recovery_title": "Konto\u00ADwiederherstellung",
             "recovery_description": "Telefon wechseln oder neu installieren? Deine Daten kommen mit.",
             "continue": "Weiter"
         }
@@ -1386,11 +1386,11 @@
         "webview": {
             "failed_title": "Seite konnte nicht geladen werden",
             "reload": "Neu laden",
-            "failed_body": "Beim Laden dieser Seite ist ein Fehler aufgetreten. Bitte überprüfe deine Internetverbindung und versuche es erneut.",
+            "failed_body": "Beim Laden dieser Seite ist ein Fehler aufgetreten. Bitte überprüfe deine Internet\u00ADverbindung und versuche es erneut.",
             "unavailable_title": "Diese Seite ist gerade nicht verfügbar",
             "unavailable_body": "Bitte versuche es gleich noch einmal.",
             "offline_title": "Du bist offline",
-            "offline_body": "Diese Seite kann ohne Internetverbindung nicht geladen werden. Sie wird automatisch neu geladen, sobald du wieder online bist.",
+            "offline_body": "Diese Seite kann ohne Internet\u00ADverbindung nicht geladen werden. Sie wird automatisch neu geladen, sobald du wieder online bist.",
             "unknown_host": "Unbekannte Website",
             "connected_account_a11y": "Verbundenes Konto, tippe zum Ändern"
         },
@@ -1493,11 +1493,11 @@
             },
             "expired_txn": {
                 "title": "Transaktion abgelaufen",
-                "body": "Das Gültigkeitsfenster der Transaktion ist abgelaufen. Bitte versuche erneut, sie zu übermitteln."
+                "body": "Das Gültigkeits\u00ADfenster der Transaktion ist abgelaufen. Bitte versuche erneut, sie zu übermitteln."
             },
             "not_authorized": {
-                "title": "Signaturberechtigung geändert",
-                "body": "Das Netzwerk hat die Signatur abgelehnt, da sich die Signaturberechtigung dieses Kontos geändert hat — es wurde möglicherweise kürzlich rekeyed. Warte einen Moment, bis das Wallet synchronisiert ist, und versuche es erneut."
+                "title": "Signatur\u00ADberechtigung geändert",
+                "body": "Das Netzwerk hat die Signatur abgelehnt, da sich die Signatur\u00ADberechtigung dieses Kontos geändert hat — es wurde möglicherweise kürzlich rekeyed. Warte einen Moment, bis das Wallet synchronisiert ist, und versuche es erneut."
             },
             "logic_error": {
                 "title": "Smart Contract hat die Transaktion abgelehnt",
@@ -1513,7 +1513,7 @@
             },
             "group_fee_too_small": {
                 "title": "Netzwerkgebühr zu niedrig",
-                "body": "Die Gebühren dieser Transaktionsgruppe liegen unter dem, was das Netzwerk verlangt. Bitte versuche es erneut."
+                "body": "Die Gebühren dieser Transaktions\u00ADgruppe liegen unter dem, was das Netzwerk verlangt. Bitte versuche es erneut."
             },
             "group_too_large": {
                 "title": "Zu viele Transaktionen",
@@ -1565,7 +1565,7 @@
                 "title": "Netzwerk nicht erreichbar",
                 "body": "Wir konnten keine Verbindung zum Netzwerk herstellen. Prüfe deine Verbindung oder versuche es in einem Moment erneut."
             },
-            "invalid_private_key": "Gib einen gültigen privaten Schlüssel ein: 64 Hexadezimalzeichen, mit oder ohne 0x.",
+            "invalid_private_key": "Gib einen gültigen privaten Schlüssel ein: 64 Hexadezimal\u00ADzeichen, mit oder ohne 0x.",
             "replaced_transaction_confirmed": {
                 "title": "Transaktion bereits bestätigt",
                 "body": "Die Transaktion, die du beschleunigen oder stornieren wolltest, wurde zuerst bestätigt. Es wurde nichts ersetzt."
@@ -1573,15 +1573,15 @@
         },
         "submission": {
             "unknown_outcome": {
-                "title": "Transaktionsstatus unbekannt",
-                "body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist. Warte einen Moment und prüfe deinen Transaktionsverlauf, bevor du es erneut versuchst."
+                "title": "Transaktions\u00ADstatus unbekannt",
+                "body": "Wir konnten nicht bestätigen, ob deine Transaktion durchgegangen ist. Warte einen Moment und prüfe deinen Transaktions\u00ADverlauf, bevor du es erneut versuchst."
             }
         },
         "deeplink": {
             "invalid_url_title": "Ungültiger Link",
             "invalid_url_body": "Der erkannte Link scheint ungültig zu sein. Bitte überprüfe den Link und versuche es erneut.",
             "blocked_origin_title": "Aktion blockiert",
-            "blocked_origin_body": "Diese Website hat versucht, eine Aktion in deinem Wallet auszulösen. Pera erlaubt dies nur von vertrauenswürdigen Websites."
+            "blocked_origin_body": "Diese Website hat versucht, eine Aktion in deinem Wallet auszulösen. Pera erlaubt dies nur von vertrauens\u00ADwürdigen Websites."
         },
         "general": {
             "title": "Ein Fehler ist aufgetreten",
@@ -1639,7 +1639,7 @@
             "body": "Es scheint ein Fehler aufgetreten zu sein. Bitte versuche es erneut und wende dich an den Support, falls das Problem weiterhin besteht.",
             "insufficient_balance_for_opt_in": {
                 "title": "Nicht genügend ALGO",
-                "body": "Du brauchst noch {{shortfall}} ALGO, um dich für dieses Asset anzumelden. Dein Konto muss sein Mindestguthaben halten und die Transaktionsgebühr decken."
+                "body": "Du brauchst noch {{shortfall}} ALGO, um dich für dieses Asset anzumelden. Dein Konto muss sein Mindestguthaben halten und die Transaktions\u00ADgebühr decken."
             },
             "already_opted_in": {
                 "title": "Bereits angemeldet",
@@ -1675,15 +1675,15 @@
             "key_access_error": "Auf den Signaturschlüssel konnte nicht zugegriffen werden.",
             "invalid_key": "Der Signaturschlüssel für dieses Konto ist ungültig.",
             "generic": "Beim Zugriff auf deinen Signaturschlüssel ist ein Fehler aufgetreten.",
-            "missing_entropy": "Die Wiederherstellungsphrase dieser Wallet kann auf diesem Gerät nicht gelesen werden. Stelle sie über „Passphrase anzeigen“ wieder her.",
+            "missing_entropy": "Die Wiederherstellungs\u00ADphrase dieser Wallet kann auf diesem Gerät nicht gelesen werden. Stelle sie über „Passphrase anzeigen“ wieder her.",
             "passphrase_mismatch": "Diese Passphrase passt nicht zu dieser Wallet. Prüfe jedes Wort und die Reihenfolge und versuche es erneut.",
             "master_key_unreadable": "Pera konnte die auf diesem Gerät gespeicherten Schlüssel nicht lesen. Schließe Pera, öffne es erneut und versuche es dann noch einmal. Lösche die App nicht und installiere sie nicht neu: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
         },
         "connections": {
             "invalid_payload": "Eine App hat eine Anfrage gesendet, die Pera nicht verstehen konnte. Bitte überprüfe die App und versuche es erneut.",
-            "no_handler": "Pera konnte diese Verbindungsanfrage nicht verarbeiten. Bitte überprüfe die App und versuche es erneut.",
+            "no_handler": "Pera konnte diese Verbindungs\u00ADanfrage nicht verarbeiten. Bitte überprüfe die App und versuche es erneut.",
             "unauthorized_account": "Eine App wollte mit einem Konto signieren, das nicht zu ihrer Verbindung gehört.",
-            "signer_cannot_sign_data": "Dieses Konto kann keine Daten für Apps signieren. Beobachtungs- und Gemeinschaftskonten können das nicht. Wähle in der App ein anderes Konto und versuche es erneut.",
+            "signer_cannot_sign_data": "Dieses Konto kann keine Daten für Apps signieren. Beobachtungs- und Gemeinschafts\u00ADkonten können das nicht. Wähle in der App ein anderes Konto und versuche es erneut.",
             "unknown_connection": "Pera konnte diese Verbindung nicht finden. Möglicherweise wurde sie bereits getrennt.",
             "duplicate_kind": "Beim Einrichten der App-Verbindungen ist etwas schiefgelaufen. Bitte starte Pera neu und versuche es erneut.",
             "already_initialized": "Beim Einrichten der App-Verbindungen ist etwas schiefgelaufen. Bitte starte Pera neu und versuche es erneut.",
@@ -1700,8 +1700,8 @@
             "permission_body": "Du hast eine nicht autorisierte Anfrage von einer App erhalten. Bitte überprüfe die App und versuche es erneut.",
             "invalid_session_body": "Du hast eine ungültige Sitzungsanfrage von einer App erhalten. Bitte überprüfe die App und versuche es erneut.",
             "connection_timeout_body": "WalletConnect konnte nicht erreicht werden, um deine signierte Transaktion zu übermitteln. Überprüfe deine Verbindung und versuche es erneut.",
-            "bridge_connection_body": "Verbindung zu WalletConnect konnte nicht hergestellt werden. Überprüfe deine Internetverbindung und versuche es erneut.",
-            "session_request_expired_body": "Diese Verbindungsanfrage ist abgelaufen. Starte eine neue Verbindung über die dApp und versuche es erneut.",
+            "bridge_connection_body": "Verbindung zu WalletConnect konnte nicht hergestellt werden. Überprüfe deine Internet\u00ADverbindung und versuche es erneut.",
+            "session_request_expired_body": "Diese Verbindungs\u00ADanfrage ist abgelaufen. Starte eine neue Verbindung über die dApp und versuche es erneut.",
             "request_expired_body": "Diese Signaturanfrage ist abgelaufen, bevor sie beantwortet wurde. Lass die App sie erneut senden.",
             "unsupported_method_body": "{{dappName}} hat {{method}} angefragt, was Pera nicht unterstützt. Die Anfrage wurde abgelehnt.",
             "unsupported_network_body": "{{dappName}} wollte das Netzwerk mit der Chain-ID {{chainId}} verwenden, das Pera nicht unterstützt. Die Anfrage wurde abgelehnt.",
@@ -1744,7 +1744,7 @@
         },
         "signing": {
             "source_name": "Bidali",
-            "source_description": "Geschenkkartenkauf über Bidali"
+            "source_description": "Geschenkkarten\u00ADkauf über Bidali"
         }
     },
     "peraCard": {
@@ -1785,7 +1785,7 @@
             "issuance_failed_title": "Deine Karte konnte nicht ausgestellt werden",
             "issuance_failed_body": "Bei der Bestellung deiner Karte ist ein Fehler aufgetreten.",
             "issuance_retry": "Erneut versuchen",
-            "funding_account": "Finanzierungskonto",
+            "funding_account": "Finanzierungs\u00ADkonto",
             "no_funding_account": "Kein Konto verbunden",
             "connect": "Verbinden",
             "funding_type_enabled_auto": "Auto-Funding aktiviert",
@@ -1794,7 +1794,7 @@
             "funding_type_sheet_description": "Wähle, wie deine Karte finanziert wird.",
             "funding_type_apply": "Anwenden",
             "funding_type_updated_title": "Finanzierungsart aktualisiert",
-            "funding_type_updated_body": "Deine Kartenfinanzierungspräferenz wurde gespeichert.",
+            "funding_type_updated_body": "Deine Karten\u00ADfinanzierungs\u00ADpräferenz wurde gespeichert.",
             "funding_change_requires_manual_title": "Zuerst zu manueller Finanzierung wechseln",
             "funding_change_requires_manual_body": "Das Ändern des verbundenen Kontos ist bei aktiviertem Auto-Funding nicht möglich. Wechsle zu Manuell, ändere das Konto und aktiviere Auto-Funding anschließend erneut.",
             "funding_type_auto_unavailable_hint": "Für dieses Konto nicht verfügbar — es kann keine Auto-Funding-Autorisierung signieren.",
@@ -1831,7 +1831,7 @@
             "report_suspicious_sheet_confirm": "Karte sperren",
             "report_suspicious_frozen_toast_title": "Deine Karte wurde gesperrt",
             "report_suspicious_before_title": "Bevor wir fortfahren",
-            "report_suspicious_before_body": "Bitte prüfe mit Familienmitgliedern oder anderen berechtigten Nutzern, ob sie deine Karte verwendet haben. Falls ja, kannst du die Sperre deiner Karte jederzeit aufheben, um sie weiter zu nutzen. Falls nicht, fahre mit der Meldung fort.",
+            "report_suspicious_before_body": "Bitte prüfe mit Familien\u00ADmitgliedern oder anderen berechtigten Nutzern, ob sie deine Karte verwendet haben. Falls ja, kannst du die Sperre deiner Karte jederzeit aufheben, um sie weiter zu nutzen. Falls nicht, fahre mit der Meldung fort.",
             "report_suspicious_before_confirm": "Mit Meldung fortfahren",
             "error_title": "Etwas ist schiefgelaufen",
             "error_body": "Bitte versuche es erneut.",
@@ -1843,7 +1843,7 @@
             "auto_funding_rejected_title": "Auto-Funding-Autorisierung abgelehnt",
             "auto_funding_rejected_body": "Die Autorisierung konnte nicht bestätigt werden. Versuche es erneut oder nutze weiterhin die manuelle Finanzierung.",
             "issuance_tax_id_title": "Steuer-ID hinzufügen",
-            "issuance_tax_id_body": "Deine Karte kann ausgestellt werden, sobald deine Steuer-Identifikationsnummer hinterlegt ist.",
+            "issuance_tax_id_body": "Deine Karte kann ausgestellt werden, sobald deine Steuer-Identifikations\u00ADnummer hinterlegt ist.",
             "issuance_tax_id_button": "Steuer-ID hinzufügen"
         },
         "rewards": {
@@ -1865,7 +1865,7 @@
         "refunds": {
             "navigation_title": "Rückerstattungen",
             "withdraw_navigation_title": "Rückerstattungen einlösen",
-            "balance_label": "Rückerstattungsguthaben",
+            "balance_label": "Rückerstattungs\u00ADguthaben",
             "empty_title": "Noch keine Rückerstattungen",
             "empty_body": "Wenn ein Händler eine Kartenzahlung zurückerstattet, erscheint das Geld hier.",
             "how_title": "So funktionieren Rückerstattungen",
@@ -1873,8 +1873,8 @@
             "how_first_body": "Die Rückerstattung landet hier statt auf deiner Karte.",
             "how_second_title": "Ausgeben oder einlösen",
             "how_second_body": "Rückerstattungen werden beim Bezahlen mit der Karte zuerst verwendet, oder du löst sie jederzeit in deine Wallet ein.",
-            "body": "Löse dein Rückerstattungsguthaben jederzeit in deine Wallet ein.",
-            "not_withdrawable_body": "Dein Rückerstattungsguthaben kann noch nicht eingelöst werden. Du kannst es weiterhin mit deiner Karte ausgeben.",
+            "body": "Löse dein Rückerstattungs\u00ADguthaben jederzeit in deine Wallet ein.",
+            "not_withdrawable_body": "Dein Rückerstattungs\u00ADguthaben kann noch nicht eingelöst werden. Du kannst es weiterhin mit deiner Karte ausgeben.",
             "confirm_body": "Du löst {{amount}} USDC an Rückerstattungen ein.",
             "success_body": "{{amount}} USDC an Rückerstattungen sind auf dem Weg in deine Wallet."
         },
@@ -1947,7 +1947,7 @@
         "add_funds": {
             "navigation_title": "Guthaben hinzufügen",
             "subtitle": "Füge USDC hinzu oder tausche Assets in USDC auf deinem verknüpften Pera-Konto, um mehr Guthaben hinzuzufügen.",
-            "fund_address": "Finanzierungsadresse",
+            "fund_address": "Finanzierungs\u00ADadresse",
             "amount": "Betrag",
             "balance": "Guthaben: {{amount}}",
             "deposit": "Einzahlen",
@@ -2029,14 +2029,14 @@
             "apple_step_1": "Öffne die Wallet-App auf deinem Gerät",
             "apple_step_2": "Tippe auf die Schaltfläche + auf dem Bildschirm",
             "apple_step_3": "Füge deine Kartendaten hinzu",
-            "apple_step_4": "Folge den Verifizierungsanweisungen",
+            "apple_step_4": "Folge den Verifizierungs\u00ADanweisungen",
             "apple_step_5": "Fertig — deine Karte ist in der Wallet-App",
             "google_step_1": "Öffne die Google Pay-App auf deinem Gerät",
             "google_step_2": "Tippe auf dein Profilbild und dann auf Mit Kredit- oder Debitkarten bezahlen",
             "google_step_3": "Tippe auf Kredit- oder Debitkarten hinzufügen",
             "google_step_4": "Tippe auf Details manuell eingeben",
             "google_step_5": "Füge deine Kartendaten hinzu",
-            "google_step_6": "Folge den Verifizierungsanweisungen",
+            "google_step_6": "Folge den Verifizierungs\u00ADanweisungen",
             "google_step_7": "Fertig — sobald deine Karte verifiziert ist, ist sie einsatzbereit"
         },
         "account_item": {
@@ -2150,7 +2150,7 @@
             "rule_special": "Ein Sonderzeichen",
             "common_password_hint": "Vermeide gängige Passwörter",
             "passwords_mismatch": "Passwörter stimmen nicht überein",
-            "marketing_opt_in": "Ich möchte Marketingmitteilungen über Neuigkeiten und Angebote erhalten.",
+            "marketing_opt_in": "Ich möchte Marketing\u00ADmitteilungen über Neuigkeiten und Angebote erhalten.",
             "sms_opt_in": "Ich stimme zu, SMS-Textnachrichten zu erhalten.",
             "confirm_button": "Weiter"
         },
@@ -2186,16 +2186,16 @@
             "last_name_invalid": "Gib deinen Nachnamen ein",
             "dob_label": "Geburtsdatum TT/MM/JJJJ",
             "dob_invalid": "Gib ein gültiges Datum ein (TT/MM/JJJJ)",
-            "ssn_label": "Sozialversicherungsnummer (SSN)",
-            "ssn_invalid": "Gib eine gültige 9-stellige Sozialversicherungsnummer ein",
-            "nationality_label": "Staatsangehörigkeit",
-            "nationality_placeholder": "Staatsangehörigkeit auswählen",
-            "nationality_required": "Wähle deine Staatsangehörigkeit aus",
-            "nationality_picker_title": "Staatsangehörigkeit",
-            "additional_nationality_label": "Weitere Staatsangehörigkeit",
-            "add_nationality": "Weitere Staatsangehörigkeit hinzufügen",
+            "ssn_label": "Sozial\u00ADversicherungs\u00ADnummer (SSN)",
+            "ssn_invalid": "Gib eine gültige 9-stellige Sozial\u00ADversicherungs\u00ADnummer ein",
+            "nationality_label": "Staats\u00ADangehörigkeit",
+            "nationality_placeholder": "Staats\u00ADangehörigkeit auswählen",
+            "nationality_required": "Wähle deine Staats\u00ADangehörigkeit aus",
+            "nationality_picker_title": "Staats\u00ADangehörigkeit",
+            "additional_nationality_label": "Weitere Staats\u00ADangehörigkeit",
+            "add_nationality": "Weitere Staats\u00ADangehörigkeit hinzufügen",
             "remove_nationality": "Entfernen",
-            "additional_nationality_duplicate": "Jede Staatsangehörigkeit kann nur einmal hinzugefügt werden",
+            "additional_nationality_duplicate": "Jede Staats\u00ADangehörigkeit kann nur einmal hinzugefügt werden",
             "confirm_button": "Weiter",
             "error_title": "Etwas ist schiefgelaufen",
             "error_body": "Wir konnten deine Angaben nicht speichern. Bitte versuche es erneut.",
@@ -2203,10 +2203,10 @@
             "birth_country_placeholder": "Land auswählen",
             "birth_country_picker_title": "Geburtsland",
             "birth_country_required": "Bitte wähle dein Geburtsland",
-            "employment_status_label": "Beschäftigungsstatus",
+            "employment_status_label": "Beschäftigungs\u00ADstatus",
             "employment_sector_label": "Branche",
             "option_placeholder": "Auswählen",
-            "portugal_investment_scheme": "Ich habe eine portugiesische Aufenthaltserlaubnis über ein Investitionsprogramm (Golden Visa)"
+            "portugal_investment_scheme": "Ich habe eine portugiesische Aufenthalts\u00ADerlaubnis über ein Investitions\u00ADprogramm (Golden Visa)"
         },
         "option_picker": {
             "search_placeholder": "Suchen",
@@ -2219,8 +2219,8 @@
         "additional_details": {
             "navigation_title": "Weitere Angaben",
             "body": "Wir brauchen noch ein paar Angaben, um die Vorschriften in deinem Wohnsitzland zu erfüllen.",
-            "tin_label": "Steuer-Identifikationsnummer (TIN)",
-            "tin_invalid": "Gib deine Steuer-Identifikationsnummer ein (höchstens 20 Zeichen)",
+            "tin_label": "Steuer-Identifikations\u00ADnummer (TIN)",
+            "tin_invalid": "Gib deine Steuer-Identifikations\u00ADnummer ein (höchstens 20 Zeichen)",
             "tin_country_label": "Ausstellungsland der TIN",
             "tin_country_unsupported": "US-Steuernummern können hier nicht verwendet werden",
             "country_placeholder": "Land auswählen",
@@ -2269,8 +2269,8 @@
             "us_state_error_body": "Bitte überprüfe deine Verbindung und versuche es erneut.",
             "us_state_retry": "Erneut versuchen",
             "same_mailing_address": "Meine Postanschrift ist dieselbe wie meine Wohnadresse",
-            "card_terms": "Ich habe die Karten-<0>Allgemeinen Geschäftsbedingungen</0> gelesen, verstanden und akzeptiere sie.",
-            "platform_terms": "Ich habe die <0>Allgemeinen Geschäftsbedingungen</0> von Pera gelesen, verstanden und akzeptiere sie.",
+            "card_terms": "Ich habe die Karten-<0>Allgemeinen Geschäfts\u00ADbedingungen</0> gelesen, verstanden und akzeptiere sie.",
+            "platform_terms": "Ich habe die <0>Allgemeinen Geschäfts\u00ADbedingungen</0> von Pera gelesen, verstanden und akzeptiere sie.",
             "confirm_button": "Weiter",
             "error_title": "Etwas ist schiefgelaufen",
             "error_body": "Wir konnten deine Adresse nicht speichern. Bitte versuche es erneut.",
@@ -2290,7 +2290,7 @@
             "contact_us": "Bei Fragen zögere nicht, uns zu <0>kontaktieren</0>",
             "error_title": "Etwas ist schiefgelaufen",
             "error_body": "Wir konnten die Verifizierung nicht starten. Bitte versuche es erneut.",
-            "open_link_error_body": "Wir konnten die Verifizierungsseite nicht öffnen. Bitte versuche es erneut."
+            "open_link_error_body": "Wir konnten die Verifizierungs\u00ADseite nicht öffnen. Bitte versuche es erneut."
         },
         "card_on_other_account": {
             "title": "Deine Pera Card ist mit einem anderen Konto verbunden",
@@ -2316,7 +2316,7 @@
             "documents_record_missing_body": "Wir konnten deine Registrierung nicht laden. Melde dich mit deinem Pera Card-Passwort an, um fortzufahren.",
             "documents_account_locked_body": "Dein Pera Card-Konto ist vorübergehend gesperrt. Wende dich an den Support, um es zu entsperren.",
             "documents_rejected_body": "Wir konnten deine Identität nicht verifizieren. Bitte wende dich an den Support.",
-            "documents_error_body": "Wir konnten deinen Verifizierungsstatus nicht prüfen. Bitte versuche es erneut.",
+            "documents_error_body": "Wir konnten deinen Verifizierungs\u00ADstatus nicht prüfen. Bitte versuche es erneut.",
             "documents_retry": "Erneut versuchen",
             "sign_in_to_finish_title": "Melde dich an, um abzuschließen",
             "sign_in_to_finish_body": "Deine Identität ist bestätigt. Melde dich mit deinem Pera Card-Passwort an, um die Einrichtung deines Kontos abzuschließen.",
@@ -2324,10 +2324,10 @@
             "details_body": "Bestätige deine Angaben und gib deine Adresse ein, um fortzufahren.",
             "details_button": "Daten eingeben",
             "connect_funds_title": "Guthaben verbinden",
-            "connect_funds_body": "Verbinde eines deiner Pera-Konten als Finanzierungsquelle, um deine Pera Card zu nutzen.",
+            "connect_funds_body": "Verbinde eines deiner Pera-Konten als Finanzierungs\u00ADquelle, um deine Pera Card zu nutzen.",
             "connect_funds_button": "Pera-Konto verbinden",
             "funding_type_title": "Finanzierungsart auswählen",
-            "funding_type_info_title": "Finanzierungsarten",
+            "funding_type_info_title": "Finanzierungs\u00ADarten",
             "funding_type_auto_title": "Auto-Funding",
             "funding_type_auto_description": "Gib direkt von deinem verbundenen Pera-Konto aus",
             "funding_type_auto_info": "Käufe werden automatisch von deinem verbundenen Pera-Konto finanziert, ohne dass du das Kartenguthaben manuell aufladen musst.",
@@ -2338,9 +2338,9 @@
             "create_card_success_title": "Alles bereit",
             "create_card_success_body": "Deine Pera Card ist auf dem Weg.",
             "create_card_account_error_title": "Dieses Konto kann nicht signieren",
-            "create_card_account_error_body": "Die Kartenerstellung erfordert eine Signatur, die dieser Kontotyp nicht bereitstellen kann. Verbinde ein Standard-Pera-Konto als Finanzierungsquelle.",
+            "create_card_account_error_body": "Die Kartenerstellung erfordert eine Signatur, die dieser Kontotyp nicht bereitstellen kann. Verbinde ein Standard-Pera-Konto als Finanzierungs\u00ADquelle.",
             "linked_elsewhere_error_title": "Konto bereits verknüpft",
-            "linked_elsewhere_error_body": "Dieses Konto ist bereits mit einem anderen Pera Card Profil verknüpft. Verbinde ein anderes Konto als Finanzierungsquelle.",
+            "linked_elsewhere_error_body": "Dieses Konto ist bereits mit einem anderen Pera Card Profil verknüpft. Verbinde ein anderes Konto als Finanzierungs\u00ADquelle.",
             "create_in_progress_title": "Kartenerstellung läuft bereits",
             "create_in_progress_body": "Eine andere Anfrage erstellt gerade eine Karte für dieses Konto. Warte einen Moment und versuche es erneut.",
             "setup_incomplete_error_title": "Schließe zuerst die Kontoeinrichtung ab",
@@ -2348,7 +2348,7 @@
             "create_card_unavailable_title": "Karte konnte im Netzwerk nicht bestätigt werden",
             "create_card_unavailable_body": "Die Karte wurde nicht erstellt und nichts wurde belastet. Bitte versuche es gleich noch einmal.",
             "auto_funding_degraded_title": "Karte erstellt",
-            "auto_funding_degraded_body": "Auto-Funding konnte gerade nicht aktiviert werden, daher startet deine Karte mit manueller Finanzierung. Du kannst später in den Karteneinstellungen wechseln."
+            "auto_funding_degraded_body": "Auto-Funding konnte gerade nicht aktiviert werden, daher startet deine Karte mit manueller Finanzierung. Du kannst später in den Karten\u00ADeinstellungen wechseln."
         },
         "signing": {
             "title": "Pera Card erstellen",
@@ -2365,10 +2365,10 @@
             "withdraw_cancel_source_description": "Pera Card-Auszahlung abbrechen"
         },
         "auto_funding_signing": {
-            "title": "Anfrage zur automatischen Signaturgenehmigung",
+            "title": "Anfrage zur automatischen Signatur\u00ADgenehmigung",
             "body": "Dadurch kann deine Karte bei Bedarf automatisch Guthaben abbuchen, sodass du nicht jede Aufladung selbst genehmigen musst. Du signierst eine Logic Sig, eine vorab autorisierte Signatur, die diese automatische Abbuchung von deinem verbundenen Konto ermöglicht.",
             "error_title": "Auto-Funding konnte nicht autorisiert werden",
-            "error_body": "Bei der Autorisierung von Auto-Funding ist ein Fehler aufgetreten. Versuche es erneut, oder brich ab, um mit manueller Finanzierung fortzufahren (du kannst später in deinen Karteneinstellungen zu Auto wechseln).",
+            "error_body": "Bei der Autorisierung von Auto-Funding ist ein Fehler aufgetreten. Versuche es erneut, oder brich ab, um mit manueller Finanzierung fortzufahren (du kannst später in deinen Karten\u00ADeinstellungen zu Auto wechseln).",
             "cancel_button": "Abbrechen"
         },
         "connect_account": {
@@ -2379,11 +2379,11 @@
         },
         "tax_id": {
             "navigation_title": "Steuer-ID",
-            "body": "Gib die Steuer-Identifikationsnummer ein, die dir das Land deines steuerlichen Wohnsitzes ausgestellt hat. Sie wird für die Ausstellung deiner Karte benötigt.",
-            "body_us": "Gib deine Sozialversicherungsnummer ein. Sie wird für die Ausstellung deiner Karte benötigt.",
+            "body": "Gib die Steuer-Identifikations\u00ADnummer ein, die dir das Land deines steuerlichen Wohnsitzes ausgestellt hat. Sie wird für die Ausstellung deiner Karte benötigt.",
+            "body_us": "Gib deine Sozial\u00ADversicherungs\u00ADnummer ein. Sie wird für die Ausstellung deiner Karte benötigt.",
             "continue_button": "Weiter",
             "tin_rejected": "Das entspricht nicht dem Format der Steuer-ID für {{country}}. Prüfe sie und versuche es erneut.",
-            "ssn_rejected": "Diese Sozialversicherungsnummer wurde nicht akzeptiert. Prüfe sie und versuche es erneut.",
+            "ssn_rejected": "Diese Sozial\u00ADversicherungs\u00ADnummer wurde nicht akzeptiert. Prüfe sie und versuche es erneut.",
             "confirm_title": "Steuer-ID bestätigen",
             "confirm_body": "Nach dem Speichern kannst du sie nicht mehr ändern. Falls sie falsch ist, wende dich an den Support, um sie korrigieren zu lassen.",
             "confirm_button": "Steuer-ID speichern",
@@ -2393,20 +2393,20 @@
         }
     },
     "notifications": {
-        "empty_title": "Keine aktuellen Benachrichtigungen",
+        "empty_title": "Keine aktuellen Benach\u00ADrichtigungen",
         "empty_body": "Deine letzten Transaktionen, Asset-Anfragen und andere Transaktionen werden hier angezeigt",
-        "unavailable_title": "Benachrichtigungen nicht verfügbar",
-        "unavailable_body": "Benachrichtigungen konnten auf diesem Gerät nicht eingerichtet werden. Überprüfe deine Berechtigungen und Verbindung und versuche es erneut.",
+        "unavailable_title": "Benach\u00ADrichtigungen nicht verfügbar",
+        "unavailable_body": "Benach\u00ADrichtigungen konnten auf diesem Gerät nicht eingerichtet werden. Überprüfe deine Berechtigungen und Verbindung und versuche es erneut.",
         "mark_all_read": "Alle als gelesen markieren"
     },
     "messages": {
         "tabs": {
             "inbox": "Posteingang",
-            "notifications": "Benachrichtigungen"
+            "notifications": "Benach\u00ADrichtigungen"
         },
         "inbox": {
             "empty_title": "Keine ausstehenden Nachrichten",
-            "empty_body": "Im Posteingang warten Assets darauf, dass du sie annimmst: Algorand-Assets, die dir gesendet wurden, bevor du dich für sie angemeldet hast, und Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Auch Einladungen zu Gemeinschaftskonten und Signaturanfragen landen hier.",
+            "empty_body": "Im Posteingang warten Assets darauf, dass du sie annimmst: Algorand-Assets, die dir gesendet wurden, bevor du dich für sie angemeldet hast, und Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Auch Einladungen zu Gemeinschafts\u00ADkonten und Signaturanfragen landen hier.",
             "asa_requests_one": "1 eingehendes Asset",
             "asa_requests_other": "{{count}} eingehende Assets",
             "multisig_sign": {
@@ -2417,20 +2417,20 @@
                 "status_declined": "Abgelehnte Transaktion",
                 "status_confirmed": "Bestätigt"
             },
-            "invitation_title": "<0>Du wurdest eingeladen</0>, einem Gemeinschaftskonto {{address}} beizutreten",
+            "invitation_title": "<0>Du wurdest eingeladen</0>, einem Gemeinschafts\u00ADkonto {{address}} beizutreten",
             "view_invitation_details": "Einladungsdetails anzeigen",
             "info": {
                 "title": "Über den Posteingang",
                 "algorand_title": "Algorand",
-                "algorand_body": "Ein Algorand-Konto muss sich für ein Asset anmelden, bevor es dieses halten kann. Assets, die dir vor deiner Anmeldung gesendet werden, warten hier im Posteingang, bis du sie beanspruchst oder ablehnst. Auch Einladungen zu Gemeinschaftskonten und Signaturanfragen kommen hier an.",
+                "algorand_body": "Ein Algorand-Konto muss sich für ein Asset anmelden, bevor es dieses halten kann. Assets, die dir vor deiner Anmeldung gesendet werden, warten hier im Posteingang, bis du sie beanspruchst oder ablehnst. Auch Einladungen zu Gemeinschafts\u00ADkonten und Signaturanfragen kommen hier an.",
                 "other_networks_title": "Andere Netzwerke",
                 "other_networks_body": "Netzwerke wie Ethereum und Base kennen keine Anmeldung für Assets, daher kann dir jeder ein Token senden. Tokens, die Pera nicht verifiziert hat, warten hier, bis du sie annimmst oder ablehnst. Ein angenommenes Token erscheint in deinen Assets, ein abgelehntes wird ausgeblendet.",
                 "learn_more": "Mehr erfahren"
             }
         },
         "claim": {
-            "asset_transfer_requests_title": "Asset-Übertragungsanfragen",
-            "asset_transfer_request_title": "Asset-Übertragungsanfrage",
+            "asset_transfer_requests_title": "Asset-Übertragungs\u00ADanfragen",
+            "asset_transfer_request_title": "Asset-Übertragungs\u00ADanfrage",
             "senders": "Absender",
             "amount": "Betrag",
             "copy_id": "ID kopieren",
@@ -2445,7 +2445,7 @@
             "success_subtitle": "Deine Transaktion wurde erfolgreich vom Algorand-Netzwerk empfangen",
             "insufficient_native_title": "Nicht genügend {{symbol}}",
             "insufficient_native_claim": "Du hast nicht genügend {{symbol}}, um dieses Asset zu beanspruchen. Füge Guthaben hinzu, um das Mindestguthaben abzudecken.",
-            "insufficient_native_reject": "Du hast nicht genügend {{symbol}}, um dieses Asset abzulehnen. Füge Guthaben hinzu, um die Transaktionsgebühren abzudecken.",
+            "insufficient_native_reject": "Du hast nicht genügend {{symbol}}, um dieses Asset abzulehnen. Füge Guthaben hinzu, um die Transaktions\u00ADgebühren abzudecken.",
             "insufficient_native_cta": "Guthaben hinzufügen",
             "from_sender": "Von {{sender}}",
             "from_senders_one": "Von {{sender}} und {{count}} weiteren",
@@ -2454,7 +2454,7 @@
     },
     "multisig": {
         "create": {
-            "title": "Erstelle ein\nGemeinschaftskonto",
+            "title": "Erstelle ein\nGemeinschafts\u00ADkonto",
             "description": "Wähle die Konten aus, die die Kontrolle teilen und Transaktionen für dieses Konto signieren.",
             "accounts_section": "Konten",
             "accounts_subtitle": "Du musst mindestens zwei Konten hinzufügen",
@@ -2462,7 +2462,7 @@
             "max_participants": "Du hast die maximale Anzahl an Teilnehmern hinzugefügt"
         },
         "introduction": {
-            "title": "Gemeinschaftskonto",
+            "title": "Gemeinschafts\u00ADkonto",
             "bullet_1": "Erhöhte Sicherheit durch mehrere erforderliche Genehmigungen. Ideal für gemeinsam genutzte oder hochwertige Konten.",
             "bullet_2": "Signierer und erforderliche Genehmigungen pro Transaktion festlegen.",
             "bullet_3": "Aktivitäten und Signierer-Aktionen sicher überwachen.",
@@ -2470,12 +2470,12 @@
         },
         "add_participant": {
             "title": "Konto hinzufügen",
-            "cannot_add_multisig_error": "Gemeinschaftskonto kann nicht hinzugefügt werden",
-            "cannot_add_multisig_error_body": "Gemeinschaftskonten können nicht als Teilnehmer eines anderen Gemeinschaftskontos hinzugefügt werden.",
+            "cannot_add_multisig_error": "Gemeinschafts\u00ADkonto kann nicht hinzugefügt werden",
+            "cannot_add_multisig_error_body": "Gemeinschafts\u00ADkonten können nicht als Teilnehmer eines anderen Gemeinschafts\u00ADkontos hinzugefügt werden.",
             "cannot_add_watch_error": "Beobachtungskonto kann nicht hinzugefügt werden",
-            "cannot_add_watch_error_body": "Beobachtungskonten können keine Transaktionen signieren und können daher nicht Teilnehmer eines Gemeinschaftskontos sein.",
+            "cannot_add_watch_error_body": "Beobachtungs\u00ADkonten können keine Transaktionen signieren und können daher nicht Teilnehmer eines Gemeinschafts\u00ADkontos sein.",
             "cannot_add_quantum_error": "Quantum-Konto kann nicht hinzugefügt werden",
-            "cannot_add_quantum_error_body": "Quantum-Schlüssel können nicht an der Multisignatur-Signierung teilnehmen und können daher nicht Teilnehmer eines Gemeinschaftskontos sein."
+            "cannot_add_quantum_error_body": "Quantum-Schlüssel können nicht an der Multisignatur-Signierung teilnehmen und können daher nicht Teilnehmer eines Gemeinschafts\u00ADkontos sein."
         },
         "threshold": {
             "title": "Schwellenwert festlegen",
@@ -2485,9 +2485,9 @@
             "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}})."
         },
         "before_you_create": {
-            "title": "Bevor du ein Gemeinschaftskonto erstellst",
-            "warning_participants": "Sobald du ein Gemeinschaftskonto erstellt hast, kannst du die Teilnehmer nicht mehr ändern.",
-            "warning_rekey": "Sobald du ein Gemeinschaftskonto erstellt hast, kann das Rekeyen eines der teilnehmenden Konten zum Verlust des Zugriffs führen.",
+            "title": "Bevor du ein Gemeinschafts\u00ADkonto erstellst",
+            "warning_participants": "Sobald du ein Gemeinschafts\u00ADkonto erstellt hast, kannst du die Teilnehmer nicht mehr ändern.",
+            "warning_rekey": "Sobald du ein Gemeinschafts\u00ADkonto erstellt hast, kann das Rekeyen eines der teilnehmenden Konten zum Verlust des Zugriffs führen.",
             "learn_more": "Mehr erfahren",
             "proceed": "Fortfahren",
             "go_back": "Zurück und bearbeiten"
@@ -2496,23 +2496,23 @@
             "title": "Benenne dein Konto",
             "description": "Benenne dein Konto, um es bei der Nutzung von Pera Wallet leicht wiederzuerkennen. Diese Namen werden lokal gespeichert und sind nur für dich sichtbar.",
             "finish_button": "Kontoerstellung abschließen",
-            "creating": "Gemeinschaftskonto wird erstellt...",
+            "creating": "Gemeinschafts\u00ADkonto wird erstellt...",
             "error_title": "Konto konnte nicht erstellt werden",
             "duplicate_account_title": "Konto bereits hinzugefügt",
-            "duplicate_account_body": "Ein Gemeinschaftskonto mit diesen Teilnehmern und diesem Schwellenwert befindet sich bereits in deinem Wallet."
+            "duplicate_account_body": "Ein Gemeinschafts\u00ADkonto mit diesen Teilnehmern und diesem Schwellenwert befindet sich bereits in deinem Wallet."
         },
         "import": {
-            "title": "Gemeinschaftskonto",
+            "title": "Gemeinschafts\u00ADkonto",
             "accounts_heading": "Konten ({{count}})",
             "ignore": "Ignorieren",
             "add_to_accounts": "Zu Konten hinzufügen",
-            "already_imported": "Dieses Gemeinschaftskonto befindet sich bereits in deinem Wallet.",
-            "loading": "Gemeinschaftskonto wird geladen…",
-            "error_title": "Gemeinschaftskonto konnte nicht geladen werden",
+            "already_imported": "Dieses Gemeinschafts\u00ADkonto befindet sich bereits in deinem Wallet.",
+            "loading": "Gemeinschafts\u00ADkonto wird geladen…",
+            "error_title": "Gemeinschafts\u00ADkonto konnte nicht geladen werden",
             "error_body": "Bitte überprüfe deine Verbindung und versuche es erneut.",
             "retry": "Erneut versuchen",
-            "address_mismatch_title": "Gemeinschaftskonto konnte nicht verifiziert werden",
-            "address_mismatch_body": "Die Adresse dieses Kontos stimmt nicht mit seinen Teilnehmern und dem Schwellenwert überein. Der Gemeinschaftskonto-Code ist möglicherweise ungültig — bitte den Absender, ihn erneut zu teilen."
+            "address_mismatch_title": "Gemeinschafts\u00ADkonto konnte nicht verifiziert werden",
+            "address_mismatch_body": "Die Adresse dieses Kontos stimmt nicht mit seinen Teilnehmern und dem Schwellenwert überein. Der Gemeinschafts\u00ADkonto-Code ist möglicherweise ungültig — bitte den Absender, ihn erneut zu teilen."
         },
         "edit_participant": {
             "title": "Adresse bearbeiten",
@@ -2538,21 +2538,21 @@
             "share_url": "URL teilen"
         },
         "invitation": {
-            "sheet_title": "Gemeinschaftskonto",
-            "title": "Einladung zum Gemeinschaftskonto",
+            "sheet_title": "Gemeinschafts\u00ADkonto",
+            "title": "Einladung zum Gemeinschafts\u00ADkonto",
             "accounts_heading": "Konten ({{count}})",
             "add_to_accounts": "Zu Konten hinzufügen",
             "ignore": "Ignorieren",
             "ignore_error": "Einladung konnte nicht ignoriert werden. Bitte versuche es erneut.",
-            "accept_success": "Gemeinschaftskonto hinzugefügt",
+            "accept_success": "Gemeinschafts\u00ADkonto hinzugefügt",
             "accept_error": "Konto konnte nicht hinzugefügt werden. Bitte versuche es erneut.",
-            "already_added": "Dieses Gemeinschaftskonto befindet sich bereits in deinem Wallet",
+            "already_added": "Dieses Gemeinschafts\u00ADkonto befindet sich bereits in deinem Wallet",
             "name": {
-                "screen_title": "Gemeinschaftskonto",
-                "title": "Benenne dein Gemeinschaftskonto",
+                "screen_title": "Gemeinschafts\u00ADkonto",
+                "title": "Benenne dein Gemeinschafts\u00ADkonto",
                 "description": "Benenne dein Konto, um es bei der Nutzung von Pera Wallet leicht wiederzuerkennen. Diese Namen werden lokal gespeichert und sind nur für dich sichtbar.",
                 "finish_button": "Fertigstellen",
-                "saving": "Gemeinschaftskonto wird gespeichert..."
+                "saving": "Gemeinschafts\u00ADkonto wird gespeichert..."
             }
         },
         "pending_signatures": {
@@ -2571,7 +2571,7 @@
             "failed_default": "Transaktion fehlgeschlagen",
             "load_error": "Diese Transaktion konnte nicht geladen werden. Sie ist möglicherweise abgelaufen oder wurde entfernt.",
             "cosign_rejected_title": "Signieren nicht möglich",
-            "cosign_rejected_body": "Diese Anfrage enthält eine Transaktion, die das Gemeinschaftskonto nicht autorisiert. Wenn der Absender ein Konto ist, das auf das Gemeinschaftskonto gerekeyt wurde, füge es deinem Wallet hinzu und versuche es erneut.",
+            "cosign_rejected_body": "Diese Anfrage enthält eine Transaktion, die das Gemeinschafts\u00ADkonto nicht autorisiert. Wenn der Absender ein Konto ist, das auf das Gemeinschafts\u00ADkonto gerekeyt wurde, füge es deinem Wallet hinzu und versuche es erneut.",
             "request_open_title": "Schließe zuerst die offene Anfrage",
             "request_open_body": "Schließe die Signaturanfrage ab oder beende sie und öffne den Link erneut.",
             "retry": "Erneut versuchen",
@@ -2596,8 +2596,8 @@
         },
         "cancel_transaction": {
             "button": "Abbrechen",
-            "confirm_title": "Transaktionsanfrage abbrechen",
-            "confirm_body": "Die Transaktionsanfrage wird abgebrochen. Bist du sicher?",
+            "confirm_title": "Transaktions\u00ADanfrage abbrechen",
+            "confirm_body": "Die Transaktions\u00ADanfrage wird abgebrochen. Bist du sicher?",
             "confirm_action": "Ja, abbrechen",
             "keep_waiting": "Weiter warten",
             "error": {
@@ -2635,7 +2635,7 @@
             "title": "Mit Passphrase wiederherstellen",
             "hd_wallet": {
                 "title": "Universal Wallet",
-                "description": "Wallet, mit dem du aus einer einzigen 24-Wort-Wiederherstellungsphrase mehrere Konten über Chains hinweg erstellen kannst"
+                "description": "Wallet, mit dem du aus einer einzigen 24-Wort-Wiederherstellungs\u00ADphrase mehrere Konten über Chains hinweg erstellen kannst"
             },
             "algo25": {
                 "title": "Algo25",
@@ -2648,19 +2648,19 @@
             },
             "twelve_word": {
                 "title": "12-Wort-Passphrase",
-                "description": "Aus einem anderen Wallet importieren, das eine 12-Wort-Wiederherstellungsphrase verwendet"
+                "description": "Aus einem anderen Wallet importieren, das eine 12-Wort-Wiederherstellungs\u00ADphrase verwendet"
             }
         },
         "import_info": {
             "title": "Ein Wallet wiederherstellen",
-            "body": "In den folgenden Schritten gibst du deine Wiederherstellungsphrase ein, um ein Wallet wiederherzustellen. Halte deine Wiederherstellungsphrase bereit, bevor du beginnst.",
+            "body": "In den folgenden Schritten gibst du deine Wiederherstellungs\u00ADphrase ein, um ein Wallet wieder\u00ADherzustellen. Halte deine Wiederherstellungs\u00ADphrase bereit, bevor du beginnst.",
             "button": "Ein Wallet wiederherstellen"
         },
         "import_account": {
-            "title": "Gib deine Wiederherstellungsphrase ein",
+            "title": "Gib deine Wiederherstellungs\u00ADphrase ein",
             "quantum_title": "Gib deine Quantum-Passphrase ein",
             "quantum_info_note": "Eine 25-Wort-Passphrase eines regulären Algorand-Kontos ist kein Quantum-Konto und kann hier nicht importiert werden.",
-            "twelve_word_info_note": "Ein Algorand Secure Backup-Wiederherstellungsschlüssel ist keine Wiederherstellungsphrase und stellt hier keine Konten wieder her. Um ein Backup wiederherzustellen, nutze „Aus Algorand Secure Backup wiederherstellen“.",
+            "twelve_word_info_note": "Ein Algorand Secure Backup-Wiederherstellungs\u00ADschlüssel ist keine Wiederherstellungs\u00ADphrase und stellt hier keine Konten wieder her. Um ein Backup wieder\u00ADherzustellen, nutze „Aus Algorand Secure Backup wiederherstellen“.",
             "importing": "Wallet wird importiert...",
             "button": "Wiederherstellen",
             "failed_title": "Import fehlgeschlagen",
@@ -2739,8 +2739,8 @@
             "import_wallet": "Wallet importieren"
         },
         "terms_sheet": {
-            "title": "Allgemeine Geschäftsbedingungen",
-            "updated_title": "Aktualisierte Allgemeine Geschäftsbedingungen",
+            "title": "Allgemeine Geschäfts\u00ADbedingungen",
+            "updated_title": "Aktualisierte Allgemeine Geschäfts\u00ADbedingungen",
             "agree": "Ich stimme zu"
         },
         "name_account": {
@@ -2803,11 +2803,11 @@
             "import_account_option_title": "Konto importieren",
             "import_account_option_description": "Bestehendes Konto importieren oder deinen Ledger verbinden",
             "qr_scan_invalid_title": "Ungültiger QR-Code",
-            "qr_scan_invalid_body": "Scanne eine Wiederherstellungsphrase oder einen Pera-Wiederherstellungs-QR-Code",
+            "qr_scan_invalid_body": "Scanne eine Wiederherstellungs\u00ADphrase oder einen Pera-Wieder\u00ADherstellungs-QR-Code",
             "qr_scan_invalid_mnemonic_title": "Ungültige Passphrase",
             "qr_scan_invalid_mnemonic_body": "Der gescannte QR-Code enthält eine Passphrase mit einer unerwarteten Anzahl von Wörtern",
-            "qr_scan_unknown_word_body": "Der gescannte QR-Code enthält ein Wort, das nicht in der Wortliste der Wiederherstellungsphrase steht",
-            "qr_scan_invalid_checksum_body": "Die Wörter im gescannten QR-Code ergeben keine gültige Wiederherstellungsphrase",
+            "qr_scan_unknown_word_body": "Der gescannte QR-Code enthält ein Wort, das nicht in der Wortliste der Wiederherstellungs\u00ADphrase steht",
+            "qr_scan_invalid_checksum_body": "Die Wörter im gescannten QR-Code ergeben keine gültige Wiederherstellungs\u00ADphrase",
             "watch_address_option_title": "Adresse beobachten",
             "watch_address_option_description": "Eine Algorand-Adresse durch Angabe ihrer Adresse überwachen",
             "watch_address_option_description_generic": "Ein Konto durch Angabe seiner Adresse überwachen",
@@ -2820,8 +2820,8 @@
             "quantum_account_option_badge": "NEU",
             "quantum_account_option_learn_more": "Mehr erfahren",
             "quantum_creating_title": "Dein Quantum-Konto wird erstellt…",
-            "terms_and_privacy": "Durch das Hinzufügen eines Wallets stimmst du den <0>Allgemeinen Geschäftsbedingungen</0> und der <1>Datenschutzrichtlinie</1> von Pera Wallet zu",
-            "create_multisig_option_title": "Algorand-Gemeinschaftskonto",
+            "terms_and_privacy": "Durch das Hinzufügen eines Wallets stimmst du den <0>Allgemeinen Geschäfts\u00ADbedingungen</0> und der <1>Datenschutz\u00ADrichtlinie</1> von Pera Wallet zu",
+            "create_multisig_option_title": "Algorand-Gemeinschafts\u00ADkonto",
             "create_multisig_option_description": "Neues Algorand-Multisig-Konto mit erhöhter Sicherheit erstellen, das mehrere Signierer erfordert",
             "pera_card_option_title": "Pera Card Konto hinzufügen",
             "pera_card_option_description": "Gib dein Krypto in der realen Welt mit der Pera Card aus",
@@ -2830,7 +2830,7 @@
         "add_account_options": {
             "title": "Konto hinzufügen",
             "multichain_title": "Multichain-Konto",
-            "multichain_description": "Neue Adresse auf allen unterstützten Blockchains erstellen, verknüpft mit deiner bestehenden Wiederherstellungsphrase",
+            "multichain_description": "Neue Adresse auf allen unterstützten Blockchains erstellen, verknüpft mit deiner bestehenden Wiederherstellungs\u00ADphrase",
             "multichain_new_wallet_description": "Mehrere Blockchain-Netzwerke mit einem einzigen Wallet nutzen und verwalten"
         },
         "import_private_key": {
@@ -2841,7 +2841,7 @@
             "submit": "Konto importieren",
             "error_title": "Konto konnte nicht importiert werden",
             "backup_included": "Dieses Konto ist in deinem Cloud-Backup enthalten.",
-            "backup_not_included": "Dieses Konto ist in keinem Cloud-Backup. Um es später wiederherzustellen, nutze „Privaten Schlüssel anzeigen“ in den Kontooptionen und bewahre den Schlüssel sicher auf."
+            "backup_not_included": "Dieses Konto ist in keinem Cloud-Backup. Um es später wieder\u00ADherzustellen, nutze „Privaten Schlüssel anzeigen“ in den Kontooptionen und bewahre den Schlüssel sicher auf."
         },
         "import_account_options": {
             "title": "Konto importieren",
@@ -2875,12 +2875,12 @@
         "asb_import": {
             "info": {
                 "title": "Von Algorand Secure Backup importieren",
-                "body": "Stelle die Konten wieder her, die du in einer Algorand Secure Backup-Datei gesichert hast. Du benötigst die Backup-Datei und den bei der Erstellung des Backups generierten 12-Wort-Wiederherstellungsschlüssel.",
+                "body": "Stelle die Konten wieder her, die du in einer Algorand Secure Backup-Datei gesichert hast. Du benötigst die Backup-Datei und den bei der Erstellung des Backups generierten 12-Wort-Wiederherstellungs\u00ADschlüssel.",
                 "continue": "Weiter"
             },
             "backup": {
                 "title": "Wähle deine Backup-Datei aus",
-                "body": "Wähle deine Backup-Datei aus oder füge sie ein, um dein Wallet wiederherzustellen.",
+                "body": "Wähle deine Backup-Datei aus oder füge sie ein, um dein Wallet wieder\u00ADherzustellen.",
                 "pick_file_button": "Backup-Datei auswählen",
                 "paste_button": "Backup-Dateitext einfügen",
                 "continue": "Weiter",
@@ -2891,34 +2891,34 @@
                     "not_base64": "Die Datei entspricht nicht dem erwarteten Algorand Secure Backup-Format.",
                     "malformed_envelope": "Die Datei ist kein gültiges Algorand Secure Backup.",
                     "unsupported_version": "Diese Backup-Datei verwendet eine nicht unterstützte Version.",
-                    "unsupported_suite": "Diese Backup-Datei verwendet eine nicht unterstützte Verschlüsselungssuite.",
-                    "invalid_recovery_key": "Der eingegebene Wiederherstellungsschlüssel ist ungültig.",
-                    "decryption_failed": "Der Wiederherstellungsschlüssel konnte dieses Backup nicht entsperren.",
-                    "malformed_payload": "Die Backup-Datei enthält keine wiederherstellbaren Konten.",
+                    "unsupported_suite": "Diese Backup-Datei verwendet eine nicht unterstützte Verschlüsselungs\u00ADsuite.",
+                    "invalid_recovery_key": "Der eingegebene Wiederherstellungs\u00ADschlüssel ist ungültig.",
+                    "decryption_failed": "Der Wiederherstellungs\u00ADschlüssel konnte dieses Backup nicht entsperren.",
+                    "malformed_payload": "Die Backup-Datei enthält keine wieder\u00ADherstellbaren Konten.",
                     "empty_clipboard": "In der Zwischenablage befindet sich nichts zum Einfügen.",
                     "read_failed": "Die Datei konnte nicht gelesen werden."
                 },
                 "pick_file_button_new_tab": "Neuen Tab öffnen, um deine Backup-Datei auszuwählen"
             },
             "key": {
-                "title": "Gib deinen 12-Wort-Wiederherstellungsschlüssel ein",
-                "body": "Gib den 12-Wort-Wiederherstellungsschlüssel ein, der bei der Erstellung der Algorand Secure Backup-Datei generiert wurde.",
+                "title": "Gib deinen 12-Wort-Wiederherstellungs\u00ADschlüssel ein",
+                "body": "Gib den 12-Wort-Wiederherstellungs\u00ADschlüssel ein, der bei der Erstellung der Algorand Secure Backup-Datei generiert wurde.",
                 "continue": "Weiter",
                 "decrypting": "Dein Backup wird entsperrt…",
-                "too_many_words_title": "Ungültiger Wiederherstellungsschlüssel",
-                "too_many_words_body": "Der eingefügte Wiederherstellungsschlüssel enthält zu viele Wörter.",
-                "insufficient_slots_title": "Ungültiger Wiederherstellungsschlüssel",
-                "insufficient_slots_body": "Der eingefügte Wiederherstellungsschlüssel passt nicht in die verbleibenden Plätze.",
+                "too_many_words_title": "Ungültiger Wiederherstellungs\u00ADschlüssel",
+                "too_many_words_body": "Der eingefügte Wiederherstellungs\u00ADschlüssel enthält zu viele Wörter.",
+                "insufficient_slots_title": "Ungültiger Wiederherstellungs\u00ADschlüssel",
+                "insufficient_slots_body": "Der eingefügte Wiederherstellungs\u00ADschlüssel passt nicht in die verbleibenden Plätze.",
                 "errors": {
                     "title": "Backup konnte nicht entsperrt werden",
                     "empty_file": "Die Backup-Datei ist leer.",
                     "not_base64": "Die Backup-Datei ist ungültig.",
                     "malformed_envelope": "Die Backup-Datei ist ungültig.",
                     "unsupported_version": "Diese Backup-Datei verwendet eine nicht unterstützte Version.",
-                    "unsupported_suite": "Diese Backup-Datei verwendet eine nicht unterstützte Verschlüsselungssuite.",
-                    "invalid_recovery_key": "Der 12-Wort-Wiederherstellungsschlüssel ist ungültig.",
-                    "decryption_failed": "Dieser Wiederherstellungsschlüssel entsperrt dieses Backup nicht. Überprüfe jedes Wort und versuche es erneut.",
-                    "malformed_payload": "Das Backup enthielt keine wiederherstellbaren Konten."
+                    "unsupported_suite": "Diese Backup-Datei verwendet eine nicht unterstützte Verschlüsselungs\u00ADsuite.",
+                    "invalid_recovery_key": "Der 12-Wort-Wiederherstellungs\u00ADschlüssel ist ungültig.",
+                    "decryption_failed": "Dieser Wiederherstellungs\u00ADschlüssel entsperrt dieses Backup nicht. Überprüfe jedes Wort und versuche es erneut.",
+                    "malformed_payload": "Das Backup enthielt keine wieder\u00ADherstellbaren Konten."
                 }
             },
             "select": {
@@ -3008,8 +3008,8 @@
         },
         "watch_account": {
             "info_title": "Beobachtungskonto",
-            "info_description": "Überwache die Aktivität eines Kontos, ohne eine Wiederherstellungsphrase zu benötigen. Dies ist nützlich zur Überwachung von Assets, die in Cold Storage aufbewahrt werden.",
-            "info_warning": "Wenn du nicht über die entsprechende Wiederherstellungsphrase verfügst, sende keine Assets an dieses Konto.",
+            "info_description": "Überwache die Aktivität eines Kontos, ohne eine Wiederherstellungs\u00ADphrase zu benötigen. Dies ist nützlich zur Überwachung von Assets, die in Cold Storage aufbewahrt werden.",
+            "info_warning": "Wenn du nicht über die entsprechende Wiederherstellungs\u00ADphrase verfügst, sende keine Assets an dieses Konto.",
             "info_button": "Beobachtungskonto erstellen",
             "title": "Beobachtungskonto\nerstellen",
             "description": "Du erstellst eine schreibgeschützte Ansicht eines Algorand-Kontos.",
@@ -3028,7 +3028,7 @@
         "partial_total": "Bestände ohne Preis nicht enthalten",
         "info": {
             "title": "So berechnen wir den Portfoliowert",
-            "body": "Der Gesamtportfoliowert wird berechnet, indem der Wert aller Assets und des verfügbaren Algo in deinen Konten addiert wird, ausgenommen Beobachtungskonten.\n\nAsset-Werte werden anhand täglicher Werte von mehreren Ökosystem-Partnern berechnet. Da einige Asset-Werte nicht verfügbar sind, sollte der Gesamtportfoliowert als Schätzung betrachtet werden."
+            "body": "Der Gesamt\u00ADportfolio\u00ADwert wird berechnet, indem der Wert aller Assets und des verfügbaren Algo in deinen Konten addiert wird, ausgenommen Beobachtungs\u00ADkonten.\n\nAsset-Werte werden anhand täglicher Werte von mehreren Ökosystem-Partnern berechnet. Da einige Asset-Werte nicht verfügbar sind, sollte der Gesamt\u00ADportfolio\u00ADwert als Schätzung betrachtet werden."
         }
     },
     "prompts": {
@@ -3083,7 +3083,7 @@
                 "learn_more": "Mehr erfahren",
                 "expect_label": "Was dich erwartet",
                 "expect_1": "Künftige Transaktionen dieses Kontos können nur noch mit dem Schlüssel des neuen Kontos signiert werden.",
-                "expect_2": "Sichere die Wiederherstellungsphrase dieses neuen Kontos, bevor du fortfährst. Verlierst du sie, verlierst du die Möglichkeit, für dieses Konto zu signieren, auch wenn sonst alles daran unverändert bleibt.",
+                "expect_2": "Sichere die Wiederherstellungs\u00ADphrase dieses neuen Kontos, bevor du fortfährst. Verlierst du sie, verlierst du die Möglichkeit, für dieses Konto zu signieren, auch wenn sonst alles daran unverändert bleibt.",
                 "expect_3": "Die Adresse, die Guthaben und die Konfiguration deines Kontos ändern sich nicht.",
                 "expect_4": "Wenn du dieses Konto später schließt, wird das Rekey entfernt. Sobald die Adresse wieder Guthaben erhält, liegt die Kontrolle beim ursprünglichen Schlüssel und nicht bei dem Konto, das du jetzt einrichtest.",
                 "cta": "Vorgang starten"
@@ -3100,7 +3100,7 @@
                 "learn_more": "Mehr erfahren",
                 "summary_label": "Zusammenfassung des Rekeys",
                 "current_auth_label": "Derzeit rekeyed zu",
-                "fee_label": "Transaktionsgebühr",
+                "fee_label": "Transaktions\u00ADgebühr",
                 "cta": "Bestätigen",
                 "replace_warning": {
                     "title": "Dein vorheriger Rekey wird ersetzt",
@@ -3123,7 +3123,7 @@
                 "learn_more": "Mehr erfahren",
                 "expect_label": "Was dich erwartet",
                 "expect_1": "Künftige Algorand-Transaktionen dieses Kontos können nur noch mit dem Post-Quanten-Schlüssel des Quantum-Kontos signiert werden.",
-                "expect_2": "Sichere die 25-Wort-Wiederherstellungsphrase dieses Kontos, bevor du fortfährst. Verlierst du sie, verlierst du die Möglichkeit, für dieses Konto zu signieren, auch wenn sonst alles daran unverändert bleibt.",
+                "expect_2": "Sichere die 25-Wort-Wiederherstellungs\u00ADphrase dieses Kontos, bevor du fortfährst. Verlierst du sie, verlierst du die Möglichkeit, für dieses Konto zu signieren, auch wenn sonst alles daran unverändert bleibt.",
                 "expect_3": "Die Adresse, die Guthaben und die Konfiguration deines Kontos ändern sich nicht.",
                 "expect_4": "Künftige Transaktionen zahlen eine höhere Mindest-Netzwerkgebühr, und ein späteres Rekey zurück zu einem Standard-Konto erfordert selbst eine quantensignierte Transaktion.",
                 "expect_other_networks_title": "Das schützt deine Algorand-Adresse.",
@@ -3143,7 +3143,7 @@
                 "learn_more": "Mehr erfahren",
                 "summary_label": "Zusammenfassung des Rekeys",
                 "current_auth_label": "Derzeit rekeyed zu",
-                "fee_label": "Transaktionsgebühr",
+                "fee_label": "Transaktions\u00ADgebühr",
                 "cta": "Bestätigen",
                 "replace_warning": {
                     "title": "Dein vorheriger Rekey wird ersetzt",
@@ -3161,29 +3161,29 @@
         },
         "to_shared": {
             "intro": {
-                "title": "Zu Gemeinschaftskonto rekeyen",
-                "body": "Verwende die Signierer eines Gemeinschaftskontos, um Transaktionen für dieses Konto zu autorisieren.",
+                "title": "Zu Gemeinschafts\u00ADkonto rekeyen",
+                "body": "Verwende die Signierer eines Gemeinschafts\u00ADkontos, um Transaktionen für dieses Konto zu autorisieren.",
                 "learn_more": "Mehr erfahren",
                 "expect_label": "Was dich erwartet",
-                "expect_1": "Zukünftige Transaktionen werden von den Signierern des gewählten Gemeinschaftskontos signiert.",
+                "expect_1": "Zukünftige Transaktionen werden von den Signierern des gewählten Gemeinschafts\u00ADkontos signiert.",
                 "expect_2": "Dieses Konto kann Transaktionen nicht mehr eigenständig signieren.",
                 "expect_3": "Der öffentliche Schlüssel, die Guthaben und die Konfiguration deines Kontos ändern sich nicht.",
                 "cta": "Vorgang starten"
             },
             "select": {
-                "title": "Gemeinschaftskonto auswählen",
-                "subtitle": "Wähle das Gemeinschaftskonto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
-                "empty": "Keine Gemeinschaftskonten gefunden. Erstelle zuerst ein Gemeinschaftskonto.",
-                "empty_title": "Noch keine Gemeinschaftskonten",
-                "empty_action": "Gemeinschaftskonto erstellen"
+                "title": "Gemeinschafts\u00ADkonto auswählen",
+                "subtitle": "Wähle das Gemeinschafts\u00ADkonto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
+                "empty": "Keine Gemeinschafts\u00ADkonten gefunden. Erstelle zuerst ein Gemeinschafts\u00ADkonto.",
+                "empty_title": "Noch keine Gemeinschafts\u00ADkonten",
+                "empty_action": "Gemeinschafts\u00ADkonto erstellen"
             },
             "confirm": {
                 "title": "Rekey bestätigen",
-                "body": "Du bist dabei, dieses Konto zu einem Gemeinschaftskonto zu rekeyen.",
+                "body": "Du bist dabei, dieses Konto zu einem Gemeinschafts\u00ADkonto zu rekeyen.",
                 "learn_more": "Mehr erfahren",
                 "summary_label": "Zusammenfassung des Rekeys",
                 "current_auth_label": "Derzeit rekeyed zu",
-                "fee_label": "Transaktionsgebühr",
+                "fee_label": "Transaktions\u00ADgebühr",
                 "cta": "Bestätigen",
                 "replace_warning": {
                     "title": "Dein vorheriger Rekey wird ersetzt",
@@ -3223,7 +3223,7 @@
                 "learn_more": "Mehr erfahren",
                 "summary_label": "Zusammenfassung des Rekeys",
                 "current_auth_label": "Derzeit rekeyed zu",
-                "fee_label": "Transaktionsgebühr",
+                "fee_label": "Transaktions\u00ADgebühr",
                 "cta": "Bestätigen",
                 "replace_warning": {
                     "title": "Dein vorheriger Rekey wird ersetzt",
@@ -3264,7 +3264,7 @@
                 "body": "Du bist dabei, den Rekey-Vorgang dieses Kontos rückgängig zu machen. Du rekeyst das Konto mit seiner autorisierten Adresse wieder zurück auf sich selbst. <0>Mehr erfahren</0>",
                 "summary_label": "Rekey rückgängig machen",
                 "current_auth_label": "Derzeit rekeyed zu",
-                "fee_label": "Transaktionsgebühr",
+                "fee_label": "Transaktions\u00ADgebühr",
                 "cta": "Weiter"
             },
             "warning": {
@@ -3319,17 +3319,17 @@
         "cloud_backup": "Cloud-Backup",
         "launch_settings": "Starteinstellung",
         "advanced_preferences": "Erweiterte Einstellungen",
-        "confirmation_action": "Bestätigungsaktion",
+        "confirmation_action": "Bestätigungs\u00ADaktion",
         "security": "Sicherheit",
-        "notifications": "Benachrichtigungen",
+        "notifications": "Benach\u00ADrichtigungen",
         "wallet_connect": "Wallet Connect",
-        "wallet_connect_details": "Verbindungsdetails",
+        "wallet_connect_details": "Verbindungs\u00ADdetails",
         "passkeys": "Passkeys",
         "connections": "Verbindungen",
         "currency": "Währung",
         "theme": "Design",
         "language": "Sprache",
-        "developer_settings": "Entwicklereinstellungen",
+        "developer_settings": "Entwickler\u00ADeinstellungen",
         "node_settings": "Entwicklermodus",
         "feature_flags": "Feature Flags",
         "debug_tools": "Debug-Tools",
@@ -3375,7 +3375,7 @@
             "tryagain_in": "Erneut versuchen in",
             "reset_button": "Alle Daten zurücksetzen",
             "confirm_title": "Alle Daten auf diesem Gerät löschen?",
-            "confirm_message": "Alle Wallets auf diesem Gerät werden entfernt. Jede Wallet, deren Wiederherstellungsphrase nicht gesichert ist, kann nicht wiederhergestellt werden. Dies kann nicht rückgängig gemacht werden.",
+            "confirm_message": "Alle Wallets auf diesem Gerät werden entfernt. Jede Wallet, deren Wiederherstellungs\u00ADphrase nicht gesichert ist, kann nicht wiederhergestellt werden. Dies kann nicht rückgängig gemacht werden.",
             "confirm_slide": "Zum Löschen aller Daten wischen"
         },
         "biometric": {
@@ -3386,12 +3386,12 @@
         "biometrics_disabled": {
             "title": "Biometrische Entsperrung ist aus",
             "body_enrollment-changed": "Die biometrischen Einstellungen deines Geräts haben sich geändert, daher hat Pera die biometrische Entsperrung deaktiviert. Aktiviere sie wieder, um weiterhin biometrisch zu entsperren.",
-            "body_weak-biometric": "Pera benötigt einen Fingerabdruck oder eine andere starke Biometrie, um deine Wallet zu entsperren. Deshalb wurde die biometrische Entsperrung deaktiviert. Richte sie in den Geräteeinstellungen ein und aktiviere sie danach wieder.",
+            "body_weak-biometric": "Pera benötigt einen Fingerabdruck oder eine andere starke Biometrie, um deine Wallet zu entsperren. Deshalb wurde die biometrische Entsperrung deaktiviert. Richte sie in den Geräte\u00ADeinstellungen ein und aktiviere sie danach wieder.",
             "confirm": "Wieder aktivieren",
             "cancel": "Jetzt nicht",
             "unavailable_title": "Biometrie nicht verfügbar",
-            "unavailable_body": "Aktiviere Face ID oder Touch ID für Pera in den Geräteeinstellungen und schalte die biometrische Entsperrung danach wieder ein.",
-            "body_not-available": "Die biometrische Entsperrung funktioniert nicht, weil auf deinem Gerät keine Biometrie für Pera eingerichtet ist. Richte sie in den Geräteeinstellungen ein und aktiviere sie hier wieder.",
+            "unavailable_body": "Aktiviere Face ID oder Touch ID für Pera in den Geräte\u00ADeinstellungen und schalte die biometrische Entsperrung danach wieder ein.",
+            "body_not-available": "Die biometrische Entsperrung funktioniert nicht, weil auf deinem Gerät keine Biometrie für Pera eingerichtet ist. Richte sie in den Geräte\u00ADeinstellungen ein und aktiviere sie hier wieder.",
             "body_rebind-required": "Pera muss die biometrische Entsperrung auf diesem Gerät erneut einrichten. Aktiviere sie wieder, um weiterhin biometrisch zu entsperren."
         }
     },
@@ -3441,7 +3441,7 @@
             "title": "Transaktionstipps",
             "preamble": "Beachte ein paar Tipps, bevor du deine Transaktion abschließt",
             "tip_1": "Wenn du zum ersten Mal an eine Adresse sendest, ist es sinnvoll, vor einem größeren Betrag eine kleine Testtransaktion zu senden.",
-            "tip_2": "Börsen ändern häufig ihre Einzahlungsadressen, und gespeicherte Börsenadressen werden möglicherweise nicht mehr verwendet. <0>Stelle sicher, dass du an die richtige Adresse sendest</0>",
+            "tip_2": "Börsen ändern häufig ihre Einzahlungs\u00ADadressen, und gespeicherte Börsenadressen werden möglicherweise nicht mehr verwendet. <0>Stelle sicher, dass du an die richtige Adresse sendest</0>",
             "more_info": "Weitere Informationen zum Transagieren findest du <0>hier</0>",
             "i_understand": "Ich verstehe"
         },
@@ -3455,11 +3455,11 @@
             "exceeds_max_title": "Unzureichendes Guthaben",
             "exceeds_max_body": "Der Betrag übersteigt dein verfügbares Guthaben.",
             "min_balance_title": "Mindestguthaben",
-            "min_balance_amount": "Basierend auf deiner Kontokonfiguration beträgt dein Mindestguthaben {{minBalance}}.",
-            "min_balance_body": "Wenn du auf Weiter tippst, wird dein Transaktionsbetrag angepasst, um das erforderliche Mindestguthaben der Algorand-Blockchain zu erhalten. Du kannst diese Änderung im nächsten Schritt in der Vorschau sehen.",
+            "min_balance_amount": "Basierend auf deiner Konto\u00ADkonfiguration beträgt dein Mindestguthaben {{minBalance}}.",
+            "min_balance_body": "Wenn du auf Weiter tippst, wird dein Transaktions\u00ADbetrag angepasst, um das erforderliche Mindestguthaben der Algorand-Blockchain zu erhalten. Du kannst diese Änderung im nächsten Schritt in der Vorschau sehen.",
             "rekeyed_min_balance_title": "Mindestguthaben",
             "rekeyed_min_balance_amount": "Dieses Konto ist rekeyed und muss sein Mindestguthaben von {{minBalance}} halten.",
-            "rekeyed_min_balance_body": "Wenn du auf Weiter tippst, wird dein Transaktionsbetrag angepasst, um das erforderliche Mindestguthaben zu halten. Ein rekeyed Konto kann nicht geschlossen werden."
+            "rekeyed_min_balance_body": "Wenn du auf Weiter tippst, wird dein Transaktions\u00ADbetrag angepasst, um das erforderliche Mindestguthaben zu halten. Ein rekeyed Konto kann nicht geschlossen werden."
         },
         "destination": {
             "error_title": "Etwas ist schiefgelaufen",
@@ -3540,7 +3540,7 @@
             "subtitle": "Deine Transaktion wurde erfolgreich vom Netzwerk {{network}} empfangen",
             "pending_title": "Transaktion gesendet",
             "pending_subtitle": "Deine Transaktion wurde an das Netzwerk {{network}} gesendet und wartet auf Bestätigung.",
-            "view_in_explorer": "Transaktionsdetails im Pera Explorer anzeigen",
+            "view_in_explorer": "Transaktions\u00ADdetails im Pera Explorer anzeigen",
             "view_on_explorer": "Auf {{explorer}} anzeigen",
             "done": "Fertig"
         },
@@ -3569,8 +3569,8 @@
             "description": "Der Empfänger ist nicht für dieses Asset angemeldet. Du kannst es stattdessen an seinen Asset-Posteingang senden.",
             "read_more": "Mehr lesen",
             "recipient_label": "An",
-            "fees_label": "Protokoll- & Mindestguthabengebühren",
-            "disclaimer": "Die obige Gebühr wird verwendet, um die Mindestguthabenanforderungen des Empfängers zu decken. Wenn der Empfänger das Asset ablehnt, erhältst du nichts zurück."
+            "fees_label": "Protokoll- & Mindest\u00ADguthaben\u00ADgebühren",
+            "disclaimer": "Die obige Gebühr wird verwendet, um die Mindest\u00ADguthaben\u00ADanforderungen des Empfängers zu decken. Wenn der Empfänger das Asset ablehnt, erhältst du nichts zurück."
         },
         "asset_inbox_warning": {
             "title": "Warnung",
@@ -3615,7 +3615,7 @@
             "cloud_backup_on": "An",
             "cloud_backup_off": "Aus",
             "security_title": "Sicherheit",
-            "notifications_title": "Benachrichtigungen",
+            "notifications_title": "Benach\u00ADrichtigungen",
             "scan_rekeyed_title": "Nach rekeyed Konten suchen",
             "import_legacy_wallets_title": "Wallets aus der vorherigen Version importieren",
             "wallet_connect_title": "WalletConnect-Sitzungen",
@@ -3628,9 +3628,9 @@
             "language_title": "Sprache",
             "support_section": "Support",
             "rate_title": "Pera Wallet bewerten",
-            "terms_title": "Allgemeine Geschäftsbedingungen",
-            "privacy_title": "Datenschutzrichtlinie",
-            "developer_title": "Entwicklereinstellungen",
+            "terms_title": "Allgemeine Geschäfts\u00ADbedingungen",
+            "privacy_title": "Datenschutz\u00ADrichtlinie",
+            "developer_title": "Entwickler\u00ADeinstellungen",
             "remove_all_accounts": "Alle Daten entfernen und abmelden",
             "remove_title": "Alle Daten löschen",
             "remove_message": "Du bist dabei, alle Daten im Wallet zu löschen, einschließlich deiner gespeicherten Konten.  Stelle sicher, dass du die Passphrasen deiner Konten an anderer Stelle gespeichert hast, bevor du bestätigst.  Du kannst deine Konten andernfalls nicht wiederherstellen.  Möchtest du wirklich fortfahren?",
@@ -3646,7 +3646,7 @@
         },
         "advanced": {
             "launch_label": "Starteinstellung",
-            "confirmation_label": "Bestätigungsaktion",
+            "confirmation_label": "Bestätigungs\u00ADaktion",
             "haptics_label": "Haptisches Feedback"
         },
         "launch": {
@@ -3677,12 +3677,12 @@
                 "developer_mode_title": "Entwicklermodus",
                 "developer_mode_body": "Stellt Pera auf TestNet oder auf das Netzwerk um, das du unten wählst. Schalte den Modus aus, um zu MainNet zurückzukehren.",
                 "default_network_label": "{{network}} (Standard)",
-                "custom_label": "Benutzerdefiniertes Netzwerk",
+                "custom_label": "Benutzer\u00ADdefiniertes Netzwerk",
                 "non_mainnet_warning_title": "Eingeschränkte Unterstützung außerhalb von MainNet",
-                "non_mainnet_warning_body": "MainNet ist das einzige vollständig unterstützte Netzwerk. Funktionen, die auf Pera-Dienste angewiesen sind — Asset-Details, Tauschen, Kauf, Karte, Staking und Posteingang — sind auf TestNet eingeschränkt und auf BetaNet sowie benutzerdefinierten Nodes nicht verfügbar.",
+                "non_mainnet_warning_body": "MainNet ist das einzige vollständig unterstützte Netzwerk. Funktionen, die auf Pera-Dienste angewiesen sind — Asset-Details, Tauschen, Kauf, Karte, Staking und Posteingang — sind auf TestNet eingeschränkt und auf BetaNet sowie benutzer\u00ADdefinierten Nodes nicht verfügbar.",
                 "enable_developer_mode": "Entwicklermodus aktivieren",
                 "disable_developer_mode": "Entwicklermodus deaktivieren",
-                "custom_sheet_title": "Benutzerdefiniertes Netzwerk konfigurieren",
+                "custom_sheet_title": "Benutzer\u00ADdefiniertes Netzwerk konfigurieren",
                 "algod_url_label": "Algod-URL",
                 "indexer_url_label": "Indexer-URL",
                 "algod_token_label": "Algod-Token (optional)",
@@ -3722,7 +3722,7 @@
             "app_integrity_expiry": "Ablauf: {{value}}",
             "app_integrity_error": "Fehler: {{value}}",
             "app_integrity_verify_label": "Verifizieren:",
-            "app_integrity_verify_error": "Verifizierungsfehler: {{value}}",
+            "app_integrity_verify_error": "Verifizierungs\u00ADfehler: {{value}}",
             "app_integrity_none": "keine",
             "app_integrity_verify_ok": "ok",
             "app_integrity_verify_failed": "fehlgeschlagen",
@@ -3749,41 +3749,41 @@
             "disabled": "Deaktiviert"
         },
         "security": {
-            "security_settings_section": "Sicherheitseinstellungen",
+            "security_settings_section": "Sicherheits\u00ADeinstellungen",
             "enable_pin_security": "PIN-Code aktivieren",
             "change_pin": "PIN-Code festlegen/ändern",
             "enable_biometrics": "Biometrie aktivieren",
             "antispam_section": "Anti-Spam-Schutz",
             "enable_rekey_support": "Rekey-Unterstützung aktivieren",
-            "enable_rekey_support_description": "Sobald du dies aktivierst, kannst du Transaktionsanfragen zum Rekeyen deines Kontos bestätigen. Dadurch erhält eine andere Adresse die Kontrolle über dein Konto.",
+            "enable_rekey_support_description": "Sobald du dies aktivierst, kannst du Transaktions\u00ADanfragen zum Rekeyen deines Kontos bestätigen. Dadurch erhält eine andere Adresse die Kontrolle über dein Konto.",
             "biometric_error_title": "Authentifizierung fehlgeschlagen.",
             "biometric_error_message": "Wir konnten dich nicht authentifizieren.  Bitte versuche es erneut.",
             "biometric_weak_title": "Stärkere Biometrie erforderlich",
             "biometric_weak_message": "Pera benötigt einen Fingerabdruck oder eine andere starke biometrische Methode, um dein Wallet zu entsperren. Füge einen Fingerabdruck in den biometrischen Einstellungen deines Geräts hinzu und aktiviere dies erneut.",
             "biometric_unconfirmed_title": "Entsperre zuerst dein Gerät",
-            "biometric_unconfirmed_message": "Die Biometrie deines Geräts ist gesperrt. Entsperre dein Gerät mit deinem Passcode, um sie wiederherzustellen, und aktiviere dies dann erneut.",
-            "advanced_security_settings": "Erweiterte Sicherheitseinstellungen",
+            "biometric_unconfirmed_message": "Die Biometrie deines Geräts ist gesperrt. Entsperre dein Gerät mit deinem Passcode, um sie wieder\u00ADherzustellen, und aktiviere dies dann erneut.",
+            "advanced_security_settings": "Erweiterte Sicherheits\u00ADeinstellungen",
             "enable_asset_freeze_support": "Asset-Freeze-Unterstützung aktivieren",
-            "enable_asset_freeze_support_description": "Sobald du dies aktivierst, kannst du Transaktionsanfragen zum Einfrieren oder Auftauen von Assets auf Konten bestätigen. Dies kann verhindern, dass das Zielkonto mit dem angegebenen Asset transagiert.",
+            "enable_asset_freeze_support_description": "Sobald du dies aktivierst, kannst du Transaktions\u00ADanfragen zum Einfrieren oder Auftauen von Assets auf Konten bestätigen. Dies kann verhindern, dass das Zielkonto mit dem angegebenen Asset transagiert.",
             "shake_to_lock": "Schütteln zum Sperren",
             "shake_to_lock_description": "Sperrt das Wallet automatisch, wenn das Telefon geschüttelt oder ruckartig bewegt wird. Nützlich, wenn das Telefon entrissen wird oder du es schnell von einem beliebigen Bildschirm aus sperren möchtest.",
             "shake_to_lock_info_title": "Schütteln zum Sperren",
             "shake_to_lock_info_body": "Wenn dies aktiviert ist, achtet Pera mithilfe des Bewegungssensors des Telefons auf plötzliche Bewegungen, solange das Wallet geöffnet ist. Ein kräftiges Schütteln oder ein ruckartiger Stoß sperrt das Wallet sofort, sodass du dein Telefon schütteln kannst, um es schnell zu sperren. Erfordert eine aktivierte PIN.",
             "shake_to_lock_requires_pin": "Aktiviere die PIN, um diese Funktion zu nutzen.",
             "duress_pin": "Notfall-PIN",
-            "duress_pin_description": "Eine alternative PIN, die das Wallet bei Eingabe auf dem Sperrbildschirm stillschweigend löscht. Gelöschte Daten können nicht wiederhergestellt werden — stelle sicher, dass du deine Wiederherstellungsphrase gesichert hast, bevor du dies aktivierst.",
+            "duress_pin_description": "Eine alternative PIN, die das Wallet bei Eingabe auf dem Sperrbildschirm stillschweigend löscht. Gelöschte Daten können nicht wiederhergestellt werden — stelle sicher, dass du deine Wiederherstellungs\u00ADphrase gesichert hast, bevor du dies aktivierst.",
             "duress_pin_info_title": "Notfall-PIN",
-            "duress_pin_info_body": "Richte eine alternative PIN ein, die du unter Zwang eingeben kannst. Wenn du sie jemals anstelle deiner echten PIN auf dem Sperrbildschirm eingibst, löscht Pera stillschweigend alle deine Konten und ersetzt sie durch ein leeres, neues Wallet, sodass es so aussieht, als hättest du einfach kein Guthaben. Du kannst die Biometrie aktiviert lassen, wenn du möchtest — brich unter Zwang die biometrische Aufforderung ab und gib die Notfall-PIN manuell ein. Die Notfall-PIN muss sich von deiner regulären PIN unterscheiden.\n\nWichtig: Eine Notfalllöschung ist endgültig. Alles, was nur auf diesem Gerät gespeichert ist (Konten, die du nicht anderweitig gesichert hast), kann danach nicht wiederhergestellt werden. Stelle sicher, dass du deine Wiederherstellungsphrase gespeichert hast, bevor du dies aktivierst.",
+            "duress_pin_info_body": "Richte eine alternative PIN ein, die du unter Zwang eingeben kannst. Wenn du sie jemals anstelle deiner echten PIN auf dem Sperrbildschirm eingibst, löscht Pera stillschweigend alle deine Konten und ersetzt sie durch ein leeres, neues Wallet, sodass es so aussieht, als hättest du einfach kein Guthaben. Du kannst die Biometrie aktiviert lassen, wenn du möchtest — brich unter Zwang die biometrische Aufforderung ab und gib die Notfall-PIN manuell ein. Die Notfall-PIN muss sich von deiner regulären PIN unterscheiden.\n\nWichtig: Eine Notfalllöschung ist endgültig. Alles, was nur auf diesem Gerät gespeichert ist (Konten, die du nicht anderweitig gesichert hast), kann danach nicht wiederhergestellt werden. Stelle sicher, dass du deine Wiederherstellungs\u00ADphrase gespeichert hast, bevor du dies aktivierst.",
             "duress_pin_requires_pin": "Aktiviere die PIN, um diese Funktion zu nutzen.",
             "duress_pin_matches_regular": "Deine Notfall-PIN muss sich von deiner regulären PIN unterscheiden."
         },
         "notifications": {
-            "push_notifications": "Push-Benachrichtigungen",
-            "account_notifications": "Benachrichtigungen anzeigen für",
-            "network_notifications": "Benachrichtigungen anzeigen auf",
-            "push_service_unavailable": "Dieser Browser stellt keine Push-Benachrichtigungen zu. Aktiviere in Brave in den Datenschutzeinstellungen „Google-Dienste für Push-Benachrichtigungen verwenden“ und öffne Pera dann erneut.",
+            "push_notifications": "Push-Benach\u00ADrichtigungen",
+            "account_notifications": "Benach\u00ADrichtigungen anzeigen für",
+            "network_notifications": "Benach\u00ADrichtigungen anzeigen auf",
+            "push_service_unavailable": "Dieser Browser stellt keine Push-Benach\u00ADrichtigungen zu. Aktiviere in Brave in den Datenschutz\u00ADeinstellungen „Google-Dienste für Push-Benach\u00ADrichtigungen verwenden“ und öffne Pera dann erneut.",
             "no_accounts": "Keine Konten gefunden.",
-            "no_accounts_body": "Keine Konten gefunden. Füge ein Konto hinzu, um Benachrichtigungseinstellungen zu verwalten."
+            "no_accounts_body": "Keine Konten gefunden. Füge ein Konto hinzu, um Benachrichtigungs\u00ADeinstellungen zu verwalten."
         },
         "passkeys": {
             "empty_title": "Noch keine Passkeys",
@@ -3791,8 +3791,8 @@
             "disabled_body_ios": "Speichere deine Passkeys für jede Website direkt in deiner Pera Wallet und verwende sie zur Anmeldung mit TouchID oder FaceID.",
             "disabled_body_android": "Speichere deine Passkeys für jede Website direkt in deiner Pera Wallet und verwende sie zur Anmeldung mit Fingerabdruck oder Gesichtsscan.",
             "disabled_info_header": "Passkeys aktivieren",
-            "disabled_info_body_ios": "Du kannst Passkeys für Pera Wallet über Systemeinstellungen > Allgemein > AutoAusfüllen & Passwörter aktivieren",
-            "disabled_info_body_android": "Du kannst Passkeys für Pera Wallet über Systemeinstellungen > Passwörter, Passkeys & Konten aktivieren",
+            "disabled_info_body_ios": "Du kannst Passkeys für Pera Wallet über System\u00ADeinstellungen > Allgemein > AutoAusfüllen & Passwörter aktivieren",
+            "disabled_info_body_android": "Du kannst Passkeys für Pera Wallet über System\u00ADeinstellungen > Passwörter, Passkeys & Konten aktivieren",
             "disabled_cta": "Zu den Einstellungen",
             "last_used": "Zuletzt verwendet",
             "last_used_today": "Heute",
@@ -3803,7 +3803,7 @@
             "remove_confirm": "Entfernen",
             "remove_cancel": "Behalten",
             "migration_warning_title": "Wiederherstellung nicht möglich",
-            "migration_warning_body": "Jeder unten aufgeführte Passkey meldet dich weiterhin an, kann aber nicht aus deiner Wiederherstellungsphrase wiederhergestellt werden. Entferne ihn und erstelle ihn auf der Website neu, damit er wiederherstellbar wird. Tu das nur, solange du dich bei dieser Website noch auf einem anderen Weg anmelden kannst.",
+            "migration_warning_body": "Jeder unten aufgeführte Passkey meldet dich weiterhin an, kann aber nicht aus deiner Wiederherstellungs\u00ADphrase wiederhergestellt werden. Entferne ihn und erstelle ihn auf der Website neu, damit er wiederherstellbar wird. Tu das nur, solange du dich bei dieser Website noch auf einem anderen Weg anmelden kannst.",
             "migration_warning_cta": "Entfernen",
             "migration_warning_blocked": "Das Entfernen wird gerade nicht angeboten, weil Pera nicht dein aktiver Passkey-Anbieter ist — du könntest keinen Ersatz erstellen. Es wird wieder angeboten, sobald Pera dein aktiver Passkey-Anbieter ist.",
             "migration_warning_dismiss": "Jetzt nicht",
@@ -3814,11 +3814,11 @@
             "liquid_protocol_placeholder_title": "Liquid Auth",
             "liquid_protocol_placeholder_body": "Die Unterstützung des Liquid Auth-Protokolls kommt demnächst.",
             "biometric_warning_title": "Bildschirmsperre erforderlich",
-            "biometric_warning_body": "Passkeys benötigen eine Bildschirmsperre — Fingerabdruck, Gesichtserkennung oder Geräte-PIN, -Muster oder -Passwort —, die auf diesem Gerät eingerichtet ist, um sicher gespeichert und zur Anmeldung verwendet zu werden. Füge eine in deinen Geräteeinstellungen hinzu.",
-            "biometric_required_body": "Du kannst Passkeys erst verwenden, wenn eine Bildschirmsperre (Fingerabdruck, Gesichtserkennung oder Geräte-PIN, -Muster oder -Passwort) auf diesem Gerät eingerichtet ist. Füge eine in deinen Geräteeinstellungen hinzu und scanne dann erneut.",
+            "biometric_warning_body": "Passkeys benötigen eine Bildschirmsperre — Fingerabdruck, Gesichtserkennung oder Geräte-PIN, -Muster oder -Passwort —, die auf diesem Gerät eingerichtet ist, um sicher gespeichert und zur Anmeldung verwendet zu werden. Füge eine in deinen Geräte\u00ADeinstellungen hinzu.",
+            "biometric_required_body": "Du kannst Passkeys erst verwenden, wenn eine Bildschirmsperre (Fingerabdruck, Gesichtserkennung oder Geräte-PIN, -Muster oder -Passwort) auf diesem Gerät eingerichtet ist. Füge eine in deinen Geräte\u00ADeinstellungen hinzu und scanne dann erneut.",
             "biometric_required_dismiss": "Verstanden",
             "hd_wallet_warning_title": "Universal Wallet erforderlich",
-            "hd_wallet_warning_body": "Passkeys werden von der Wiederherstellungsphrase eines Universal Wallets abgeleitet. Erstelle oder stelle ein Universal Wallet auf diesem Gerät wieder her, um Passkeys zu nutzen.",
+            "hd_wallet_warning_body": "Passkeys werden von der Wiederherstellungs\u00ADphrase eines Universal Wallets abgeleitet. Erstelle oder stelle ein Universal Wallet auf diesem Gerät wieder her, um Passkeys zu nutzen.",
             "hd_wallet_required_body": "Du kannst Passkeys erst verwenden, wenn du ein Universal Wallet auf diesem Gerät hast. Erstelle oder stelle eines wieder her und scanne dann erneut.",
             "hd_wallet_required_dismiss": "Verstanden",
             "interception_toggle_title": "Passkey-Autoausfüllen",
@@ -3839,7 +3839,7 @@
         }
     },
     "signing": {
-        "view_details": "Transaktionsdetails anzeigen",
+        "view_details": "Transaktions\u00ADdetails anzeigen",
         "balance_impact": {
             "analyzing": "Transaktion wird analysiert…",
             "entire_balance": "Gesamtes {{unit}}-Guthaben",
@@ -3944,7 +3944,7 @@
             "multiple_transactions_title": "Mehrere Transaktionen",
             "transactions_count_one": "{{count}} Transaktion",
             "transactions_count_other": "{{count}} Transaktionen",
-            "details": "Transaktionsdetails"
+            "details": "Transaktions\u00ADdetails"
         },
         "external_transaction": {
             "pill_label": "Signiert",
@@ -3970,19 +3970,19 @@
         },
         "cannot_sign": {
             "title": "Du kannst dieses Konto nicht signieren",
-            "body": "Dies ist ein Gemeinschaftskonto, und keines seiner Signier-Konten befindet sich in deinem Wallet. Füge ein Signier-Konto hinzu, um Transaktionen dafür zu signieren.",
+            "body": "Dies ist ein Gemeinschafts\u00ADkonto, und keines seiner Signier-Konten befindet sich in deinem Wallet. Füge ein Signier-Konto hinzu, um Transaktionen dafür zu signieren.",
             "rekeyed_auth_missing_body": "Dieses Konto ist zu {{authAddress}} rekeyed, das sich nicht in diesem Wallet befindet, daher kann es keine Transaktionen signieren. Importiere das Auth-Konto, um dafür zu signieren.",
             "rekeyed_auth_watch_body": "Dieses Konto ist zu einem reinen Beobachtungskonto rekeyed, das keinen Signaturschlüssel besitzt. Importiere den Schlüssel des Auth-Kontos, um dafür zu signieren.",
             "signer_key_missing_body": "Diese Transaktion muss mit dem eigenen Schlüssel von {{authAddress}} signiert werden, der sich nicht in diesem Wallet befindet.",
             "signer_missing_body": "Diese Anfrage braucht eine Signatur von einem Konto, das nicht in deinem Wallet ist, daher kann sie hier nicht signiert werden."
         },
         "transaction_request_faq": {
-            "title": "FAQ zu Transaktionsanfragen",
-            "body": "Externe Anwendungen, auch dApps genannt, können unabhängig von Pera Wallet Transaktionsanfragen initiieren. Bitte überprüfe diese Transaktionen sorgfältig, bevor du sie genehmigst und signierst.",
+            "title": "FAQ zu Transaktions\u00ADanfragen",
+            "body": "Externe Anwendungen, auch dApps genannt, können unabhängig von Pera Wallet Transaktions\u00ADanfragen initiieren. Bitte überprüfe diese Transaktionen sorgfältig, bevor du sie genehmigst und signierst.",
             "warning": "Alle Transaktionen sind unwiderruflich. Da diese Anfragen außerhalb der Kontrolle von Pera Wallet liegen, genehmige niemals Transaktionen von einer dApp, die du nicht kennst."
         },
         "arc60_view": {
-            "title": "Authentifizierungsanfrage",
+            "title": "Authentifizierungs\u00ADanfrage",
             "description": "Die Signatur beweist, dass du dieses Konto kontrollierst, autorisiert jedoch keine On-Chain-Aktion.",
             "domain": "Domain",
             "scope": "Umfang",
@@ -3998,11 +3998,11 @@
             "siwa_expiration": "Läuft ab",
             "siwa_not_before": "Nicht vor",
             "siwa_resources": "Ressourcen",
-            "siwa_invalid": "Diese Authentifizierungsanfrage ist fehlerhaft und kann nicht signiert werden.",
+            "siwa_invalid": "Diese Authentifizierungs\u00ADanfrage ist fehlerhaft und kann nicht signiert werden.",
             "origin_mismatch": "Diese Website bittet dich, dich bei einer anderen Domain ({{domain}}) anzumelden. Pera hat diese Anfrage zum Schutz deines Kontos blockiert.",
             "show_details": "Details anzeigen",
-            "details_title": "Details der Authentifizierungsanfrage",
-            "details_description": "Überprüfe die vollständigen Metadaten dieser Authentifizierungsanfrage, bevor du sie genehmigst."
+            "details_title": "Details der Authentifizierungs\u00ADanfrage",
+            "details_description": "Überprüfe die vollständigen Metadaten dieser Authentifizierungs\u00ADanfrage, bevor du sie genehmigst."
         },
         "address_safety": {
             "listed_title": "Bekannte Betrugsadresse",
@@ -4016,7 +4016,7 @@
                 "recipient": "Empfänger",
                 "token_recipient": "Token-Empfänger",
                 "close_recipient": "Erhält das Restguthaben",
-                "new_authorizer": "Neue Signaturberechtigung",
+                "new_authorizer": "Neue Signatur\u00ADberechtigung",
                 "referenced_account": "Referenziertes Konto",
                 "target": "Vertrag",
                 "spender": "Berechtigte Adresse",
@@ -4062,7 +4062,7 @@
             "preview_unavailable_tip_generic": "Fahre nur fort, wenn du das selbst gestartet hast.",
             "preview_unavailable_title": "Vorschau nicht möglich",
             "technical_details": "Technische Details",
-            "technical_details_evm": "Smart Contract, Funktion und Gebührenaufschlüsselung",
+            "technical_details_evm": "Smart Contract, Funktion und Gebühren\u00ADaufschlüsselung",
             "title_approve": "Freigeben",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Smart-Contract-Interaktion",
@@ -4076,7 +4076,7 @@
             "scroll_hint": "Scrolle für mehr",
             "analyzing": "Anfrage wird analysiert…",
             "holder": "Entnommen von",
-            "technical_details_generic": "Transaktionsdaten und Gebührenaufschlüsselung",
+            "technical_details_generic": "Transaktionsdaten und Gebühren\u00ADaufschlüsselung",
             "net_change": "Nettoänderung",
             "net_change_same": "Etwa gleicher Wert"
         },
@@ -4119,7 +4119,7 @@
             "close_amount": "Restguthaben",
             "close_to": "Restguthaben an",
             "fee": "Gebühr",
-            "tx_fee": "Deine Transaktionsgebühr",
+            "tx_fee": "Deine Transaktions\u00ADgebühr",
             "total_fee": "Deine Gesamtgebühr",
             "round": "Runde",
             "amount": "Betrag",
@@ -4181,7 +4181,7 @@
             "contract_interaction": "Smart-Contract-Interaktion",
             "approval": "Freigabe",
             "revoke_approval": "Freigabe widerrufen",
-            "key_registration": "Schlüsselregistrierung",
+            "key_registration": "Schlüssel\u00ADregistrierung",
             "heartbeat": "Heartbeat",
             "state_proof": "State Proof",
             "default": "Transaktion",
@@ -4201,7 +4201,7 @@
                 "title": "Transaktion nicht gefunden",
                 "body": "Pera konnte diese Transaktion im Verlauf des Kontos nicht finden. Eine neue Transaktion kann eine Minute brauchen, bis sie erscheint. Versuche es in Kürze erneut."
             },
-            "inferred_notice": "Aus den Guthabenänderungen abgeleitet. Pera konnte den Aufruf selbst nicht lesen.",
+            "inferred_notice": "Aus den Guthaben\u00ADänderungen abgeleitet. Pera konnte den Aufruf selbst nicht lesen.",
             "transaction_id": "Transaktions-ID",
             "quantity": "Menge",
             "nft_collection": "{{collection}} · {{standard}}",
@@ -4225,10 +4225,10 @@
             "unchecked_warning_no_source": "Pera konnte nicht prüfen, was diese Transaktion bewirkt. Fahre nur fort, wenn du der App vertraust, die sie gesendet hat."
         },
         "type": {
-            "pay": "Zahlungstransaktion",
-            "keyreg": "Schlüsselregistrierungstransaktion",
-            "acfg": "Asset-Konfigurationstransaktion",
-            "axfer": "Asset-Übertragungstransaktion",
+            "pay": "Zahlungs\u00ADtransaktion",
+            "keyreg": "Schlüssel\u00ADregistrierungs\u00ADtransaktion",
+            "acfg": "Asset-Konfigurations\u00ADtransaktion",
+            "axfer": "Asset-Übertragungs\u00ADtransaktion",
             "afrz": "Asset-Freeze-Transaktion",
             "appl": "Anwendungsaufruf-Transaktion",
             "stpf": "State-Proof-Transaktion",
@@ -4241,9 +4241,9 @@
             "title_cta_group_other": "{{count}} potenziell gefährliche Aktionen gefunden",
             "title_cta_one": "Potenziell gefährliche Aktion gefunden",
             "title_cta_other": "{{count}} potenziell gefährliche Aktionen gefunden",
-            "close_account_group_warning": "Diese Transaktionsgruppe schließt eines deiner Konten und sendet das verbleibende Guthaben an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
-            "close_asset_group_warning": "Diese Transaktionsgruppe führt für eines deiner Konten ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
-            "rekey_group_warning": "Diese Transaktionsgruppe rekeyed eines deiner Konten zu einer anderen Adresse und überträgt dabei den Besitz deines Kontos.",
+            "close_account_group_warning": "Diese Transaktions\u00ADgruppe schließt eines deiner Konten und sendet das verbleibende Guthaben an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
+            "close_asset_group_warning": "Diese Transaktions\u00ADgruppe führt für eines deiner Konten ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an eine andere Adresse. Bitte prüfe sorgfältig, bevor du signierst.",
+            "rekey_group_warning": "Diese Transaktions\u00ADgruppe rekeyed eines deiner Konten zu einer anderen Adresse und überträgt dabei den Besitz deines Kontos.",
             "close_account_warning": "Diese Transaktion schließt das Konto und sendet das verbleibende Guthaben an die folgende Adresse: {{address}}",
             "close_asset_warning": "Diese Transaktion führt für das Konto ein Opt-out aus einem Asset durch und sendet das verbleibende Guthaben dieses Assets an die folgende Adresse: {{address}}",
             "rekey_warning": "Diese Transaktion rekeyed das Konto zur folgenden Adresse: {{address}}.",
@@ -4257,7 +4257,7 @@
             "rekey_are_you_sure_continue": "Weiter",
             "high_fee_warning": "Diese Anfrage zahlt eine ungewöhnlich hohe Netzwerkgebühr von {{fee}}. Stelle sicher, dass du der Quelle vertraust, bevor du signierst.",
             "asset_freeze_warning": "Diese Transaktion friert Assets für die folgende Adresse ein oder taut sie auf: {{address}}.",
-            "asset_freeze_group_warning": "Diese Transaktionsgruppe friert Assets für eines der Konten in dieser Gruppe ein oder taut sie auf. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_freeze_group_warning": "Diese Transaktions\u00ADgruppe friert Assets für eines der Konten in dieser Gruppe ein oder taut sie auf. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_freeze_warning_bold": "Dies kann verhindern, dass das Zielkonto mit dem eingefrorenen Asset transagiert. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_freeze_confirm_title": "Asset-Freeze-Unterstützung aktivieren",
             "asset_freeze_confirm_description": "Asset-Freeze-Transaktionen können verhindern, dass Konten mit bestimmten Assets transagieren. Um diese Transaktion zu bestätigen, musst du „Asset-Freeze-Unterstützung“ in den App-Einstellungen aktivieren.",
@@ -4268,7 +4268,7 @@
         },
         "fee_warning": {
             "title": "Nicht standardmäßige Gebühren",
-            "body": "Die Gebühren für diese Transaktion sind höher als die Standard-Netzwerkgebühr. Dies kann an Netzwerküberlastung oder zusätzlichen von der Anwendung geforderten Gebühren liegen."
+            "body": "Die Gebühren für diese Transaktion sind höher als die Standard-Netzwerkgebühr. Dies kann an Netzwerk\u00ADüberlastung oder zusätzlichen von der Anwendung geforderten Gebühren liegen."
         },
         "quantum_fee": {
             "title": "Quantum-Netzwerkgebühr",
@@ -4308,18 +4308,18 @@
         },
         "key_reg": {
             "valid_rounds": "Gültige Runden",
-            "key_dilution": "Schlüsselverdünnung",
-            "participation_key": "Teilnahmeschlüssel",
+            "key_dilution": "Schlüssel\u00ADverdünnung",
+            "participation_key": "Teilnahme\u00ADschlüssel",
             "selection_key": "Auswahlschlüssel",
             "state_proof_key": "State-Proof-Schlüssel",
-            "status": "Registrierungsstatus",
+            "status": "Registrierungs\u00ADstatus",
             "online": "Online",
             "offline": "Offline"
         },
         "heartbeat": {
             "description": "Ein Heartbeat beweist, dass ein Konto weiterhin online ist und am Algorand-Konsens teilnimmt. Dabei werden keine Guthaben bewegt.",
             "account": "Konto mit Online-Nachweis",
-            "key_dilution": "Schlüsselverdünnung",
+            "key_dilution": "Schlüssel\u00ADverdünnung",
             "vote_id": "Vote-ID"
         },
         "app_call": {
@@ -4335,10 +4335,10 @@
             "inner_transactions_other": "{{count}} innere Transaktionen",
             "inner_transactions_unavailable": "Mit dem Internet verbinden, um dies anzuzeigen"
         },
-        "group_transactions_one": "{{count}} Gruppentransaktion",
-        "group_transactions_other": "{{count}} Gruppentransaktionen",
+        "group_transactions_one": "{{count}} Gruppen\u00ADtransaktion",
+        "group_transactions_other": "{{count}} Gruppen\u00ADtransaktionen",
         "group": {
-            "group_number": "Transaktionsgruppe",
+            "group_number": "Transaktions\u00ADgruppe",
             "group_id": "Gruppen-ID: {{groupId}}",
             "transactions_count_one": "{{count}} Transaktion",
             "transactions_count_other": "{{count}} Transaktionen"
@@ -4355,7 +4355,7 @@
             "yesterday": "Gestern",
             "last_week": "Letzte Woche",
             "last_month": "Letzter Monat",
-            "custom_range": "Benutzerdefinierter Zeitraum",
+            "custom_range": "Benutzer\u00ADdefinierter Zeitraum",
             "type": "Typ",
             "type_all": "Alle",
             "type_swaps": "Swaps",
@@ -4440,7 +4440,7 @@
             "add_tokens": "Darum bitten, Token zu deinem Konto hinzuzufügen"
         },
         "connection": {
-            "approve_delivery_failed": "Die dApp konnte nicht erreicht werden, um die Verbindung zu bestätigen. Überprüfe deine Internetverbindung und versuche es erneut."
+            "approve_delivery_failed": "Die dApp konnte nicht erreicht werden, um die Verbindung zu bestätigen. Überprüfe deine Internet\u00ADverbindung und versuche es erneut."
         },
         "switch_network": {
             "title": "Netzwerkzugriff erlauben?",
@@ -4483,7 +4483,7 @@
             "network_label": "{{chain}} {{network}}",
             "permissions": "Erweiterte Berechtigungen",
             "permissions_info_title": "Erweiterte Berechtigungen",
-            "permissions_info_body": "WalletConnect ist ein Kommunikationsprotokoll für Web3, das es Wallets und dApps ermöglicht, sich sicher zu verbinden und zu interagieren. Mit jeder neuen Version führt WalletConnect neue Möglichkeiten ein, Transaktionsanfragen von Drittanbieter-Projekten zu handhaben, zu signieren und/oder anzuzeigen.",
+            "permissions_info_body": "WalletConnect ist ein Kommunikations\u00ADprotokoll für Web3, das es Wallets und dApps ermöglicht, sich sicher zu verbinden und zu interagieren. Mit jeder neuen Version führt WalletConnect neue Möglichkeiten ein, Transaktions\u00ADanfragen von Drittanbieter-Projekten zu handhaben, zu signieren und/oder anzuzeigen.",
             "disconnect_failed_title": "Trennen nicht möglich",
             "change_account": "Konto ändern",
             "change_account_failed": "Das Konto konnte nicht geändert werden. Versuche es erneut."
@@ -4498,19 +4498,19 @@
         "empty_title": "Keine Staking-Projekte verfügbar",
         "empty_body": "Derzeit gibt es keine Staking-Projekte anzuzeigen. Bitte schau später wieder vorbei.",
         "disclaimer": {
-            "title": "Nutzungsbedingungen",
-            "intro": "Pera Wallet gewährt dir Zugang zu Staking-Diensten von Drittanbietern. Wenn du diese Dienste nutzt, arbeitest du direkt mit einem Anbieter zusammen, der deine digitalen Assets zur Transaktionsvalidierung im Algorand-Netzwerk staked.",
+            "title": "Nutzungs\u00ADbedingungen",
+            "intro": "Pera Wallet gewährt dir Zugang zu Staking-Diensten von Drittanbietern. Wenn du diese Dienste nutzt, arbeitest du direkt mit einem Anbieter zusammen, der deine digitalen Assets zur Transaktions\u00ADvalidierung im Algorand-Netzwerk staked.",
             "research_warning": "Führe vor dem Staking gründliche Recherchen und Analysen durch, um die Übereinstimmung mit deinen finanziellen Zielen und deiner Risikotoleranz sicherzustellen.",
             "acknowledgment_prompt": "Um auf Staking-Dienste zuzugreifen, erkennst du Folgendes an und stimmst Folgendem zu:",
             "bullet_liability": "Pera kontrolliert deine Nutzung von Staking-Diensten nicht und übernimmt keine Haftung dafür. Wir schließen ausdrücklich die Haftung für potenzielle Verluste im Zusammenhang mit Staking-Diensten aus.",
-            "bullet_interruptions": "Pera kann keinen unterbrechungsfreien Staking-Betrieb garantieren. Dienstunterbrechungen können aufgrund von Updates, Netzwerkänderungen, Anbieteraktionen oder Überlastung auftreten.",
+            "bullet_interruptions": "Pera kann keinen unterbrechungs\u00ADfreien Staking-Betrieb garantieren. Dienst\u00ADunterbrechungen können aufgrund von Updates, Netzwerk\u00ADänderungen, Anbieteraktionen oder Überlastung auftreten.",
             "bullet_availability": "Pera kann die Staking-Verfügbarkeit für kein bestimmtes digitales Asset sicherstellen. Die Machbarkeit hängt von den Blockchain-Regeln und den Bedingungen des Drittanbieters ab.",
             "bullet_rewards_control": "Pera hat keine Kontrolle über die vom Algorand-Blockchain-Netzwerk bereitgestellten Staking-Prämien.",
             "bullet_no_advice": "Pera gibt keine Ratschläge oder Prognosen zum Wert oder zur Eignung digitaler Assets. Die Entscheidung, Staking-Dienste zu nutzen, liegt bei dir.",
-            "bullet_no_custody": "Pera übernimmt niemals die Verwahrung von Prämien oder Assets und hat keine Kontrolle über Proof-of-Stake-Netzwerke, an die Validierungsrechte delegiert werden können.",
+            "bullet_no_custody": "Pera übernimmt niemals die Verwahrung von Prämien oder Assets und hat keine Kontrolle über Proof-of-Stake-Netzwerke, an die Validierungs\u00ADrechte delegiert werden können.",
             "bullet_no_guarantee": "Pera garantiert nicht, dass du Staking-Prämien oder bestimmte Prämienraten erhältst.",
             "bullet_provider_failures": "Pera ist nicht verantwortlich für das Versäumnis von Staking-Anbietern, Prämien zu überweisen, oder für Verluste durch Risiken wie Slashing.",
-            "bullet_no_error_free": "Pera garantiert keinen unterbrechungsfreien oder fehlerfreien Betrieb der Staking-Dienste und keine Verhinderung von durch Dritte verursachten Störungen.",
+            "bullet_no_error_free": "Pera garantiert keinen unterbrechungs\u00ADfreien oder fehlerfreien Betrieb der Staking-Dienste und keine Verhinderung von durch Dritte verursachten Störungen.",
             "bullet_user_breaches": "Pera haftet nicht für Verstöße von Nutzern im Zusammenhang mit Staking-Vereinbarungen mit Drittanbietern.",
             "closing": "Durch die Nutzung von Staking-Diensten erkennst du diese Bedingungen an und verstehst die damit verbundenen Risiken.",
             "terms_agreement": "Durch Fortfahren stimmst du diesen <0>Bedingungen</0> zu.",
@@ -4532,7 +4532,7 @@
             "description": "Pera Wallet bietet eine einfache und schnelle Möglichkeit, Assets zu tauschen. Mit P.E.R.A. werden Tauschanfragen intelligent über mehrere Handelsanbieter geleitet, um den besten verfügbaren Preis zu sichern.",
             "powered_by": "Unterstützt von <0>P.E.R.A.</0>",
             "start_swapping": "Tauschen starten",
-            "terms_agreement": "Durch Fortfahren stimmst du den <0>Nutzungsbedingungen</0> unseres Tauschpartners zu"
+            "terms_agreement": "Durch Fortfahren stimmst du den <0>Nutzungs\u00ADbedingungen</0> unseres Tauschpartners zu"
         },
         "form": {
             "swap": "Tauschen",
@@ -4571,13 +4571,13 @@
             "cross_network_empty_action": "Auf {{network}} tauschen"
         },
         "configuration": {
-            "title": "Tauscheinstellungen",
+            "title": "Tausch\u00ADeinstellungen",
             "apply": "Anwenden",
-            "balance_percentage": "Guthabenprozentsatz",
-            "balance_custom_hint": "Benutzerdefinierten Prozentsatz festlegen",
-            "balance_error": "Der Guthabenprozentsatz muss zwischen {{min}} und {{max}} liegen",
+            "balance_percentage": "Guthaben\u00ADprozentsatz",
+            "balance_custom_hint": "Benutzer\u00ADdefinierten Prozentsatz festlegen",
+            "balance_error": "Der Guthaben\u00ADprozentsatz muss zwischen {{min}} und {{max}} liegen",
             "slippage_tolerance": "Slippage-Toleranz",
-            "slippage_custom_hint": "Benutzerdefinierte Slippage festlegen",
+            "slippage_custom_hint": "Benutzer\u00ADdefinierte Slippage festlegen",
             "slippage_error": "Die Slippage muss zwischen {{min}} und {{max}} liegen",
             "slippage_decimals_error": "Die Slippage darf höchstens {{max}} Nachkommastellen haben",
             "primary_currency": "Hauptwährung",
@@ -4646,7 +4646,7 @@
             "pending_cosign_title": "Tauschanfrage gesendet",
             "pending_cosign_body": "Dein Tausch benötigt eine weitere Signatur. Er wird abgeschlossen, sobald der andere Signierer ihn in seinem Posteingang genehmigt.",
             "quantum_fee_unsupported": "Quantum-Konten können noch nicht tauschen. Die Tauschgebühr wird von unseren Servern festgelegt und deckt die höhere Gebühr nicht ab, die eine Quantum-Signatur benötigt.",
-            "quantum_multisig_unsupported": "Quantum-Konten können nicht aus einem Gemeinschaftskonto tauschen. Quantum-Schlüssel können nicht an der Multisignatur-Signierung teilnehmen.",
+            "quantum_multisig_unsupported": "Quantum-Konten können nicht aus einem Gemeinschafts\u00ADkonto tauschen. Quantum-Schlüssel können nicht an der Multisignatur-Signierung teilnehmen.",
             "verifying_previous_title": "Vorheriger Versuch wird überprüft",
             "verifying_previous_body": "Dein vorheriger Tauschversuch wird noch überprüft. Versuche es erneut, sobald er abgeschlossen ist."
         },
@@ -4655,7 +4655,7 @@
             "source_description": "Bestätige Transaktionen, um deinen Tausch abzuschließen"
         },
         "info": {
-            "slippage_tolerance": "Die maximale Differenz zwischen dem erwarteten Preis und dem Ausführungspreis. Eine höhere Toleranz erhöht die Wahrscheinlichkeit eines erfolgreichen Tauschs, kann aber zu einem weniger günstigen Kurs führen.",
+            "slippage_tolerance": "Die maximale Differenz zwischen dem erwarteten Preis und dem Ausführungspreis. Eine höhere Toleranz erhöht die Wahrschein\u00ADlichkeit eines erfolgreichen Tauschs, kann aber zu einem weniger günstigen Kurs führen.",
             "price_impact": "Die Differenz zwischen dem Marktpreis und dem geschätzten Preis aufgrund der Handelsgröße. Größere Trades haben typischerweise eine höhere Preisauswirkung."
         },
         "provider": {
@@ -4801,7 +4801,7 @@
         },
         "order_review": {
             "xo_title": "Tauschübersicht",
-            "pay_in_address": "Einzahlungsadresse",
+            "pay_in_address": "Einzahlungs\u00ADadresse",
             "send_to_address": "Sende {{amount}} an diese Adresse.",
             "address": "Adresse",
             "address_tag_label": "Adress-Tag / Memo",
@@ -4826,10 +4826,10 @@
             "to_address": "Zieladresse"
         },
         "terms": {
-            "title": "Allgemeine Geschäftsbedingungen",
+            "title": "Allgemeine Geschäfts\u00ADbedingungen",
             "updated": "Aktualisiert im April 2026",
             "body": "Der Dienst zum Kauf von Algo mit anderen Krypto-Assets wird über einen von Exodus Movement LLC betriebenen Dienst bereitgestellt. Diese Bestellungen werden ausschließlich von Exodus gemäß den Bedingungen von Exodus ausgeführt. Pera bietet eine nicht verwahrende Wallet-Oberfläche und führt Swaps weder aus noch kontrolliert es sie. Pera ist keine Partei bei Swap-Transaktionen und verwahrt auch keine Assets dafür.",
-            "agreement": "Durch Fortfahren stimmst du den <0>Bedingungen</0> & der <1>Datenschutzrichtlinie</1> von Exodus zu und erkennst die <2>Bedingungen</2> von Pera an.",
+            "agreement": "Durch Fortfahren stimmst du den <0>Bedingungen</0> & der <1>Datenschutz\u00ADrichtlinie</1> von Exodus zu und erkennst die <2>Bedingungen</2> von Pera an.",
             "accept": "Akzeptieren & fortfahren"
         },
         "status": {
@@ -4898,8 +4898,8 @@
             "error": "Scan fehlgeschlagen. Stelle sicher, dass Bluetooth aktiviert ist, und versuche es erneut.",
             "usb_error": "Kein Ledger-Gerät über USB gefunden. Prüfe, ob es angeschlossen und entsperrt ist, und versuche es erneut.",
             "web_ble_brave_error": "Brave deaktiviert Web Bluetooth standardmäßig. Öffne brave://flags/#brave-web-bluetooth-api, setze die Option auf „Enabled“, starte Brave neu und versuche es erneut.",
-            "location_services_disabled": "Aktiviere den Standort in deinen Geräteeinstellungen, um nach nahegelegenen Ledger-Geräten zu suchen.",
-            "open_location_settings": "Standorteinstellungen öffnen",
+            "location_services_disabled": "Aktiviere den Standort in deinen Geräte\u00ADeinstellungen, um nach nahegelegenen Ledger-Geräten zu suchen.",
+            "open_location_settings": "Standort\u00ADeinstellungen öffnen",
             "grant_permission": "Berechtigung erteilen",
             "open_settings": "Einstellungen öffnen",
             "web_start_title": "Bereit zur Suche",
@@ -4947,7 +4947,7 @@
             "default_title": "Ledger Nr. {{index}}",
             "can_be_signed_by": "Kann signiert werden von",
             "can_sign_for": "Kann signieren für",
-            "error": "Kontoinformationen konnten nicht geladen werden.",
+            "error": "Konto\u00ADinformationen konnten nicht geladen werden.",
             "retry": "Erneut versuchen"
         },
         "verify": {
@@ -4958,9 +4958,9 @@
             "add_accounts_one": "Verifiziertes Konto hinzufügen",
             "add_accounts_other": "Verifizierte Konten hinzufügen",
             "upgrade_watch_title_one": "Beobachtungskonto upgraden?",
-            "upgrade_watch_title_other": "Beobachtungskonten upgraden?",
+            "upgrade_watch_title_other": "Beobachtungs\u00ADkonten upgraden?",
             "upgrade_watch_body_one": "Diese Adresse befindet sich bereits als Beobachtungskonto in deinem Wallet. Durch den Import wird es zu einem Ledger-Konto aktualisiert, das Transaktionen signieren kann. Name und Einstellungen bleiben erhalten.",
-            "upgrade_watch_body_other": "{{count}} dieser Adressen befinden sich bereits als Beobachtungskonten in Ihrem Wallet. Durch den Import werden sie zu Ledger-Konten aktualisiert, die Transaktionen signieren können. Ihre Namen und Einstellungen bleiben erhalten.",
+            "upgrade_watch_body_other": "{{count}} dieser Adressen befinden sich bereits als Beobachtungs\u00ADkonten in Ihrem Wallet. Durch den Import werden sie zu Ledger-Konten aktualisiert, die Transaktionen signieren können. Ihre Namen und Einstellungen bleiben erhalten.",
             "upgrade_watch_confirm": "Upgraden",
             "same_wallet_title": "Zu deinem bestehenden Ledger-Konto hinzufügen?",
             "same_wallet_body": "Ein Konto von diesem Ledger ist bereits in deinem Wallet. Um diese Adresse hinzuzufügen, öffne die {{appName}}-App auf deinem Ledger, damit Pera bestätigen kann, dass beide Adressen vom selben Ledger stammen. Beim Hinzufügen zum bestehenden Konto bleiben beide Adressen zusammen. Ein separates Konto erscheint als eigener Eintrag in deiner Kontoliste.",
@@ -5000,14 +5000,14 @@
             "bluetooth_permission_title": "Berechtigung erforderlich",
             "bluetooth_permission": "Die Bluetooth-Scan-Berechtigung muss erteilt werden, um nach nahegelegenen Ledgern zu suchen.",
             "scan_timeout_title": "Ledger nicht gefunden",
-            "scan_timeout": "Zeitüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",
+            "scan_timeout": "Zeit\u00ADüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",
             "connection_failed": "Verbindung zu deinem Ledger nicht möglich. Prüfe, ob Bluetooth aktiviert ist, dein Ledger entsperrt ist und die {{appName}}-App geöffnet ist, und versuche es dann erneut.",
             "connection_failed_title": "Verbindung fehlgeschlagen",
             "signing_failed_title": "Signieren fehlgeschlagen",
             "signing_failed": "Transaktion konnte nicht signiert werden. Bitte versuche es erneut.",
-            "transmission_error_title": "Übertragungsfehler",
+            "transmission_error_title": "Übertragungs\u00ADfehler",
             "transmission_error": "Die Transaktion konnte nicht an das Ledger-Gerät gesendet werden. Bitte versuche es erneut.",
-            "public_key_read_failed_title": "Übertragungsfehler",
+            "public_key_read_failed_title": "Übertragungs\u00ADfehler",
             "public_key_read_failed": "Der öffentliche Schlüssel konnte nicht von deinem Ledger-Gerät empfangen werden. Bitte versuche es erneut.",
             "network_error_title": "Verbindungsfehler",
             "network_error": "Ein Netzwerkfehler ist aufgetreten. Bitte versuche es erneut.",
@@ -5015,10 +5015,10 @@
             "unsupported_device": "Dieses Ledger-Gerät wird nicht unterstützt.",
             "app_outdated_title": "Update erforderlich",
             "app_outdated": "Update erforderlich. Aktualisiere die Firmware deines Ledger und die {{appName}}-App auf die neueste Version.",
-            "timeout": "Zeitüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",
-            "timeout_title": "Zeitüberschreitung bei der Verbindung",
+            "timeout": "Zeit\u00ADüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",
+            "timeout_title": "Zeit\u00ADüberschreitung bei der Verbindung",
             "interrupted_title": "Signieren wurde unterbrochen",
-            "interrupted": "Die App ging während des Signierens in den Hintergrund, daher wurde die Sitzung aus Sicherheitsgründen beendet. Versuche es erneut, um dich mit deinem Ledger zu verbinden und erneut zu signieren.",
+            "interrupted": "Die App ging während des Signierens in den Hintergrund, daher wurde die Sitzung aus Sicherheits\u00ADgründen beendet. Versuche es erneut, um dich mit deinem Ledger zu verbinden und erneut zu signieren.",
             "address_mismatch": "Die Adresse auf deinem Ledger-Gerät stimmt nicht mit der erwarteten Adresse überein. Bitte überprüfe, ob du das richtige Konto ausgewählt hast.",
             "address_mismatch_title": "Adressabweichung",
             "retry": "Erneut versuchen",
@@ -5045,7 +5045,7 @@
             "action_enable_bluetooth": "Bluetooth aktivieren",
             "action_open_settings": "Einstellungen öffnen",
             "action_open_in_tab": "In Tab öffnen",
-            "action_open_location_settings": "Standorteinstellungen öffnen"
+            "action_open_location_settings": "Standort\u00ADeinstellungen öffnen"
         },
         "troubleshooting": {
             "title": "Hast du Probleme mit der Ledger-Verbindung?",
@@ -5121,7 +5121,7 @@
         "CA": "Kanada",
         "CC": "Kokosinseln",
         "CD": "Kongo-Kinshasa",
-        "CF": "Zentralafrikanische Republik",
+        "CF": "Zentral\u00ADafrikanische Republik",
         "CG": "Kongo-Brazzaville",
         "CH": "Schweiz",
         "CI": "Elfenbeinküste",
@@ -5391,8 +5391,8 @@
         "reset": {
             "title": "Wallet zurücksetzen?",
             "body": "Dein Passwort lässt sich nicht wiederherstellen. Beim Zurücksetzen wird alles gelöscht, was Pera Wallet in diesem Browser speichert. Danach legst du ein neues Passwort fest.",
-            "restore_note": "Stelle deine Konten danach mit ihrer Wiederherstellungsphrase wieder her. Konten ohne gesicherte Wiederherstellungsphrase gehen verloren.",
-            "hardware_note": "Ledger-Konten und Beobachtungskonten lassen sich nicht aus einer Passphrase wiederherstellen. Füge sie nach dem Zurücksetzen erneut hinzu.",
+            "restore_note": "Stelle deine Konten danach mit ihrer Wiederherstellungs\u00ADphrase wieder her. Konten ohne gesicherte Wiederherstellungs\u00ADphrase gehen verloren.",
+            "hardware_note": "Ledger-Konten und Beobachtungs\u00ADkonten lassen sich nicht aus einer Passphrase wiederherstellen. Füge sie nach dem Zurücksetzen erneut hinzu.",
             "acknowledge": "Mir ist klar, dass meine Daten gelöscht werden und das nicht rückgängig gemacht werden kann",
             "confirm_button": "Wallet zurücksetzen",
             "error": "Die Wallet konnte nicht zurückgesetzt werden. Bitte versuche es erneut."
@@ -5425,7 +5425,7 @@
         "passkey_setup": {
             "title": "Mit Passkey entsperren",
             "offer_title": "Beim nächsten Mal schneller entsperren",
-            "body": "Entsperre Pera Wallet mit Touch ID, Windows Hello, deinem Smartphone oder einem Sicherheitsschlüssel, statt dein Passwort einzugeben. Dein Passwort funktioniert weiterhin als Backup.",
+            "body": "Entsperre Pera Wallet mit Touch ID, Windows Hello, deinem Smartphone oder einem Sicherheits\u00ADschlüssel, statt dein Passwort einzugeben. Dein Passwort funktioniert weiterhin als Backup.",
             "enable_button": "Passkey einrichten",
             "not_now_button": "Nicht jetzt",
             "retry_button": "Erneut versuchen",
@@ -5437,13 +5437,13 @@
             "error_prf_unsupported": "Dieser Passkey kann Pera Wallet nicht entsperren.",
             "error_unexpected": "Passkey-Entsperrung konnte nicht aktiviert werden.",
             "hint_not_saved_title": "Versuche einen anderen Speicherort",
-            "hint_not_saved_body": "Die Abfrage wurde geschlossen oder dein Passwort-Manager konnte den Passkey nicht speichern. Versuche es erneut und wähle in der Browser-Abfrage eine andere Option, etwa Google Password Manager, iCloud Keychain oder einen Sicherheitsschlüssel. Wenn immer wieder ein Passwort-Manager übernimmt, deaktiviere in seinen Einstellungen das Speichern von Passkeys.",
+            "hint_not_saved_body": "Die Abfrage wurde geschlossen oder dein Passwort-Manager konnte den Passkey nicht speichern. Versuche es erneut und wähle in der Browser-Abfrage eine andere Option, etwa Google Password Manager, iCloud Keychain oder einen Sicherheits\u00ADschlüssel. Wenn immer wieder ein Passwort-Manager übernimmt, deaktiviere in seinen Einstellungen das Speichern von Passkeys.",
             "hint_prf_title": "Woanders speichern",
-            "hint_prf_body": "Der Passkey wurde gespeichert, aber dein Passwort-Manager oder Sicherheitsschlüssel unterstützt die Funktion nicht, die Pera Wallet zum Entsperren braucht (PRF). Versuche es erneut mit Google Password Manager, iCloud Keychain oder einem Sicherheitsschlüssel mit PRF-Unterstützung und lösche danach den ungenutzten Passkey.",
+            "hint_prf_body": "Der Passkey wurde gespeichert, aber dein Passwort-Manager oder Sicherheits\u00ADschlüssel unterstützt die Funktion nicht, die Pera Wallet zum Entsperren braucht (PRF). Versuche es erneut mit Google Password Manager, iCloud Keychain oder einem Sicherheits\u00ADschlüssel mit PRF-Unterstützung und lösche danach den ungenutzten Passkey.",
             "reauth_description": "Bestätige dein Passwort, um die Passkey-Entsperrung zu aktivieren."
         },
         "approval": {
-            "placeholder": "Genehmigungsoberfläche — kommt in M4."
+            "placeholder": "Genehmigungs\u00ADoberfläche — kommt in M4."
         },
         "reauth": {
             "title": "Bestätige, dass du es bist",
@@ -5479,10 +5479,10 @@
         },
         "key_missing": {
             "title": "Wiederherstellung erforderlich",
-            "body": "Der Signaturschlüssel dieses Kontos befindet sich nicht mehr auf diesem Gerät, daher kann es keine Transaktionen signieren. Stelle es mit seiner Wiederherstellungsphrase wieder her, um es weiter zu nutzen.",
+            "body": "Der Signaturschlüssel dieses Kontos befindet sich nicht mehr auf diesem Gerät, daher kann es keine Transaktionen signieren. Stelle es mit seiner Wiederherstellungs\u00ADphrase wieder her, um es weiter zu nutzen.",
             "action": "Entfernen und wiederherstellen",
             "confirm_title": "Dieses Konto entfernen und wiederherstellen?",
-            "confirm_body": "Das Konto wird von diesem Gerät entfernt, damit du es mit seiner Wiederherstellungsphrase erneut importieren kannst. Ohne die Phrase kannst du es nicht zurückholen, halte sie also bereit, bevor du fortfährst.",
+            "confirm_body": "Das Konto wird von diesem Gerät entfernt, damit du es mit seiner Wiederherstellungs\u00ADphrase erneut importieren kannst. Ohne die Phrase kannst du es nicht zurückholen, halte sie also bereit, bevor du fortfährst.",
             "confirm_action": "Konto entfernen",
             "cancel": "Abbrechen"
         }
@@ -5504,7 +5504,7 @@
             "service_label": "Pera-Dienste nicht verfügbar",
             "service_body": "Pera-Dienste sind gerade nicht erreichbar. Deine Konten und das Signieren funktionieren weiterhin. Preise und einige Funktionen sind möglicherweise nicht aktuell.",
             "verify_label": "Verifizierung erforderlich",
-            "verify_body": "Verifiziere diese Erweiterung, um Pera-Dienste wie Preise, Tauschen und Benachrichtigungen zu nutzen. Deine Konten und das Signieren funktionieren weiterhin.",
+            "verify_body": "Verifiziere diese Erweiterung, um Pera-Dienste wie Preise, Tauschen und Benach\u00ADrichtigungen zu nutzen. Deine Konten und das Signieren funktionieren weiterhin.",
             "blocked_body": "Diese Installation konnte nicht verifiziert werden. Wende dich für Hilfe an den Pera-Support.",
             "restored_label": "Pera-Dienste wieder verfügbar",
             "retry": "Erneut versuchen",

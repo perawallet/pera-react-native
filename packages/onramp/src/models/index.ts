@@ -11,7 +11,10 @@
  */
 
 import type { Decimal } from 'decimal.js'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
 export type OnrampStatus =
@@ -84,14 +87,30 @@ export type RampDepositInstructions = {
     memo: Nullable<string>
 }
 
+/** An opt-in the router still saw missing when it placed the order. */
+export type RampOrderOptIn = {
+    scope: ChainScope
+    /** The account the order pays out to. */
+    address: string
+    /** In the chain's own asset-id encoding. */
+    assetIds: string[]
+}
+
+/** `optIn` must be done before the checkout opens or the deposit address shows; null when there is none. */
 export type RampOrder =
-    | { kind: 'meld'; orderId: string; checkoutUrl: string }
+    | {
+          kind: 'meld'
+          orderId: string
+          checkoutUrl: string
+          optIn: Nullable<RampOrderOptIn>
+      }
     | {
           kind: 'xo'
           orderId: string
           deposit: RampDepositInstructions
           /** ISO datetime the router stops watching the pay-in address; null if none. */
           expiresAt: Nullable<string>
+          optIn: Nullable<RampOrderOptIn>
       }
 
 export type RampRegion = { countryCode: string; countryName: string }

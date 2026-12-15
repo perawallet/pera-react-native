@@ -1,0 +1,10 @@
+{
+    "state": {
+        "assetSortMode": "balanceAsc",
+        "hideZeroBalance": true,
+        "displayNfts": true,
+        "displayOptedInNfts": true,
+        "showSuspicious": true
+    },
+    "version": 2
+}

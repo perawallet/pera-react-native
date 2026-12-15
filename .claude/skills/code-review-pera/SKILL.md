@@ -19,7 +19,7 @@ Match this voice — it changes how findings land:
 
 ## Review procedure
 
-1. Get the diff (`gh pr diff <n>`, or `git diff origin/main...HEAD` plus `git diff HEAD` for uncommitted work) and read the touched files **in context**, not just the hunks. Read the CLAUDE.md files that govern each changed file: the root `CLAUDE.md` and any in an ancestor directory (`apps/mobile/CLAUDE.md`, `packages/CLAUDE.md`).
+1. Get the diff (`gh pr diff <n>`, or `git diff origin/main...HEAD` plus `git diff HEAD` for uncommitted work) and read the touched files **in context**, not just the hunks. Read the CLAUDE.md files that govern each changed file: the root `CLAUDE.md`, any in an ancestor directory (`apps/mobile/CLAUDE.md`, `packages/CLAUDE.md`), and every `.claude/rules/*.md` whose `paths:` match it.
 2. Run the **correctness pass** below and collect candidates. Don't filter yet.
 3. Walk the priority checklist, top to bottom. The order is his actual emphasis — layering and reuse first, style nits last.
 4. For every "we should reuse X" or "move to package Y" finding, **verify X/Y exists** (grep) before claiming it. An unverified "we probably have a hook for this" is worse than no comment.

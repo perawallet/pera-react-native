@@ -1,0 +1,13 @@
+{
+    "state": {
+        "theme": "dark",
+        "privacyMode": true,
+        "language": "tr",
+        "confirmationMode": "tap",
+        "preferences": {
+            "developer-menu-enabled": true,
+            "launch-count": 12
+        }
+    },
+    "version": 2
+}

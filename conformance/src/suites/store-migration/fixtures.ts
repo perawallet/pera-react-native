@@ -17,8 +17,9 @@
  * Only the addresses and key ids are filled in, because the keys are minted
  * fresh on LocalNet each run.
  *
- * Any change to `migrateAccountsState`, and any STORE_VERSION bump, adds the
- * payload the outgoing version wrote here.
+ * Any change to `migrateAccountsState` adds the payload the outgoing version
+ * wrote here. A STORE_VERSION bump adds the payload the new version writes, and
+ * `pera/store-migration-fixtures` fails lint without it.
  */
 
 type HeldKey = { id: string; address: string; keyPairId: string }

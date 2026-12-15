@@ -22,10 +22,12 @@ const {
     addAssetOptInMock,
     newGroupMock,
     submitWithFeeDelegationMock,
+    waitForConfirmationMock,
 } = vi.hoisted(() => {
     const addAssetOptIn = vi.fn()
     const build = vi.fn()
     return {
+        waitForConfirmationMock: vi.fn(),
         optInMock: vi.fn(),
         accountInformationMock: vi.fn(),
         getSuggestedParamsMock: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('../../blockchain', async () => ({
         newGroup: newGroupMock,
     }),
     useMinimumFeeConfig: () => ({ assetMbr: 100_000n }),
+    waitForTransactionConfirmation: waitForConfirmationMock,
 }))
 
 vi.mock('../../fee-delegation', async () => ({
@@ -82,17 +85,26 @@ const ADDRESS = 'TESTADDRESS'
 const ASA = 31566704n
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
-const ensure = (assetId = ASA.toString()) => {
+const ensure = (
+    assetId = ASA.toString(),
+    onSubmitted?: (txIds: string[]) => void,
+) => {
     const { result } = renderHook(() => useEnsureSwapAssetOptIn())
-    return result.current({ address: ADDRESS, scope: SCOPE, assetId })
+    return result.current({
+        address: ADDRESS,
+        scope: SCOPE,
+        assetId,
+        onSubmitted,
+    })
 }
 
 describe('useEnsureSwapAssetOptIn', () => {
     beforeEach(() => {
         getSuggestedParamsMock.mockResolvedValue({ minFee: 1000 })
         buildMock.mockResolvedValue({ transactions: [{ txn: 'opt-in' }] })
-        optInMock.mockResolvedValue(undefined)
-        submitWithFeeDelegationMock.mockResolvedValue(undefined)
+        optInMock.mockResolvedValue({ txIds: ['SELF_FUNDED'] })
+        submitWithFeeDelegationMock.mockResolvedValue(['SPONSORED'])
+        waitForConfirmationMock.mockResolvedValue(undefined)
     })
 
     test('has nothing to do for the native asset', async () => {
@@ -107,11 +119,14 @@ describe('useEnsureSwapAssetOptIn', () => {
             amount: 0n,
             minBalance: 0n,
         })
+        const onSubmitted = vi.fn()
 
-        await expect(ensure()).resolves.toBe(true)
+        await expect(ensure(undefined, onSubmitted)).resolves.toBe(true)
 
         expect(optInMock).not.toHaveBeenCalled()
         expect(submitWithFeeDelegationMock).not.toHaveBeenCalled()
+        expect(onSubmitted).not.toHaveBeenCalled()
+        expect(waitForConfirmationMock).not.toHaveBeenCalled()
     })
 
     test('opts in itself with enough spare balance', async () => {
@@ -151,6 +166,58 @@ describe('useEnsureSwapAssetOptIn', () => {
                 optInAssetIds: [ASA],
             }),
         )
+    })
+
+    test.each([
+        ['a self-funded', 1_000_000n, 'SELF_FUNDED'],
+        ['a sponsored', 100_000n, 'SPONSORED'],
+    ])(
+        'resolves %s opt-in only once algod confirms it, naming what it sent',
+        async (_kind, amount, txId) => {
+            accountInformationMock.mockResolvedValue({
+                assets: [],
+                amount,
+                minBalance: 100_000n,
+            })
+            let confirm = (): void => undefined
+            waitForConfirmationMock.mockReturnValue(
+                new Promise<void>(resolve => {
+                    confirm = resolve
+                }),
+            )
+            const onSubmitted = vi.fn()
+
+            let isResolved = false
+            const result = ensure(undefined, onSubmitted).then(ready => {
+                isResolved = true
+                return ready
+            })
+            await vi.waitFor(() =>
+                expect(waitForConfirmationMock).toHaveBeenCalled(),
+            )
+
+            expect(onSubmitted).toHaveBeenCalledWith([txId])
+            expect(waitForConfirmationMock).toHaveBeenCalledWith(
+                expect.anything(),
+                txId,
+            )
+            expect(isResolved).toBe(false)
+            confirm()
+            await expect(result).resolves.toBe(true)
+        },
+    )
+
+    test('fails when the opt-in never confirms', async () => {
+        accountInformationMock.mockResolvedValue({
+            assets: [],
+            amount: 1_000_000n,
+            minBalance: 100_000n,
+        })
+        waitForConfirmationMock.mockRejectedValue(
+            new Error('Transaction not confirmed after 10 rounds'),
+        )
+
+        await expect(ensure()).rejects.toThrow('not confirmed')
     })
 
     test('lets a failed sponsorship reach the caller', async () => {

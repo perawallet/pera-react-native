@@ -48,6 +48,7 @@ const step = (
     purpose,
     transactions,
     presignedTransactions,
+    feeDelegation: null,
 })
 
 const decoders = {

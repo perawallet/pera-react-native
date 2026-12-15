@@ -1,0 +1,16 @@
+{
+    "state": {
+        "deviceIDs": {
+            "algorand/mainnet": "device-id-main",
+            "algorand/testnet": "device-id-test"
+        },
+        "pushToken": "push-token-1",
+        "deviceIdOrigins": {
+            "algorand/mainnet": "migrated"
+        },
+        "mutedChainIds": [
+            "algorand"
+        ]
+    },
+    "version": 2
+}

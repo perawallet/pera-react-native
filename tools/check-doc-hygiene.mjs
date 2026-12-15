@@ -104,10 +104,11 @@ for (const file of tracked) {
     }
     const lines = text.split('\n')
 
-    // This file names the patterns it forbids, and CLAUDE.md quotes them as
-    // examples, so neither can be scanned for them.
+    // This file names the patterns it forbids, and CLAUDE.md and the
+    // documentation rule quote them as examples, so none can be scanned for them.
     const selfReferential =
         file === 'CLAUDE.md' ||
+        file === '.claude/rules/documentation.md' ||
         file === '.claude/skills/writing-docs/SKILL.md'
 
     lines.forEach((raw, i) => {

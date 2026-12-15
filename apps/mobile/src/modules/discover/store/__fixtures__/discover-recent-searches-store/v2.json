@@ -1,0 +1,36 @@
+{
+    "state": {
+        "items": [
+            {
+                "kind": "url",
+                "url": "https://app.example-dex.com"
+            },
+            {
+                "kind": "dapp",
+                "dapp": {
+                    "url": "https://nft.example-market.io/",
+                    "name": "Example Market",
+                    "logo": "https://cdn.example-market.io/logo.png",
+                    "categories": [
+                        "nft"
+                    ],
+                    "chains": [
+                        "algorand"
+                    ]
+                }
+            },
+            {
+                "kind": "asset",
+                "ref": {
+                    "chainId": "algorand",
+                    "assetId": "31566704"
+                },
+                "networkId": "mainnet",
+                "name": "USDC",
+                "unitName": "USDC",
+                "logo": null
+            }
+        ]
+    },
+    "version": 2
+}

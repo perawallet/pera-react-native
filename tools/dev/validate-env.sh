@@ -109,6 +109,8 @@ case "$PROFILE" in
       "MAINNET_BACKEND_URL"
       "TESTNET_BACKEND_URL"
       "BACKEND_API_KEY"
+      # Empty, every attestation fails with ERR_APP_INTEGRITY_INVALID_PROJECT_NUMBER.
+      "PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER"
     )
     # deploy_firebase needs only the Firebase service account. deploy_internal
     # (play: rc/stable) uploads the AAB to Play AND an APK to Firebase, so it

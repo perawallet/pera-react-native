@@ -1,0 +1,45 @@
+{
+    "state": {
+        "orders": {
+            "order-1": {
+                "orderId": "order-1",
+                "sourceAddress": "7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q",
+                "destinationAddress": "GD64YIY3TWGDMCNPP553DZPPR6LDUSFQOIJVFDPPXWEG3FVOJCCDBBHU5A",
+                "assetIn": {
+                    "ref": {
+                        "chainId": "algorand",
+                        "networkId": "mainnet",
+                        "assetId": "0"
+                    },
+                    "unitName": "ALGO"
+                },
+                "assetOut": {
+                    "ref": {
+                        "chainId": "algorand",
+                        "networkId": "mainnet",
+                        "assetId": "31566704"
+                    },
+                    "unitName": "USDC"
+                },
+                "status": "in_progress",
+                "createdAt": 1760000000000,
+                "checkedAt": 1760000060000,
+                "sourceScope": {
+                    "chainId": "algorand",
+                    "networkId": "mainnet"
+                },
+                "destinationScope": {
+                    "chainId": "algorand",
+                    "networkId": "mainnet"
+                },
+                "transactions": [
+                    {
+                        "txHash": "TXHASH1",
+                        "role": "deposit"
+                    }
+                ]
+            }
+        }
+    },
+    "version": 1
+}

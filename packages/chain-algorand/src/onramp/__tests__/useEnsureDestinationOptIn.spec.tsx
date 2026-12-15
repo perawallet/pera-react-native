@@ -24,6 +24,7 @@ const {
     newGroupMock,
     submitWithFeeDelegationMock,
     useMinimumFeeConfigMock,
+    waitForConfirmationMock,
 } = vi.hoisted(() => {
     const addAssetOptIn = vi.fn()
     const build = vi.fn()
@@ -35,6 +36,7 @@ const {
         newGroupMock: vi.fn(() => ({ addAssetOptIn, build })),
         submitWithFeeDelegationMock: vi.fn(),
         useMinimumFeeConfigMock: vi.fn(),
+        waitForConfirmationMock: vi.fn(),
     }
 })
 
@@ -59,6 +61,7 @@ vi.mock('../../blockchain', async () => ({
         newGroup: newGroupMock,
     }),
     useMinimumFeeConfig: () => useMinimumFeeConfigMock(),
+    waitForTransactionConfirmation: waitForConfirmationMock,
 }))
 
 vi.mock('../../transactions/transfer-fees', () => ({
@@ -109,6 +112,7 @@ function renderEnsure() {
 beforeEach(() => {
     vi.clearAllMocks()
     getSuggestedParamsMock.mockResolvedValue({ minFee: 1000n })
+    waitForConfirmationMock.mockResolvedValue(undefined)
     buildMock.mockResolvedValue({
         transactions: [{ txn: { id: 'optin', sender: 'TESTADDRESS' } }],
     })
@@ -188,7 +192,7 @@ describe('onramp/useEnsureDestinationOptIn', () => {
             minBalance: 100_000n,
             assets: [],
         })
-        submitWithFeeDelegationMock.mockResolvedValue(undefined)
+        submitWithFeeDelegationMock.mockResolvedValue(['tx1'])
 
         const result = renderEnsure()
 
@@ -233,7 +237,7 @@ describe('onramp/useEnsureDestinationOptIn', () => {
             minBalance: 100_000n,
             assets: [],
         })
-        submitWithFeeDelegationMock.mockResolvedValue(undefined)
+        submitWithFeeDelegationMock.mockResolvedValue(['tx1'])
 
         const result = renderEnsure()
 
@@ -280,7 +284,7 @@ describe('onramp/useEnsureDestinationOptIn', () => {
             minBalance: 100_000n,
             assets: [],
         })
-        submitWithFeeDelegationMock.mockResolvedValue(undefined)
+        submitWithFeeDelegationMock.mockResolvedValue(['tx1'])
         const confirm = vi.fn().mockResolvedValue(true)
 
         const result = renderEnsure()

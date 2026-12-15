@@ -1,0 +1,17 @@
+{
+    "state": {
+        "tombstones": [
+            {
+                "accountId": "acc-1",
+                "keyIds": ["key-1", "key-2"],
+                "seedIds": ["seed-1"]
+            },
+            {
+                "accountId": "acc-2",
+                "keyIds": ["key-3"],
+                "seedIds": []
+            }
+        ]
+    },
+    "version": 1
+}

@@ -113,6 +113,7 @@ describe('buildAppConfig — refactor invariants', () => {
                 'NSBluetoothAlwaysUsageDescription',
                 'NSPhotoLibraryAddUsageDescription',
                 'NSMotionUsageDescription',
+                'NSMicrophoneUsageDescription',
             ]),
         )
 
@@ -126,14 +127,16 @@ describe('buildAppConfig — refactor invariants', () => {
     })
 
     it('leaves iOS permission copy to infoPlist rather than a plugin option', () => {
-        const options = pluginOptions(
-            build({ APP_ENV: 'production' }),
-            'expo-image-picker',
-        )
+        const { plugins } = build({ APP_ENV: 'production' })
 
-        expect(options.cameraPermission).toBeUndefined()
-        expect(options.photosPermission).toBeUndefined()
-        expect(options.microphonePermission).toBe(false)
+        // `false` deletes NSMicrophoneUsageDescription and a truthy option shadows it.
+        expect(plugins).toContain('expo-image-picker')
+        expect(
+            plugins.some(
+                plugin =>
+                    Array.isArray(plugin) && plugin[0] === 'expo-image-picker',
+            ),
+        ).toBe(false)
     })
 
     it('app.config.js resolves through the builder with the live process env', async () => {
@@ -727,5 +730,21 @@ describe('buildAppConfig — bench variant', () => {
 
     it.each(['0', 'true', undefined])('ignores BENCH=%s', value => {
         expect(build({ BENCH: value }).extra.appVariant).toBe('dev')
+    })
+})
+
+describe('buildAppConfig — native-lib load context plugin (all lanes)', () => {
+    const hasLoadContextPlugin = (config: ResolvedConfig) =>
+        config.plugins.includes('./plugins/withAndroidNativeLibLoadContext')
+
+    it('registers the native-lib load context plugin on production, staging and dev', () => {
+        expect(hasLoadContextPlugin(build({ APP_ENV: 'production' }))).toBe(
+            true,
+        )
+        expect(hasLoadContextPlugin(build({ APP_ENV: 'staging' }))).toBe(true)
+        expect(hasLoadContextPlugin(build({}))).toBe(true)
+        expect(
+            hasLoadContextPlugin(build({ BENCH: '1', APP_ENV: 'development' })),
+        ).toBe(true)
     })
 })

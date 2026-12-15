@@ -27,7 +27,10 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-algorand/fee-delegation'
-import { SwapDestinationChainError } from '@packages/swaps/src/errors'
+import {
+    SwapDestinationChainError,
+    SwapDestinationNotReadyError,
+} from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
     type SwapExecutionOutcome,
@@ -341,6 +344,125 @@ describe('useSwapExecution', () => {
                 })
             },
         )
+    })
+
+    describe('an opt-in the order asks for', () => {
+        const prepareFailure = (error: unknown): ExecuteSwapResult => ({
+            kind: 'failed',
+            failure: { phase: 'prepare', reason: 'prepare-failed', error },
+        })
+
+        it('hands the opt-in to the swap', async () => {
+            const ensureReceivable = vi.fn(async () => true)
+            const { result } = renderHook(() =>
+                useSwapExecution({ ensureReceivable }),
+            )
+            mockExecuteSwap.mockImplementationOnce(
+                async (vars: ExecuteSwapVariables) => {
+                    await vars.ensureReceivable?.({
+                        address: 'RECEIVER',
+                        scope: { chainId: 'algorand', networkId: 'mainnet' },
+                        assetId: '31566704',
+                    })
+                    return { kind: 'success', orderId: '1', txIds: [] }
+                },
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(ensureReceivable).toHaveBeenCalledWith({
+                address: 'RECEIVER',
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                assetId: '31566704',
+            })
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+        })
+
+        it('keeps the sheet open while the opt-in runs', async () => {
+            let canCloseDuringOptIn: Optional<boolean>
+            const { result } = renderHook(() =>
+                useSwapExecution({
+                    ensureReceivable: async () => {
+                        canCloseDuringOptIn = result.current.cancel()
+                        return true
+                    },
+                }),
+            )
+            mockExecuteSwap.mockImplementationOnce(
+                async (vars: ExecuteSwapVariables) => {
+                    await vars.ensureReceivable?.({
+                        address: 'RECEIVER',
+                        scope: { chainId: 'algorand', networkId: 'mainnet' },
+                        assetId: '31566704',
+                    })
+                    return { kind: 'success', orderId: '1', txIds: [] }
+                },
+            )
+
+            await executeOnce(result.current.execute)
+
+            expect(canCloseDuringOptIn).toBe(false)
+        })
+
+        it('shows the opt-in error the destination step shows, never a provider refusal', async () => {
+            resolveWith(
+                prepareFailure(
+                    new SwapDestinationNotReadyError(
+                        new FeeDelegationUnavailableError(),
+                    ),
+                ),
+            )
+            const { result } = renderHook(() =>
+                useSwapExecution({ ensureReceivable: async () => true }),
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'errors.fee_delegation.unavailable.title',
+                message: 'errors.fee_delegation.unavailable.body',
+            })
+            expect(result.current.status).toBe('error')
+        })
+
+        it('never blames the provider for a sponsor refusal during the opt-in', async () => {
+            resolveWith(
+                prepareFailure(
+                    new SwapDestinationNotReadyError(
+                        new PeraNetworkError('client', { status: 400 }),
+                    ),
+                ),
+            )
+            const { result } = renderHook(() =>
+                useSwapExecution({ ensureReceivable: async () => true }),
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toMatchObject({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'swap.execution.failed_title.prepare',
+            })
+            expect(outcome).not.toMatchObject({
+                message: expect.stringMatching(/provider/),
+            })
+        })
+
+        it('ends cancelled, with no error, when the user declines the opt-in', async () => {
+            resolveWith(prepareFailure(new SwapDestinationNotReadyError(null)))
+            const { result } = renderHook(() =>
+                useSwapExecution({ ensureReceivable: async () => true }),
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(result.current.status).toBe('idle')
+            expect(result.current.error).toBeNull()
+        })
     })
 
     it('runs the quote with localized signing copy', async () => {
