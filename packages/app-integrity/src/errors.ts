@@ -26,3 +26,18 @@ export class PlayStoreUnavailableError extends AppError {
         )
     }
 }
+
+// Play Integrity -100 is Google's own unknown internal error; it's retried and only reported as a defect once it keeps failing.
+export class PlayIntegrityInternalError extends AppError {
+    constructor(originalError: Error) {
+        super(
+            originalError.message,
+            {
+                severity: ErrorSeverity.LOW,
+                expected: true,
+                reportCode: 'app_integrity.ERR_APP_INTEGRITY_INTERNAL_ERROR',
+            },
+            originalError,
+        )
+    }
+}

@@ -2,8 +2,8 @@
 # what tools/dev/generate-config.sh bakes into the build, and what
 # tools/dev/validate-env.sh requires. The daemon fails a job before it runs if any
 # declared name is absent from secrets.env, so this list is also the operator's
-# checklist. tools/dev/validate-env.sh checks five of them under a PRODUCTION_/STAGING_
-# prefix for staging, six for production (REOWN_PROJECT_ID is added
+# checklist. tools/dev/validate-env.sh checks six of them under a PRODUCTION_/STAGING_
+# prefix for staging, seven for production (REOWN_PROJECT_ID is added
 # conditionally — see tools/dev/validate-env.sh): the daemon resolves each by
 # that prefix and injects it under both the prefixed and the bare name, so
 # those must be stored prefixed in secrets.env — see docs/RUNNING.md in pera-ci.
