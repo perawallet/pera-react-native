@@ -59,6 +59,7 @@ export {
     type GroupedHoldingMember,
 } from './utils/groupedHoldings'
 export { groupIconMemberOf } from './utils/groupIconMember'
+export { groupPriceMemberOf } from './utils/groupPriceMember'
 export { toAssetUnitPrice, type AssetUnitPrice } from './utils/assetUnitPrice'
 export { toChainFilterOptions } from './utils/toChainFilterOptions'
 export { extractDomain } from './utils/extractDomain'

@@ -34,6 +34,8 @@ export type UseAssetListItemViewProps = {
     holding: AccountHoldingsLiteRow
     chainId: ChainId
     convertFiat: AssetFiatConverter
+    /** Set for a group member: USD per whole unit the group header already shows. */
+    groupUsdPrice?: Nullable<Decimal>
 }
 
 export type UseAssetListItemViewResult = {
@@ -52,6 +54,7 @@ export const useAssetListItemView = ({
     holding,
     chainId,
     convertFiat,
+    groupUsdPrice,
 }: UseAssetListItemViewProps): UseAssetListItemViewResult => {
     const asset = useMemo(
         () => assetFromHoldingLiteRow(holding, chainId),
@@ -74,15 +77,25 @@ export const useAssetListItemView = ({
         [convertFiat, chainId, holding.assetId, holding.usdPrice, amount],
     )
 
+    // A member priced as its group repeats the header's line; one priced on
+    // its own (a bridged variant) keeps it.
+    const isPricedAsGroup =
+        groupUsdPrice != null &&
+        holding.usdPrice !== null &&
+        holding.usdPrice.eq(groupUsdPrice)
+
     const unitPrice = useMemo(
         () =>
-            toAssetUnitPrice({
-                convertFiat,
-                ref: { chainId, assetId: holding.assetId },
-                usdPrice: holding.usdPrice,
-                usdChange24hPercent: holding.usdChange24hPercent,
-            }),
+            isPricedAsGroup
+                ? null
+                : toAssetUnitPrice({
+                      convertFiat,
+                      ref: { chainId, assetId: holding.assetId },
+                      usdPrice: holding.usdPrice,
+                      usdChange24hPercent: holding.usdChange24hPercent,
+                  }),
         [
+            isPricedAsGroup,
             convertFiat,
             chainId,
             holding.assetId,

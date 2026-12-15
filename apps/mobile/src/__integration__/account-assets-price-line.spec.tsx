@@ -100,11 +100,14 @@ const serveRate = (currency: string, usdValue: string) =>
     )
 
 // Re-prices the seeded holdings, now with a 24h move on each.
-const priceWithMoves = async (moves: {
-    algo: string | null
-    ether: string | null
-    usdc: string | null
-}) => {
+const priceWithMoves = async (
+    moves: {
+        algo: string | null
+        ether: string | null
+        usdc: string | null
+    },
+    ethUsdcUsdPrice = '1',
+) => {
     const move = (value: string | null) =>
         value === null ? undefined : new Decimal(value)
     await upsertAssetPrices({
@@ -131,7 +134,7 @@ const priceWithMoves = async (moves: {
             },
             {
                 assetId: ETH_USDC,
-                usdPrice: new Decimal('1'),
+                usdPrice: new Decimal(ethUsdcUsdPrice),
                 usdChange24hPercent: move(moves.usdc),
             },
         ],
@@ -192,7 +195,7 @@ describe("Flow: Each asset's price and 24h change on the Home list", () => {
         ).toBeTruthy()
     })
 
-    it('Given USDC on two networks, when the list renders, then the group has one price line and each member has its own once expanded', async () => {
+    it('Given USDC at one price on two networks, when the group is expanded, then only the group has a price line', async () => {
         await priceWithMoves({ algo: null, ether: null, usdc: '0' })
 
         renderList()
@@ -207,10 +210,31 @@ describe("Flow: Each asset's price and 24h change on the Home list", () => {
         fireEvent.click(group)
         await screen.findByTestId(`asset_row_${ETH_USDC}`)
 
-        expect(priceLineOf(`asset_row_${ETH_USDC}`)).toHaveLength(1)
+        expect(priceLineOf(`asset_row_${ETH_USDC}`)).toHaveLength(0)
         expect(
             priceLineOf(`asset_row_${USDC_TEST_ASSET.assetId}`),
-        ).toHaveLength(1)
+        ).toHaveLength(0)
+    })
+
+    it("Given USDC priced differently on Ethereum, when the group is expanded, then only that network's row has its own price line", async () => {
+        await priceWithMoves({ algo: null, ether: null, usdc: '0' }, '0.98')
+
+        renderList()
+
+        const group = await screen.findByTestId('asset_group_row_usdc')
+        await waitFor(() => {
+            expect(priceLineOf('asset_group_row_usdc')).toHaveLength(1)
+        })
+
+        fireEvent.click(group)
+        await screen.findByTestId(`asset_row_${ETH_USDC}`)
+
+        const ethLines = priceLineOf(`asset_row_${ETH_USDC}`)
+        expect(ethLines).toHaveLength(1)
+        expect(ethLines[0]?.textContent).toMatch(/0\.98/)
+        expect(
+            priceLineOf(`asset_row_${USDC_TEST_ASSET.assetId}`),
+        ).toHaveLength(0)
     })
 
     it('Given a token with no price, when the list renders, then its row has no price line', async () => {

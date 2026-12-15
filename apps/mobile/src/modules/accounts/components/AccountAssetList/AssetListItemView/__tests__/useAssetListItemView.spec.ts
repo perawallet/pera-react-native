@@ -99,6 +99,59 @@ describe('useAssetListItemView', () => {
         expect(result.current.unitPrice).toBeNull()
     })
 
+    describe('as a group member', () => {
+        const pricedHolding = {
+            ...holding,
+            usdPrice: new Decimal('1373.68'),
+            usdChange24hPercent: new Decimal('-6.46'),
+        }
+        const convertFiat = vi.fn(() => ({
+            displayCurrency: 'USD',
+            value: new Decimal('1373.68'),
+        }))
+
+        it("hides the unit price when it is the group's", () => {
+            const { result } = renderHook(() =>
+                useAssetListItemView({
+                    holding: pricedHolding,
+                    chainId: 'ethereum',
+                    convertFiat,
+                    groupUsdPrice: new Decimal('1373.680'),
+                }),
+            )
+
+            expect(result.current.unitPrice).toBeNull()
+        })
+
+        it("keeps a unit price that differs from the group's", () => {
+            const { result } = renderHook(() =>
+                useAssetListItemView({
+                    holding: pricedHolding,
+                    chainId: 'ethereum',
+                    convertFiat,
+                    groupUsdPrice: new Decimal('1370'),
+                }),
+            )
+
+            expect(result.current.unitPrice?.change24hPercent?.toString()).toBe(
+                '-6.46',
+            )
+        })
+
+        it('keeps the unit price when the group has none', () => {
+            const { result } = renderHook(() =>
+                useAssetListItemView({
+                    holding: pricedHolding,
+                    chainId: 'ethereum',
+                    convertFiat,
+                    groupUsdPrice: null,
+                }),
+            )
+
+            expect(result.current.unitPrice).not.toBeNull()
+        })
+    })
+
     it('shows the amount as unknown when the converter flags a placeholder zero', () => {
         const convertFiat = vi.fn(() => ({
             displayCurrency: 'USD',
