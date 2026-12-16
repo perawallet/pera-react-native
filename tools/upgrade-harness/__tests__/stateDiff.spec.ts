@@ -103,6 +103,13 @@ describe('removedSecretIds', () => {
         record => record.layout === 'flat',
     )!
 
+    it('finds nothing when the before state has no readable master key', () => {
+        const unreadable = clone(before)
+        delete unreadable.keychain['app-secret']
+
+        expect(removedSecretIds(unreadable, clone(before))).toEqual([])
+    })
+
     it('finds nothing when the snapshot is unchanged', () => {
         expect(removedSecretIds(before, clone(before))).toEqual([])
     })

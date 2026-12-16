@@ -119,7 +119,7 @@ export const removedSecretIds = (
     after: CapturedSnapshot,
 ): string[] => {
     const kept = secretRecordIds(readRecords(after))
-    const removed = [...secretRecordIds(readSnapshotRecords(before))].filter(
+    const removed = [...secretRecordIds(readRecords(before))].filter(
         id => !kept.has(id),
     )
     for (const service of Object.keys(before.keychain)) {

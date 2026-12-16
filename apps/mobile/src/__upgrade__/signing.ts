@@ -17,7 +17,13 @@ import { createElement, type ReactNode } from 'react'
 import { renderHook } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import algosdk from 'algosdk'
-import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
+import {
+    createPrivateKey,
+    createPublicKey,
+    randomBytes,
+    sign,
+    verify,
+} from 'node:crypto'
 import { PeraWalletProvider } from '@perawallet/wallet-extension-provider'
 import {
     multisigParametersOf,
@@ -40,7 +46,7 @@ import type { SignCheck, SignTarget } from './bootContract'
 const ALGOD_URL = 'http://localhost:4001'
 const INDEXER_URL = 'http://localhost:8980'
 const LOCALNET_TOKEN = 'a'.repeat(64)
-const CONFIRMATION_ROUNDS = 10
+const CONFIRMATION_TIMEOUT_MS = 20_000
 
 export const replayWrapper = ({ children }: { children: ReactNode }) =>
     createElement(
@@ -70,15 +76,27 @@ const selfPayment = async (sender: string): Promise<algosdk.Transaction> =>
         sender,
         receiver: sender,
         amount: 0,
+        // Boots run in parallel over the same accounts; without a note their payments are byte-identical and collide in the pool.
+        note: new Uint8Array(randomBytes(16)),
         suggestedParams: await algod().getTransactionParams().do(),
     })
 
+// A confirmed transaction leaves algod's pending view at once on LocalNet, so the indexer is the place to find it.
+const waitForPayment = async (id: string): Promise<void> => {
+    const deadline = Date.now() + CONFIRMATION_TIMEOUT_MS
+    for (;;) {
+        const response = await fetch(`${INDEXER_URL}/v2/transactions/${id}`)
+        if (response.ok) return
+        if (Date.now() > deadline) {
+            throw new Error('the transaction was never confirmed')
+        }
+        await new Promise(resolve => setTimeout(resolve, 250))
+    }
+}
+
 const submit = async (bytes: Uint8Array[]): Promise<void> => {
-    const ids = bytes.map(item =>
-        algosdk.decodeSignedTransaction(item).txn.txID(),
-    )
-    await algod().sendRawTransaction(bytes).do()
-    await algosdk.waitForConfirmation(algod(), ids[0], CONFIRMATION_ROUNDS)
+    const { txid } = await algod().sendRawTransaction(bytes).do()
+    await waitForPayment(txid)
 }
 
 const addressOf = (account: WalletAccount): Optional<string> =>
