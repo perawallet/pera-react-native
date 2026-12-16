@@ -18,7 +18,6 @@
 
 import path from 'path'
 import { defineConfig } from 'vitest/config'
-import type { Alias } from 'vite'
 import react from '@vitejs/plugin-react'
 import svgr from 'vite-plugin-svgr'
 import { vmGlobalsSetup } from '@perawallet/wallet-core-devtools/vitest/pool'
@@ -42,7 +41,9 @@ import {
 const standIn = (file: string): string =>
     path.resolve(mobileRoot, 'src/__upgrade__/standIns', file)
 
-const standIns: Alias[] = [
+type StandInAlias = { find: string | RegExp; replacement: string }
+
+const standIns: StandInAlias[] = [
     { find: /^react-native-mmkv$/, replacement: standIn('mmkv.ts') },
     { find: /^react-native-keychain$/, replacement: standIn('keychain.ts') },
     {
