@@ -13,29 +13,27 @@
 /**
  * Verifies that every pinned API host serves a TLS chain containing at least
  * one certificate whose SPKI SHA-256 hash is in the app's pin set
- * (extensions/platform-react-native/src/services/ssl-pinning/pins.ts).
+ * (apps/mobile/plugins/tls-pins.js).
  *
- * Run before every release (and in CI): a failure here means the app's SSL
- * pinning would block real users — most likely because Cloudflare moved to a
- * CA outside the pinned set — and the pin set must be updated BEFORE the flag
- * stays enabled.
+ * Run before every release (and in CI): the pins ship in the native build with
+ * no runtime off switch, so a failure here means a release would block real
+ * users - most likely because Cloudflare moved to a CA outside the pinned set -
+ * and the pin set must be updated and shipped first.
  *
  *   node tools/check-pinned-chains.mjs [host ...]
  */
 
-import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createHash, X509Certificate } from 'node:crypto'
 import { connect } from 'node:tls'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 const DEFAULT_HOSTS = [
-    // Pera backend (enable_ssl_pinning_pera_api)
+    // Pera backend and EVM RPC proxy (api.perawallet.app)
     'mainnet.api.perawallet.app',
     'testnet.api.perawallet.app',
     'mainnet.staging.api.perawallet.app',
     'testnet.staging.api.perawallet.app',
-    // Algorand node/indexer (enable_ssl_pinning_algod) — the Nodely-backed
+    // Algorand node/indexer (chain.perawallet.app) — the Nodely-backed
     // hosts that CI-built apps are configured with (MAINNET/TESTNET_ALGOD_URL,
     // MAINNET/TESTNET_INDEXER_URL env vars).
     'node-mainnet.chain.perawallet.app',
@@ -44,24 +42,14 @@ const DEFAULT_HOSTS = [
     'indexer-testnet.chain.perawallet.app',
 ]
 
-const PINS_FILE = join(
-    dirname(fileURLToPath(import.meta.url)),
-    '..',
-    'extensions/platform-react-native/src/services/ssl-pinning/pins.ts',
-)
+const PINS_FILE = '../apps/mobile/plugins/tls-pins.js'
 
 const loadPinnedHashes = () => {
-    const source = readFileSync(PINS_FILE, 'utf8')
-    const arrayBlock = source.match(
-        /PINNED_ROOT_SPKI_HASHES[\s\S]*?=\s*\[([\s\S]*?)\n\]/,
-    )?.[1]
-    const hashes = [...(arrayBlock ?? '').matchAll(/'([A-Za-z0-9+/]{43}=)'/g)].map(
-        match => match[1],
-    )
-    if (hashes.length === 0) {
-        throw new Error(`Could not extract pin hashes from ${PINS_FILE}`)
+    const { PINNED_ROOT_SPKI_HASHES } = createRequire(import.meta.url)(PINS_FILE)
+    if (!PINNED_ROOT_SPKI_HASHES?.length) {
+        throw new Error(`Could not load pin hashes from ${PINS_FILE}`)
     }
-    return new Set(hashes)
+    return new Set(PINNED_ROOT_SPKI_HASHES)
 }
 
 /**
@@ -112,7 +100,7 @@ const main = async () => {
         ? process.argv.slice(2)
         : DEFAULT_HOSTS
     const pins = loadPinnedHashes()
-    console.log(`Loaded ${pins.size} pinned SPKI hashes from pins.ts\n`)
+    console.log(`Loaded ${pins.size} pinned SPKI hashes from tls-pins.js\n`)
 
     let failed = false
     for (const host of hosts) {
@@ -138,10 +126,10 @@ const main = async () => {
 
     if (failed) {
         console.error(
-            '\nPin set and served chains have diverged. Update pins.ts (and keep',
+            '\nPin set and served chains have diverged. Update tls-pins.js and',
         )
         console.error(
-            'the ssl-pinning remote-config flags OFF until this passes).',
+            'ship a build with it before the next release goes out.',
         )
         process.exit(1)
     }

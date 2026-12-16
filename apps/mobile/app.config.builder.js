@@ -433,10 +433,9 @@ function buildAppConfig(env) {
             // neither exists.
             forceStaticLinking: ['MMKVCore'],
             flipper: false,
-            // The dev-build network inspector swizzles NSURLSession and
-            // bypasses TrustKit, silently disabling SSL pinning
-            // (react-native-ssl-public-key-pinning requirement). Debug-only
-            // tooling — release builds never include it.
+            // The dev-build network inspector swizzles NSURLSession, so dev
+            // builds would stop exercising the same TLS path as release ones.
+            // Debug-only tooling — release builds never include it.
             networkInspector: false,
             // Set by ci/jobs/lib/toolchain.sh only when the host has ccache,
             // so a local prebuild keeps compiling without it.
@@ -582,6 +581,23 @@ function buildAppConfig(env) {
       // + device-transfer via dataExtractionRules / fullBackupContent — alongside
       // allowBackup:false.
       './plugins/withExcludeDataFromBackup.js',
+
+      // OS-level TLS pinning for the Pera API and node hosts. A production
+      // prebuild fails if any of these URLs would go out unpinned.
+      [
+        './plugins/withTlsPinning',
+        {
+          buildUrls: [
+            env.MAINNET_BACKEND_URL,
+            env.TESTNET_BACKEND_URL,
+            env.MAINNET_ALGOD_URL,
+            env.TESTNET_ALGOD_URL,
+            env.MAINNET_INDEXER_URL,
+            env.TESTNET_INDEXER_URL,
+          ],
+          requireCoverage: variant === 'production',
+        },
+      ],
 
       // Rename the iOS AutoFill extension bundle id back to the legacy app's
       // suffix so the enabled-provider selection survives the native -> RN

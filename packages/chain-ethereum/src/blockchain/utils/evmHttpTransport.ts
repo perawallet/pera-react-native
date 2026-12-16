@@ -21,7 +21,6 @@ import {
 } from 'viem'
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import { config } from '@perawallet/wallet-core-config'
-import { EVM_RPC_PIN_DOMAINS } from '../pinned-hosts'
 
 // expo/fetch rejects an aborted request with FetchError, but viem only maps
 // AbortError to TimeoutError, so a timeout would surface as HttpRequestError.
@@ -71,6 +70,9 @@ const notSent = new WeakSet<object>()
 export const isNotSent = (error: unknown): boolean =>
     typeof error === 'object' && error !== null && notSent.has(error)
 
+// Which hosts get the Pera key and integrity token, not which are TLS-pinned.
+const PERA_RPC_DOMAINS = ['perawallet.app'] as const
+
 // Pera's RPC proxy is guarded like the other Pera EVM routes; the key and
 // token must never reach a public fallback or a custom node.
 export const isPeraRpcUrl = (url: string): boolean => {
@@ -80,7 +82,7 @@ export const isPeraRpcUrl = (url: string): boolean => {
     } catch {
         return false
     }
-    return EVM_RPC_PIN_DOMAINS.some(
+    return PERA_RPC_DOMAINS.some(
         domain => host === domain || host.endsWith(`.${domain}`),
     )
 }

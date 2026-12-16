@@ -14,7 +14,6 @@ import type {
     ChainModule,
     EvmChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import { evmPinnedHosts, evmSslPinningFlag } from './blockchain/pinned-hosts'
 import {
     evmCapabilityDefaultsOf,
     evmCapabilityRestrictionsOf,
@@ -30,8 +29,6 @@ export const createEvmChainModule = (chain: EvmChain): ChainModule => ({
     supportedCapabilities: evmSupportedCapabilitiesOf(chain.row),
     capabilityRestrictions: evmCapabilityRestrictionsOf(chain.row),
     register: createEvmChainRegistration(chain),
-    remoteConfigDefaults: { [evmSslPinningFlag(chain.row.id)]: false },
-    pinnedHosts: () => evmPinnedHosts(chain),
 })
 
 export const evmChainModules: Readonly<Record<EvmChainId, ChainModule>> =

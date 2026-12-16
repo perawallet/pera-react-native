@@ -241,6 +241,37 @@ describe('buildAppConfig — entitlements parity (production only)', () => {
     })
 })
 
+describe('buildAppConfig — TLS pinning plugin', () => {
+    const URL_ENV = {
+        MAINNET_BACKEND_URL: 'https://mainnet.api.perawallet.app',
+        TESTNET_BACKEND_URL: 'https://testnet.api.perawallet.app',
+        MAINNET_ALGOD_URL: 'https://node-mainnet.chain.perawallet.app',
+        TESTNET_ALGOD_URL: 'https://node-testnet.chain.perawallet.app',
+        MAINNET_INDEXER_URL: 'https://indexer-mainnet.chain.perawallet.app',
+        TESTNET_INDEXER_URL: 'https://indexer-testnet.chain.perawallet.app',
+    }
+
+    it.each([
+        ['production', { APP_ENV: 'production' }, true],
+        ['staging', { APP_ENV: 'staging' }, false],
+        ['dev', {}, false],
+        ['bench', { BENCH: '1' }, false],
+    ])(
+        'pins the %s build, failing prebuild on an unpinned URL only in production',
+        (_variant, env, requireCoverage) => {
+            const options = pluginOptions(
+                build({ ...env, ...URL_ENV }),
+                './plugins/withTlsPinning',
+            )
+
+            expect(options).toEqual({
+                buildUrls: Object.values(URL_ENV),
+                requireCoverage,
+            })
+        },
+    )
+})
+
 describe('buildAppConfig — associated-domains restore plugin', () => {
     const findRestorePlugin = (config: ResolvedConfig) =>
         config.plugins.find(

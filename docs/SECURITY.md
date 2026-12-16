@@ -49,6 +49,27 @@ because WalletKit persists it as one row on every change. See [Connections](CONN
 
 Validate user input and API responses before acting on them. Keep secrets in `.env`, not in source.
 
+## TLS pinning
+
+The native app pins `api.perawallet.app` and `chain.perawallet.app`, subdomains included: the Pera
+API, its EVM RPC proxy, and the Algorand node and indexer. The pins are the roots of the three CAs
+Cloudflare issues edge certificates from, so a certificate from any other CA fails, including one
+from a user- or MDM-installed root.
+
+`apps/mobile/plugins/withTlsPinning.js` writes them at prebuild into Android's network security
+config and iOS's `NSPinnedDomains`, from the set in `apps/mobile/plugins/tls-pins.js`. The OS
+enforces both for every client on the system TLS stack, so pinning holds whichever `fetch` sends a
+request and from the first launch. A production prebuild fails if one of the six backend, algod or
+indexer URLs it bakes in is unset or not https under a pinned domain. That check doesn't see any other
+host, so a new Pera service outside the two domains goes out unpinned until it's added.
+
+There is no runtime off switch. If Cloudflare moves a pinned host to a CA outside the set, requests
+to it fail until an update ships. Android stops enforcing the pins after the expiry date in
+`tls-pins.js`; iOS never does. [SSL pins](../.github/workflows/security-ssl-pins.yml) checks the live
+chains weekly, and `pnpm check:ssl-pins` must pass before every release.
+
+Firebase, third-party nodes and webview traffic are not pinned.
+
 ## Known limitation: changing the vault password does not rotate the key
 
 On the browser extension, `changePassword` re-wraps the same 32-byte master key under a key derived
@@ -104,10 +125,9 @@ doesn't recover to the sender. How a request's summary is proven from its callda
 
 Each EVM network reads through the JSON-RPC URLs fixed at build time in `<CHAIN>_<NET>_RPC_URL`: a
 main node, then at most one public fallback the client fails over to. A network can therefore trust
-two third parties. Only a developer's override on a test network (below) can change them at runtime. Each EVM module declares a pin group
-for hosts under `perawallet.app`, behind `enable_ssl_pinning_<id>_rpc`. A fallback on another domain
-is never pinned, and the pin doesn't reach requests made through the RPC transport on a device (see
-[Architecture](ARCHITECTURE.md#how-a-chain-reaches-its-backends)), so treat RPC traffic as unpinned.
+two third parties. Only a developer's override on a test network (below) can change them at runtime.
+Pera's own RPC proxy sits under `api.perawallet.app`, so it is [pinned](#tls-pinning); a public
+fallback or a developer's override is not.
 
 Each RPC is trusted for what it reports (balances, nonces, gas and fee data, receipts, contract
 reads), so a wrong or malicious one can misreport balances and history, stall a send with a bad

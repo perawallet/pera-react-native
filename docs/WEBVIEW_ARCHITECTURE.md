@@ -40,9 +40,9 @@ sent `version=5` as a query param; RN does not) and not off the injected
 - Bridge token: a per-load secret is stamped onto every message by the
   main-frame-only injected script. Unstamped (subframe or forged) messages are
   dropped before dispatch.
-- No TLS pinning on the webview. The app pins its API traffic, but that hooks
-  the native HTTP stacks (OkHttp, `NSURLSession`) and webview traffic never
-  passes through either. Pinning here was considered and deferred:
+- No TLS pinning on the webview. The app's pins cover only the Pera API and
+  node hosts (see [Security: TLS pinning](SECURITY.md#tls-pinning)), which the
+  webview never loads. Pinning the pages it does load was considered and deferred:
   `react-native-webview` exposes no SPKI server-trust hook on iOS, and on
   Android the threat is a rogue-but-trusted CA, whose certificate validates
   cleanly, so `onReceivedSslError` never fires and cannot detect it. Revisit
