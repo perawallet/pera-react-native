@@ -29,6 +29,7 @@ import type {
     IndexerAssetResponse,
     PublicAssetResponse,
 } from './schema'
+import { approvedCollectibleMediaUrlOf } from './media-sources'
 
 const MODEL_EXTENSIONS = new Set(['glb', 'gltf', 'usdz'])
 
@@ -48,7 +49,7 @@ export const transformCollectibleResponse = (
     return {
         title: data.title,
         standard: data.standard as Optional<CollectibleStandard>,
-        primaryImage: data.primary_image ?? undefined,
+        primaryImage: approvedCollectibleMediaUrlOf(data.primary_image),
         mediaType: data.media_type as CollectibleMediaType,
         explorerUrl: data.explorer_url,
         collection: data.collection
@@ -63,12 +64,19 @@ export const transformCollectibleResponse = (
             displayName: t.display_name,
             displayValue: t.display_value,
         })),
-        media: (data.media ?? []).map(m => ({
-            type: resolveMediaType(m.type, m.extension),
-            downloadUrl: m.download_url,
-            previewUrl: m.preview_url,
-            extension: m.extension,
-        })),
+        media: (data.media ?? []).flatMap(m => {
+            const downloadUrl = approvedCollectibleMediaUrlOf(m.download_url)
+            const previewUrl = approvedCollectibleMediaUrlOf(m.preview_url)
+            if (downloadUrl === undefined && previewUrl === undefined) return []
+            return [
+                {
+                    type: resolveMediaType(m.type, m.extension),
+                    downloadUrl,
+                    previewUrl,
+                    extension: m.extension,
+                },
+            ]
+        }),
     }
 }
 

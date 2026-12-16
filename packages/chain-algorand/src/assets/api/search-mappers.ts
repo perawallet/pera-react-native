@@ -12,6 +12,7 @@
 
 import type { DisplayableAsset } from '@perawallet/wallet-core-assets'
 import type { AssetSearchResultResponse } from './search-schema'
+import { approvedCollectibleMediaUrlOf } from './media-sources'
 
 /** Maps a raw `/v1/assets/search/` result to the shared DisplayableAsset shape,
  *  nesting metadata exactly like PeraAsset so one UI can render both. */
@@ -28,7 +29,9 @@ export const transformSearchResult = (
         collectible: item.collectible
             ? {
                   title: item.collectible.title ?? undefined,
-                  primaryImage: item.collectible.primary_image ?? undefined,
+                  primaryImage: approvedCollectibleMediaUrlOf(
+                      item.collectible.primary_image,
+                  ),
                   collection: item.collectible.collection?.name
                       ? { name: item.collectible.collection.name }
                       : undefined,

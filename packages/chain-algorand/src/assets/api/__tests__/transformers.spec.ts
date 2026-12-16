@@ -32,7 +32,7 @@ const createCollectibleResponse = (
 ): CollectibleResponse => ({
     title: 'Cool NFT #42',
     standard: 'arc3',
-    primary_image: 'https://example.com/nft.png',
+    primary_image: 'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
     media_type: 'image',
     explorer_url: 'https://explorer.perawallet.app/asset/123',
     collection: {
@@ -48,8 +48,10 @@ const createCollectibleResponse = (
     media: [
         {
             type: 'image',
-            download_url: 'https://example.com/nft-full.png',
-            preview_url: 'https://example.com/nft-thumb.png',
+            download_url:
+                'https://algorand-wallet-mainnet.b-cdn.net/media/nft-full.png',
+            preview_url:
+                'https://algorand-wallet-mainnet.b-cdn.net/media/nft-thumb.png',
             extension: 'png',
         },
     ],
@@ -94,7 +96,9 @@ describe('transformCollectibleResponse', () => {
 
         expect(result.title).toBe('Cool NFT #42')
         expect(result.standard).toBe('arc3')
-        expect(result.primaryImage).toBe('https://example.com/nft.png')
+        expect(result.primaryImage).toBe(
+            'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
+        )
         expect(result.mediaType).toBe('image')
         expect(result.explorerUrl).toBe(
             'https://explorer.perawallet.app/asset/123',
@@ -127,8 +131,10 @@ describe('transformCollectibleResponse', () => {
         expect(result.media).toEqual([
             {
                 type: 'image',
-                downloadUrl: 'https://example.com/nft-full.png',
-                previewUrl: 'https://example.com/nft-thumb.png',
+                downloadUrl:
+                    'https://algorand-wallet-mainnet.b-cdn.net/media/nft-full.png',
+                previewUrl:
+                    'https://algorand-wallet-mainnet.b-cdn.net/media/nft-thumb.png',
                 extension: 'png',
             },
         ])
@@ -140,19 +146,24 @@ describe('transformCollectibleResponse', () => {
             media: [
                 {
                     type: 'image',
-                    download_url: 'https://example.com/image.png',
-                    preview_url: 'https://example.com/image-thumb.png',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/image.png',
+                    preview_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/image-thumb.png',
                     extension: 'png',
                 },
                 {
                     type: 'video',
-                    download_url: 'https://example.com/video.mp4',
-                    preview_url: 'https://example.com/video-thumb.jpg',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/video.mp4',
+                    preview_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/video-thumb.jpg',
                     extension: 'mp4',
                 },
                 {
                     type: 'audio',
-                    download_url: 'https://example.com/audio.mp3',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/audio.mp3',
                     extension: 'mp3',
                 },
             ],
@@ -248,6 +259,92 @@ describe('transformCollectibleResponse', () => {
     })
 })
 
+describe('transformCollectibleResponse — media hosts', () => {
+    const THIRD_PARTY = 'https://media.nft-author.example'
+
+    test('drops a third-party primary image, preview and download URL', () => {
+        const result = transformCollectibleResponse(
+            createCollectibleResponse({
+                primary_image: `${THIRD_PARTY}/nft.png`,
+                media: [
+                    {
+                        type: 'image',
+                        download_url: `${THIRD_PARTY}/nft-full.png`,
+                        preview_url: `${THIRD_PARTY}/nft-thumb.png`,
+                        extension: 'png',
+                    },
+                ],
+            }),
+        )
+
+        expect(result.primaryImage).toBeUndefined()
+        expect(result.media).toEqual([])
+    })
+
+    test('keeps an approved download URL but drops its third-party preview', () => {
+        const result = transformCollectibleResponse(
+            createCollectibleResponse({
+                media: [
+                    {
+                        type: 'video',
+                        download_url:
+                            'https://ipfs-pera.algonode.dev/ipfs/bafy-video',
+                        preview_url: `${THIRD_PARTY}/poster.jpg`,
+                        extension: 'mp4',
+                    },
+                ],
+            }),
+        )
+
+        expect(result.media).toEqual([
+            {
+                type: 'video',
+                downloadUrl: 'https://ipfs-pera.algonode.dev/ipfs/bafy-video',
+                previewUrl: undefined,
+                extension: 'mp4',
+            },
+        ])
+    })
+
+    test('keeps a Pera thumbnail even when the download URL is third-party', () => {
+        const thumbnail =
+            'https://mainnet.api.perawallet.app/v1/ipfs-thumbnails/bafy-image'
+        const result = transformCollectibleResponse(
+            createCollectibleResponse({
+                primary_image: thumbnail,
+                media: [
+                    {
+                        type: 'image',
+                        download_url: `${THIRD_PARTY}/full.png`,
+                        preview_url: thumbnail,
+                        extension: 'png',
+                    },
+                ],
+            }),
+        )
+
+        expect(result.primaryImage).toBe(thumbnail)
+        expect(result.media).toEqual([
+            {
+                type: 'image',
+                downloadUrl: undefined,
+                previewUrl: thumbnail,
+                extension: 'png',
+            },
+        ])
+    })
+
+    test('drops a lookalike of a shared CDN host', () => {
+        const result = transformCollectibleResponse(
+            createCollectibleResponse({
+                primary_image: 'https://nft-author.b-cdn.net/nft.png',
+            }),
+        )
+
+        expect(result.primaryImage).toBeUndefined()
+    })
+})
+
 describe('resolveMediaType', () => {
     test('reclassifies unknown type with glb extension as model', () => {
         expect(resolveMediaType('unknown', 'glb')).toBe('model')
@@ -289,8 +386,10 @@ describe('transformCollectibleResponse — model media', () => {
             media: [
                 {
                     type: 'unknown',
-                    download_url: 'https://example.com/model.glb',
-                    preview_url: 'https://example.com/thumb.jpg',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/model.glb',
+                    preview_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/thumb.jpg',
                     extension: 'glb',
                 },
             ],
@@ -305,12 +404,14 @@ describe('transformCollectibleResponse — model media', () => {
             media: [
                 {
                     type: 'image',
-                    download_url: 'https://example.com/image.png',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/image.png',
                     extension: 'png',
                 },
                 {
                     type: 'unknown',
-                    download_url: 'https://example.com/model.gltf',
+                    download_url:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/model.gltf',
                     extension: 'gltf',
                 },
             ],
@@ -513,7 +614,8 @@ describe('transformAssetItemResponse', () => {
             collectible: {
                 title: 'Cool NFT #1',
                 standard: 'arc3',
-                primary_image: 'https://example.com/nft.png',
+                primary_image:
+                    'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
                 media_type: 'image',
                 explorer_url: 'https://explorer.perawallet.app/asset/12345',
                 collection: {
@@ -551,7 +653,8 @@ describe('transformAssetItemResponse', () => {
                 collectible: {
                     title: 'Cool NFT #1',
                     standard: 'arc3',
-                    primaryImage: 'https://example.com/nft.png',
+                    primaryImage:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
                     mediaType: 'image',
                     explorerUrl: 'https://explorer.perawallet.app/asset/12345',
                     collection: {
