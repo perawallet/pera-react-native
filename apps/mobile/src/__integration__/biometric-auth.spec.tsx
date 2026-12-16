@@ -66,6 +66,7 @@ const mockedBiometrics = () =>
         getSecurityLevel: ReturnType<typeof vi.fn>
         getSupportedBiometricType: ReturnType<typeof vi.fn>
         checkEnrollmentBinding: ReturnType<typeof vi.fn>
+        checkLegacyEnrollmentBinding: ReturnType<typeof vi.fn>
     }
 
 const TEST_TOKEN = new Uint8Array([1, 2, 3, 4])
@@ -114,6 +115,7 @@ const wireBiometricsService = (config: {
     // default scenario presents one so the enable path reaches the prompt.
     biometrics.getSecurityLevel.mockResolvedValue('strong')
     biometrics.checkEnrollmentBinding.mockResolvedValue('valid')
+    biometrics.checkLegacyEnrollmentBinding.mockResolvedValue('absent')
 }
 
 const wireEnrollmentBinding = (
@@ -204,6 +206,44 @@ describe('Flow: Biometric authentication lifecycle', () => {
             outcome = await result.current.unlockWithBiometrics(PROMPT)
         })
         expect(outcome).toEqual({ kind: 'ok' })
+    })
+
+    it('Given a blob from before OS-bound keys existed and a biometric enrolled since that build armed its binding, when the app starts, then the opt-in is dropped with the enrollment-changed explanation and the PIN does not re-arm it', async () => {
+        const { result: pinHook } = renderHook(() => usePinCode())
+        await act(async () => {
+            await pinHook.current.savePin(TEST_PIN)
+        })
+        await commitSecret({
+            id: LEGACY_BIOMETRIC_BLOB_KEY_ID,
+            bytes: new TextEncoder().encode('{"legacy":true}'),
+        })
+        mockedBiometrics().checkLegacyEnrollmentBinding.mockResolvedValue(
+            'changed',
+        )
+
+        const { result } = renderHook(() => useBiometrics())
+        await waitFor(() => {
+            expect(hasSecret(LEGACY_BIOMETRIC_BLOB_KEY_ID)).toBe(false)
+        })
+        await waitFor(() => {
+            expect(result.current.disabledReason).toBe('enrollment-changed')
+        })
+
+        await act(async () => {
+            expect(await pinHook.current.verifyPin(TEST_PIN)).toEqual({
+                kind: 'ok',
+            })
+        })
+
+        expect(mockedBiometrics().armBiometricBinding).not.toHaveBeenCalled()
+        expect(hasSecret(BIOMETRIC_BLOB_KEY_ID)).toBe(false)
+        expect(result.current.isEnabled).toBe(false)
+
+        let outcome: Optional<BiometricUnlockOutcome>
+        await act(async () => {
+            outcome = await result.current.unlockWithBiometrics(PROMPT)
+        })
+        expect(outcome).toEqual({ kind: 'failed', reason: 'unavailable' })
     })
 
     it('Given a blob from before OS-bound keys existed, when the lock screen prompts before any PIN entry, then biometrics neither unlock nor re-arm', async () => {

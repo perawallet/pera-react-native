@@ -186,6 +186,14 @@ export interface BiometricsService {
      * to be silent.
      */
     checkEnrollmentBinding(): Promise<BiometricEnrollmentBinding>
+    /**
+     * Compares the enrollment evidence a build from before OS-bound keys left
+     * (Android's AES canary, iOS's stored domain-state digest) against the
+     * current enrollment. Read-only and silent, so it has to run before
+     * {@link clearEnrollmentBinding} destroys that evidence. Only `changed` is
+     * affirmative; `absent` is the normal reading on most upgrades.
+     */
+    checkLegacyEnrollmentBinding(): Promise<BiometricEnrollmentBinding>
     clearEnrollmentBinding(): Promise<void>
     /**
      * Creates the OS-bound key pair, mints a random unlock token, wraps it, and

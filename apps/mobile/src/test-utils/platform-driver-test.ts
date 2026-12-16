@@ -72,6 +72,9 @@ const buildServices = (): PlatformServices => {
         async checkEnrollmentBinding() {
             return 'valid' as const
         },
+        async checkLegacyEnrollmentBinding() {
+            return 'absent' as const
+        },
         async clearEnrollmentBinding() {},
         async armBiometricBinding() {
             // Hash of the 32-zero-byte token below, so a test that actually

@@ -212,11 +212,26 @@ export const useBiometrics = (): UseBiometricsResult => {
         await getKeystore().ready.catch(() => undefined)
 
         // A blob from before OS-bound keys existed: nothing can unwrap it, so
-        // it is swept without a probe, and the binding is re-armed once the
-        // user has proven the PIN rather than asking them to opt in again.
+        // it is swept and re-armed once the user proves the PIN, unless the old
+        // build's evidence shows a biometric enrolled since, which it would adopt.
         if (legacySweep || hasSecret(LEGACY_BIOMETRIC_BLOB_KEY_ID)) {
-            // Flag first, so a kill mid-sweep cannot drop the opt-in unflagged.
             legacySweep ??= (async () => {
+                // First, because the clear below destroys the evidence.
+                const evidence = await biometricsService
+                    .checkLegacyEnrollmentBinding()
+                    .catch(() => 'unavailable' as const)
+                if (evidence === 'changed') {
+                    // Ahead of `dropOptIn`, which sets these only after its
+                    // removals: a kill mid-drop must not lose the explanation.
+                    setIsEnabled(false)
+                    setRearmPending(false)
+                    setDisabledReason('enrollment-changed')
+                    setAcknowledgedReason(null)
+                    await dropOptIn('enrollment-changed')
+                    return
+                }
+                // Flag first, so a kill mid-sweep cannot drop the opt-in
+                // unflagged.
                 setIsEnabled(false)
                 setRearmPending(true)
                 await removeSecret(LEGACY_BIOMETRIC_BLOB_KEY_ID)
