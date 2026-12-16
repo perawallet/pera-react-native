@@ -95,7 +95,8 @@ describe('searchAssetPage', () => {
                     type: 'collectible',
                     collectible: {
                         title: 'Pera #42',
-                        primary_image: 'https://img/42.png',
+                        primary_image:
+                            'https://algorand-wallet-mainnet.b-cdn.net/media/42.png',
                         collection: { name: 'Pera Collection' },
                     },
                 },
@@ -114,7 +115,8 @@ describe('searchAssetPage', () => {
                 type: 'collectible',
                 collectible: {
                     title: 'Pera #42',
-                    primaryImage: 'https://img/42.png',
+                    primaryImage:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/42.png',
                     collection: { name: 'Pera Collection' },
                 },
             }),

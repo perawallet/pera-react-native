@@ -12,7 +12,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { KNOWN_BUG_NAMES } from '../../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
-import { mapWithConcurrency, parseReplayArgs, UsageError } from '../replay.js'
+import { mapWithConcurrency } from '../boot.js'
+import { parseReplayArgs, UsageError } from '../replay.js'
 
 describe('parseReplayArgs', () => {
     it('defaults to a plain replay of every set', () => {

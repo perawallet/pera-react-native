@@ -326,7 +326,8 @@ describe('mapArc59AssetRequest', () => {
                 type: 'collectible',
                 collectible: {
                     title: 'GEMS NFT 1',
-                    primary_image: 'https://example.com/nft.png',
+                    primary_image:
+                        'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
                 },
             },
         }
@@ -336,7 +337,26 @@ describe('mapArc59AssetRequest', () => {
         expect(result.asset.peraMetadata?.type).toBe('collectible')
         expect(result.asset.peraMetadata?.collectible).toEqual({
             title: 'GEMS NFT 1',
-            primaryImage: 'https://example.com/nft.png',
+            primaryImage:
+                'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
         })
+    })
+
+    test('drops a third-party primary image on a collectible request', () => {
+        const result = mapArc59AssetRequest({
+            ...validRawAssetRequest,
+            asset: {
+                ...validRawAssetRequest.asset,
+                type: 'collectible',
+                collectible: {
+                    title: 'GEMS NFT 1',
+                    primary_image: 'https://media.nft-author.example/nft.png',
+                },
+            },
+        })
+
+        expect(
+            result.asset.peraMetadata?.collectible?.primaryImage,
+        ).toBeUndefined()
     })
 })

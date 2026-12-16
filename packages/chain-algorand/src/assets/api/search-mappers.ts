@@ -12,6 +12,10 @@
 
 import type { DisplayableAsset } from '@perawallet/wallet-core-assets'
 import type { AssetSearchResultResponse } from './search-schema'
+import {
+    approvedCollectibleMediaUrlOf,
+    collectibleSafeLogoOf,
+} from './media-sources'
 
 /** Maps a raw `/v1/assets/search/` result to the shared DisplayableAsset shape,
  *  nesting metadata exactly like PeraAsset so one UI can render both. */
@@ -22,13 +26,19 @@ export const transformSearchResult = (
     name: item.name ?? undefined,
     unitName: item.unit_name ?? undefined,
     peraMetadata: {
-        logo: item.logo ?? null,
+        logo:
+            collectibleSafeLogoOf(
+                item.logo,
+                item.collectible != null || item.type === 'collectible',
+            ) ?? null,
         verificationTier: item.verification_tier,
         type: item.type ?? undefined,
         collectible: item.collectible
             ? {
                   title: item.collectible.title ?? undefined,
-                  primaryImage: item.collectible.primary_image ?? undefined,
+                  primaryImage: approvedCollectibleMediaUrlOf(
+                      item.collectible.primary_image,
+                  ),
                   collection: item.collectible.collection?.name
                       ? { name: item.collectible.collection.name }
                       : undefined,

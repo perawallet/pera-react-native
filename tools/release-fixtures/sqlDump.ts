@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as DatabaseSyncInstance } from 'node:sqlite'
+
+// Loaded at run time: on Node 22 vite's client environments can't resolve a static `node:sqlite` import.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
 
 type Row = Record<string, unknown>
 
@@ -38,7 +41,7 @@ const formatValue = (value: unknown): string => {
 }
 
 const readRows = (
-    db: DatabaseSync,
+    db: DatabaseSyncInstance,
     sql: string,
     ...parameters: string[]
 ): Row[] => {
@@ -130,7 +133,7 @@ export const dumpSqlite = (dbPath: string): string => {
 }
 
 /** Restores a dump into a fresh in-memory database. */
-export const restoreSqlite = (sql: string): DatabaseSync => {
+export const restoreSqlite = (sql: string): DatabaseSyncInstance => {
     const db = new DatabaseSync(':memory:')
     db.exec(sql)
     return db
