@@ -3,7 +3,7 @@ set -euo pipefail
 
 # tools/release/create-prerelease-tag.sh
 # Mints a prerelease tag (vX.Y.Z-<channel>.N) on the current HEAD and pushes it
-# to origin, refusing a HEAD that origin/main doesn't contain, which triggers the release-builds pipeline (prod + staging). Run
+# to origin, which triggers the release-builds pipeline (prod + staging). Run
 # from GitHub Actions: nightly on the alpha channel, weekly on the rc channel.
 # Idempotent: if there are no new commits since the last tag of the same
 # channel, exits 0 without creating a tag.

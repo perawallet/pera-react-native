@@ -167,10 +167,8 @@ git clone -q --branch v9.9.9-rc.1 "file://$REMOTE" "$dir" 2>/dev/null
 check "a stale local origin/main holding the commit is refused" 1 \
     "$(cd "$dir" && bash "$BITRISE_GATE" >/dev/null 2>&1; echo $?)"
 
-# Fails closed on the fetch itself, so any non-zero status will do.
 git --git-dir="$REMOTE" update-ref -d refs/heads/main
-check "no main on origin: refused" "bitrise=failed pera-ci=failed" \
-    "$(run_gates v7.2.0-rc.1 | sed -E 's/=[1-9][0-9]*/=failed/g')"
+check "no main on origin: refused" "$REFUSE" "$(run_gates v7.2.0-rc.1)"
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"

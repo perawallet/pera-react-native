@@ -234,9 +234,7 @@ pipelines:
   release:
     on_tag: '^v\d+\.\d+\.\d+(-rc\.\d+)?$'
     jobs:
-      # Every other job but notify waits for this, so a tag on a commit that
-      # main or a support branch doesn't contain runs nothing. See ci/README.md
-      # for what it can't stop.
+      # Every job but notify waits for this; see ci/README.md for what it can't stop.
       release-branch-gate: { script: ci/jobs/release-branch-gate.sh, timeout_minutes: 5 }
       # pnpm run test is the full unit + mobile-integration suite. 30 minutes
       # matches this repo's other whole-suite CI jobs (ci-localnet-conformance,

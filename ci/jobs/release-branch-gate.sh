@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The signing jobs wait for this one, so a tag on a commit that neither main nor
-# a support branch on origin contains builds nothing. This script runs from the
-# tagged checkout, so a hostile tag can edit it: it stops a mistaken tag, and
-# only the daemon checking ancestry itself stops a deliberate one.
+# A tag can rewrite this script, so it stops a mistaken tag only; see ci/README.md.
 
 COMMIT=$(git rev-parse "${CI_SHA:-HEAD}^{commit}")
 
@@ -14,7 +11,10 @@ if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
 fi
 git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
   "+refs/heads/main:refs/remotes/origin/main" \
-  "+refs/heads/support/*:refs/remotes/origin/support/*"
+  "+refs/heads/support/*:refs/remotes/origin/support/*" || {
+  echo "Could not fetch main and the support branches from origin to check the commit against." >&2
+  exit 1
+}
 
 if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
   echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
