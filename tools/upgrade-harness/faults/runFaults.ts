@@ -22,8 +22,8 @@ import {
     mapWithConcurrency,
     runBoot,
     signersOf,
-} from '../replay.js'
-import type { ReplayOptions, RunContext } from '../replay.js'
+} from '../boot.js'
+import type { ReplayOptions, RunContext } from '../boot.js'
 import type { BootResult } from '../invariants.js'
 import { summarizeSnapshot } from '../summary.js'
 import {

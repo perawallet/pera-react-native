@@ -12,10 +12,13 @@
 
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as DatabaseSyncInstance } from 'node:sqlite'
 import { standInHooks } from './hooks'
 import { seedSnapshot, sqliteDir } from './seed'
 import { sqlStatementShape } from '../faults/sites'
+
+// Loaded at run time: on Node 22 vite's client environments can't resolve a static `node:sqlite` import.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
 
 type BindValue = string | number | boolean | Uint8Array | null
 
@@ -27,7 +30,7 @@ const files = (): string => {
 }
 
 // Both connections the app opens for one name share a file, as WAL connections do.
-const handles = new Map<string, DatabaseSync>()
+const handles = new Map<string, DatabaseSyncInstance>()
 let statements = 0
 let serial = 0
 const pending = new Set<string>()
@@ -35,7 +38,7 @@ const pending = new Set<string>()
 export const databasePath = (name: string = DATABASE_FILE): string =>
     join(files(), name)
 
-const handleFor = (name: string): DatabaseSync => {
+const handleFor = (name: string): DatabaseSyncInstance => {
     let handle = handles.get(name)
     if (handle === undefined) {
         const fresh = !existsSync(databasePath(name))

@@ -19,34 +19,22 @@
  *                     [--point <site substring>] [--report <file>]
  */
 
-import { spawn } from 'node:child_process'
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    rmSync,
-    writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Nullable } from '@perawallet/wallet-core-shared'
-import {
-    BOOT_OUTPUT_FILE,
-    BOOT_REQUEST_ENV,
-    BOOT_STATE_DIR,
-} from '../../apps/mobile/src/__upgrade__/bootContract.js'
-import type {
-    BootOutput,
-    BootRequest,
-    SignTarget,
-} from '../../apps/mobile/src/__upgrade__/bootContract.js'
 import { FAULT_READ_REASONS } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import type { FaultReadReason } from '../../apps/mobile/src/__upgrade__/faults/contract.js'
 import { KNOWN_BUG_NAMES } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
 import type { KnownBugName } from '../../apps/mobile/src/__upgrade__/faults/knownBugs.js'
 import { readSnapshot } from '../release-fixtures/snapshot.js'
+import {
+    bootRequestFor,
+    mapWithConcurrency,
+    runBoot,
+    signersOf,
+} from './boot.js'
+import type { ReplayOptions, RunContext } from './boot.js'
 import { runFaultInjection } from './faults/runFaults.js'
 import type { SetTrace } from './faults/plan.js'
 import { formatFaultReport } from './faults/report.js'
@@ -60,34 +48,14 @@ import { assertLocalNetReachable, fundSignableAddresses } from './localnet.js'
 import { listUpgradeFixtureSets } from './sets.js'
 import type { UpgradeFixtureSet } from './sets.js'
 import { summarizeSnapshot } from './summary.js'
-import type { UpgradeSummary } from './summary.js'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..')
-const MOBILE_ROOT = join(REPO_ROOT, 'apps/mobile')
 const FUNDING_MICRO_ALGOS = 5_000_000n
-const STDERR_TAIL_CHARS = 2048
 export const ALL_INVARIANTS: readonly UpgradeInvariant[] = Object.keys(
     INVARIANT_TEXT,
 ) as UpgradeInvariant[]
 
 export class UsageError extends Error {}
-
-export interface ReplayOptions {
-    setsRoot: string
-    setFilter: Nullable<string>
-    concurrency: number
-    faults: boolean
-    readReasons: FaultReadReason[]
-    knownBug: Nullable<KnownBugName>
-    pointFilter: Nullable<string>
-    reportPath: Nullable<string>
-}
-
-/** What every boot of one invocation shares. */
-export interface RunContext {
-    workDir: string
-    clockEpochMs: number
-}
 
 export interface SetReport {
     setId: string
@@ -181,85 +149,6 @@ export const parseReplayArgs = (argv: readonly string[]): ReplayOptions => {
     return options
 }
 
-const tail = (text: string): string => text.slice(-STDERR_TAIL_CHARS)
-
-/** One vitest process; its output is whatever it wrote into `request.outDir`. */
-export const runBoot = async (request: BootRequest): Promise<BootResult> => {
-    mkdirSync(request.outDir, { recursive: true })
-    const requestPath = join(request.outDir, 'request.json')
-    writeFileSync(requestPath, JSON.stringify(request))
-    const stderr: string[] = []
-    const code = await new Promise<number | null>(resolveExit => {
-        const child = spawn(
-            'pnpm',
-            ['exec', 'vitest', 'run', '--config', 'vitest.upgrade.config.ts'],
-            {
-                cwd: MOBILE_ROOT,
-                env: { ...process.env, [BOOT_REQUEST_ENV]: requestPath },
-            },
-        )
-        child.stdout.on('data', (chunk: Buffer) =>
-            stderr.push(chunk.toString()),
-        )
-        child.stderr.on('data', (chunk: Buffer) =>
-            stderr.push(chunk.toString()),
-        )
-        child.on('close', resolveExit)
-    })
-    const outputPath = join(request.outDir, BOOT_OUTPUT_FILE)
-    const statePath = join(request.outDir, BOOT_STATE_DIR)
-    const output: BootOutput = existsSync(outputPath)
-        ? (JSON.parse(readFileSync(outputPath, 'utf8')) as BootOutput)
-        : {
-              initError: `the boot process exited with ${code}: ${tail(stderr.join(''))}`,
-              events: [],
-              signed: [],
-              probe: { points: [], firedAtEvent: null, events: [] },
-          }
-    const state = readSnapshot(
-        existsSync(statePath) ? statePath : (request.seedDir ?? request.setDir),
-    )
-    return { request, state, output }
-}
-
-export const signersOf = (summary: UpgradeSummary): SignTarget[] => [
-    ...summary.accounts
-        .filter(account => account.canSign)
-        .map(account => ({
-            subject: 'account' as const,
-            address: account.address,
-            kind: account.kind,
-        })),
-    ...summary.passkeyIds.map(credentialId => ({
-        subject: 'passkey' as const,
-        credentialId,
-    })),
-]
-
-export const bootRequestFor = (input: {
-    set: UpgradeFixtureSet
-    context: RunContext
-    name: string
-    seedDir: Nullable<string>
-    signers: SignTarget[]
-    probe: BootRequest['probe']
-    knownBug: Nullable<KnownBugName>
-}): BootRequest => ({
-    setId: input.set.id,
-    platform: input.set.platform,
-    setDir: input.set.dir,
-    seedDir: input.seedDir,
-    outDir: join(
-        input.context.workDir,
-        input.set.id.replaceAll('/', '_'),
-        input.name,
-    ),
-    signers: input.signers,
-    probe: input.probe,
-    clockEpochMs: input.context.clockEpochMs,
-    knownBug: input.knownBug,
-})
-
 export const replaySet = async (
     set: UpgradeFixtureSet,
     options: ReplayOptions,
@@ -294,25 +183,6 @@ export const replaySet = async (
         clean,
         trace: { set, points: clean.output.probe.points },
     }
-}
-
-export const mapWithConcurrency = async <T, R>(
-    items: readonly T[],
-    limit: number,
-    run: (item: T, index: number) => Promise<R>,
-): Promise<R[]> => {
-    const results: R[] = new Array<R>(items.length)
-    let next = 0
-    const worker = async (): Promise<void> => {
-        while (next < items.length) {
-            const index = next++
-            results[index] = await run(items[index] as T, index)
-        }
-    }
-    await Promise.all(
-        Array.from({ length: Math.min(limit, items.length) }, worker),
-    )
-    return results
 }
 
 const main = async (): Promise<number> => {
