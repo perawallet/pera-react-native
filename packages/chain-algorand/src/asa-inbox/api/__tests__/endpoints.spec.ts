@@ -208,7 +208,8 @@ describe('fetchArc59AssetRequests', () => {
                             ...validAssetRequest.asset,
                             collectible: {
                                 title: 'Cool NFT',
-                                primary_image: 'https://example.com/nft.png',
+                                primary_image:
+                                    'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
                             },
                         },
                     },
@@ -224,7 +225,8 @@ describe('fetchArc59AssetRequests', () => {
                     peraMetadata: {
                         collectible: {
                             title: 'Cool NFT',
-                            primaryImage: 'https://example.com/nft.png',
+                            primaryImage:
+                                'https://algorand-wallet-mainnet.b-cdn.net/media/nft.png',
                         },
                     },
                 },

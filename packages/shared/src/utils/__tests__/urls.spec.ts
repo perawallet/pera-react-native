@@ -11,7 +11,14 @@
  */
 
 import { describe, test, expect } from 'vitest'
-import { stripUrlScheme, buildPrismUrl, originOf, isSameOrigin } from '../urls'
+import {
+    stripUrlScheme,
+    buildPrismUrl,
+    originOf,
+    isSameOrigin,
+    isUrlFromApprovedSource,
+    type ApprovedUrlSource,
+} from '../urls'
 
 describe('utils/urls - stripUrlScheme', () => {
     test('strips https:// prefix', () => {
@@ -124,5 +131,46 @@ describe('utils/urls - isSameOrigin', () => {
         expect(
             isSameOrigin('chrome-extension://a/x', 'chrome-extension://b/y'),
         ).toBe(false)
+    })
+})
+
+describe('utils/urls - isUrlFromApprovedSource', () => {
+    const sources: readonly ApprovedUrlSource[] = [
+        { host: 'perawallet.app', includeSubdomains: true },
+        { host: 'cdn.example.net' },
+        { host: 'res.cloudinary.com', pathPrefix: '/alchemyapi/' },
+    ]
+
+    test.each([
+        'https://perawallet.app/a.png',
+        'https://mainnet.api.perawallet.app/v1/ipfs-thumbnails/x',
+        'https://cdn.example.net/a.png',
+        'https://res.cloudinary.com/alchemyapi/image/upload/x.png',
+        'HTTPS://CDN.EXAMPLE.NET/a.png',
+    ])('accepts %s', url => {
+        expect(isUrlFromApprovedSource(url, sources)).toBe(true)
+    })
+
+    test.each([
+        ['plain http', 'http://cdn.example.net/a.png'],
+        ['a subdomain of an exact host', 'https://x.cdn.example.net/a.png'],
+        ['a lookalike host', 'https://evil-perawallet.app/a.png'],
+        ['an approved host as a label', 'https://perawallet.app.evil.com/a'],
+        ['a trailing-dot host', 'https://cdn.example.net./a.png'],
+        ['userinfo before another host', 'https://perawallet.app@evil.com/'],
+        ['userinfo on an approved host', 'https://x@perawallet.app/a.png'],
+        ['an explicit port', 'https://cdn.example.net:8443/a.png'],
+        ['a path outside the prefix', 'https://res.cloudinary.com/other/x'],
+        ['a lookalike prefix', 'https://res.cloudinary.com/alchemyapi-x/y'],
+        ['a dot-segment escape', 'https://res.cloudinary.com/alchemyapi/../x'],
+        ['an unparseable string', 'not a url'],
+    ])('rejects %s', (_label, url) => {
+        expect(isUrlFromApprovedSource(url, sources)).toBe(false)
+    })
+
+    test('rejects everything against an empty list', () => {
+        expect(isUrlFromApprovedSource('https://perawallet.app/', [])).toBe(
+            false,
+        )
     })
 })

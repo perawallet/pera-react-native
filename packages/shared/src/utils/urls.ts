@@ -45,6 +45,47 @@ export const isSameOrigin = (a?: string, b?: string): boolean => {
     return !!origin && origin === originOf(b)
 }
 
+/** A trusted origin for remote media. `host` is lowercase, with no port. */
+export type ApprovedUrlSource = {
+    host: string
+    includeSubdomains?: boolean
+    /** Starts and ends with `/`. Needed on hosts anyone can upload to. */
+    pathPrefix?: string
+}
+
+/**
+ * Whether `url` is a plain https URL on one of `sources`. Userinfo and explicit
+ * ports are refused, since either lets an approved-looking URL reach elsewhere.
+ */
+export const isUrlFromApprovedSource = (
+    url: string,
+    sources: readonly ApprovedUrlSource[],
+): boolean => {
+    let parsed: URL
+    try {
+        parsed = new URL(url)
+    } catch {
+        return false
+    }
+    if (
+        parsed.protocol !== 'https:' ||
+        parsed.username !== '' ||
+        parsed.password !== '' ||
+        parsed.port !== ''
+    ) {
+        return false
+    }
+    const { hostname, pathname } = parsed
+    return sources.some(
+        source =>
+            (hostname === source.host ||
+                (source.includeSubdomains === true &&
+                    hostname.endsWith(`.${source.host}`))) &&
+            (source.pathPrefix === undefined ||
+                pathname.startsWith(source.pathPrefix)),
+    )
+}
+
 export const buildPrismUrl = (
     url: Maybe<string>,
     width: number,

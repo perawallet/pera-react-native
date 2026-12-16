@@ -29,6 +29,10 @@ import type {
     IndexerAssetResponse,
     PublicAssetResponse,
 } from './schema'
+import {
+    approvedCollectibleMediaUrlOf,
+    collectibleSafeLogoOf,
+} from './media-sources'
 
 const MODEL_EXTENSIONS = new Set(['glb', 'gltf', 'usdz'])
 
@@ -48,7 +52,7 @@ export const transformCollectibleResponse = (
     return {
         title: data.title,
         standard: data.standard as Optional<CollectibleStandard>,
-        primaryImage: data.primary_image ?? undefined,
+        primaryImage: approvedCollectibleMediaUrlOf(data.primary_image),
         mediaType: data.media_type as CollectibleMediaType,
         explorerUrl: data.explorer_url,
         collection: data.collection
@@ -63,12 +67,19 @@ export const transformCollectibleResponse = (
             displayName: t.display_name,
             displayValue: t.display_value,
         })),
-        media: (data.media ?? []).map(m => ({
-            type: resolveMediaType(m.type, m.extension),
-            downloadUrl: m.download_url,
-            previewUrl: m.preview_url,
-            extension: m.extension,
-        })),
+        media: (data.media ?? []).flatMap(m => {
+            const downloadUrl = approvedCollectibleMediaUrlOf(m.download_url)
+            const previewUrl = approvedCollectibleMediaUrlOf(m.preview_url)
+            if (downloadUrl === undefined && previewUrl === undefined) return []
+            return [
+                {
+                    type: resolveMediaType(m.type, m.extension),
+                    downloadUrl,
+                    previewUrl,
+                    extension: m.extension,
+                },
+            ]
+        }),
     }
 }
 
@@ -96,7 +107,10 @@ export const transformAssetResponse = (data: AssetResponse): PeraAsset => {
                     : undefined,
             type: data.type as PeraAssetType,
             labels: data.labels ?? undefined,
-            logo: data.logo,
+            logo: collectibleSafeLogoOf(
+                data.logo,
+                data.collectible != null || data.type === 'collectible',
+            ),
             isFavorited: data.is_favorited,
             isPriceAlertEnabled: data.is_price_alert_enabled,
             description: data.description ?? undefined,
@@ -148,7 +162,10 @@ export const transformAssetItemResponse = (
                     : undefined,
             type: item.type as PeraAssetType,
             labels: item.labels ?? undefined,
-            logo: item.logo,
+            logo: collectibleSafeLogoOf(
+                item.logo,
+                item.collectible != null || item.type === 'collectible',
+            ),
             isFavorited: options.isDeviceScoped ? item.is_favorited : undefined,
             isPriceAlertEnabled: options.isDeviceScoped
                 ? item.is_price_alert_enabled

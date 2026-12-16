@@ -52,7 +52,8 @@ describe('transformSearchResult', () => {
             type: 'collectible',
             collectible: {
                 title: 'Penguin #42',
-                primary_image: 'https://example.com/p.jpg',
+                primary_image:
+                    'https://algorand-wallet-mainnet.b-cdn.net/media/p.jpg',
                 collection: { name: 'Penguins' },
             },
         } as AssetSearchResultResponse
@@ -62,8 +63,28 @@ describe('transformSearchResult', () => {
         expect(result.peraMetadata?.type).toBe('collectible')
         expect(result.peraMetadata?.collectible).toEqual({
             title: 'Penguin #42',
-            primaryImage: 'https://example.com/p.jpg',
+            primaryImage:
+                'https://algorand-wallet-mainnet.b-cdn.net/media/p.jpg',
             collection: { name: 'Penguins' },
         })
+    })
+
+    test('drops a third-party primary image', () => {
+        const result = transformSearchResult({
+            asset_id: 456,
+            name: null,
+            unit_name: null,
+            logo: null,
+            verification_tier: 'unverified',
+            usd_value: null,
+            type: 'collectible',
+            collectible: {
+                title: 'Penguin #42',
+                primary_image: 'https://media.nft-author.example/p.jpg',
+                collection: { name: 'Penguins' },
+            },
+        } as AssetSearchResultResponse)
+
+        expect(result.peraMetadata?.collectible?.primaryImage).toBeUndefined()
     })
 })

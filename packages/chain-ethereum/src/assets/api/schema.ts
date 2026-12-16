@@ -11,7 +11,11 @@
  */
 
 import { z } from 'zod'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    isUrlFromApprovedSource,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import { EVM_NFT_MEDIA_SOURCES } from './media-sources'
 
 export const assetItemSchema = z.object({
     /** CAIP-19. */
@@ -82,8 +86,7 @@ export const whitelistResponseSchema = z.object({
     results: z.array(z.unknown()),
 })
 
-// A second gate behind the backend's: only https media reaches the app, so a
-// `data:` SVG or an `ipfs://` link clears its field instead of failing the item.
+// A malformed or non-https link clears its field instead of failing the item.
 const isHttpsUrl = (value: string): boolean => {
     try {
         return new URL(value).protocol === 'https:'
@@ -99,6 +102,19 @@ export const httpsUrlOrNull = z
         typeof value === 'string' && isHttpsUrl(value) ? value : null,
     )
 
+// A second gate behind the backend's. Media loads with no tap, so a host outside
+// the approved CDNs (or a `data:`/`ipfs://` link) clears its field rather than
+// letting whoever minted the NFT see who opens it.
+export const approvedNftMediaUrlOrNull = z
+    .string()
+    .nullish()
+    .transform(value =>
+        typeof value === 'string' &&
+        isUrlFromApprovedSource(value, EVM_NFT_MEDIA_SOURCES)
+            ? value
+            : null,
+    )
+
 const nullishString = z
     .string()
     .nullish()
@@ -108,8 +124,8 @@ const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/)
 
 // The backend's media entries carry no type; it is derived from `mime_type`.
 const nftMediaSchema = z.object({
-    url: httpsUrlOrNull,
-    preview_url: httpsUrlOrNull,
+    url: approvedNftMediaUrlOrNull,
+    preview_url: approvedNftMediaUrlOrNull,
     mime_type: nullishString,
 })
 
@@ -185,7 +201,10 @@ export const nftItemSchema = z.object({
         verification_tier: z.enum(['unverified', 'verified', 'suspicious']),
     }),
     primary_image: z
-        .object({ url: httpsUrlOrNull, preview_url: httpsUrlOrNull })
+        .object({
+            url: approvedNftMediaUrlOrNull,
+            preview_url: approvedNftMediaUrlOrNull,
+        })
         .nullish()
         .transform(value => value ?? null),
     media: nftMediaListSchema,
