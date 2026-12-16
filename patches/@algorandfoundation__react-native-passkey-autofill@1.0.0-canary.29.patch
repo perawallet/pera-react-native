@@ -259,7 +259,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c0221f6fe 100644
+index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908e194719a 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 @@ -23,13 +23,17 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
@@ -394,12 +394,23 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
              val passkeyRequestJsonObj = JSONObject(passkeyReqJson)
              val challenge = if (passkeyRequestJsonObj.has("challenge")) {
                  passkeyRequestJsonObj.getString("challenge")
-@@ -539,8 +541,30 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -539,8 +541,10 @@ class GetPasskeyActivity : AppCompatActivity() {
              // The chooser is RP-scoped, but the pending intent carries whatever
              // credential id it was built with: re-establish the invariant here,
              // before any private material is loaded.
 -            val requestedRpId = RelyingParty.effectiveRpId(passkeyReqJson, origin)
 -            if (requestedRpId == null || !RelyingParty.matches(dbCred.origin, requestedRpId)) {
++            // Scope first: the caller check may fetch the site's assetlinks.json,
++            // which is only worth doing for a passkey that belongs to that site.
++            val targetRpId = RelyingParty.targetRpId(passkeyReqJson, origin)
++            if (targetRpId == null || !RelyingParty.matches(dbCred.origin, targetRpId)) {
+                 PasskeyLog.e(TAG, "Credential is not scoped to the requesting relying party; refusing to sign")
+                 setupErrorUI(
+                     "This passkey was created for a different site or app and cannot be used here.",
+@@ -549,31 +553,51 @@ class GetPasskeyActivity : AppCompatActivity() {
+                 isHandling = false
+                 return@launch
+             }
 +            val authorizedRpId = withContext(Dispatchers.IO) {
 +                RelyingParty.authorizedRpId(
 +                    passkeyReqJson,
@@ -423,13 +434,6 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
 +                isHandling = false
 +                return@launch
 +            }
-+            if (!RelyingParty.matches(dbCred.origin, authorizedRpId)) {
-                 PasskeyLog.e(TAG, "Credential is not scoped to the requesting relying party; refusing to sign")
-                 setupErrorUI(
-                     "This passkey was created for a different site or app and cannot be used here.",
-@@ -550,30 +574,27 @@ class GetPasskeyActivity : AppCompatActivity() {
-                 return@launch
-             }
  
 -            PasskeyLog.d(TAG, "Getting key pair for signing")
 -            val keyPair = try {
@@ -476,7 +480,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
  
              // UV reflects what actually happened in this operation. UP stays set:
              // the user chose this credential's entry in the system chooser (or
-@@ -639,24 +660,30 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -639,24 +663,30 @@ class GetPasskeyActivity : AppCompatActivity() {
                  )
                  val prfInput = Prf.parseInput(passkeyRequestJsonObj, credentialIdB64Url)
                  if (prfInput != null) {
@@ -524,7 +528,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
  
                          val prfResults = JSONObject().put("first", Prf.encodeOutput(first))
                          if (second != null) {
-@@ -694,6 +721,13 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -694,6 +724,13 @@ class GetPasskeyActivity : AppCompatActivity() {
                  putString("credentialId", credentialIdEnc)
              })
              finish()
@@ -538,7 +542,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
          } catch (e: Exception) {
              PasskeyLog.e(TAG, "Error during passkey assertion", e)
              setupErrorUI(
-@@ -701,11 +735,69 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -701,11 +738,69 @@ class GetPasskeyActivity : AppCompatActivity() {
                  allowRetry = true,
              )
              isHandling = false
@@ -609,7 +613,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..85f058a7990c3c7d690c31249022cc6c
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
              val biometricPrompt = BiometricPrompt(
-@@ -736,15 +828,9 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -736,15 +831,9 @@ class GetPasskeyActivity : AppCompatActivity() {
              }
              val promptInfo = promptInfoBuilder.build()
  
@@ -2180,7 +2184,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      }
  
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
-index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4bdc9b6535ca79fa3e3e936ab48034150cc14b3c 100644
+index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff5866e6f5d7 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
 @@ -18,6 +18,10 @@ import org.json.JSONObject
@@ -2194,13 +2198,22 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4bdc9b6535ca79fa3e3e936ab4803415
   */
  object RelyingParty {
      private const val APK_KEY_HASH_PREFIX = "android:apk-key-hash:"
-@@ -40,12 +44,28 @@ object RelyingParty {
+@@ -40,13 +44,37 @@ object RelyingParty {
      }
  
      /**
 -     * The relying party a get request must be authorised against: the RP ID it
 -     * names, else the calling app's own origin (a native caller that omitted
 -     * `rpId`), else nothing.
++     * The relying party a request targets (its RP ID, else the caller's own
++     * origin), for picking candidate credentials only; [authorizedRpId] decides
++     * whether the caller may use them.
+      */
+-    fun effectiveRpId(requestJson: String?, callingOrigin: String?): String? =
++    fun targetRpId(requestJson: String?, callingOrigin: String?): String? =
+         requestedRpId(requestJson) ?: callingOrigin?.let { normalize(it) }
+ 
++    /**
 +     * The relying party this caller may act for, or `null` when it may act for
 +     * none. A request naming no RP ID is scoped to the caller's own origin. A
 +     * named RP ID is honoured when it is the caller's own origin, when the
@@ -2210,9 +2223,7 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4bdc9b6535ca79fa3e3e936ab4803415
 +     *
 +     * [isAssociatedWith] may hit the network, so it is only consulted for the
 +     * last case and callers must run this off the main thread.
-      */
--    fun effectiveRpId(requestJson: String?, callingOrigin: String?): String? =
--        requestedRpId(requestJson) ?: callingOrigin?.let { normalize(it) }
++     */
 +    fun authorizedRpId(
 +        requestJson: String?,
 +        callingOrigin: String?,
@@ -2225,11 +2236,12 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4bdc9b6535ca79fa3e3e936ab4803415
 +        if (requested.startsWith(APK_KEY_HASH_PREFIX)) return null
 +        return if (isAssociatedWith(requested)) requested else null
 +    }
- 
++
      /**
       * Whether a credential stored for `storedOrigin` may be used for
+      * `requestedRpId`. Both sides are normalised; anything unparseable is a
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-index 3256e6d20df3e978e4d08e2e52fc118da45c4415..cad5bc7fd3e9ddbcc70743d7636ee0ad69caf008 100644
+index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf976934cdab41 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 @@ -27,6 +27,8 @@ import androidx.credentials.provider.PublicKeyCredentialEntry
@@ -2292,48 +2304,84 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..cad5bc7fd3e9ddbcc70743d7636ee0ad
              try {
                  credentialRepository.getOrigin(info)
              } catch (e: Exception) {
-@@ -214,6 +228,19 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -214,6 +228,23 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                  null
              }
          }
-+        val isPrivilegedBrowser = callingAppInfo?.let { info ->
-+            PrivilegedBrowserAllowlist.json(this)?.let { allowlist ->
-+                credentialRepository.getPrivilegedOrigin(info, allowlist)
-+            }
-+        } != null
-+        val signerFingerprints = callingAppInfo?.let { info ->
-+            try {
-+                info.signingInfo.apkContentsSigners.map { AssetLinks.certFingerprint(it.toByteArray()) }.toSet()
-+            } catch (e: Exception) {
-+                PasskeyLog.w(TAG, "Could not read the calling app's signing certs", e)
-+                emptySet()
-+            }
-+        }.orEmpty()
++        val isPrivilegedBrowser by lazy {
++            callingAppInfo?.let { info ->
++                PrivilegedBrowserAllowlist.json(this)?.let { allowlist ->
++                    credentialRepository.getPrivilegedOrigin(info, allowlist)
++                }
++            } != null
++        }
++        val signerFingerprints by lazy {
++            callingAppInfo?.let { info ->
++                try {
++                    info.signingInfo.apkContentsSigners.map { AssetLinks.certFingerprint(it.toByteArray()) }.toSet()
++                } catch (e: Exception) {
++                    PasskeyLog.w(TAG, "Could not read the calling app's signing certs", e)
++                    emptySet()
++                }
++            }.orEmpty()
++        }
  
          for (option in request.beginGetCredentialOptions) {
              if (option !is BeginGetPublicKeyCredentialOption) continue
-@@ -235,9 +262,18 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -235,12 +266,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
              // created for the requesting relying party are ever offered, whether
              // or not allowCredentials narrows them further. No relying party, no
              // entries.
 -            val requestedRpId = RelyingParty.effectiveRpId(requestJsonStr, callingOrigin)
+-            if (requestedRpId == null) {
++            val targetRpId = RelyingParty.targetRpId(requestJsonStr, callingOrigin)
++            if (targetRpId == null) {
+                 PasskeyLog.w(TAG, "Get request names no relying party; offering no entries")
+                 continue
+             }
+-            val scopedCredentials = credentials.filter { RelyingParty.matches(it.origin, requestedRpId) }
+ 
+             val allowedIds = if (allowCredentials != null && allowCredentials.length() > 0) {
+                 val ids = mutableSetOf<String>()
+@@ -252,22 +282,39 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+                 null
+             }
+ 
+-            for (credential in scopedCredentials) {
+-                if (allowedIds != null) {
+-                    val isAllowed = allowedIds.any { allowedId ->
+-                        allowedId == credential.credentialId ||
+-                        PasskeyUtils.normalizeBase64(allowedId) == PasskeyUtils.normalizeBase64(credential.credentialId)
+-                    }
+-                    if (!isAllowed) continue
++            val candidates = credentials.filter { credential ->
++                RelyingParty.matches(credential.origin, targetRpId) && (allowedIds == null || allowedIds.any { allowedId ->
++                    allowedId == credential.credentialId ||
++                    PasskeyUtils.normalizeBase64(allowedId) == PasskeyUtils.normalizeBase64(credential.credentialId)
++                })
++            }
++            // Every get request on the device reaches this provider, so the caller
++            // check (which may fetch the site's assetlinks.json) only runs once we
++            // hold a passkey for that site.
++            if (candidates.isEmpty()) continue
++
 +            // Without callingAppInfo the caller can't be checked here, so the
 +            // listing stays RP-scoped and GetPasskeyActivity, which always has
 +            // it, refuses an unauthorised caller before anything is signed.
-+            val requestedRpId = if (callingAppInfo == null) {
-+                RelyingParty.requestedRpId(requestJsonStr)
-+            } else {
-+                RelyingParty.authorizedRpId(requestJsonStr, callingOrigin, isPrivilegedBrowser) { rpId ->
++            if (callingAppInfo != null) {
++                val authorizedRpId = RelyingParty.authorizedRpId(requestJsonStr, callingOrigin, isPrivilegedBrowser) { rpId ->
 +                    AssetLinksVerifier.shared.isAssociated(rpId, callingAppInfo.packageName, signerFingerprints)
 +                }
++                if (authorizedRpId == null) {
++                    PasskeyLog.w(TAG, "Caller may not use the relying party it names; offering no entries")
++                    continue
+                 }
 +            }
-             if (requestedRpId == null) {
--                PasskeyLog.w(TAG, "Get request names no relying party; offering no entries")
-+                PasskeyLog.w(TAG, "Get request names no relying party this caller may use; offering no entries")
-                 continue
-             }
-             val scopedCredentials = credentials.filter { RelyingParty.matches(it.origin, requestedRpId) }
-@@ -267,7 +303,8 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+ 
++            for (credential in candidates) {
+                 try {
+                     val data = Bundle()
+                     data.putString("credentialId", credential.credentialId)
                      data.putString("userHandle", credential.userHandle)
                      data.putString("requestJson", option.requestJson)
                      data.putString("userVerification", userVerification)
@@ -2343,7 +2391,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..cad5bc7fd3e9ddbcc70743d7636ee0ad
  
                      // Use a unique requestCode for each PendingIntent to avoid data being overwritten
                      val uniqueRequestCode = (credential.credentialId + option.requestJson).hashCode()
-@@ -289,7 +326,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -289,7 +336,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                                  val iv = credential.biometricIv
                                  if (iv != null) {
                                      val ivBytes = AndroidBase64.decode(iv, AndroidBase64.DEFAULT)
@@ -3324,10 +3372,10 @@ index 0000000000000000000000000000000000000000..3d0f465dc7a81a648c0a66135ca11c0f
 +}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..87b5c3e97455868ee2fbe23df616251392bd6ce4
+index 0000000000000000000000000000000000000000..e002a7528d633515cc740384a30def2306bba192
 --- /dev/null
 +++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,110 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import org.junit.Assert.assertEquals
@@ -3429,6 +3477,13 @@ index 0000000000000000000000000000000000000000..87b5c3e97455868ee2fbe23df6162513
 +        )
 +
 +        assertNull(rpId)
++    }
++
++    @Test
++    fun `the target relying party is the one a request names, else the caller's own origin`() {
++        assertEquals("example.com", RelyingParty.targetRpId(prfRequestFor("Example.com"), ownOrigin))
++        assertEquals(ownOrigin, RelyingParty.targetRpId("""{"challenge":"Y2hhbGxlbmdl"}""", ownOrigin))
++        assertNull(RelyingParty.targetRpId("not json", null))
 +    }
 +}
 diff --git a/app.plugin.js b/app.plugin.js
