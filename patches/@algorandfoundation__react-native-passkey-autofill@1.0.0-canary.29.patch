@@ -24,10 +24,10 @@ index 63bb99a7240aeea37547f5842bec90abd748b309..bc9ba2c15ad61751da8bdc480408e4d2
              android:exported="true"
              android:label="@string/passkey_autofill_label"
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de9d439472 100644
+index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a100a8cfd5a 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-@@ -24,7 +24,9 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
+@@ -24,10 +24,13 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialCreationOptions
  import co.algorand.passkeyautofill.auth.BiometricRequirement
@@ -37,7 +37,11 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
  import co.algorand.passkeyautofill.credentials.CredentialRepository
  import co.algorand.passkeyautofill.credentials.Credential
  import co.algorand.passkeyautofill.credentials.MasterKeyUnavailableException
-@@ -46,6 +48,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyUtils
+ import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
+ import java.security.KeyPair
+@@ -46,6 +49,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
  
      companion object {
          const val TAG = "CreatePasskeyActivity"
@@ -45,7 +49,15 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
      }
  
      private var origin: String = "unknown-origin" // Derivation origin (rpId or hash)
-@@ -301,28 +304,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -66,6 +70,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+     private var isHandling: Boolean = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
++        BouncyCastleRegistration.ensureRegistered()
+         super.onCreate(savedInstanceState)
+         PasskeyLog.init(this)
+         PasskeyLog.i(TAG, "onCreate started")
+@@ -301,28 +306,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
          lifecycleScope.launch {
              // A manual BiometricPrompt this activity showed succeeded.
              var manualVerified = false
@@ -88,7 +100,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  if (result == null) {
                      PasskeyLog.w(TAG, "Biometrics failed or was canceled")
                      setupUI() // Show UI as fallback
-@@ -330,7 +330,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -330,7 +332,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
                      return@launch
                  }
                  manualVerified = true
@@ -97,7 +109,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              } else if (!systemVerified) {
                  PasskeyLog.d(TAG, "userVerification is $userVerification, skipping manual biometrics")
              }
-@@ -417,6 +417,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -417,6 +419,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
              // android:apk-key-hash: identity. This is independent of `origin`,
              // which stays the derivation origin (rpId) so keys re-derive stably.
              val responseOrigin = privilegedOrigin ?: credentialRepository.getOrigin(req.callingAppInfo)
@@ -112,7 +124,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              val response = AuthenticatorAttestationResponse(
                  requestOptions = requestOptions,
                  credentialId = credentialId,
-@@ -426,7 +434,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -426,7 +436,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  uv = verification.verified,
                  be = true,
                  bs = true,
@@ -122,7 +134,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              )
  
              val fidoCredential = FidoPublicKeyCredential(
-@@ -439,30 +448,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -439,30 +450,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val fullJson = JSONObject(fidoCredential.json())
              val respJson = fullJson.getJSONObject("response")
  
@@ -179,7 +191,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
  
              WebAuthn.configuredAaguid(this@CreatePasskeyActivity)?.let { aaguid ->
                  try {
-@@ -473,6 +487,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -473,6 +489,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  }
              }
  
@@ -210,7 +222,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              // WebAuthn `prf` extension (hmac-secret).
              // On registration we advertise `enabled = true` whenever the RP
              // asked for the extension, signalling that the credential can be
-@@ -502,6 +540,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -502,6 +542,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  putBoolean("success", true)
              })
              finish()
@@ -219,7 +231,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
          } catch (e: MasterKeyUnavailableException) {
              // Nothing was written. Retrying from the UI cannot help — only the
              // wallet calling setMasterKey can — so report a definite failure to
-@@ -522,6 +562,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -522,6 +564,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
      }
      }
  
@@ -239,7 +251,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
      private suspend fun biometrics(needsCipher: Boolean): BiometricPrompt.AuthenticationResult? {
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
-@@ -553,13 +606,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -553,13 +608,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val promptInfo = promptInfoBuilder.build()
  
              if (needsCipher && requirement.isCryptoBound) {
@@ -259,10 +271,10 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908e194719a 100644
+index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4265faac44d1badd911e3cfd16453089d1d87bee 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-@@ -23,13 +23,17 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
+@@ -23,13 +23,18 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
  import androidx.credentials.webauthn.AuthenticatorAssertionResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialRequestOptions
@@ -279,10 +291,11 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
  import co.algorand.passkeyautofill.credentials.RelyingParty
 +import co.algorand.passkeyautofill.credentials.UserAuthenticationRequiredException
 +import co.algorand.passkeyautofill.credentials.WrappedKeyLostException
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
  import co.algorand.passkeyautofill.utils.PasskeyUtils
  import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
  import java.security.KeyPair
-@@ -41,7 +45,9 @@ import androidx.core.content.ContextCompat
+@@ -41,7 +46,9 @@ import androidx.core.content.ContextCompat
  import androidx.lifecycle.lifecycleScope
  import kotlin.coroutines.resume
  import kotlin.coroutines.suspendCoroutine
@@ -292,7 +305,15 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
  import org.json.JSONObject
  
  @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-@@ -388,47 +394,44 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -69,6 +76,7 @@ class GetPasskeyActivity : AppCompatActivity() {
+     private var isHandling: Boolean = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
++        BouncyCastleRegistration.ensureRegistered()
+         super.onCreate(savedInstanceState)
+         PasskeyLog.init(this)
+         PasskeyLog.i(TAG, "onCreate started")
+@@ -388,47 +396,44 @@ class GetPasskeyActivity : AppCompatActivity() {
          isHandling = true
          PasskeyLog.d(TAG, "handleAssertion started, userVerification=$userVerification")
          lifecycleScope.launch {
@@ -367,7 +388,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
                          val canUseBiometrics =
                              BiometricManager.from(this@GetPasskeyActivity)
                                  .canAuthenticate(
-@@ -446,13 +449,15 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -446,13 +451,15 @@ class GetPasskeyActivity : AppCompatActivity() {
                          return@launch
                      }
                      manualVerified = true
@@ -384,7 +405,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
  
              try {
                  val req = request ?: throw IllegalStateException("No request found")
-@@ -477,9 +482,6 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -477,9 +484,6 @@ class GetPasskeyActivity : AppCompatActivity() {
                  throw e
              }
  
@@ -394,7 +415,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
              val passkeyRequestJsonObj = JSONObject(passkeyReqJson)
              val challenge = if (passkeyRequestJsonObj.has("challenge")) {
                  passkeyRequestJsonObj.getString("challenge")
-@@ -539,8 +541,10 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -539,8 +543,10 @@ class GetPasskeyActivity : AppCompatActivity() {
              // The chooser is RP-scoped, but the pending intent carries whatever
              // credential id it was built with: re-establish the invariant here,
              // before any private material is loaded.
@@ -407,7 +428,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
                  PasskeyLog.e(TAG, "Credential is not scoped to the requesting relying party; refusing to sign")
                  setupErrorUI(
                      "This passkey was created for a different site or app and cannot be used here.",
-@@ -549,31 +553,51 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -549,31 +555,51 @@ class GetPasskeyActivity : AppCompatActivity() {
                  isHandling = false
                  return@launch
              }
@@ -480,7 +501,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
  
              // UV reflects what actually happened in this operation. UP stays set:
              // the user chose this credential's entry in the system chooser (or
-@@ -639,24 +663,30 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -639,24 +665,30 @@ class GetPasskeyActivity : AppCompatActivity() {
                  )
                  val prfInput = Prf.parseInput(passkeyRequestJsonObj, credentialIdB64Url)
                  if (prfInput != null) {
@@ -528,7 +549,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
  
                          val prfResults = JSONObject().put("first", Prf.encodeOutput(first))
                          if (second != null) {
-@@ -694,6 +724,13 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -694,6 +726,13 @@ class GetPasskeyActivity : AppCompatActivity() {
                  putString("credentialId", credentialIdEnc)
              })
              finish()
@@ -542,7 +563,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
          } catch (e: Exception) {
              PasskeyLog.e(TAG, "Error during passkey assertion", e)
              setupErrorUI(
-@@ -701,11 +738,69 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -701,11 +740,69 @@ class GetPasskeyActivity : AppCompatActivity() {
                  allowRetry = true,
              )
              isHandling = false
@@ -613,7 +634,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
              val biometricPrompt = BiometricPrompt(
-@@ -736,15 +831,9 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -736,15 +833,9 @@ class GetPasskeyActivity : AppCompatActivity() {
              }
              val promptInfo = promptInfoBuilder.build()
  
@@ -633,10 +654,10 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..185fa2ceff39012e0b0dced0d87df908
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt b/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
-index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab934b75f126 100644
+index c0b23c0c1c5de2e32ed94b442125c56f7660b347..c4aa6c7e00b20d2a352cb77797973cd9897eb6a8 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
-@@ -4,7 +4,10 @@ import expo.modules.kotlin.exception.CodedException
+@@ -4,16 +4,18 @@ import expo.modules.kotlin.exception.CodedException
  import expo.modules.kotlin.modules.Module
  import expo.modules.kotlin.modules.ModuleDefinition
  import co.algorand.passkeyautofill.credentials.CredentialRepository
@@ -648,7 +669,27 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
  import android.content.ComponentName
  import android.content.Context
  import android.content.Intent
-@@ -45,7 +48,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+ import android.net.Uri
+ import android.os.Build
+ import android.provider.Settings
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyLog
+-import org.bouncycastle.jce.provider.BouncyCastleProvider
+-import java.security.Security
+ 
+ /**
+  * Rejects the `setMasterKey` promise with code `ERR_MASTER_KEY` when the key
+@@ -30,8 +32,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+   }
+ 
+   init {
+-    Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+-    Security.insertProviderAt(BouncyCastleProvider(), 1)
++    BouncyCastleRegistration.ensureRegistered()
+   }
+ 
+   // Each module class must implement the definition function. The definition consists of components
+@@ -45,7 +46,7 @@ class ReactNativePasskeyAutofillModule : Module() {
  
      OnCreate {
        instance = this@ReactNativePasskeyAutofillModule
@@ -657,7 +698,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      }
  
      OnDestroy {
-@@ -58,7 +61,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -58,7 +59,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // promise. Logging and resolving would let the wallet believe the key is in
      // place while credential creation is impossible.
      AsyncFunction("setMasterKey") { secret: ByteArray ->
@@ -666,7 +707,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
          ?: throw MasterKeyException("Could not get context to save master key")
        try {
          credentialRepository.saveMasterKey(context, secret)
-@@ -72,7 +75,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -72,7 +73,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // The scheme is not a parameter: it is read from the record's own metadata,
      // so a wallet cannot mislabel which hierarchy it handed us.
      AsyncFunction("setMainKeyId") { id: String ->
@@ -675,7 +716,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.saveMainKeyId(context, id)
        } else {
-@@ -81,7 +84,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -81,7 +82,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("getMainKeyId") {
@@ -684,7 +725,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.getMainKeyId(context)
        } else {
-@@ -90,10 +93,15 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -90,10 +91,15 @@ class ReactNativePasskeyAutofillModule : Module() {
        }
      }
  
@@ -701,7 +742,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.saveMainKeyId(context, id)
        } else {
-@@ -102,7 +110,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -102,7 +108,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("getHdRootKeyId") {
@@ -710,7 +751,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.getMainKeyId(context)
        } else {
-@@ -112,19 +120,19 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -112,19 +118,19 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("clearCredentials") {
@@ -734,7 +775,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.configureIntentActions(context, getPasskeyAction, createPasskeyAction)
        }
-@@ -143,14 +151,6 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -143,14 +149,6 @@ class ReactNativePasskeyAutofillModule : Module() {
        // No-op: see comment above.
      }
  
@@ -749,7 +790,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      // NoOp on Android. iOS exposes diagnostics from the shared App Group
      // store; there is no equivalent on Android yet.
      AsyncFunction("getDiagnostics") {
-@@ -158,28 +158,27 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -158,28 +156,27 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("isProviderActive") {
@@ -782,7 +823,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
          )
        }
      }
-@@ -194,7 +193,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -194,7 +191,7 @@ class ReactNativePasskeyAutofillModule : Module() {
    }
  
    /**
@@ -791,7 +832,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
     * is registered as an active credential provider for the current user.
     *
     * On API 34+ (UpsideDownCake) we use the official
-@@ -209,7 +208,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -209,7 +206,7 @@ class ReactNativePasskeyAutofillModule : Module() {
    private fun isProviderEnabled(context: Context): Boolean {
      val component = ComponentName(
        context.packageName,
@@ -800,7 +841,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      )
      val expected = component.flattenToString()
  
-@@ -260,7 +259,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -260,7 +257,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // Manager screen isn't a directly launchable activity.
      val component = ComponentName(
        context.packageName,
@@ -2241,10 +2282,10 @@ index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff58
       * Whether a credential stored for `storedOrigin` may be used for
       * `requestedRpId`. Both sides are normalised; anything unparseable is a
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf976934cdab41 100644
+index 3256e6d20df3e978e4d08e2e52fc118da45c4415..9e11058dc42c3e90fbd4e1791e7419b66d15ab4e 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-@@ -27,6 +27,8 @@ import androidx.credentials.provider.PublicKeyCredentialEntry
+@@ -27,9 +27,12 @@ import androidx.credentials.provider.PublicKeyCredentialEntry
  import androidx.credentials.provider.BiometricPromptData
  import androidx.biometric.BiometricPrompt
  import co.algorand.passkeyautofill.auth.BiometricRequirement
@@ -2253,7 +2294,11 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
  import co.algorand.passkeyautofill.credentials.CredentialRepository
  import co.algorand.passkeyautofill.credentials.Credential
  import co.algorand.passkeyautofill.credentials.RelyingParty
-@@ -39,8 +41,12 @@ import kotlinx.coroutines.*
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyUtils
+ import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
+ import android.util.Base64 as AndroidBase64
+@@ -39,8 +42,12 @@ import kotlinx.coroutines.*
  import org.json.JSONArray
  import org.json.JSONObject
  
@@ -2267,7 +2312,19 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
      private val credentialRepository = CredentialRepository()
      private val job = SupervisorJob()
      private val scope = CoroutineScope(Dispatchers.IO + job)
-@@ -179,13 +185,20 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -72,6 +79,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+             }
+         }
+     }
++
++    override fun onCreate() {
++        BouncyCastleRegistration.ensureRegistered()
++        super.onCreate()
++    }
+     /**
+      * Handle Create Credential Requests
+      */
+@@ -179,13 +191,20 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
          // rotated-out (e.g. compromised) browser stops being trusted; never
          // blocks this callback.
          PrivilegedBrowserAllowlist.refreshIfStale(this)
@@ -2294,7 +2351,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
      }
  
      /**
-@@ -206,7 +219,8 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -206,7 +225,8 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
  
          // A native caller that names no rpId is scoped to its own signing
          // identity, the same origin a credential it created was stored under.
@@ -2304,7 +2361,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
              try {
                  credentialRepository.getOrigin(info)
              } catch (e: Exception) {
-@@ -214,6 +228,23 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -214,6 +234,23 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                  null
              }
          }
@@ -2328,7 +2385,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
  
          for (option in request.beginGetCredentialOptions) {
              if (option !is BeginGetPublicKeyCredentialOption) continue
-@@ -235,12 +266,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -235,12 +272,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
              // created for the requesting relying party are ever offered, whether
              // or not allowCredentials narrows them further. No relying party, no
              // entries.
@@ -2343,7 +2400,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
  
              val allowedIds = if (allowCredentials != null && allowCredentials.length() > 0) {
                  val ids = mutableSetOf<String>()
-@@ -252,22 +282,39 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -252,22 +288,39 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                  null
              }
  
@@ -2371,11 +2428,11 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
 +            if (callingAppInfo != null) {
 +                val authorizedRpId = RelyingParty.authorizedRpId(requestJsonStr, callingOrigin, isPrivilegedBrowser) { rpId ->
 +                    AssetLinksVerifier.shared.isAssociated(rpId, callingAppInfo.packageName, signerFingerprints)
-+                }
+                 }
 +                if (authorizedRpId == null) {
 +                    PasskeyLog.w(TAG, "Caller may not use the relying party it names; offering no entries")
 +                    continue
-                 }
++                }
 +            }
  
 +            for (credential in candidates) {
@@ -2391,7 +2448,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
  
                      // Use a unique requestCode for each PendingIntent to avoid data being overwritten
                      val uniqueRequestCode = (credential.credentialId + option.requestJson).hashCode()
-@@ -289,7 +336,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -289,7 +342,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                                  val iv = credential.biometricIv
                                  if (iv != null) {
                                      val ivBytes = AndroidBase64.decode(iv, AndroidBase64.DEFAULT)
@@ -2400,6 +2457,28 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..2d476ae35f0f5283a807567f2dbf9769
                                      biometricPromptDataBuilder.setCryptoObject(BiometricPrompt.CryptoObject(cipher))
                                  } else {
                                      // Even if the key isn't locked, provide a CryptoObject to enable Single Tap
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt b/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0c5305434f55126ee232aa4040918a00c37aa5b
+--- /dev/null
++++ b/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt
+@@ -0,0 +1,16 @@
++package co.algorand.passkeyautofill.utils
++
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import java.security.Security
++
++// PERA LOCAL PATCH — Android's reduced `BC` lacks the `SHA256withECDSA` dP256 asks for, and dP256's own
++// `addProvider` no-ops while that name is taken. Every passkey entry point calls this, since Credential
++// Manager can start them in a process where the module (and React Native) never runs.
++internal object BouncyCastleRegistration {
++    @Synchronized
++    fun ensureRegistered() {
++        if (Security.getProviders().firstOrNull() is BouncyCastleProvider) return
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++        Security.insertProviderAt(BouncyCastleProvider(), 1)
++    }
++}
 diff --git a/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt b/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f7063f3b6b8
@@ -2431,6 +2510,70 @@ index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f70
 + */
 +@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 +class PasskeyProviderService : PasskeyAutofillCredentialProviderService()
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt b/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e177fcbd7907ab8f7ff8c6246926a7ae90b23e4e
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt
+@@ -0,0 +1,58 @@
++package co.algorand.passkeyautofill
++
++import android.content.Intent
++import co.algorand.passkeyautofill.service.PasskeyAutofillCredentialProviderService
++import co.algorand.passkeyautofill.utils.ReducedBouncyCastleStandIn
++import co.algorand.passkeyautofill.utils.assertFullBouncyCastleFirst
++import java.security.Security
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import org.junit.After
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * A process Credential Manager starts for a passkey request never creates
++ * `ReactNativePasskeyAutofillModule`, and Android has its reduced provider under
++ * `BC`. Each entry point has to leave the full provider in place on its own.
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class PasskeyEntryPointProviderRegistrationTest {
++    @Before
++    fun setUp() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++        Security.insertProviderAt(ReducedBouncyCastleStandIn(), 1)
++    }
++
++    @After
++    fun tearDown() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    // Without a Credential Manager request the rest of onCreate may fail; only
++    // what it does to the provider list before that is under test.
++    @Test
++    fun `the sign-in activity registers the full provider without the module`() {
++        runCatching { Robolectric.buildActivity(GetPasskeyActivity::class.java, Intent()).create() }
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `the create activity registers the full provider without the module`() {
++        runCatching { Robolectric.buildActivity(CreatePasskeyActivity::class.java, Intent()).create() }
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `the credential provider service registers the full provider without the module`() {
++        Robolectric.buildService(PasskeyAutofillCredentialProviderService::class.java).create()
++
++        assertFullBouncyCastleFirst()
++    }
++}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..8e2336688b1e7aea7446eb1a0b1e74c292710b25
@@ -3484,6 +3627,84 @@ index 0000000000000000000000000000000000000000..e002a7528d633515cc740384a30def23
 +        assertEquals("example.com", RelyingParty.targetRpId(prfRequestFor("Example.com"), ownOrigin))
 +        assertEquals(ownOrigin, RelyingParty.targetRpId("""{"challenge":"Y2hhbGxlbmdl"}""", ownOrigin))
 +        assertNull(RelyingParty.targetRpId("not json", null))
++    }
++}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt b/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae129ffa6d62968443e82afe6b09ddaa154f41db
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt
+@@ -0,0 +1,72 @@
++package co.algorand.passkeyautofill.utils
++
++import java.security.Provider
++import java.security.Security
++import java.security.Signature
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertSame
++import org.junit.Assert.assertTrue
++import org.junit.Before
++import org.junit.Test
++
++/** Stands in for Android's reduced provider: it takes the `BC` name but offers no services. */
++@Suppress("DEPRECATION")
++internal class ReducedBouncyCastleStandIn : Provider(BouncyCastleProvider.PROVIDER_NAME, 1.0, "reduced BC stand-in")
++
++internal fun assertFullBouncyCastleFirst() {
++    assertTrue(Security.getProviders().first() is BouncyCastleProvider)
++    assertTrue(Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) is BouncyCastleProvider)
++    assertEquals(
++        BouncyCastleProvider.PROVIDER_NAME,
++        Signature.getInstance("SHA256withECDSA", BouncyCastleProvider.PROVIDER_NAME).provider.name,
++    )
++}
++
++class BouncyCastleRegistrationTest {
++    @Before
++    fun setUp() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    @After
++    fun tearDown() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    @Test
++    fun `registers the full provider first when none is registered`() {
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `replaces a reduced provider registered under the same name`() {
++        Security.insertProviderAt(ReducedBouncyCastleStandIn(), 1)
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `moves the full provider first when it is registered further down`() {
++        Security.addProvider(BouncyCastleProvider())
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `a second call keeps the provider already in place`() {
++        BouncyCastleRegistration.ensureRegistered()
++        val registered = Security.getProviders().first()
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertSame(registered, Security.getProviders().first())
 +    }
 +}
 diff --git a/app.plugin.js b/app.plugin.js
