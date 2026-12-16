@@ -234,19 +234,23 @@ pipelines:
   release:
     on_tag: '^v\d+\.\d+\.\d+(-rc\.\d+)?$'
     jobs:
+      # Every other job but notify waits for this, so a tag on a commit that
+      # main or a support branch doesn't contain runs nothing. See ci/README.md
+      # for what it can't stop.
+      release-branch-gate: { script: ci/jobs/release-branch-gate.sh, timeout_minutes: 5 }
       # pnpm run test is the full unit + mobile-integration suite. 30 minutes
       # matches this repo's other whole-suite CI jobs (ci-localnet-conformance,
       # ci-evm-conformance, security-codeql in .github/workflows) and, unlike
       # those, a hang here also holds the serial queue and the signing host —
       # the android jobs' 60-minute budget would let a hung test job block a
       # build for as long as the build itself.
-      test: { script: ci/jobs/test.sh, env: { VALIDATE_PROFILE: test }, timeout_minutes: 30 }
+      test: { script: ci/jobs/test.sh, needs: [release-branch-gate], env: { VALIDATE_PROFILE: test }, timeout_minutes: 30 }
       # allow_failure: release notes are not worth skipping a release build for.
       # Bitrise treats the changelog the same way.
-      changelog: { script: ci/jobs/changelog.sh, allow_failure: true }
+      changelog: { script: ci/jobs/changelog.sh, needs: [release-branch-gate], allow_failure: true }
       android-production:
         script: ci/jobs/android.sh
-        needs: [test, changelog]
+        needs: [release-branch-gate, test, changelog]
         env:
           VALIDATE_PROFILE: android
           ENVIRONMENT: production
@@ -292,7 +296,7 @@ pipelines:
       # No changelog: TestFlight takes no release notes from this lane.
       ios-production:
         script: ci/jobs/ios.sh
-        needs: [test]
+        needs: [release-branch-gate, test]
         env:
           VALIDATE_PROFILE: ios
           ENVIRONMENT: production
@@ -334,7 +338,7 @@ pipelines:
         timeout_minutes: 60
       web-production:
         script: ci/jobs/web.sh
-        needs: [test]
+        needs: [release-branch-gate, test]
         env:
           VALIDATE_PROFILE: web
           ENVIRONMENT: production
@@ -390,12 +394,14 @@ pipelines:
   nightly:
     on_tag: '^v\d+\.\d+\.\d+-alpha\.\d+$'
     jobs:
+      # See the release pipeline's gate job.
+      release-branch-gate: { script: ci/jobs/release-branch-gate.sh, timeout_minutes: 5 }
       # See the release pipeline's test job for the timeout rationale.
-      test: { script: ci/jobs/test.sh, env: { VALIDATE_PROFILE: test }, timeout_minutes: 30 }
-      changelog: { script: ci/jobs/changelog.sh, allow_failure: true }
+      test: { script: ci/jobs/test.sh, needs: [release-branch-gate], env: { VALIDATE_PROFILE: test }, timeout_minutes: 30 }
+      changelog: { script: ci/jobs/changelog.sh, needs: [release-branch-gate], allow_failure: true }
       android-staging:
         script: ci/jobs/android.sh
-        needs: [test, changelog]
+        needs: [release-branch-gate, test, changelog]
         env:
           VALIDATE_PROFILE: android
           ENVIRONMENT: staging
@@ -447,7 +453,7 @@ pipelines:
         timeout_minutes: 60
       ios-staging:
         script: ci/jobs/ios.sh
-        needs: [test, changelog]
+        needs: [release-branch-gate, test, changelog]
         env:
           VALIDATE_PROFILE: ios
           ENVIRONMENT: staging
@@ -494,7 +500,7 @@ pipelines:
         timeout_minutes: 60
       web-staging:
         script: ci/jobs/web.sh
-        needs: [test]
+        needs: [release-branch-gate, test]
         env:
           VALIDATE_PROFILE: web
           ENVIRONMENT: staging
