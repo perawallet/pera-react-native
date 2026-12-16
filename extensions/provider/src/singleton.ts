@@ -57,6 +57,7 @@ import {
 } from './keystore/pqDerivation'
 import { createPeraMigrationLedger } from './keystore/migrationsLedger'
 import { withDeferredRevisions } from './keystore/migrations/deferredRevisions'
+import { withReportedLedgerWrites } from './keystore/migrations/reportedLedger'
 import {
     clearKeystoreSnapshots,
     maintainKeystoreSnapshot,
@@ -108,7 +109,9 @@ const instance = new PeraProvider(
             subtle,
         },
         migrations: {
-            ledger: withDeferredRevisions(createPeraMigrationLedger()),
+            ledger: withReportedLedgerWrites(
+                withDeferredRevisions(createPeraMigrationLedger()),
+            ),
         },
     },
 )
