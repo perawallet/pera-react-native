@@ -89,6 +89,72 @@ run ios staging \
     TESTNET_CARD_KILLSWITCH_APP_ID=x TESTNET_CARD_AUTODRAW_PROGRAM_HASH=x
 check "ios/staging passes with no project number" 0 "$status"
 
+# The mainnet AutoDraw program hash is compiled from both mainnet card app ids,
+# so the three are all-or-nothing: a partial set only surfaces on the device,
+# as Auto funding failing closed.
+android_staging() { # then extra NAME=value pairs
+    # shellcheck disable=SC2046
+    run android staging $(android_env STAGING_) STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x "$@"
+}
+names() { # $1 var name; sets $found to yes when stderr lists it as missing
+    case "$stderr" in
+        *"  - $1"*) found=yes ;;
+        *) found=no ;;
+    esac
+}
+
+android_staging MAINNET_CARD_W3CARD_APP_ID=1 MAINNET_CARD_KILLSWITCH_APP_ID=2 \
+    MAINNET_CARD_AUTODRAW_PROGRAM_HASH=h
+check "android with the whole mainnet card set passes" 0 "$status"
+
+android_staging MAINNET_CARD_KILLSWITCH_APP_ID=2
+check "android with only the mainnet killswitch id fails" 1 "$status"
+names MAINNET_CARD_AUTODRAW_PROGRAM_HASH
+check "it names the missing program hash" yes "$found"
+names MAINNET_CARD_W3CARD_APP_ID
+check "it names the missing W3Card id" yes "$found"
+names MAINNET_CARD_KILLSWITCH_APP_ID
+check "it doesn't name the id that is set" no "$found"
+
+android_staging MAINNET_CARD_W3CARD_APP_ID=1 MAINNET_CARD_KILLSWITCH_APP_ID=2
+check "android with both mainnet app ids but no hash fails" 1 "$status"
+names MAINNET_CARD_AUTODRAW_PROGRAM_HASH
+check "it names the missing hash" yes "$found"
+
+android_staging MAINNET_CARD_W3CARD_APP_ID= MAINNET_CARD_KILLSWITCH_APP_ID= \
+    MAINNET_CARD_AUTODRAW_PROGRAM_HASH=
+check "android with the mainnet card set empty passes" 0 "$status"
+
+# shellcheck disable=SC2046
+run android production $(android_env PRODUCTION_) PRODUCTION_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x \
+    MAINNET_CARD_KILLSWITCH_APP_ID=2
+check "android/production with only the mainnet killswitch id fails" 1 "$status"
+
+run ios staging \
+    APP_STORE_CONNECT_API_KEY_CONTENT=x APP_STORE_CONNECT_API_KEY_ISSUER_ID=x \
+    APP_STORE_CONNECT_API_KEY_KEY_ID=x IOS_TEAM_ID=x SLACK_WEBHOOK_URL=x \
+    STAGING_IOS_GOOGLE_SERVICE_INFO_BASE64=x \
+    STAGING_IOS_PROVISIONING_PROFILE_NAME=x STAGING_IOS_AUTOFILL_PROVISIONING_PROFILE_NAME=x \
+    STAGING_MAINNET_BACKEND_URL=x STAGING_TESTNET_BACKEND_URL=x STAGING_BACKEND_API_KEY=x \
+    CARD_AUTODRAW_TEMPLATE_HASH=x TESTNET_CARD_W3CARD_APP_ID=x \
+    TESTNET_CARD_KILLSWITCH_APP_ID=x TESTNET_CARD_AUTODRAW_PROGRAM_HASH=x \
+    MAINNET_CARD_AUTODRAW_PROGRAM_HASH=h
+check "ios with only the mainnet program hash fails" 1 "$status"
+
+run web staging SLACK_WEBHOOK_URL=x STAGING_MAINNET_BACKEND_URL=x STAGING_TESTNET_BACKEND_URL=x \
+    CARD_AUTODRAW_TEMPLATE_HASH=x TESTNET_CARD_W3CARD_APP_ID=x \
+    TESTNET_CARD_KILLSWITCH_APP_ID=x TESTNET_CARD_AUTODRAW_PROGRAM_HASH=x \
+    MAINNET_CARD_W3CARD_APP_ID=1
+check "web with only the mainnet W3Card id fails" 1 "$status"
+
+run web staging SLACK_WEBHOOK_URL=x STAGING_MAINNET_BACKEND_URL=x STAGING_TESTNET_BACKEND_URL=x \
+    CARD_AUTODRAW_TEMPLATE_HASH=x TESTNET_CARD_W3CARD_APP_ID=x \
+    TESTNET_CARD_KILLSWITCH_APP_ID=x TESTNET_CARD_AUTODRAW_PROGRAM_HASH=x
+check "web with no mainnet card set passes" 0 "$status"
+
+run test staging MAINNET_CARD_KILLSWITCH_APP_ID=2
+check "profiles without card config ignore the mainnet card set" 0 "$status"
+
 if [ "$failures" -gt 0 ]; then
     echo "validate-env: ${failures} failure(s)"
     exit 1
