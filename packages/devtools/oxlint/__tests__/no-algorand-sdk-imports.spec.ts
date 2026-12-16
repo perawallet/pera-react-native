@@ -59,7 +59,7 @@ describe('pera/no-algorand-sdk-imports', () => {
         expect(lint('ExportNamedDeclaration', null)).not.toHaveBeenCalled()
     })
 
-    it('is an error at the root, and only chain-algorand, the conformance harness and tests turn it off', () => {
+    it('is an error at the root, and only chain-algorand, the conformance and upgrade harnesses and tests turn it off', () => {
         const RULE = 'pera/no-algorand-sdk-imports'
         const root = readOxlintConfig('.oxlintrc.json')
         const mobile = readOxlintConfig('apps/mobile/.oxlintrc.json')
@@ -81,6 +81,8 @@ describe('pera/no-algorand-sdk-imports', () => {
             [
                 'packages/chain-algorand/**',
                 'conformance/**',
+                'tools/upgrade-harness/**',
+                'apps/mobile/src/__upgrade__/**',
                 '**/__tests__/**',
                 '**/*.spec.{ts,tsx}',
                 '**/__integration__/**',

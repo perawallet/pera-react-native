@@ -312,7 +312,7 @@ patchedDependencies:
     hash: 9ad7d198e8858664f2fdfc81e5c43d3ad240dad827e308c6b3a29142af5b7e2c
     path: patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
   '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29':
-    hash: e7c08db0f19139fc4224906ca42b38d4a4a166397cdd9f2fa1bce7805cee237a
+    hash: 8e4fcc1df0300b677e9683d4e5e971dc10cbc4079fd2141c79a615f4d093e933
     path: patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   '@react-native-firebase/crashlytics@27.0.0':
     hash: cd7e7789f13515bad2f44c54f500e6349cfbb823cee67abec6537eb4e6043206
@@ -656,7 +656,7 @@ importers:
     dependencies:
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=e7c08db0f19139fc4224906ca42b38d4a4a166397cdd9f2fa1bce7805cee237a)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=8e4fcc1df0300b677e9683d4e5e971dc10cbc4079fd2141c79a615f4d093e933)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@craftzdog/react-native-buffer':
         specifier: ^6.1.1
         version: 6.1.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1596,7 +1596,7 @@ importers:
         version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=e7c08db0f19139fc4224906ca42b38d4a4a166397cdd9f2fa1bce7805cee237a)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=8e4fcc1df0300b677e9683d4e5e971dc10cbc4079fd2141c79a615f4d093e933)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -12037,7 +12037,7 @@ snapshots:
       - react-native-nitro-modules
       - react-native-quick-base64
 
-  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=e7c08db0f19139fc4224906ca42b38d4a4a166397cdd9f2fa1bce7805cee237a)(4529362db8dc0c5c669f0ff02eed8fd9)':
+  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=8e4fcc1df0300b677e9683d4e5e971dc10cbc4079fd2141c79a615f4d093e933)(4529362db8dc0c5c669f0ff02eed8fd9)':
     dependencies:
       '@algorandfoundation/react-native-keystore': 1.0.0-canary.21(patch_hash=9ad7d198e8858664f2fdfc81e5c43d3ad240dad827e308c6b3a29142af5b7e2c)(4529362db8dc0c5c669f0ff02eed8fd9)
       expo: 58.0.17(@babel/core@7.29.16)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(patch_hash=6bdefba5a7e63c5f23afc5e15ef2769384591a98aae366b39449b14833b525fb)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)

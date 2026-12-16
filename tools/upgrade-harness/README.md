@@ -1,0 +1,39 @@
+# Upgrade harness
+
+Boots the current app over each committed release fixture set and checks the stored bytes and LocalNet afterwards.
+
+```sh
+pnpm localnet                       # algod on :4001, indexer on :8980
+pnpm test:upgrade                   # every set in release-fixtures/
+pnpm test:upgrade --set v8.0.0/ios  # sets whose id starts with this
+```
+
+Flags: `--sets <dir>`, `--set <id prefix>`, `--concurrency <n>` (default 2), `--faults`, `--read-reasons a,b`, `--known-bug <name>`, `--point <site substring>`, `--report <file>`. Exit 0 is clean, 1 is a violation, 2 is bad usage or LocalNet down.
+
+## What a boot runs
+
+One vitest process per boot (`apps/mobile/vitest.upgrade.config.ts`). It seeds native stand-ins (MMKV, Keychain, SQLite, crypto, platform driver) from the set, runs the app's own `initRuntime()` and `useAppBootstrap()`, waits until storage and requests are quiet, then dumps the stores in the fixture format and signs one transaction per signable account against LocalNet. The orchestrator in `replay.ts` reads that output and runs the checks in `invariants.ts`.
+
+## Reading a failure
+
+Each line names the set, the invariant and the account kind or location. `still-signs` with `fetch failed` means LocalNet is not reachable, not that a key was lost. Rerun one boot's inputs from `<workdir>/<set>/<boot>/request.json`.
+
+## Adding a set
+
+Capture it with `tools/release-fixtures` and commit it under `release-fixtures/`. The harness lists sets from `manifest.json`; nothing else to register.
+
+## Fault injection
+
+`--faults` discovers injection points from a clean boot, then reboots with one fault per point:
+
+- reads through the migration read kit and Keychain reads, each as `locked`, `unavailable` and `corrupt`
+- MMKV, Keychain and SQLite writes
+- every `await` in migration-scope code, where the process stops there and the stored state at that moment is booted again
+
+Migration scope is the file list the `no-outcome-logs-in-migrations` override in `.oxlintrc.json` names. The run is bounded to one fault per distinct site (and reason), in the set that reaches it with the most account kinds.
+
+A faulted boot is followed by a clean recovery boot unless the faulted state already equals the undisturbed one (`absorbed`). Checks: no secret is deleted, no transient failure becomes a recorded decision, the next clean launch converges to the undisturbed upgrade with every key signing, and a failure that stopped a step is reported. A twin clean boot excludes locations that differ by random draw; `stateDiff.ts` lists the volatile ones with their reason.
+
+`--known-bug locked-keychain-declined` patches in a past defect, a locked Keychain recorded as a declined decision, to show the run catches it. It needs a set where the stranded-record repair has candidates; no committed release set does, so it reports nothing on them.
+
+`--point` limits the run to sites containing the text, which makes a single fault cheap to reproduce. The full run on one set takes about two and a half minutes.
