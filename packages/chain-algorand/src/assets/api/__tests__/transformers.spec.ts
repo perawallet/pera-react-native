@@ -424,6 +424,26 @@ describe('transformCollectibleResponse — model media', () => {
 })
 
 describe('transformAssetResponse', () => {
+    test('drops a third-party logo on a collectible, since it stands in for the image', () => {
+        const result = transformAssetResponse(
+            createAssetResponse({
+                type: 'collectible',
+                logo: 'https://media.nft-author.example/logo.png',
+                collectible: createCollectibleResponse(),
+            }),
+        )
+
+        expect(result.peraMetadata?.logo).toBeNull()
+    })
+
+    test('keeps a fungible token logo on any host', () => {
+        const result = transformAssetResponse(
+            createAssetResponse({ logo: 'https://example.com/logo.png' }),
+        )
+
+        expect(result.peraMetadata?.logo).toBe('https://example.com/logo.png')
+    })
+
     test('transforms collectible asset with full collectible data', () => {
         const collectibleData = createCollectibleResponse()
         const input = createAssetResponse({
@@ -599,7 +619,7 @@ describe('transformAssetItemResponse', () => {
             name: 'Cool NFT',
             unit_name: 'COOL',
             fraction_decimals: 0,
-            logo: 'https://example.com/logo.png',
+            logo: 'https://algorand-wallet-mainnet.b-cdn.net/media/logo.png',
             usd_value: '1.000000000000000000000000',
             is_verified: true,
             verification_tier: 'verified',
@@ -669,7 +689,7 @@ describe('transformAssetItemResponse', () => {
                 isUnique: true,
                 type: 'collectible',
                 labels: [{ name: 'featured' }],
-                logo: 'https://example.com/logo.png',
+                logo: 'https://algorand-wallet-mainnet.b-cdn.net/media/logo.png',
                 isFavorited: true,
                 isPriceAlertEnabled: false,
                 crossChainAssetGroup: USDC_GROUP,

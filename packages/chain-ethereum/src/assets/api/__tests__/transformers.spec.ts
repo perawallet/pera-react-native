@@ -454,6 +454,21 @@ describe('NFT media hosts', () => {
         ])
     })
 
+    it('drops a media entry whose own URL is third-party even with an approved preview', () => {
+        const meta = collectibleOf({
+            media: [
+                {
+                    url: `${THIRD_PARTY}/1.mp4`,
+                    preview_url:
+                        'https://nft-cdn.alchemy.com/eth-mainnet/1-poster.png',
+                    mime_type: 'video/mp4',
+                },
+            ],
+        })
+
+        expect(meta?.collectible?.media).toEqual([])
+    })
+
     it('keeps Alchemy thumbnails on its own Cloudinary account only', () => {
         const thumbnail =
             'https://res.cloudinary.com/alchemyapi/image/upload/thumbnailv2/eth-mainnet/1'

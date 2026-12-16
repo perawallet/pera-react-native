@@ -37,3 +37,11 @@ export const approvedCollectibleMediaUrlOf = (
     url && isUrlFromApprovedSource(url, ALGORAND_COLLECTIBLE_MEDIA_SOURCES)
         ? url
         : undefined
+
+// Screens fall back to a collectible's logo when its image is dropped, so the
+// logo gets the same gate. A fungible token's logo is left as it is.
+export const collectibleSafeLogoOf = (
+    logo: Maybe<string>,
+    isCollectible: boolean,
+): Maybe<string> =>
+    isCollectible && logo ? (approvedCollectibleMediaUrlOf(logo) ?? null) : logo

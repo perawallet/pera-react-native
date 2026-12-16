@@ -15,7 +15,10 @@ import type { AssetInboxRequest } from '@perawallet/wallet-core-transactions'
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
 import { uint64IdSchema, type Nullable } from '@perawallet/wallet-core-shared'
-import { approvedCollectibleMediaUrlOf } from '../../assets/api/media-sources'
+import {
+    approvedCollectibleMediaUrlOf,
+    collectibleSafeLogoOf,
+} from '../../assets/api/media-sources'
 
 export const arc59WarningMessageSchema = z.object({
     title: z.string(),
@@ -158,7 +161,11 @@ export const mapArc59AssetRequest = (
             isVerified: raw.asset.is_verified,
             isDeleted: raw.asset.is_deleted,
             type: raw.asset.type,
-            logo: raw.asset.logo,
+            logo: collectibleSafeLogoOf(
+                raw.asset.logo,
+                raw.asset.collectible != null ||
+                    raw.asset.type === 'collectible',
+            ),
             collectible: raw.asset.collectible
                 ? {
                       title: raw.asset.collectible.title,

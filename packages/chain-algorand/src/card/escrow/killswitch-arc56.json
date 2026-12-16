@@ -20,9 +20,7 @@
                 "type": "address"
             },
             "actions": {
-                "create": [
-                    "NoOp"
-                ],
+                "create": ["NoOp"],
                 "call": []
             },
             "readonly": false,
@@ -63,9 +61,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "desc": "Checks if the delegation is authorized for the (account, asset) pair.",
@@ -91,9 +87,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "desc": "Enables AutoDraw delegation of the given asset for the caller.\n\nThe delegation is keyed by (Txn.sender, asset) \u2014 the same key `authorize` and `kill`\nuse, and the account the AutoDraw Lsig binds to the axfer sender.\n\nGated to accounts that own a card in the Main contract, to prevent abuse of the\nowner-funded box MBR. The caller must supply a card address they own; ownership is\nverified against the Main contract via a cross-contract call.",
@@ -114,9 +108,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "desc": "Disables AutoDraw delegation of the given asset for the caller.",
@@ -131,9 +123,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": true,
             "events": [],
@@ -153,9 +143,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "desc": "Transfers the ownership of the contract to a new owner.\nRequires the caller to be the current owner.",
@@ -185,9 +173,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "events": [],
@@ -201,9 +187,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "events": [
@@ -222,9 +206,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "events": [
@@ -248,9 +230,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "events": [
@@ -290,9 +270,7 @@
             },
             "actions": {
                 "create": [],
-                "call": [
-                    "NoOp"
-                ]
+                "call": ["NoOp"]
             },
             "readonly": false,
             "desc": "Recover an asset sent to the contract by mistake. Only the owner can call this function.",
@@ -300,10 +278,7 @@
             "recommendations": {}
         }
     ],
-    "arcs": [
-        22,
-        28
-    ],
+    "arcs": [22, 28],
     "networks": {},
     "state": {
         "schema": {
@@ -363,79 +338,43 @@
         "approval": {
             "sourceInfo": [
                 {
-                    "pc": [
-                        314
-                    ],
+                    "pc": [314],
                     "errorMessage": "ALREADY_DISABLED"
                 },
                 {
-                    "pc": [
-                        237
-                    ],
+                    "pc": [237],
                     "errorMessage": "ALREADY_ENABLED"
                 },
                 {
-                    "pc": [
-                        278
-                    ],
+                    "pc": [278],
                     "errorMessage": "Bytes has valid prefix"
                 },
                 {
-                    "pc": [
-                        290
-                    ],
+                    "pc": [290],
                     "errorMessage": "NOT_CARD_OWNER"
                 },
                 {
-                    "pc": [
-                        207
-                    ],
+                    "pc": [207],
                     "errorMessage": "REFUSED"
                 },
                 {
-                    "pc": [
-                        494
-                    ],
+                    "pc": [494],
                     "errorMessage": "SENDER_NOT_ALLOWED"
                 },
                 {
-                    "pc": [
-                        199,
-                        243,
-                        322,
-                        348,
-                        492,
-                        510,
-                        538
-                    ],
+                    "pc": [199, 243, 322, 348, 492, 510, 538],
                     "errorMessage": "check GlobalState exists"
                 },
                 {
-                    "pc": [
-                        147,
-                        186,
-                        217,
-                        336,
-                        392,
-                        446
-                    ],
+                    "pc": [147, 186, 217, 336, 392, 446],
                     "errorMessage": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>"
                 },
                 {
-                    "pc": [
-                        155,
-                        194,
-                        225,
-                        303,
-                        423,
-                        433
-                    ],
+                    "pc": [155, 194, 225, 303, 423, 433],
                     "errorMessage": "invalid number of bytes for arc4.uint64"
                 },
                 {
-                    "pc": [
-                        283
-                    ],
+                    "pc": [283],
                     "errorMessage": "invalid number of bytes for smart_contracts/main/contract.algo.ts::CardData"
                 }
             ],

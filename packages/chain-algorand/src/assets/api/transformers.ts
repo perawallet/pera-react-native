@@ -29,7 +29,10 @@ import type {
     IndexerAssetResponse,
     PublicAssetResponse,
 } from './schema'
-import { approvedCollectibleMediaUrlOf } from './media-sources'
+import {
+    approvedCollectibleMediaUrlOf,
+    collectibleSafeLogoOf,
+} from './media-sources'
 
 const MODEL_EXTENSIONS = new Set(['glb', 'gltf', 'usdz'])
 
@@ -104,7 +107,10 @@ export const transformAssetResponse = (data: AssetResponse): PeraAsset => {
                     : undefined,
             type: data.type as PeraAssetType,
             labels: data.labels ?? undefined,
-            logo: data.logo,
+            logo: collectibleSafeLogoOf(
+                data.logo,
+                data.collectible != null || data.type === 'collectible',
+            ),
             isFavorited: data.is_favorited,
             isPriceAlertEnabled: data.is_price_alert_enabled,
             description: data.description ?? undefined,
@@ -156,7 +162,10 @@ export const transformAssetItemResponse = (
                     : undefined,
             type: item.type as PeraAssetType,
             labels: item.labels ?? undefined,
-            logo: item.logo,
+            logo: collectibleSafeLogoOf(
+                item.logo,
+                item.collectible != null || item.type === 'collectible',
+            ),
             isFavorited: options.isDeviceScoped ? item.is_favorited : undefined,
             isPriceAlertEnabled: options.isDeviceScoped
                 ? item.is_price_alert_enabled
