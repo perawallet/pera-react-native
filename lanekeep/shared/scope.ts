@@ -58,4 +58,6 @@ export const TEST_SUPPORT: readonly string[] = [
     '**/test-handlers.ts',
     // Measurement tooling: bundled only into a BENCH=1 build, never a shipped one.
     '**/apps/benchmarks/**',
+    // The upgrade replay's boot, run only under vitest against LocalNet.
+    '**/apps/mobile/src/__upgrade__/**',
 ]

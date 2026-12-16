@@ -65,7 +65,7 @@ This is the contract the kit is built to, not a description of code that exists:
 3. **A transient failure is retried, never recorded as a decision.** A run that ends `deferred`,
    `failed` or `refused` leaves its done marker unchanged and runs again next launch. The one stated
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
-   quarantine and in the snapshot. Checked by: harness fault injection (marker unchanged, retry runs).
+   quarantine and in the snapshot. Checked by: `pnpm test:upgrade --faults` (marker unchanged, retry runs).
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
    one `run` event for the revision through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts

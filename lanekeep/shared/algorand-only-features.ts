@@ -36,6 +36,9 @@ const ASSET_OPT_OUT =
 const PERA_CARD =
     'Pera Card is Algorand-backed: its escrow, funding account and USDC are on Algorand.'
 
+const UPGRADE_REPLAY =
+    'The upgrade replay signs a real Algorand transaction per account against LocalNet, so the chain is the test, not a default.'
+
 const BACKUP_FORMAT =
     "A cloud-backup item without chain records is in Algorand's format, and Algorand registers the only backup adapter."
 
@@ -193,4 +196,5 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/webview/hooks/handlers-shared.ts',
         'apps/mobile/src/modules/webview/hooks/useContextFingerprints.ts',
     ]),
+    ...entries(UPGRADE_REPLAY, ['apps/mobile/src/__upgrade__/signing.ts']),
 ]
