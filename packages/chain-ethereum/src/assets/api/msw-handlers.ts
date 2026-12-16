@@ -83,13 +83,15 @@ export const evmNftItem = (
         verification_tier: 'verified',
     },
     primary_image: {
-        url: 'https://nft.pera.test/bayc/1234.png',
-        preview_url: 'https://nft.pera.test/bayc/1234-preview.png',
+        url: 'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234.png',
+        preview_url:
+            'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
     },
     media: [
         {
-            url: 'https://nft.pera.test/bayc/1234.png',
-            preview_url: 'https://nft.pera.test/bayc/1234-preview.png',
+            url: 'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234.png',
+            preview_url:
+                'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
             mime_type: 'image/png',
         },
     ],

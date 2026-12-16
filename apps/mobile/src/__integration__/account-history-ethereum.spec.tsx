@@ -1089,7 +1089,7 @@ describe('Flow: History on an Ethereum account', () => {
                                     title: 'Bored Ape #1234',
                                     standard: 'erc721',
                                     primaryImage:
-                                        'https://nft.pera.test/bayc/1234-preview.png',
+                                        'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
                                     mediaType: 'image',
                                     collection: {
                                         name: 'Bored Ape Yacht Club',
