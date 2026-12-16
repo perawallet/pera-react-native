@@ -20,17 +20,18 @@ anything that wants one belongs in the script.
 
 ## What a job receives
 
-| Variable              | Meaning                                                        |
-| --------------------- | -------------------------------------------------------------- |
-| `CI_RUN_ID`           | The run's numeric id                                           |
-| `CI_JOB_NAME`         | This job's name in the manifest                                |
-| `CI_TAG`              | The tag being built, without `refs/tags/`                      |
-| `CI_SHA`              | The commit the tag points at                                   |
-| `CI_WORKSPACE`        | The checkout root, and the job's working directory             |
-| `CI_ARTIFACT_DIR`     | Where to put anything that should outlive the run              |
-| `CI_OUTPUT`           | Append `KEY=value` lines; dependents read `CI_OUT_<JOB>_<KEY>` |
-| `CI_JOB_STATUS_<JOB>` | An upstream job's result, for `always_run` jobs                |
-| `CI_UPLOADS_ENABLED`  | `false` until this pipeline is meant to ship; set per pipeline |
+| Variable                    | Meaning                                                        |
+| --------------------------- | -------------------------------------------------------------- |
+| `CI_RUN_ID`                 | The run's numeric id                                           |
+| `CI_JOB_NAME`               | This job's name in the manifest                                |
+| `CI_TAG`                    | The tag being built, without `refs/tags/`                      |
+| `CI_SHA`                    | The commit the tag points at                                   |
+| `CI_WORKSPACE`              | The checkout root, and the job's working directory             |
+| `CI_ARTIFACT_DIR`           | Where to put anything that should outlive the run              |
+| `CI_OUTPUT`                 | Append `KEY=value` lines; dependents read `CI_OUT_<JOB>_<KEY>` |
+| `CI_JOB_STATUS_<JOB>`       | An upstream job's result, for `always_run` jobs                |
+| `CI_JOB_HOST_SKIPPED_<JOB>` | `true` for a job skipped because this host doesn't build it    |
+| `CI_UPLOADS_ENABLED`        | `false` until this pipeline is meant to ship; set per pipeline |
 
 A job gets `PATH`, `HOME`, the cache variables, its declared `env`, and its
 declared `secrets`. Nothing else from the daemon's environment reaches it.
