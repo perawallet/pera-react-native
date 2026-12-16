@@ -462,6 +462,11 @@ overrides:
   # prebuilt Constants.manifest" archive phase. A direct spec can't hold these
   # down (the float is inside the dependents' ranges), so pin them here.
   expo-constants: 58.0.13
+  # Ledger pins semver exactly, and even the newest @ledgerhq/hw-app-eth pins
+  # 7.8.5, inside GHSA-rfgr-cjwv-66j6 (ReDoS, patched in 7.8.6). Drop these once
+  # every Ledger package we resolve pins 7.8.6 or later.
+  '@ledgerhq/devices>semver': 7.8.6
+  '@ledgerhq/hw-app-eth>semver': 7.8.6
   # One copy only, for the same reason as algosdk and wallet-provider: two
   # @types/react mean two ref/JSX type universes, and
   # `React.ComponentRef<typeof PWFlatList>` collapses to `never` the moment a
