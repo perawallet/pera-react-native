@@ -23,6 +23,10 @@ import {
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import {
+    setMigrationOutcomeSink,
+    type MigrationOutcomeEvent,
+} from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { testAccount } from '../../__tests__/accountFactory'
 import {
@@ -358,5 +362,53 @@ describe('hydrateAccountChainStates', () => {
         await expect(hydrateAccountChainStates({ db })).resolves.toBeUndefined()
         expect(useAccountChainStateStore.getState().states).toEqual({})
         teardown = () => {}
+    })
+
+    describe('settling authorities', () => {
+        const SETTLE_ID = 'accounts-store/settle-authorities'
+        let events: MigrationOutcomeEvent[]
+
+        const settleEvents = () =>
+            events.filter(event => event.migrationId === SETTLE_ID)
+
+        beforeEach(async () => {
+            events = []
+            setMigrationOutcomeSink(event => events.push(event))
+            await useAccountsStore.persist.rehydrate()
+        })
+
+        afterEach(() => {
+            setMigrationOutcomeSink(null)
+            vi.restoreAllMocks()
+        })
+
+        it("reports a failed write when the accounts store can't persist the settled authorities", async () => {
+            const storage = getProvider().keyValueStorage
+            const original = storage.setItem.bind(storage)
+            vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+                if (key === 'accounts-store') throw new Error('disk full')
+                original(key, value)
+            })
+
+            await expect(
+                hydrateAccountChainStates({ db }),
+            ).resolves.toBeUndefined()
+
+            expect(settleEvents()).toEqual([
+                expect.objectContaining({
+                    mechanism: 'persisted-store',
+                    migrationId: SETTLE_ID,
+                    operation: 'run',
+                    outcome: 'failed',
+                    reason: 'write-failed',
+                }),
+            ])
+        })
+
+        it('reports nothing for the settle when the write succeeds', async () => {
+            await hydrateAccountChainStates({ db })
+
+            expect(settleEvents()).toEqual([])
+        })
     })
 })

@@ -455,6 +455,10 @@
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
     },
     {
+      "files": ["packages/accounts/src/store/hydrateAccountChainStates.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportSettleAuthoritiesFailed"] }] }
+    },
+    {
       "files": ["packages/database/src/database.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportDatabaseOutcome"] }] }
     }

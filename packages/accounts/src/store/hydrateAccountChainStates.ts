@@ -22,7 +22,13 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    migrationId,
+    reportMigrationOutcome,
+    type MigrationId,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { accountsChainAdapters } from '../chain-adapter'
 import { chainAccountOf } from '../credentials'
 import { getAllAccountChainStateRows } from '../db'
@@ -32,6 +38,19 @@ import {
     type AccountChainStateSlice,
 } from './accountChainState'
 import { useAccountsStore } from './store'
+
+const SETTLE_AUTHORITIES_MIGRATION_ID: MigrationId = migrationId(
+    'accounts-store/settle-authorities',
+)
+
+const reportSettleAuthoritiesFailed = (): void =>
+    reportMigrationOutcome({
+        mechanism: 'persisted-store',
+        migrationId: SETTLE_AUTHORITIES_MIGRATION_ID,
+        operation: 'run',
+        outcome: 'failed',
+        reason: 'write-failed',
+    })
 
 type Built = Record<string, Record<string, AccountChainState>>
 
@@ -154,7 +173,14 @@ export async function hydrateAccountChainStates({
         useAccountChainStateStore
             .getState()
             .fillAccountChainStates(built as AccountChainStateSlice)
-        accountsState.settleAuthorities(settled, unplaced)
+        try {
+            accountsState.settleAuthorities(settled, unplaced)
+        } catch (error) {
+            // The settle isn't on disk and the next launch redoes it, but without
+            // this event the failed write is invisible to the outcome stream.
+            reportSettleAuthoritiesFailed()
+            throw error
+        }
     } catch (error) {
         logger.warn('Account chain-state hydration failed', { error })
     }

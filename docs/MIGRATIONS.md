@@ -464,6 +464,10 @@ resolved by `removeKeyTree` before its first delete), the removed-account connec
 `deleteAccountKeys`. A key a `preservedRecords` entry names, or an ancestor of one, counts as held
 (`heldKeyIds`); the record is searched as text, never parsed.
 
+`hydrateAccountChainStates` settles the authorities the v5 lift left unscoped and writes the store each
+boot. A write that throws reports a `persisted-store` `run` under `accounts-store/settle-authorities`,
+`failed` / `write-failed`, and nothing otherwise. The next launch settles again.
+
 ## Accounts and keys reconciliation
 
 The accounts store and the keystore are separate blobs, so one can lose its records while the other
