@@ -29,7 +29,6 @@ export const AlgorandRemoteConfigKeys = {
     fee_base_account_mbr: 'fee_base_account_mbr',
     enable_quantum_swap: 'enable_quantum_swap',
     enable_quantum_dapp_warning: 'enable_quantum_dapp_warning',
-    enable_ssl_pinning_algod: 'enable_ssl_pinning_algod',
     address_poisoning_lookalike_chars: 'address_poisoning_lookalike_chars',
     address_poisoning_dust_ceiling: 'address_poisoning_dust_ceiling',
 } as const
@@ -56,10 +55,6 @@ export const algorandRemoteConfigDefaults: Readonly<
     // off restores the pre-rollout guard.
     enable_quantum_swap: isDebug || isStaging,
     enable_quantum_dapp_warning: true,
-    // Same contract as enable_ssl_pinning_pera_api, but for the Algorand node/indexer
-    // (Nodely) hosts — a separate kill switch so a node-side CA surprise can be
-    // disabled without also dropping backend pinning, and vice versa.
-    enable_ssl_pinning_algod: false,
     // Leading plus trailing characters a send recipient must share with a
     // known address, without being it, to warn as a look-alike.
     address_poisoning_lookalike_chars: 4,

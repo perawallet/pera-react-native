@@ -19,7 +19,6 @@ export * from './constants'
 export * from './arc0001'
 export * from './pq'
 export * from './remote-config'
-export * from './pinned-hosts'
 
 export {
     getCustomNetworkConfig,

@@ -17,10 +17,6 @@ import type {
 import { logger, withTimeout } from '@perawallet/wallet-core-shared'
 
 import { platformServices } from './resources'
-// Imported directly (not via the ./services barrel) so this module's graph
-// stays free of the expo-backed services — extension.spec.ts stubs
-// ./resources and must not transitively load expo.
-import { initializeSslPinningService } from './services/ssl-pinning/ssl-pinning.service'
 
 export type ReactNativePlatformExtension = PlatformExtension
 
@@ -65,15 +61,6 @@ export const WithReactNativePlatformExtension = (
             remoteConfigInit,
             analyticsInit,
         ])
-
-        // After remote config so the SSL-pinning flag decisions see the
-        // freshest activated value. Never throws — pinning is best-effort
-        // hardening and must not break startup.
-        await initializeSslPinningService({
-            remoteConfig: platformServices.remoteConfig,
-            analytics: platformServices.analytics,
-            crashReporting: platformServices.crashReporting,
-        })
 
         // Started, deliberately NOT awaited: FCM/APNs registration is bounded
         // at NOTIFICATIONS_INIT_TIMEOUT_MS, and awaiting it here held the splash

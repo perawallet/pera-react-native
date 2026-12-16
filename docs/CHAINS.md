@@ -20,7 +20,6 @@ Each chain ships a `ChainModule` (`packages/chain-contract/src/models/module.ts`
 | `capabilityRestrictions` | The developer modes a capability is off in                                                  |
 | `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                            |
 | `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change     |
-| `pinnedHosts`            | Hosts to certificate-pin once their remote flag is `true`                                   |
 
 `register` receives a `ChainContext`: the current scope, the chain's endpoints, its Pera backend and
 services, request timeouts and the KMS. How endpoints and the Pera backend reach a chain is in
@@ -224,8 +223,8 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
 - [ ] Your `.env`: the id in `CHAINS` and an RPC URL per network, or `generate-config.sh` fails.
 - [ ] Outside the repo: the Pera backend must accept the chain id for device registration, in
       `muted_chains` too (an EVM chain inherits `muteChannel: 'mutedChains'`, and an id the backend doesn't take
-      422s the whole registration), and serve the services listed; the `chain_<id>_overrides` and `enable_ssl_pinning_<id>_rpc` remote keys
-      need no code.
+      422s the whole registration), and serve the services listed; the `chain_<id>_overrides` remote key
+      needs no code.
 
 No change: composition roots, chain-name translations (names come from the row's `displayName`),
 Ledger, WalletConnect, derivation paths, `apps/mobile/package.json`.

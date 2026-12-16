@@ -51,7 +51,6 @@ import {
     readCapabilityOverrides,
     remoteConfigDefaultsRegistry,
 } from '@perawallet/wallet-core-remote-config'
-import { pinnedHostRegistry } from '@perawallet/wallet-extension-platform'
 import {
     getProvider,
     setKeystorePasskeyAnchorResolver,
@@ -112,9 +111,6 @@ export const declareChainPlatformInputs = (setup: ChainSetup): void => {
         if (!enabled) continue
         if (module.remoteConfigDefaults) {
             remoteConfigDefaultsRegistry.declare(module.remoteConfigDefaults)
-        }
-        if (module.pinnedHosts) {
-            pinnedHostRegistry.declare(module.pinnedHosts())
         }
     }
 }

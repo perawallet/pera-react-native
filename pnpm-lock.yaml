@@ -222,9 +222,6 @@ catalogs:
     react-native-mmkv:
       specifier: 4.3.2
       version: 4.3.2
-    react-native-ssl-public-key-pinning:
-      specifier: 1.2.6
-      version: 1.2.6
     tsx:
       specifier: ^4.22.3
       version: 4.23.15
@@ -315,7 +312,7 @@ patchedDependencies:
     hash: 9ad7d198e8858664f2fdfc81e5c43d3ad240dad827e308c6b3a29142af5b7e2c
     path: patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
   '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29':
-    hash: f4212528bad1120ab01a72b4e8f47dc66e663fcb947b75526ce80d3ef9629361
+    hash: 024de717c216b2e7bd69cf4965d63bfe4dbc60502f9a9167951ac8ebaf26889d
     path: patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   '@react-native-firebase/crashlytics@27.0.0':
     hash: cd7e7789f13515bad2f44c54f500e6349cfbb823cee67abec6537eb4e6043206
@@ -659,7 +656,7 @@ importers:
     dependencies:
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=f4212528bad1120ab01a72b4e8f47dc66e663fcb947b75526ce80d3ef9629361)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=024de717c216b2e7bd69cf4965d63bfe4dbc60502f9a9167951ac8ebaf26889d)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@craftzdog/react-native-buffer':
         specifier: ^6.1.1
         version: 6.1.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1095,9 +1092,6 @@ importers:
       react-native-share:
         specifier: 12.3.1
         version: 12.3.1
-      react-native-ssl-public-key-pinning:
-        specifier: 'catalog:'
-        version: 1.2.6(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-svg:
         specifier: 15.16.2
         version: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1602,7 +1596,7 @@ importers:
         version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=f4212528bad1120ab01a72b4e8f47dc66e663fcb947b75526ce80d3ef9629361)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=024de717c216b2e7bd69cf4965d63bfe4dbc60502f9a9167951ac8ebaf26889d)(4529362db8dc0c5c669f0ff02eed8fd9)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -1811,9 +1805,6 @@ importers:
       react-native-mmkv:
         specifier: 'catalog:'
         version: 4.3.2(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
-      react-native-ssl-public-key-pinning:
-        specifier: 'catalog:'
-        version: 1.2.6(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@perawallet/wallet-core-devtools':
         specifier: workspace:*
@@ -10901,12 +10892,6 @@ packages:
   react-native-skia-apple-tvos@154.0.0:
     resolution: {integrity: sha512-W06tUa+O3TJTYg5G+Lly/pwxE+2zKsmwJ/23yeR+25zSu7VmfdSz3VqFN3BM0jEioN4ASMm/0cMECocV7vxbMQ==}
 
-  react-native-ssl-public-key-pinning@1.2.6:
-    resolution: {integrity: sha512-WrWCRgXSet/lw8VVgrnTM5RXI+YWmSxE4+PmWcxFOUq7Kea+arkYASvDD1Dajw6yFGEw4GYuvIRdp6s7KxO60Q==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: 0.88.0
-
   react-native-svg-transformer@1.5.3:
     resolution: {integrity: sha512-M4uFg5pUt35OMgjD4rWWbwd6PmxV96W7r/gQTTa+iZA5B+jO6aURhzAZGLHSrg1Kb91cKG0Rildy9q1WJvYstg==}
     peerDependencies:
@@ -12052,7 +12037,7 @@ snapshots:
       - react-native-nitro-modules
       - react-native-quick-base64
 
-  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=f4212528bad1120ab01a72b4e8f47dc66e663fcb947b75526ce80d3ef9629361)(4529362db8dc0c5c669f0ff02eed8fd9)':
+  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=024de717c216b2e7bd69cf4965d63bfe4dbc60502f9a9167951ac8ebaf26889d)(4529362db8dc0c5c669f0ff02eed8fd9)':
     dependencies:
       '@algorandfoundation/react-native-keystore': 1.0.0-canary.21(patch_hash=9ad7d198e8858664f2fdfc81e5c43d3ad240dad827e308c6b3a29142af5b7e2c)(4529362db8dc0c5c669f0ff02eed8fd9)
       expo: 58.0.17(@babel/core@7.29.16)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(patch_hash=6bdefba5a7e63c5f23afc5e15ef2769384591a98aae366b39449b14833b525fb)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -18769,11 +18754,6 @@ snapshots:
   react-native-skia-apple-macos@154.0.0: {}
 
   react-native-skia-apple-tvos@154.0.0: {}
-
-  react-native-ssl-public-key-pinning@1.2.6(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
 
   react-native-svg-transformer@1.5.3(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(typescript@7.0.2):
     dependencies:

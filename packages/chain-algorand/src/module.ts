@@ -19,7 +19,6 @@ import {
     algorandCapabilityRestrictions,
 } from './capability-defaults'
 import { setAlgorandChainContext } from './chain-context'
-import { algorandPinnedHosts } from './blockchain/pinned-hosts'
 import { algorandRemoteConfigDefaults } from './blockchain/remote-config'
 import { algorandDescriptor } from './descriptor'
 import { registerChain } from './register'
@@ -39,5 +38,4 @@ export const chainModule: ChainModule = {
         registerChain()
     },
     remoteConfigDefaults: algorandRemoteConfigDefaults,
-    pinnedHosts: algorandPinnedHosts,
 }

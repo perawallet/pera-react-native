@@ -44,7 +44,6 @@ describe('algorandRemoteConfigDefaults', () => {
             fee_base_account_mbr: 'fee_base_account_mbr',
             enable_quantum_swap: 'enable_quantum_swap',
             enable_quantum_dapp_warning: 'enable_quantum_dapp_warning',
-            enable_ssl_pinning_algod: 'enable_ssl_pinning_algod',
             address_poisoning_lookalike_chars:
                 'address_poisoning_lookalike_chars',
             address_poisoning_dust_ceiling: 'address_poisoning_dust_ceiling',
@@ -56,7 +55,6 @@ describe('algorandRemoteConfigDefaults', () => {
             fee_base_account_mbr: 100_000,
             enable_quantum_swap: false,
             enable_quantum_dapp_warning: true,
-            enable_ssl_pinning_algod: false,
             address_poisoning_lookalike_chars: 4,
             address_poisoning_dust_ceiling: 1000,
         })
