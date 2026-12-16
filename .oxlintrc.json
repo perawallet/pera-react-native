@@ -353,7 +353,7 @@
       "rules": { "pera/no-algorand-sdk-imports": "off" }
     },
     {
-      "files": ["conformance/**"],
+      "files": ["conformance/**", "tools/upgrade-harness/**", "apps/mobile/src/__upgrade__/**"],
       "rules": { "pera/no-algorand-sdk-imports": "off" }
     },
     {

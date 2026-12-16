@@ -20,78 +20,24 @@ import react from '@vitejs/plugin-react'
 import svgr from 'vite-plugin-svgr'
 import path from 'path'
 import {
+    distResolvedPackages,
+    distResolvedRoots,
+    monorepoRoot,
+    rneuiImageRequires,
+    sharedRedirections,
+    singletons,
+    testUtil,
+} from './vitest.shared'
+import {
     type AliasEntry,
     tsconfigPathAliases,
     workspaceSourceAliases,
 } from './vitest.aliases'
 
-const monorepoRoot = path.resolve(__dirname, '../..')
-const testUtil = (file: string): string =>
-    path.resolve(__dirname, './src/test-utils', file)
-
-// Hand-written redirections: each points a specifier somewhere other than its
-// own source, and says why. They are listed first, so they win over the
-// generated source aliases below.
+// Specific to the unit and integration projects: the upgrade replay boots the
+// real keystore and platform services, so it does not take these two.
 const redirections: AliasEntry[] = [
-    {
-        // The published expo-linear-gradient build ships untransformed
-        // JSX that vitest's parser can't read; swap it for a stub.
-        find: 'expo-linear-gradient',
-        replacement: testUtil('expo-linear-gradient-stub.tsx'),
-    },
-    {
-        // Skia's Platform module imports `findNodeHandle` from
-        // react-native, which is aliased to react-native-web below — no such
-        // export, so importing Skia at all fails collection for every suite
-        // that reaches a chart.
-        find: '@shopify/react-native-skia',
-        replacement: testUtil('skia-stub.tsx'),
-    },
-    {
-        // victory-native draws through Skia (see above) and its
-        // gestures need a real UI thread. Suites that assert on chart
-        // wiring mock it themselves.
-        find: 'victory-native',
-        replacement: testUtil('victory-native-stub.tsx'),
-    },
-    {
-        // react-native-keyboard-controller ships untranspiled
-        // sources that vitest can't parse; tests don't need real
-        // keyboard tracking, so route through a passthrough stub.
-        find: 'react-native-keyboard-controller',
-        replacement: testUtil('keyboard-controller-stub.tsx'),
-    },
-    {
-        // react-native-error-boundary ships untranspiled JSX that
-        // vitest can't parse; the stub mirrors its catch/resetError
-        // contract so boundary specs stay behavioral.
-        find: 'react-native-error-boundary',
-        replacement: testUtil('error-boundary-stub.tsx'),
-    },
-    {
-        // `@perawallet/walletconnect` (WC v1 fork) opens a relay socket on
-        // construction — no good in jsdom. Route every consumer (including
-        // `@perawallet/wallet-core-walletconnect`'s v1 handler) through a stub
-        // class that captures `on()` handlers and `approveSession()` calls so
-        // integration tests can drive the pairing flow end-to-end. The stub
-        // also exports `walletConnectClientStub` for tests to inspect instances.
-        find: '@perawallet/walletconnect',
-        replacement: testUtil('walletconnect-client-stub.ts'),
-    },
-    {
-        // v2's transport, same reasoning: `useConnectionsProvider`
-        // registers the WalletConnect v2 handler, so every suite that
-        // mounts `ConnectionsProvider` would otherwise build a real
-        // WalletKit and dial the Reown relay. One stub module serves
-        // both specifiers — the handler's only imports are
-        // `WalletKit`, `Core` and `EXPIRER_EVENTS`.
-        find: '@reown/walletkit',
-        replacement: testUtil('walletkit-stub.ts'),
-    },
-    {
-        find: '@walletconnect/core',
-        replacement: testUtil('walletkit-stub.ts'),
-    },
+    ...sharedRedirections,
     {
         // Alias target for specs that vi.unmock the driver; by default
         // mocks/platform.ts (loaded in vitest.setup.ts) shadows it.
@@ -105,42 +51,6 @@ const redirections: AliasEntry[] = [
         find: '@algorandfoundation/react-native-keystore',
         replacement: testUtil('algorand-keystore-test.ts'),
     },
-    {
-        // Ledger BLE/USB extensions transitively load native bluetooth
-        // libraries that don't parse under jsdom. Stub at the
-        // extension boundary; HW-wallet tests can override per-test.
-        find: '@perawallet/wallet-extension-ledger-react-native-usb',
-        replacement: testUtil('ledger-extension-stub.ts'),
-    },
-    {
-        find: '@perawallet/wallet-extension-ledger-react-native',
-        replacement: testUtil('ledger-extension-stub.ts'),
-    },
-]
-
-// Pinned to this app's own copy so an import from another workspace package
-// resolves to the same module instance; under pnpm those packages have no
-// react-native-web of their own, and a second React breaks hooks.
-const singletons: AliasEntry[] = [
-    {
-        find: 'react-native',
-        replacement: path.resolve(__dirname, './node_modules/react-native-web'),
-    },
-    {
-        find: 'react',
-        replacement: path.resolve(__dirname, './node_modules/react'),
-    },
-    {
-        find: 'react-dom',
-        replacement: path.resolve(__dirname, './node_modules/react-dom'),
-    },
-    {
-        find: '@tanstack/react-query',
-        replacement: path.resolve(
-            __dirname,
-            './node_modules/@tanstack/react-query',
-        ),
-    },
 ]
 
 // Need a real Node realm, which the vmThreads pool's per-file context isn't:
@@ -150,47 +60,6 @@ const forksOnlySpecs = [
     'src/components/CameraTabResult/__tests__/CameraTabResult.web.spec.tsx',
     'src/modules/dapp/hooks/__tests__/useDappRequest.spec.ts',
 ]
-
-// These resolve through node_modules to the package's built `dist` rather
-// than to source. Moving one to source changes the code under test, so do it
-// on purpose and run the full suite.
-const distResolvedPackages = new Set([
-    '@perawallet/wallet-core-app-integrity',
-    '@perawallet/wallet-core-background',
-    '@perawallet/wallet-core-dapp',
-    '@perawallet/wallet-core-database',
-    '@perawallet/wallet-core-dev-fixtures',
-    '@perawallet/wallet-core-hardware-wallet',
-    '@perawallet/wallet-core-migrate',
-    '@perawallet/wallet-core-passkeys',
-    '@perawallet/wallet-core-search',
-    '@perawallet/wallet-extension-vault-chrome',
-    '@perawallet/wallet-extension-ledger-web-ble',
-    '@perawallet/wallet-extension-ledger-web-usb',
-    '@perawallet/wallet-extension-passkey-autofill',
-    '@perawallet/wallet-extension-platform-chrome',
-    '@perawallet/wallet-extension-platform-react-native',
-])
-// Same, for the root barrel only; their `/test-handlers` still come from source.
-const distResolvedRoots = new Set([
-    '@perawallet/wallet-core-card',
-    '@perawallet/wallet-core-names',
-    '@perawallet/wallet-core-projects',
-])
-
-// @rneui/base loads its rating images with CommonJS `require('./x.png')` inside
-// ESM files. Once inlined, node would try to parse the PNG as JavaScript, so
-// the calls are rewritten to the asset source object React Native would hand back.
-const rneuiImageRequires = {
-    name: 'rneui-image-requires',
-    transform(code: string, id: string) {
-        if (!id.includes('/@rneui/') || !code.includes('.png')) return null
-        return code.replace(
-            /require\((['"][^'"]+\.png['"])\)/g,
-            (_match, source) => `({ uri: ${source} })`,
-        )
-    },
-}
 
 export default defineConfig({
     plugins: [
