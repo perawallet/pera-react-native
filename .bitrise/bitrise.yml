@@ -77,6 +77,29 @@ workflows:
         inputs:
         - content: |
             #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*"
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
             ./tools/dev/validate-env.sh
         title: Validate environment
     - script@1:
@@ -464,6 +487,29 @@ workflows:
         inputs:
         - fetch_tags: 'yes'
         - clone_depth: -1
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*"
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
     - script@1:
         inputs:
         - content: |
@@ -977,6 +1023,29 @@ workflows:
         inputs:
         - content: |
             #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*"
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
             ./tools/dev/validate-env.sh
         title: Validate environment
     - script@1:
@@ -1306,6 +1375,29 @@ workflows:
         inputs:
         - content: |
             #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*"
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
             set -e
 
             # Changelog is best-effort: never fail the release over it.
@@ -1505,6 +1597,29 @@ workflows:
         stack: ubuntu-noble-24.04-bitrise-2025-android
     steps:
     - git-clone@8: {}
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*"
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
     - script@1:
         inputs:
         - content: |
