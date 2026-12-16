@@ -3,7 +3,7 @@ set -euo pipefail
 
 # tools/release/create-prerelease-tag.sh
 # Mints a prerelease tag (vX.Y.Z-<channel>.N) on the current HEAD and pushes it
-# to origin, which triggers the release-builds pipeline (prod + staging). Run
+# to origin, refusing a HEAD that origin/main doesn't contain, which triggers the release-builds pipeline (prod + staging). Run
 # from GitHub Actions: nightly on the alpha channel, weekly on the rc channel.
 # Idempotent: if there are no new commits since the last tag of the same
 # channel, exits 0 without creating a tag.
@@ -37,6 +37,18 @@ case "$CHANNEL" in
     exit 1
     ;;
 esac
+
+# The tag starts a build with signing material, so it may only land on
+# reviewed code. Fetched rather than taken from the checkout, which a workflow
+# dispatched on a branch makes from that branch.
+if ! git fetch --quiet --no-tags origin "+refs/heads/main:refs/remotes/origin/main"; then
+  echo "ERROR: could not fetch main from origin to check HEAD against." >&2
+  exit 1
+fi
+if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+  echo "ERROR: HEAD ($(git rev-parse HEAD)) is not on origin/main; prerelease tags are only cut from main." >&2
+  exit 1
+fi
 
 # --- Base version: the version prereleases are cut against ---
 # Start from package.json. If that version has already shipped as a STABLE tag
