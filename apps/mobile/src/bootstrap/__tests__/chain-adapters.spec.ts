@@ -75,14 +75,6 @@ const PRODUCTION_ALGORAND_CAPABILITIES = {
     tokenApprovals: false,
 }
 
-const { FIXTURE_PINNED_HOSTS } = vi.hoisted(() => ({
-    FIXTURE_PINNED_HOSTS: {
-        flag: 'enable_ssl_pinning_fixture',
-        urls: ['https://node.fixture.example'],
-        domains: ['fixture.example'],
-    },
-}))
-
 const mocks = vi.hoisted(() => ({
     // The network store resolves its shim through the registry as it loads,
     // before beforeEach installs the real one.
@@ -172,7 +164,6 @@ vi.mock('@perawallet/wallet-core-chain-algorand', async () => {
                 descriptorEntry.algorandCapabilityRestrictions,
             register: mocks.registerModule,
             remoteConfigDefaults: { fixture_fee: 1000 },
-            pinnedHosts: () => FIXTURE_PINNED_HOSTS,
         },
     }
 })
@@ -190,10 +181,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { setKeystorePasskeyAnchorResolver } from '@perawallet/wallet-extension-provider'
 import { rehydrateSigningStore } from '@perawallet/wallet-core-signing'
-import {
-    pinnedHostRegistry,
-    remoteConfigDefaultsRegistry,
-} from '@perawallet/wallet-extension-platform'
+import { remoteConfigDefaultsRegistry } from '@perawallet/wallet-extension-platform'
 import {
     declareChainPlatformInputs,
     registerChainAdapters,
@@ -218,7 +206,6 @@ describe('registerChainAdapters', () => {
     beforeEach(() => {
         setPeraBackendSwitch(() => false)
         remoteConfigDefaultsRegistry.reset()
-        pinnedHostRegistry.reset()
         mocks.provider.chains = createChainRegistry()
         mocks.config.chains = { enabled: ['algorand'], capabilities: {} }
         mocks.evmChainModules = { ethereum: ethereumModule }
@@ -421,13 +408,12 @@ describe('registerChainAdapters', () => {
     })
 
     describe('platform inputs', () => {
-        it("declares an enabled chain's remote-config defaults and pinned hosts", () => {
+        it("declares an enabled chain's remote-config defaults", () => {
             registerChainAdapters()
 
             expect(remoteConfigDefaultsRegistry.all()).toEqual(
                 expect.objectContaining({ fixture_fee: 1000 }),
             )
-            expect(pinnedHostRegistry.all()).toEqual([FIXTURE_PINNED_HOSTS])
         })
 
         it('declares nothing for a chain the build leaves out', () => {
@@ -438,7 +424,6 @@ describe('registerChainAdapters', () => {
             expect(remoteConfigDefaultsRegistry.all()).not.toHaveProperty(
                 'fixture_fee',
             )
-            expect(pinnedHostRegistry.all()).toEqual([])
         })
 
         it("declares every chain's overrides key, enabled or not", () => {
@@ -456,7 +441,9 @@ describe('registerChainAdapters', () => {
             registerChainAdapters()
 
             expect(() => registerChainAdapters()).not.toThrow()
-            expect(pinnedHostRegistry.all()).toEqual([FIXTURE_PINNED_HOSTS])
+            expect(remoteConfigDefaultsRegistry.all()).toEqual(
+                expect.objectContaining({ fixture_fee: 1000 }),
+            )
         })
     })
 

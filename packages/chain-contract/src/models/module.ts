@@ -68,20 +68,6 @@ export type ChainRemoteConfigDefaults = Readonly<
     Record<string, ChainRemoteConfigValue>
 >
 
-/**
- * Node hosts a chain wants SSL-pinned, under its own remote-config kill switch.
- * Every group shares one pin set (the CA roots behind Cloudflare), so a host
- * served through another CA fails once its flag is on.
- */
-export interface ChainPinnedHosts {
-    /** Remote-config boolean key; pinning applies only once a fetched value is `true`. */
-    flag: string
-    /** Base URLs whose hostnames are pinned. */
-    urls: readonly string[]
-    /** Registrable domains a host must sit under to be pinned. */
-    domains: readonly string[]
-}
-
 export interface ChainModule {
     descriptor: ChainDescriptor
     capabilityDefaults: ChainCapabilities
@@ -97,6 +83,4 @@ export interface ChainModule {
     register(ctx: ChainContext): void
     /** Key names are the wire contract with remote config, so they never change. */
     remoteConfigDefaults?: ChainRemoteConfigDefaults
-    /** Called once at registration. */
-    pinnedHosts?: () => ChainPinnedHosts
 }

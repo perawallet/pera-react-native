@@ -88,7 +88,6 @@
     "expo-sqlite",
     "react-native-ble-plx",
     "react-native-cloud-storage",
-    "react-native-ssl-public-key-pinning",
     "expo-build-properties", // Expo config plugin (app.config.builder.js)
     "expo-dev-client", // dev launcher, no app-code import
     // apps/mobile: polyfills metro.config.js maps node core modules onto by path.

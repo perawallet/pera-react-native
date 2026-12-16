@@ -294,10 +294,8 @@ from the network store over that record, replacing the list, and only over test 
 chain's config already carries: the stored override is unauthenticated, so a mainnet one is ignored.
 `tools/check-evm-rpc-endpoints.mjs` checks every built-in URL's chain id before a build is signed
 (Pera's own proxy only answers its integrity guard, so its chain id is read from the route)
-and requires production mainnet URLs to be https, on any domain. Only hosts under
-`perawallet.app` are pinned, and pinning does not yet cover requests made through `expo/fetch`,
-which the RPC transport uses, so the pin group is declared but does not yet protect them on a
-device.
+and requires production mainnet URLs to be https, on any domain. Only Pera's own proxy, under
+`api.perawallet.app`, is pinned; see [Security: TLS pinning](SECURITY.md#tls-pinning).
 
 ## Account types share one signing path
 
