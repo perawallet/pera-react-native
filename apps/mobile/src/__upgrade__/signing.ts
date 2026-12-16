@@ -81,16 +81,23 @@ const selfPayment = async (sender: string): Promise<algosdk.Transaction> =>
         suggestedParams: await algod().getTransactionParams().do(),
     })
 
-// A confirmed transaction leaves algod's pending view at once on LocalNet, so the indexer is the place to find it.
+// LocalNet seals a block per transaction and then forgets the transaction from its pool, so a 404 after an accepted submit means it went in.
 const waitForPayment = async (id: string): Promise<void> => {
     const deadline = Date.now() + CONFIRMATION_TIMEOUT_MS
     for (;;) {
-        const response = await fetch(`${INDEXER_URL}/v2/transactions/${id}`)
-        if (response.ok) return
+        const info = await algod()
+            .pendingTransactionInformation(id)
+            .do()
+            .catch((error: unknown) => {
+                if ((error as { status?: number }).status === 404) return null
+                throw error
+            })
+        if (info === null || (info.confirmedRound ?? 0n) > 0n) return
+        if (info.poolError !== '') throw new Error(info.poolError)
         if (Date.now() > deadline) {
             throw new Error('the transaction was never confirmed')
         }
-        await new Promise(resolve => setTimeout(resolve, 250))
+        await new Promise(resolve => setTimeout(resolve, 200))
     }
 }
 
