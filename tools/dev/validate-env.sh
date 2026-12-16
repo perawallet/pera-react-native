@@ -224,6 +224,27 @@ is_set() {
   [ -n "${!1:-}" ]
 }
 
+# The mainnet AutoDraw program hash is compiled from both mainnet card app ids,
+# so the three are all-or-nothing. Left empty they only warn above; a partial
+# set would otherwise surface only on the device, as Auto funding failing closed.
+case "$PROFILE" in
+  ios|android|web)
+    mainnet_autodraw_group=(
+      "MAINNET_CARD_W3CARD_APP_ID"
+      "MAINNET_CARD_KILLSWITCH_APP_ID"
+      "MAINNET_CARD_AUTODRAW_PROGRAM_HASH"
+    )
+    group_unset=()
+    for v in "${mainnet_autodraw_group[@]}"; do
+      is_set "$v" || group_unset+=( "$v" )
+    done
+    if [ ${#group_unset[@]} -gt 0 ] && [ ${#group_unset[@]} -lt ${#mainnet_autodraw_group[@]} ]; then
+      echo "ERROR: MAINNET_CARD_W3CARD_APP_ID, MAINNET_CARD_KILLSWITCH_APP_ID and MAINNET_CARD_AUTODRAW_PROGRAM_HASH must be set together" >&2
+      missing+=( "${group_unset[@]}" )
+    fi
+    ;;
+esac
+
 for v in ${required_global[@]+"${required_global[@]}"}; do
   is_set "$v" || missing+=( "$v" )
 done
