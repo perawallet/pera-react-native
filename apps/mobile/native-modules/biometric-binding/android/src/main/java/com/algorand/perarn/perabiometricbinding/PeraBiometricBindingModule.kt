@@ -166,6 +166,10 @@ class PeraBiometricBindingModule : Module() {
 
     AsyncFunction("checkBinding") { promise: Promise -> promise.resolve(checkBinding()) }
 
+    // The builds before the RSA pair armed the same canary alias, and `checkBinding` probes it
+    // first, so its 'changed' covers the old evidence too. 'absent' is normal there: no RSA pair.
+    AsyncFunction("checkLegacyBinding") { promise: Promise -> promise.resolve(checkBinding()) }
+
     AsyncFunction("clearBinding") { promise: Promise ->
       clearKeys()
       promise.resolve(null)

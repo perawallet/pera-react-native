@@ -39,6 +39,7 @@ const LOG_SOURCE = 'RNBiometricsService'
 /** `apps/mobile/native-modules/biometric-binding`. */
 interface NativePeraBiometricBinding {
     checkBinding(): Promise<string>
+    checkLegacyBinding(): Promise<string>
     clearBinding(): Promise<void>
     getAvailability(): Promise<string>
     armBinding(): Promise<Nullable<{ blob: string; tokenHash: string }>>
@@ -184,6 +185,20 @@ export class RNBiometricsService implements BiometricsService {
             return asBinding(await module.checkBinding())
         } catch (error) {
             logger.warn('checkBinding native call threw', {
+                source: LOG_SOURCE,
+                error,
+            })
+            return 'unavailable'
+        }
+    }
+
+    async checkLegacyEnrollmentBinding(): Promise<BiometricEnrollmentBinding> {
+        const module = getBindingModule()
+        if (!module) return 'unavailable'
+        try {
+            return asBinding(await module.checkLegacyBinding())
+        } catch (error) {
+            logger.warn('checkLegacyBinding native call threw', {
                 source: LOG_SOURCE,
                 error,
             })

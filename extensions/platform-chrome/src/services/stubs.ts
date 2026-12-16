@@ -69,6 +69,9 @@ export class ChromeBiometricsService implements BiometricsService {
     async checkEnrollmentBinding(): Promise<BiometricEnrollmentBinding> {
         return 'unavailable'
     }
+    async checkLegacyEnrollmentBinding(): Promise<BiometricEnrollmentBinding> {
+        return 'unavailable'
+    }
     async clearEnrollmentBinding(): Promise<void> {}
     async armBiometricBinding(): Promise<Nullable<BiometricArmResult>> {
         return null
