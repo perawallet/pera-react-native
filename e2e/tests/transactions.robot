@@ -54,6 +54,17 @@ Inbox Shows The Empty State On A New Account
     Wait Until Page Contains Element    ${INBOX_EMPTY_STATE}    timeout=30s
     Page Should Not Contain Element    ${ASA_INBOX_ITEM}
 
+History Marks A Payment From A Look-Alike Of A Contact
+    [Documentation]    The row is planted by a fixture, so its details cannot open: they read the real indexer.
+    [Tags]    id:transactions.history.look-alike-marked    p1
+    [Teardown]    Clear Look-Alike History
+    Open Look-Alike History
+    Show Suspicious History
+    Wait Until Page Contains Element    ${SUSPICIOUS_ROW}    timeout=45s
+    Wait Until Page Contains Element    ${SUSPICIOUS_ROW_BADGE}    timeout=15s
+    Tap    ${SUSPICIOUS_ROW_BADGE}
+    Wait Until Page Contains    ${SUSPICIOUS_INFO_TEXT}    timeout=10s
+
 Funded History Lists Real Transactions
     [Tags]    id:transactions.history.rows    p0    needs-funded    excludefromci
     [Setup]    Use Funded Testnet Account

@@ -67,14 +67,14 @@ key (see the [README](README.md#funded-fixtures)).
 
 ## Send and receive
 
-| Flow                           | Scenarios                                                                                                                       | Not on a device because                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Receive from an account        | `id:receive.qr.open`, `id:receive.address.copy`, `id:receive.address.share`                                                     |                                                                                                                |
-| Receive from the Menu          | `id:receive.menu.account-qr`                                                                                                    |                                                                                                                |
-| Send: asset, amount, recipient | `id:send.asset.list`, `id:send.amount.open`, `id:send.amount.numpad`, `id:send.amount.max`, `id:send.recipient.excludes-sender` | The scenarios skip without the funded testnet wallet.                                                          |
-| Send: confirm and submit       | `id:send.confirm.reach`, `id:send.execute.testnet`                                                                              |                                                                                                                |
-| Send's inbox summary           |                                                                                                                                 | Needs an inbox transfer staged by another funded wallet.                                                       |
-| Address-poisoning warnings     |                                                                                                                                 | Needs a valid address sharing a known address's leading and trailing characters, which takes address grinding. |
+| Flow                           | Scenarios                                                                                                                       | Not on a device because                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Receive from an account        | `id:receive.qr.open`, `id:receive.address.copy`, `id:receive.address.share`                                                     |                                                                                                              |
+| Receive from the Menu          | `id:receive.menu.account-qr`                                                                                                    |                                                                                                              |
+| Send: asset, amount, recipient | `id:send.asset.list`, `id:send.amount.open`, `id:send.amount.numpad`, `id:send.amount.max`, `id:send.recipient.excludes-sender` | The scenarios skip without the funded testnet wallet.                                                        |
+| Send: confirm and submit       | `id:send.confirm.reach`, `id:send.execute.testnet`                                                                              |                                                                                                              |
+| Send's inbox summary           |                                                                                                                                 | Needs a funded wallet holding an asset, an unopted-in recipient and the backend's ARC-59 summary on testnet. |
+| Address-poisoning on send      | `id:send.recipient.look-alike-warning`, `id:send.recipient.look-alike-cancel`                                                   | The scenarios skip without the funded testnet wallet.                                                        |
 
 ## History and notifications
 
@@ -87,7 +87,7 @@ key (see the [README](README.md#funded-fixtures)).
 | Inbox                                 | `id:transactions.inbox.empty`                                                                |                                                                                          |
 | Mark all notifications read           |                                                                                              | Needs unread server notifications the suite cannot trigger.                              |
 | ARC-59 asset inbox claim and reject   |                                                                                              | Single and bulk claims need an inbox transfer staged by another funded wallet.           |
-| Address-poisoning warnings in History |                                                                                              | Needs a valid address sharing a known address's leading and trailing characters.         |
+| Address-poisoning warnings in History | `id:transactions.history.look-alike-marked`                                                  | The row is planted by a fixture, so its transaction details cannot open.                 |
 
 ## Swap
 

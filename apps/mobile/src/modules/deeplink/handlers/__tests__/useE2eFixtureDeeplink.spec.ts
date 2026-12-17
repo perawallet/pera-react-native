@@ -236,19 +236,19 @@ describe('useE2eFixtureDeeplink', () => {
                 }),
             ])
             expect(mockUpsertTransactions).toHaveBeenCalledTimes(1)
-            const [{ items, accountAddress, scope }] =
-                mockUpsertTransactions.mock.calls[0] as unknown as [
-                    {
-                        items: {
-                            id: string
-                            sender: string
-                            receiver: string
-                            amount: { isZero: () => boolean }
-                        }[]
-                        accountAddress: string
-                        scope: unknown
-                    },
-                ]
+            const [{ items, accountAddress, scope }] = mockUpsertTransactions
+                .mock.calls[0] as unknown as [
+                {
+                    items: {
+                        id: string
+                        sender: string
+                        receiver: string
+                        amount: { isZero: () => boolean }
+                    }[]
+                    accountAddress: string
+                    scope: unknown
+                },
+            ]
             expect(items).toHaveLength(1)
             expect(items[0]).toMatchObject({
                 id: LOOK_ALIKE_TRANSACTION_ID,

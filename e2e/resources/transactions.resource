@@ -2,6 +2,7 @@
 Documentation       Account Overview / NFTs / History tabs, the notifications center, and on the funded
 ...                 testnet account real history rows and transaction detail.
 Resource            send_receive.resource
+Resource            contacts.resource
 
 
 *** Variables ***
@@ -26,6 +27,10 @@ ${BACKEND_KEYED}            %{PERA_E2E_BACKEND_KEYED=}
 ${TX_DETAILS_SCREEN}        tid=transaction_details_screen
 ${TX_DETAIL_FEE}            tid=transaction_detail_fee
 ${TX_DETAIL_EXPLORER}       tid=transaction_detail_explorer
+${HISTORY_SHOW_SUSPICIOUS}    tid=history_filter_show_suspicious
+${SUSPICIOUS_ROW}           tid=transaction_row_${FIXTURE_LOOK_ALIKE_TX_ID}
+${SUSPICIOUS_ROW_BADGE}     tid=transaction_row_suspicious_${FIXTURE_LOOK_ALIKE_TX_ID}
+${SUSPICIOUS_INFO_TEXT}     Suspected address poisoning
 
 
 *** Keywords ***
@@ -94,3 +99,21 @@ Open Newest Fee Paying Transaction
         Wait Until Page Contains Element    ${TX_ROW_ANY}    timeout=20s
     END
     Fail    None of the five newest transactions shows a fee: the funded account sent none of them.
+
+Show Suspicious History
+    [Documentation]    History leaves suspicious rows out until the filter sheet's switch is on; the sheet closes on the toggle.
+    Wait Until Settled    ${HISTORY_FILTER_BUTTON}
+    Tap    ${HISTORY_FILTER_BUTTON}
+    Wait Until Settled    ${HISTORY_SHOW_SUSPICIOUS}
+    Tap    ${HISTORY_SHOW_SUSPICIOUS}
+    Wait Until Page Does Not Contain Element    ${HISTORY_SHOW_SUSPICIOUS}    timeout=10s
+
+Open Look-Alike History
+    [Documentation]    History of the suite wallet with a worthless payment from a look-alike of the fixture
+    ...                contact. The row is hidden until the suspicious filter is on.
+    Load Fixture    history-look-alike
+    Open History
+    Wait Until Settled    ${HISTORY_FILTER_BUTTON}
+
+Clear Look-Alike History
+    Load Fixture    history-clear
