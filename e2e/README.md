@@ -53,7 +53,7 @@ an imported phrase counts as backed up, so each of its funded cases creates a wa
 | `MNEMONIC_25_WORD`                                                         | Algorand testnet              | funded algo25 account; also the treasury that funds the wallets backup creates                                                                                             | onboarding, backup                                  |
 | `MNEMONIC_24_REKEYED_ACCOUNT`                                              | Algorand testnet              | 24-word Universal wallet with another account rekeyed to it                                                                                                                | onboarding                                          |
 | `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                                                                                                            | rekey                                               |
-| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap                                                |
+| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap, swap-evm                                      |
 | `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum); the nightly takes it from `E2E_ETHEREUM_FUNDED_MNEMONIC_<PLATFORM>`                                                                             | ethereum                                            |
 
 `node e2e/tools/testnet_fixtures.mjs generate <file>` creates every testnet wallet above with the
@@ -283,6 +283,18 @@ Sepolia self-send must reach History as pending and then confirmed.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
+
+### Swap on Ethereum
+
+`tests/swap_evm.robot` picks ETH to USDC on Ethereum mainnet and reads the quote and the confirmation. It never
+slides to confirm (`e2e/tools/test_swap_evm_never_signs.py` fails if a case could). Providers quote on mainnet only.
+
+- The quote cases import the test-vector wallet from `ethereum.resource`, which holds nothing: a quote does not
+  read the balance, and the Swap button stays disabled.
+- The confirmation opens only from an enabled Swap button, so `swap.evm.confirm-details` imports the swap wallet
+  (`PERA_E2E_SWAP_MNEMONIC`) and pays its Ethereum ERC-20 (USDC). It skips without that wallet or token.
+- Cases skip on a build without Ethereum, when swap is not offered on it, and when the router has no quote.
+- Every case carries `excludefromci` until it has passed on a device on both platforms. Base is not covered yet.
 
 ## Navigation trace
 
