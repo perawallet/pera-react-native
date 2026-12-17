@@ -34,6 +34,7 @@ import { chainAccountOf } from '../credentials'
 import { getAllAccountChainStateRows } from '../db'
 import type { RecordedAuthorities, WalletAccount } from '../models'
 import {
+    isEqualChainData,
     useAccountChainStateStore,
     type AccountChainStateSlice,
 } from './accountChainState'
@@ -173,6 +174,13 @@ export async function hydrateAccountChainStates({
         useAccountChainStateStore
             .getState()
             .fillAccountChainStates(built as AccountChainStateSlice)
+        // Every set() makes persist write the whole store, so a boot with nothing
+        // to settle would otherwise rewrite it, and report a broken disk, each launch.
+        if (
+            isEqualChainData(accountsState.authorities, settled) &&
+            isEqualChainData(accountsState.unscopedAuthorities, unplaced)
+        )
+            return
         try {
             accountsState.settleAuthorities(settled, unplaced)
         } catch (error) {

@@ -383,6 +383,9 @@ describe('hydrateAccountChainStates', () => {
         })
 
         it("reports a failed write when the accounts store can't persist the settled authorities", async () => {
+            holdAccount()
+            recordAuthority(TESTNET, 'GONE', 'AUTH')
+
             const storage = getProvider().keyValueStorage
             const original = storage.setItem.bind(storage)
             vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
@@ -403,6 +406,20 @@ describe('hydrateAccountChainStates', () => {
                     reason: 'write-failed',
                 }),
             ])
+        })
+
+        it('skips the write when the settle changes nothing', async () => {
+            const account = holdAccount()
+            recordAuthority(TESTNET, addressOf(account), 'AUTH')
+            await hydrateAccountChainStates({ db })
+            const setItem = vi.spyOn(getProvider().keyValueStorage, 'setItem')
+
+            await hydrateAccountChainStates({ db })
+
+            expect(setItem).not.toHaveBeenCalledWith(
+                'accounts-store',
+                expect.anything(),
+            )
         })
 
         it('reports nothing for the settle when the write succeeds', async () => {
