@@ -98,6 +98,20 @@ ${ASSET_NETWORK_FILTER_ALGORAND}    tid=asset_network_filter_algorand
 ${ASSET_NETWORK_FILTER_ETHEREUM}    tid=asset_network_filter_ethereum
 
 
+${OPTION_VIEW_PRIVATE_KEY}          tid=account_option_view-private-key
+${REVEAL_KEY_SHEET}                 tid=reveal_private_key_bottom_sheet
+${REVEAL_KEY_VALUE}                 tid=reveal_private_key_bottom_sheet_value
+
+# The menu's container carries the testID; the rows live in a modal and exist only while it is open.
+${HEADER_MENU}                      tid=account_header_menu
+${HEADER_MENU_ENTER_STEALTH}        tid=account_header_menu_enter_stealth
+${HEADER_MENU_EXIT_STEALTH}         tid=account_header_menu_exit_stealth
+${HEADER_MENU_SHOW_CHART}           tid=account_header_menu_show_chart
+${HEADER_MENU_HIDE_CHART}           tid=account_header_menu_hide_chart
+${HEADER_MENU_SEARCH}               tid=account_header_menu_search
+${HEADER_MENU_ANY_ROW}              xpath=//*[starts-with(@content-desc,'account_header_menu_') or starts-with(@resource-id,'account_header_menu_') or starts-with(@name,'account_header_menu_')]
+${SEARCH_INPUT}                     tid=search_input
+
 ${FIRST_HD_WALLET_ROW}              tid=select_hd_wallet_item_0
 ${NAMING_OR_WALLET_PICKER}          xpath=//*[@resource-id='name_account_finish_button' or @name='name_account_finish_button' or @resource-id='select_hd_wallet_item_0' or @name='select_hd_wallet_item_0']
 
@@ -449,3 +463,49 @@ Confirm Removal Until The Sheet Goes
     ${cancel}=    Run Keyword And Return Status
     ...    Page Should Contain Element    ${REMOVE_CANCEL_BUTTON}
     Fail    The remove-account sheet is still up after four taps on Remove (its Cancel is ${cancel} present), so the taps are not reaching the button.
+
+Open Header Menu
+    Wait Until Settled    ${HEADER_MENU}
+    Tap    ${HEADER_MENU}
+    Wait Until Page Contains Element    ${HEADER_MENU_ANY_ROW}    timeout=10s
+    ...    error=The header menu opened no rows.
+
+Header Menu Should Offer
+    [Arguments]    ${row}
+    Page Should Contain Element    ${row}
+    ...    message=The header menu does not offer ${row}.
+
+Choose Header Menu Row
+    [Documentation]    Picking a row closes the menu.
+    [Arguments]    ${row}
+    Tap    ${row}
+    Wait Until Page Does Not Contain Element    ${HEADER_MENU_ANY_ROW}    timeout=10s
+
+Header Menu Row Should Flip
+    [Documentation]    Picks whichever of the two rows the menu offers, expects the other one next, picks
+    ...                that to put the setting back, and expects the first again. Go Home at the end
+    ...                closes the menu the last check left open.
+    [Arguments]    ${one}    ${other}
+    Open Header Menu
+    ${one_up}=    Run Keyword And Return Status    Page Should Contain Element    ${one}
+    ${before}=    Set Variable If    ${one_up}    ${one}    ${other}
+    ${after}=    Set Variable If    ${one_up}    ${other}    ${one}
+    Choose Header Menu Row    ${before}
+    Open Header Menu
+    Header Menu Should Offer    ${after}
+    Choose Header Menu Row    ${after}
+    Open Header Menu
+    Header Menu Should Offer    ${before}
+    Go Home
+
+Restore Stealth Mode Off
+    [Documentation]    Stealth mode hides every amount in the app, so a case that fails halfway must not
+    ...                leave it on for the next one.
+    Go Home
+    Open Header Menu
+    ${on}=    Run Keyword And Return Status    Page Should Contain Element    ${HEADER_MENU_EXIT_STEALTH}
+    IF    ${on}
+        Choose Header Menu Row    ${HEADER_MENU_EXIT_STEALTH}
+    ELSE
+        Go Home
+    END

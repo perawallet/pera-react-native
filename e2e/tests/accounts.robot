@@ -166,6 +166,26 @@ View Passphrase Reveals The Words
     Open Account Option    ${OPTION_VIEW_PASSPHRASE}
     Acknowledge And Reveal Passphrase
 
+Stealth Mode Toggles From The Header Menu
+    [Documentation]    The row names the opposite action once the mode flips, which is the only on-screen
+    ...                proof that the setting changed, since the hidden amounts depend on a balance.
+    [Tags]    id:accounts.header-menu.stealth    p1
+    [Teardown]    Run Keywords    Capture Failure Screenshot    AND    Restore Stealth Mode Off
+    Header Menu Row Should Flip    ${HEADER_MENU_ENTER_STEALTH}    ${HEADER_MENU_EXIT_STEALTH}
+
+Chart Toggle Flips From The Header Menu
+    [Tags]    id:accounts.header-menu.chart-toggle    p2
+    Header Menu Row Should Flip    ${HEADER_MENU_SHOW_CHART}    ${HEADER_MENU_HIDE_CHART}
+
+Global Search Opens From The Header Menu
+    [Documentation]    Skips on a build whose chains offer no asset search, where the row is not listed.
+    [Tags]    id:accounts.header-menu.search    p2
+    Open Header Menu
+    ${offered}=    Run Keyword And Return Status    Page Should Contain Element    ${HEADER_MENU_SEARCH}
+    Skip If    not ${offered}    This build offers no asset search, so the header menu has no Search row.
+    Choose Header Menu Row    ${HEADER_MENU_SEARCH}
+    Wait Until Page Contains Element    ${SEARCH_INPUT}    timeout=20s
+
 Switcher Row Selects That Account
     [Tags]    id:accounts.switcher.select    p1
     Ensure Two Accounts
