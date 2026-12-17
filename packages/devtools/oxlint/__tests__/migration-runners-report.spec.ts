@@ -298,6 +298,12 @@ describe(RULE, () => {
                 { runners: ['reportRun'] },
             ],
             [
+                [
+                    'extensions/provider/src/keystore/migrations/reportedLedger.ts',
+                ],
+                { runners: ['reportLedgerWriteFailed'] },
+            ],
+            [
                 ['packages/accounts/src/reconcile/reconcileAccountsAndKeys.ts'],
                 { runners: ['report'] },
             ],
