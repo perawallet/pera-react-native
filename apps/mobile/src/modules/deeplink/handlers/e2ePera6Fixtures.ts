@@ -14,6 +14,7 @@ import {
     RemoteConfigKeys,
     type RemoteConfigStore,
 } from '@perawallet/wallet-core-remote-config'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 export type Pera6FixtureResult = 'applied' | 'unavailable'
@@ -34,6 +35,8 @@ export const plantPera6Data = async (
     const plans = await migration.getMigrationPlans()
     if (plans.length === 0) return 'unavailable'
 
+    // Otherwise the flag turning on makes the mounted gate start the import in this session.
+    useMigrationGateStore.getState().setStatus({ needsMigration: false })
     setConfigOverride(RemoteConfigKeys.pera_7_migration, true)
     for (const plan of plans) {
         await devTools.simulateLegacyDatabase({
