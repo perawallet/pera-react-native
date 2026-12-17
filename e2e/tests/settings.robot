@@ -123,6 +123,7 @@ Manage Cache Resets Banners And Refreshes The Cache
     Open Manage Cache
     Tap    ${MANAGE_CACHE_RESET_BANNERS}
     Wait Until Page Contains Element    ${BANNERS_RESET_TOAST}    timeout=10s
+    Wait Until Page Does Not Contain Element    ${BANNERS_RESET_TOAST}    timeout=10s
     Tap    ${MANAGE_CACHE_REFRESH}
     Wait Until Page Contains Element    ${CACHE_REFRESHED_TOAST}    timeout=30s
 
