@@ -62,20 +62,26 @@ describe('plantPera6Data with the gate already mounted', () => {
     })
 
     it('does not start the import in the running session when the flag turns on', async () => {
-        const { result, rerender } = renderHook(() => useNeedsMigration())
+        const { result, rerender } = renderHook(() => ({
+            gate: useNeedsMigration(),
+            setStatus: useMigrationGateStore(state => state.setStatus),
+        }))
         await waitFor(() => {
-            expect(result.current.isChecking).toBe(false)
+            expect(result.current.gate.isChecking).toBe(false)
         })
 
-        await plantPera6Data(() => {
-            flag.value = true
-        })
+        await plantPera6Data(
+            () => {
+                flag.value = true
+            },
+            () => result.current.setStatus({ needsMigration: false }),
+        )
         rerender()
 
         await waitFor(() => {
             expect(useMigrationGateStore.getState().isCheckInFlight).toBe(false)
         })
-        expect(result.current.needsMigration).toBe(false)
+        expect(result.current.gate.needsMigration).toBe(false)
         expect(provider.migration.hasLegacyData).not.toHaveBeenCalled()
     })
 })

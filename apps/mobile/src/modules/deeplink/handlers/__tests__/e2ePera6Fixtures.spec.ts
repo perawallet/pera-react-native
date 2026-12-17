@@ -49,6 +49,8 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 
 import { plantPera6Data, resetPera6Data } from '../e2ePera6Fixtures'
 
+const mockSettleGate = vi.fn()
+
 describe('e2ePera6Fixtures', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -63,10 +65,11 @@ describe('e2ePera6Fixtures', () => {
 
     describe('plantPera6Data', () => {
         it('turns the import on and plants every plan at its oldest supported version', async () => {
-            await expect(plantPera6Data(mockSetConfigOverride)).resolves.toBe(
-                'applied',
-            )
+            await expect(
+                plantPera6Data(mockSetConfigOverride, mockSettleGate),
+            ).resolves.toBe('applied')
 
+            expect(mockSettleGate).toHaveBeenCalledBefore(mockSetConfigOverride)
             expect(mockSetConfigOverride).toHaveBeenCalledWith(
                 'pera_7_migration',
                 true,
@@ -95,9 +98,9 @@ describe('e2ePera6Fixtures', () => {
         it('changes nothing when the build has no migration dev tools', async () => {
             provider.migration.devTools = undefined
 
-            await expect(plantPera6Data(mockSetConfigOverride)).resolves.toBe(
-                'unavailable',
-            )
+            await expect(
+                plantPera6Data(mockSetConfigOverride, mockSettleGate),
+            ).resolves.toBe('unavailable')
 
             expect(mockSetConfigOverride).not.toHaveBeenCalled()
             expect(mockSimulate).not.toHaveBeenCalled()
@@ -106,9 +109,9 @@ describe('e2ePera6Fixtures', () => {
         it('changes nothing when the native module reports no plans', async () => {
             mockGetPlans.mockResolvedValue([])
 
-            await expect(plantPera6Data(mockSetConfigOverride)).resolves.toBe(
-                'unavailable',
-            )
+            await expect(
+                plantPera6Data(mockSetConfigOverride, mockSettleGate),
+            ).resolves.toBe('unavailable')
 
             expect(mockSetConfigOverride).not.toHaveBeenCalled()
         })
@@ -116,9 +119,9 @@ describe('e2ePera6Fixtures', () => {
         it('lets a native failure reach the caller', async () => {
             mockSimulate.mockRejectedValue(new Error('keychain denied'))
 
-            await expect(plantPera6Data(mockSetConfigOverride)).rejects.toThrow(
-                'keychain denied',
-            )
+            await expect(
+                plantPera6Data(mockSetConfigOverride, mockSettleGate),
+            ).rejects.toThrow('keychain denied')
         })
     })
 

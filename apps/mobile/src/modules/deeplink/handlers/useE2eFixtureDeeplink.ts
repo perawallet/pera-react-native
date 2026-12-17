@@ -20,6 +20,7 @@ import {
     type Contact,
     replaceAllContacts,
 } from '@perawallet/wallet-core-contacts'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import { useRemoteConfigOverrides } from '@perawallet/wallet-core-remote-config'
 import { logger } from '@perawallet/wallet-core-shared'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
@@ -30,6 +31,7 @@ import {
     plantPera6Data,
     resetPera6Data,
     type SetConfigOverride,
+    type SettleMigrationGate,
 } from './e2ePera6Fixtures'
 import {
     snapshotOnNextState,
@@ -58,6 +60,7 @@ const isPera6Fixture = (name: E2eFixtureName): name is Pera6Fixture =>
 const applyPera6Fixture = async (
     fixture: Pera6Fixture,
     setConfigOverride: SetConfigOverride,
+    settleMigrationGate: SettleMigrationGate,
 ): Promise<void> => {
     try {
         if (fixture === 'pera6-reset') {
@@ -65,7 +68,10 @@ const applyPera6Fixture = async (
             traceSnapshot('fixture:pera6-reset')
             return
         }
-        const result = await plantPera6Data(setConfigOverride)
+        const result = await plantPera6Data(
+            setConfigOverride,
+            settleMigrationGate,
+        )
         traceSnapshot(
             result === 'applied'
                 ? 'fixture:pera6-import'
@@ -119,6 +125,7 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
     const hasAccounts = useHasAccounts()
     const setMode = useNetworkStore(state => state.setMode)
     const { setConfigOverride } = useRemoteConfigOverrides()
+    const setMigrationStatus = useMigrationGateStore(state => state.setStatus)
 
     useEffect(startNavTracer, [])
 
@@ -131,7 +138,9 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
                 return
             }
             if (isPera6Fixture(fixture)) {
-                void applyPera6Fixture(fixture, setConfigOverride)
+                void applyPera6Fixture(fixture, setConfigOverride, () =>
+                    setMigrationStatus({ needsMigration: false }),
+                )
                 return
             }
             if (!hasAccounts) return
@@ -143,7 +152,7 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
             useBottomSheetStore.getState().dismissAll()
             resetWhenReady(fixture)
         },
-        [hasAccounts, setMode, setConfigOverride],
+        [hasAccounts, setMode, setConfigOverride, setMigrationStatus],
     )
 }
 

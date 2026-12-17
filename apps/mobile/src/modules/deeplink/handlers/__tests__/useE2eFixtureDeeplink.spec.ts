@@ -22,12 +22,14 @@ const {
     mockSetMode,
     mockTraceSnapshot,
     mockPlantPera6Data,
+    mockSetMigrationStatus,
     mockResetPera6Data,
     mockLoggerError,
     mockSetConfigOverride,
 } = vi.hoisted(() => ({
     mockSetConfigOverride: vi.fn(),
     mockPlantPera6Data: vi.fn(),
+    mockSetMigrationStatus: vi.fn(),
     mockResetPera6Data: vi.fn(),
     mockLoggerError: vi.fn(),
     mockSetMode: vi.fn(),
@@ -57,6 +59,14 @@ vi.mock('@perawallet/wallet-core-remote-config', () => ({
     useRemoteConfigOverrides: () => ({
         setConfigOverride: mockSetConfigOverride,
     }),
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useMigrationGateStore: (
+        select: (state: {
+            setStatus: typeof mockSetMigrationStatus
+        }) => unknown,
+    ) => select({ setStatus: mockSetMigrationStatus }),
 }))
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
@@ -221,7 +231,12 @@ describe('useE2eFixtureDeeplink', () => {
             )
             expect(mockPlantPera6Data).toHaveBeenCalledWith(
                 mockSetConfigOverride,
+                expect.any(Function),
             )
+            mockPlantPera6Data.mock.calls[0][1]()
+            expect(mockSetMigrationStatus).toHaveBeenCalledWith({
+                needsMigration: false,
+            })
 
             expect(mockReset).not.toHaveBeenCalled()
             expect(mockDismissAll).not.toHaveBeenCalled()
