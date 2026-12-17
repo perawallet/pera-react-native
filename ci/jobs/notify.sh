@@ -5,6 +5,8 @@ set -euo pipefail
 # The release card from bitrise.yml's _notify-card, one row per build. A row is
 # ✅ only for an explicit success: a skipped build was skipped because
 # something upstream failed, so it reads as a failed release, as on Bitrise.
+# The exception is a job this host doesn't build (pera-admin's
+# PERA_ADMIN_SKIP_JOBS, iOS on the Linux host): it gets ⏭ and leaves the card green.
 case "$CI_TAG" in
   *-alpha.*) CHANNEL="Nightly" OVERALL="🌙" ;;
   *-rc.*) CHANNEL="RC" OVERALL="⭐" ;;
@@ -13,8 +15,12 @@ esac
 COLOR="#36a64f"
 
 ROWS=""
-row() { # $1 status  $2 label  $3 destination
+row() { # $1 status  $2 label  $3 destination  $4 CI_JOB_HOST_SKIPPED_<JOB>
   local emoji="✅" dest="$3"
+  if [ "$1" = "skipped" ] && [ "${4:-}" = "true" ]; then
+    ROWS="${ROWS:+$ROWS$'\n'}⏭  *$2*  →  not built on this host"
+    return
+  fi
   if [ "$1" != "success" ]; then
     emoji="❌" OVERALL="❌" COLOR="#ec0000"
   fi
@@ -33,15 +39,15 @@ fi
 # The two pipelines build different things; a row for a job the pipeline never
 # has would read as a failed build.
 if [ "${CARD_ROWS:-production}" = "staging" ]; then
-  row "${CI_JOB_STATUS_ANDROID_STAGING:-}" "Android staging" "Firebase"
-  row "${CI_JOB_STATUS_IOS_STAGING:-}" "iOS staging" "TestFlight"
-  row "${CI_JOB_STATUS_WEB_STAGING:-}" "Web staging" "Artifact"
-  row "${CI_JOB_STATUS_SMOKE_IOS:-}" "iOS smoke gate" "BrowserStack"
-  row "${CI_JOB_STATUS_SMOKE_ANDROID:-}" "Android smoke gate" "BrowserStack"
+  row "${CI_JOB_STATUS_ANDROID_STAGING:-}" "Android staging" "Firebase" "${CI_JOB_HOST_SKIPPED_ANDROID_STAGING:-}"
+  row "${CI_JOB_STATUS_IOS_STAGING:-}" "iOS staging" "TestFlight" "${CI_JOB_HOST_SKIPPED_IOS_STAGING:-}"
+  row "${CI_JOB_STATUS_WEB_STAGING:-}" "Web staging" "Artifact" "${CI_JOB_HOST_SKIPPED_WEB_STAGING:-}"
+  row "${CI_JOB_STATUS_SMOKE_IOS:-}" "iOS smoke gate" "BrowserStack" "${CI_JOB_HOST_SKIPPED_SMOKE_IOS:-}"
+  row "${CI_JOB_STATUS_SMOKE_ANDROID:-}" "Android smoke gate" "BrowserStack" "${CI_JOB_HOST_SKIPPED_SMOKE_ANDROID:-}"
 else
-  row "${CI_JOB_STATUS_ANDROID_PRODUCTION:-}" "Android production" "Play internal"
-  row "${CI_JOB_STATUS_IOS_PRODUCTION:-}" "iOS production" "TestFlight"
-  row "${CI_JOB_STATUS_WEB_PRODUCTION:-}" "Web production" "Artifact"
+  row "${CI_JOB_STATUS_ANDROID_PRODUCTION:-}" "Android production" "Play internal" "${CI_JOB_HOST_SKIPPED_ANDROID_PRODUCTION:-}"
+  row "${CI_JOB_STATUS_IOS_PRODUCTION:-}" "iOS production" "TestFlight" "${CI_JOB_HOST_SKIPPED_IOS_PRODUCTION:-}"
+  row "${CI_JOB_STATUS_WEB_PRODUCTION:-}" "Web production" "Artifact" "${CI_JOB_HOST_SKIPPED_WEB_PRODUCTION:-}"
 fi
 
 # Capped before it goes into the JSON: Slack drops the whole payload once a
