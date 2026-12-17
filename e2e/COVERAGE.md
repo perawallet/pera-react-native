@@ -279,11 +279,12 @@ key (see the [README](README.md#funded-fixtures)).
 
 Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot` and `tests/walletconnect.robot`; the rows below only point at them.
 
-| Flow                        | Scenarios                                                | Not on a device because |
-| --------------------------- | -------------------------------------------------------- | ----------------------- |
-| Import and send on Ethereum | `id:ethereum.import.address`, `id:ethereum.send.sepolia` |                         |
-| Add Ethereum to an account  | `id:accounts.networks.ethereum-added`                    |                         |
-| Token approvals             | `id:accounts.ethereum.token-approvals`                   |                         |
+| Flow                                      | Scenarios                                                                                             | Not on a device because                                 |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Import and send on Ethereum               | `id:ethereum.import.address`, `id:ethereum.send.sepolia`                                              |                                                         |
+| Send review on Base, Arbitrum and Polygon | `id:ethereum.send-review.base`, `id:ethereum.send-review.arbitrum`, `id:ethereum.send-review.polygon` | Stops at the review: signing needs funds on each chain. |
+| Add Ethereum to an account                | `id:accounts.networks.ethereum-added`                                                                 |                                                         |
+| Token approvals                           | `id:accounts.ethereum.token-approvals`                                                                |                                                         |
 
 ## Pera Card
 
