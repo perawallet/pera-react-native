@@ -7,7 +7,7 @@ set -euo pipefail
 # env, reports, exits. Never mutates env, never prints secret values.
 #
 # Inputs (env):
-#   VALIDATE_PROFILE  check-changes | test | ios | android | create-nightly-tag   (required)
+#   VALIDATE_PROFILE  check-changes | test | ios | android | create-nightly-tag | e2e-dispatch   (required)
 #   ENVIRONMENT       staging | production   (selects secret prefix)
 #   DISTRIBUTION      firebase | play        (android distribution credential)
 #
@@ -48,6 +48,11 @@ case "$PROFILE" in
     ;;
   create-nightly-tag)
     : # SSH-origin push uses the Bitrise app key; no secrets to validate here
+    ;;
+  e2e-dispatch)
+    # Starts the GitHub "E2E / BrowserStack" workflow with the uploaded E2E app ids
+    # (tools/qa/dispatch-e2e.sh); a missing token would only show once every build has finished.
+    required_global+=( "E2E_DISPATCH_GITHUB_TOKEN" )
     ;;
   ios)
     required_global+=(
@@ -214,6 +219,15 @@ if [ "${RUN_SMOKE:-}" = "true" ]; then
     "BROWSERSTACK_USERNAME"
     "BROWSERSTACK_ACCESS_KEY"
     "SMOKE_HARNESS_GITHUB_TOKEN"
+  )
+fi
+
+# The E2E builds upload to BrowserStack as soon as they are built (tools/qa/upload-e2e-build.sh),
+# so check the credentials before the native build rather than after it.
+if [ "${RUN_E2E_UPLOAD:-}" = "true" ]; then
+  required_global+=(
+    "BROWSERSTACK_USERNAME"
+    "BROWSERSTACK_ACCESS_KEY"
   )
 fi
 
