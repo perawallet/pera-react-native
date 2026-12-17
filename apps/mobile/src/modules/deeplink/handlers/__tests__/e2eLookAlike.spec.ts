@@ -21,7 +21,7 @@ vi.mock('@perawallet/wallet-core-transactions', () => ({
 vi.mock('@routes/navigationRef', () => ({ navigationRef: {} }))
 vi.mock('@modules/bottom-sheet', () => ({ useBottomSheetStore: {} }))
 
-import { CONTACT_ADDRESS, LOOK_ALIKE_ADDRESS } from '../useE2eFixtureDeeplink'
+import { CONTACT_ADDRESS, LOOK_ALIKE_ADDRESS } from '../e2eLookAlike'
 
 describe('the E2E look-alike address', () => {
     it('is a valid address, not the contact itself', () => {

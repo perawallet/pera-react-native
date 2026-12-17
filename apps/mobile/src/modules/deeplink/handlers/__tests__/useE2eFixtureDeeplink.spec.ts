@@ -98,8 +98,8 @@ import {
     CONTACT_ADDRESS,
     LOOK_ALIKE_ADDRESS,
     LOOK_ALIKE_TRANSACTION_ID,
-    useE2eFixtureDeeplink,
-} from '../useE2eFixtureDeeplink'
+} from '../e2eLookAlike'
+import { useE2eFixtureDeeplink } from '../useE2eFixtureDeeplink'
 
 describe('useE2eFixtureDeeplink', () => {
     beforeEach(() => {

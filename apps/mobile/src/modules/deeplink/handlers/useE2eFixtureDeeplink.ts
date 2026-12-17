@@ -43,6 +43,11 @@ import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import { navigationRef } from '@routes/navigationRef'
 
+import {
+    CONTACT_ADDRESS,
+    LOOK_ALIKE_ADDRESS,
+    LOOK_ALIKE_TRANSACTION_ID,
+} from './e2eLookAlike'
 import type { DevE2eFixtureDeeplink, E2eFixtureName } from '../types'
 import {
     snapshotOnNextState,
@@ -70,16 +75,6 @@ type HistoryFixture = 'history-look-alike' | 'history-clear'
 
 const isHistoryFixture = (name: E2eFixtureName): name is HistoryFixture =>
     name === 'history-look-alike' || name === 'history-clear'
-
-/** Exported for the spec that pins the pair; nothing else reads them. */
-export const CONTACT_ADDRESS =
-    'CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA'
-// Ground offline from CONTACT_ADDRESS: the same first 16 and last 5 characters,
-// a valid checksum, and a key nobody holds.
-export const LOOK_ALIKE_ADDRESS =
-    'CBLWUBRWCWNKZ2Y2KJYB7PHG5JNQ7AAMJD6CK5Y3XLQ2AO7ZYMGLIDPLOA'
-export const LOOK_ALIKE_TRANSACTION_ID =
-    'E2ELOOKALIKE00000000000000000000000000000000000000001'
 
 const CONTACT_ONE: Contact[] = [
     {
