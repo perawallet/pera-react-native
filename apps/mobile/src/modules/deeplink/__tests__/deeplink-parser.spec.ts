@@ -456,19 +456,24 @@ describe('Deeplink Parser - dev locale tour', () => {
 })
 
 describe('Deeplink Parser - dev e2e fixture', () => {
-    it.each(['home', 'contacts-empty', 'contacts-one', 'testnet', 'mainnet'])(
-        'parses the %s fixture',
-        name => {
-            const parsed = parseDeeplink(
-                `perawallet://app/dev/e2e-fixture?name=${name}`,
-            )
+    it.each([
+        'home',
+        'contacts-empty',
+        'contacts-one',
+        'testnet',
+        'mainnet',
+        'pera6-import',
+        'pera6-reset',
+    ])('parses the %s fixture', name => {
+        const parsed = parseDeeplink(
+            `perawallet://app/dev/e2e-fixture?name=${name}`,
+        )
 
-            expect(parsed).toMatchObject({
-                type: 'DEV_E2E_FIXTURE',
-                fixture: name,
-            })
-        },
-    )
+        expect(parsed).toMatchObject({
+            type: 'DEV_E2E_FIXTURE',
+            fixture: name,
+        })
+    })
 
     it.each([
         'perawallet://app/dev/e2e-fixture',
