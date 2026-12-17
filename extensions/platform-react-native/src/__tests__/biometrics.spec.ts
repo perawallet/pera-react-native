@@ -47,6 +47,7 @@ vi.mock('@perawallet/wallet-core-shared', () => ({
 const bindingMocks = vi.hoisted(() => ({
     module: null as {
         checkBinding: ReturnType<typeof vi.fn>
+        checkLegacyBinding: ReturnType<typeof vi.fn>
         clearBinding: ReturnType<typeof vi.fn>
         getAvailability: ReturnType<typeof vi.fn>
         armBinding: ReturnType<typeof vi.fn>
@@ -64,6 +65,7 @@ import { RNBiometricsService } from '../services/biometrics'
 
 const emptyBindingModule = {
     checkBinding: vi.fn(),
+    checkLegacyBinding: vi.fn(),
     clearBinding: vi.fn(),
     getAvailability: vi.fn(),
     armBinding: vi.fn().mockResolvedValue(null),
@@ -183,6 +185,7 @@ describe('RNBiometricsService', () => {
         const nativeModule = {
             ...emptyBindingModule,
             checkBinding: vi.fn(),
+            checkLegacyBinding: vi.fn(),
             clearBinding: vi.fn(),
             getAvailability: vi.fn(),
         }
@@ -223,6 +226,48 @@ describe('RNBiometricsService', () => {
         test('reports "unavailable" when the native module is absent', async () => {
             bindingMocks.module = null
             expect(await service.checkEnrollmentBinding()).toBe('unavailable')
+        })
+
+        describe('legacy evidence', () => {
+            beforeEach(() => {
+                nativeModule.checkLegacyBinding.mockReset()
+            })
+
+            test.each(['valid', 'changed', 'absent', 'unavailable'] as const)(
+                'passes through the native status %j',
+                async status => {
+                    nativeModule.checkLegacyBinding.mockResolvedValue(status)
+                    expect(await service.checkLegacyEnrollmentBinding()).toBe(
+                        status,
+                    )
+                },
+            )
+
+            test.each(['CHANGED', 'invalidated', ''])(
+                'maps unrecognized native status %j to "unavailable"',
+                async status => {
+                    nativeModule.checkLegacyBinding.mockResolvedValue(status)
+                    expect(await service.checkLegacyEnrollmentBinding()).toBe(
+                        'unavailable',
+                    )
+                },
+            )
+
+            test('reports "unavailable" when the native call throws', async () => {
+                nativeModule.checkLegacyBinding.mockRejectedValue(
+                    new Error('keychain'),
+                )
+                expect(await service.checkLegacyEnrollmentBinding()).toBe(
+                    'unavailable',
+                )
+            })
+
+            test('reports "unavailable" when the native module is absent', async () => {
+                bindingMocks.module = null
+                expect(await service.checkLegacyEnrollmentBinding()).toBe(
+                    'unavailable',
+                )
+            })
         })
 
         test('swallows a throwing clearBinding rather than rejecting', async () => {

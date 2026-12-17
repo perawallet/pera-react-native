@@ -24,10 +24,10 @@ index 63bb99a7240aeea37547f5842bec90abd748b309..bc9ba2c15ad61751da8bdc480408e4d2
              android:exported="true"
              android:label="@string/passkey_autofill_label"
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de9d439472 100644
+index 9ef8371e77ab492558db5bfc048557edc669c813..bd180075b4f9be91772d47390b686a100a8cfd5a 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/CreatePasskeyActivity.kt
-@@ -24,7 +24,9 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
+@@ -24,10 +24,13 @@ import androidx.credentials.webauthn.AuthenticatorAttestationResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialCreationOptions
  import co.algorand.passkeyautofill.auth.BiometricRequirement
@@ -37,7 +37,11 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
  import co.algorand.passkeyautofill.credentials.CredentialRepository
  import co.algorand.passkeyautofill.credentials.Credential
  import co.algorand.passkeyautofill.credentials.MasterKeyUnavailableException
-@@ -46,6 +48,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyUtils
+ import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
+ import java.security.KeyPair
+@@ -46,6 +49,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
  
      companion object {
          const val TAG = "CreatePasskeyActivity"
@@ -45,7 +49,15 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
      }
  
      private var origin: String = "unknown-origin" // Derivation origin (rpId or hash)
-@@ -301,28 +304,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -66,6 +70,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+     private var isHandling: Boolean = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
++        BouncyCastleRegistration.ensureRegistered()
+         super.onCreate(savedInstanceState)
+         PasskeyLog.init(this)
+         PasskeyLog.i(TAG, "onCreate started")
+@@ -301,28 +306,25 @@ class CreatePasskeyActivity : AppCompatActivity() {
          lifecycleScope.launch {
              // A manual BiometricPrompt this activity showed succeeded.
              var manualVerified = false
@@ -88,7 +100,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  if (result == null) {
                      PasskeyLog.w(TAG, "Biometrics failed or was canceled")
                      setupUI() // Show UI as fallback
-@@ -330,7 +330,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -330,7 +332,7 @@ class CreatePasskeyActivity : AppCompatActivity() {
                      return@launch
                  }
                  manualVerified = true
@@ -97,7 +109,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              } else if (!systemVerified) {
                  PasskeyLog.d(TAG, "userVerification is $userVerification, skipping manual biometrics")
              }
-@@ -417,6 +417,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -417,6 +419,14 @@ class CreatePasskeyActivity : AppCompatActivity() {
              // android:apk-key-hash: identity. This is independent of `origin`,
              // which stays the derivation origin (rpId) so keys re-derive stably.
              val responseOrigin = privilegedOrigin ?: credentialRepository.getOrigin(req.callingAppInfo)
@@ -112,7 +124,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              val response = AuthenticatorAttestationResponse(
                  requestOptions = requestOptions,
                  credentialId = credentialId,
-@@ -426,7 +434,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -426,7 +436,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  uv = verification.verified,
                  be = true,
                  bs = true,
@@ -122,7 +134,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              )
  
              val fidoCredential = FidoPublicKeyCredential(
-@@ -439,30 +448,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -439,30 +450,35 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val fullJson = JSONObject(fidoCredential.json())
              val respJson = fullJson.getJSONObject("response")
  
@@ -179,7 +191,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
  
              WebAuthn.configuredAaguid(this@CreatePasskeyActivity)?.let { aaguid ->
                  try {
-@@ -473,6 +487,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -473,6 +489,30 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  }
              }
  
@@ -210,7 +222,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
              // WebAuthn `prf` extension (hmac-secret).
              // On registration we advertise `enabled = true` whenever the RP
              // asked for the extension, signalling that the credential can be
-@@ -502,6 +540,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -502,6 +542,8 @@ class CreatePasskeyActivity : AppCompatActivity() {
                  putBoolean("success", true)
              })
              finish()
@@ -219,7 +231,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
          } catch (e: MasterKeyUnavailableException) {
              // Nothing was written. Retrying from the UI cannot help — only the
              // wallet calling setMasterKey can — so report a definite failure to
-@@ -522,6 +562,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -522,6 +564,19 @@ class CreatePasskeyActivity : AppCompatActivity() {
      }
      }
  
@@ -239,7 +251,7 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
      private suspend fun biometrics(needsCipher: Boolean): BiometricPrompt.AuthenticationResult? {
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
-@@ -553,13 +606,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
+@@ -553,13 +608,13 @@ class CreatePasskeyActivity : AppCompatActivity() {
              val promptInfo = promptInfoBuilder.build()
  
              if (needsCipher && requirement.isCryptoBound) {
@@ -259,10 +271,10 @@ index 9ef8371e77ab492558db5bfc048557edc669c813..1460950b5f257dcef92a9c7bcfbb90de
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0edfd303c4 100644
+index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4265faac44d1badd911e3cfd16453089d1d87bee 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/GetPasskeyActivity.kt
-@@ -23,13 +23,15 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
+@@ -23,13 +23,18 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
  import androidx.credentials.webauthn.AuthenticatorAssertionResponse
  import androidx.credentials.webauthn.FidoPublicKeyCredential
  import androidx.credentials.webauthn.PublicKeyCredentialRequestOptions
@@ -270,6 +282,8 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
  import co.algorand.passkeyautofill.auth.BiometricRequirement
  import co.algorand.passkeyautofill.auth.UserVerification
 +import co.algorand.passkeyautofill.credentials.AssertionUnlock
++import co.algorand.passkeyautofill.credentials.AssetLinks
++import co.algorand.passkeyautofill.credentials.AssetLinksVerifier
  import co.algorand.passkeyautofill.credentials.CredentialRepository
  import co.algorand.passkeyautofill.credentials.Credential
 -import co.algorand.passkeyautofill.credentials.KeystoreRecords
@@ -277,10 +291,29 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
  import co.algorand.passkeyautofill.credentials.RelyingParty
 +import co.algorand.passkeyautofill.credentials.UserAuthenticationRequiredException
 +import co.algorand.passkeyautofill.credentials.WrappedKeyLostException
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
  import co.algorand.passkeyautofill.utils.PasskeyUtils
  import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
  import java.security.KeyPair
-@@ -388,47 +390,44 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -41,7 +46,9 @@ import androidx.core.content.ContextCompat
+ import androidx.lifecycle.lifecycleScope
+ import kotlin.coroutines.resume
+ import kotlin.coroutines.suspendCoroutine
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ import org.json.JSONObject
+ 
+ @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+@@ -69,6 +76,7 @@ class GetPasskeyActivity : AppCompatActivity() {
+     private var isHandling: Boolean = false
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
++        BouncyCastleRegistration.ensureRegistered()
+         super.onCreate(savedInstanceState)
+         PasskeyLog.init(this)
+         PasskeyLog.i(TAG, "onCreate started")
+@@ -388,47 +396,44 @@ class GetPasskeyActivity : AppCompatActivity() {
          isHandling = true
          PasskeyLog.d(TAG, "handleAssertion started, userVerification=$userVerification")
          lifecycleScope.launch {
@@ -355,7 +388,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
                          val canUseBiometrics =
                              BiometricManager.from(this@GetPasskeyActivity)
                                  .canAuthenticate(
-@@ -446,13 +445,15 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -446,13 +451,15 @@ class GetPasskeyActivity : AppCompatActivity() {
                          return@launch
                      }
                      manualVerified = true
@@ -372,7 +405,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
  
              try {
                  val req = request ?: throw IllegalStateException("No request found")
-@@ -477,9 +478,6 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -477,9 +484,6 @@ class GetPasskeyActivity : AppCompatActivity() {
                  throw e
              }
  
@@ -382,9 +415,46 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
              val passkeyRequestJsonObj = JSONObject(passkeyReqJson)
              val challenge = if (passkeyRequestJsonObj.has("challenge")) {
                  passkeyRequestJsonObj.getString("challenge")
-@@ -550,30 +548,27 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -539,8 +543,10 @@ class GetPasskeyActivity : AppCompatActivity() {
+             // The chooser is RP-scoped, but the pending intent carries whatever
+             // credential id it was built with: re-establish the invariant here,
+             // before any private material is loaded.
+-            val requestedRpId = RelyingParty.effectiveRpId(passkeyReqJson, origin)
+-            if (requestedRpId == null || !RelyingParty.matches(dbCred.origin, requestedRpId)) {
++            // Scope first: the caller check may fetch the site's assetlinks.json,
++            // which is only worth doing for a passkey that belongs to that site.
++            val targetRpId = RelyingParty.targetRpId(passkeyReqJson, origin)
++            if (targetRpId == null || !RelyingParty.matches(dbCred.origin, targetRpId)) {
+                 PasskeyLog.e(TAG, "Credential is not scoped to the requesting relying party; refusing to sign")
+                 setupErrorUI(
+                     "This passkey was created for a different site or app and cannot be used here.",
+@@ -549,31 +555,51 @@ class GetPasskeyActivity : AppCompatActivity() {
+                 isHandling = false
                  return@launch
              }
++            val authorizedRpId = withContext(Dispatchers.IO) {
++                RelyingParty.authorizedRpId(
++                    passkeyReqJson,
++                    origin,
++                    isPrivilegedBrowser = privilegedOrigin != null,
++                ) { rpId ->
++                    val info = req.callingAppInfo
++                    AssetLinksVerifier.shared.isAssociated(
++                        rpId,
++                        info.packageName,
++                        info.signingInfo.apkContentsSigners.map { AssetLinks.certFingerprint(it.toByteArray()) }.toSet(),
++                    )
++                }
++            }
++            if (authorizedRpId == null) {
++                PasskeyLog.e(TAG, "Caller is not a privileged browser or an app associated with the requested relying party; refusing to sign")
++                setupErrorUI(
++                    "This app isn't allowed to use passkeys for this site.",
++                    allowRetry = false,
++                )
++                isHandling = false
++                return@launch
++            }
  
 -            PasskeyLog.d(TAG, "Getting key pair for signing")
 -            val keyPair = try {
@@ -431,7 +501,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
  
              // UV reflects what actually happened in this operation. UP stays set:
              // the user chose this credential's entry in the system chooser (or
-@@ -639,24 +634,30 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -639,24 +665,30 @@ class GetPasskeyActivity : AppCompatActivity() {
                  )
                  val prfInput = Prf.parseInput(passkeyRequestJsonObj, credentialIdB64Url)
                  if (prfInput != null) {
@@ -479,7 +549,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
  
                          val prfResults = JSONObject().put("first", Prf.encodeOutput(first))
                          if (second != null) {
-@@ -694,6 +695,13 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -694,6 +726,13 @@ class GetPasskeyActivity : AppCompatActivity() {
                  putString("credentialId", credentialIdEnc)
              })
              finish()
@@ -493,16 +563,17 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
          } catch (e: Exception) {
              PasskeyLog.e(TAG, "Error during passkey assertion", e)
              setupErrorUI(
-@@ -701,11 +709,69 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -701,11 +740,69 @@ class GetPasskeyActivity : AppCompatActivity() {
                  allowRetry = true,
              )
              isHandling = false
 +        } finally {
 +            openedPrfSecret?.fill(0)
-+        }
-+    }
-+    }
-+
+         }
+     }
+     }
+ 
+-    private suspend fun biometrics(iv: String?): BiometricPrompt.AuthenticationResult? {
 +    private fun decodeCredentialId(encoded: String): ByteArray? = try {
 +        AndroidBase64.decode(encoded, AndroidBase64.DEFAULT)
 +    } catch (e: IllegalArgumentException) {
@@ -524,11 +595,11 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
 +                AndroidBase64.URL_SAFE or AndroidBase64.NO_WRAP or AndroidBase64.NO_PADDING,
 +            )
 +            Prf.parseInput(publicKeyJson, credentialIdB64Url) != null
-         }
++        }
 +    } catch (e: Exception) {
 +        PasskeyLog.w(TAG, "Could not read the PRF input; treating the request as not asking for PRF (${e.javaClass.simpleName})")
 +        false
-     }
++    }
 +
 +    /**
 +     * A fresh cipher of the kind [unlock] names. Without a successful prompt it
@@ -545,9 +616,8 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
 +    } catch (e: Exception) {
 +        PasskeyLog.d(TAG, "Could not build the unlock cipher (${e.javaClass.simpleName})")
 +        null
-     }
- 
--    private suspend fun biometrics(iv: String?): BiometricPrompt.AuthenticationResult? {
++    }
++
 +    /**
 +     * The cipher a successful prompt unlocked. A prompt shown without a
 +     * CryptoObject (a key that is not crypto-bound, or a cipher that failed to
@@ -564,7 +634,7 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
          val requirement = BiometricRequirement.resolve(this)
          return suspendCoroutine { continuation ->
              val biometricPrompt = BiometricPrompt(
-@@ -736,15 +802,9 @@ class GetPasskeyActivity : AppCompatActivity() {
+@@ -736,15 +833,9 @@ class GetPasskeyActivity : AppCompatActivity() {
              }
              val promptInfo = promptInfoBuilder.build()
  
@@ -584,10 +654,10 @@ index 57f9b7c6f01682b537cd0b5b8c188f025965586d..4058d654e49660421232772801a60b0e
                  biometricPrompt.authenticate(promptInfo)
              }
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt b/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
-index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab934b75f126 100644
+index c0b23c0c1c5de2e32ed94b442125c56f7660b347..c4aa6c7e00b20d2a352cb77797973cd9897eb6a8 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/ReactNativePasskeyAutofillModule.kt
-@@ -4,7 +4,10 @@ import expo.modules.kotlin.exception.CodedException
+@@ -4,16 +4,18 @@ import expo.modules.kotlin.exception.CodedException
  import expo.modules.kotlin.modules.Module
  import expo.modules.kotlin.modules.ModuleDefinition
  import co.algorand.passkeyautofill.credentials.CredentialRepository
@@ -599,7 +669,27 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
  import android.content.ComponentName
  import android.content.Context
  import android.content.Intent
-@@ -45,7 +48,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+ import android.net.Uri
+ import android.os.Build
+ import android.provider.Settings
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyLog
+-import org.bouncycastle.jce.provider.BouncyCastleProvider
+-import java.security.Security
+ 
+ /**
+  * Rejects the `setMasterKey` promise with code `ERR_MASTER_KEY` when the key
+@@ -30,8 +32,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+   }
+ 
+   init {
+-    Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+-    Security.insertProviderAt(BouncyCastleProvider(), 1)
++    BouncyCastleRegistration.ensureRegistered()
+   }
+ 
+   // Each module class must implement the definition function. The definition consists of components
+@@ -45,7 +46,7 @@ class ReactNativePasskeyAutofillModule : Module() {
  
      OnCreate {
        instance = this@ReactNativePasskeyAutofillModule
@@ -608,7 +698,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      }
  
      OnDestroy {
-@@ -58,7 +61,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -58,7 +59,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // promise. Logging and resolving would let the wallet believe the key is in
      // place while credential creation is impossible.
      AsyncFunction("setMasterKey") { secret: ByteArray ->
@@ -617,7 +707,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
          ?: throw MasterKeyException("Could not get context to save master key")
        try {
          credentialRepository.saveMasterKey(context, secret)
-@@ -72,7 +75,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -72,7 +73,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // The scheme is not a parameter: it is read from the record's own metadata,
      // so a wallet cannot mislabel which hierarchy it handed us.
      AsyncFunction("setMainKeyId") { id: String ->
@@ -626,7 +716,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.saveMainKeyId(context, id)
        } else {
-@@ -81,7 +84,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -81,7 +82,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("getMainKeyId") {
@@ -635,7 +725,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.getMainKeyId(context)
        } else {
-@@ -90,10 +93,15 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -90,10 +91,15 @@ class ReactNativePasskeyAutofillModule : Module() {
        }
      }
  
@@ -652,7 +742,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.saveMainKeyId(context, id)
        } else {
-@@ -102,7 +110,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -102,7 +108,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("getHdRootKeyId") {
@@ -661,7 +751,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.getMainKeyId(context)
        } else {
-@@ -112,19 +120,19 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -112,19 +118,19 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("clearCredentials") {
@@ -685,7 +775,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
        if (context != null) {
          credentialRepository.configureIntentActions(context, getPasskeyAction, createPasskeyAction)
        }
-@@ -143,14 +151,6 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -143,14 +149,6 @@ class ReactNativePasskeyAutofillModule : Module() {
        // No-op: see comment above.
      }
  
@@ -700,7 +790,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      // NoOp on Android. iOS exposes diagnostics from the shared App Group
      // store; there is no equivalent on Android yet.
      AsyncFunction("getDiagnostics") {
-@@ -158,28 +158,27 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -158,28 +156,27 @@ class ReactNativePasskeyAutofillModule : Module() {
      }
  
      AsyncFunction("isProviderActive") {
@@ -733,7 +823,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
          )
        }
      }
-@@ -194,7 +193,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -194,7 +191,7 @@ class ReactNativePasskeyAutofillModule : Module() {
    }
  
    /**
@@ -742,7 +832,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
     * is registered as an active credential provider for the current user.
     *
     * On API 34+ (UpsideDownCake) we use the official
-@@ -209,7 +208,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -209,7 +206,7 @@ class ReactNativePasskeyAutofillModule : Module() {
    private fun isProviderEnabled(context: Context): Boolean {
      val component = ComponentName(
        context.packageName,
@@ -751,7 +841,7 @@ index c0b23c0c1c5de2e32ed94b442125c56f7660b347..977080110824e6b18dd16c3cdb11ab93
      )
      val expected = component.flattenToString()
  
-@@ -260,7 +259,7 @@ class ReactNativePasskeyAutofillModule : Module() {
+@@ -260,7 +257,7 @@ class ReactNativePasskeyAutofillModule : Module() {
      // Manager screen isn't a directly launchable activity.
      val component = ComponentName(
        context.packageName,
@@ -936,6 +1026,163 @@ index 0000000000000000000000000000000000000000..8cad994225bf59f08dbfadab7d5e0d8c
 + */
 +class WrappedKeyLostException(cause: Throwable? = null) :
 +    IllegalStateException("The biometric key that wrapped this passkey can no longer unwrap it", cause)
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/AssetLinks.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssetLinks.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb01281e04f6021eeb9d04be74d53898d67d0725
+--- /dev/null
++++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/AssetLinks.kt
+@@ -0,0 +1,151 @@
++package co.algorand.passkeyautofill.credentials
++
++import org.json.JSONArray
++import org.json.JSONObject
++import java.io.ByteArrayOutputStream
++import java.net.HttpURLConnection
++import java.net.URL
++import java.security.MessageDigest
++
++/**
++ * Digital Asset Links checks for a native app naming a website as relying
++ * party: the website must list the app's package and every signing cert under
++ * `delegate_permission/common.get_login_creds` in its
++ * `/.well-known/assetlinks.json`. `include` statements are not followed.
++ */
++object AssetLinks {
++    const val GET_LOGIN_CREDS = "delegate_permission/common.get_login_creds"
++
++    private const val ANDROID_APP_NAMESPACE = "android_app"
++    private val DOMAIN = Regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$")
++
++    /** `null` unless [rpId] is a plain dotted domain name: no port, path, IP literal, single label or apk-key-hash. */
++    fun statementListUrl(rpId: String): String? =
++        if (DOMAIN.matches(rpId)) "https://$rpId/.well-known/assetlinks.json" else null
++
++    /** SHA-256 of a DER signing cert as uppercase colon-separated hex, the format assetlinks.json uses. */
++    fun certFingerprint(certDer: ByteArray): String =
++        MessageDigest.getInstance("SHA-256").digest(certDer)
++            .joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
++
++    fun grantsLoginCredentials(
++        statementListJson: String,
++        packageName: String,
++        signerFingerprints: Set<String>,
++    ): Boolean {
++        if (signerFingerprints.isEmpty()) return false
++        val wanted = signerFingerprints.map { it.uppercase() }.toSet()
++        val statements = try {
++            JSONArray(statementListJson)
++        } catch (e: Exception) {
++            return false
++        }
++        for (i in 0 until statements.length()) {
++            val statement = statements.optJSONObject(i) ?: continue
++            if (!hasRelation(statement, GET_LOGIN_CREDS)) continue
++            val target = statement.optJSONObject("target") ?: continue
++            if (target.optString("namespace") != ANDROID_APP_NAMESPACE) continue
++            if (target.optString("package_name") != packageName) continue
++            val listed = target.optJSONArray("sha256_cert_fingerprints") ?: continue
++            val listedSet = (0 until listed.length()).mapNotNull { listed.optString(it, null)?.uppercase() }.toSet()
++            if (listedSet.containsAll(wanted)) return true
++        }
++        return false
++    }
++
++    private fun hasRelation(statement: JSONObject, relation: String): Boolean {
++        val relations = statement.optJSONArray("relation") ?: return false
++        return (0 until relations.length()).any { relations.optString(it) == relation }
++    }
++}
++
++/**
++ * Caches each website's statement list in memory so the chooser listing and
++ * the sign-in activity that follows it fetch once. A failed fetch is cached
++ * for a shorter time, so an outage doesn't lock an associated app out for long.
++ */
++class AssetLinksVerifier(
++    private val fetch: (url: String) -> String?,
++    private val nowMs: () -> Long = System::currentTimeMillis,
++) {
++    private data class Entry(val body: String?, val fetchedAtMs: Long)
++
++    // Access-ordered and capped, so a caller cycling through rpIds it controls can't grow it without bound.
++    private val cache = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
++        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean = size > MAX_CACHED_SITES
++    }
++
++    /** Blocking: may fetch over the network, so never call it on the main thread. */
++    fun isAssociated(rpId: String, packageName: String, signerFingerprints: Set<String>): Boolean {
++        val url = AssetLinks.statementListUrl(rpId) ?: return false
++        val body = statementList(rpId, url) ?: return false
++        return AssetLinks.grantsLoginCredentials(body, packageName, signerFingerprints)
++    }
++
++    private fun statementList(rpId: String, url: String): String? {
++        val now = nowMs()
++        synchronized(cache) {
++            cache[rpId]?.let { entry ->
++                val ttl = if (entry.body != null) POSITIVE_TTL_MS else FAILURE_TTL_MS
++                if (now - entry.fetchedAtMs < ttl) return entry.body
++            }
++        }
++        val body = try {
++            fetch(url)
++        } catch (e: Exception) {
++            null
++        }
++        synchronized(cache) { cache[rpId] = Entry(body, now) }
++        return body
++    }
++
++    companion object {
++        const val POSITIVE_TTL_MS = 3_600_000L
++        const val FAILURE_TTL_MS = 300_000L
++        const val MAX_CACHED_SITES = 64
++
++        private const val TIMEOUT_MS = 3_000
++        // The read timeout is per read, so a server dripping bytes needs an overall deadline too.
++        private const val TOTAL_DEADLINE_MS = 5_000L
++        private const val MAX_BODY_BYTES = 256 * 1024
++
++        val shared: AssetLinksVerifier by lazy { AssetLinksVerifier(::httpsFetch) }
++
++        /**
++         * Redirects are not followed: the statement list must be served by the
++         * relying party's own host, or anyone it redirects to could vouch for it.
++         */
++        fun httpsFetch(url: String): String? {
++            if (!url.startsWith("https://")) return null
++            val connection = try {
++                URL(url).openConnection() as HttpURLConnection
++            } catch (e: Exception) {
++                return null
++            }
++            return try {
++                connection.instanceFollowRedirects = false
++                connection.connectTimeout = TIMEOUT_MS
++                connection.readTimeout = TIMEOUT_MS
++                connection.setRequestProperty("Accept", "application/json")
++                val deadline = System.currentTimeMillis() + TOTAL_DEADLINE_MS
++                if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
++                connection.inputStream.use { input ->
++                    val out = ByteArrayOutputStream()
++                    val buffer = ByteArray(8 * 1024)
++                    while (true) {
++                        val read = input.read(buffer)
++                        if (read < 0) break
++                        if (out.size() + read > MAX_BODY_BYTES) return null
++                        if (System.currentTimeMillis() > deadline) return null
++                        out.write(buffer, 0, read)
++                    }
++                    out.toString(Charsets.UTF_8.name())
++                }
++            } catch (e: Exception) {
++                null
++            } finally {
++                connection.disconnect()
++            }
++        }
++    }
++}
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
 index e1b86733f4537225cfb079a594c10b28308762bf..a4067fd5d3aa9c6ad1e5157f46e4cf7fbe3fa0f4 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/Credential.kt
@@ -986,7 +1233,7 @@ index e1b86733f4537225cfb079a594c10b28308762bf..a4067fd5d3aa9c6ad1e5157f46e4cf7f
 +    val biometricKeyAlias: String? = null,
 +)
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
-index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df80164c1e7 100644
+index fab158d8d072a437ce1518e038cf2479664018a6..b752b8478ac421474f2248294b3ac5930bf566b2 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/CredentialRepository.kt
 @@ -4,6 +4,7 @@ import android.content.Context
@@ -997,7 +1244,30 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
  import android.security.keystore.KeyProperties
  import co.algorand.passkeyautofill.utils.PasskeyLog
  import androidx.annotation.RequiresApi
-@@ -88,7 +89,44 @@ interface CredentialRepository {
+@@ -63,6 +64,13 @@ sealed class ParentSecretResult {
+     /** The record exists but its sealed material is absent or undecodable. */
+     data class MaterialUnavailable(val keyId: String, val scheme: String) : ParentSecretResult()
+ 
++    /**
++     * PERA LOCAL PATCH — the root a credential recorded as its parent is gone, or
++     * no longer roots its pinned scheme. Never answered with another root: that
++     * would re-derive a key the relying party rejects, or feed PRF another root's secret.
++     */
++    data class RecordedParentMissing(val keyId: String, val requestedScheme: String) : ParentSecretResult()
++
+     /** A human-readable reason, safe to put in an exception message. */
+     val reason: String
+         get() = when (this) {
+@@ -72,6 +80,8 @@ sealed class ParentSecretResult {
+                 (requestedScheme?.let { "the '$it' scheme" } ?: "a passkey hierarchy") +
+                 " (setMainKeyId)"
+             is MaterialUnavailable -> "the material of parent key $keyId ($scheme) is missing or could not be opened"
++            is RecordedParentMissing -> "the parent key $keyId this passkey was derived from is no longer on the device " +
++                "or no longer roots the '$requestedScheme' scheme"
+         }
+ }
+ 
+@@ -88,7 +98,44 @@ interface CredentialRepository {
      val keyStore: KeyStore
      fun saveCredential(context: Context, credential: Credential, biometricCipher: Cipher? = null)
      fun generateCredentialId(keyPair: KeyPair): ByteArray
@@ -1042,7 +1312,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      fun createDeterministicKeyPair(context: Context, origin: String, userHandle: String, biometricCipher: Cipher? = null): KeyPair
  
      /**
-@@ -144,20 +182,18 @@ interface CredentialRepository {
+@@ -144,20 +191,18 @@ interface CredentialRepository {
       */
      fun getCredentialMetadata(context: Context, credentialId: ByteArray): Credential?
  
@@ -1072,7 +1342,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      fun getPublicKeyFromKeyPair(keyPair: KeyPair?): ByteArray
      fun sign(keyPair: KeyPair, payload: ByteArray): ByteArray
      /**
-@@ -183,6 +219,7 @@ interface CredentialRepository {
+@@ -183,6 +228,7 @@ interface CredentialRepository {
       * mislabel it.
       */
      fun saveMainKeyId(context: Context, id: String)
@@ -1080,7 +1350,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      fun getMainKeyId(context: Context): String?
  
      @Deprecated("The passkey parent is no longer the BIP32-Ed25519 root", ReplaceWith("saveMainKeyId(context, id)"))
-@@ -212,24 +249,12 @@ interface CredentialRepository {
+@@ -212,24 +258,12 @@ interface CredentialRepository {
      fun recordCredentialUsage(context: Context, credentialId: ByteArray)
  
      fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher
@@ -1108,7 +1378,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
  
      companion object {
          const val TAG = "CredentialRepository"
-@@ -238,7 +263,12 @@ interface CredentialRepository {
+@@ -238,7 +272,12 @@ interface CredentialRepository {
          const val GET_PASSKEY_ACTION_KEY = "get_passkey_action"
          const val CREATE_PASSKEY_ACTION_KEY = "create_passkey_action"
          const val MASTER_KEY_ALIAS = "co.algorand.passkeyautofill.masterkey"
@@ -1121,7 +1391,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          const val KEYCHAIN_STORAGE_NAME = "PasskeyAutofillKeychain"
          const val PASSKEY_AUTOFILL_MMKV_ID = "passkey_autofill"
  
-@@ -250,6 +280,7 @@ interface CredentialRepository {
+@@ -250,6 +289,7 @@ interface CredentialRepository {
           * main key.
           */
          const val MAIN_KEY_ID_KEY = "main_key_id"
@@ -1129,7 +1399,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
  
          @Deprecated("Superseded by MAIN_KEY_ID_KEY; still read so installed wallets keep working")
          const val HD_ROOT_KEY_ID_KEY = "hd_root_key_id"
-@@ -268,12 +299,20 @@ interface CredentialRepository {
+@@ -268,12 +308,20 @@ interface CredentialRepository {
  
  fun CredentialRepository(): CredentialRepository = Repository()
  
@@ -1153,7 +1423,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      }
  
      private fun getPasskeysMMKV(context: Context): MMKV {
-@@ -287,35 +326,30 @@ class Repository() : CredentialRepository {
+@@ -287,35 +335,30 @@ class Repository() : CredentialRepository {
          return MMKV.mmkvWithID(CredentialRepository.PASSKEY_AUTOFILL_MMKV_ID, MMKV.MULTI_PROCESS_MODE)
      }
  
@@ -1209,17 +1479,17 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          val metadata = JSONObject()
          metadata.put("origin", credential.origin)
          metadata.put("userHandle", credential.userHandle)
-@@ -327,122 +361,74 @@ class Repository() : CredentialRepository {
+@@ -327,122 +370,74 @@ class Repository() : CredentialRepository {
          credential.parentKeyId?.let { metadata.put("parentKeyId", it) }
          credential.derivationScheme?.let { metadata.put("scheme", it) }
          metadata.put("derivationVersion", credential.derivationVersion)
 -        keyData.put("metadata", metadata)
-+        record.put("metadata", metadata)
- 
+-
 -        // 2. Encode matching react-native-keystore's encode()
 -        val jsonString = keyData.toString()
 -        val base64urlJson = AndroidBase64.encodeToString(jsonString.toByteArray(Charsets.UTF_8), AndroidBase64.URL_SAFE or AndroidBase64.NO_WRAP)
--
++        record.put("metadata", metadata)
+ 
 -        // 3. Seal matching react-native-keystore's commit(). There is deliberately
 -        // no unsealed fallback: without the master key the record — which carries
 -        // the P-256 private key — is not written at all and creation aborts.
@@ -1315,13 +1585,11 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
              }
          }
 -        return credentials
-+        return summaries
-     }
- 
-     /**
+-    }
+-
+-    /**
 -     * Builds a [Credential] from a decoded legacy flat record (`KeyData` JSON).
-+     * PERA LOCAL PATCH — the biometric IV lives in plaintext `k/`, so the chooser can build its `CryptoObject`.
-      *
+-     *
 -     * @param includeMaterial whether to materialise the private key. `false`
 -     *   for enumeration and pre-signing lookups; `true` only for the single
 -     *   credential the user selected and verified for.
@@ -1366,11 +1634,13 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
 -            derivationVersion = metadata?.optInt("derivationVersion", PasskeyDerivation.VERSION_LEGACY_LABEL)
 -                ?: PasskeyDerivation.VERSION_LEGACY_LABEL,
 -        )
--    }
--
--    /**
++        return summaries
+     }
+ 
+     /**
 -     * Builds a [Credential] from a split-layout `k/<id>` metadata record.
--     *
++     * PERA LOCAL PATCH — the biometric IV lives in plaintext `k/`, so the chooser can build its `CryptoObject`.
+      *
 -     * These carry no material: a domain key is defined by its parent plus its
 -     * domain descriptor, so the private key is re-derived on demand (see
 -     * [getKeyPair]) rather than stored twice.
@@ -1382,7 +1652,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
       */
      private fun credentialFromMetadataRecord(json: JSONObject): Credential? {
          val id = json.optString("id").takeUnless { it.isEmpty() } ?: return null
-@@ -457,20 +443,14 @@ class Repository() : CredentialRepository {
+@@ -457,20 +452,14 @@ class Repository() : CredentialRepository {
              publicKey = AndroidBase64.encodeToString(publicKey, AndroidBase64.DEFAULT),
              privateKey = "",
              count = metadata.optInt("count", 0),
@@ -1405,7 +1675,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      override fun generateCredentialId(keyPair: KeyPair): ByteArray {
          val publicKeyBytes = keyPair.public.encoded
          val messageDigest = MessageDigest.getInstance("SHA-256")
-@@ -483,46 +463,186 @@ class Repository() : CredentialRepository {
+@@ -483,46 +472,190 @@ class Repository() : CredentialRepository {
      override fun getCredentialMetadata(context: Context, credentialId: ByteArray): Credential? =
          readCredential(context, credentialId, biometricCipher = null, includeMaterial = false)
  
@@ -1540,6 +1810,10 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
 +            when (val parent = resolved) {
 +                is ParentSecretResult.Available -> parent.secret
 +                else -> {
++                    // A credential with a recorded parent must not answer PRF without it: no output beats a changed one.
++                    if (parentKeyId != null) {
++                        throw IllegalStateException("PRF parent secret unavailable: ${parent.reason}")
++                    }
 +                    PasskeyLog.w(CredentialRepository.TAG, "PRF parent secret unavailable (${parent.reason})")
 +                    null
 +                }
@@ -1548,8 +1822,10 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
              null
          }
 +        return AssertionKeys(keyPair, prfParentSecret)
-+    }
-+
+     }
+ 
+-    override fun getCredentialByOrigin(context: Context, origin: String): Credential? {
+-        return getAllCredentials(context).find { it.origin == origin }
 +    /**
 +     * Throws unless [cipher] completes an operation on the biometric key, which
 +     * the Keystore allows only once the user has authenticated. Only an
@@ -1567,10 +1843,8 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
 +            throw UserAuthenticationRequiredException("The biometric cipher did not prove user authentication", e)
 +        }
 +        output.fill(0)
-     }
- 
--    override fun getCredentialByOrigin(context: Context, origin: String): Credential? {
--        return getAllCredentials(context).find { it.origin == origin }
++    }
++
 +    /**
 +     * PERA LOCAL PATCH — the only place a credential's sealed material is opened.
 +     *
@@ -1612,7 +1886,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      }
  
      fun getKeyPairFromCredential(credential: Credential): KeyPair? {
-@@ -592,27 +712,9 @@ class Repository() : CredentialRepository {
+@@ -592,27 +725,9 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1643,7 +1917,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
  
      override fun createDeterministicKeyPair(
          context: Context,
-@@ -626,9 +728,17 @@ class Repository() : CredentialRepository {
+@@ -626,9 +741,17 @@ class Repository() : CredentialRepository {
          origin: String,
          userHandle: String,
          requestedScheme: String?,
@@ -1662,7 +1936,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          if (resolved is ParentSecretResult.MasterKeyUnavailable) {
              // Typed so the create flow can report a definite failure to the
              // relying party: without the master key nothing can be derived OR
-@@ -640,16 +750,45 @@ class Repository() : CredentialRepository {
+@@ -640,16 +763,53 @@ class Repository() : CredentialRepository {
          }
          val parent = resolved.secret
          PasskeyLog.d(CredentialRepository.TAG, "deriving from parent ${parent.keyId} (${parent.scheme}, ${parent.bytes.size} bytes)")
@@ -1708,14 +1982,22 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
 +            val record = id?.let { readMetadata(context, it, masterKey) }
 +            if (id == null || record == null) emptyList()
 +            else listOf(KeystoreRecords.ParentKeyRecord(id, KeystoreRecords.schemeOf(record)))
++        } else if (requestedParentKeyId != null) {
++            // PERA LOCAL PATCH: a recorded parent is the only candidate, never a fallback to another root.
++            // Like a pointed id it skips the root-type check: registration wrote it.
++            val record = readMetadata(context, requestedParentKeyId, masterKey)
++            if (record == null || KeystoreRecords.schemeOf(record) != requestedScheme) {
++                return ParentSecretResult.RecordedParentMissing(requestedParentKeyId, requestedScheme)
++            }
++            listOf(KeystoreRecords.ParentKeyRecord(requestedParentKeyId, requestedScheme))
 +        } else {
-+            parentKeyCandidates(context, masterKey, requestedParentKeyId)
++            parentKeyCandidates(context, masterKey)
 +        }
 +        val selected = KeystoreRecords.selectParentKey(candidates, requestedScheme)
              ?: return ParentSecretResult.NoParentKey(requestedScheme)
          val bytes = readMaterial(context, selected.keyId, masterKey)
              ?: return ParentSecretResult.MaterialUnavailable(selected.keyId, selected.scheme)
-@@ -666,9 +805,14 @@ class Repository() : CredentialRepository {
+@@ -666,7 +826,10 @@ class Repository() : CredentialRepository {
       * the BIP32-Ed25519 root even once the wallet has moved new keys onto its
       * dp256 main key.
       */
@@ -1723,15 +2005,11 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
 +    private fun parentKeyCandidates(
 +        context: Context,
 +        masterKey: ByteArray,
-+        requestedParentKeyId: String?,
 +    ): List<KeystoreRecords.ParentKeyRecord> {
          val mmkvAutofill = getAutofillMMKV(context)
          val pointed = listOfNotNull(
-+            requestedParentKeyId,
              mmkvAutofill.decodeString(CredentialRepository.MAIN_KEY_ID_KEY),
-             @Suppress("DEPRECATION")
-             mmkvAutofill.decodeString(CredentialRepository.HD_ROOT_KEY_ID_KEY),
-@@ -737,51 +881,10 @@ class Repository() : CredentialRepository {
+@@ -737,51 +900,10 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1784,7 +2062,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      override fun saveMasterKey(context: Context, secret: ByteArray) {
          // Reject a key that could never seal anything BEFORE touching storage, so
          // a bad key does not replace a working one.
-@@ -878,6 +981,10 @@ class Repository() : CredentialRepository {
+@@ -878,6 +1000,10 @@ class Repository() : CredentialRepository {
          mmkv.encode(CredentialRepository.MAIN_KEY_ID_KEY, id)
      }
  
@@ -1795,7 +2073,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      override fun getMainKeyId(context: Context): String? {
          val mmkv = getAutofillMMKV(context)
          @Suppress("DEPRECATION")
-@@ -913,21 +1020,36 @@ class Repository() : CredentialRepository {
+@@ -913,21 +1039,36 @@ class Repository() : CredentialRepository {
  
      override fun clearCredentials(context: Context) {
          try {
@@ -1844,7 +2122,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          }
      }
  
-@@ -952,26 +1074,28 @@ class Repository() : CredentialRepository {
+@@ -952,26 +1093,28 @@ class Repository() : CredentialRepository {
          }
      }
  
@@ -1888,7 +2166,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          }
      }
  
-@@ -1009,23 +1133,29 @@ class Repository() : CredentialRepository {
+@@ -1009,23 +1152,29 @@ class Repository() : CredentialRepository {
          return bytes.joinToString("") { "%02x".format(it) }
      }
  
@@ -1924,7 +2202,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
                  KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
              )
                  .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-@@ -1033,14 +1163,14 @@ class Repository() : CredentialRepository {
+@@ -1033,14 +1182,14 @@ class Repository() : CredentialRepository {
                  .setKeySize(256)
                  .setUserAuthenticationRequired(requirement.isCryptoBound)
  
@@ -1942,7 +2220,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
                  }
              }
  
-@@ -1048,7 +1178,7 @@ class Repository() : CredentialRepository {
+@@ -1048,7 +1197,7 @@ class Repository() : CredentialRepository {
              keyGenerator.generateKey()
              mmkv.encode(CredentialRepository.BIOMETRIC_KEY_LEVEL_KEY, requirement.name)
          }
@@ -1951,7 +2229,7 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
      }
  
      /**
-@@ -1079,13 +1209,22 @@ class Repository() : CredentialRepository {
+@@ -1079,13 +1228,22 @@ class Repository() : CredentialRepository {
  
      override fun getBiometricCipherForEncryption(context: Context, requirement: BiometricRequirement): Cipher {
          val cipher = newAndroidKeyStoreAesGcmCipher()
@@ -1977,11 +2255,81 @@ index fab158d8d072a437ce1518e038cf2479664018a6..9e1182be0331f21dcdc4106cd5ef8df8
          return cipher
      }
  
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
+index 2e20110d73c20a7cfabd2509d95eb50f22509ae1..4a882204019843a7e6fffa7d7465ff5866e6f5d7 100644
+--- a/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
++++ b/android/src/main/java/co/algorand/passkeyautofill/credentials/RelyingParty.kt
+@@ -18,6 +18,10 @@ import org.json.JSONObject
+  * `/.well-known/webauthn`) are not supported: the requested RP ID must equal
+  * the stored one after normalisation. A request that names no relying party
+  * and comes from an unidentifiable caller matches nothing.
++ *
++ * A named RP ID is a claim any installed app can make, so it is honoured only
++ * for a privileged browser or an app the site lists in its asset links
++ * ([AssetLinks]); otherwise an app could collect another site's PRF output.
+  */
+ object RelyingParty {
+     private const val APK_KEY_HASH_PREFIX = "android:apk-key-hash:"
+@@ -40,13 +44,37 @@ object RelyingParty {
+     }
+ 
+     /**
+-     * The relying party a get request must be authorised against: the RP ID it
+-     * names, else the calling app's own origin (a native caller that omitted
+-     * `rpId`), else nothing.
++     * The relying party a request targets (its RP ID, else the caller's own
++     * origin), for picking candidate credentials only; [authorizedRpId] decides
++     * whether the caller may use them.
+      */
+-    fun effectiveRpId(requestJson: String?, callingOrigin: String?): String? =
++    fun targetRpId(requestJson: String?, callingOrigin: String?): String? =
+         requestedRpId(requestJson) ?: callingOrigin?.let { normalize(it) }
+ 
++    /**
++     * The relying party this caller may act for, or `null` when it may act for
++     * none. A request naming no RP ID is scoped to the caller's own origin. A
++     * named RP ID is honoured when it is the caller's own origin, when the
++     * caller is a privileged browser (which enforces origin/RP ID itself), or
++     * when [isAssociatedWith] confirms the caller for that website. Another
++     * app's `android:apk-key-hash:` origin is never honoured.
++     *
++     * [isAssociatedWith] may hit the network, so it is only consulted for the
++     * last case and callers must run this off the main thread.
++     */
++    fun authorizedRpId(
++        requestJson: String?,
++        callingOrigin: String?,
++        isPrivilegedBrowser: Boolean,
++        isAssociatedWith: (rpId: String) -> Boolean,
++    ): String? {
++        val ownOrigin = callingOrigin?.let { normalize(it) }
++        val requested = requestedRpId(requestJson) ?: return ownOrigin
++        if (isPrivilegedBrowser || requested == ownOrigin) return requested
++        if (requested.startsWith(APK_KEY_HASH_PREFIX)) return null
++        return if (isAssociatedWith(requested)) requested else null
++    }
++
+     /**
+      * Whether a credential stored for `storedOrigin` may be used for
+      * `requestedRpId`. Both sides are normalised; anything unparseable is a
 diff --git a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-index 3256e6d20df3e978e4d08e2e52fc118da45c4415..996892bfadcb8de435f6d01240018ac0ba0110c5 100644
+index 3256e6d20df3e978e4d08e2e52fc118da45c4415..9e11058dc42c3e90fbd4e1791e7419b66d15ab4e 100644
 --- a/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
 +++ b/android/src/main/java/co/algorand/passkeyautofill/service/PasskeyAutofillCredentialProviderService.kt
-@@ -39,8 +39,12 @@ import kotlinx.coroutines.*
+@@ -27,9 +27,12 @@ import androidx.credentials.provider.PublicKeyCredentialEntry
+ import androidx.credentials.provider.BiometricPromptData
+ import androidx.biometric.BiometricPrompt
+ import co.algorand.passkeyautofill.auth.BiometricRequirement
++import co.algorand.passkeyautofill.credentials.AssetLinks
++import co.algorand.passkeyautofill.credentials.AssetLinksVerifier
+ import co.algorand.passkeyautofill.credentials.CredentialRepository
+ import co.algorand.passkeyautofill.credentials.Credential
+ import co.algorand.passkeyautofill.credentials.RelyingParty
++import co.algorand.passkeyautofill.utils.BouncyCastleRegistration
+ import co.algorand.passkeyautofill.utils.PasskeyUtils
+ import co.algorand.passkeyautofill.utils.PrivilegedBrowserAllowlist
+ import android.util.Base64 as AndroidBase64
+@@ -39,8 +42,12 @@ import kotlinx.coroutines.*
  import org.json.JSONArray
  import org.json.JSONObject
  
@@ -1995,7 +2343,133 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..996892bfadcb8de435f6d01240018ac0
      private val credentialRepository = CredentialRepository()
      private val job = SupervisorJob()
      private val scope = CoroutineScope(Dispatchers.IO + job)
-@@ -267,7 +271,8 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -72,6 +79,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+             }
+         }
+     }
++
++    override fun onCreate() {
++        BouncyCastleRegistration.ensureRegistered()
++        super.onCreate()
++    }
+     /**
+      * Handle Create Credential Requests
+      */
+@@ -179,13 +191,20 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+         // rotated-out (e.g. compromised) browser stops being trusted; never
+         // blocks this callback.
+         PrivilegedBrowserAllowlist.refreshIfStale(this)
+-        try {
+-            val response = processGetCredentialRequest(request)
+-            callback.onResult(response)
+-        } catch (e: Exception) {
+-            PasskeyLog.e(TAG, "Error in onBeginGetCredentialRequest", e)
+-            callback.onError(GetCredentialUnknownException())
++        // Off the main thread: checking a native caller's association with the
++        // relying party may fetch the site's assetlinks.json.
++        val work = scope.launch {
++            try {
++                val response = processGetCredentialRequest(request)
++                callback.onResult(response)
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                PasskeyLog.e(TAG, "Error in onBeginGetCredentialRequest", e)
++                callback.onError(GetCredentialUnknownException())
++            }
+         }
++        cancellationSignal.setOnCancelListener { work.cancel() }
+     }
+ 
+     /**
+@@ -206,7 +225,8 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+ 
+         // A native caller that names no rpId is scoped to its own signing
+         // identity, the same origin a credential it created was stored under.
+-        val callingOrigin = request.callingAppInfo?.let { info ->
++        val callingAppInfo = request.callingAppInfo
++        val callingOrigin = callingAppInfo?.let { info ->
+             try {
+                 credentialRepository.getOrigin(info)
+             } catch (e: Exception) {
+@@ -214,6 +234,23 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+                 null
+             }
+         }
++        val isPrivilegedBrowser by lazy {
++            callingAppInfo?.let { info ->
++                PrivilegedBrowserAllowlist.json(this)?.let { allowlist ->
++                    credentialRepository.getPrivilegedOrigin(info, allowlist)
++                }
++            } != null
++        }
++        val signerFingerprints by lazy {
++            callingAppInfo?.let { info ->
++                try {
++                    info.signingInfo.apkContentsSigners.map { AssetLinks.certFingerprint(it.toByteArray()) }.toSet()
++                } catch (e: Exception) {
++                    PasskeyLog.w(TAG, "Could not read the calling app's signing certs", e)
++                    emptySet()
++                }
++            }.orEmpty()
++        }
+ 
+         for (option in request.beginGetCredentialOptions) {
+             if (option !is BeginGetPublicKeyCredentialOption) continue
+@@ -235,12 +272,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+             // created for the requesting relying party are ever offered, whether
+             // or not allowCredentials narrows them further. No relying party, no
+             // entries.
+-            val requestedRpId = RelyingParty.effectiveRpId(requestJsonStr, callingOrigin)
+-            if (requestedRpId == null) {
++            val targetRpId = RelyingParty.targetRpId(requestJsonStr, callingOrigin)
++            if (targetRpId == null) {
+                 PasskeyLog.w(TAG, "Get request names no relying party; offering no entries")
+                 continue
+             }
+-            val scopedCredentials = credentials.filter { RelyingParty.matches(it.origin, requestedRpId) }
+ 
+             val allowedIds = if (allowCredentials != null && allowCredentials.length() > 0) {
+                 val ids = mutableSetOf<String>()
+@@ -252,22 +288,39 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+                 null
+             }
+ 
+-            for (credential in scopedCredentials) {
+-                if (allowedIds != null) {
+-                    val isAllowed = allowedIds.any { allowedId ->
+-                        allowedId == credential.credentialId ||
+-                        PasskeyUtils.normalizeBase64(allowedId) == PasskeyUtils.normalizeBase64(credential.credentialId)
+-                    }
+-                    if (!isAllowed) continue
++            val candidates = credentials.filter { credential ->
++                RelyingParty.matches(credential.origin, targetRpId) && (allowedIds == null || allowedIds.any { allowedId ->
++                    allowedId == credential.credentialId ||
++                    PasskeyUtils.normalizeBase64(allowedId) == PasskeyUtils.normalizeBase64(credential.credentialId)
++                })
++            }
++            // Every get request on the device reaches this provider, so the caller
++            // check (which may fetch the site's assetlinks.json) only runs once we
++            // hold a passkey for that site.
++            if (candidates.isEmpty()) continue
++
++            // Without callingAppInfo the caller can't be checked here, so the
++            // listing stays RP-scoped and GetPasskeyActivity, which always has
++            // it, refuses an unauthorised caller before anything is signed.
++            if (callingAppInfo != null) {
++                val authorizedRpId = RelyingParty.authorizedRpId(requestJsonStr, callingOrigin, isPrivilegedBrowser) { rpId ->
++                    AssetLinksVerifier.shared.isAssociated(rpId, callingAppInfo.packageName, signerFingerprints)
+                 }
++                if (authorizedRpId == null) {
++                    PasskeyLog.w(TAG, "Caller may not use the relying party it names; offering no entries")
++                    continue
++                }
++            }
+ 
++            for (credential in candidates) {
+                 try {
+                     val data = Bundle()
+                     data.putString("credentialId", credential.credentialId)
                      data.putString("userHandle", credential.userHandle)
                      data.putString("requestJson", option.requestJson)
                      data.putString("userVerification", userVerification)
@@ -2005,7 +2479,7 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..996892bfadcb8de435f6d01240018ac0
  
                      // Use a unique requestCode for each PendingIntent to avoid data being overwritten
                      val uniqueRequestCode = (credential.credentialId + option.requestJson).hashCode()
-@@ -289,7 +294,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
+@@ -289,7 +342,7 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                                  val iv = credential.biometricIv
                                  if (iv != null) {
                                      val ivBytes = AndroidBase64.decode(iv, AndroidBase64.DEFAULT)
@@ -2014,6 +2488,28 @@ index 3256e6d20df3e978e4d08e2e52fc118da45c4415..996892bfadcb8de435f6d01240018ac0
                                      biometricPromptDataBuilder.setCryptoObject(BiometricPrompt.CryptoObject(cipher))
                                  } else {
                                      // Even if the key isn't locked, provide a CryptoObject to enable Single Tap
+diff --git a/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt b/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0c5305434f55126ee232aa4040918a00c37aa5b
+--- /dev/null
++++ b/android/src/main/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistration.kt
+@@ -0,0 +1,16 @@
++package co.algorand.passkeyautofill.utils
++
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import java.security.Security
++
++// PERA LOCAL PATCH — Android's reduced `BC` lacks the `SHA256withECDSA` dP256 asks for, and dP256's own
++// `addProvider` no-ops while that name is taken. Every passkey entry point calls this, since Credential
++// Manager can start them in a process where the module (and React Native) never runs.
++internal object BouncyCastleRegistration {
++    @Synchronized
++    fun ensureRegistered() {
++        if (Security.getProviders().firstOrNull() is BouncyCastleProvider) return
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++        Security.insertProviderAt(BouncyCastleProvider(), 1)
++    }
++}
 diff --git a/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt b/android/src/main/java/com/algorand/android/credentials/passkeys/ui/PasskeyProviderService.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f7063f3b6b8
@@ -2045,6 +2541,70 @@ index 0000000000000000000000000000000000000000..66fea2df2b65c72ef705d5c61e895f70
 + */
 +@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 +class PasskeyProviderService : PasskeyAutofillCredentialProviderService()
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt b/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e177fcbd7907ab8f7ff8c6246926a7ae90b23e4e
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/PasskeyEntryPointProviderRegistrationTest.kt
+@@ -0,0 +1,58 @@
++package co.algorand.passkeyautofill
++
++import android.content.Intent
++import co.algorand.passkeyautofill.service.PasskeyAutofillCredentialProviderService
++import co.algorand.passkeyautofill.utils.ReducedBouncyCastleStandIn
++import co.algorand.passkeyautofill.utils.assertFullBouncyCastleFirst
++import java.security.Security
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import org.junit.After
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * A process Credential Manager starts for a passkey request never creates
++ * `ReactNativePasskeyAutofillModule`, and Android has its reduced provider under
++ * `BC`. Each entry point has to leave the full provider in place on its own.
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class PasskeyEntryPointProviderRegistrationTest {
++    @Before
++    fun setUp() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++        Security.insertProviderAt(ReducedBouncyCastleStandIn(), 1)
++    }
++
++    @After
++    fun tearDown() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    // Without a Credential Manager request the rest of onCreate may fail; only
++    // what it does to the provider list before that is under test.
++    @Test
++    fun `the sign-in activity registers the full provider without the module`() {
++        runCatching { Robolectric.buildActivity(GetPasskeyActivity::class.java, Intent()).create() }
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `the create activity registers the full provider without the module`() {
++        runCatching { Robolectric.buildActivity(CreatePasskeyActivity::class.java, Intent()).create() }
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `the credential provider service registers the full provider without the module`() {
++        Robolectric.buildService(PasskeyAutofillCredentialProviderService::class.java).create()
++
++        assertFullBouncyCastleFirst()
++    }
++}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/auth/AssertionCeremonyTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..8e2336688b1e7aea7446eb1a0b1e74c292710b25
@@ -2195,18 +2755,179 @@ index 0000000000000000000000000000000000000000..baacb92adb8c6e6f2d7df4ecc6efd6bd
 +        assertFalse(CreateCeremony.needsWrapPrompt(BiometricRequirement.WEAK_OR_CREDENTIAL, hasUnlockedCipher = true))
 +    }
 +}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/AssetLinksTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/AssetLinksTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..204e2178a1279d0e39c7d0ce2e1b6f1eb7f5defe
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/AssetLinksTest.kt
+@@ -0,0 +1,154 @@
++package co.algorand.passkeyautofill.credentials
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class AssetLinksTest {
++    private val pkg = "com.example.app"
++    private val certA = "AA:BB:CC:DD"
++    private val certB = "11:22:33:44"
++
++    private fun statements(
++        relation: String = AssetLinks.GET_LOGIN_CREDS,
++        packageName: String = pkg,
++        fingerprints: List<String> = listOf(certA),
++    ) = """
++        [{
++          "relation": ["$relation"],
++          "target": {
++            "namespace": "android_app",
++            "package_name": "$packageName",
++            "sha256_cert_fingerprints": [${fingerprints.joinToString(",") { "\"$it\"" }}]
++          }
++        }]
++    """.trimIndent()
++
++    @Test
++    fun `a statement granting login credentials to the app's package and cert matches`() {
++        assertTrue(AssetLinks.grantsLoginCredentials(statements(), pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `a statement that only handles URLs does not grant login credentials`() {
++        val json = statements(relation = "delegate_permission/common.handle_all_urls")
++        assertFalse(AssetLinks.grantsLoginCredentials(json, pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `a statement for another package does not match`() {
++        assertFalse(AssetLinks.grantsLoginCredentials(statements(packageName = "com.attacker"), pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `a statement for another signing cert does not match`() {
++        assertFalse(AssetLinks.grantsLoginCredentials(statements(), pkg, setOf(certB)))
++    }
++
++    @Test
++    fun `fingerprints compare case-insensitively`() {
++        val json = statements(fingerprints = listOf(certA.lowercase()))
++        assertTrue(AssetLinks.grantsLoginCredentials(json, pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `every signer of the app must be listed`() {
++        assertFalse(AssetLinks.grantsLoginCredentials(statements(), pkg, setOf(certA, certB)))
++        val both = statements(fingerprints = listOf(certA, certB))
++        assertTrue(AssetLinks.grantsLoginCredentials(both, pkg, setOf(certA, certB)))
++    }
++
++    @Test
++    fun `an app with no signers never matches`() {
++        assertFalse(AssetLinks.grantsLoginCredentials(statements(), pkg, emptySet()))
++    }
++
++    @Test
++    fun `malformed or non-array statement lists never match`() {
++        assertFalse(AssetLinks.grantsLoginCredentials("not json", pkg, setOf(certA)))
++        assertFalse(AssetLinks.grantsLoginCredentials("""{"relation":[]}""", pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `the statement list URL is only built for a plain host`() {
++        assertEquals("https://example.com/.well-known/assetlinks.json", AssetLinks.statementListUrl("example.com"))
++        assertNull(AssetLinks.statementListUrl("android:apk-key-hash:abc"))
++        assertNull(AssetLinks.statementListUrl("example.com:443"))
++        assertNull(AssetLinks.statementListUrl("example.com/evil"))
++        assertNull(AssetLinks.statementListUrl(""))
++        assertNull(AssetLinks.statementListUrl(" "))
++        assertNull(AssetLinks.statementListUrl("localhost"))
++        assertNull(AssetLinks.statementListUrl("192.168.1.10"))
++    }
++
++    @Test
++    fun `cert fingerprints are uppercase colon-separated SHA-256 hex`() {
++        assertEquals(
++            "E3:B0:C4:42:98:FC:1C:14:9A:FB:F4:C8:99:6F:B9:24:27:AE:41:E4:64:9B:93:4C:A4:95:99:1B:78:52:B8:55",
++            AssetLinks.certFingerprint(ByteArray(0)),
++        )
++    }
++
++    @Test
++    fun `a verified association is fetched once while fresh and again once stale`() {
++        var now = 0L
++        val fetched = mutableListOf<String>()
++        val verifier = AssetLinksVerifier(fetch = { fetched += it; statements() }, nowMs = { now })
++
++        assertTrue(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        now += AssetLinksVerifier.POSITIVE_TTL_MS - 1
++        assertTrue(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        assertEquals(1, fetched.size)
++
++        now += 1
++        assertTrue(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        assertEquals(listOf("https://example.com/.well-known/assetlinks.json"), fetched.distinct())
++        assertEquals(2, fetched.size)
++    }
++
++    @Test
++    fun `a failed fetch is not associated and is retried after the failure window`() {
++        var now = 0L
++        var calls = 0
++        var body: String? = null
++        val verifier = AssetLinksVerifier(fetch = { calls++; body }, nowMs = { now })
++
++        assertFalse(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        body = statements()
++        now += AssetLinksVerifier.FAILURE_TTL_MS - 1
++        assertFalse(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        assertEquals(1, calls)
++
++        now += 1
++        assertTrue(verifier.isAssociated("example.com", pkg, setOf(certA)))
++        assertEquals(2, calls)
++    }
++
++    @Test
++    fun `a fetch that throws is not associated`() {
++        val verifier = AssetLinksVerifier(fetch = { throw java.io.IOException("offline") })
++        assertFalse(verifier.isAssociated("example.com", pkg, setOf(certA)))
++    }
++
++    @Test
++    fun `the cache keeps only the most recently used sites`() {
++        val fetched = mutableListOf<String>()
++        val verifier = AssetLinksVerifier(fetch = { fetched += it; statements() }, nowMs = { 0L })
++
++        verifier.isAssociated("site0.example", pkg, setOf(certA))
++        for (i in 1..AssetLinksVerifier.MAX_CACHED_SITES) {
++            verifier.isAssociated("site$i.example", pkg, setOf(certA))
++        }
++        verifier.isAssociated("site0.example", pkg, setOf(certA))
++
++        assertEquals(2, fetched.count { it == "https://site0.example/.well-known/assetlinks.json" })
++    }
++
++    @Test
++    fun `an rpId that is not a plain host is refused without fetching`() {
++        val verifier = AssetLinksVerifier(fetch = { error("must not fetch $it") })
++        assertFalse(verifier.isAssociated("android:apk-key-hash:abc", pkg, setOf(certA)))
++    }
++}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..698cfbb169af0cb9a83a3bac7248d00d70b8a8bb
+index 0000000000000000000000000000000000000000..5468d35f7caec6d148a2b5b9a00ca314f3526e34
 --- /dev/null
 +++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositoryAssertionKeysTest.kt
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,550 @@
 +package co.algorand.passkeyautofill.credentials
 +
 +import android.content.Context
 +import android.util.Base64 as AndroidBase64
 +import co.algorand.passkeyautofill.auth.BiometricRequirement
 +import com.tencent.mmkv.MMKV
++import foundation.algorand.deterministicP256.DeterministicP256
 +import io.mockk.every
 +import io.mockk.mockk
 +import io.mockk.mockkObject
@@ -2462,6 +3183,110 @@ index 0000000000000000000000000000000000000000..698cfbb169af0cb9a83a3bac7248d00d
 +    }
 +
 +    @Test
++    fun `a credential with no material re-derives from its recorded parent after the main key moved`() {
++        val original = "original-parent"
++        val current = "current-parent"
++        storeParent(original, material = ORIGINAL_PARENT_MATERIAL)
++        storeParent(current, material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, current)
++        storeMetadata(biometricIv = null, parentKeyId = original)
++
++        val keys = repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++
++        assertArrayEquals(derivedFrom(ORIGINAL_PARENT_MATERIAL).public.encoded, keys!!.keyPair.public.encoded)
++    }
++
++    @Test
++    fun `a credential whose recorded parent is gone is not re-derived from another root`() {
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = "gone-parent")
++
++        val error = assertThrows(IllegalStateException::class.java) {
++            repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++        }
++        assertFalse(error is UserAuthenticationRequiredException)
++    }
++
++    @Test
++    fun `a credential whose recorded parent has lost its material is not re-derived from another root`() {
++        storeParent("original-parent", material = ORIGINAL_PARENT_MATERIAL)
++        keystoreRecords.remove(KeystoreRecords.materialKey("original-parent"))
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = "original-parent")
++
++        val error = assertThrows(IllegalStateException::class.java) {
++            repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++        }
++        assertFalse(error is UserAuthenticationRequiredException)
++    }
++
++    @Test
++    fun `a recorded parent that roots another scheme is not used`() {
++        storeParent("original-parent", material = ORIGINAL_PARENT_MATERIAL, scheme = KeystoreRecords.SCHEME_BIP32_ED25519)
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = "original-parent")
++
++        val error = assertThrows(IllegalStateException::class.java) {
++            repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++        }
++        assertFalse(error is UserAuthenticationRequiredException)
++    }
++
++    @Test
++    fun `PRF fails the assertion when the recorded parent is gone`() {
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = "gone-parent")
++        storeMaterial(storedKeyPair.private.encoded)
++
++        val error = assertThrows(IllegalStateException::class.java) {
++            repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = true)
++        }
++        assertFalse(error is UserAuthenticationRequiredException)
++    }
++
++    @Test
++    fun `PRF fails the assertion when the recorded parent's material is missing`() {
++        storeParent("original-parent", material = ORIGINAL_PARENT_MATERIAL)
++        keystoreRecords.remove(KeystoreRecords.materialKey("original-parent"))
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = "original-parent")
++        storeMaterial(storedKeyPair.private.encoded)
++
++        val error = assertThrows(IllegalStateException::class.java) {
++            repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = true)
++        }
++        assertFalse(error is UserAuthenticationRequiredException)
++    }
++
++    @Test
++    fun `a record with no parentKeyId still resolves PRF input by scheme`() {
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = null)
++        storeMaterial(storedKeyPair.private.encoded)
++
++        val keys = repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = true)
++
++        assertEquals("current-parent", keys!!.prfParentSecret!!.keyId)
++    }
++
++    @Test
++    fun `a record with no parentKeyId still re-derives by scheme`() {
++        storeParent("current-parent", material = CURRENT_PARENT_MATERIAL)
++        repository.saveMainKeyId(context, "current-parent")
++        storeMetadata(biometricIv = null, parentKeyId = null)
++
++        val keys = repository.openAssertionKeys(context, credentialId, encryptCipher(), includePrfSecret = false)
++
++        assertArrayEquals(derivedFrom(CURRENT_PARENT_MATERIAL).public.encoded, keys!!.keyPair.public.encoded)
++    }
++
++    @Test
 +    fun `a wrapped credential's unwrap is the proof for its PRF parent secret`() {
 +        val iv = storeWrappedCredential()
 +        val parent = ParentSecret("parent", KeystoreRecords.SCHEME_PBKDF2_P256, ByteArray(32) { 7 })
@@ -2606,14 +3431,21 @@ index 0000000000000000000000000000000000000000..698cfbb169af0cb9a83a3bac7248d00d
 +        keystoreRecords[KeystoreRecords.materialKey(storedId)] = KeystoreRecords.sealMaterial(masterKey, material)
 +    }
 +
-+    private fun storeParent(id: String) {
++    private fun storeParent(
++        id: String,
++        material: ByteArray = ByteArray(64) { 7 },
++        scheme: String = KeystoreRecords.SCHEME_PBKDF2_P256,
++    ) {
 +        keystoreRecords[KeystoreRecords.metadataKey(id)] = JSONObject()
 +            .put("id", id)
 +            .put("type", KeystoreRecords.TYPE_HD_ROOT_KEY)
-+            .put("metadata", JSONObject().put("scheme", KeystoreRecords.SCHEME_PBKDF2_P256))
++            .put("metadata", JSONObject().put("scheme", scheme))
 +            .toString()
-+        keystoreRecords[KeystoreRecords.materialKey(id)] = KeystoreRecords.sealMaterial(masterKey, ByteArray(64) { 7 })
++        keystoreRecords[KeystoreRecords.materialKey(id)] = KeystoreRecords.sealMaterial(masterKey, material)
 +    }
++
++    private fun derivedFrom(parentMaterial: ByteArray): KeyPair =
++        DeterministicP256().genDomainSpecificKeypair(parentMaterial.copyOf(), ORIGIN, USER_HANDLE.lowercase())
 +
 +    private fun encryptCipher(): Cipher =
 +        Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, biometricKey) }
@@ -2635,6 +3467,8 @@ index 0000000000000000000000000000000000000000..698cfbb169af0cb9a83a3bac7248d00d
 +    private companion object {
 +        const val ORIGIN = "https://example.com"
 +        const val USER_HANDLE = "alice"
++        val ORIGINAL_PARENT_MATERIAL = ByteArray(64) { 1 }
++        val CURRENT_PARENT_MATERIAL = ByteArray(64) { 2 }
 +    }
 +}
 diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositorySaveTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/CredentialRepositorySaveTest.kt
@@ -2822,6 +3656,200 @@ index 0000000000000000000000000000000000000000..3d0f465dc7a81a648c0a66135ca11c0f
 +    @Test
 +    fun `an unknown key alias is an unreadable record`() {
 +        assertThrows(IllegalStateException::class.java) { keystoreAliasFor("v9") }
++    }
++}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e002a7528d633515cc740384a30def2306bba192
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/credentials/RelyingPartyTest.kt
+@@ -0,0 +1,110 @@
++package co.algorand.passkeyautofill.credentials
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class RelyingPartyTest {
++    private val ownOrigin = "android:apk-key-hash:callerApp"
++    private val otherAppOrigin = "android:apk-key-hash:otherApp"
++
++    private fun prfRequestFor(rpId: String) = """
++        {
++          "challenge": "Y2hhbGxlbmdl",
++          "rpId": "$rpId",
++          "extensions": { "prf": { "eval": { "first": "c2l0ZS1wdWJsaWMtc2FsdA" } } }
++        }
++    """.trimIndent()
++
++    private fun neverAsked(): (String) -> Boolean = { error("association must not be checked for $it") }
++
++    @Test
++    fun `an unassociated native caller asking for another site's PRF gets no relying party`() {
++        val checked = mutableListOf<String>()
++        val rpId = RelyingParty.authorizedRpId(
++            prfRequestFor("example.com"),
++            ownOrigin,
++            isPrivilegedBrowser = false,
++        ) { checked += it; false }
++
++        assertNull(rpId)
++        assertEquals(listOf("example.com"), checked)
++    }
++
++    @Test
++    fun `a native caller the site lists in its asset links may act for it`() {
++        val rpId = RelyingParty.authorizedRpId(
++            prfRequestFor("Example.com"),
++            ownOrigin,
++            isPrivilegedBrowser = false,
++        ) { it == "example.com" }
++
++        assertEquals("example.com", rpId)
++    }
++
++    @Test
++    fun `a privileged browser may act for the site it names without an association check`() {
++        val rpId = RelyingParty.authorizedRpId(
++            prfRequestFor("example.com"),
++            "https://example.com",
++            isPrivilegedBrowser = true,
++            isAssociatedWith = neverAsked(),
++        )
++
++        assertEquals("example.com", rpId)
++    }
++
++    @Test
++    fun `a request naming no relying party is scoped to the caller's own origin`() {
++        val rpId = RelyingParty.authorizedRpId(
++            """{"challenge":"Y2hhbGxlbmdl"}""",
++            ownOrigin,
++            isPrivilegedBrowser = false,
++            isAssociatedWith = neverAsked(),
++        )
++
++        assertEquals(ownOrigin, rpId)
++    }
++
++    @Test
++    fun `a native caller may name its own app origin`() {
++        val rpId = RelyingParty.authorizedRpId(
++            prfRequestFor(ownOrigin),
++            ownOrigin,
++            isPrivilegedBrowser = false,
++            isAssociatedWith = neverAsked(),
++        )
++
++        assertEquals(ownOrigin, rpId)
++    }
++
++    @Test
++    fun `a native caller naming another app's origin is refused even if association would pass`() {
++        val rpId = RelyingParty.authorizedRpId(
++            prfRequestFor(otherAppOrigin),
++            ownOrigin,
++            isPrivilegedBrowser = false,
++        ) { true }
++
++        assertNull(rpId)
++    }
++
++    @Test
++    fun `a malformed request from an unidentifiable caller gets no relying party`() {
++        val rpId = RelyingParty.authorizedRpId(
++            "not json",
++            null,
++            isPrivilegedBrowser = false,
++            isAssociatedWith = neverAsked(),
++        )
++
++        assertNull(rpId)
++    }
++
++    @Test
++    fun `the target relying party is the one a request names, else the caller's own origin`() {
++        assertEquals("example.com", RelyingParty.targetRpId(prfRequestFor("Example.com"), ownOrigin))
++        assertEquals(ownOrigin, RelyingParty.targetRpId("""{"challenge":"Y2hhbGxlbmdl"}""", ownOrigin))
++        assertNull(RelyingParty.targetRpId("not json", null))
++    }
++}
+diff --git a/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt b/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae129ffa6d62968443e82afe6b09ddaa154f41db
+--- /dev/null
++++ b/android/src/test/java/co/algorand/passkeyautofill/utils/BouncyCastleRegistrationTest.kt
+@@ -0,0 +1,72 @@
++package co.algorand.passkeyautofill.utils
++
++import java.security.Provider
++import java.security.Security
++import java.security.Signature
++import org.bouncycastle.jce.provider.BouncyCastleProvider
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertSame
++import org.junit.Assert.assertTrue
++import org.junit.Before
++import org.junit.Test
++
++/** Stands in for Android's reduced provider: it takes the `BC` name but offers no services. */
++@Suppress("DEPRECATION")
++internal class ReducedBouncyCastleStandIn : Provider(BouncyCastleProvider.PROVIDER_NAME, 1.0, "reduced BC stand-in")
++
++internal fun assertFullBouncyCastleFirst() {
++    assertTrue(Security.getProviders().first() is BouncyCastleProvider)
++    assertTrue(Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) is BouncyCastleProvider)
++    assertEquals(
++        BouncyCastleProvider.PROVIDER_NAME,
++        Signature.getInstance("SHA256withECDSA", BouncyCastleProvider.PROVIDER_NAME).provider.name,
++    )
++}
++
++class BouncyCastleRegistrationTest {
++    @Before
++    fun setUp() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    @After
++    fun tearDown() {
++        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
++    }
++
++    @Test
++    fun `registers the full provider first when none is registered`() {
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `replaces a reduced provider registered under the same name`() {
++        Security.insertProviderAt(ReducedBouncyCastleStandIn(), 1)
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `moves the full provider first when it is registered further down`() {
++        Security.addProvider(BouncyCastleProvider())
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertFullBouncyCastleFirst()
++    }
++
++    @Test
++    fun `a second call keeps the provider already in place`() {
++        BouncyCastleRegistration.ensureRegistered()
++        val registered = Security.getProviders().first()
++
++        BouncyCastleRegistration.ensureRegistered()
++
++        assertSame(registered, Security.getProviders().first())
 +    }
 +}
 diff --git a/app.plugin.js b/app.plugin.js

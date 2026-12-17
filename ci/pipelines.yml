@@ -8,8 +8,12 @@
 # that prefix and injects it under both the prefixed and the bare name, so
 # those must be stored prefixed in secrets.env — see docs/RUNNING.md in pera-ci.
 #
-# Names tools/dev/generate-config.sh can also bake, left out on purpose: algod/indexer/
-# genesis/explorer/support/legal URLs, ALGOD_API_KEY, INDEXER_API_KEY, the
+# The algod/indexer URLs are declared because a production prebuild refuses any
+# that isn't https under a pinned domain (apps/mobile/plugins/withTlsPinning.js),
+# and their algonode defaults aren't.
+#
+# Names tools/dev/generate-config.sh can also bake, left out on purpose: genesis/
+# explorer/support/legal URLs, ALGOD_API_KEY, INDEXER_API_KEY, the
 # Bidali/Baanx base URLs and the card USDC asset ids all carry safe non-empty
 # defaults in packages/config/src/main.ts; APP_STORE_APPLE_ID and the
 # Firebase Web SDK/GA4/Sentry vars are iOS- and browser-extension-only (see
@@ -26,6 +30,10 @@ _android_secrets: &android_secrets
   - SLACK_WEBHOOK_URL
   - MAINNET_BACKEND_URL
   - TESTNET_BACKEND_URL
+  - MAINNET_ALGOD_URL
+  - TESTNET_ALGOD_URL
+  - MAINNET_INDEXER_URL
+  - TESTNET_INDEXER_URL
   - BACKEND_API_KEY
   - BACKUP_BASE_URL
   - REOWN_PROJECT_ID
@@ -82,6 +90,10 @@ _ios_secrets: &ios_secrets
   - SLACK_WEBHOOK_URL
   - MAINNET_BACKEND_URL
   - TESTNET_BACKEND_URL
+  - MAINNET_ALGOD_URL
+  - TESTNET_ALGOD_URL
+  - MAINNET_INDEXER_URL
+  - TESTNET_INDEXER_URL
   - BACKEND_API_KEY
   - BACKUP_BASE_URL
   - REOWN_PROJECT_ID
@@ -125,6 +137,10 @@ _ios_firebase_secrets: &ios_firebase_secrets
   - SLACK_WEBHOOK_URL
   - MAINNET_BACKEND_URL
   - TESTNET_BACKEND_URL
+  - MAINNET_ALGOD_URL
+  - TESTNET_ALGOD_URL
+  - MAINNET_INDEXER_URL
+  - TESTNET_INDEXER_URL
   - BACKEND_API_KEY
   - BACKUP_BASE_URL
   - REOWN_PROJECT_ID

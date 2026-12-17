@@ -61,7 +61,6 @@ const NATIVE_MODULES: ReadonlyMap<string, string> = new Map([
     ['react-native-quick-base64', NATIVE],
     ['react-native-rate-app', NATIVE],
     ['react-native-share', NATIVE],
-    ['react-native-ssl-public-key-pinning', NATIVE],
     [
         'react-native',
         'the runtime every native module is compiled against; moves only with the Expo SDK',

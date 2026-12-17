@@ -28,7 +28,6 @@ export const RemoteConfigKeys = {
     enable_pera_card: 'enable_pera_card',
     enable_card_auto_funding: 'enable_card_auto_funding',
     enable_card_push_provisioning: 'enable_card_push_provisioning',
-    enable_ssl_pinning_pera_api: 'enable_ssl_pinning_pera_api',
     enable_language_selection: 'enable_language_selection',
     enable_gift_cards: 'enable_gift_cards',
     active_locales: 'active_locales',
@@ -81,13 +80,6 @@ export const RemoteConfigDefaults: Readonly<
     // keep the flow dormant regardless until Pera is accredited, so the flag
     // can stay on in dev/staging via `readBooleanFlagBuildDefault`.
     enable_card_push_provisioning: false,
-    // SSL public-key pinning for perawallet.app API hosts. getBooleanValue only
-    // trusts genuinely fetched values, so pinning stays OFF until Firebase has
-    // delivered an explicit true at least once (fetched values persist across
-    // launches) — and flipping the flag off in the console is the remote kill
-    // switch: Firebase's own hosts are never pinned, so a broken pin set cannot
-    // lock the app out of receiving the disable.
-    enable_ssl_pinning_pera_api: false,
     // Dark-launched: the Settings language picker exists but stays hidden
     // until Remote Config explicitly turns it on. Off everywhere — no
     // dev/staging carve-out — because the backend hasn't populated

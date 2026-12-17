@@ -160,7 +160,9 @@ remote config, so a change to the repo cannot supply its own expected value.
 Changing the template or redeploying a card app means running
 `pnpm check:autodraw-hash --print` and updating the matching secrets in the same
 change. A stale template pin fails the build; a stale program pin only shows on
-the device, as Auto Funding failing closed.
+the device, as Auto Funding failing closed. The mainnet app ids and program
+hash may all be left empty, but `tools/dev/validate-env.sh` fails a release
+build that sets only some of them.
 
 ## Credits
 

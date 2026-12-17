@@ -52,6 +52,9 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 getAvailability: vi.fn().mockResolvedValue('unknown'),
                 getSecurityLevel: vi.fn().mockResolvedValue('none'),
                 checkEnrollmentBinding: vi.fn().mockResolvedValue('valid'),
+                checkLegacyEnrollmentBinding: vi
+                    .fn()
+                    .mockResolvedValue('absent'),
                 clearEnrollmentBinding: vi.fn().mockResolvedValue(undefined),
                 armBiometricBinding: vi.fn().mockResolvedValue(null),
                 unwrapBiometricToken: vi.fn().mockResolvedValue({
@@ -211,6 +214,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
             getAvailability: vi.fn().mockResolvedValue('unknown'),
             getSecurityLevel: vi.fn().mockResolvedValue('none'),
             checkEnrollmentBinding: vi.fn().mockResolvedValue('valid'),
+            checkLegacyEnrollmentBinding: vi.fn().mockResolvedValue('absent'),
             clearEnrollmentBinding: vi.fn().mockResolvedValue(undefined),
             armBiometricBinding: vi.fn().mockResolvedValue(null),
             unwrapBiometricToken: vi

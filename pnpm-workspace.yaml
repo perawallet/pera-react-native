@@ -142,7 +142,6 @@ catalog:
   react-native-mmkv: 4.3.2
   react-native-quick-base64: 3.0.3
   react-native-quick-crypto: 1.1.10
-  react-native-ssl-public-key-pinning: 1.2.6
   tsx: ^4.22.3
   tweetnacl: ^1.0.3
   typescript: ^7.0.2
@@ -318,7 +317,7 @@ patchedDependencies:
   # version bump must keep both even after upstream can keep a key out of
   # StrongBox, which is when the TEE copy can go.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Seven unrelated reasons, none configurable through plugin options:
+  # Eight unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -343,6 +342,11 @@ patchedDependencies:
   #   master key (its Keystore wrapping key and encrypted mirror) and rejects
   #   when it could not, so a wipe reports a key it left behind. Upstream keeps
   #   the copy and swallows errors.
+  # - The Android passkey activities and provider service swap Android's
+  #   reduced `BC` provider for the full BouncyCastle one themselves. Upstream
+  #   does it only in the module's `init`, which never runs in a process
+  #   Credential Manager starts for a passkey request, so a cold sign-in throws
+  #   `NoSuchAlgorithmException`.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
@@ -462,6 +466,11 @@ overrides:
   # prebuilt Constants.manifest" archive phase. A direct spec can't hold these
   # down (the float is inside the dependents' ranges), so pin them here.
   expo-constants: 58.0.13
+  # Ledger pins semver exactly, and even the newest @ledgerhq/hw-app-eth pins
+  # 7.8.5, inside GHSA-rfgr-cjwv-66j6 (ReDoS, patched in 7.8.6). Drop these once
+  # every Ledger package we resolve pins 7.8.6 or later.
+  '@ledgerhq/devices>semver': 7.8.6
+  '@ledgerhq/hw-app-eth>semver': 7.8.6
   # One copy only, for the same reason as algosdk and wallet-provider: two
   # @types/react mean two ref/JSX type universes, and
   # `React.ComponentRef<typeof PWFlatList>` collapses to `never` the moment a

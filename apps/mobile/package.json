@@ -184,7 +184,6 @@
     "react-native-safe-area-context": "5.10.1",
     "react-native-screens": "4.30.0",
     "react-native-share": "12.3.1",
-    "react-native-ssl-public-key-pinning": "catalog:",
     "react-native-svg": "15.16.2",
     "react-native-vision-camera": "5.2.3",
     "react-native-vision-camera-barcode-scanner": "5.2.3",

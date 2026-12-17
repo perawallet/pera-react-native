@@ -14,7 +14,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { createHash } from 'crypto'
-import { bytesToHex } from '@perawallet/wallet-core-shared'
+import { bytesToHex, type Nullable } from '@perawallet/wallet-core-shared'
 import { MemoryMonotonicClockService } from '@test-utils/monotonic-clock'
 
 const kmsMocks = vi.hoisted(() => ({
@@ -41,6 +41,7 @@ const mockCheckBiometricsAvailable = vi.fn()
 const mockGetAvailability = vi.fn()
 const mockGetSecurityLevel = vi.fn()
 const mockCheckEnrollmentBinding = vi.fn()
+const mockCheckLegacyEnrollmentBinding = vi.fn()
 const mockClearEnrollmentBinding = vi.fn()
 
 const mockBiometricsService = {
@@ -49,6 +50,7 @@ const mockBiometricsService = {
     getSecurityLevel: mockGetSecurityLevel,
     getSupportedBiometricType: vi.fn(),
     checkEnrollmentBinding: mockCheckEnrollmentBinding,
+    checkLegacyEnrollmentBinding: mockCheckLegacyEnrollmentBinding,
     clearEnrollmentBinding: mockClearEnrollmentBinding,
     armBiometricBinding: vi.fn().mockResolvedValue(null),
     unwrapBiometricToken: vi
@@ -217,6 +219,8 @@ describe('useBiometrics', () => {
         mockGetAvailability.mockResolvedValue('available')
         mockGetSecurityLevel.mockResolvedValue('strong')
         mockCheckEnrollmentBinding.mockResolvedValue('valid')
+        // What an upgrade from a build that never armed a binding reads.
+        mockCheckLegacyEnrollmentBinding.mockResolvedValue('absent')
         unlockSession({ success: false, reason: 'unavailable' })
     })
 
@@ -1249,6 +1253,119 @@ describe('useBiometrics', () => {
             expect(useSecurityStore.getState().isBiometricRearmPending).toBe(
                 true,
             )
+        })
+
+        test('drops the opt-in with an explanation when a biometric was enrolled since the old build armed its binding', async () => {
+            let hasLegacy = true
+            kmsMocks.hasSecret.mockImplementation(
+                (id: string) =>
+                    id === LEGACY_BIOMETRIC_BLOB_KEY_ID && hasLegacy,
+            )
+            kmsMocks.removeSecret.mockImplementation(async (id: string) => {
+                if (id === LEGACY_BIOMETRIC_BLOB_KEY_ID) hasLegacy = false
+            })
+            mockCheckLegacyEnrollmentBinding.mockResolvedValue('changed')
+
+            const { result } = renderHook(() => useBiometrics())
+            const enabled = await act(() =>
+                result.current.checkBiometricsEnabled(),
+            )
+
+            expect(enabled).toBe(false)
+            expect(result.current.disabledReason).toBe('enrollment-changed')
+            expect(useSecurityStore.getState().isBiometricRearmPending).toBe(
+                false,
+            )
+            expect(kmsMocks.removeSecret).toHaveBeenCalledWith(
+                LEGACY_BIOMETRIC_BLOB_KEY_ID,
+            )
+            expect(mockClearEnrollmentBinding).toHaveBeenCalled()
+
+            await act(() => result.current.completePendingBiometricRearm())
+            expect(
+                mockBiometricsService.armBiometricBinding,
+            ).not.toHaveBeenCalled()
+        })
+
+        test('persists the explanation before destroying anything on a changed reading', async () => {
+            kmsMocks.hasSecret.mockImplementation(
+                (id: string) => id === LEGACY_BIOMETRIC_BLOB_KEY_ID,
+            )
+            mockCheckLegacyEnrollmentBinding.mockResolvedValue('changed')
+            const reasonAtFirstRemoval: unknown[] = []
+            kmsMocks.removeSecret.mockImplementation(async () => {
+                reasonAtFirstRemoval.push(
+                    useSecurityStore.getState().biometricsDisabledReason,
+                )
+            })
+
+            const { result } = renderHook(() => useBiometrics())
+            await act(() => result.current.checkBiometricsEnabled())
+
+            expect(reasonAtFirstRemoval[0]).toBe('enrollment-changed')
+        })
+
+        test.each(['valid', 'absent', 'unavailable'] as const)(
+            'keeps the silent re-arm when the old evidence reads %j',
+            async reading => {
+                kmsMocks.hasSecret.mockImplementation(
+                    (id: string) => id === LEGACY_BIOMETRIC_BLOB_KEY_ID,
+                )
+                mockCheckLegacyEnrollmentBinding.mockResolvedValue(reading)
+
+                const { result } = renderHook(() => useBiometrics())
+                await act(() => result.current.checkBiometricsEnabled())
+
+                expect(result.current.disabledReason).toBeNull()
+                expect(
+                    useSecurityStore.getState().isBiometricRearmPending,
+                ).toBe(true)
+                expect(kmsMocks.removeSecret).toHaveBeenCalledWith(
+                    LEGACY_BIOMETRIC_BLOB_KEY_ID,
+                )
+            },
+        )
+
+        test('keeps the silent re-arm when the old evidence cannot be read', async () => {
+            kmsMocks.hasSecret.mockImplementation(
+                (id: string) => id === LEGACY_BIOMETRIC_BLOB_KEY_ID,
+            )
+            mockCheckLegacyEnrollmentBinding.mockRejectedValue(
+                new Error('bridge'),
+            )
+
+            const { result } = renderHook(() => useBiometrics())
+            await act(() => result.current.checkBiometricsEnabled())
+
+            expect(result.current.disabledReason).toBeNull()
+            expect(useSecurityStore.getState().isBiometricRearmPending).toBe(
+                true,
+            )
+        })
+
+        test('reads the old evidence before the sweep touches the blob or the binding', async () => {
+            kmsMocks.hasSecret.mockImplementation(
+                (id: string) => id === LEGACY_BIOMETRIC_BLOB_KEY_ID,
+            )
+            let pendingAtRead: Nullable<boolean> = null
+            mockCheckLegacyEnrollmentBinding.mockImplementation(async () => {
+                pendingAtRead =
+                    useSecurityStore.getState().isBiometricRearmPending
+                return 'absent'
+            })
+
+            const { result } = renderHook(() => useBiometrics())
+            await act(() => result.current.checkBiometricsEnabled())
+
+            const [readOrder] =
+                mockCheckLegacyEnrollmentBinding.mock.invocationCallOrder
+            expect(readOrder).toBeLessThan(
+                kmsMocks.removeSecret.mock.invocationCallOrder[0],
+            )
+            expect(readOrder).toBeLessThan(
+                mockClearEnrollmentBinding.mock.invocationCallOrder[0],
+            )
+            expect(pendingAtRead).toBe(false)
         })
 
         test('does not re-arm for an unlock that lands mid-sweep', async () => {

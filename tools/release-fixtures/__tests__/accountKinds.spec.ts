@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import {
     ACCOUNTS_STORE_KEY,
     accountKindsOf,
+    accountsOf,
     readAccountsBlob,
 } from '../accountKinds'
 import type { KeystoreRecord } from '../keystoreRecords'
@@ -28,7 +29,13 @@ const snapshotWithStore = (raw: string): CapturedSnapshot => ({
 const snapshotOf = (custodies: unknown[]): CapturedSnapshot =>
     snapshotWithStore(
         JSON.stringify({
-            state: { accounts: custodies.map(custody => ({ custody })) },
+            state: {
+                accounts: custodies.map((custody, index) => ({
+                    id: `id-${index}`,
+                    custody,
+                    chains: { algorand: { address: `ADDR${index}` } },
+                })),
+            },
             version: 3,
         }),
     )
@@ -75,6 +82,60 @@ describe('accountKindsOf', () => {
         expect(
             accountKindsOf({ mmkv: {}, keychain: {}, databaseSql: '' }, []),
         ).toEqual([])
+    })
+})
+
+describe('accountsOf', () => {
+    it('reads id, address, kind and key pair id of each account', () => {
+        const snapshot = snapshotWithStore(
+            JSON.stringify({
+                state: {
+                    accounts: [
+                        {
+                            id: 'a',
+                            custody: { kind: 'local', seed: 'bip39' },
+                            chains: {
+                                algorand: { address: 'AAA', keyPairId: 'k-1' },
+                            },
+                        },
+                        {
+                            id: 'b',
+                            custody: { kind: 'watch' },
+                            chains: { algorand: { address: 'BBB' } },
+                        },
+                    ],
+                },
+                version: 7,
+            }),
+        )
+
+        expect(accountsOf(snapshot)).toEqual([
+            { id: 'a', address: 'AAA', kind: 'hd', keyPairId: 'k-1' },
+            { id: 'b', address: 'BBB', kind: 'watch', keyPairId: null },
+        ])
+    })
+
+    it('leaves out an account with no Algorand address or an unknown custody', () => {
+        const snapshot = snapshotWithStore(
+            JSON.stringify({
+                state: {
+                    accounts: [
+                        { id: 'a', custody: { kind: 'watch' }, chains: {} },
+                        {
+                            id: 'b',
+                            custody: { kind: 'other' },
+                            chains: { algorand: { address: 'BBB' } },
+                        },
+                    ],
+                },
+                version: 7,
+            }),
+        )
+
+        expect(accountsOf(snapshot)).toEqual([])
+        expect(accountsOf({ mmkv: {}, keychain: {}, databaseSql: '' })).toEqual(
+            [],
+        )
     })
 })
 

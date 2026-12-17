@@ -32,6 +32,9 @@ describe('capability stubs', () => {
             new ChromeBiometricsService().checkEnrollmentBinding(),
         ).resolves.toBe('unavailable')
         await expect(
+            new ChromeBiometricsService().checkLegacyEnrollmentBinding(),
+        ).resolves.toBe('unavailable')
+        await expect(
             new ChromeAgeGateService().requestAgeRange(18),
         ).resolves.toEqual({ status: 'unknown', source: 'self-declared' })
         await expect(

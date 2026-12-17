@@ -116,12 +116,12 @@ const swords = () =>
             verification_tier: 'verified',
         },
         primary_image: {
-            url: 'https://nft.pera.test/items/10.png',
+            url: 'https://nft-cdn.alchemy.com/eth-mainnet/items/10.png',
             preview_url: null,
         },
         media: [
             {
-                url: 'https://nft.pera.test/items/10.png',
+                url: 'https://nft-cdn.alchemy.com/eth-mainnet/items/10.png',
                 preview_url: null,
                 mime_type: null,
             },
@@ -212,13 +212,13 @@ describe('Flow: an Ethereum account with NFTs', () => {
             [APE_ID]: {
                 title: 'Bored Ape #1234',
                 collection: 'Bored Ape Yacht Club',
-                image: 'https://nft.pera.test/bayc/1234-preview.png',
+                image: 'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
                 amount: '1',
             },
             [ITEM_ID]: {
                 title: 'Item #10',
                 collection: 'Items',
-                image: 'https://nft.pera.test/items/10.png',
+                image: 'https://nft-cdn.alchemy.com/eth-mainnet/items/10.png',
                 amount: '3',
             },
         })

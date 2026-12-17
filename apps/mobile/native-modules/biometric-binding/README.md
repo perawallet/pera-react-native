@@ -33,6 +33,12 @@ Surface:
 - `checkBinding()` → `'valid' | 'changed' | 'absent' | 'unavailable'`. Never
   prompts; it runs on every mount of `useBiometrics`. Only `'changed'` is an
   affirmative report that the set was modified.
+- `checkLegacyBinding()` → same statuses, for the evidence a build from before
+  these keys left: Android's canary at the same alias (it delegates to
+  `checkBinding`, which probes the canary first), iOS's SHA-256 of
+  `evaluatedPolicyDomainState` in the Keychain item `pera.biometricEnrollmentBinding`
+  / `domain-state`. Read-only and silent. The upgrade sweep reads it before
+  `clearBinding` destroys it, and only `'changed'` drops the opt-in.
 - `clearBinding()` destroys the key.
 
 What JavaScript does with a rejection is decided in
@@ -68,7 +74,8 @@ between does not reset the count), and every other code keeps it.
   transient refusal, so JS counts it rather than acting on one.
 - Nothing is stored outside the key itself. A Keychain item would outlive app
   deletion while the App Group MMKV does not, so it would eventually claim a key
-  that is gone.
+  that is gone. The old build's digest item is only read (`checkLegacyBinding`)
+  and deleted (with the key), never written.
 
 ## Android: AndroidKeyStore RSA pair plus an AES canary
 
@@ -212,7 +219,11 @@ about `armBinding` or an unwrap; every step below needs physical hardware.
     on, the next lock shows one biometric sheet and it unlocks. Kill the app
     before ever entering the PIN and reopen: the re-arm must still happen on
     the first PIN entry. Force the arm to fail (no biometric enrolled at that
-    moment) and confirm the "set up again" offer appears instead.
+    moment) and confirm the "set up again" offer appears instead. Then, on
+    each platform, enable biometrics on that old build, enroll another
+    fingerprint or Face ID appearance, and upgrade: the first launch must show
+    the "biometric settings changed" explanation and entering the PIN must not
+    turn biometrics back on.
 14. Legacy import: arm the binding on the import path, where no user is present
     to complete a ceremony, and confirm it succeeds — this is the path that
     depends on the wrap needing only the public key.

@@ -131,6 +131,8 @@ private final class UnwrapSession: @unchecked Sendable {
 public class PeraBiometricBindingModule: Module {
   private static let keyTag = "pera.biometric.unlock".data(using: .utf8)!
   private static let logTag = "PeraBiometricBinding"
+  private static let legacyBindingService = "pera.biometricEnrollmentBinding"
+  private static let legacyBindingAccount = "domain-state"
 
   public func definition() -> ModuleDefinition {
     Name("PeraBiometricBinding")
@@ -299,6 +301,15 @@ public class PeraBiometricBindingModule: Module {
       }
     }
 
+    // The digest builds before the Secure Enclave key left behind. Read before
+    // `clearBinding` deletes it, so an enrollment changed since then is not
+    // adopted by the upgrade. Never prompts, never writes.
+    AsyncFunction("checkLegacyBinding") { () -> String in
+      guard let stored = Self.loadLegacyEnrollmentDigest() else { return "absent" }
+      guard let current = Self.currentEnrollmentDigest() else { return "unavailable" }
+      return current == stored ? "valid" : "changed"
+    }
+
     AsyncFunction("clearBinding") { () -> Void in
       Self.deleteKeyPair()
     }
@@ -414,9 +425,43 @@ public class PeraBiometricBindingModule: Module {
   private static func deleteLegacyEnrollmentBindingItem() {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "pera.biometricEnrollmentBinding",
+      kSecAttrService as String: legacyBindingService,
     ]
     SecItemDelete(query as CFDictionary)
+  }
+
+  private static func loadLegacyEnrollmentDigest() -> Data? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: legacyBindingService,
+      kSecAttrAccount as String: legacyBindingAccount,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else {
+      return nil
+    }
+    return item as? Data
+  }
+
+  /// Has to match what the old build stored: a SHA-256 of
+  /// `evaluatedPolicyDomainState`, which is only populated once
+  /// `canEvaluatePolicy` has run on that context. `domainState` would hash
+  /// differently, so the deprecated property stays.
+  private static func currentEnrollmentDigest() -> Data? {
+    let context = LAContext()
+    var error: NSError?
+    guard
+      context.canEvaluatePolicy(
+        .deviceOwnerAuthenticationWithBiometrics,
+        error: &error
+      ),
+      let state = context.evaluatedPolicyDomainState
+    else {
+      return nil
+    }
+    return Data(SHA256.hash(data: state))
   }
 
   /// Takes the `+1` reference the `Sec*` calls hand back; leaving it would leak

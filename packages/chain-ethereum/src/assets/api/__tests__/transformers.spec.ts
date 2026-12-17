@@ -179,11 +179,12 @@ describe('toNftAsset', () => {
                 type: 'collectible',
                 isUnique: true,
                 verificationTier: 'verified',
-                logo: 'https://nft.pera.test/bayc/1234-preview.png',
+                logo: 'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
                 collectible: {
                     title: 'Bored Ape #1234',
                     standard: 'erc721',
-                    primaryImage: 'https://nft.pera.test/bayc/1234-preview.png',
+                    primaryImage:
+                        'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
                     mediaType: 'image',
                     collection: { name: 'Bored Ape Yacht Club' },
                     traits: [
@@ -192,9 +193,10 @@ describe('toNftAsset', () => {
                     media: [
                         {
                             type: 'image',
-                            downloadUrl: 'https://nft.pera.test/bayc/1234.png',
+                            downloadUrl:
+                                'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234.png',
                             previewUrl:
-                                'https://nft.pera.test/bayc/1234-preview.png',
+                                'https://nft-cdn.alchemy.com/eth-mainnet/bayc/1234-preview.png',
                             extension: 'png',
                         },
                     ],
@@ -298,11 +300,13 @@ describe('nftItemSchema', () => {
     it('reads a missing preview_url as null and a null balance as no balance', () => {
         const parsed = nftItemSchema.parse({
             ...evmNftItem({ balance: null }),
-            primary_image: { url: 'https://nft.pera.test/1.png' },
+            primary_image: {
+                url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
+            },
         })
 
         expect(parsed.primary_image).toEqual({
-            url: 'https://nft.pera.test/1.png',
+            url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
             preview_url: null,
         })
         expect(parsed.balance).toBeNull()
@@ -316,7 +320,7 @@ describe('nftItemSchema', () => {
                 { trait_type: 'Bad', value: { nested: true } },
             ],
             media: [
-                { url: 'https://nft.pera.test/a.png' },
+                { url: 'https://nft-cdn.alchemy.com/eth-mainnet/a.png' },
                 { url: 5 },
                 { url: 'ipfs://x' },
             ],
@@ -324,7 +328,7 @@ describe('nftItemSchema', () => {
 
         expect(parsed.traits).toEqual([{ trait_type: 'Good', value: '7' }])
         expect(parsed.media.map(entry => entry.url)).toEqual([
-            'https://nft.pera.test/a.png',
+            'https://nft-cdn.alchemy.com/eth-mainnet/a.png',
         ])
     })
 })
@@ -343,7 +347,7 @@ describe('toNftAsset media', () => {
         const media = mediaOf({
             media: [
                 {
-                    url: 'https://nft.pera.test/other',
+                    url: 'https://nft-cdn.alchemy.com/eth-mainnet/other',
                     preview_url: null,
                     mime_type: mime,
                 },
@@ -356,17 +360,17 @@ describe('toNftAsset media', () => {
     it('reads an untyped entry as an image only at the primary image, with the URL extension', () => {
         const media = mediaOf({
             primary_image: {
-                url: 'https://nft.pera.test/1.PNG',
+                url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.PNG',
                 preview_url: null,
             },
             media: [
                 {
-                    url: 'https://nft.pera.test/1.PNG',
+                    url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.PNG',
                     preview_url: null,
                     mime_type: null,
                 },
                 {
-                    url: 'https://nft.pera.test/other',
+                    url: 'https://nft-cdn.alchemy.com/eth-mainnet/other',
                     preview_url: null,
                     mime_type: null,
                 },
@@ -383,7 +387,7 @@ describe('toNftAsset media', () => {
         const asset = toNftAsset(
             nft({
                 primary_image: {
-                    url: 'https://nft.pera.test/1.png',
+                    url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
                     preview_url: null,
                 },
             }),
@@ -392,8 +396,109 @@ describe('toNftAsset media', () => {
         )
 
         expect(asset?.peraMetadata?.collectible?.primaryImage).toBe(
-            'https://nft.pera.test/1.png',
+            'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
         )
+    })
+})
+
+describe('NFT media hosts', () => {
+    const THIRD_PARTY = 'https://media.nft-author.example'
+    const collectibleOf = (overrides: Partial<NftItemResponse>) =>
+        toNftAsset(nft(overrides), MAINNET, ETHEREUM)?.peraMetadata
+
+    it('drops a third-party primary image, preview and media entry', () => {
+        const meta = collectibleOf({
+            primary_image: {
+                url: `${THIRD_PARTY}/1.png`,
+                preview_url: `${THIRD_PARTY}/1-preview.png`,
+            },
+            media: [
+                {
+                    url: `${THIRD_PARTY}/1.mp4`,
+                    preview_url: `${THIRD_PARTY}/1-poster.png`,
+                    mime_type: 'video/mp4',
+                },
+            ],
+        })
+
+        expect(meta?.collectible?.primaryImage).toBeUndefined()
+        expect(meta?.logo).toBeNull()
+        expect(meta?.collectible?.media).toEqual([])
+    })
+
+    it('keeps an approved media URL but drops its third-party preview', () => {
+        const meta = collectibleOf({
+            primary_image: {
+                url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
+                preview_url: `${THIRD_PARTY}/1-preview.png`,
+            },
+            media: [
+                {
+                    url: 'https://nft-cdn.alchemy.com/eth-mainnet/1.mp4',
+                    preview_url: `${THIRD_PARTY}/1-poster.png`,
+                    mime_type: 'video/mp4',
+                },
+            ],
+        })
+
+        expect(meta?.collectible?.primaryImage).toBe(
+            'https://nft-cdn.alchemy.com/eth-mainnet/1.png',
+        )
+        expect(meta?.collectible?.media).toEqual([
+            {
+                type: 'video',
+                downloadUrl: 'https://nft-cdn.alchemy.com/eth-mainnet/1.mp4',
+                previewUrl: undefined,
+                extension: 'mp4',
+            },
+        ])
+    })
+
+    it('drops a media entry whose own URL is third-party even with an approved preview', () => {
+        const meta = collectibleOf({
+            media: [
+                {
+                    url: `${THIRD_PARTY}/1.mp4`,
+                    preview_url:
+                        'https://nft-cdn.alchemy.com/eth-mainnet/1-poster.png',
+                    mime_type: 'video/mp4',
+                },
+            ],
+        })
+
+        expect(meta?.collectible?.media).toEqual([])
+    })
+
+    it('keeps Alchemy thumbnails on its own Cloudinary account only', () => {
+        const thumbnail =
+            'https://res.cloudinary.com/alchemyapi/image/upload/thumbnailv2/eth-mainnet/1'
+        const meta = collectibleOf({
+            primary_image: {
+                url: 'https://res.cloudinary.com/nft-author/image/upload/1.png',
+                preview_url: thumbnail,
+            },
+            media: [],
+        })
+
+        expect(meta?.collectible?.primaryImage).toBe(thumbnail)
+        expect(
+            nftItemSchema.parse({
+                ...evmNftItem(),
+                primary_image: {
+                    url: 'https://res.cloudinary.com/nft-author/image/upload/1.png',
+                    preview_url: null,
+                },
+            }).primary_image,
+        ).toEqual({ url: null, preview_url: null })
+    })
+
+    it('keeps the explorer link on any https host, since it is never loaded on its own', () => {
+        expect(
+            nftItemSchema.parse({
+                ...evmNftItem(),
+                explorer_url: 'https://etherscan.io/nft/x/1',
+            }).explorer_url,
+        ).toBe('https://etherscan.io/nft/x/1')
     })
 })
 

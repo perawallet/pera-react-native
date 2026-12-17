@@ -79,6 +79,10 @@ export const TEST_PATHS: ExemptPath[] = [
         reason: "release-fixture drivers: copied into a release tag's worktree, where they drive that tag's own chain code to capture what it persists, never bundled",
     },
     {
+        glob: '**/apps/mobile/src/__upgrade__/**',
+        reason: "upgrade replay: signs and submits real transactions against LocalNet through the chain's own code, only ever run under vitest",
+    },
+    {
         glob: '**/conformance-evm/src/**',
         reason: 'EVM conformance harness: runs the real chain code against Anvil, never bundled',
     },

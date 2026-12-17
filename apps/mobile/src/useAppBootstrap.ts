@@ -184,8 +184,8 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
             setTimeout(hideSplash, SPLASH_HARD_BACKSTOP_MS)
 
             try {
-                // Awaits crash reporting, remote config, analytics and SSL
-                // pinning — which the calls below genuinely depend on — but not
+                // Awaits crash reporting, remote config and analytics — which
+                // the calls below genuinely depend on — but not
                 // push registration. That is bounded at several seconds and used
                 // to hold the splash for the whole round trip on a slow or
                 // offline start; nothing in bootstrap needs the
