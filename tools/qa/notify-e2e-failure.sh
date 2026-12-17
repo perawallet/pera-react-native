@@ -2,10 +2,8 @@
 # set -e without -x: keep the Slack webhook URL out of the run log.
 set -euo pipefail
 
-# tools/qa/notify-e2e-failure.sh
 # Posts a Slack card when "E2E / BrowserStack" is anything but green, the
-# config check included: a run that dies there tested nothing, and used to be a
-# red run on the Actions tab that nobody was told about.
+# config check included: a run that dies there tested nothing.
 #
 # Env:
 #   E2E_CONFIG_RESULT   needs.configuration.result
@@ -42,8 +40,8 @@ else
 fi
 
 PAYLOAD=$(jq -n \
-  --arg header "❌ RN Nightly E2E failed" \
-  --arg rows "$REASON" \
+  --arg header "❌ RN E2E failed" \
+  --arg reason "$REASON" \
   --arg link "<${E2E_RUN_URL:-https://github.com/perawallet/pera-react-native/actions}|Open the run> (${EVENT:-unknown} on ${E2E_REF:-unknown})" \
   '{
     username: "Pera CI",
@@ -51,7 +49,7 @@ PAYLOAD=$(jq -n \
     attachments: [{
       color: "#ec0000",
       blocks: [
-        { type: "section", text: { type: "mrkdwn", text: $rows } },
+        { type: "section", text: { type: "mrkdwn", text: $reason } },
         { type: "section", text: { type: "mrkdwn", text: $link } }
       ]
     }]
@@ -64,7 +62,7 @@ if [ "${E2E_NOTIFY_DRY_RUN:-0}" = "1" ]; then
 fi
 
 # A failing run with nowhere to post is itself a failure: a silent alert path
-# is how a week of red nights went unnoticed.
+# is the thing this script exists to prevent.
 if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
   echo "SLACK_WEBHOOK_URL is not set, so the failed E2E run could not be reported" >&2
   exit 1
