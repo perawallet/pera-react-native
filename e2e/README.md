@@ -271,9 +271,8 @@ The nightly run is started by Bitrise, not by the workflow's own schedule: the `
 builds an E2E app per platform (`android-e2e`, `ios-e2e`; staging with `E2E_FIXTURES=1`, never
 distributed), uploads each to BrowserStack and `dispatch-e2e` starts this workflow with the two
 `bs://` ids and `profile=full`. A platform whose build failed is left out and the card shows it red.
-A run started by `schedule` has no app ids of its own and fails at the first check. The workflow can
-also be called with `android_app` and/or `ios_app` by hand or from another workflow, and it does not
-test an old build on every source push.
+The workflow can also be called with `android_app` and/or `ios_app` by hand or from another workflow,
+and it does not test an old build on every source push.
 
 Compare cold and warm runs against the same app IDs, devices and selected scenarios before enabling
 reuse by default. Compare both elapsed time and failures; a quicker run with missing scenarios is

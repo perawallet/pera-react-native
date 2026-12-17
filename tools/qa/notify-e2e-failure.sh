@@ -8,7 +8,7 @@ set -euo pipefail
 # Env:
 #   E2E_CONFIG_RESULT   needs.configuration.result
 #   E2E_RESULT          needs.e2e.result
-#   E2E_EVENT           schedule | workflow_dispatch
+#   E2E_EVENT           workflow_dispatch
 #   E2E_RUN_URL         link to the run
 #   E2E_REF             branch the run used
 #   SLACK_WEBHOOK_URL   required unless E2E_NOTIFY_DRY_RUN=1
@@ -27,9 +27,6 @@ fi
 
 if [ "$CONFIG" != "success" ]; then
   REASON="The run was rejected at the config check, so no device test ran."
-  if [ "$EVENT" = "schedule" ]; then
-    REASON="$REASON Nightly E2E is not configured: set E2E_ANDROID_APP and/or E2E_IOS_APP to uploaded E2E builds."
-  fi
 else
   case "$SUITE" in
     failure) REASON="The suite failed on at least one platform." ;;

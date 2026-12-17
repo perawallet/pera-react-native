@@ -39,9 +39,8 @@ on:
                 required: false
             E2E_ETHEREUM_FUNDED_MNEMONIC_IOS:
                 required: false
-    # Fails until the repository's E2E_ANDROID_APP/E2E_IOS_APP variables name E2E builds.
-    schedule:
-        - cron: '17 2 * * *'
+            SLACK_WEBHOOK_URL:
+                required: false
     workflow_dispatch:
         inputs:
             profile:
@@ -218,7 +217,7 @@ jobs:
 
     notify:
         needs: [configuration, e2e]
-        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: always() && github.event_name == 'workflow_dispatch'
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout
