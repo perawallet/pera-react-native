@@ -108,6 +108,19 @@ const generate = async file => {
     const rekeyedIntoWallet = newAlgo25()
     const rekeyAuth = newAlgo25()
     const rekeyedIntoAuth = newAlgo25()
+    // The nightly runs both platforms at once: a shared sender would race, and two identical
+    // self-sends in the same round share a transaction id.
+    const platforms = {
+        ANDROID: { algorand: await newUniversal(), ethereum: await newUniversal() },
+        IOS: { algorand: await newUniversal(), ethereum: await newUniversal() },
+    }
+    const perPlatform = Object.fromEntries(
+        Object.entries(platforms).flatMap(([name, { algorand, ethereum }]) => [
+            [`E2E_FUNDED_MNEMONIC_${name}`, algorand.mnemonic],
+            [`E2E_FUNDED_ADDRESS_${name}`, algorand.address],
+            [`E2E_ETHEREUM_FUNDED_MNEMONIC_${name}`, ethereum.mnemonic],
+        ]),
+    )
     const env = {
         // The treasury doubles as the funded algo25 fixture the onboarding cases import.
         MNEMONIC_25_WORD: treasury.mnemonic,
@@ -121,6 +134,7 @@ const generate = async file => {
         E2E_REKEY_AUTH_ADDRESS: rekeyAuth.address,
         E2E_REKEYED_ADDRESS: rekeyedIntoAuth.address,
         E2E_FIXTURE_REKEYED_INTO_AUTH_MNEMONIC: rekeyedIntoAuth.mnemonic,
+        ...perPlatform,
     }
     const body = Object.entries(env)
         .map(([name, value]) => `${name}='${value}'`)
@@ -139,6 +153,11 @@ const generate = async file => {
     console.log(
         `Fund with Sepolia ETH for the Ethereum send case: ${mnemonicToAccount(funded.mnemonic).address}`,
     )
+    for (const [name, { ethereum }] of Object.entries(platforms)) {
+        console.log(
+            `Fund with Sepolia ETH for the nightly ${name} run: ${mnemonicToAccount(ethereum.mnemonic).address}`,
+        )
+    }
 }
 
 const readEnv = file =>
@@ -187,6 +206,14 @@ const fund = async file => {
         ],
         ['E2E_REKEY_AUTH_ADDRESS', env.E2E_REKEY_AUTH_ADDRESS, MICRO / 2n],
         ['E2E_REKEYED_ADDRESS', rekeyedIntoAuth.addr.toString(), MICRO / 2n],
+        // Env files from before the per-platform wallets lack these.
+        ...['ANDROID', 'IOS']
+            .filter(name => env[`E2E_FUNDED_ADDRESS_${name}`])
+            .map(name => [
+                `E2E_FUNDED_ADDRESS_${name}`,
+                env[`E2E_FUNDED_ADDRESS_${name}`],
+                MICRO,
+            ]),
     ]
 
     const needed = targets.reduce(
