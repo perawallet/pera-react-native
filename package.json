@@ -60,6 +60,7 @@
     "check:expo-aar-runtime": "node tools/check-expo-aar-runtime.mjs",
     "check:hidden-chars": "node tools/check-hidden-chars.mjs",
     "check:migration-lock": "node tools/check-migration-lock.mjs",
+    "upgrade:affected": "node tools/upgrade-harness/affected.mjs",
     "lock:migrations": "tsx tools/lock-migrations.ts",
     "capture:release-fixtures": "tsx tools/release-fixtures/capture.ts",
     "fallow": "fallow --skip health"

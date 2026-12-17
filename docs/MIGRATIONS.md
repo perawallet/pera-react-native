@@ -93,8 +93,8 @@ This is the contract the kit is built to, not a description of code that exists:
    yearly header bump is not an edit. The hash covers the SQL file and the keystore
    preflight or repairs module file. Store migrations (inline or `<store>.v<n>.migration.ts`) and
    upstream `keystore-core` revisions are not covered by the rule. A legacy-import step is fixed in
-   place and re-run by bumping its version in `stepVersions.ts`, so instead of a hash CI rejects a
-   step-file change without a bump.
+   place and re-run by bumping its version in `stepVersions.ts`, so it is not hashed, and no check
+   holds a step-file change to a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
    signs after it.** Checked by: the harness, replaying from every release under "Decided questions";
    lint (`pera/store-migration-fixtures`) for persisted stores.
@@ -581,18 +581,92 @@ Every migration takes its id from code constants through `migrationId`, reads th
 (a `failed` read defers), deletes secret material only through `deleteVerified`, has a colocated spec
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
 event and advances the marker. `pera/migration-has-spec` fails a file in the TypeScript migration
-folders that no colocated spec imports. Then, per mechanism:
+folders that no colocated spec imports. Each mechanism below lists what to add, the kit calls it
+uses, its spec and fixture, its `migrations.lock` entry and the check that fails when a step is
+skipped. Then run the harness (see "Checking an upgrade").
 
-- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
-  run `pnpm lock:migrations`. A spec under `packages/database/src/**/__tests__/` must name its tag;
-  `SQL_MIGRATIONS_WITHOUT_SPEC` in `lanekeep/shared/migration-specs.ts` baselines the shipped ones.
-- **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it, the
-  new version's `__fixtures__/<name>/v<n>.json`, its row in `<name>.migration.spec.ts`, and the
-  older rows' `expected` state changed to what each now migrates to.
-- **Keystore:** append the next id to the module's array, format the new file (the formatter skips
-  `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
-  defers to next launch.
-- **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
+### SQL
+
+- **Add** `NNNN_name.sql` in `packages/database/src/migrations/` and its entry in that folder's
+  `index.ts`, with a one-line comment on what existing rows get.
+- **Kit:** none in the file. `runMigrations` runs it in a transaction, which is its snapshot, and
+  emits the `run` event. A statement that transforms values in a preserved table must keep the old
+  format readable, since a rebuild's salvage copies rows unconverted (see "SQLite recovery").
+- **Spec and fixture:** a spec under `packages/database/src/**/__tests__/` that names the tag and
+  applies it. Older schemas need no new fixture: the harness and the device check replay each
+  release's `release-fixtures/<tag>/<platform>/mix/database.sql`.
+- **Lock:** `pnpm lock:migrations` appends `sqlite <tag> <sha256>`.
+- **Skipped:** no spec fails `pera/migration-has-spec`. No lock line, or an edit to a shipped file,
+  fails `pera/shipped-migrations-unchanged`, and `pnpm lock:migrations` refuses to re-lock the
+  edit. A lock line rewritten by hand to match fails `pnpm check:migration-lock`.
+
+### Persisted store
+
+- **Add:** bump `version` in the `guardedPersist(...)` options, add `<store>.v<n>.migration.ts`
+  beside the store and a `migrate` branch calling it. Keep `migrate` inline or declared in the file
+  that calls `guardedPersist`, or the lint rules don't see it.
+- **Kit:** `guardedPersist` takes the snapshot before `migrate` runs and emits the `run` event.
+  Counts go through the `migrationCounts` option, diagnostics through `logger.debug`. A `migrate`
+  that throws boots the store on defaults with the old bytes quarantined, so throw only on a blob it
+  cannot read.
+- **Spec and fixture:** `__fixtures__/<name>/v<n>.json` beside the store, holding the
+  `{ "state": …, "version": n }` blob it writes, and a row for it in
+  `__tests__/<name>.migration.spec.ts` checked with `expectStoreFixture` (`@perawallet/wallet-core-shared/test-utils`). Change each older row's
+  expected state to what it migrates to now. A store holding only what it can refetch sets
+  `isCache: true` instead. `accounts-store` keeps its payloads in
+  `conformance/src/suites/store-migration/`, since they wrap keys minted on LocalNet.
+- **Lock:** none. Store migrations are not hashed; the fixtures pin every released format.
+- **Skipped:** a missing fixture, a gap between versions, a missing `migrate` or a spec that skips a
+  fixture fails `pera/store-migration-fixtures`.
+
+### Keystore revision
+
+- **Add** `NNNN-name.ts` in `extensions/provider/src/keystore/migrations/preflight/` or `repairs/`,
+  exporting `migration` with the next `id`, and append it to the array in that folder's `index.ts`.
+  Format it before locking with `pnpm exec oxfmt --stdin-filepath x.ts < <file>`, writing the
+  output back. `.oxfmtrc.jsonc` ignores `0*.ts` there, even named on the command line, so a later
+  format pass can't change a locked hash.
+- **Kit:** read and write through the context's `storage`. The supervisor holds every `remove` of a
+  flat copy or `m/` entry and drains it through `deleteVerified`, so never delete around it. A
+  transient read failure calls `deferRevisionToNextLaunch`, never a declined note.
+  `holdUntilSnapshotted` takes the snapshot before the launch's first revision, and the runner emits
+  the event.
+- **Spec and fixture:** `__tests__/NNNN-name.spec.ts` importing the file, with stored records built
+  from `extensions/provider/src/keystore/migrations/__fixtures__/`.
+- **Lock:** `pnpm lock:migrations` appends `keystore keystore-<preflight|repairs>/<id> <sha256>`.
+- **Skipped:** as for SQL.
+
+### Legacy import step
+
+- **Add:** change the step under `packages/migrate/src/migrate/` and bump its entry in
+  `MIGRATION_STEP_TARGET_VERSIONS` (`stepVersions.ts`). The bump re-runs it on every device that
+  still holds the Pera 6 store, users who already migrated included, so a step stays idempotent.
+- **Kit:** native reads come back through `parseBridgedRead`; a secret is deleted only through
+  `deleteVerified` and the platform entry points that take a `DeleteAuthorization`. The step hands
+  its counts back and `runMigration` emits the event.
+- **Spec and fixture:** a colocated spec importing the step file.
+- **Lock:** none.
+- **Skipped:** no spec fails `pera/migration-has-spec`. Nothing fails a step change without a bump,
+  so review has to catch it: without the bump, devices that already ran the step never get the change.
+
+### Checking an upgrade
+
+```sh
+pnpm upgrade:affected --base origin/main     # affected=true when the branch needs the harness
+pnpm localnet
+pnpm test:upgrade                            # replay every release set
+pnpm test:upgrade --faults                   # one fault per read, write and await
+pnpm test:upgrade --faults --point <site>    # reproduce one fault
+pnpm check:migration-lock --base origin/main
+```
+
+`upgrade:affected` counts a changed file in the lint scope (`.oxlintrc.json`, the same list the
+fault injection reads), a harness or kit path listed in `tools/upgrade-harness/affected.mjs`, or a
+file that calls `guardedPersist(`. Flags and how to read a failure are in
+[the harness README](../tools/upgrade-harness/README.md). Pre-push runs `check:migration-lock`
+against the merge-base with `origin/main` and the lint rules above; what CI runs is in
+[CI_AUTOMATION.md](CI_AUTOMATION.md#migration-guardrails). The device check (see "Device checks")
+runs SQL migrations on a simulator or emulator.
 
 ## Decided questions
 
