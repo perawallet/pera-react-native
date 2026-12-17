@@ -25,6 +25,14 @@ ${MENU_TAB}                 tid=tab_menu_button
 # xpath: this is polled every half second after each launch, and an xpath walks the whole tree.
 ${STARTUP_PROMPT_ANY}       predicate=name IN {'pin_security_prompt_dont_ask_button', 'banners_carousel_modal_close', 'banner_prompt_close', 'analytics_consent_prompt_decline_button', 'biometrics_disabled_prompt_dismiss_button', 'legacy_quantum_prompt_dismiss_button'}
 
+# The accounts the migration simulator plants (UserBlobFixture.swift), as Pera 6 named them.
+# The E2E build's bundle id has no entry in LegacyMigrationConstants.legacyAppGroupByBundleId,
+# so the simulator cannot resolve an App Group there. Set True once that map covers it.
+${PERA6_SUPPORTED}          ${False}
+${PERA6_UNSUPPORTED_REASON}    Native gap: LegacyMigrationConstants.legacyAppGroupByBundleId has no entry for com.algorandllc.perarn.staging, so the migration simulator cannot plant Pera 6 data in the iOS E2E build.
+${PERA6_SINGLE_NAME}        Algo25 Main
+@{PERA6_HD_NAMES}           HD Account 0    HD Account 1    HD Account 2
+
 
 *** Keywords ***
 Open Pera
