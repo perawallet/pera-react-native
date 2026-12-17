@@ -119,6 +119,7 @@ export const Arc60SigningScreen = () => {
                         variant='linkNeutral'
                         onPress={handleReject}
                         isDisabled={isPending}
+                        testID='arc60-reject-button'
                     />
                 </PWView>
             }
