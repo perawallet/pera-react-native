@@ -7,7 +7,7 @@ set -euo pipefail
 # env, reports, exits. Never mutates env, never prints secret values.
 #
 # Inputs (env):
-#   VALIDATE_PROFILE  check-changes | test | ios | android | create-nightly-tag   (required)
+#   VALIDATE_PROFILE  check-changes | test | ios | android | create-nightly-tag | e2e-dispatch   (required)
 #   ENVIRONMENT       staging | production   (selects secret prefix)
 #   DISTRIBUTION      firebase | play        (android distribution credential)
 #
@@ -48,6 +48,11 @@ case "$PROFILE" in
     ;;
   create-nightly-tag)
     : # SSH-origin push uses the Bitrise app key; no secrets to validate here
+    ;;
+  e2e-dispatch)
+    # Starts the GitHub "E2E / BrowserStack" workflow with the uploaded E2E app ids
+    # (tools/qa/dispatch-e2e.sh); a missing token would only show once every build has finished.
+    required_global+=( "E2E_DISPATCH_GITHUB_TOKEN" )
     ;;
   ios)
     required_global+=(
@@ -117,7 +122,10 @@ case "$PROFILE" in
     # needs both. Resolve the effective channel here — validation can run before
     # the bitrise "Resolve distribution channel" step, so a play build must fail
     # fast on a missing Play key rather than after the Play upload succeeds.
-    required_global+=( "FIREBASE_SERVICE_ACCOUNT_BASE64" )
+    # An E2E build is built and uploaded to BrowserStack only, so it needs neither.
+    if [ "${E2E_BUILD:-}" != "true" ]; then
+      required_global+=( "FIREBASE_SERVICE_ACCOUNT_BASE64" )
+    fi
     if [ "$("$(dirname "${BASH_SOURCE[0]}")/../release/resolve-distribution.sh")" = "play" ]; then
       required_global+=( "ANDROID_JSON_KEY_FILE" )
     fi
@@ -214,6 +222,15 @@ if [ "${RUN_SMOKE:-}" = "true" ]; then
     "BROWSERSTACK_USERNAME"
     "BROWSERSTACK_ACCESS_KEY"
     "SMOKE_HARNESS_GITHUB_TOKEN"
+  )
+fi
+
+# The E2E builds upload to BrowserStack as soon as they are built (tools/qa/upload-e2e-build.sh),
+# so check the credentials before the native build rather than after it.
+if [ "${RUN_E2E_UPLOAD:-}" = "true" ]; then
+  required_global+=(
+    "BROWSERSTACK_USERNAME"
+    "BROWSERSTACK_ACCESS_KEY"
   )
 fi
 

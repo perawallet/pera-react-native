@@ -17,11 +17,22 @@ pipelines:
       - name:
           regex: "^v[0-9]+\\.[0-9]+\\.[0-9]+-alpha\\.[0-9]+$"
     workflows:
+      android-e2e:
+        depends_on:
+        - test
       android-staging:
         depends_on:
         - test
         - generate-changelog
+      dispatch-e2e:
+        depends_on:
+        - android-e2e
+        - ios-e2e
+        should_always_run: workflow
       generate-changelog: {}
+      ios-e2e:
+        depends_on:
+        - test
       ios-staging:
         depends_on:
         - test
@@ -32,6 +43,9 @@ pipelines:
         - ios-staging
         - android-staging
         - web-staging
+        - android-e2e
+        - ios-e2e
+        - dispatch-e2e
         should_always_run: workflow
       test: {}
       web-staging:
@@ -374,8 +388,11 @@ workflows:
             # deploy_internal (play: rc/stable) uploads the AAB to Play AND
             # an APK to Firebase, so the play path needs BOTH credentials.
             # deploy_firebase needs only the Firebase service account.
-            echo "$FIREBASE_SERVICE_ACCOUNT_BASE64" | base64 --decode > apps/mobile/config/firebase-service-account.json
-            if [ "$DISTRIBUTION" != "firebase" ]; then
+            if [ "${E2E_BUILD:-}" != "true" ]; then
+              echo "$FIREBASE_SERVICE_ACCOUNT_BASE64" | base64 --decode > apps/mobile/config/firebase-service-account.json
+            fi
+            # An E2E build is never distributed, so it holds no Firebase or Play credentials.
+            if [ "$DISTRIBUTION" != "firebase" ] && [ "${E2E_BUILD:-}" != "true" ]; then
               echo "$ANDROID_JSON_KEY_FILE" > apps/mobile/config/api-key.json
             fi
         title: Setup distribution credentials
@@ -395,7 +412,12 @@ workflows:
               CLEAN="false"
             fi
 
-            if [ "$DISTRIBUTION" == "firebase" ]; then
+            if [ "${E2E_BUILD:-}" == "true" ]; then
+              # E2E build: the APK only, never sent to Firebase or Play.
+              TASKS="assembleRelease"
+              if [ "$CLEAN" == "true" ]; then TASKS="clean assembleRelease"; fi
+              (cd android && CI=true ./gradlew $TASKS)
+            elif [ "$DISTRIBUTION" == "firebase" ]; then
               bundle exec fastlane android deploy_firebase flavor:$ANDROID_FLAVOR clean:$CLEAN
             else
               bundle exec fastlane android deploy_internal flavor:$ANDROID_FLAVOR clean:$CLEAN
@@ -449,6 +471,14 @@ workflows:
         - notify_user_groups: none
         - is_enable_public_page: 'true'
         is_always_run: true
+        run_if: '{{not (enveq "E2E_BUILD" "true")}}'
+    - deploy-to-bitrise-io@2:
+        inputs:
+        - notify_user_groups: none
+        - is_enable_public_page: 'false'
+        is_always_run: true
+        run_if: '{{enveq "E2E_BUILD" "true"}}'
+        title: Deploy E2E artifacts (no public page)
     - script@1:
         inputs:
         - content: |
@@ -458,6 +488,59 @@ workflows:
             envman add --key INSTALL_PAGE_URL --value "${BITRISE_PUBLIC_INSTALL_PAGE_URL:-}"
         is_always_run: true
         title: Capture artifact URLs
+  _e2e-android:
+    steps:
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -eo pipefail
+            ./tools/qa/check-e2e-build.sh "$BITRISE_APK_PATH"
+        title: Check the E2E fixtures are compiled in
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -eo pipefail
+            # stdout is the bs:// id alone; a failed upload leaves the variable empty.
+            APP="$(./tools/qa/upload-e2e-build.sh android "$BITRISE_APK_PATH")"
+            envman add --key ANDROID_E2E_APP --value "$APP"
+        title: Upload the E2E build to BrowserStack
+    - share-pipeline-variable@1:
+        inputs:
+        - variables: ANDROID_E2E_APP
+        is_always_run: true
+  _e2e-ios:
+    steps:
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -exo pipefail
+            # Same patch as the smoke gate, and on the same stack for the same reason: it re-signs.
+            PATCHED="$(./tools/qa/patch-ipa-for-browserstack.sh "$BITRISE_IPA_PATH")"
+            envman add --key E2E_ARTIFACT --value "$PATCHED"
+        title: Patch IPA for BrowserStack
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -eo pipefail
+            ./tools/qa/check-e2e-build.sh "$E2E_ARTIFACT"
+        title: Check the E2E fixtures are compiled in
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -eo pipefail
+            # stdout is the bs:// id alone; a failed upload leaves the variable empty.
+            APP="$(./tools/qa/upload-e2e-build.sh ios "$E2E_ARTIFACT")"
+            envman add --key IOS_E2E_APP --value "$APP"
+        title: Upload the E2E build to BrowserStack
+    - share-pipeline-variable@1:
+        inputs:
+        - variables: IOS_E2E_APP
+        is_always_run: true
   _ios-build:
     steps:
     - git-clone@8:
@@ -673,7 +756,11 @@ workflows:
               CLEAN="false"
             fi
 
-            bundle exec fastlane ios deploy_testflight scheme:$BITRISE_SCHEME clean:$CLEAN
+            # E2E build: a signed IPA, nothing uploaded to TestFlight.
+            SKIP_UPLOAD=""
+            if [ "${E2E_BUILD:-}" == "true" ]; then SKIP_UPLOAD="skip_upload:true"; fi
+
+            bundle exec fastlane ios deploy_testflight scheme:$BITRISE_SCHEME clean:$CLEAN $SKIP_UPLOAD
         title: Build & Deploy iOS
     - save-cache@1:
         inputs:
@@ -716,6 +803,14 @@ workflows:
         - notify_user_groups: none
         - is_enable_public_page: 'true'
         is_always_run: true
+        run_if: '{{not (enveq "E2E_BUILD" "true")}}'
+    - deploy-to-bitrise-io@2:
+        inputs:
+        - notify_user_groups: none
+        - is_enable_public_page: 'false'
+        is_always_run: true
+        run_if: '{{enveq "E2E_BUILD" "true"}}'
+        title: Deploy E2E artifacts (no public page)
     - script@1:
         inputs:
         - content: |
@@ -777,11 +872,19 @@ workflows:
             \"${IOS_SMOKE_STATUS:-}\" \"${IOS_SMOKE_URL:-}\" \"\" \"\" \"iOS smoke
             gate\" \"BrowserStack\")\"\n  ROWS=\"${ROWS}\\n$(row \"${ANDROID_SMOKE_STATUS:-}\"
             \"${ANDROID_SMOKE_URL:-}\" \"\" \"\" \"Android smoke gate\" \"BrowserStack\")\"\n
+            \ # The nightly device suite: its two builds, then the dispatch that starts
+            it. Not\n  # linked to an install page: these binaries carry the fixture
+            deeplink.\n  ROWS=\"${ROWS}\\n$(row \"${ANDROID_E2E_STATUS:-}\" \"${ANDROID_E2E_URL:-}\"
+            \"\" \"\" \"Android E2E build\" \"BrowserStack\")\"\n  ROWS=\"${ROWS}\\n$(row
+            \"${IOS_E2E_STATUS:-}\" \"${IOS_E2E_URL:-}\" \"\" \"\" \"iOS E2E build\"
+            \"BrowserStack\")\"\n  ROWS=\"${ROWS}\\n$(row \"${E2E_DISPATCH_STATUS:-}\"
+            \"${E2E_DISPATCH_URL:-}\" \"\" \"\" \"E2E run dispatched\" \"GitHub Actions\")\"\n
             \ # An array, not a string: an empty status must survive as its own\n
             \ # element. Word-splitting a plain string would drop it, and an\n  #
             empty status is exactly the \"never ran\" case that must go red.\n  CHECKS=(\"${TEST_STATUS:-}\"
             \"${IOS_STAGING_STATUS:-}\" \"${ANDROID_STAGING_STATUS:-}\" \"${IOS_SMOKE_STATUS:-}\"
-            \"${ANDROID_SMOKE_STATUS:-}\" \"${WEB_STAGING_STATUS:-}\")\nelse\n  ROWS=\"$(row
+            \"${ANDROID_SMOKE_STATUS:-}\" \"${WEB_STAGING_STATUS:-}\" \"${ANDROID_E2E_STATUS:-}\"
+            \"${IOS_E2E_STATUS:-}\" \"${E2E_DISPATCH_STATUS:-}\")\nelse\n  ROWS=\"$(row
             \"${ANDROID_PRODUCTION_STATUS:-}\" \"${ANDROID_PRODUCTION_URL:-}\" \"${ANDROID_PRODUCTION_INSTALL:-}\"
             \"APK\" \"Android production\" \"Play internal\")\"\n  ROWS=\"${ROWS}\\n$(row
             \"${IOS_PRODUCTION_STATUS:-}\" \"${IOS_PRODUCTION_URL:-}\" \"${IOS_PRODUCTION_INSTALL:-}\"
@@ -1195,6 +1298,66 @@ workflows:
             envman add --key INSTALL_PAGE_URL --value "$INSTALL_URL"
         is_always_run: true
         title: Capture artifact URLs
+  android-e2e:
+    after_run:
+    - _android-build
+    - _e2e-android
+    - _publish-result
+    description: Build the E2E app (staging build with E2E_FIXTURES=1) and upload
+      it to BrowserStack; never distributed
+    envs:
+    - ENVIRONMENT: staging
+    - APP_ENV: staging
+    - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
+    - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - DISABLE_SCREEN_CAPTURE_PREVENTION: 'true'
+    - ANDROID_FLAVOR: staging
+    - ANDROID_PACKAGE_NAME: com.algorand.perarn.staging
+    - ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+    - DISTRIBUTION: firebase
+    - VALIDATE_PROFILE: android
+    - USE_CACHE: 'false'
+    - ROW_ID: ANDROID_E2E
+    - E2E_FIXTURES: '1'
+    - E2E_BUILD: 'true'
+    - RUN_E2E_UPLOAD: 'true'
+    meta:
+      bitrise.io:
+        stack: ubuntu-noble-24.04-bitrise-2025-android
+    steps:
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            envman add --key ANDROID_E2E_APP --value ""
+        title: Reset the E2E app id
   android-production:
     after_run:
     - _android-build
@@ -1291,6 +1454,34 @@ workflows:
     meta:
       bitrise.io:
         stack: ubuntu-noble-24.04-bitrise-2025-android
+  dispatch-e2e:
+    after_run:
+    - _publish-result
+    description: Start the E2E / BrowserStack GitHub workflow with the uploaded E2E
+      app ids
+    envs:
+    - VALIDATE_PROFILE: e2e-dispatch
+    - ROW_ID: E2E_DISPATCH
+    meta:
+      bitrise.io:
+        machine_type_id: g2.linux.medium
+        stack: ubuntu-noble-24.04-bitrise-2025-android
+    steps:
+    - git-clone@8: {}
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            ./tools/dev/validate-env.sh
+        title: Validate environment
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -eo pipefail
+            # No -x: the GitHub token is in the environment.
+            ./tools/qa/dispatch-e2e.sh
+        title: Start the E2E run
   generate-changelog:
     description: Generate the release changelog once and share it with the build workflows
     meta:
@@ -1379,6 +1570,64 @@ workflows:
         - variables: |-
             CHANGELOG
             CHANGELOG_URL
+  ios-e2e:
+    after_run:
+    - _ios-build
+    - _e2e-ios
+    - _publish-result
+    description: Build the E2E app (staging build with E2E_FIXTURES=1) and upload
+      it to BrowserStack; never distributed
+    envs:
+    - ENVIRONMENT: staging
+    - APP_ENV: staging
+    - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
+    - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - DISABLE_SCREEN_CAPTURE_PREVENTION: 'true'
+    - BITRISE_SCHEME: "$BITRISE_SCHEME_STAGING"
+    - VALIDATE_PROFILE: ios
+    - USE_CACHE: 'false'
+    - ROW_ID: IOS_E2E
+    - E2E_FIXTURES: '1'
+    - E2E_BUILD: 'true'
+    - RUN_E2E_UPLOAD: 'true'
+    meta:
+      bitrise.io:
+        machine_type_id: g2.mac.large
+        stack: osx-xcode-27.1.x
+    steps:
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            envman add --key IOS_E2E_APP --value ""
+        title: Reset the E2E app id
   ios-production:
     after_run:
     - _ios-build
