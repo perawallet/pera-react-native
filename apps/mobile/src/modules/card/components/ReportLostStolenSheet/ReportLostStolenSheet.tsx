@@ -15,10 +15,10 @@ import { CardConfirmationSheet } from '../CardConfirmationSheet'
 import { CardBadgeGlyph } from '../CardBadgeGlyph'
 import { useReportLostStolenSheet } from './useReportLostStolenSheet'
 
-/** Lost/stolen report: freezes the card, then opens the support email. */
+/** Lost/stolen report: freezes the card, stops auto-funding, then opens the support email. */
 export const ReportLostStolenSheet = () => {
     const { t } = useLanguage()
-    const { isFreezing, onConfirm, onClose } = useReportLostStolenSheet()
+    const { isPending, onConfirm, onClose } = useReportLostStolenSheet()
 
     return (
         <CardConfirmationSheet
@@ -26,7 +26,7 @@ export const ReportLostStolenSheet = () => {
             title={t('peraCard.account.report_lost_sheet_title')}
             body={t('peraCard.account.report_lost_sheet_body')}
             confirmLabel={t('peraCard.account.report_lost_sheet_confirm')}
-            isPending={isFreezing}
+            isPending={isPending}
             onConfirm={onConfirm}
             onClose={onClose}
             testID='report_lost_stolen_sheet'

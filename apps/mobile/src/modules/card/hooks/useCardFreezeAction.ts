@@ -29,12 +29,14 @@ export type CardFreezeOutcome = 'frozen' | 'skipped'
 
 type UseCardFreezeActionOptions = {
     /** Runs once the freeze settles (whether it ran or was skipped), before the
-     * sheet resolves — e.g. to open a support email. */
-    onFrozen?: () => void
+     * sheet resolves — e.g. to open a support email. Same contract as
+     * `useCardConfirmMutation`'s `onMutated`: a throw or `false` keeps the
+     * sheet open. */
+    onFrozen?: () => void | boolean | Promise<void | boolean>
 }
 
 type UseCardFreezeActionResult = {
-    /** True while the freeze request is in flight — drives the confirm button. */
+    /** True while the freeze or `onFrozen` is in flight — drives the confirm button. */
     isFreezing: boolean
     onConfirm: () => void
     onClose: () => void

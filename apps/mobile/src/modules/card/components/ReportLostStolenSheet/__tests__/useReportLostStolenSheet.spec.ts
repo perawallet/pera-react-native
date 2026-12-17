@@ -23,6 +23,13 @@ const mocks = vi.hoisted(() => ({
     resolve: vi.fn(),
     dismiss: vi.fn(),
     errorToast: vi.fn(),
+    stopAutoFunding: vi.fn(),
+}))
+
+vi.mock('../../../hooks/useStopCardAutoFunding', () => ({
+    useStopCardAutoFunding: () => ({
+        stopAutoFunding: mocks.stopAutoFunding,
+    }),
 }))
 
 vi.mock('@perawallet/wallet-core-card', async () => {
@@ -94,6 +101,7 @@ describe('useReportLostStolenSheet', () => {
         mocks.panLast4 = '4242'
         mocks.freezePending = false
         mocks.freezeMutateAsync.mockResolvedValue(undefined)
+        mocks.stopAutoFunding.mockResolvedValue('stopped')
     })
 
     it('freezes the card, then opens the support email and resolves', async () => {
@@ -156,5 +164,100 @@ describe('useReportLostStolenSheet', () => {
         await act(async () => {})
         expect(mocks.freezeMutateAsync).not.toHaveBeenCalled()
         expect(mocks.sendEmail).not.toHaveBeenCalled()
+    })
+
+    it('stops auto-funding after the freeze and before opening the email', async () => {
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+        )
+        expect(mocks.stopAutoFunding).toHaveBeenCalledTimes(1)
+        expect(
+            mocks.freezeMutateAsync.mock.invocationCallOrder[0],
+        ).toBeLessThan(mocks.stopAutoFunding.mock.invocationCallOrder[0])
+        expect(mocks.stopAutoFunding.mock.invocationCallOrder[0]).toBeLessThan(
+            mocks.sendEmail.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('still emails when there was no auto-funding to stop', async () => {
+        mocks.stopAutoFunding.mockResolvedValue('not-active')
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+        )
+        expect(mocks.sendEmail).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops auto-funding on an already frozen card', async () => {
+        mocks.status = 'FROZEN'
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('skipped'),
+        )
+        expect(mocks.freezeMutateAsync).not.toHaveBeenCalled()
+        expect(mocks.stopAutoFunding).toHaveBeenCalledTimes(1)
+        expect(mocks.sendEmail).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the sheet open without the email when the PIN prompt is cancelled', async () => {
+        mocks.stopAutoFunding.mockResolvedValue('cancelled')
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() => expect(mocks.stopAutoFunding).toHaveBeenCalled())
+        await act(async () => {})
+        expect(mocks.sendEmail).not.toHaveBeenCalled()
+        expect(mocks.resolve).not.toHaveBeenCalled()
+        expect(mocks.dismiss).not.toHaveBeenCalled()
+        expect(mocks.errorToast).not.toHaveBeenCalled()
+    })
+
+    it('shows the error but still emails when stopping auto-funding fails', async () => {
+        mocks.stopAutoFunding.mockRejectedValue(new Error('algod down'))
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+        )
+        expect(mocks.errorToast).toHaveBeenCalledTimes(1)
+        expect(mocks.sendEmail).toHaveBeenCalledTimes(1)
+        expect(mocks.errorToast.mock.invocationCallOrder[0]).toBeLessThan(
+            mocks.sendEmail.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('does not stop auto-funding or email when the freeze fails', async () => {
+        mocks.freezeMutateAsync.mockRejectedValue(new Error('baanx down'))
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() => expect(mocks.errorToast).toHaveBeenCalled())
+        expect(mocks.stopAutoFunding).not.toHaveBeenCalled()
     })
 })
