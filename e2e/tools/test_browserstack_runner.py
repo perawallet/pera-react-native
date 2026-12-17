@@ -74,3 +74,68 @@ def test_reused_results_are_rejected_and_cannot_feed_the_smoke_gate(tmp_path):
                             env=env, capture_output=True, text=True)
     assert result.returncode == 2
     assert (tmp_path / '.incomplete').exists()
+
+
+FUNDED_SUITE = '''*** Settings ***
+Test Tags    funded
+*** Test Cases ***
+Plain
+    [Tags]    id:funded.plain    p1    needs-funded
+    No Operation
+Held Back
+    [Tags]    id:funded.held-back    p1    needs-funded    excludefromci
+    No Operation
+Not Ready
+    [Tags]    id:funded.not-ready    p1    needs-funded    wip
+    No Operation
+Unfunded
+    [Tags]    id:funded.unfunded    p1
+    No Operation
+'''
+
+
+def run_funded_selection(tmp_path, **variables):
+    suite = tmp_path / 'funded.robot'
+    suite.write_text(FUNDED_SUITE)
+    bin_dir = tmp_path / 'venv/bin'
+    bin_dir.mkdir(parents=True)
+    for tool, module in [('python', ''), ('rebot', '-m robot.rebot')]:
+        wrapper = bin_dir / tool
+        wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {module} "$@"\n')
+        wrapper.chmod(0o755)
+    sdk = bin_dir / 'browserstack-sdk'
+    sdk.write_text('#!/bin/sh\nexit 0\n')
+    sdk.chmod(0o755)
+    out = tmp_path / 'results'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('E2E_FUNDED')}
+    env.update(E2E_VENV=str(tmp_path / 'venv'), E2E_RESULTS_DIR=str(out), BROWSERSTACK_USERNAME='fake',
+               BROWSERSTACK_ACCESS_KEY='fake', E2E_TIMINGS_FILE=str(tmp_path / 'timings.json'), **variables)
+    result = subprocess.run(['bash', str(RUNNER), 'android', 'bs://fake', str(suite)],
+                            env=env, capture_output=True, text=True)
+    return result, out
+
+
+def selected_ids(out):
+    import json
+    selection = json.loads((out / 'selection.json').read_text())
+    return sorted(case for cases in selection.values() for case in cases)
+
+
+def test_cloud_runner_leaves_funded_cases_out_unless_asked(tmp_path):
+    result, out = run_funded_selection(tmp_path)
+    assert 'funded.unfunded' in str(selected_ids(out)), result.stdout + result.stderr
+    assert 'funded.plain' not in str(selected_ids(out))
+
+
+def test_funded_cases_still_honour_excludefromci_and_wip(tmp_path):
+    result, out = run_funded_selection(tmp_path, E2E_FUNDED='1', E2E_FUNDED_MNEMONIC='x', E2E_FUNDED_ADDRESS='y')
+    ids = str(selected_ids(out))
+    assert 'funded.plain' in ids and 'funded.unfunded' in ids, result.stdout + result.stderr
+    assert 'funded.held-back' not in ids and 'funded.not-ready' not in ids
+
+
+def test_funded_run_without_its_wallet_stops_before_starting_sessions(tmp_path):
+    result, out = run_funded_selection(tmp_path, E2E_FUNDED='1', E2E_FUNDED_MNEMONIC='x')
+    assert result.returncode == 2
+    assert 'E2E_FUNDED_ADDRESS' in result.stderr
+    assert not (out / 'selection.json').exists()

@@ -60,6 +60,26 @@ Open First Transaction
     Tap    ${TX_ROW_ANY}
     Wait Until Page Contains Element    ${TX_DETAILS_SCREEN}    timeout=20s
 
+Pull To Refresh
+    Swipe By Percent    50    40    50    85    duration=500ms
+
+Newest Transaction Id
+    [Documentation]    The id of the first History row. The funded wallet always has its funding
+    ...                transaction, so no row at all is a failure and cannot pass as "nothing new".
+    Open History
+    Wait Until Page Contains Element    ${TX_ROW_ANY}    timeout=45s
+    ...    error=History lists no transaction, though the funded wallet has at least its funding one.
+    ${id}=    Get Test ID    xpath=(${TX_ROW_ANY.removeprefix('xpath=')})[1]
+    RETURN    ${{ $id.removeprefix('transaction_row_') }}
+
+New Transaction Should Be Listed
+    [Documentation]    Passes once the newest History row differs from the one recorded before the send.
+    [Arguments]    ${previous}
+    Pull To Refresh
+    ${id}=    Newest Transaction Id
+    Should Not Be Equal    ${id}    ${previous}    msg=No new transaction appeared in History.
+    RETURN    ${id}
+
 Open Newest Fee Paying Transaction
     [Documentation]    A receive shows no fee row: the sender paid it. The funded account also receives
     ...                top-ups and fixtures, so its newest row is not always one it sent.
