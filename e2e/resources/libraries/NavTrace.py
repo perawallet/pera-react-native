@@ -154,22 +154,30 @@ class NavTrace:
         Returns False when no such line arrives in time (for example a device log that
         cannot be read), so the caller can fall back to a fixed wait.
         """
+        return self.wait_for_any_nav_snapshot(label, timeout=timeout) is not None
+
+    def wait_for_any_nav_snapshot(self, *labels, timeout=5.0):
+        """Waits for the first snapshot whose label is one of `labels` and returns that label.
+
+        Returns None when none arrives in time or the device log cannot be read, so the
+        caller can fall back to a fixed wait. For a fixture that can end in more than one way.
+        """
         if self.tracer_seen is False:
-            return False  # Ordinary trace reads can restore availability.
+            return None  # Ordinary trace reads can restore availability.
         deadline = time.monotonic() + float(timeout)
         while time.monotonic() < deadline:
             lines = self._read()
             self.pending.extend(lines)
             for event in parse(lines):
-                if event.get("event") == "snapshot" and event.get("label") == label:
+                if event.get("event") == "snapshot" and event.get("label") in labels:
                     self.tracer_seen = True
-                    return True
+                    return event["label"]
             if self.tracer_seen is False:
-                return False
+                return None
             time.sleep(0.1)
         if self.tracer_seen is None:
             self.tracer_seen = False
-        return False
+        return None
 
     def start_test(self, data, result):
         self.outdir = BuiltIn().get_variable_value("${OUTPUT DIR}")
