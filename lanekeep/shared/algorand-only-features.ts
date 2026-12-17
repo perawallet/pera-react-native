@@ -61,7 +61,7 @@ const APPLICATIONS =
     "Algorand application ids, rendered only by Algorand's app-call UI."
 
 const DEV_FIXTURES =
-    "Developer tooling whose fixtures are Algorand's: the testnet dispenser, ASA ids and the ALGO/USDC pair."
+    "Developer tooling whose fixtures are Algorand's: the testnet dispenser, ASA ids, the ALGO/USDC pair and the E2E look-alike address."
 
 const ARBITRARY_DATA =
     'Arbitrary-data and ARC-60 signing are Algorand standards.'
@@ -170,6 +170,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/projects/components/ApplicationDisplay/ApplicationDisplay.tsx',
     ]),
     ...entries(DEV_FIXTURES, [
+        'apps/mobile/src/modules/deeplink/handlers/useE2eFixtureDeeplink.ts',
         'apps/mobile/src/modules/settings/screens/developer/SettingsDeveloperScreen/SettingsDeveloperScreen.tsx',
         'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/module-components.catalog.tsx',
         'apps/mobile/src/modules/settings/screens/developer/gallery-catalog/screens.catalog.ts',
