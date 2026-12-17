@@ -86,6 +86,24 @@ Group Sign Request Opens The Signing Review
     Tap    ${SIGNING_REJECT_BUTTON}
     Wait Until Page Does Not Contain Element    ${SIGNING_REJECT_BUTTON}    timeout=25s
 
+Rejecting An ARC-60 Request Closes The Sheet
+    [Tags]    id:walletconnect.sign.arc60-reject    p1    wip
+    Connect WC Session
+    Send WC ARC-60 Request
+    Wait For Sign Sheet    ${ARC60_CONFIRM_SLIDE}
+    Page Should Contain Element    ${ARC60_REJECT_BUTTON}
+    Tap    ${ARC60_REJECT_BUTTON}
+    Wait Until Page Does Not Contain Element    ${ARC60_CONFIRM_SLIDE}    timeout=25s
+
+Approving An ARC-60 Request Returns The Signature
+    [Documentation]    Signs authentication data only, so nothing is broadcast.
+    [Tags]    id:walletconnect.sign.arc60-approve    p1    wip
+    Connect WC Session
+    Send WC ARC-60 Request
+    Wait For Sign Sheet    ${ARC60_CONFIRM_SLIDE}
+    Slide To Confirm    ${ARC60_CONFIRM_SLIDE}
+    Wait Until Keyword Succeeds    25s    1s    Harness Sign Should Be Approved
+
 EVM Transfer Review Shows Amount Sender Asset And Fee
     [Documentation]    The approved account must hold ETH on the harness's network, or the review
     ...                has no amount to show. Rejects at the end: confirming would broadcast.
