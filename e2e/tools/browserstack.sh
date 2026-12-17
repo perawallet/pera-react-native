@@ -15,6 +15,10 @@
 # (E2E_VENV, default e2e/.venv). Results go to E2E_RESULTS_DIR. An .ipa must already be patched by
 # tools/qa/patch-ipa-for-browserstack.sh. Cases tagged device-shell need adb or simctl on the
 # machine that runs Robot, which BrowserStack's devices are not attached to, so they are left out.
+#
+# E2E_FUNDED=1 also selects the needs-funded cases, which read their wallet from E2E_FUNDED_MNEMONIC and
+# E2E_FUNDED_ADDRESS (README, "Funded fixtures"). A case still tagged excludefromci stays out, so that
+# tag is the per-case switch to remove once the case has passed on a device.
 set -euo pipefail
 USAGE="usage: tools/browserstack.sh <android|ios> <bs://app-id | artifact> [robot args...]"
 PLATFORM="${1:?$USAGE}"
@@ -31,6 +35,17 @@ case "$PLATFORM" in
 esac
 : "${BROWSERSTACK_USERNAME:?BROWSERSTACK_USERNAME is required}"
 : "${BROWSERSTACK_ACCESS_KEY:?BROWSERSTACK_ACCESS_KEY is required}"
+
+# wip stays out of funded runs: the one needs-funded case carrying it is not ready for a device.
+EXCLUDES=(--exclude slow --exclude excludefromci --exclude device-shell --exclude wip)
+if [ "${E2E_FUNDED:-}" = 1 ]; then
+  # A skipped send must not read as a green night, so a funded run without its wallet stops here.
+  for name in E2E_FUNDED_MNEMONIC E2E_FUNDED_ADDRESS; do
+    [ -n "${!name:-}" ] || { echo "E2E_FUNDED=1 needs $name" >&2; exit 2; }
+  done
+else
+  EXCLUDES+=(--exclude needs-funded)
+fi
 
 mkdir -p "$E2E_DIR/results"
 OUT="${E2E_RESULTS_DIR:-$(mktemp -d "$E2E_DIR/results/browserstack-$PLATFORM-$(date +%Y%m%d-%H%M%S)-XXXXXX")}"
@@ -121,7 +136,7 @@ done
 # Excluded suites legitimately produce no XML. Filter them before starting sessions so a missing
 # output from a selected suite is always an error, never hidden by another suite's passing XML.
 "$VENV/bin/python" "$E2E_DIR/tools/selected_suites.py" --manifest "$OUT/selection.json" \
-  --exclude slow --exclude needs-funded --exclude excludefromci --exclude device-shell \
+  "${EXCLUDES[@]}" \
   ${ARGS[@]+"${ARGS[@]}"} "${SUITES[@]}" >"$WORK_DIR/suites.txt"
 SUITES=()
 while IFS= read -r suite; do
@@ -159,7 +174,7 @@ run_job() {
   (cd "$WORK_DIR/$name" && "$VENV/bin/browserstack-sdk" robot \
     ${sdk_options[@]+"${sdk_options[@]}"} \
     --variable "PLATFORM:$PLATFORM" \
-    --exclude slow --exclude needs-funded --exclude excludefromci --exclude device-shell \
+    "${EXCLUDES[@]}" \
     --variable "E2E_TEST_TIMEOUT:${E2E_TEST_TIMEOUT:-5 minutes}" \
     ${ARGS[@]+"${ARGS[@]}"} --outputdir "$OUT/$name" --argumentfile "$WORK_DIR/jobs/$name.args" "${job_suites[@]}") &
   sdk_pid=$!
