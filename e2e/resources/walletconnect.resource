@@ -20,6 +20,8 @@ ${SIGNING_REJECT_BUTTON}            tid=signing_reject_button
 ${SIGNING_CONFIRM_SLIDE}            tid=signing-confirm-slide
 ${ARBITRARY_CONFIRM_SLIDE}          tid=arbitrary-data-confirm-slide
 ${ARBITRARY_REJECT_BUTTON}          tid=arbitrary-data-reject-button
+${ARC60_CONFIRM_SLIDE}              tid=arc60-confirm-slide
+${ARC60_REJECT_BUTTON}              tid=arc60-reject-button
 ${WC_EVM_ACCOUNT_ROW}               tid=wc_evm_account_row
 ${REVIEW_FROM}                      tid=review_from
 ${ETHEREUM_REVIEW_FEE}              tid=ethereum_review_fee
@@ -78,6 +80,16 @@ Send WC Request
     [Documentation]    Send one request only: a resend queues a duplicate that suppresses the sheet.
     [Arguments]    ${endpoint}
     Send Harness Request    ${endpoint}    ${WC_NETWORK}
+
+Send WC ARC-60 Request
+    [Documentation]    An ARC-60 request is an algo_signData call with the object payload; the array
+    ...                payload behind /sign-arbitrary opens the arbitrary-data sheet instead. A harness
+    ...                without /sign-arc60 answers 404.
+    TRY
+        Send WC Request    /sign-arc60
+    EXCEPT    *HTTP Error 404*    type=GLOB
+        Skip    The WC harness has no /sign-arc60: an ARC-60 request needs the object algo_signData payload.
+    END
 
 Wait For Sign Sheet
     [Arguments]    ${anchor}

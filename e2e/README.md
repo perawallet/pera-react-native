@@ -7,6 +7,7 @@ platform: add the difference to both adapters instead.
 
 The extension's Paste a Link flow is covered in [the Playwright deeplink spec](../apps/browser/e2e/deeplinks.spec.ts).
 [COVERAGE.md](COVERAGE.md) maps each app flow to the scenarios that prove it, and says why a flow has none.
+[MANUAL.md](MANUAL.md) is the per-release checklist for the flows that cannot run on a device.
 
 Locate a view by its testID with `tid=<id>` (`resources/libraries/PeraAppiumLibrary.py`). Android
 resolves it natively; iOS keeps an XPath lookup, the only one WDA makes wait for animations to
@@ -23,7 +24,8 @@ link falls through to Home.
 
 The fixture hook accepts a fixture name, never data. It refuses the URL from in-app sources (QR
 scan, webview, banner, push), and never creates accounts or handles key material; wallet creation
-stays a UI journey in `Start Pera With Wallet`.
+stays a UI journey in `Start Pera With Wallet`. The two Pera 6 fixtures below only ask the native
+migration simulator to write its fixed data, so no key material passes through JS either.
 
 The build is the security boundary, not the link source: in an E2E build any web page in the
 system browser or any other installed app can fire the link and replace contacts. Build E2E
@@ -38,9 +40,20 @@ Fixture names and their data are defined in
 as it is. They are the only fixtures that act before a wallet exists, so an import from Welcome can
 find accounts that only exist on testnet. Remove All Accounts restores the build's default network.
 
+`pera6-import` and `pera6-reset` also act with no wallet. The first plants the migration simulator's
+Pera 6 data (the same as Settings > Developer > Migration Viewer > Simulator, with its defaults) and
+turns the `pera_7_migration` flag override on; the next cold start then meets the import splash, as a
+Pera 6 upgrader does. `tests/migration.robot` drives it. `pera6-reset` removes the data and the
+override. The fixture traces `fixture:pera6-import`, with `:unavailable` for a build without the
+migration dev tools and `:failed` when the native write threw. The simulator needs the build's bundle
+id in `LegacyMigrationConstants.legacyAppGroupByBundleId` on iOS, which the E2E build's
+(`com.algorandllc.perarn.staging`) lacks, so the suite skips on iOS (`${PERA6_SUPPORTED}` in
+`resources/platforms/ios.resource`) until the map covers it.
+
 ## Funded fixtures
 
-Cases tagged `needs-funded` read a wallet from the environment and skip when it is unset.
+Cases tagged `needs-funded` read a wallet from the environment and skip when it is unset, except
+`walletconnect.evm.transfer-review`, which does not import one yet and stays `wip`.
 `run.sh` and `browserstack.sh` leave them out unless `E2E_FUNDED=1`. Sends go back to the
 sending address and most cases only read balances or stop before signing. The exception is backup:
 an imported phrase counts as backed up, so each of its funded cases creates a wallet and pays it
@@ -268,19 +281,40 @@ Pass `--base <ref>` with `--files` to include testIDs removed or renamed since t
 both sides of a file rename and reads the PR base revision, so deleted source still selects its flows.
 A new scenario needs its row in [COVERAGE.md](COVERAGE.md); `test_suite_contracts.py` fails without it.
 
+## WalletConnect: ARC-60 requests
+
+`tests/walletconnect.robot` talks to a dApp harness that is started outside the suite and reached at
+`WC_HARNESS_URL`; it is not in this repo. The two ARC-60 cases need a route the harness does not serve
+yet, so they carry `wip` and skip on a 404:
+
+- `POST /sign-arc60` sends one `algo_signData` request for the connected account whose payload is the ARC-60
+  object (base64 SIWA `data`, `signer`, `domain` equal to the harness's site, `authenticatorData` starting
+  with `sha256(domain)`, `metadata.scope` and `encoding`). The array payload behind `/sign-arbitrary` opens the
+  arbitrary-data sheet instead, so it can't stand in.
+- The session must hold the `algo_signData` permission, or the wallet refuses the request and no sheet opens.
+- It answers at once and the outcome lands in `/sign-result`, as for the other sign routes.
+
+Both cases sign authentication data only, so they never move funds.
+
 ## Ethereum
 
 `tests/ethereum.robot` runs in the nightly pool: a committed seed must derive the expected 0x address, and a
 Sepolia self-send must reach History as pending and then confirmed.
 
 - The build must be a staging E2E build that ships Ethereum (`CHAINS` and the `ETHEREUM_*` variables, as in
-  the staging jobs of `ci/pipelines.yml`). On an Algorand-only build both cases skip with the reason. Only
+  the staging jobs of `ci/pipelines.yml`). On an Algorand-only build the cases skip with the reason. Only
   the account sheet tells, so the first case still imports its seed before skipping unless an earlier case
   in the run already found no Ethereum; pass `--exclude ethereum` to the runner to save that import.
 - The send case needs one dedicated Universal wallet per platform, its first account holding Sepolia ETH, in
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
+  zero-value `ethereum:<address>@<chain id>` link, which enables Base, Arbitrum or Polygon on the account and
+  opens Send past the empty asset list, and reads network, coin, fee and Total off the review. The amount is
+  zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
+  build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
+  alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
@@ -298,7 +332,8 @@ nightly never runs it. Routes the cases call:
   optional and `0` meaning an amount-less one. Chain ids are the app's own (`ethereum`, `base`, `polygon`).
   A harness that answers 404 to either route makes the EVM cases skip.
 
-`walletconnect.evm.transfer-review` also needs a funded account (`needs-funded`). The Polygon case
+`walletconnect.evm.transfer-review` needs a funded EVM account but does not import one yet (it uses the suite's
+fresh wallet on the harness's mainnet), so it keeps `wip` until it does. The Polygon case
 (`walletconnect.evm.non-ethereum-review`) rejects a zero-value request, so it needs no funds.
 
 ## Navigation trace

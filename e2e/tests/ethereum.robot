@@ -1,7 +1,8 @@
 *** Settings ***
-Documentation       Ethereum on a device, in the nightly pool. Both cases need a staging E2E build that
-...                 ships Ethereum; the send case also needs a funded Sepolia wallet and skips without
-...                 one. See e2e/README.md, "Ethereum".
+Documentation       Ethereum and EVM on a device, in the nightly pool. Every case needs a staging E2E build
+...                 that ships Ethereum, and the send review cases also Base, Arbitrum and Polygon; the
+...                 Sepolia send also needs a funded wallet and skips without one. See e2e/README.md,
+...                 "Ethereum".
 Resource            ../resources/ethereum.resource
 
 Suite Setup         Open Pera
@@ -49,3 +50,25 @@ Ethereum Send Reaches History On Sepolia
     ${hash}=    Wait Until Keyword Succeeds    60s    3s    New Ethereum Transaction Should Be Listed    ${previous}
     ${outcome}=    Wait Until Keyword Succeeds    4 min    15s    Ethereum Transaction Outcome    ${hash}
     Should Be Empty    ${outcome}    msg=Transaction ${hash} ended as "${outcome}" instead of confirming.
+
+EVM Send Review On Base Shows Network Coin Fee And Total
+    [Documentation]    Unfunded and unsigned: a zero-value send is reviewed, never confirmed.
+    [Tags]    id:ethereum.send-review.base    p1    multi-chain
+    [Setup]    Start With Fresh EVM Wallet
+    Open EVM Send Review    8453    Base
+    EVM Send Review Should Show    Base    ETH
+
+EVM Send Review On Arbitrum Shows Network Coin Fee And Total
+    [Documentation]    Unfunded and unsigned: a zero-value send is reviewed, never confirmed.
+    [Tags]    id:ethereum.send-review.arbitrum    p1    multi-chain
+    [Setup]    Start With Fresh EVM Wallet
+    Open EVM Send Review    42161    Arbitrum One
+    EVM Send Review Should Show    Arbitrum One    ETH
+
+EVM Send Review On Polygon Shows Network Coin Fee And Total
+    [Documentation]    Unfunded and unsigned: a zero-value send is reviewed, never confirmed. Polygon's coin
+    ...                is POL, which is what a review rendered with Ethereum's scope gets wrong.
+    [Tags]    id:ethereum.send-review.polygon    p1    multi-chain
+    [Setup]    Start With Fresh EVM Wallet
+    Open EVM Send Review    137    Polygon
+    EVM Send Review Should Show    Polygon    POL    forbidden_symbol=ETH
