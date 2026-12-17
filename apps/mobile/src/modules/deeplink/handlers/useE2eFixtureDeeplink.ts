@@ -32,6 +32,8 @@ import {
     type Contact,
     replaceAllContacts,
 } from '@perawallet/wallet-core-contacts'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import { useRemoteConfigOverrides } from '@perawallet/wallet-core-remote-config'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     deleteTransactionsForAccount,
@@ -40,9 +42,6 @@ import {
     type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
-import { useRemoteConfigOverrides } from '@perawallet/wallet-core-remote-config'
-import { logger } from '@perawallet/wallet-core-shared'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import { navigationRef } from '@routes/navigationRef'
 
