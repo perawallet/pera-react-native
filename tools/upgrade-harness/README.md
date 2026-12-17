@@ -8,6 +8,8 @@ pnpm test:upgrade                   # every set in release-fixtures/
 pnpm test:upgrade --set v8.0.0/ios  # sets whose id starts with this
 ```
 
+`pnpm upgrade:affected --base <ref>` prints `affected=true` when the commits since `<ref>` need this run; CI gates the harness job on it. What a new migration needs: [MIGRATIONS.md](../../docs/MIGRATIONS.md#adding-a-migration).
+
 Flags: `--sets <dir>`, `--set <id prefix>`, `--concurrency <n>` (default 2), `--faults`, `--read-reasons a,b`, `--known-bug <name>`, `--point <site substring>`, `--report <file>`. Exit 0 is clean, 1 is a violation, 2 is bad usage or LocalNet down.
 
 ## What a boot runs

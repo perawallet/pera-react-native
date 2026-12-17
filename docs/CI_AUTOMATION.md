@@ -1,6 +1,6 @@
 # CI Automation
 
-Ticket bookkeeping and release publishing, both driven from GitHub Actions.
+Ticket bookkeeping, release publishing and the migration guardrails, all driven from GitHub Actions.
 
 Bitrise builds, GitHub automates. Bitrise holds no Linear credential. "A release
 shipped" is read from the check run Bitrise's GitHub integration already posts, so
@@ -72,6 +72,26 @@ order. Blocked is parked by name: Linear types it as started and places it after
 In QA, so a rank would read it as past In QA.
 
 `DRY_RUN=1` makes any stage read and report while withholding every write.
+
+## Migration guardrails
+
+What stops a pull request that would lose stored data on upgrade. See
+[MIGRATIONS.md](MIGRATIONS.md#adding-a-migration) for what each check enforces.
+
+| Check                                                                                           | Runs on                                        | Job (`ci-pre-merge.yml`) |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------ |
+| `pera/shipped-migrations-unchanged`, `pera/migration-has-spec`, `pera/store-migration-fixtures` | every PR                                       | Lint, lanekeep step      |
+| `node tools/check-migration-lock.mjs --base <PR base>`                                          | every PR                                       | `migration-lock`         |
+| `pnpm test:upgrade`, then `pnpm test:upgrade --faults`, on LocalNet                             | PRs `tools/upgrade-harness/affected.mjs` flags | `upgrade-harness`        |
+
+`upgrade-harness` decides inside the job rather than through a `paths:` filter, the same pattern as
+the extension e2e job: a path-filtered workflow that never starts leaves a required check pending,
+so it could never be made required. On an unrelated PR it costs a checkout and a `git diff`, and
+both scripts are dependency-free, so neither job installs anything before deciding.
+
+The device checks (`pnpm test:upgrade-device`) run nightly, not per PR: each run prebuilds and
+compiles the native bench variant and boots a simulator or emulator per platform, and iOS needs a
+macOS runner.
 
 ## Scripts
 
