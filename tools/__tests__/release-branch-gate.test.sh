@@ -14,7 +14,7 @@ GATE_SCRIPT="$ROOT_DIR/ci/jobs/release-branch-gate.sh"
 GATE_TITLE="Refuse a commit outside main and support branches"
 GATE_JOB="release-branch-gate"
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 failures=0
@@ -156,8 +156,24 @@ check "a tag on main builds" "$PASS" "$(run_gates v7.2.0-rc.1)"
 check "a tag on a support branch builds" "$PASS" "$(run_gates v7.1.1)"
 check "a tag on an unmerged commit is refused" "$REFUSE" "$(run_gates v9.9.9-rc.1)"
 check "a tag on a pushed, unmerged branch is refused" "$REFUSE" "$(run_gates v9.9.9-alpha.1)"
-check "a shallow clone of a tag on main builds" "$PASS" "$(run_gates v7.2.0-rc.1 '--depth 1')"
-check "a shallow clone of an unmerged tag is refused" "$REFUSE" "$(run_gates v9.9.9-rc.1 '--depth 1')"
+# The pera-ci job can't read origin after the clone, so it must not need it.
+# Only that gate runs here: the Bitrise one fetches.
+run_peraci_offline() { # $1 tag  $2 extra clone flags
+    local dir
+    dir=$(mktemp -d "$WORK/checkout.XXXXXX")
+    # shellcheck disable=SC2086
+    git clone -q ${2:-} --branch "$1" "file://$REMOTE" "$dir" 2>/dev/null || return 1
+    git -C "$dir" remote set-url origin "$WORK/unreadable.git"
+    (cd "$dir" && CI_SHA=$(git rev-parse HEAD) bash "$GATE_SCRIPT" >/dev/null 2>&1; echo $?)
+}
+
+check "pera-ci: unreadable origin, a tag on main builds" 0 "$(run_peraci_offline v7.2.0-rc.1)"
+check "pera-ci: unreadable origin, a tag on a support branch builds" 0 "$(run_peraci_offline v7.1.1)"
+check "pera-ci: unreadable origin, an unmerged tag is refused" 1 "$(run_peraci_offline v9.9.9-rc.1)"
+check "pera-ci: unreadable origin, a shallow clone with main's ref builds" 0 \
+    "$(run_peraci_offline v7.2.0-rc.1 '--depth 1 --no-single-branch')"
+check "pera-ci: unreadable origin, a shallow clone without main's ref fails closed" 1 \
+    "$(run_peraci_offline v7.2.0-rc.1 '--depth 1')"
 
 # The verdict is origin's, not the checkout's: a commit only a local main
 # holds was never pushed for review.
