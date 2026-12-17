@@ -105,9 +105,6 @@ Ethereum Transaction Outcome
     Should Contain    ${text}    Failed    msg=Transaction ${hash} is not final yet: "${text}".
     RETURN    ${text}
 
-Pull To Refresh
-    Swipe By Percent    50    40    50    85    duration=500ms
-
 Leave Sepolia
     Capture Failure Screenshot
     # A build without Ethereum never switched to Sepolia, so there is nothing to leave.
