@@ -278,6 +278,7 @@ yet, so they carry `wip` and skip on a 404:
   object (base64 SIWA `data`, `signer`, `domain` equal to the harness's site, `authenticatorData` starting
   with `sha256(domain)`, `metadata.scope` and `encoding`). The array payload behind `/sign-arbitrary` opens the
   arbitrary-data sheet instead, so it can't stand in.
+- The session must hold the `algo_signData` permission, or the wallet refuses the request and no sheet opens.
 - It answers at once and the outcome lands in `/sign-result`, as for the other sign routes.
 
 Both cases sign authentication data only, so they never move funds.
