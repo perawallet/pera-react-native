@@ -116,4 +116,5 @@ Open Look-Alike History
     Wait Until Settled    ${HISTORY_FILTER_BUTTON}
 
 Clear Look-Alike History
+    Capture Failure Screenshot
     Load Fixture    history-clear

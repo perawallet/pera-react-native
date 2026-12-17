@@ -25,11 +25,15 @@ const {
     mockAddressOn,
     mockUpsertTransactions,
     mockDeleteTransactionsForAccount,
+    mockInvalidate,
+    mockQueryClient,
 } = vi.hoisted(() => ({
     mockSelectedAccount: vi.fn(() => ({ id: 'selected' }) as unknown),
     mockAddressOn: vi.fn((): string | undefined => 'SELECTEDADDRESS'),
     mockUpsertTransactions: vi.fn(async () => undefined),
     mockDeleteTransactionsForAccount: vi.fn(async () => undefined),
+    mockInvalidate: vi.fn(),
+    mockQueryClient: { name: 'query-client' },
     mockSetMode: vi.fn(),
     mockTraceSnapshot: vi.fn(),
     mockReplaceAllContacts: vi.fn(),
@@ -57,6 +61,11 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     upsertTransactions: mockUpsertTransactions,
     deleteTransactionsForAccount: mockDeleteTransactionsForAccount,
+    invalidateTransactionQueriesForAddresses: mockInvalidate,
+}))
+
+vi.mock('@tanstack/react-query', () => ({
+    useQueryClient: () => mockQueryClient,
 }))
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
@@ -263,6 +272,11 @@ describe('useE2eFixtureDeeplink', () => {
             finishSeeding()
             await flush()
 
+            expect(mockInvalidate).toHaveBeenCalledWith(
+                mockQueryClient,
+                ['SELECTEDADDRESS'],
+                SELECTED_SCOPE,
+            )
             expect(mockReset).toHaveBeenCalledWith(homeReset)
         })
 
@@ -276,6 +290,11 @@ describe('useE2eFixtureDeeplink', () => {
                 accountAddress: 'SELECTEDADDRESS',
             })
             expect(mockUpsertTransactions).not.toHaveBeenCalled()
+            expect(mockInvalidate).toHaveBeenCalledWith(
+                mockQueryClient,
+                ['SELECTEDADDRESS'],
+                SELECTED_SCOPE,
+            )
             expect(mockReset).toHaveBeenCalledWith(homeReset)
         })
 

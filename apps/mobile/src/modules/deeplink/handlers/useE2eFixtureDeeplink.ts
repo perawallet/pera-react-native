@@ -13,6 +13,7 @@
 import { useCallback, useEffect } from 'react'
 import { LogBox } from 'react-native'
 import { Decimal } from 'decimal.js'
+import { useQueryClient } from '@tanstack/react-query'
 
 import {
     addressOn,
@@ -34,6 +35,7 @@ import {
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     deleteTransactionsForAccount,
+    invalidateTransactionQueriesForAddresses,
     upsertTransactions,
     type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
@@ -133,10 +135,9 @@ const clearHistory = (address: string): Promise<void> =>
 
 /**
  * `home` lands on Home and leaves data alone; the contacts fixtures replace
- * contacts wholesale and land on the contacts list. `history-look-alike` plants
- * a zero-value payment from a look-alike of the fixture contact in the selected
- * account's History, and `history-clear` drops that account's cached History;
- * both land on Home. Either way the back stack is
+ * contacts wholesale and land on the contacts list. `history-look-alike` also
+ * replaces contacts, with the fixture contact its look-alike imitates;
+ * `history-clear` drops the selected account's cached History. Both land on Home. Either way the back stack is
  * fresh and no sheet is open, so a test starts from the same screen whatever the
  * last one left up.
  * Those do nothing without a wallet: TabBar only exists once an account does,
@@ -151,6 +152,7 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
     const hasAccounts = useHasAccounts()
     const selectedAccount = useSelectedAccount()
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const queryClient = useQueryClient()
     const setMode = useNetworkStore(state => state.setMode)
 
     useEffect(startNavTracer, [])
@@ -175,11 +177,19 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
             // test's sheet up to swallow the next tap.
             useBottomSheetStore.getState().dismissAll()
             if (isHistoryFixture(fixture) && address) {
-                // Home reads History from the cache, so it must be settled before the reset.
-                const apply =
+                // History's query never goes stale, so the DB write alone would
+                // leave a screen that already read the account showing the old rows.
+                const apply = (
                     fixture === 'history-look-alike'
                         ? seedLookAlikeHistory(address, scope)
                         : clearHistory(address)
+                ).then(() =>
+                    invalidateTransactionQueriesForAddresses(
+                        queryClient,
+                        [address],
+                        scope,
+                    ),
+                )
                 void apply
                     .catch(error =>
                         logger.warn('e2e fixture: history step failed', {
@@ -191,7 +201,7 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
             }
             resetWhenReady(fixture)
         },
-        [hasAccounts, selectedAccount, scope, setMode],
+        [hasAccounts, selectedAccount, scope, queryClient, setMode],
     )
 }
 
