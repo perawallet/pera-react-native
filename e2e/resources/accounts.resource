@@ -315,7 +315,8 @@ Ensure EVM Watch Account Selected
 
 Network Chip Ids
     [Documentation]    The chain id of every network chip in the asset list's tree, All left out. Android
-    ...                lists only what is on screen, so a chip scrolled out of the row is not returned.
+    ...                lists only what is on screen, so a chip scrolled out of the row is not returned;
+    ...                Reveal Network Chip is what reaches a chip that is known by id.
     ${chips}=    Rows With Prefix    ${ASSET_NETWORK_CHIP_PREFIX}
     @{elements}=    Get WebElements    ${chips}
     @{ids}=    Create List
@@ -331,16 +332,58 @@ Network Chip Ids
 Select Network Chip
     [Documentation]    From Home, narrows the asset list to one network.
     [Arguments]    ${chain_id}
-    Wait Until Page Contains Element    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}    timeout=30s
+    Reveal Network Chip    ${chain_id}
     Tap    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}
     # The previous list's native row stays mounted until the new one renders, and ETH reads the same on
     # every chain, so the chip being selected is what says the list on screen is this chain's.
     Wait Until Keyword Succeeds    15s    1s    Network Chip Should Be Selected    ${chain_id}
 
+Reveal Network Chip
+    [Documentation]    Swipes the chip row until the chip's centre is inside the window, the same way on both
+    ...                platforms. Android leaves a chip that is scrolled out of the row out of the tree and
+    ...                iOS keeps it with an off-screen position, so presence alone says nothing on iOS. The row
+    ...                is swiped toward its end first and back toward its start after that.
+    [Arguments]    ${chain_id}
+    ${chip}=    Set Variable    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
+    ${width}=    Get Window Width
+    FOR    ${i}    IN RANGE    16
+        ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${chip}
+        ${toward}=    Set Variable    ${{ 'end' if $i < 8 else 'start' }}
+        IF    ${present}
+            ${location}=    Get Element Location    ${chip}
+            ${size}=    Get Element Size    ${chip}
+            ${x}=    Evaluate    $location['x'] + $size['width'] / 2
+            IF    0 < $x < $width and $size['width'] > 0    RETURN
+            ${toward}=    Set Variable If    $x <= 0    start    end
+        END
+        ${row}=    Get Element Location    ${ASSET_NETWORK_FILTER}
+        ${row_size}=    Get Element Size    ${ASSET_NETWORK_FILTER}
+        ${y}=    Evaluate    int($row['y'] + $row_size['height'] / 2)
+        ${near}=    Evaluate    int($width * 0.8)
+        ${far}=    Evaluate    int($width * 0.2)
+        IF    $toward == 'start'
+            Swipe    start_x=${far}    start_y=${y}    end_x=${near}    end_y=${y}    duration=600ms
+        ELSE
+            Swipe    start_x=${near}    start_y=${y}    end_x=${far}    end_y=${y}    duration=600ms
+        END
+    END
+    Fail    The ${chain_id} chip never scrolled into view.
+
 Network Chip Should Be Selected
     [Arguments]    ${chain_id}
     ${selected}=    Get Element Attribute    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}    selected
     Should Be True    str($selected).lower() in ('true', '1')    msg=The ${chain_id} chip is not selected after its tap.
+
+Native Row Should Not Show A Placeholder
+    [Documentation]    The price regression alone: a chain's native row, if it is listed, has no `---` where
+    ...                a value should be. A chain where the address holds little or nothing may list no
+    ...                native row at all, which is fine. The caller retries it for the price to load.
+    [Arguments]    ${chain_id}
+    ${listed}=    Run Keyword And Return Status    Scroll Until Present    ${ASSET_NATIVE_ROW}
+    IF    not ${listed}    RETURN
+    ${text}=    Text Under    ${ASSET_NATIVE_ROW}
+    Should Not Contain    ${text}    ---    msg=The ${chain_id} native row shows a placeholder instead of a value: "${text}".
 
 Native Row Should Show Balance And Fiat Value
     [Documentation]    The narrowed list's native row has to print a non-zero amount of the coin and a

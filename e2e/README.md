@@ -309,8 +309,11 @@ Sepolia self-send must reach History as pending and then confirmed.
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
 - `accounts.network-chips.*` in `tests/accounts.robot` watch a public 0x address on mainnet and read each
-  network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. They
-  assert a non-zero amount and a dollar value, never exact figures, and skip on an Algorand-only build.
+  network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. The
+  required chips (Ethereum and Base) assert a non-zero amount and a dollar value, never exact figures. Any
+  other chip the address earns, which varies with its live activity, only has to be free of the `---`
+  placeholder. A chip scrolled out of the row is reached by swiping the row, the same way on both platforms.
+  They skip on an Algorand-only build.
 - The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
   zero-value `ethereum:<address>@<chain id>` link, which enables Base, Arbitrum or Polygon on the account and
   opens Send past the empty asset list, and reads network, coin, fee and Total off the review. The amount is

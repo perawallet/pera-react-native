@@ -19,7 +19,8 @@ ${WATCH_ONLY_ADDRESS}   UUZB34HTTJ6GM2XB44YSL333AWASFH7K3HSAK7R2AOJ4POGUXQSZIUM5
 # A public address that holds ETH on several EVM chains, so watching it gives a network chip for each
 # without funds or secrets. It is a live mainnet account: the cases read the shape of what it shows.
 ${EVM_WATCH_ADDRESS}    0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
-# The chains whose chip must be there; any further chip the address earns is checked too.
+# The chains whose chip must be there and whose native holdings are known. Any further chip the address
+# earns, as it does from airdrops, is checked for the price placeholder only: its balance is not ours.
 @{EVM_REQUIRED_CHIPS}   ethereum    base
 
 
@@ -230,14 +231,19 @@ Watch Account Lists Algorand Alone And Offers No Key Actions
     Options Should Offer No Key Actions
 
 Every Network Chip Of An EVM Watch Account Lists Its Balance And Price
-    [Documentation]    Each chain's asset list has to show the native coin with an amount and a dollar
-    ...                value, the part that went missing on Base. Skips on a build without Ethereum.
+    [Documentation]    Each required chain's asset list has to show the native coin with an amount and a
+    ...                dollar value, the part that went missing on Base. Any other chip only has to be free
+    ...                of the `---` placeholder, since the address's holdings there are live data we don't
+    ...                control. Skips on a build without Ethereum.
     [Tags]    id:accounts.network-chips.balances-and-prices    p1
     [Teardown]    Leave EVM Watch Account
     Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
-    ${chips}=    Wait Until Keyword Succeeds    60s    3s    Required Network Chips Are Listed
-    FOR    ${chain}    IN    @{chips}
+    ${extra}=    Wait Until Keyword Succeeds    60s    3s    Required Network Chips Are Listed
+    FOR    ${chain}    IN    @{EVM_REQUIRED_CHIPS}
         Run Keyword And Continue On Failure    Network Chip Should List Balance And Price    ${chain}
+    END
+    FOR    ${chain}    IN    @{extra}
+        Run Keyword And Continue On Failure    Network Chip Should Not Show A Placeholder    ${chain}
     END
 
 All Networks Of An EVM Watch Account Show A Total And Rows
@@ -265,14 +271,13 @@ Funded Account Shows Portfolio And ALGO Holding
 
 *** Keywords ***
 Required Network Chips Are Listed
-    [Documentation]    Returns the chains to check: the required ones, which must all be present, then any other chip.
-    ${found}=    Network Chip Ids
+    [Documentation]    Fails until every required chip can be reached, then returns the other chips found.
     FOR    ${chain}    IN    @{EVM_REQUIRED_CHIPS}
-        Should Contain    ${found}    ${chain}    msg=The watch account has no ${chain} chip; the chips are ${found}.
+        Reveal Network Chip    ${chain}
     END
+    ${found}=    Network Chip Ids
     ${extra}=    Evaluate    [c for c in $found if c not in $EVM_REQUIRED_CHIPS]
-    ${chips}=    Evaluate    list($EVM_REQUIRED_CHIPS) + $extra
-    RETURN    ${chips}
+    RETURN    ${extra}
 
 Network Chip Should List Balance And Price
     [Arguments]    ${chain}
@@ -281,6 +286,13 @@ Network Chip Should List Balance And Price
     Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
     Select Network Chip    ${chain}
     Wait Until Keyword Succeeds    45s    3s    Native Row Should Show Balance And Fiat Value    ${chain}
+
+Network Chip Should Not Show A Placeholder
+    [Arguments]    ${chain}
+    Go Home
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
+    Select Network Chip    ${chain}
+    Wait Until Keyword Succeeds    45s    3s    Native Row Should Not Show A Placeholder    ${chain}
 
 Leave EVM Watch Account
     # The cases that follow act on the selected account; the watch one is not theirs.
