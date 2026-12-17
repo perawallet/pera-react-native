@@ -302,6 +302,10 @@ describe(RULE, () => {
                 { runners: ['report'] },
             ],
             [
+                ['packages/accounts/src/store/hydrateAccountChainStates.ts'],
+                { runners: ['reportSettleAuthoritiesFailed'] },
+            ],
+            [
                 ['packages/database/src/database.ts'],
                 { runners: ['reportDatabaseOutcome'] },
             ],
