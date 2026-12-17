@@ -16,7 +16,7 @@ export const PERA_CLIENT_META = {
     name: 'Pera Wallet',
     description: 'Simply the best Algorand wallet',
     url: 'https://perawallet.app',
-    icons: ['https://perawallet.app/favicon.ico'],
+    icons: ['https://perawallet.app/static/images/favicon/android-icon-192x192.png'],
 }
 
 export const ALL_PERMISSIONS = Object.values(AlgorandPermission)
