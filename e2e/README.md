@@ -292,6 +292,12 @@ Sepolia self-send must reach History as pending and then confirmed.
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- `accounts.nfts.evm.*` and `accounts.watch.ens-name` in `tests/accounts.robot` watch public mainnet accounts and
+  need no funds or secrets. They assert that an NFT row exists and that the account an ENS name points at is
+  listed, never counts. The Ethereum address is confirmed on a public indexer. The Polygon and Arbitrum
+  addresses are the watch accounts QA reported as holding NFTs and are not confirmed from a public source, so
+  a failure there can mean the address changed hands. They also fail while the app serves no NFTs on those
+  chains.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 

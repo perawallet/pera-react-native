@@ -279,11 +279,13 @@ key (see the [README](README.md#funded-fixtures)).
 
 Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot` and `tests/walletconnect.robot`; the rows below only point at them.
 
-| Flow                        | Scenarios                                                | Not on a device because |
-| --------------------------- | -------------------------------------------------------- | ----------------------- |
-| Import and send on Ethereum | `id:ethereum.import.address`, `id:ethereum.send.sepolia` |                         |
-| Add Ethereum to an account  | `id:accounts.networks.ethereum-added`                    |                         |
-| Token approvals             | `id:accounts.ethereum.token-approvals`                   |                         |
+| Flow                                   | Scenarios                                                                                        | Not on a device because |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------- |
+| Import and send on Ethereum            | `id:ethereum.import.address`, `id:ethereum.send.sepolia`                                         |                         |
+| Add Ethereum to an account             | `id:accounts.networks.ethereum-added`                                                            |                         |
+| Token approvals                        | `id:accounts.ethereum.token-approvals`                                                           |                         |
+| NFTs on Ethereum, Polygon and Arbitrum | `id:accounts.nfts.evm.ethereum`, `id:accounts.nfts.evm.polygon`, `id:accounts.nfts.evm.arbitrum` |                         |
+| Watch an account by ENS name           | `id:accounts.watch.ens-name`                                                                     |                         |
 
 ## Pera Card
 
