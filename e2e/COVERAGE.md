@@ -279,13 +279,13 @@ key (see the [README](README.md#funded-fixtures)).
 
 Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot`, `tests/swap_evm.robot` and `tests/walletconnect.robot`; the rows below only point at them.
 
-| Flow                        | Scenarios                                                                                       | Not on a device because    |
-| --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------- |
-| Import and send on Ethereum | `id:ethereum.import.address`, `id:ethereum.send.sepolia`                                        |                            |
-| Add Ethereum to an account  | `id:accounts.networks.ethereum-added`                                                           |                            |
-| Token approvals             | `id:accounts.ethereum.token-approvals`                                                          |                            |
-| Quote a swap on Ethereum    | `id:swap.evm.quote-eth-usdc`, `id:swap.evm.quote-needs-funds`, `id:swap.evm.receive-lists-usdc` |                            |
-| Confirm a swap on Ethereum  | `id:swap.evm.confirm-details`                                                                   | Signing spends real funds. |
+| Flow                        | Scenarios                                                                                       | Not on a device because |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
+| Import and send on Ethereum | `id:ethereum.import.address`, `id:ethereum.send.sepolia`                                        |                         |
+| Add Ethereum to an account  | `id:accounts.networks.ethereum-added`                                                           |                         |
+| Token approvals             | `id:accounts.ethereum.token-approvals`                                                          |                         |
+| Quote a swap on Ethereum    | `id:swap.evm.quote-eth-usdc`, `id:swap.evm.quote-needs-funds`, `id:swap.evm.receive-lists-usdc` |                         |
+| Confirm a swap on Ethereum  | `id:swap.evm.confirm-details`                                                                   |                         |
 
 ## Pera Card
 

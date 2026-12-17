@@ -16,7 +16,7 @@ Test Tags           swap-evm
 
 *** Test Cases ***
 Ether To USDC Quotes On Ethereum
-    [Tags]    id:swap.evm.quote-eth-usdc    swap-evm    p1    excludefromci
+    [Tags]    id:swap.evm.quote-eth-usdc    p1    excludefromci
     Open Swap On Ethereum
     Pair Should Read Ether To USDC On Ethereum
     Enter Amount And Wait For Quote    ${EVM_QUOTE_AMOUNT}
@@ -28,7 +28,7 @@ Ether To USDC Quotes On Ethereum
 
 Quote Offers No Swap Without Funds
     [Documentation]    The quote does not read the balance, the Swap button does.
-    [Tags]    id:swap.evm.quote-needs-funds    swap-evm    p2    excludefromci
+    [Tags]    id:swap.evm.quote-needs-funds    p2    excludefromci
     Open Swap On Ethereum
     Enter Amount And Wait For Quote    ${EVM_QUOTE_AMOUNT}
     Wait Until Page Contains Element    ${SWAP_BUTTON}    timeout=15s
@@ -38,30 +38,27 @@ Quote Offers No Swap Without Funds
 
 Receive Picker Lists USDC On Ethereum
     [Documentation]    The form preselects USDC on Ethereum, so the Ethereum receive list must offer it.
-    [Tags]    id:swap.evm.receive-lists-usdc    swap-evm    p1    excludefromci
+    [Tags]    id:swap.evm.receive-lists-usdc    p1    excludefromci
     Open Swap On Ethereum
-    Open Receive Asset Picker
-    ${chips}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${ETHEREUM_RECEIVE_CHIP}    timeout=15s
-    Skip If    not ${chips}    Swap is not offered on Ethereum on this build or wallet.
-    Tap    ${ETHEREUM_RECEIVE_CHIP}
-    Receive Rows Or Skip
-    # The receive search is case-sensitive, so it goes in lowercase. It is debounced, and the
-    # unfiltered list stays up until it is replaced.
+    Open Ethereum Receive List
+    # The receive search is case-sensitive, so it goes in lowercase.
     Search Assets    usdc
-    Sleep    ${QUOTE_SETTLE}
+    Wait Until Page Contains Element    ${ETHEREUM_USDC_RECEIVE_ROW}    timeout=15s
     Page Should Not Contain Element    ${NO_MATCHING_ASSETS}
-    Page Should Contain Element    ${RECEIVE_ASSET_ROW_ANY}
     Close Picker Back To Form
 
 Confirmation Shows The Quote Details On Ethereum
     [Documentation]    Pays the swap wallet's Ethereum token for the first asset the receive list offers,
     ...                reads the confirmation and closes it. Nothing is signed.
-    [Tags]    id:swap.evm.confirm-details    swap-evm    p1    needs-funded    needs-testid    excludefromci
+    [Tags]    id:swap.evm.confirm-details    p1    needs-funded    needs-testid    excludefromci
     Open Swap On Ethereum    funded
     Pick Ethereum Token To Pay    USDC
+    ${usdc}=    Run Keyword And Return Status    Wait Until Page Contains Element    ${PAY_IS_USDC}    timeout=10s
+    Skip If    not ${usdc}    The swap wallet holds no USDC on Ethereum.
     Pick First Ethereum Receive Asset
     Enter Amount And Wait For Quote    ${EVM_FUNDED_PAY_AMOUNT}
+    ${short}=    Is Shown    ${SWAP_INSUFFICIENT_BALANCE}
+    Skip If    ${short}    The swap wallet holds less than ${EVM_FUNDED_PAY_AMOUNT} USDC on Ethereum.
     Expect Element    ${SWAP_BUTTON}    enabled    timeout=30s
     Tap    ${SWAP_BUTTON}
     Wait Until Settled    ${CONFIRM_SLIDE}

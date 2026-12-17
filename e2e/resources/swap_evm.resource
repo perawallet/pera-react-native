@@ -12,12 +12,16 @@ ${EVM_QUOTE_AMOUNT}                 0.01
 ${EVM_FUNDED_PAY_AMOUNT}            0.5
 
 # With several swap networks the pay list sits under the All chip and its ids carry the chain;
-# with one they do not.
+# with one they do not (so the second form also fits a build where Ethereum is the only network).
 ${ETHEREUM_PAY_ETHER_ROW}           xpath=//*[@content-desc='asset-list-item-ethereum-native' or @resource-id='asset-list-item-ethereum-native' or @name='asset-list-item-ethereum-native' or @content-desc='asset-list-item-native' or @resource-id='asset-list-item-native' or @name='asset-list-item-native']
 ${ETHEREUM_PAY_CHIP}                tid=swap_from_chain_filter_ethereum
 ${ETHEREUM_RECEIVE_CHIP}            tid=swap_to_chain_filter_ethereum
 ${PAY_IS_ETHER}                     xpath=//*[@content-desc='swap-pay-asset-selector' or @resource-id='swap-pay-asset-selector' or @name='swap-pay-asset-selector'][descendant-or-self::*[contains(@text,'ETH') or contains(@label,'ETH')]]
-${ETHEREUM_LABEL}                   xpath=//*[@text='Ethereum' or @label='Ethereum']
+# The chain label shows "Ethereum network", so it is found by its testID, once per side of the form.
+${ETHEREUM_LABEL}                   xpath=//*[@resource-id='chain_label_ethereum' or @name='chain_label_ethereum' or @content-desc='chain_label_ethereum']
+# Mainnet USDC. The case is folded because the id carries the contract as the app prints it.
+${ETHEREUM_USDC_RECEIVE_ROW}        xpath=//*[contains(translate(concat(@content-desc,@resource-id,@name),'ABCDEF','abcdef'),'swap-asset-item-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')]
+${ETHEREUM_RECEIVE_ROW_ALGORAND}    tid=swap-asset-network-algorand
 
 
 *** Keywords ***
@@ -80,13 +84,18 @@ Finish Pay Asset Choice
     END
     Wait Until Page Contains Element    ${SWAP_PAY_INPUT}    timeout=15s
 
-Pick First Ethereum Receive Asset
+Open Ethereum Receive List
     Open Receive Asset Picker
     ${chips}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${ETHEREUM_RECEIVE_CHIP}    timeout=15s
     Skip If    not ${chips}    Swap is not offered on Ethereum on this build or wallet.
     Tap    ${ETHEREUM_RECEIVE_CHIP}
     Receive Rows Or Skip
+
+Pick First Ethereum Receive Asset
+    Open Ethereum Receive List
+    # The All list is still up for a moment after the chip is tapped.
+    Wait Until Page Does Not Contain Element    ${ETHEREUM_RECEIVE_ROW_ALGORAND}    timeout=10s
     Tap    ${RECEIVE_ASSET_ROW_ANY}
     Wait Until Page Does Not Contain Element    ${ASSET_SEARCH_INPUT}    timeout=15s
     Wait Until Page Contains Element    ${SWAP_PAY_INPUT}    timeout=15s
@@ -95,7 +104,8 @@ Pair Should Read Ether To USDC On Ethereum
     Wait Until Page Contains Element    ${RECEIVE_BALANCE_IS_USDC}    timeout=15s
     Page Should Contain Element    ${PAY_IS_ETHER}
     ${labels}=    Get Matching Xpath Count    ${ETHEREUM_LABEL.replace('xpath=', '')}
-    Should Be True    ${labels} >= 1    No Ethereum label sits next to the pay and receive assets.
+    Should Be True    ${labels} >= 2
+    ...    ${labels} Ethereum label(s) sit next to the pay and receive assets; both sides are on Ethereum.
 
 Stop Before Signing
     [Documentation]    The only way a case leaves the confirmation. The slide is never touched.
