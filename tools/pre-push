@@ -182,6 +182,23 @@ else
 fi
 rm "$TIERS_LOG"
 
+# Migration lock. Against the merge-base, not origin/main: a branch behind main
+# would read main's newer lock lines as removed.
+echo "\n${YELLOW}Checking migrations.lock is append-only...${NC}"
+LOCK_BASE=$(git merge-base HEAD origin/main 2>/dev/null)
+if [ -n "$LOCK_BASE" ]; then
+    LOCK_LOG=$(mktemp)
+    if pnpm run check:migration-lock --base "$LOCK_BASE" > "$LOCK_LOG" 2>&1; then
+        echo "${GREEN}✓ migrations.lock only gained lines${NC}"
+    else
+        echo "${RED}Migration lock check failed.${NC}"
+        record_failure "Migration lock" "$LOCK_LOG" "${YELLOW}Restore the changed lines and make the change in a new migration (docs/MIGRATIONS.md, \"Adding a migration\").${NC}"
+    fi
+    rm "$LOCK_LOG"
+else
+    echo "${YELLOW}⚠ origin/main not found — skipping the migration lock check.${NC}"
+fi
+
 # Doc hygiene. Blocks on wrongness (a path that no longer exists, a dead link,
 # a reference to a work item nobody will be able to look up); reports on length
 # without blocking, because that needs a human's judgement.
