@@ -9,8 +9,8 @@ journey that can only be driven part of the way says why in its last column. Cas
 `needs-funded` or `needs-backend` run only where the environment supplies the wallet or the backend
 key (see the [README](README.md#funded-fixtures)).
 
-A flow whose last column names a camera, a Ledger, real funds or a third party's checkout is run by hand each
-release from the [manual checklist](MANUAL.md), which has a section for each.
+The flows below that are not driven on a device for lack of a camera, a Ledger, real funds or a third
+party's checkout are run by hand each release from the [manual checklist](MANUAL.md).
 
 ## Onboarding and import
 
