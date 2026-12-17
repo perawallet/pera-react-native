@@ -25,6 +25,12 @@ ${MENU_TAB}             xpath=//*[@resource-id='tab_menu_button' or @content-des
 # One probe for every startup prompt in @{STARTUP_PROMPT_IDS} (app.resource).
 ${STARTUP_PROMPT_ANY}   xpath=//*[@resource-id='pin_security_prompt_dont_ask_button' or @resource-id='banners_carousel_modal_close' or @resource-id='banner_prompt_close' or @resource-id='analytics_consent_prompt_decline_button' or @resource-id='biometrics_disabled_prompt_dismiss_button' or @resource-id='legacy_quantum_prompt_dismiss_button' or @content-desc='pin_security_prompt_dont_ask_button' or @content-desc='banners_carousel_modal_close' or @content-desc='banner_prompt_close' or @content-desc='analytics_consent_prompt_decline_button' or @content-desc='biometrics_disabled_prompt_dismiss_button' or @content-desc='legacy_quantum_prompt_dismiss_button']
 
+# The accounts the migration simulator plants (FixturesPeraDb.kt), as Pera 6 named them.
+${PERA6_SUPPORTED}          ${True}
+${PERA6_UNSUPPORTED_REASON}    ${EMPTY}
+${PERA6_SINGLE_NAME}        Algo25 Imported
+@{PERA6_HD_NAMES}           Main HD Account    HD Account #2    HD Account #3
+
 
 *** Keywords ***
 Open Pera
