@@ -89,14 +89,26 @@ Group Sign Request Opens The Signing Review
 EVM Transfer Review Shows Amount Sender Asset And Fee
     [Documentation]    The approved account must hold ETH on the harness's network, or the review
     ...                has no amount to show. Rejects at the end: confirming would broadcast.
-    [Tags]    id:walletconnect.evm.transfer-review    p1    needs-funded    wip
+    [Tags]    id:walletconnect.evm.transfer-review    p1    needs-funded
     Connect WC EVM Session
-    Send WC Request    /evm/send-transaction
+    Send WC EVM Request    /evm/send-transaction
     Wait For Sign Sheet    ${SIGNING_REJECT_BUTTON}
     Page Should Contain Element    ${REVIEW_FROM}
     Page Should Contain Element    ${ETHEREUM_REVIEW_FEE}
     Wait Until Page Contains Element    ${REVIEW_SEND_ROW}    timeout=30s
     ${sent}=    Text Under    ${REVIEW_SEND_ROW}
     Number In    ${sent}
+    Tap    ${SIGNING_REJECT_BUTTON}
+    Wait Until Page Does Not Contain Element    ${SIGNING_REJECT_BUTTON}    timeout=25s
+
+EVM Request On Polygon Shows Its Own Network And Coin
+    [Documentation]    Polygon rather than Base, whose coin is Ether too and so proves nothing about
+    ...                the coin. Asks for a zero-value transfer and rejects it, so it needs no funds: the wallet
+    ...                estimates gas before the review opens, and an unfunded account fails that on any amount.
+    [Tags]    id:walletconnect.evm.non-ethereum-review    p1
+    Connect WC EVM Session    polygon
+    Send WC EVM Request    /evm/send-transaction    polygon    value=0
+    Wait For Sign Sheet    ${SIGNING_REJECT_BUTTON}
+    Review Should Show Network And Coin    Polygon    POL
     Tap    ${SIGNING_REJECT_BUTTON}
     Wait Until Page Does Not Contain Element    ${SIGNING_REJECT_BUTTON}    timeout=25s

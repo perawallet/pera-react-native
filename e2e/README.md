@@ -284,6 +284,23 @@ Sepolia self-send must reach History as pending and then confirmed.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
+## WalletConnect harness
+
+`tests/walletconnect.robot` drives the wallet from a host-side dApp harness started outside the suite and
+reached at `WC_HARNESS_URL`. The harness is not in this repository, and the file is `excludefromci`, so the
+nightly never runs it. Routes the cases call:
+
+- Algorand (WalletConnect v1): `/uri`, `/status`, `/sign-result`, and the requests `/sign`, `/sign-arbitrary`
+  and `/sign-group`, each posted with the network as the body.
+- EVM (WalletConnect v2, eip155): `POST /evm/uri` with `{"chain": "<id>"}` answers `{"uri": "wc:..."}` for a
+  session that requires that chain, and `POST /evm/send-transaction` with `{"chain": "<id>", "network":
+  "mainnet|testnet", "value": "<wei>"}` sends a transaction request on it, a self transfer, with `value`
+  optional and `0` meaning an amount-less one. Chain ids are the app's own (`ethereum`, `base`, `polygon`).
+  A harness that answers 404 to either route makes the EVM cases skip.
+
+`walletconnect.evm.transfer-review` also needs a funded account (`needs-funded`). The Polygon case
+(`walletconnect.evm.non-ethereum-review`) rejects a zero-value request, so it needs no funds.
+
 ## Navigation trace
 
 E2E builds log every screen mount/unmount, focus/blur and app foreground/background
