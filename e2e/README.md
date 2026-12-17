@@ -300,13 +300,19 @@ Both cases sign authentication data only, so they never move funds.
 Sepolia self-send must reach History as pending and then confirmed.
 
 - The build must be a staging E2E build that ships Ethereum (`CHAINS` and the `ETHEREUM_*` variables, as in
-  the staging jobs of `ci/pipelines.yml`). On an Algorand-only build both cases skip with the reason. Only
+  the staging jobs of `ci/pipelines.yml`). On an Algorand-only build the cases skip with the reason. Only
   the account sheet tells, so the first case still imports its seed before skipping unless an earlier case
   in the run already found no Ethereum; pass `--exclude ethereum` to the runner to save that import.
 - The send case needs one dedicated Universal wallet per platform, its first account holding Sepolia ETH, in
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
+  zero-value `ethereum:<address>@<chain id>` link, which enables Base, Arbitrum or Polygon on the account and
+  opens Send past the empty asset list, and reads network, coin, fee and Total off the review. The amount is
+  zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
+  build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
+  alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
