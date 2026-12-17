@@ -96,6 +96,9 @@ ${ASSET_NETWORK_FILTER}             tid=asset_network_filter
 ${ASSET_NETWORK_FILTER_ALL}         tid=asset_network_filter_all
 ${ASSET_NETWORK_FILTER_ALGORAND}    tid=asset_network_filter_algorand
 ${ASSET_NETWORK_FILTER_ETHEREUM}    tid=asset_network_filter_ethereum
+${ASSET_NETWORK_CHIP_PREFIX}        asset_network_filter_
+# Every chain's native asset has the id `native`, so on a network chip this is that chain's own row.
+${ASSET_NATIVE_ROW}                 tid=asset_row_native
 
 
 ${FIRST_HD_WALLET_ROW}              tid=select_hd_wallet_item_0
@@ -295,6 +298,70 @@ Select Another Account Than
         END
     END
     Go Home
+
+Ensure EVM Watch Account Selected
+    [Documentation]    Selects a watch account for a public 0x address and leaves the app on Home with its
+    ...                asset list up. Skips on a build without Ethereum, which cannot watch a 0x address.
+    ...                Adding the account probes each EVM chain for activity, and only the chains where
+    ...                the address has some get a network chip.
+    [Arguments]    ${address}
+    Ensure Account On Ethereum
+    # Balances and prices on a testnet are not the ones this reads, so the network is pinned.
+    Load Fixture    mainnet
+    Go Home
+    Select Watch Account    ${address}
+    Go Home
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=90s
+
+Network Chip Ids
+    [Documentation]    The chain id of every network chip in the asset list's tree, All left out. Android
+    ...                lists only what is on screen, so a chip scrolled out of the row is not returned.
+    ${chips}=    Rows With Prefix    ${ASSET_NETWORK_CHIP_PREFIX}
+    @{elements}=    Get WebElements    ${chips}
+    @{ids}=    Create List
+    FOR    ${element}    IN    @{elements}
+        ${test_id}=    Get Test ID    ${element}
+        ${chain}=    Evaluate    $test_id.removeprefix($ASSET_NETWORK_CHIP_PREFIX) if $test_id else ''
+        IF    $chain and $chain != 'all' and $chain not in $ids
+            Append To List    ${ids}    ${chain}
+        END
+    END
+    RETURN    ${ids}
+
+Select Network Chip
+    [Documentation]    From Home, narrows the asset list to one network.
+    [Arguments]    ${chain_id}
+    Wait Until Page Contains Element    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}    timeout=30s
+    Tap    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}
+    # The previous list's native row stays mounted until the new one renders, and ETH reads the same on
+    # every chain, so the chip being selected is what says the list on screen is this chain's.
+    Wait Until Keyword Succeeds    15s    1s    Network Chip Should Be Selected    ${chain_id}
+
+Network Chip Should Be Selected
+    [Arguments]    ${chain_id}
+    ${selected}=    Get Element Attribute    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}    selected
+    Should Be True    str($selected).lower() in ('true', '1')    msg=The ${chain_id} chip is not selected after its tap.
+
+Native Row Should Show Balance And Fiat Value
+    [Documentation]    The narrowed list's native row has to print a non-zero amount of the coin and a
+    ...                non-zero value in the preferred currency (USD unless the device changed it). Both
+    ...                come from live data, so only their shape is read. The caller retries it: the value
+    ...                shows once the price has loaded.
+    [Arguments]    ${chain_id}
+    Scroll Until Present    ${ASSET_NATIVE_ROW}
+    ${text}=    Text Under    ${ASSET_NATIVE_ROW}
+    ${fiat}=    Evaluate    ''.join(__import__('re').findall(r'[$€£¥][ ]?[0-9][0-9,.]*', $text)[:1])
+    ${balance}=    Evaluate    $text.replace($fiat, '') if $fiat else $text
+    Should Not Contain    ${text}    ---    msg=The ${chain_id} native row shows a placeholder instead of a value: "${text}".
+    Should Not Be Empty    ${fiat}    msg=The ${chain_id} native row shows no fiat value: "${text}".
+    Should Match Regexp    ${fiat}    [1-9]    msg=The ${chain_id} native row values the holding at zero: "${text}".
+    Should Match Regexp    ${balance}    [1-9]    msg=The ${chain_id} native row shows no balance: "${text}".
+
+Account Total Should Show A Value
+    [Documentation]    The home total is a number, not the `---` shown while the fiat values are missing.
+    ${text}=    Text Under    ${PORTFOLIO_PRIMARY_VALUE}
+    Should Not Contain    ${text}    ---    msg=The account total is a placeholder: "${text}".
+    Should Match Regexp    ${text}    [1-9]    msg=The account total shows no value: "${text}".
 
 Receive Should Show Address
     [Documentation]    The receive screen prints the selected account's full address.

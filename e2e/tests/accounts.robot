@@ -16,6 +16,11 @@ Test Tags           accounts
 ${FUNDED_ADDRESS}       %{E2E_FUNDED_ADDRESS=}
 # A public address with no key on the device; watching it needs no funds or secrets.
 ${WATCH_ONLY_ADDRESS}   UUZB34HTTJ6GM2XB44YSL333AWASFH7K3HSAK7R2AOJ4POGUXQSZIUM5XM
+# A public address that holds ETH on several EVM chains, so watching it gives a network chip for each
+# without funds or secrets. It is a live mainnet account: the cases read the shape of what it shows.
+${EVM_WATCH_ADDRESS}    0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
+# The chains whose chip must be there; any further chip the address earns is checked too.
+@{EVM_REQUIRED_CHIPS}   ethereum    base
 
 
 *** Test Cases ***
@@ -224,6 +229,28 @@ Watch Account Lists Algorand Alone And Offers No Key Actions
     Repeat Keyword    3 times    Swipe By Percent    50    75    50    30    duration=400ms
     Options Should Offer No Key Actions
 
+Every Network Chip Of An EVM Watch Account Lists Its Balance And Price
+    [Documentation]    Each chain's asset list has to show the native coin with an amount and a dollar
+    ...                value, the part that went missing on Base. Skips on a build without Ethereum.
+    [Tags]    id:accounts.network-chips.balances-and-prices    p1
+    [Teardown]    Leave EVM Watch Account
+    Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
+    ${chips}=    Wait Until Keyword Succeeds    60s    3s    Required Network Chips Are Listed
+    FOR    ${chain}    IN    @{chips}
+        Run Keyword And Continue On Failure    Network Chip Should List Balance And Price    ${chain}
+    END
+
+All Networks Of An EVM Watch Account Show A Total And Rows
+    [Documentation]    The All chip lists rows and the account total is a value, not the placeholder it
+    ...                showed when only Ethereum was priced.
+    [Tags]    id:accounts.network-chips.all-and-total    p1
+    [Teardown]    Leave EVM Watch Account
+    Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
+    Tap    ${ASSET_NETWORK_FILTER_ALL}
+    Wait Until Keyword Succeeds    60s    3s    Account Total Should Show A Value
+    ${rows}=    Rows With Prefix    asset_row_
+    Wait Until Page Contains Element    ${rows}    timeout=30s
+
 Funded Account Shows Portfolio And ALGO Holding
     [Tags]    id:accounts.portfolio.funded    p0    needs-funded    excludefromci    testnet-exec
     Skip If    not $FUNDED_ADDRESS    E2E_FUNDED_ADDRESS is not set.
@@ -234,3 +261,28 @@ Funded Account Shows Portfolio And ALGO Holding
     Wait Until Page Contains Element    ${ALGO_HOLDING_ROW}    timeout=30s
     # Test funds never count toward a fiat total, so the TestNet header shows no fiat value.
     Page Should Not Contain Element    ${PORTFOLIO_PRIMARY_VALUE}
+
+
+*** Keywords ***
+Required Network Chips Are Listed
+    [Documentation]    Returns the chains to check: the required ones, which must all be present, then any other chip.
+    ${found}=    Network Chip Ids
+    FOR    ${chain}    IN    @{EVM_REQUIRED_CHIPS}
+        Should Contain    ${found}    ${chain}    msg=The watch account has no ${chain} chip; the chips are ${found}.
+    END
+    ${extra}=    Evaluate    [c for c in $found if c not in $EVM_REQUIRED_CHIPS]
+    ${chips}=    Evaluate    list($EVM_REQUIRED_CHIPS) + $extra
+    RETURN    ${chips}
+
+Network Chip Should List Balance And Price
+    [Arguments]    ${chain}
+    # A fresh Home puts the chips back in reach after the last list scrolled them away.
+    Go Home
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
+    Select Network Chip    ${chain}
+    Wait Until Keyword Succeeds    45s    3s    Native Row Should Show Balance And Fiat Value    ${chain}
+
+Leave EVM Watch Account
+    # The cases that follow act on the selected account; the watch one is not theirs.
+    Run Keywords    Capture Failure Screenshot    AND    Go Home
+    ...    AND    Select Another Account Than    ${EVM_WATCH_ADDRESS}

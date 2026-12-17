@@ -281,6 +281,9 @@ Sepolia self-send must reach History as pending and then confirmed.
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- `accounts.network-chips.*` in `tests/accounts.robot` watch a public 0x address on mainnet and read each
+  network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. They
+  assert a non-zero amount and a dollar value, never exact figures, and skip on an Algorand-only build.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
