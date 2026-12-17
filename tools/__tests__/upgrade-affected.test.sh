@@ -129,6 +129,17 @@ change apps/mobile/src/bootstrap/preReact.ts 'export const initRuntime = () => {
 run_case "the boot path the harness runs" 0 "affected=true" "preReact.ts (harness)"
 
 new_repo "$SCOPE_OXLINTRC"
+change "packages/database/src/migrations/0099_café.sql" 'ALTER TABLE a ADD c TEXT;'
+run_case "a non-ASCII path" 0 "affected=true" "0099_café.sql (migration scope)"
+
+new_repo "$SCOPE_OXLINTRC"
+change apps/mobile/src/modules/notes/store.ts "export const useNotes = create()(guardedPersist(init, { name: 'notes' }))"
+git -C "$REPO" tag -f base >/dev/null
+git -C "$REPO" rm -q apps/mobile/src/modules/notes/store.ts
+git -C "$REPO" commit -q -m delete
+run_case "a deleted persisted store" 0 "affected=true" "store.ts (persisted store)"
+
+new_repo "$SCOPE_OXLINTRC"
 git -C "$REPO" rm -q packages/database/src/migrations/0000_initial.sql
 git -C "$REPO" commit -q -m delete
 run_case "a deleted migration" 0 "affected=true" "0000_initial.sql (migration scope)"

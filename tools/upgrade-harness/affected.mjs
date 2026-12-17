@@ -69,6 +69,7 @@ const git = args =>
     })
 
 // oxlint's config is JSONC; a comment marker inside a string is not a comment.
+// A copy of stripJsonc in migrationScope.ts, which this file can't import.
 const stripJsonc = source => {
     let out = ''
     let index = 0
@@ -165,18 +166,34 @@ const scope = migrationScope().map(globToRegExp)
 const harness = HARNESS_PATHS.map(globToRegExp)
 
 // --no-renames lists a move as a delete plus an add, so the old path counts.
-const changed = git(['diff', '--name-only', '--no-renames', `${ref}...HEAD`])
-    .split('\n')
-    .filter(path => path !== '')
+// -z keeps a path with non-ASCII characters unquoted, so it can still match.
+let diff
+try {
+    diff = git(['diff', '--name-only', '--no-renames', '-z', `${ref}...HEAD`])
+} catch {
+    fail(
+        `no merge base between ${ref} and HEAD; a shallow clone needs fetch-depth: 0`,
+    )
+}
+const changed = diff.split('\0').filter(path => path !== '')
+
+// A deleted store is read at <ref>: dropping a persisted format matters too.
+const contentOf = path => {
+    const file = join(ROOT, path)
+    if (existsSync(file)) return readFileSync(file, 'utf8')
+    try {
+        return git(['show', `${ref}:${path}`])
+    } catch {
+        return ''
+    }
+}
 
 const reasonFor = path => {
     if (scope.some(glob => glob.test(path))) return 'migration scope'
     if (harness.some(glob => glob.test(path))) return 'harness'
-    const file = join(ROOT, path)
     if (
         /\.tsx?$/.test(path) &&
-        existsSync(file) &&
-        readFileSync(file, 'utf8').includes(PERSISTED_STORE_MARKER)
+        contentOf(path).includes(PERSISTED_STORE_MARKER)
     ) {
         return 'persisted store'
     }
