@@ -16,18 +16,19 @@ import { config } from '@perawallet/wallet-core-config'
 import { trackEvent, CardEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSendEmail } from '@hooks/useSendEmail'
-import { useCardFreezeAction } from '../../hooks'
+import { useCardFreezeAction, useStopCardAutoFunding } from '../../hooks'
 
 type UseReportLostStolenSheetResult = {
-    /** True while the freeze request is in flight — drives the confirm button. */
-    isFreezing: boolean
+    /** True while the freeze or the auto-funding stop is in flight. */
+    isPending: boolean
     onConfirm: () => void
     onClose: () => void
 }
 
 /**
  * Baanx can't cancel cards, so a lost/stolen report freezes the card first
- * (skipped when already frozen) and then opens a support email. Freeze failure
+ * (skipped when already frozen), stops auto-funding so the funding account
+ * can't be drawn on, and then opens a support email. A failure in either step
  * keeps the sheet open for a retry; the email is best-effort.
  */
 export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
@@ -35,7 +36,10 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
     const { sendEmail } = useSendEmail()
     const panLast4 = useCardStore(state => state.lastKnownPanLast4)
 
-    const onFrozen = useCallback(() => {
+    const { stopAutoFunding } = useStopCardAutoFunding()
+
+    const onFrozen = useCallback(async () => {
+        if ((await stopAutoFunding()) === 'cancelled') return false
         sendEmail({
             to: config.cardSupportEmail,
             subject: t('peraCard.account.report_lost_email_subject'),
@@ -43,7 +47,7 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
                 panLast4: panLast4 ?? '-',
             }),
         })
-    }, [sendEmail, panLast4, t])
+    }, [stopAutoFunding, sendEmail, panLast4, t])
 
     const { isFreezing, onConfirm, onClose } = useCardFreezeAction({ onFrozen })
 
@@ -58,5 +62,9 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
         onClose()
     }, [onClose])
 
-    return { isFreezing, onConfirm: handleConfirm, onClose: handleClose }
+    return {
+        isPending: isFreezing,
+        onConfirm: handleConfirm,
+        onClose: handleClose,
+    }
 }
