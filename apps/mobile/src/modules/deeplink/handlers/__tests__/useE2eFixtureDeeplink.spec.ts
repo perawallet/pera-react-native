@@ -254,6 +254,19 @@ describe('useE2eFixtureDeeplink', () => {
             expect(mockLoggerError).toHaveBeenCalled()
         })
 
+        it('traces a failed reset too', async () => {
+            mockResetPera6Data.mockRejectedValue(new Error('denied'))
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'pera6-reset' })
+
+            await vi.waitFor(() =>
+                expect(mockTraceSnapshot).toHaveBeenCalledWith(
+                    'fixture:pera6-reset:failed',
+                ),
+            )
+        })
+
         it('removes the data with a wallet present too', async () => {
             mockHasAccounts.mockReturnValue(true)
             const { result } = renderHook(() => useE2eFixtureDeeplink())

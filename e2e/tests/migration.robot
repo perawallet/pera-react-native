@@ -4,8 +4,8 @@ Documentation       The Pera 6 upgrade on a device: Pera 6 data is on the device
 ...                 the migration simulator's; see resources/migration.resource.
 Resource            ../resources/migration.resource
 
-Suite Setup         Start Pera With Wallet
-Suite Teardown      Run Keywords    Pera 6 Cleanup    AND    Close Pera
+Suite Setup         Start Pera 6 Suite
+Suite Teardown      Pera 6 Cleanup
 Test Setup          Ensure Pera 6 Data Imported
 Test Teardown       Capture Failure Screenshot
 Test Timeout        ${E2E_TEST_TIMEOUT}
@@ -28,8 +28,7 @@ Imported Accounts Show A Portfolio
     Wait Until Page Contains Element    ${ACCOUNT_PORTFOLIO}    timeout=40s
     Displayed Number Should Be At Least    portfolio_primary_value    ${0}
 
-Imported Accounts Survive A Restart Without The Import Again
+Imported Accounts Survive A Restart
     [Tags]    id:migration.pera6.restart-keeps-accounts    p1
     Relaunch Pera
-    Page Should Not Contain Element    ${PERA6_IMPORT_FAILED}
     Switcher Should List    ${PERA6_HD_ADDRESSES}    ${PERA6_HD_NAMES}

@@ -10,16 +10,15 @@
  limitations under the License
  */
 
-import { RemoteConfigKeys } from '@perawallet/wallet-core-remote-config'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import {
+    RemoteConfigKeys,
+    type RemoteConfigStore,
+} from '@perawallet/wallet-core-remote-config'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 export type Pera6FixtureResult = 'applied' | 'unavailable'
 
-export type SetConfigOverride = (
-    key: string,
-    value: Nullable<string | boolean | number>,
-) => void
+export type SetConfigOverride = RemoteConfigStore['setConfigOverride']
 
 /**
  * Plants the migration simulator's Pera 6 data with the defaults of the Settings simulator

@@ -169,3 +169,20 @@ def test_any_snapshot_wait_gives_up_when_the_log_cannot_be_read():
     trace = NavTrace()
     trace._driver = lambda: Driver()
     assert trace.wait_for_any_nav_snapshot('fixture:pera6-import', timeout=1) is None
+
+
+def test_any_snapshot_wait_times_out_on_a_readable_log_without_the_label():
+    import base64
+
+    from NavTrace import NavTrace
+
+    class Driver:
+        capabilities = {'platformName': 'iOS', 'bundleId': 'b'}
+
+        def pull_file(self, _):
+            line = '[E2E-NAV] {"event":"snapshot","label":"fixture:home","screens":[],"seq":1,"t":1}'
+            return base64.b64encode(line.encode())
+
+    trace = NavTrace()
+    trace._driver = lambda: Driver()
+    assert trace.wait_for_any_nav_snapshot('fixture:pera6-import', timeout=0.3) is None
