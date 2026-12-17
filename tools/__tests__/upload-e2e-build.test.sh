@@ -46,6 +46,9 @@ check "a reused build is not uploaded again" 0 "$(grep -c 'app-automate/upload' 
 check "it looks the build up under the platform and content id" 1 \
     "$(grep -c 'recent_apps/pera-rn-e2e-android-[0-9a-f]\{16\}' "$STUB_LOG")"
 
+run STUB_RECENT='[{"app_url":"junk"}]' STUB_UPLOAD='{"app_url":"bs://fresh3"}' bash "$SCRIPT" android "$TMP/app.apk"
+check "a malformed id in the lookup is not reused" "bs://fresh3" "$out"
+
 run STUB_RECENT='{"error":"none"}' STUB_UPLOAD='{"app_url":"bs://fresh2"}' bash "$SCRIPT" ios "$TMP/app.ipa"
 check "a new build is uploaded and its id printed" "bs://fresh2" "$out"
 check "stdout is the id alone" 0 "$status"

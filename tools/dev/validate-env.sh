@@ -122,7 +122,10 @@ case "$PROFILE" in
     # needs both. Resolve the effective channel here — validation can run before
     # the bitrise "Resolve distribution channel" step, so a play build must fail
     # fast on a missing Play key rather than after the Play upload succeeds.
-    required_global+=( "FIREBASE_SERVICE_ACCOUNT_BASE64" )
+    # An E2E build is built and uploaded to BrowserStack only, so it needs neither.
+    if [ "${E2E_BUILD:-}" != "true" ]; then
+      required_global+=( "FIREBASE_SERVICE_ACCOUNT_BASE64" )
+    fi
     if [ "$("$(dirname "${BASH_SOURCE[0]}")/../release/resolve-distribution.sh")" = "play" ]; then
       required_global+=( "ANDROID_JSON_KEY_FILE" )
     fi

@@ -35,7 +35,7 @@ printf 'Authorization: Bearer %s\n' "$E2E_DISPATCH_GITHUB_TOKEN" >"$WORK_DIR/hea
 BODY=$(jq -cn --arg ref "$REF" --arg android "$ANDROID_APP" --arg ios "$IOS_APP" \
   '{ref: $ref, inputs: {android_app: $android, ios_app: $ios, profile: "full"}}')
 
-STATUS=$(curl --silent --show-error --output "$WORK_DIR/response" --write-out '%{http_code}' \
+STATUS=$(curl --silent --show-error --connect-timeout 30 --max-time 60 --output "$WORK_DIR/response" --write-out '%{http_code}' \
   -X POST "$API/repos/perawallet/pera-react-native/actions/workflows/e2e-browserstack.yml/dispatches" \
   -H @"$WORK_DIR/headers" \
   -H 'Accept: application/vnd.github+json' \

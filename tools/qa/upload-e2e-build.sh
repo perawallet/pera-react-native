@@ -25,10 +25,10 @@ esac
 HASH=$({ sha256sum "$ARTIFACT" 2>/dev/null || shasum -a 256 "$ARTIFACT"; } | cut -c1-16)
 CUSTOM_ID="pera-rn-e2e-$PLATFORM-$HASH"
 
-REUSED=$(curl --silent -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+REUSED=$(curl --silent --connect-timeout 30 --max-time 60 -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
   "https://api-cloud.browserstack.com/app-automate/recent_apps/$CUSTOM_ID" |
   jq -r 'if type == "array" then .[0].app_url // empty else empty end' 2>/dev/null || true)
-if [[ -n "$REUSED" ]]; then
+if [[ "$REUSED" =~ ^bs://[A-Za-z0-9]+$ ]]; then
   echo "--- $(basename "$ARTIFACT") is already on BrowserStack as $REUSED" >&2
   printf '%s\n' "$REUSED"
   exit 0
@@ -37,7 +37,7 @@ fi
 echo "--- Uploading $(basename "$ARTIFACT") to BrowserStack" >&2
 # Inside `if !`: a bare assignment would exit on the HTTP error and drop the body, the only
 # text that says why (bad key, app quota, oversized artifact).
-if ! RESPONSE=$(curl --silent --show-error --fail-with-body \
+if ! RESPONSE=$(curl --silent --show-error --fail-with-body --connect-timeout 30 \
   -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
   -X POST https://api-cloud.browserstack.com/app-automate/upload \
   -F "file=@$ARTIFACT" -F "custom_id=$CUSTOM_ID"); then

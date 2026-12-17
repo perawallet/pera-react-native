@@ -388,8 +388,10 @@ workflows:
             # deploy_internal (play: rc/stable) uploads the AAB to Play AND
             # an APK to Firebase, so the play path needs BOTH credentials.
             # deploy_firebase needs only the Firebase service account.
-            echo "$FIREBASE_SERVICE_ACCOUNT_BASE64" | base64 --decode > apps/mobile/config/firebase-service-account.json
-            # An E2E build is never distributed, so it holds no Play key either.
+            if [ "${E2E_BUILD:-}" != "true" ]; then
+              echo "$FIREBASE_SERVICE_ACCOUNT_BASE64" | base64 --decode > apps/mobile/config/firebase-service-account.json
+            fi
+            # An E2E build is never distributed, so it holds no Firebase or Play credentials.
             if [ "$DISTRIBUTION" != "firebase" ] && [ "${E2E_BUILD:-}" != "true" ]; then
               echo "$ANDROID_JSON_KEY_FILE" > apps/mobile/config/api-key.json
             fi
@@ -876,7 +878,7 @@ workflows:
             \"\" \"\" \"Android E2E build\" \"BrowserStack\")\"\n  ROWS=\"${ROWS}\\n$(row
             \"${IOS_E2E_STATUS:-}\" \"${IOS_E2E_URL:-}\" \"\" \"\" \"iOS E2E build\"
             \"BrowserStack\")\"\n  ROWS=\"${ROWS}\\n$(row \"${E2E_DISPATCH_STATUS:-}\"
-            \"${E2E_DISPATCH_URL:-}\" \"\" \"\" \"E2E device run\" \"GitHub Actions\")\"\n
+            \"${E2E_DISPATCH_URL:-}\" \"\" \"\" \"E2E run dispatched\" \"GitHub Actions\")\"\n
             \ # An array, not a string: an empty status must survive as its own\n
             \ # element. Word-splitting a plain string would drop it, and an\n  #
             empty status is exactly the \"never ran\" case that must go red.\n  CHECKS=(\"${TEST_STATUS:-}\"

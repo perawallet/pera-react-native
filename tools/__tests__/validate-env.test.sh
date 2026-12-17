@@ -155,6 +155,15 @@ check "web with no mainnet card set passes" 0 "$status"
 run test staging MAINNET_CARD_KILLSWITCH_APP_ID=2
 check "profiles without card config ignore the mainnet card set" 0 "$status"
 
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_ | grep -v '^FIREBASE_SERVICE_ACCOUNT_BASE64=') \
+    STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x
+check "android without the Firebase service account fails" 1 "$status"
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_ | grep -v '^FIREBASE_SERVICE_ACCOUNT_BASE64=') \
+    STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x E2E_BUILD=true
+check "an E2E android build does not need it" 0 "$status"
+
 run e2e-dispatch staging
 check "e2e-dispatch without the token fails" 1 "$status"
 names E2E_DISPATCH_GITHUB_TOKEN
