@@ -48,6 +48,8 @@ export type E2eFixtureName =
     | 'contacts-one'
     | 'testnet'
     | 'mainnet'
+    | 'history-look-alike'
+    | 'history-clear'
 
 /**
  * `perawallet://app/dev/e2e-fixture?name=<fixture>` puts the app into a named

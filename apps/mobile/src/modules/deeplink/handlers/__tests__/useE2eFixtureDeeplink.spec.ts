@@ -21,7 +21,15 @@ const {
     mockDismissAll,
     mockSetMode,
     mockTraceSnapshot,
+    mockSelectedAccount,
+    mockAddressOn,
+    mockUpsertTransactions,
+    mockDeleteTransactionsForAccount,
 } = vi.hoisted(() => ({
+    mockSelectedAccount: vi.fn(() => ({ id: 'selected' }) as unknown),
+    mockAddressOn: vi.fn((): string | undefined => 'SELECTEDADDRESS'),
+    mockUpsertTransactions: vi.fn(async () => undefined),
+    mockDeleteTransactionsForAccount: vi.fn(async () => undefined),
     mockSetMode: vi.fn(),
     mockTraceSnapshot: vi.fn(),
     mockReplaceAllContacts: vi.fn(),
@@ -33,12 +41,26 @@ const {
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useHasAccounts: mockHasAccounts,
+    useSelectedAccount: mockSelectedAccount,
+    addressOn: mockAddressOn,
 }))
+
+const SELECTED_SCOPE = { chainId: 'algorand', networkId: 'testnet' }
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useNetworkStore: (
         select: (state: { setMode: typeof mockSetMode }) => unknown,
     ) => select({ setMode: mockSetMode }),
+    useSelectedScope: () => SELECTED_SCOPE,
+}))
+
+vi.mock('@perawallet/wallet-core-transactions', () => ({
+    upsertTransactions: mockUpsertTransactions,
+    deleteTransactionsForAccount: mockDeleteTransactionsForAccount,
+}))
+
+vi.mock('@perawallet/wallet-core-shared', () => ({
+    logger: { warn: vi.fn() },
 }))
 
 vi.mock('@perawallet/wallet-core-contacts', () => ({
@@ -63,13 +85,19 @@ vi.mock('@routes/navigationRef', () => ({
     navigationRef: { reset: mockReset, isReady: mockIsReady },
 }))
 
-import { useE2eFixtureDeeplink } from '../useE2eFixtureDeeplink'
+import {
+    CONTACT_ADDRESS,
+    LOOK_ALIKE_ADDRESS,
+    LOOK_ALIKE_TRANSACTION_ID,
+    useE2eFixtureDeeplink,
+} from '../useE2eFixtureDeeplink'
 
 describe('useE2eFixtureDeeplink', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockIsReady.mockReturnValue(true)
         mockHasAccounts.mockReturnValue(true)
+        mockAddressOn.mockReturnValue('SELECTEDADDRESS')
     })
 
     it('changes nothing before a wallet exists', () => {
@@ -178,5 +206,118 @@ describe('useE2eFixtureDeeplink', () => {
         expect(mockSetMode).toHaveBeenCalledWith('live')
         expect(mockTraceSnapshot).toHaveBeenCalledWith('fixture:mainnet')
         expect(mockReset).not.toHaveBeenCalled()
+    })
+
+    describe('history fixtures', () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+        const homeReset = {
+            index: 0,
+            routes: [
+                { name: 'TabBar', key: expect.stringMatching(/^TabBar-e2e-/) },
+            ],
+        }
+
+        it('plants one worthless payment from the look-alike and the contact it imitates, then lands on Home', async () => {
+            let finishSeeding: () => void = () => {}
+            mockUpsertTransactions.mockImplementationOnce(
+                () =>
+                    new Promise<undefined>(resolve => {
+                        finishSeeding = () => resolve(undefined)
+                    }),
+            )
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'history-look-alike' })
+            await flush()
+
+            expect(mockReplaceAllContacts).toHaveBeenCalledWith([
+                expect.objectContaining({
+                    addresses: { algorand: CONTACT_ADDRESS },
+                }),
+            ])
+            expect(mockUpsertTransactions).toHaveBeenCalledTimes(1)
+            const [{ items, accountAddress, scope }] =
+                mockUpsertTransactions.mock.calls[0] as unknown as [
+                    {
+                        items: {
+                            id: string
+                            sender: string
+                            receiver: string
+                            amount: { isZero: () => boolean }
+                        }[]
+                        accountAddress: string
+                        scope: unknown
+                    },
+                ]
+            expect(items).toHaveLength(1)
+            expect(items[0]).toMatchObject({
+                id: LOOK_ALIKE_TRANSACTION_ID,
+                sender: LOOK_ALIKE_ADDRESS,
+                receiver: 'SELECTEDADDRESS',
+            })
+            expect(items[0].amount.isZero()).toBe(true)
+            expect(accountAddress).toBe('SELECTEDADDRESS')
+            expect(scope).toEqual(SELECTED_SCOPE)
+            expect(mockReset).not.toHaveBeenCalled()
+
+            finishSeeding()
+            await flush()
+
+            expect(mockReset).toHaveBeenCalledWith(homeReset)
+        })
+
+        it('drops the selected account history and lands on Home', async () => {
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'history-clear' })
+            await flush()
+
+            expect(mockDeleteTransactionsForAccount).toHaveBeenCalledWith({
+                accountAddress: 'SELECTEDADDRESS',
+            })
+            expect(mockUpsertTransactions).not.toHaveBeenCalled()
+            expect(mockReset).toHaveBeenCalledWith(homeReset)
+        })
+
+        it('still lands on Home when the seeding fails', async () => {
+            mockUpsertTransactions.mockRejectedValueOnce(new Error('db'))
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'history-look-alike' })
+            await flush()
+
+            expect(mockReset).toHaveBeenCalledWith(homeReset)
+        })
+
+        it.each(['history-look-alike', 'history-clear'] as const)(
+            'changes nothing for %s before a wallet exists',
+            async fixture => {
+                mockHasAccounts.mockReturnValue(false)
+                const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+                result.current({ fixture })
+                await flush()
+
+                expect(mockUpsertTransactions).not.toHaveBeenCalled()
+                expect(mockDeleteTransactionsForAccount).not.toHaveBeenCalled()
+                expect(mockReplaceAllContacts).not.toHaveBeenCalled()
+                expect(mockReset).not.toHaveBeenCalled()
+            },
+        )
+
+        it.each(['history-look-alike', 'history-clear'] as const)(
+            'changes nothing for %s when the account has no address on the network',
+            async fixture => {
+                mockAddressOn.mockReturnValue(undefined)
+                const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+                result.current({ fixture })
+                await flush()
+
+                expect(mockUpsertTransactions).not.toHaveBeenCalled()
+                expect(mockDeleteTransactionsForAccount).not.toHaveBeenCalled()
+                expect(mockReset).not.toHaveBeenCalled()
+            },
+        )
     })
 })
