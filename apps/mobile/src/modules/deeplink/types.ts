@@ -50,6 +50,8 @@ export type E2eFixtureName =
     | 'mainnet'
     | 'history-look-alike'
     | 'history-clear'
+    | 'pera6-import'
+    | 'pera6-reset'
 
 /**
  * `perawallet://app/dev/e2e-fixture?name=<fixture>` puts the app into a named

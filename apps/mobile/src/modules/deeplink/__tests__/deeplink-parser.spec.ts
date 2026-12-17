@@ -464,6 +464,8 @@ describe('Deeplink Parser - dev e2e fixture', () => {
         'mainnet',
         'history-look-alike',
         'history-clear',
+        'pera6-import',
+        'pera6-reset',
     ])('parses the %s fixture', name => {
         const parsed = parseDeeplink(
             `perawallet://app/dev/e2e-fixture?name=${name}`,

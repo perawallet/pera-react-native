@@ -40,6 +40,9 @@ import {
     type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import { useRemoteConfigOverrides } from '@perawallet/wallet-core-remote-config'
+import { logger } from '@perawallet/wallet-core-shared'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import { navigationRef } from '@routes/navigationRef'
 
@@ -49,6 +52,12 @@ import {
     LOOK_ALIKE_TRANSACTION_ID,
 } from './e2eLookAlike'
 import type { DevE2eFixtureDeeplink, E2eFixtureName } from '../types'
+import {
+    plantPera6Data,
+    resetPera6Data,
+    type SetConfigOverride,
+    type SettleMigrationGate,
+} from './e2ePera6Fixtures'
 import {
     snapshotOnNextState,
     startNavTracer,
@@ -66,6 +75,38 @@ const NETWORK_MODES: Record<NetworkFixture, WalletMode> = {
 
 const isNetworkFixture = (name: E2eFixtureName): name is NetworkFixture =>
     name in NETWORK_MODES
+
+type Pera6Fixture = 'pera6-import' | 'pera6-reset'
+
+const isPera6Fixture = (name: E2eFixtureName): name is Pera6Fixture =>
+    name === 'pera6-import' || name === 'pera6-reset'
+
+// A failed plant is traced rather than thrown, so the harness sees why the import never starts.
+const applyPera6Fixture = async (
+    fixture: Pera6Fixture,
+    setConfigOverride: SetConfigOverride,
+    settleMigrationGate: SettleMigrationGate,
+): Promise<void> => {
+    try {
+        if (fixture === 'pera6-reset') {
+            await resetPera6Data(setConfigOverride)
+            traceSnapshot('fixture:pera6-reset')
+            return
+        }
+        const result = await plantPera6Data(
+            setConfigOverride,
+            settleMigrationGate,
+        )
+        traceSnapshot(
+            result === 'applied'
+                ? 'fixture:pera6-import'
+                : 'fixture:pera6-import:unavailable',
+        )
+    } catch (error) {
+        logger.error('[e2e] Pera 6 fixture failed', { error })
+        traceSnapshot(`fixture:${fixture}:failed`)
+    }
+}
 
 export type E2eFixtureDeeplinkHandler = (
     deeplink: Pick<DevE2eFixtureDeeplink, 'fixture'>,
@@ -86,7 +127,10 @@ const CONTACT_ONE: Contact[] = [
 
 // e2e/resources/contacts.resource mirrors these values; change both together.
 const FIXTURE_CONTACTS: Record<
-    Exclude<E2eFixtureName, 'home' | HistoryFixture | NetworkFixture>,
+    Exclude<
+        E2eFixtureName,
+        'home' | HistoryFixture | NetworkFixture | Pera6Fixture
+    >,
     Contact[]
 > = {
     'contacts-empty': [],
@@ -142,6 +186,9 @@ const clearHistory = (address: string): Promise<void> =>
  * default test or live network and stay on the current screen, so an import
  * from Welcome can find accounts that only exist on testnet. Remove All
  * Accounts also restores the build's default network.
+ * `pera6-import` and `pera6-reset` also work with no wallet and stay on the
+ * screen: they have the native migration simulator plant or remove Pera 6 data,
+ * so the next launch meets the import.
  */
 export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
     const hasAccounts = useHasAccounts()
@@ -149,6 +196,8 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const queryClient = useQueryClient()
     const setMode = useNetworkStore(state => state.setMode)
+    const { setConfigOverride } = useRemoteConfigOverrides()
+    const setMigrationStatus = useMigrationGateStore(state => state.setStatus)
 
     useEffect(startNavTracer, [])
 
@@ -158,6 +207,12 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
                 setMode(NETWORK_MODES[fixture])
                 // No navigation follows, so the harness's applied marker is logged here.
                 traceSnapshot(`fixture:${fixture}`)
+                return
+            }
+            if (isPera6Fixture(fixture)) {
+                void applyPera6Fixture(fixture, setConfigOverride, () =>
+                    setMigrationStatus({ needsMigration: false }),
+                )
                 return
             }
             if (!hasAccounts) return
@@ -196,14 +251,22 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
             }
             resetWhenReady(fixture)
         },
-        [hasAccounts, selectedAccount, scope, queryClient, setMode],
+        [
+            hasAccounts,
+            selectedAccount,
+            scope,
+            queryClient,
+            setMode,
+            setConfigOverride,
+            setMigrationStatus,
+        ],
     )
 }
 
 // Navigation can be briefly unready (a theme switch remounts the container);
 // dropping the fixture then would leave the test on the previous screen.
 const resetWhenReady = (
-    fixture: Exclude<E2eFixtureName, NetworkFixture>,
+    fixture: Exclude<E2eFixtureName, NetworkFixture | Pera6Fixture>,
     waitedMs = 0,
 ): void => {
     if (!navigationRef.isReady()) {

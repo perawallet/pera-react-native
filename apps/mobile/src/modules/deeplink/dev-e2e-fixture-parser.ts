@@ -33,6 +33,8 @@ const FIXTURE_NAMES: ReadonlySet<string> = new Set<E2eFixtureName>([
     'mainnet',
     'history-look-alike',
     'history-clear',
+    'pera6-import',
+    'pera6-reset',
 ])
 
 /** Parses `perawallet://app/dev/e2e-fixture?name=<fixture>`; an unknown name is unrecognized input. */
