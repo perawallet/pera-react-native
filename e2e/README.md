@@ -171,6 +171,21 @@ an `.ipa` must be patched by `tools/qa/patch-ipa-for-browserstack.sh` first.
 The release smoke gate (`tools/qa/smoke-test.sh`) runs the `release-gate` case this way, and the
 "E2E / BrowserStack" workflow runs the whole suite against uploaded E2E builds.
 
+## Ownership and alerts
+
+<!-- Placeholders: fill these in once the owner is decided. -->
+
+- Suite owner: TBD (a developer, or QA with developer support)
+- Restarts the nightly when it breaks: TBD
+- QA's part: TBD (triaging the nightly report each morning into tickets, or also writing cases)
+
+A run of "E2E / BrowserStack" that is not green in every job, one that died at the config check
+included, posts a card to the team channel through `tools/qa/notify-e2e-failure.sh`. The card
+belongs to the workflow itself: the Bitrise nightly card (`ci/jobs/notify.sh`) only reports the
+Bitrise builds, so it never sees a failure in the GitHub run. The script decides from the job
+results alone and fails when `SLACK_WEBHOOK_URL` is missing, so a broken alert path shows up as a
+red job instead of silence.
+
 ## Adaptive scheduling and warm sessions
 
 The runner selects scenarios first, then plans their execution. Scheduling never skips a selected

@@ -105,6 +105,7 @@ macOS runner.
 | `tools/release/promote-rc-tag.sh`         | resolving an rc and tagging its commit as stable       |
 | `tools/release/cap-changelog.sh`          | keeping the Slack card under the 3000-char block limit |
 | `tools/qa/smoke-verdict.sh`               | the pass/fail verdict for a finished Robot smoke run   |
+| `tools/qa/notify-e2e-failure.sh`          | the Slack alert for a failed device E2E run            |
 
 `alpha` and `rc` interleave on `main`, so ranges are always per-channel: an
 unrestricted `git describe` would diff a Friday RC against Thursday's nightly.
