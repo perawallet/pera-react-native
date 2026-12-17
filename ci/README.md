@@ -14,6 +14,16 @@ What contains a fork, then, is the trigger: the daemon polls
 start a run, and a fork cannot push a tag to this repository. A pull request —
 from a fork or otherwise — never reaches the signing host.
 
+What it does not contain is someone with push access tagging an unreviewed
+commit. Every job but `notify` waits for `release-branch-gate`, which fails
+unless main or a `support/*` branch on origin contains the tagged commit. It
+checks the `origin/*` refs the clone already brought and never fetches, since
+the job user can't read origin, the daemon's private mirror. It is
+a job script too, so a tag can rewrite it: it stops a mistaken tag, not a
+deliberate one. That needs the daemon to check the same ancestry before it
+starts a run, as Bitrise's copy of the check does from the config stored on
+bitrise.io.
+
 Each job is an opaque script. The executor understands only `needs`, `env`,
 `secrets`, `always_run` and `allow_failure`; there are no conditionals, and
 anything that wants one belongs in the script.

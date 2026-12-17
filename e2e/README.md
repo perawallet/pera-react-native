@@ -41,25 +41,53 @@ find accounts that only exist on testnet. Remove All Accounts restores the build
 ## Funded fixtures
 
 Cases tagged `needs-funded` read a wallet from the environment and skip when it is unset.
-`run.sh` leaves them out unless `E2E_FUNDED=1`; BrowserStack never runs them. Sends go back to the
+`run.sh` and `browserstack.sh` leave them out unless `E2E_FUNDED=1`. Sends go back to the
 sending address and most cases only read balances or stop before signing. The exception is backup:
 an imported phrase counts as backed up, so each of its funded cases creates a wallet and pays it
 0.1 ALGO from the treasury (`MNEMONIC_25_WORD`), about 0.4 testnet ALGO a run.
 
-| Variables                                                                  | Network                       | What the wallet needs                                                                     | Suites                                              |
-| -------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `E2E_FUNDED_MNEMONIC`, `E2E_FUNDED_ADDRESS`                                | Algorand testnet              | 24-word Universal wallet; its first account (the address) holds a few ALGO                | send_receive, transactions, assets, accounts, rekey |
-| `MNEMONIC_24_WORD`                                                         | Algorand testnet              | 24-word Universal wallet whose first account is funded                                    | onboarding                                          |
-| `MNEMONIC_25_WORD`                                                         | Algorand testnet              | funded algo25 account; also the treasury that funds the wallets backup creates            | onboarding, backup                                  |
-| `MNEMONIC_24_REKEYED_ACCOUNT`                                              | Algorand testnet              | 24-word Universal wallet with another account rekeyed to it                               | onboarding                                          |
-| `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                           | rekey                                               |
-| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH) | swap                                                |
-| `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum)                                                                 | ethereum                                            |
+| Variables                                                                  | Network                       | What the wallet needs                                                                                                                                                      | Suites                                              |
+| -------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `E2E_FUNDED_MNEMONIC`, `E2E_FUNDED_ADDRESS`                                | Algorand testnet              | 24-word Universal wallet; its first account (the address) holds a few ALGO. The nightly takes them from `E2E_FUNDED_MNEMONIC_<PLATFORM>` / `E2E_FUNDED_ADDRESS_<PLATFORM>` | send_receive, transactions, assets, accounts, rekey |
+| `MNEMONIC_24_WORD`                                                         | Algorand testnet              | 24-word Universal wallet whose first account is funded                                                                                                                     | onboarding                                          |
+| `MNEMONIC_25_WORD`                                                         | Algorand testnet              | funded algo25 account; also the treasury that funds the wallets backup creates                                                                                             | onboarding, backup                                  |
+| `MNEMONIC_24_REKEYED_ACCOUNT`                                              | Algorand testnet              | 24-word Universal wallet with another account rekeyed to it                                                                                                                | onboarding                                          |
+| `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                                                                                                            | rekey                                               |
+| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap                                                |
+| `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum); the nightly takes it from `E2E_ETHEREUM_FUNDED_MNEMONIC_<PLATFORM>`                                                                             | ethereum                                            |
 
 `node e2e/tools/testnet_fixtures.mjs generate <file>` creates every testnet wallet above with the
 app's own derivation and prints the one treasury address to fund from a faucet; `fund <file>` then
 spreads ALGO from it and sets up both rekeys. Keep the file outside the repo, and load it with
 `set -a; . <file>; set +a` before `E2E_FUNDED=1 tools/run.sh`.
+
+### Test coins only
+
+BrowserStack's session video shows a recovery phrase as it is typed, and the CI secrets are read by
+every workflow run. Every wallet `testnet_fixtures.mjs` creates must only ever hold TestNet ALGO and
+Sepolia ETH. Never import one of them into a real wallet, never fund one on mainnet, and never reuse
+a phrase from a real wallet in a secret.
+
+### Turning the sends on in the nightly
+
+`generate` also writes one Algorand wallet and one Sepolia wallet per platform
+(`E2E_FUNDED_MNEMONIC_<ANDROID|IOS>`, `E2E_FUNDED_ADDRESS_<ANDROID|IOS>`,
+`E2E_ETHEREUM_FUNDED_MNEMONIC_<ANDROID|IOS>`), because both platforms run at once and a shared sender
+would race. Setting it up is manual:
+
+1. `node e2e/tools/testnet_fixtures.mjs generate <file>` with `<file>` outside the repo, fund the
+   printed treasury address from a TestNet faucet, then `fund <file>`.
+2. Fund the three printed Sepolia addresses from a Sepolia faucet.
+3. Store the six per-platform values above as repository secrets of the same names.
+4. Pass them to the "Run the suite" step of `.github/workflows/e2e-browserstack.yml`, map the
+   platform's pair onto `E2E_FUNDED_MNEMONIC` and `E2E_FUNDED_ADDRESS` the way the Sepolia secret
+   already is, and set `E2E_FUNDED: 1`. With it set, the run stops when either value is empty, so a
+   missing secret cannot pass as skipped sends.
+
+`ethereum.send.sepolia` needs only steps 2 and 3 plus the workflow's existing Sepolia mapping. A funded
+case also needs `excludefromci` removed from its tag line: that tag is the per-case switch, and
+`E2E_FUNDED=1` alone runs nothing new. Remove it after the case has passed on a device on both
+platforms, starting with `send.execute.testnet`, then `send.confirm.reach`, then the read-only send cases.
 
 Onboarding loads the `testnet` fixture before importing these phrases, backup before funding the
 wallet it creates, and rekey before importing its accounts. The swap wallet is the only one holding real funds: swap providers quote on
@@ -227,12 +255,13 @@ selection. To run the affected-flow expression from a PR, use `profile=full` and
 Critical and a custom include are mutually exclusive, so Robot's OR semantics cannot accidentally
 broaden the selection. The existing release smoke gate still selects its one `release-gate` journey.
 
-The workflow can be called by a native build workflow on main with freshly uploaded `android_app`
-and/or `ios_app` IDs and the BrowserStack secrets. It does not automatically test an old build on
-every source push. The nightly schedule (02:17 UTC) fails until repository variables
-`E2E_ANDROID_APP` and/or `E2E_IOS_APP` name uploaded E2E builds; keep those variables updated from
-the native build pipeline. Nightly runs test those configured builds, not an assumed current commit.
-No app is built or uploaded by the schedule itself.
+The nightly run is started by Bitrise, not by the workflow's own schedule: the `nightly-builds` pipeline
+builds an E2E app per platform (`android-e2e`, `ios-e2e`; staging with `E2E_FIXTURES=1`, never
+distributed), uploads each to BrowserStack and `dispatch-e2e` starts this workflow with the two
+`bs://` ids and `profile=full`. A platform whose build failed is left out and the card shows it red.
+A run started by `schedule` has no app ids of its own and fails at the first check. The workflow can
+also be called with `android_app` and/or `ios_app` by hand or from another workflow, and it does not
+test an old build on every source push.
 
 Compare cold and warm runs against the same app IDs, devices and selected scenarios before enabling
 reuse by default. Compare both elapsed time and failures; a quicker run with missing scenarios is
