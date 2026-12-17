@@ -7,6 +7,7 @@ platform: add the difference to both adapters instead.
 
 The extension's Paste a Link flow is covered in [the Playwright deeplink spec](../apps/browser/e2e/deeplinks.spec.ts).
 [COVERAGE.md](COVERAGE.md) maps each app flow to the scenarios that prove it, and says why a flow has none.
+[MANUAL.md](MANUAL.md) is the per-release checklist for the flows that cannot run on a device.
 
 Locate a view by its testID with `tid=<id>` (`resources/libraries/PeraAppiumLibrary.py`). Android
 resolves it natively; iOS keeps an XPath lookup, the only one WDA makes wait for animations to
