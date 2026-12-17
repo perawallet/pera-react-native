@@ -137,3 +137,35 @@ def test_ios_snapshot_wait_falls_back_once_on_file_loss_and_recovers():
     driver.data += '\n[E2E-NAV] {"event":"snapshot","label":"fixture:home","screens":[],"seq":2,"t":2}'
     assert trace.wait_for_nav_snapshot('fixture:home')
     assert driver.reads == 3
+
+
+def test_any_snapshot_wait_returns_whichever_label_arrives():
+    import base64
+
+    from NavTrace import NavTrace
+
+    class Driver:
+        capabilities = {'platformName': 'iOS', 'bundleId': 'b'}
+        data = '[E2E-NAV] {"event":"snapshot","label":"fixture:pera6-import:failed","screens":[],"seq":1,"t":1}'
+
+        def pull_file(self, _):
+            return base64.b64encode(self.data.encode())
+
+    trace = NavTrace()
+    trace._driver = lambda: Driver()
+    label = trace.wait_for_any_nav_snapshot('fixture:pera6-import', 'fixture:pera6-import:failed', timeout=1)
+    assert label == 'fixture:pera6-import:failed'
+
+
+def test_any_snapshot_wait_gives_up_when_the_log_cannot_be_read():
+    from NavTrace import NavTrace
+
+    class Driver:
+        capabilities = {'platformName': 'iOS', 'bundleId': 'b'}
+
+        def pull_file(self, _):
+            raise OSError('device unavailable')
+
+    trace = NavTrace()
+    trace._driver = lambda: Driver()
+    assert trace.wait_for_any_nav_snapshot('fixture:pera6-import', timeout=1) is None

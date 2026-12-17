@@ -23,7 +23,8 @@ link falls through to Home.
 
 The fixture hook accepts a fixture name, never data. It refuses the URL from in-app sources (QR
 scan, webview, banner, push), and never creates accounts or handles key material; wallet creation
-stays a UI journey in `Start Pera With Wallet`.
+stays a UI journey in `Start Pera With Wallet`. The two Pera 6 fixtures below only ask the native
+migration simulator to write its fixed data, so no key material passes through JS either.
 
 The build is the security boundary, not the link source: in an E2E build any web page in the
 system browser or any other installed app can fire the link and replace contacts. Build E2E
@@ -37,6 +38,16 @@ Fixture names and their data are defined in
 `testnet` and `mainnet` switch every chain to its default test or live network and leave the screen
 as it is. They are the only fixtures that act before a wallet exists, so an import from Welcome can
 find accounts that only exist on testnet. Remove All Accounts restores the build's default network.
+
+`pera6-import` and `pera6-reset` also act with no wallet. The first plants the migration simulator's
+Pera 6 data (the same as Settings > Developer > Migration Viewer > Simulator, with its defaults) and
+turns the `pera_7_migration` flag override on; the next cold start then meets the import splash, as a
+Pera 6 upgrader does. `tests/migration.robot` drives it. `pera6-reset` removes the data and the
+override. The fixture traces `fixture:pera6-import`, with `:unavailable` for a build without the
+migration dev tools and `:failed` when the native write threw. The simulator needs the build's bundle
+id in `LegacyMigrationConstants.legacyAppGroupByBundleId` on iOS, which the E2E build's
+(`com.algorandllc.perarn.staging`) lacks, so the suite skips on iOS (`${PERA6_SUPPORTED}` in
+`resources/platforms/ios.resource`) until the map covers it.
 
 ## Funded fixtures
 
