@@ -268,6 +268,20 @@ Pass `--base <ref>` with `--files` to include testIDs removed or renamed since t
 both sides of a file rename and reads the PR base revision, so deleted source still selects its flows.
 A new scenario needs its row in [COVERAGE.md](COVERAGE.md); `test_suite_contracts.py` fails without it.
 
+## WalletConnect: ARC-60 requests
+
+`tests/walletconnect.robot` talks to a dApp harness that is started outside the suite and reached at
+`WC_HARNESS_URL`; it is not in this repo. The two ARC-60 cases need a route the harness does not serve
+yet, so they carry `wip` and skip on a 404:
+
+- `POST /sign-arc60` sends one `algo_signData` request for the connected account whose payload is the ARC-60
+  object (base64 SIWA `data`, `signer`, `domain` equal to the harness's site, `authenticatorData` starting
+  with `sha256(domain)`, `metadata.scope` and `encoding`). The array payload behind `/sign-arbitrary` opens the
+  arbitrary-data sheet instead, so it can't stand in.
+- It answers at once and the outcome lands in `/sign-result`, as for the other sign routes.
+
+Both cases sign authentication data only, so they never move funds.
+
 ## Ethereum
 
 `tests/ethereum.robot` runs in the nightly pool: a committed seed must derive the expected 0x address, and a
