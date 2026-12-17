@@ -129,6 +129,14 @@ change apps/mobile/src/bootstrap/preReact.ts 'export const initRuntime = () => {
 run_case "the boot path the harness runs" 0 "affected=true" "preReact.ts (harness)"
 
 new_repo "$SCOPE_OXLINTRC"
+change extensions/platform-react-native/src/services/key-value-storage.ts 'export class RNKeyValueStorageService {}'
+run_case "the platform service the boot reads blobs through" 0 "affected=true" "key-value-storage.ts (harness)"
+
+new_repo "$SCOPE_OXLINTRC"
+change apps/mobile/src/test-utils/platform-driver-test.ts 'export const getPlatformServices = () => ({})'
+run_case "the test platform driver the boot imports" 0 "affected=true" "platform-driver-test.ts (harness)"
+
+new_repo "$SCOPE_OXLINTRC"
 change "packages/database/src/migrations/0099_café.sql" 'ALTER TABLE a ADD c TEXT;'
 run_case "a non-ASCII path" 0 "affected=true" "0099_café.sql (migration scope)"
 
