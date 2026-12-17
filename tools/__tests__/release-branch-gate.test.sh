@@ -43,7 +43,7 @@ BITRISE_LAYOUT=$(ruby -ryaml -e '
 ' "$BITRISE_YML")
 
 check "every cloning workflow of the tag pipelines clones" \
-    "_android-build _ios-build _web-build generate-changelog test" \
+    "_android-build _ios-build _web-build dispatch-e2e generate-changelog test" \
     "$(awk '{ print $1 }' <<<"$BITRISE_LAYOUT" | sort | xargs)"
 
 while read -r workflow title; do
