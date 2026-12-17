@@ -21,7 +21,15 @@ const {
     mockDismissAll,
     mockSetMode,
     mockTraceSnapshot,
+    mockPlantPera6Data,
+    mockResetPera6Data,
+    mockLoggerError,
+    mockSetConfigOverride,
 } = vi.hoisted(() => ({
+    mockSetConfigOverride: vi.fn(),
+    mockPlantPera6Data: vi.fn(),
+    mockResetPera6Data: vi.fn(),
+    mockLoggerError: vi.fn(),
     mockSetMode: vi.fn(),
     mockTraceSnapshot: vi.fn(),
     mockReplaceAllContacts: vi.fn(),
@@ -43,6 +51,21 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 
 vi.mock('@perawallet/wallet-core-contacts', () => ({
     replaceAllContacts: mockReplaceAllContacts,
+}))
+
+vi.mock('@perawallet/wallet-core-remote-config', () => ({
+    useRemoteConfigOverrides: () => ({
+        setConfigOverride: mockSetConfigOverride,
+    }),
+}))
+
+vi.mock('@perawallet/wallet-core-shared', () => ({
+    logger: { error: mockLoggerError },
+}))
+
+vi.mock('../e2ePera6Fixtures', () => ({
+    plantPera6Data: mockPlantPera6Data,
+    resetPera6Data: mockResetPera6Data,
 }))
 
 vi.mock('react-native', () => ({
@@ -178,5 +201,72 @@ describe('useE2eFixtureDeeplink', () => {
         expect(mockSetMode).toHaveBeenCalledWith('live')
         expect(mockTraceSnapshot).toHaveBeenCalledWith('fixture:mainnet')
         expect(mockReset).not.toHaveBeenCalled()
+    })
+
+    describe('Pera 6 fixtures', () => {
+        beforeEach(() => {
+            mockHasAccounts.mockReturnValue(false)
+            mockPlantPera6Data.mockResolvedValue('applied')
+            mockResetPera6Data.mockResolvedValue(undefined)
+        })
+
+        it('plants the data before a wallet exists and traces it, staying on the screen', async () => {
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'pera6-import' })
+            await vi.waitFor(() =>
+                expect(mockTraceSnapshot).toHaveBeenCalledWith(
+                    'fixture:pera6-import',
+                ),
+            )
+            expect(mockPlantPera6Data).toHaveBeenCalledWith(
+                mockSetConfigOverride,
+            )
+
+            expect(mockReset).not.toHaveBeenCalled()
+            expect(mockDismissAll).not.toHaveBeenCalled()
+        })
+
+        it('traces a build without migration dev tools as unavailable', async () => {
+            mockPlantPera6Data.mockResolvedValue('unavailable')
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'pera6-import' })
+
+            await vi.waitFor(() =>
+                expect(mockTraceSnapshot).toHaveBeenCalledWith(
+                    'fixture:pera6-import:unavailable',
+                ),
+            )
+        })
+
+        it('traces a failed plant and logs the error instead of throwing', async () => {
+            mockPlantPera6Data.mockRejectedValue(new Error('denied'))
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'pera6-import' })
+
+            await vi.waitFor(() =>
+                expect(mockTraceSnapshot).toHaveBeenCalledWith(
+                    'fixture:pera6-import:failed',
+                ),
+            )
+            expect(mockLoggerError).toHaveBeenCalled()
+        })
+
+        it('removes the data with a wallet present too', async () => {
+            mockHasAccounts.mockReturnValue(true)
+            const { result } = renderHook(() => useE2eFixtureDeeplink())
+
+            result.current({ fixture: 'pera6-reset' })
+
+            await vi.waitFor(() =>
+                expect(mockTraceSnapshot).toHaveBeenCalledWith(
+                    'fixture:pera6-reset',
+                ),
+            )
+            expect(mockResetPera6Data).toHaveBeenCalledTimes(1)
+            expect(mockReset).not.toHaveBeenCalled()
+        })
     })
 })
