@@ -16,7 +16,11 @@ import { config } from '@perawallet/wallet-core-config'
 import { trackEvent, CardEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSendEmail } from '@hooks/useSendEmail'
-import { useCardFreezeAction, useStopCardAutoFunding } from '../../hooks'
+import {
+    useCardErrorToast,
+    useCardFreezeAction,
+    useStopCardAutoFunding,
+} from '../../hooks'
 
 type UseReportLostStolenSheetResult = {
     /** True while the freeze or the auto-funding stop is in flight. */
@@ -28,8 +32,8 @@ type UseReportLostStolenSheetResult = {
 /**
  * Baanx can't cancel cards, so a lost/stolen report freezes the card first
  * (skipped when already frozen), stops auto-funding so the funding account
- * can't be drawn on, and then opens a support email. A failure in either step
- * keeps the sheet open for a retry; the email is best-effort.
+ * can't be drawn on, and then opens a support email. A freeze failure keeps the
+ * sheet open for a retry; the email is best-effort.
  */
 export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
     const { t } = useLanguage()
@@ -37,9 +41,17 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
     const panLast4 = useCardStore(state => state.lastKnownPanLast4)
 
     const { stopAutoFunding } = useStopCardAutoFunding()
+    const showError = useCardErrorToast()
 
     const onFrozen = useCallback(async () => {
-        if ((await stopAutoFunding()) === 'cancelled') return false
+        // The card is already frozen here and the email is the only way to get
+        // it cancelled, so a failed kill() (it isn't fee-sponsored, so an empty
+        // funding account fails every retry) must not block it.
+        try {
+            if ((await stopAutoFunding()) === 'cancelled') return false
+        } catch (error) {
+            await showError(error)
+        }
         sendEmail({
             to: config.cardSupportEmail,
             subject: t('peraCard.account.report_lost_email_subject'),
@@ -47,7 +59,7 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
                 panLast4: panLast4 ?? '-',
             }),
         })
-    }, [stopAutoFunding, sendEmail, panLast4, t])
+    }, [stopAutoFunding, showError, sendEmail, panLast4, t])
 
     const { isFreezing, onConfirm, onClose } = useCardFreezeAction({ onFrozen })
 

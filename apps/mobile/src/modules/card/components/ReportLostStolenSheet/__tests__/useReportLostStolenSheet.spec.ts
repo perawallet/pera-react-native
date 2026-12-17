@@ -231,7 +231,7 @@ describe('useReportLostStolenSheet', () => {
         expect(mocks.errorToast).not.toHaveBeenCalled()
     })
 
-    it('keeps the sheet open with an error and no email when stopping auto-funding fails', async () => {
+    it('shows the error but still emails when stopping auto-funding fails', async () => {
         mocks.stopAutoFunding.mockRejectedValue(new Error('algod down'))
         const { result } = renderHook(() => useReportLostStolenSheet())
 
@@ -239,11 +239,14 @@ describe('useReportLostStolenSheet', () => {
             result.current.onConfirm()
         })
 
-        await waitFor(() => expect(mocks.errorToast).toHaveBeenCalled())
-        expect(mocks.freezeMutateAsync).toHaveBeenCalledTimes(1)
-        expect(mocks.sendEmail).not.toHaveBeenCalled()
-        expect(mocks.resolve).not.toHaveBeenCalled()
-        expect(mocks.dismiss).not.toHaveBeenCalled()
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+        )
+        expect(mocks.errorToast).toHaveBeenCalledTimes(1)
+        expect(mocks.sendEmail).toHaveBeenCalledTimes(1)
+        expect(mocks.errorToast.mock.invocationCallOrder[0]).toBeLessThan(
+            mocks.sendEmail.mock.invocationCallOrder[0],
+        )
     })
 
     it('does not stop auto-funding or email when the freeze fails', async () => {
