@@ -24,6 +24,9 @@ ${MANAGE_ASSETS_BUTTON}         tid=manage_assets_button
 ${MANAGE_SORT}                  tid=manage_assets_sort
 ${MANAGE_FILTER}                tid=manage_assets_filter
 ${MANAGE_REMOVE}                tid=manage_assets_remove
+${MANAGE_HIDE_TOKENS}           tid=manage_assets_hide_tokens
+${HIDE_TOKENS_SCREEN}           tid=hide_tokens_screen
+${HIDE_TOKENS_EMPTY_TEXT}       No Tokens to Hide
 ${SORT_DEFAULT}                 tid=asset_sort_option_balanceDesc
 ${SORT_ALPHABETICAL}            tid=asset_sort_option_alphabeticalAsc
 ${SORT_APPLY}                   tid=asset_sort_apply_button
@@ -141,6 +144,15 @@ Open Remove Assets
     Open Manage Sheet
     Tap    ${MANAGE_REMOVE}
     Wait Until Page Contains Element    ${REMOVE_ASSETS_SCREEN}    timeout=15s
+
+Open Hide Tokens
+    [Documentation]    Hide tokens is offered only on a chain that receives assets nobody opted in to,
+    ...                so the account is put on Ethereum first. Skips on a build without it.
+    Ensure Account On Ethereum
+    Go Home
+    Open Manage Sheet
+    Tap    ${MANAGE_HIDE_TOKENS}
+    Wait Until Page Contains Element    ${HIDE_TOKENS_SCREEN}    timeout=15s
 
 Open ALGO Detail
     Wait Until Page Contains Element    ${ALGO_ROW}    timeout=30s

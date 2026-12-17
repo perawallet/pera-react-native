@@ -80,6 +80,17 @@ ${WALLET_CONNECT_CONNECT_BUTTON}        tid=wallet_connect_connect_button
 ${WEBVIEW_CLOSE_BUTTON}                 tid=webview_close_button
 
 ${DEBUG_TOOLS_FEATURE_FLAGS_ITEM}       tid=debug_tools_feature_flags_item
+# The Debug Tools row to Manage Cache has no testID.
+${DEBUG_TOOLS_MANAGE_CACHE}             xpath=//*[@text='Manage Cache' or @label='Manage Cache']
+${DEBUG_TOOLS_GALLERY_ITEM}             tid=debug_tools_gallery_item
+${MANAGE_CACHE_SCREEN}                  tid=manage_cache_screen
+${MANAGE_CACHE_REFRESH}                 tid=manage_cache_refresh_button
+${MANAGE_CACHE_RESET_BANNERS}           tid=manage_cache_reset_banners_button
+${MANAGE_CACHE_CLEAR_FLAGS}             tid=manage_cache_clear_flags_button
+# The toasts carry no testID; matched on settings.developer.*_success_title (English). iOS keeps a
+# dismissed toast in the tree off-screen with visible=false.
+${CACHE_REFRESHED_TOAST}                xpath=//*[(@text='Cache refreshed' or starts-with(@label,'Cache refreshed')) and not(@visible='false')]
+${BANNERS_RESET_TOAST}                  xpath=//*[(@text='Banners reset' or starts-with(@label,'Banners reset')) and not(@visible='false')]
 ${CLOUD_BACKUP_FLAG}                    enable_cloud_backup
 ${FLAG_EXPAND_CLOUD_BACKUP}             tid=feature_flag_expand_${CLOUD_BACKUP_FLAG}
 ${FLAG_OVERRIDE_CLOUD_BACKUP}           tid=feature_flag_override_${CLOUD_BACKUP_FLAG}
@@ -211,15 +222,26 @@ Should Not Be Visible
     ${visible}=    Is Visible    ${locator}
     Should Not Be True    ${visible}
 
-Open Feature Flags
+Open Debug Tools
+    [Documentation]    Settings > Developer > Debug Tools, from the Settings list. Unlocks Debug Tools
+    ...                first, which a build keeps hidden until the version row is tapped ten times.
     Unlock Debug Tools
     Open From Settings    ${SETTINGS_ITEM_DEVELOPER}    ${DEVELOPER_DEBUG_TOOLS_ITEM}
     Tap    ${DEVELOPER_DEBUG_TOOLS_ITEM}
     Wait Until Page Contains Element    ${DEBUG_TOOLS_FEATURE_FLAGS_ITEM}    timeout=15s
     # A late Debug tools enabled toast sits over this top row and takes the tap.
     Wait Until Page Does Not Contain Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=10s
+
+Open Feature Flags
+    Open Debug Tools
     Tap    ${DEBUG_TOOLS_FEATURE_FLAGS_ITEM}
     Scroll To    ${FLAG_EXPAND_CLOUD_BACKUP}
+
+Open Manage Cache
+    Open Debug Tools
+    Wait Until Settled    ${DEBUG_TOOLS_MANAGE_CACHE}
+    Tap    ${DEBUG_TOOLS_MANAGE_CACHE}
+    Wait Until Page Contains Element    ${MANAGE_CACHE_SCREEN}    timeout=15s
 
 Set Cloud Backup Flag Expanded
     [Documentation]    Expanding a flag creates its override (off); collapsing removes it.
