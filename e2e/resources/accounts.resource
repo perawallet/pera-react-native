@@ -102,6 +102,9 @@ ${EVM_NFTS_TAB}                     tid=tab_nfts
 # Each chip is this prefix with all or the chain id appended; the row only exists with two or more NFT networks.
 ${NFT_NETWORK_CHIP_PREFIX}          nft_network_filter_
 ${NFT_NETWORK_FILTER_ALL}           tid=nft_network_filter_all
+${EVM_COLLECTIBLE_DETAIL_SCREEN}    tid=collectible_detail_screen
+# The domain the collectible detail screen's "Show on" row shows for each chain, from the chain table's explorer.
+&{EVM_EXPLORER_DOMAINS}             ethereum=etherscan.io    base=basescan.org    polygon=polygonscan.com    arbitrum=arbiscan.io
 ${ANY_COLLECTIBLE_ROW}              xpath=(//*[starts-with(@content-desc, 'collectible_row_') or starts-with(@resource-id, 'collectible_row_') or starts-with(@name,'collectible_row_')])[1]
 # The watch screen's caption once a typed name has resolved: this, the name, then the address.
 ${NAME_RESOLVED_TEXT}              Resolved from
@@ -417,10 +420,11 @@ Account Should Be Listed
     ...    msg=The wallet does not list ${address}; its accounts are ${listed}.
 
 Watched Account Should List NFTs On
-    [Documentation]    Watches ${address} on mainnet and checks its NFTs tab lists at least one NFT on ${chain}.
-    ...                Skips on a build without Ethereum. With two or more NFT networks the tab has a chip per
-    ...                network, which is tapped. With one there is no chip row, so the account has to be on that
-    ...                network alone, or its rows could belong to another chain.
+    [Documentation]    Watches ${address} on mainnet, checks its NFTs tab lists at least one NFT and that the first
+    ...                one is on ${chain}. Skips on a build without Ethereum. With two or more NFT networks the tab
+    ...                has a chip per network, which is tapped. Either way the first collectible is opened and its
+    ...                detail screen has to link to ${chain}'s explorer, since the row list alone does not say which
+    ...                chain its rows belong to when there is no chip row.
     [Arguments]    ${address}    ${chain}
     Ensure Account On Ethereum
     Load Fixture    mainnet
@@ -432,18 +436,27 @@ Watched Account Should List NFTs On
     Tap    ${EVM_NFTS_TAB}
     ${has_chips}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${NFT_NETWORK_FILTER_ALL}    timeout=30s
-    IF    ${has_chips}
-        Select NFT Network Chip    ${chain}    ${address}
-    ELSE
-        # The chip row needs two NFT networks. Without it the rows are the one network's that serves
-        # NFTs, which only proves ${chain} when it is the only network the account is on.
-        Go Home
-        Account Should Be On Only    ${chain}    ${address}
-        Go Home
-        Tap    ${EVM_NFTS_TAB}
-    END
+    IF    ${has_chips}    Select NFT Network Chip    ${chain}    ${address}
     Wait Until Page Contains Element    ${ANY_COLLECTIBLE_ROW}    timeout=60s
     ...    error=The NFTs tab of ${address} lists no NFT on ${chain}.
+    Tap    ${ANY_COLLECTIBLE_ROW}
+    Wait Until Page Contains Element    ${EVM_COLLECTIBLE_DETAIL_SCREEN}    timeout=20s
+    ...    error=The first NFT of ${address} did not open its detail screen.
+    Collectible Detail Should Be On    ${chain}    ${address}
+
+Collectible Detail Should Be On
+    [Documentation]    The detail screen has no chain name. Its "Show on" row shows the explorer's domain, which is
+    ...                the chain's, so that row is what says the NFT is on ${chain}.
+    [Arguments]    ${chain}    ${address}
+    ${known}=    Run Keyword And Return Status    Dictionary Should Contain Key    ${EVM_EXPLORER_DOMAINS}    ${chain}
+    IF    not ${known}
+        Fail    The e2e has no explorer domain for ${chain}, so it cannot tell that its NFTs are on it.
+    END
+    ${domain}=    Get From Dictionary    ${EVM_EXPLORER_DOMAINS}    ${chain}
+    ${row}=    Set Variable    xpath=//*[@text='${domain}' or @label='${domain}' or @name='${domain}' or @value='${domain}']
+    Run Keyword And Ignore Error    Scroll Until Present    ${row}
+    Wait Until Page Contains Element    ${row}    timeout=5s
+    ...    error=The first NFT of ${address} does not link to ${domain}, so it is not on ${chain}.
 
 Select NFT Network Chip
     [Documentation]    Taps the chip of ${chain}, swiping the chip row first when it is past the screen's edge.
@@ -464,23 +477,6 @@ Select NFT Network Chip
     # The All list's rows stay mounted until the narrowed one renders, so the chip being selected is
     # what says the rows below are this chain's.
     Wait Until Keyword Succeeds    15s    1s    NFT Network Chip Should Be Selected    ${chain}
-
-Account Should Be On Only
-    [Documentation]    From Home, the account options list ${chain} and no other network.
-    [Arguments]    ${chain}    ${address}
-    Open Account Options
-    Tap If Present    ${NETWORKS_SEE_ALL}
-    Scroll Until Present    tid=account_network_${chain}
-    ${rows}=    Rows With Prefix    account_network_
-    @{elements}=    Get WebElements    ${rows}
-    @{networks}=    Create List
-    FOR    ${element}    IN    @{elements}
-        ${test_id}=    Get Test ID    ${element}
-        ${network}=    Evaluate    (__import__('re').fullmatch(r'account_network_([a-z0-9]+)', $test_id or '') or [None, None])[1]
-        IF    $network and $network not in $networks    Append To List    ${networks}    ${network}
-    END
-    Should Be Equal    ${networks}    ${{ [$chain] }}
-    ...    msg=The NFTs tab of ${address} has one NFT network and no chip row, so ${chain} cannot be told from its networks ${networks}.
 
 NFT Network Chip Should Be Selected
     [Arguments]    ${chain}
