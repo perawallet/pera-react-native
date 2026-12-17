@@ -36,7 +36,8 @@ esac
 : "${BROWSERSTACK_USERNAME:?BROWSERSTACK_USERNAME is required}"
 : "${BROWSERSTACK_ACCESS_KEY:?BROWSERSTACK_ACCESS_KEY is required}"
 
-# wip stays out of funded runs: the one needs-funded case carrying it is not ready for a device.
+# wip is a guard for funded runs: the needs-funded case carrying it is not ready for a device, and
+# today only its suite's excludefromci keeps it out.
 EXCLUDES=(--exclude slow --exclude excludefromci --exclude device-shell --exclude wip)
 if [ "${E2E_FUNDED:-}" = 1 ]; then
   # A skipped send must not read as a green night, so a funded run without its wallet stops here.

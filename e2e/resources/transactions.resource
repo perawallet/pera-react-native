@@ -64,16 +64,16 @@ Pull To Refresh
     Swipe By Percent    50    40    50    85    duration=500ms
 
 Newest Transaction Id
-    [Documentation]    The id of the first History row, empty when there is none yet.
+    [Documentation]    The id of the first History row. The funded wallet always has its funding
+    ...                transaction, so no row at all is a failure and cannot pass as "nothing new".
     Open History
-    ${shown}=    Run Keyword And Return Status    Wait Until Page Contains Element    ${TX_ROW_ANY}    timeout=20s
-    IF    not ${shown}    RETURN    ${EMPTY}
+    Wait Until Page Contains Element    ${TX_ROW_ANY}    timeout=45s
+    ...    error=History lists no transaction, though the funded wallet has at least its funding one.
     ${id}=    Get Test ID    xpath=(${TX_ROW_ANY.removeprefix('xpath=')})[1]
     RETURN    ${{ $id.removeprefix('transaction_row_') }}
 
 New Transaction Should Be Listed
-    [Documentation]    A send shows in History before the indexer settles, so the newest row must differ
-    ...                from the one recorded before sending.
+    [Documentation]    Passes once the newest History row differs from the one recorded before the send.
     [Arguments]    ${previous}
     Pull To Refresh
     ${id}=    Newest Transaction Id

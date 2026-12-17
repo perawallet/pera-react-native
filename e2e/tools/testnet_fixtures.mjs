@@ -149,7 +149,7 @@ const generate = async file => {
         throw error
     }
     console.log(`Wrote ${file} (mode 600).`)
-    console.log(`Fund the treasury with 10 testnet ALGO: ${treasury.address}`)
+    console.log(`Fund the treasury with 12 testnet ALGO: ${treasury.address}`)
     console.log(
         `Fund with Sepolia ETH for the Ethereum send case: ${mnemonicToAccount(funded.mnemonic).address}`,
     )
