@@ -175,6 +175,7 @@ Stealth Mode Toggles From The Header Menu
 
 Chart Toggle Flips From The Header Menu
     [Tags]    id:accounts.header-menu.chart-toggle    p2
+    [Teardown]    Run Keywords    Capture Failure Screenshot    AND    Restore Chart Hidden
     Header Menu Row Should Flip    ${HEADER_MENU_SHOW_CHART}    ${HEADER_MENU_HIDE_CHART}
 
 Global Search Opens From The Header Menu

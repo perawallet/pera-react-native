@@ -184,4 +184,4 @@ Revealed Key Should Be The Test Key
 Leave Key Account Case
     [Documentation]    A PIN left on would lock every later case on its cold start and block the wipe.
     Capture Failure Screenshot
-    IF    '${TEST STATUS}' != 'SKIP'    Turn Pin Off
+    IF    '${TEST STATUS}' != 'SKIP'    Run Keyword And Warn On Failure    Turn Pin Off

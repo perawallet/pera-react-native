@@ -64,6 +64,7 @@ PIN Prompt Stays Away After Do Not Ask Again
     [Documentation]    Answering "Don't ask again" is stored; the other prompts are answered first so none of
     ...                them can be what keeps the PIN offer off the screen after the restart.
     [Tags]    id:persistence.pin-prompt.dont-ask-again    p2
+    [Teardown]    Leave Prompt Case
     Start With Fresh Wallet Awaiting Prompts
     Wait For Pin Prompt
     Tap    ${PIN_PROMPT_DONT_ASK}
@@ -73,6 +74,7 @@ PIN Prompt Stays Away After Do Not Ask Again
 PIN Prompt Returns After Not Now
     [Documentation]    "Not now" only hides the offer for the session, so the next launch asks again.
     [Tags]    id:persistence.pin-prompt.not-now    p2
+    [Teardown]    Leave Prompt Case
     Start With Fresh Wallet Awaiting Prompts
     Wait For Pin Prompt
     Tap    ${PIN_PROMPT_NOT_NOW}
@@ -83,6 +85,7 @@ Declined Analytics Consent Is Not Asked Again
     [Documentation]    A gate answered once: declining is stored, so the restart does not raise it. Skips on a
     ...                build that never offers the consent.
     [Tags]    id:persistence.analytics-consent.restart    p2
+    [Teardown]    Leave Prompt Case
     Start With Fresh Wallet Awaiting Prompts
     ${offered}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${ANALYTICS_CONSENT_DECLINE}    timeout=30s

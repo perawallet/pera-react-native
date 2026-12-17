@@ -112,6 +112,7 @@ Restart Keeping Prompts
     [Documentation]    Relaunch Pera would dismiss every prompt on the way, hiding the thing being tested.
     Restart Pera
     Wait For First Screen
+    Dismiss Dev Client Intro
     Unlock With Known Pins
 
 Pin Prompt Should Stay Away
@@ -123,3 +124,8 @@ Pin Prompt Should Stay Away
         Answer Other Prompts
         Sleep    0.5s
     END
+
+Leave Prompt Case
+    [Documentation]    A prompt left on screen swallows the next case's first tap.
+    Capture Failure Screenshot
+    Wait Clear Of Startup Prompts

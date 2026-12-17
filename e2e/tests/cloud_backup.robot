@@ -167,7 +167,7 @@ Restore With Passphrase And Key Lists The Backed Up Account
     [Documentation]    Backs up with words and a key read off the screen, turns the local backup off and
     ...                restores from those credentials as another device would. It stops at the account
     ...                selection, whose rows come from the remote backup: the account is already in the
-    ...                wallet, so importing it proves nothing more. Last in the suite, as it leaves the
+    ...                wallet, so importing it proves nothing more. After the cases that share this wallet, as it leaves the
     ...                backup off.
     [Tags]    id:cloud-backup.restore.passphrase-and-key    p1    needs-backend
     Skip Unless Backend Keyed

@@ -102,8 +102,9 @@ ${OPTION_VIEW_PRIVATE_KEY}          tid=account_option_view-private-key
 ${REVEAL_KEY_SHEET}                 tid=reveal_private_key_bottom_sheet
 ${REVEAL_KEY_VALUE}                 tid=reveal_private_key_bottom_sheet_value
 
-# The menu's container carries the testID; the rows live in a modal and exist only while it is open.
-${HEADER_MENU}                      tid=account_header_menu
+# The container's testID comes from the toolbar's prefix, which Home sets to account_screen; the rows
+# live in a modal and exist only while it is open.
+${HEADER_MENU}                      tid=account_screen_dropdown
 ${HEADER_MENU_ENTER_STEALTH}        tid=account_header_menu_enter_stealth
 ${HEADER_MENU_EXIT_STEALTH}         tid=account_header_menu_exit_stealth
 ${HEADER_MENU_SHOW_CHART}           tid=account_header_menu_show_chart
@@ -497,6 +498,17 @@ Header Menu Row Should Flip
     Open Header Menu
     Header Menu Should Offer    ${before}
     Go Home
+
+Restore Chart Hidden
+    [Documentation]    Hidden is the app's default, so that is what a case that failed halfway puts back.
+    Go Home
+    Open Header Menu
+    ${shown}=    Run Keyword And Return Status    Page Should Contain Element    ${HEADER_MENU_HIDE_CHART}
+    IF    ${shown}
+        Choose Header Menu Row    ${HEADER_MENU_HIDE_CHART}
+    ELSE
+        Go Home
+    END
 
 Restore Stealth Mode Off
     [Documentation]    Stealth mode hides every amount in the app, so a case that fails halfway must not
