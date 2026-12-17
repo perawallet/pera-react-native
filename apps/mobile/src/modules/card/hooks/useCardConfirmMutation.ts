@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useCardErrorToast } from './useCardErrorToast'
 
@@ -26,8 +26,10 @@ type UseCardConfirmMutationOptions<TResolved> = {
      * the card is already in the target state. Defaults to always running. */
     shouldMutate?: boolean
     /** Runs after the mutation settles (whether it ran or was skipped) and
-     * before the sheet resolves — e.g. to open a support email. */
-    onMutated?: () => void
+     * before the sheet resolves — e.g. to open a support email. Awaited: a throw
+     * surfaces the error and keeps the sheet open, and `false` keeps it open
+     * without an error (the user backed out of a prompt). */
+    onMutated?: () => void | boolean | Promise<void | boolean>
     /** Resolved value when the mutation actually ran. */
     resolveOnMutate: TResolved
     /** Resolved value when the mutation was skipped; defaults to `resolveOnMutate`. */
@@ -35,7 +37,7 @@ type UseCardConfirmMutationOptions<TResolved> = {
 }
 
 type UseCardConfirmMutationResult = {
-    /** True while the mutation is in flight — drives the confirm button. */
+    /** True while the mutation or `onMutated` is in flight — drives the confirm button. */
     isPending: boolean
     onConfirm: () => void
     onClose: () => void
@@ -57,25 +59,45 @@ export const useCardConfirmMutation = <TResolved>({
 }: UseCardConfirmMutationOptions<TResolved>): UseCardConfirmMutationResult => {
     const { resolve, dismiss } = useBottomSheetResult<TResolved>()
     const showError = useCardErrorToast()
-    const { isPending, mutateAsync } = mutation
+    const { isPending: isMutating, mutateAsync } = mutation
+    const [isSettling, setIsSettling] = useState(false)
+    // onMutated may open its own prompt before any pending state renders, so
+    // state alone can't stop a double tap in that window.
+    const isRunningRef = useRef(false)
 
     const confirm = useCallback(async () => {
-        // Guard re-entry so a double-tap can't fire a second request.
-        if (isPending) return
-        if (shouldMutate) {
-            try {
-                await mutateAsync()
-            } catch (error) {
-                await showError(error)
-                return
+        if (isMutating || isRunningRef.current) return
+        isRunningRef.current = true
+        try {
+            if (shouldMutate) {
+                try {
+                    await mutateAsync()
+                } catch (error) {
+                    await showError(error)
+                    return
+                }
             }
+            if (onMutated) {
+                setIsSettling(true)
+                try {
+                    if ((await onMutated()) === false) return
+                } catch (error) {
+                    await showError(error)
+                    return
+                } finally {
+                    setIsSettling(false)
+                }
+            }
+            resolve(
+                shouldMutate
+                    ? resolveOnMutate
+                    : (resolveOnSkip ?? resolveOnMutate),
+            )
+        } finally {
+            isRunningRef.current = false
         }
-        onMutated?.()
-        resolve(
-            shouldMutate ? resolveOnMutate : (resolveOnSkip ?? resolveOnMutate),
-        )
     }, [
-        isPending,
+        isMutating,
         shouldMutate,
         mutateAsync,
         onMutated,
@@ -89,5 +111,5 @@ export const useCardConfirmMutation = <TResolved>({
         void confirm()
     }, [confirm])
 
-    return { isPending, onConfirm, onClose: dismiss }
+    return { isPending: isMutating || isSettling, onConfirm, onClose: dismiss }
 }

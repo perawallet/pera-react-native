@@ -83,6 +83,11 @@ export {
     useAutoDrawSwitch,
     type UseAutoDrawSwitchResult,
 } from './useAutoDrawSwitch'
+export {
+    useStopCardAutoFunding,
+    type StopCardAutoFundingOutcome,
+    type UseStopCardAutoFundingResult,
+} from './useStopCardAutoFunding'
 export { useOpenCardSupport } from './useOpenCardSupport'
 export { useCardSessionGuard } from './useCardSessionGuard'
 export { useCardOwnerAccount } from './useCardOwnerAccount'

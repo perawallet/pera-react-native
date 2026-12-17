@@ -161,6 +161,89 @@ describe('useCardFreezeAction', () => {
         expect(mocks.dismiss).not.toHaveBeenCalled()
     })
 
+    it('waits for an async onFrozen before resolving', async () => {
+        let finish: () => void = () => {}
+        const onFrozen = vi.fn(
+            () =>
+                new Promise<void>(done => {
+                    finish = done
+                }),
+        )
+        const { result } = renderHook(() => useCardFreezeAction({ onFrozen }))
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() => expect(onFrozen).toHaveBeenCalledTimes(1))
+        expect(mocks.resolve).not.toHaveBeenCalled()
+        expect(result.current.isFreezing).toBe(true)
+
+        await act(async () => {
+            finish()
+        })
+
+        expect(mocks.resolve).toHaveBeenCalledWith('frozen')
+        expect(result.current.isFreezing).toBe(false)
+    })
+
+    it('keeps the sheet open with an error when onFrozen throws', async () => {
+        const onFrozen = vi.fn(async () => {
+            throw new Error('kill failed')
+        })
+        const { result } = renderHook(() => useCardFreezeAction({ onFrozen }))
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() => expect(mocks.errorToast).toHaveBeenCalled())
+        expect(mocks.resolve).not.toHaveBeenCalled()
+        expect(mocks.dismiss).not.toHaveBeenCalled()
+        expect(result.current.isFreezing).toBe(false)
+    })
+
+    it('keeps the sheet open without an error when onFrozen returns false', async () => {
+        const onFrozen = vi.fn(async () => false)
+        const { result } = renderHook(() => useCardFreezeAction({ onFrozen }))
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() => expect(onFrozen).toHaveBeenCalledTimes(1))
+        await act(async () => {})
+        expect(mocks.resolve).not.toHaveBeenCalled()
+        expect(mocks.dismiss).not.toHaveBeenCalled()
+        expect(mocks.errorToast).not.toHaveBeenCalled()
+    })
+
+    it('ignores a second confirm while onFrozen is still running', async () => {
+        let finish: () => void = () => {}
+        const onFrozen = vi.fn(
+            () =>
+                new Promise<void>(done => {
+                    finish = done
+                }),
+        )
+        const { result } = renderHook(() => useCardFreezeAction({ onFrozen }))
+
+        act(() => {
+            result.current.onConfirm()
+        })
+        await waitFor(() => expect(onFrozen).toHaveBeenCalledTimes(1))
+        act(() => {
+            result.current.onConfirm()
+        })
+        await act(async () => {
+            finish()
+        })
+
+        expect(mocks.freezeMutateAsync).toHaveBeenCalledTimes(1)
+        expect(onFrozen).toHaveBeenCalledTimes(1)
+        expect(mocks.resolve).toHaveBeenCalledTimes(1)
+    })
+
     it('does not start a second freeze while one is pending', async () => {
         mocks.freezePending = true
         const { result } = renderHook(() => useCardFreezeAction())
