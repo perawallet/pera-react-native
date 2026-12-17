@@ -49,7 +49,7 @@ describe('PWDropdown', () => {
         expect(onPressItem).toHaveBeenCalled()
     })
 
-    it('puts an item's testID on its row', () => {
+    it('puts the item testID on its row', () => {
         const items = [
             { label: 'Item 1', onPress: vi.fn(), testID: 'row_one' },
             { label: 'Item 2', onPress: vi.fn() },
