@@ -23,6 +23,16 @@ ${SEND_AWAITING_TITLE}             Transaction Submitted
 ${ETHEREUM_TX_ROW_PREFIX}          transaction_row_0x
 ${HISTORY_FILTER_ETHEREUM}         tid=history_network_filter_ethereum
 
+# A public 0x address to watch: it needs history on Sepolia, Base Sepolia, Arbitrum Sepolia and Polygon Amoy
+# (README, "Ethereum"). Read-only, so the case never holds a key for it.
+${EVM_HISTORY_ADDRESS}             %{E2E_EVM_HISTORY_ADDRESS=}
+${BASE_SEPOLIA_RADIO}              tid=node_settings_base_sepolia_radio
+${ARBITRUM_SEPOLIA_RADIO}          tid=node_settings_arbitrum_sepolia_radio
+${POLYGON_AMOY_RADIO}              tid=node_settings_polygon_amoy_radio
+${EVM_TX_ROW_ANY}                  xpath=//*[starts-with(@content-desc, 'transaction_row_0x') or starts-with(@resource-id, 'transaction_row_0x') or starts-with(@name,'transaction_row_0x')]
+${HISTORY_NETWORK_FAILED}          tid=history_network_failed
+${TX_DETAIL_STATUS}                tid=transaction_detail_status
+
 # The review is reached by an EIP-681 link, because Send hides assets the account holds none of. The
 # recipient holds no key on the device; lowercase, so the link's checksum validation cannot object.
 ${EVM_REVIEW_RECIPIENT}            ${{ $ETHEREUM_VECTOR_ADDRESS.lower() }}
@@ -183,3 +193,97 @@ EVM Send Review Should Show
     ${amount}=    Number In    ${amount_text}
     Should Be Equal As Numbers    ${amount}    0    msg=The review shows "${amount_text}" for a zero-value send.
     Wait Until Keyword Succeeds    60s    3s    Fee And Total Should Agree    ${symbol}    ${forbidden_symbol}
+
+Start Watching EVM History Address
+    [Documentation]    A fresh wallet watching ${EVM_HISTORY_ADDRESS} with ${radio}'s testnet on. Watching
+    ...                holds no key, so nothing here can move funds. The wallet's own account goes through
+    ...                the Ethereum check first, which skips on a build without Ethereum and otherwise
+    ...                makes Developer Mode list every EVM testnet radio the build ships.
+    [Arguments]    ${radio}
+    Skip If    not $EVM_HISTORY_ADDRESS
+    ...    Set E2E_EVM_HISTORY_ADDRESS to run the EVM history cases.
+    Skip If Ethereum Known Absent
+    Start With New Wallet
+    Ensure Account On Ethereum
+    Go Home
+    Set Testnet    ${True}    ${radio}
+    Select Watch Account    ${EVM_HISTORY_ADDRESS}
+
+EVM History Should List Rows
+    [Documentation]    History narrowed to ${chain_id} lists at least one EVM row, with no "No transactions"
+    ...                text and no failed-network notice: the two ways an imported account's history broke.
+    ...                The watched address holds on several networks, so the chip must be there to tap.
+    [Arguments]    ${chain_id}
+    Open History
+    ${chip}=    Set Variable    tid=history_network_filter_${chain_id}
+    Wait Until Page Contains Element    ${chip}    timeout=30s
+    ...    error=History offers no ${chain_id} network chip, so the watched address does not hold there.
+    Tap    ${chip}
+    Wait Until Page Contains Element    ${EVM_TX_ROW_ANY}    timeout=60s
+    ...    error=History lists no ${chain_id} transaction for ${EVM_HISTORY_ADDRESS}.
+    Page Should Not Contain Text    ${HISTORY_EMPTY_TEXT}
+    Page Should Not Contain Element    ${HISTORY_NETWORK_FAILED}
+    ...    History reports that ${chain_id} failed to load.
+
+EVM Transaction Identity Should Show
+    [Documentation]    Status, network and hash of the open detail, read before any scrolling: Android drops
+    ...                off-screen nodes from the tree. Never a value: the address's history changes.
+    [Arguments]    ${hash}    ${network}
+    ${status}=    Text Under    ${TX_DETAIL_STATUS}
+    Should Match Regexp    ${status}    Completed|Pending|Failed
+    ...    msg=The detail shows the status "${status}".
+    ${shown}=    Text Under    tid=transaction_detail_network
+    Should Contain    ${shown}    ${network}    msg=The detail names the network "${shown}", not ${network}.
+    # The row prints its title before the shortened hash (0x + four characters).
+    ${id}=    Text Under    tid=transaction_detail_id
+    Should Contain    ${id}    ${hash}[:6]    ignore_case=${True}
+    ...    msg=The detail shows the hash "${id}" for the row ${hash}.
+
+EVM Transaction Fee Should Show
+    [Documentation]    ${symbol} is the chain's coin, and ${forbidden_symbol} one it must not show.
+    [Arguments]    ${symbol}    ${forbidden_symbol}=${EMPTY}
+    ${fee_text}=    Displayed Value    transaction_detail_fee
+    ${fee}=    Number In    ${fee_text}
+    Should Be True    ${fee} > 0    msg=The detail shows no fee: "${fee_text}".
+    Should Contain    ${fee_text}    ${symbol}    msg=The fee "${fee_text}" is not in ${symbol}.
+    IF    $forbidden_symbol
+        Should Not Contain    ${fee_text}    ${forbidden_symbol}
+    END
+    Scroll Until Present    ${TX_DETAIL_EXPLORER}
+
+Check Newest EVM Fee Paying Transaction
+    [Documentation]    Opens the newest five rows in turn and checks each one's status, network and hash,
+    ...                until one shows a fee (a receive has none), then checks that fee and the explorer link.
+    [Arguments]    ${network}    ${symbol}    ${forbidden_symbol}=${EMPTY}
+    ${rows}=    Rows With Prefix    ${ETHEREUM_TX_ROW_PREFIX}
+    FOR    ${index}    IN RANGE    5
+        @{found}=    Get WebElements    ${rows}
+        ${listed}=    Get Length    ${found}
+        IF    ${index} >= ${listed}    BREAK
+        ${id}=    Get Test ID    ${found}[${index}]
+        ${hash}=    Set Variable    ${{ $id.removeprefix('transaction_row_') }}
+        Click Element    ${found}[${index}]
+        Wait Until Page Contains Element    ${TX_DETAILS_SCREEN}    timeout=20s
+        EVM Transaction Identity Should Show    ${hash}    ${network}
+        ${paid}=    Run Keyword And Return Status    Scroll Until Present    ${TX_DETAIL_FEE}
+        IF    ${paid}
+            EVM Transaction Fee Should Show    ${symbol}    ${forbidden_symbol}
+            RETURN
+        END
+        Tap Back
+        Wait Until Page Contains Element    ${EVM_TX_ROW_ANY}    timeout=20s
+    END
+    Fail    None of the newest transactions shows a fee: the watched address sent none of them.
+
+Open EVM History And Check Detail
+    [Documentation]    The body every EVM history case shares, after the wallet is watching.
+    [Arguments]    ${chain_id}    ${network}    ${symbol}    ${forbidden_symbol}=${EMPTY}
+    EVM History Should List Rows    ${chain_id}
+    Check Newest EVM Fee Paying Transaction    ${network}    ${symbol}    ${forbidden_symbol}
+
+Leave EVM Testnet
+    Capture Failure Screenshot
+    # Developer Mode persists across wallets; a build without Ethereum never switched it on.
+    IF    $EVM_HISTORY_ADDRESS and $ETHEREUM_OFFERED is not False
+        Set Testnet    ${False}    ${SEPOLIA_RADIO}
+    END

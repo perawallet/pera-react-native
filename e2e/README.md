@@ -66,6 +66,7 @@ an imported phrase counts as backed up, so each of its funded cases creates a wa
 | `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                                                                                                            | rekey                                               |
 | `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap                                                |
 | `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum); the nightly takes it from `E2E_ETHEREUM_FUNDED_MNEMONIC_<PLATFORM>`                                                                             | ethereum                                            |
+| `E2E_EVM_HISTORY_ADDRESS`                                                  | Sepolia and three more testnets | a public checksummed (EIP-55) 0x address, watched, never imported; see [Ethereum](#ethereum)                                                                                                    | ethereum                                            |
 
 `node e2e/tools/testnet_fixtures.mjs generate <file>` creates every testnet wallet above with the
 app's own derivation and prints the one treasury address to fund from a faucet; `fund <file>` then
@@ -313,6 +314,12 @@ Sepolia self-send must reach History as pending and then confirmed.
   zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
   build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
   alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
+- The history cases (`ethereum.history.*`) watch the 0x address in `E2E_EVM_HISTORY_ADDRESS` on Sepolia, Base
+  Sepolia, Arbitrum Sepolia and Polygon Amoy in turn, open History for that network, then open the newest
+  transactions until one shows a fee and read status, network, hash, fee and explorer link off its detail. They read
+  structure, never values. They need `base`, `arbitrum` and `polygon` in the build's `CHAINS` (a build without one fails in Developer Mode, where the radio is missing). The address, checksummed, needs history on all four networks and an outgoing transaction among its
+  newest five on each (a receive has no fee row). They need no key, carry `needs-funded excludefromci` and
+  skip without the variable. Promoting them to the nightly means passing the variable through the workflow.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
