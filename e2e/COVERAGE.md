@@ -286,6 +286,9 @@ Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests
 | Send review on Base, Arbitrum and Polygon | `id:ethereum.send-review.base`, `id:ethereum.send-review.arbitrum`, `id:ethereum.send-review.polygon` | Stops at the review: signing needs funds on each chain. |
 | Add Ethereum to an account                | `id:accounts.networks.ethereum-added`                                                                 |                                                         |
 | Token approvals                           | `id:accounts.ethereum.token-approvals`                                                                |                                                         |
+| Speed up and cancel a pending send        | `id:ethereum.replace.speed-up`, `id:ethereum.replace.cancel`                                          | Sepolia only, while the send is pending; see below.     |
+
+The speed up and cancel cases hold a send pending with the Slow fee, the longest window the send review offers, since it has no custom fee, and skip when the send confirms first. Base Sepolia, Arbitrum Sepolia and Polygon Amoy are not covered: the fixtures fund a Sepolia wallet only. The OP-stack L1 fee in a replacement review needs a funded OP-stack testnet wallet, and the spendable-balance reserve needs the balance read inside the pending window.
 
 ## Pera Card
 
