@@ -82,6 +82,19 @@ Default Name Is Shared Account
     ${name}=    Get Text    ${ACCOUNT_NAME_INPUT}
     Should Start With    ${name}    ${DEFAULT_NAME}
 
+Invitation Name Form Prefills And Guards An Empty Name
+    [Documentation]    Opened from the Screen Gallery with a mock invitation. Finish is never tapped: it
+    ...                deletes the invitation on the backend and adds the account.
+    [Tags]    id:multisig.invitation.name-form    p2
+    Open Invitation Name Screen
+    ${name}=    Get Text    ${ACCOUNT_NAME_INPUT}
+    Should Match Regexp    ${name}    ^${DEFAULT_NAME}\\d+$
+    Expect Element    ${ACCOUNT_FINISH_BUTTON}    enabled    timeout=5s
+    Tap    ${INVITATION_NAME_CLEAR_BUTTON}
+    Expect Element    ${ACCOUNT_FINISH_BUTTON}    disabled    timeout=5s
+    Tap Back
+    Wait Until Page Does Not Contain Element    ${ACCOUNT_NAME_INPUT}    timeout=10s
+
 Custom Name Is Kept After A Restart
     [Tags]    id:multisig.name.custom    p1
     ${address}=    Create Shared Account    ${NAME_CUSTOM}    ${PARTICIPANT_3}    ${PARTICIPANT_4}
