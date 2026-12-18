@@ -247,6 +247,10 @@ updates:
       # reopening a bump that cannot change what installs. Move it with the
       # override, or not at all.
       - dependency-name: expo-build-properties
+      # Held by `pin: hold` in pnpm-workspace.yaml: a newer fallow reports
+      # findings .fallowrc.jsonc doesn't cover, failing Dead Code. Upgrade it by
+      # hand, clearing the findings and raising the hold in the same change.
+      - dependency-name: fallow
 
   # Fastlane's gem tree ships the iOS release lane, so an advisory there reaches
   # a signing machine. Nothing else watches apps/mobile/Gemfile.lock — `pnpm
