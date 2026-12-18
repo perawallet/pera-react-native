@@ -22,6 +22,7 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { startReconnectSweep } from '../shared/reconnectSweep'
 import type { KeyValueStorageService } from '@perawallet/wallet-extension-platform'
 import {
     connectionScope,
@@ -647,6 +648,7 @@ export const createWalletConnectV2Handler = (
     ): Promise<void> => {
         const { id, topic } = event
         const { method } = event.params.request
+        logger.info('[WC v2] session_request received', { connectionId: topic })
         // Typed `any` on the event; nothing here reads into it.
         const rawParams: unknown = event.params.request.params
 
@@ -1933,6 +1935,25 @@ export const createWalletConnectV2Handler = (
         walletKit.core.heartbeat.stop()
     }
 
+    // The OS suspends the relay socket in the background and core has no
+    // foreground hook of its own, so a request sent meanwhile would wait at the
+    // relay until the SDK's timers notice the dead socket.
+    let relayRestart: Nullable<Promise<void>> = null
+    const ensureRelayConnected = (
+        walletKit: WalletKitClient,
+    ): Promise<void> => {
+        if (walletKit.core.relayer.connected) return Promise.resolve()
+        relayRestart ??= walletKit.core.relayer
+            .restartTransport()
+            .catch((error: unknown) => {
+                logger.warn('[WC v2] relay reconnect failed', { error })
+            })
+            .finally(() => {
+                relayRestart = null
+            })
+        return relayRestart
+    }
+
     const startClient = (): Promise<WalletKitClient> => {
         if (client) return Promise.resolve(client)
         if (!starting) {
@@ -1951,6 +1972,11 @@ export const createWalletConnectV2Handler = (
                 }
                 client = walletKit
                 bindEvents(walletKit)
+                unbinders.push(
+                    startReconnectSweep(() => {
+                        void ensureRelayConnected(walletKit)
+                    }),
+                )
                 return walletKit
             })().finally(() => {
                 starting = null

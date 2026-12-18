@@ -127,7 +127,9 @@ export interface WalletKitClient {
             disconnect(params: { topic: string }): Promise<void>
         }
         relayer: {
+            readonly connected: boolean
             transportClose(): Promise<void>
+            restartTransport(): Promise<void>
         }
         /**
          * The one interval every periodic core job (the expirer included)
