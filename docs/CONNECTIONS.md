@@ -196,6 +196,10 @@ resolver, which mounts beside the connections provider, answers a resumed reques
 handler that `useConnectionsProvider.ts` publishes in
 `apps/mobile/src/modules/walletconnect/utils/activeV1Delivery.ts`.
 
+The v2 relay socket is suspended by the OS in the background too, and WalletConnect's core has no foreground
+hook, so the v2 handler reopens it (`relayer.restartTransport()`) on the same foreground edge v1 sweeps on.
+Without it a request sent meanwhile waits at the relay until the SDK's own timers notice the dead socket.
+
 ## WalletConnect v1 session keys
 
 `packages/walletconnect/src/v1/handler.ts` takes a `WalletConnectV1SessionKeyStore`
@@ -224,6 +228,9 @@ Whether a Reown AppKit dApp lists Pera in its connect modal is decided by a Wall
 WalletConnect hosts outside this repo. Without one, the user pairs by scanning the QR code or pasting
 the URI. A listing's links are opened as `<native link>wc?uri=` or `<universal link>/wc?uri=`, so it
 must use the same two links, and its chains decide whether EVM dApps offer Pera.
+
+A dApp paired through the Android "Open with" chooser was handed a raw `wc:` URI and never stored a link for Pera,
+so it cannot bring Pera forward at sign time. The request waits at the relay until the user opens Pera.
 
 ## WalletConnect v2 refusal codes
 

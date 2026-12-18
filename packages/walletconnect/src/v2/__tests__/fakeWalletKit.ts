@@ -115,6 +115,8 @@ export type FakeWalletKit = WalletKitClient & {
     boundEvents(): WalletKitEvent[]
     transportClose: Mock<() => Promise<void>>
     heartbeatStop: Mock<() => void>
+    restartTransport: Mock<() => Promise<void>>
+    setRelayConnected(isConnected: boolean): void
     pair: Mock<WalletKitClient['core']['pairing']['pair']>
     pairingDisconnect: Mock<WalletKitClient['core']['pairing']['disconnect']>
     approveSession: Mock<WalletKitClient['approveSession']>
@@ -188,6 +190,8 @@ export const createFakeWalletKit = (
     )
     const transportClose = vi.fn<() => Promise<void>>(async () => {})
     const heartbeatStop = vi.fn<() => void>()
+    let relayConnected = true
+    const restartTransport = vi.fn<() => Promise<void>>(async () => {})
     const pair = vi.fn<WalletKitClient['core']['pairing']['pair']>(
         async () => ({
             topic: PAIRING_TOPIC,
@@ -248,7 +252,13 @@ export const createFakeWalletKit = (
                 getPairings: () =>
                     [...activePairings].map(topic => ({ topic, active: true })),
             },
-            relayer: { transportClose },
+            relayer: {
+                get connected() {
+                    return relayConnected
+                },
+                transportClose,
+                restartTransport,
+            },
             heartbeat: { stop: heartbeatStop },
             expirer: {
                 on: (_event, listener) => expirerListeners.add(listener),
@@ -271,6 +281,10 @@ export const createFakeWalletKit = (
                 .sort(),
         transportClose,
         heartbeatStop,
+        restartTransport,
+        setRelayConnected: isConnected => {
+            relayConnected = isConnected
+        },
         pair,
         pairingDisconnect,
     }

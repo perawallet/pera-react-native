@@ -92,6 +92,11 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
             setItem: () => {},
             removeItem: () => {},
         },
+        appLifecycle: {
+            getCurrentState: () => 'active',
+            addChangeListener: () => () => {},
+        },
+        deviceInfo: { getDevicePlatform: () => 'android' },
     }),
 }))
 

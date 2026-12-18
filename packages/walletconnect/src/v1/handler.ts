@@ -53,7 +53,7 @@ import {
     createKeystoreSessionKeyStore,
     type WalletConnectV1SessionKeyStore,
 } from './secrets'
-import { startReconnectSweep } from './reconnectSweep'
+import { startReconnectSweep } from '../shared/reconnectSweep'
 import { createWalletConnectV1Delivery } from './deliver'
 
 export type CreateWalletConnectV1HandlerOptions = {
