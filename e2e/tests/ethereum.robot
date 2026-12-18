@@ -111,3 +111,35 @@ EVM Send Review On Polygon Shows Network Coin Fee And Total
     [Setup]    Start With Fresh EVM Wallet
     Open EVM Send Review    137    Polygon
     EVM Send Review Should Show    Polygon    POL    forbidden_symbol=ETH
+
+EVM History And Detail On Sepolia
+    [Documentation]    Read-only: watches ${EVM_HISTORY_ADDRESS} and reads structure, never values.
+    [Tags]    id:ethereum.history.sepolia    p1    multi-chain    needs-funded    excludefromci
+    [Timeout]    10 minutes
+    [Setup]    Start Watching EVM History Address    ${SEPOLIA_RADIO}
+    [Teardown]    Leave EVM Testnet
+    Open EVM History And Check Detail    ethereum    Ethereum    ETH
+
+EVM History And Detail On Base Sepolia
+    [Documentation]    Read-only: watches ${EVM_HISTORY_ADDRESS} and reads structure, never values.
+    [Tags]    id:ethereum.history.base-sepolia    p1    multi-chain    needs-funded    excludefromci
+    [Timeout]    10 minutes
+    [Setup]    Start Watching EVM History Address    ${BASE_SEPOLIA_RADIO}
+    [Teardown]    Leave EVM Testnet
+    Open EVM History And Check Detail    base    Base    ETH
+
+EVM History And Detail On Arbitrum Sepolia
+    [Documentation]    Read-only: watches ${EVM_HISTORY_ADDRESS} and reads structure, never values.
+    [Tags]    id:ethereum.history.arbitrum-sepolia    p1    multi-chain    needs-funded    excludefromci
+    [Timeout]    10 minutes
+    [Setup]    Start Watching EVM History Address    ${ARBITRUM_SEPOLIA_RADIO}
+    [Teardown]    Leave EVM Testnet
+    Open EVM History And Check Detail    arbitrum    Arbitrum    ETH
+
+EVM History And Detail On Polygon Amoy
+    [Documentation]    Read-only: watches ${EVM_HISTORY_ADDRESS} and reads structure, never values.
+    [Tags]    id:ethereum.history.polygon-amoy    p1    multi-chain    needs-funded    excludefromci
+    [Timeout]    10 minutes
+    [Setup]    Start Watching EVM History Address    ${POLYGON_AMOY_RADIO}
+    [Teardown]    Leave EVM Testnet
+    Open EVM History And Check Detail    polygon    Polygon    POL    ETH
