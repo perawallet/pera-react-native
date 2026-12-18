@@ -19,6 +19,13 @@ const TESTNET_ALGOD = 'https://testnet-api.algonode.cloud'
 const MICRO = 1_000_000n
 const ACCOUNT_RESERVE = 200_000n // the 0.1 ALGO minimum balance plus room for fees
 
+// The app's HD walk stops at 20 key indexes or 50 account indexes while a gap of 5 empty ones is
+// still open (hd-walk.ts). A funded address is active, so funding every fifth index keeps the gap
+// open to the limit: key indexes of account 0 for the key limit, account indexes at key 0 for the
+// account limit.
+const DISCOVERY_KEY_INDEXES = [0, 5, 10, 15]
+const DISCOVERY_ACCOUNT_INDEXES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45]
+
 // The packages are workspace dependencies, not the e2e tooling's, so they load from where
 // pnpm installed them for the app's chain packages.
 const load = async (pkgDir, name, subpath = '.') => {
@@ -58,13 +65,13 @@ const { mnemonicToAccount } = await load(
 )
 
 // Every Pera HD account derives with Peikert at m/44'/283'/<account>'/0/<index>.
-const universalAddress = async (mnemonic, account = 0) => {
+const universalAddress = async (mnemonic, account = 0, keyIndex = 0) => {
     const rootKey = xhd.fromSeed(Buffer.from(await mnemonicToSeed(mnemonic)))
     const publicKey = await new xhd.XHDWalletAPI().keyGen(
         rootKey,
         xhd.KeyContext.Address,
         account,
-        0,
+        keyIndex,
         xhd.BIP32DerivationType.Peikert,
     )
     return algosdk.encodeAddress(publicKey)
@@ -108,6 +115,8 @@ const generate = async file => {
     const rekeyedIntoWallet = newAlgo25()
     const rekeyAuth = newAlgo25()
     const rekeyedIntoAuth = newAlgo25()
+    const keyLimit = await newUniversal()
+    const accountLimit = await newUniversal()
     // The nightly runs both platforms at once: a shared sender would race, and two identical
     // self-sends in the same round share a transaction id.
     const platforms = {
@@ -129,6 +138,8 @@ const generate = async file => {
         E2E_ETHEREUM_FUNDED_MNEMONIC: funded.mnemonic,
         MNEMONIC_24_WORD: twentyFour.mnemonic,
         MNEMONIC_24_REKEYED_ACCOUNT: rekeyedWallet.mnemonic,
+        MNEMONIC_24_KEY_LIMIT: keyLimit.mnemonic,
+        MNEMONIC_24_ACCOUNT_LIMIT: accountLimit.mnemonic,
         E2E_FIXTURE_REKEYED_INTO_WALLET_MNEMONIC: rekeyedIntoWallet.mnemonic,
         E2E_REKEY_AUTH_MNEMONIC: rekeyAuth.mnemonic,
         E2E_REKEY_AUTH_ADDRESS: rekeyAuth.address,
@@ -149,7 +160,7 @@ const generate = async file => {
         throw error
     }
     console.log(`Wrote ${file} (mode 600).`)
-    console.log(`Fund the treasury with 12 testnet ALGO: ${treasury.address}`)
+    console.log(`Fund the treasury with 16 testnet ALGO: ${treasury.address}`)
     console.log(
         `Fund with Sepolia ETH for the Ethereum send case: ${mnemonicToAccount(funded.mnemonic).address}`,
     )
@@ -206,6 +217,32 @@ const fund = async file => {
         ],
         ['E2E_REKEY_AUTH_ADDRESS', env.E2E_REKEY_AUTH_ADDRESS, MICRO / 2n],
         ['E2E_REKEYED_ADDRESS', rekeyedIntoAuth.addr.toString(), MICRO / 2n],
+        // Env files from before the discovery-limit wallets lack these.
+        ...(env.MNEMONIC_24_KEY_LIMIT
+            ? await Promise.all(
+                  DISCOVERY_KEY_INDEXES.map(async keyIndex => [
+                      `MNEMONIC_24_KEY_LIMIT key ${keyIndex}`,
+                      await universalAddress(
+                          env.MNEMONIC_24_KEY_LIMIT,
+                          0,
+                          keyIndex,
+                      ),
+                      ACCOUNT_RESERVE,
+                  ]),
+              )
+            : []),
+        ...(env.MNEMONIC_24_ACCOUNT_LIMIT
+            ? await Promise.all(
+                  DISCOVERY_ACCOUNT_INDEXES.map(async account => [
+                      `MNEMONIC_24_ACCOUNT_LIMIT account ${account}`,
+                      await universalAddress(
+                          env.MNEMONIC_24_ACCOUNT_LIMIT,
+                          account,
+                      ),
+                      ACCOUNT_RESERVE,
+                  ]),
+              )
+            : []),
         // Env files from before the per-platform wallets lack these.
         ...['ANDROID', 'IOS']
             .filter(name => env[`E2E_FUNDED_ADDRESS_${name}`])

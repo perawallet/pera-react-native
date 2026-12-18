@@ -49,6 +49,23 @@ describe('PWDropdown', () => {
         expect(onPressItem).toHaveBeenCalled()
     })
 
+    it('puts the item testID on its row', () => {
+        const items = [
+            { label: 'Item 1', onPress: vi.fn(), testID: 'row_one' },
+            { label: 'Item 2', onPress: vi.fn() },
+        ]
+
+        render(
+            <PWDropdown items={items}>
+                <PWText>Trigger</PWText>
+            </PWDropdown>,
+        )
+
+        fireEvent.click(screen.getByText('Trigger'))
+
+        expect(screen.getByTestId('row_one')).toBeTruthy()
+    })
+
     it('renders a check icon only next to the selected item', () => {
         const items = [
             { label: 'Item 1', onPress: vi.fn(), isSelected: true },

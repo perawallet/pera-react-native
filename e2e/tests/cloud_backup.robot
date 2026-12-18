@@ -167,7 +167,7 @@ Restore With Passphrase And Key Lists The Backed Up Account
     [Documentation]    Backs up with words and a key read off the screen, turns the local backup off and
     ...                restores from those credentials as another device would. It stops at the account
     ...                selection, whose rows come from the remote backup: the account is already in the
-    ...                wallet, so importing it proves nothing more. Last in the suite, as it leaves the
+    ...                wallet, so importing it proves nothing more. After the cases that share this wallet, as it leaves the
     ...                backup off.
     [Tags]    id:cloud-backup.restore.passphrase-and-key    p1    needs-backend
     Skip Unless Backend Keyed
@@ -177,3 +177,26 @@ Restore With Passphrase And Key Lists The Backed Up Account
     Tap    ${CB_RESTORE_ACCOUNTS_SELECTED}
     Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNT_ROW_ANY}    timeout=20s
     ...    error=The restore's account selection lists no account from the backup.
+
+Turning Off Warns About An Account Only The Cloud Protects
+    [Documentation]    A funded account with no phrase backup of its own is what the backup alone keeps
+    ...                safe, so the confirmation lists it and offers to back it up first instead of the
+    ...                plain confirm. Needs the funded wallet the backup suite builds, and resets to a
+    ...                fresh one so no later case meets this layout. Skips before wiping anything.
+    [Tags]    id:cloud-backup.turn-off.at-risk    p1    needs-backend    needs-funded    excludefromci
+    [Timeout]    10 minutes
+    [Teardown]    Leave At Risk Case
+    Skip Unless Backend Keyed
+    Start With Wallet Needing Backup
+    Start At Overview
+    Open Turn Off Confirmation
+    Wait Until Page Contains Element    ${CB_AT_RISK_BACK_UP_FIRST}    timeout=60s
+    ...    error=The turn-off confirmation did not list the funded account that has no phrase backup.
+    Page Should Contain Element    ${CB_AT_RISK_SUMMARY}
+    Page Should Contain Element    ${CB_AT_RISK_TURN_OFF_ANYWAY}
+    Page Should Contain Element    ${CB_AT_RISK_CANCEL}
+    Page Should Not Contain Element    ${CB_TURN_OFF_CONFIRM}
+    ...    message=The plain confirmation showed although a funded account has no phrase backup.
+    Tap    ${CB_AT_RISK_BACK_UP_FIRST}
+    Wait Until Page Contains Element    ${BACKUP_INFO_CONTINUE}    timeout=20s
+    ...    error=Back up first did not open the phrase backup for the account.
