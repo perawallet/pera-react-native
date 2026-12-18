@@ -51,6 +51,22 @@ Ethereum Send Reaches History On Sepolia
     ${outcome}=    Wait Until Keyword Succeeds    4 min    15s    Ethereum Transaction Outcome    ${hash}
     Should Be Empty    ${outcome}    msg=Transaction ${hash} ended as "${outcome}" instead of confirming.
 
+Pending Sepolia Send Can Be Sped Up
+    [Documentation]    Sends to its own address with the Slow fee, then replaces the pending send from History at
+    ...                a higher fee. Spends testnet gas twice.
+    [Tags]    id:ethereum.replace.speed-up    p2    needs-funded    excludefromci
+    [Timeout]    15 minutes
+    [Teardown]    Leave Sepolia
+    Import Wallet And Replace Sepolia Send    speed-up
+
+Pending Sepolia Send Can Be Cancelled
+    [Documentation]    Sends to its own address with the Slow fee, then replaces the pending send from History with
+    ...                an empty transfer to itself. Spends testnet gas twice.
+    [Tags]    id:ethereum.replace.cancel    p2    needs-funded    excludefromci
+    [Timeout]    15 minutes
+    [Teardown]    Leave Sepolia
+    Import Wallet And Replace Sepolia Send    cancel
+
 Private Key Is Revealed Behind The PIN
     [Documentation]    The key sits behind the PIN: the right one opens the sheet, and what it shows is the
     ...                key the account was imported from. Skips on a build with no private-key import.
