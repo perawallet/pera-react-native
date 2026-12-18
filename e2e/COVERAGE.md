@@ -90,7 +90,7 @@ party's checkout are run by hand each release from the [manual checklist](MANUAL
 | Inbox                                 | `id:transactions.inbox.empty`                                                                |                                                                                          |
 | Mark all notifications read           |                                                                                              | Needs unread server notifications the suite cannot trigger.                              |
 | ARC-59 asset inbox claim and reject   |                                                                                              | Single and bulk claims need an inbox transfer staged by another funded wallet.           |
-| Address-poisoning warnings in History | `id:transactions.history.look-alike-marked`                                                  | The row is planted by a fixture, so its transaction details cannot open.                 |
+| Address-poisoning warnings in History | `id:transactions.history.look-alike-marked`                                                  | The row is planted by a fixture, so its transaction details cannot open. The badge and its sheet run on Android only: iOS folds the badge into the row. |
 
 ## Swap
 

@@ -112,6 +112,8 @@ Open Look-Alike History
     [Documentation]    History of the suite wallet with a worthless payment from a look-alike of the fixture
     ...                contact. The row is hidden until the suspicious filter is on.
     Load Fixture    history-look-alike
+    # On iOS the reset leaves the account drawer open over Home, like Go Home's; tapping its sliver closes it.
+    Tap If Present    ${ACCOUNT_DRAWER_SLIVER}
     Open History
     Wait Until Settled    ${HISTORY_FILTER_BUTTON}
 

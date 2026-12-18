@@ -56,14 +56,18 @@ Inbox Shows The Empty State On A New Account
 
 History Marks A Payment From A Look-Alike Of A Contact
     [Documentation]    The row is planted by a fixture, so its details cannot open: they read the real indexer.
+    ...                The badge and its sheet are checked on Android only: on iOS the row is one accessibility
+    ...                element that folds the nested badge away, so only the row is asserted there.
     [Tags]    id:transactions.history.look-alike-marked    p1
     [Teardown]    Clear Look-Alike History
     Open Look-Alike History
     Show Suspicious History
     Wait Until Page Contains Element    ${SUSPICIOUS_ROW}    timeout=45s
-    Wait Until Page Contains Element    ${SUSPICIOUS_ROW_BADGE}    timeout=15s
-    Tap    ${SUSPICIOUS_ROW_BADGE}
-    Wait Until Page Contains    ${SUSPICIOUS_INFO_TEXT}    timeout=10s
+    IF    '${PLATFORM}' == 'android'
+        Wait Until Page Contains Element    ${SUSPICIOUS_ROW_BADGE}    timeout=15s
+        Tap    ${SUSPICIOUS_ROW_BADGE}
+        Wait Until Page Contains    ${SUSPICIOUS_INFO_TEXT}    timeout=10s
+    END
 
 Funded History Lists Real Transactions
     [Tags]    id:transactions.history.rows    p0    needs-funded    excludefromci
