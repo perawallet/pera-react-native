@@ -13,6 +13,7 @@
 import { useCallback, useMemo } from 'react'
 import {
     decodeEvmVerifiedCall,
+    decodeKnownEvmContractCall,
     useEvmContractAbiQuery,
     type EvmAbiArgument,
 } from '@perawallet/wallet-core-chain-ethereum'
@@ -62,7 +63,17 @@ export const useEthereumTechnicalSections = (
     const isContractCall = view.kind === 'contract-call'
     const hasTarget = isContractCall && !!view.to
     // Unlike the review, an action or token call is decoded too: this is where its parameters are read.
-    const isLookedUp = hasTarget && isDecoding && !!view.selector
+    // A known contract's bundled ABI names the call with no lookup.
+    const bundledCall = useMemo(
+        () =>
+            hasTarget && view.to
+                ? (decodeKnownEvmContractCall(scope, view.to, view.data) ??
+                  null)
+                : null,
+        [hasTarget, scope, view.to, view.data],
+    )
+    const isLookedUp =
+        hasTarget && isDecoding && !!view.selector && !bundledCall
     const { data, isPending } = useEvmContractAbiQuery({
         scope,
         address: view.to,
@@ -71,10 +82,11 @@ export const useEthereumTechnicalSections = (
 
     const call = useMemo(
         () =>
-            isLookedUp && data?.status === 'verified'
+            bundledCall ??
+            (isLookedUp && data?.status === 'verified'
                 ? decodeEvmVerifiedCall(view.data, data)
-                : null,
-        [isLookedUp, data, view.data],
+                : null),
+        [bundledCall, isLookedUp, data, view.data],
     )
 
     const handleCopyAddress = useCallback(() => {
@@ -104,7 +116,11 @@ export const useEthereumTechnicalSections = (
         functionName: call?.functionName ?? view.selector ?? undefined,
         isDecoded: !!call,
         isNamedByContract:
-            !!call && !knownContract && !view.call && !view.action,
+            !!call &&
+            !bundledCall &&
+            !knownContract &&
+            !view.call &&
+            !view.action,
         arguments: call?.arguments ?? NO_ARGUMENTS,
         implementation: call?.proxy?.implementation,
         handleCopyAddress,

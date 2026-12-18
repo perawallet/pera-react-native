@@ -169,6 +169,16 @@ describe('decodeEvmVerifiedCall', () => {
         ).toBeUndefined()
     })
 
+    test('reads a call with trailing bytes up to the limit the caller allows', () => {
+        const padded = concat([swapData, `0x${'00'.repeat(32)}`])
+        const abi = verified([SWAP_EXACT_ETH_FOR_TOKENS])
+
+        expect(decodeEvmVerifiedCall(padded, abi, 32)).toMatchObject({
+            functionName: 'swapExactETHForTokens',
+        })
+        expect(decodeEvmVerifiedCall(padded, abi, 31)).toBeUndefined()
+    })
+
     test('reads nothing when one trailing byte is added', () => {
         expect(
             decodeEvmVerifiedCall(
