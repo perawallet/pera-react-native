@@ -155,6 +155,29 @@ check "web with no mainnet card set passes" 0 "$status"
 run test staging MAINNET_CARD_KILLSWITCH_APP_ID=2
 check "profiles without card config ignore the mainnet card set" 0 "$status"
 
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_ | grep -v '^FIREBASE_SERVICE_ACCOUNT_BASE64=') \
+    STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x
+check "android without the Firebase service account fails" 1 "$status"
+# shellcheck disable=SC2046
+run android staging $(android_env STAGING_ | grep -v '^FIREBASE_SERVICE_ACCOUNT_BASE64=') \
+    STAGING_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=x E2E_BUILD=true
+check "an E2E android build does not need it" 0 "$status"
+
+run e2e-dispatch staging
+check "e2e-dispatch without the token fails" 1 "$status"
+names E2E_DISPATCH_GITHUB_TOKEN
+check "it names the token" yes "$found"
+run e2e-dispatch staging E2E_DISPATCH_GITHUB_TOKEN=x
+check "e2e-dispatch with the token passes" 0 "$status"
+
+run test staging RUN_E2E_UPLOAD=true
+check "an E2E upload without BrowserStack credentials fails" 1 "$status"
+names BROWSERSTACK_ACCESS_KEY
+check "it names the access key" yes "$found"
+run test staging RUN_E2E_UPLOAD=true BROWSERSTACK_USERNAME=x BROWSERSTACK_ACCESS_KEY=x
+check "an E2E upload with BrowserStack credentials passes" 0 "$status"
+
 if [ "$failures" -gt 0 ]; then
     echo "validate-env: ${failures} failure(s)"
     exit 1

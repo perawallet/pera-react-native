@@ -2,6 +2,7 @@
 Documentation       Receive and Send on Android and iOS from one suite. Send cases need the funded
 ...                 testnet account (see send_receive.resource) and skip without it.
 Resource            ../resources/send_receive.resource
+Resource            ../resources/transactions.resource
 
 Suite Setup         Start Pera With Wallet
 Suite Teardown      Close Funded Suite
@@ -106,6 +107,8 @@ Send Executes On Testnet
     [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
+    ${previous}=    Newest Transaction Id
+    Go Home
     Open Amount Entry
     Enter Amount    ${SEND_AMOUNT}
     Open Destination
@@ -113,6 +116,10 @@ Send Executes On Testnet
     Confirmation Should Show Amount    ${SEND_AMOUNT}
     Slide To Confirm    ${SEND_CONFIRM_SLIDE}
     Wait Until Page Contains Element    ${SEND_SUCCESS_DONE}    timeout=45s
+    Tap    ${SEND_SUCCESS_DONE}
+    Go Home
+    Open History
+    Wait Until Keyword Succeeds    60s    3s    New Transaction Should Be Listed    ${previous}
 
 
 *** Keywords ***

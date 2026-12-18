@@ -107,7 +107,10 @@ for source in bitrise pipelines; do
     echo "${source} chain env"
     check "the parser finds a job's envs" "staging" "$("$env_of" ios-staging APP_ENV)"
 
-    for job in ios-staging android-staging web-staging ios-production android-production web-production; do
+    # The E2E builds are staging builds, so they ship what staging ships. Only Bitrise has them.
+    jobs="ios-staging android-staging web-staging ios-production android-production web-production"
+    [ "$source" = bitrise ] && jobs="$jobs ios-e2e android-e2e"
+    for job in $jobs; do
         check "${job} ships every chain" \
             "$(sorted_csv "algorand,$(paste -sd, - <<< "$GATED_CHAIN_IDS")")" \
             "$(sorted_csv "$("$env_of" "$job" CHAINS)")"
@@ -142,7 +145,9 @@ EVM_PROXY_ROUTES="$(node -e '
 for source in bitrise pipelines; do
     env_of="${source}_env"
     echo "${source} RPC proxy"
-    for job in ios-staging android-staging ios-production android-production web-staging web-production; do
+    jobs="ios-staging android-staging ios-production android-production web-staging web-production"
+    [ "$source" = bitrise ] && jobs="$jobs ios-e2e android-e2e"
+    for job in $jobs; do
         while read -r rpc_env tier eip155_id; do
             list="$("$env_of" "$job" "$rpc_env")"
             if [[ "$tier" == mainnet && ( "$job" == ios-production || "$job" == android-production ) ]]; then

@@ -6,10 +6,13 @@ shift
 case "$PLATFORM" in android | ios) ;; *) echo "unknown platform: $PLATFORM" >&2; exit 2 ;; esac
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON="${E2E_VENV:-$E2E_DIR/.venv}/bin/python"
+# Keep in step with browserstack.sh.
+EXCLUDES=(--exclude slow --exclude excludefromci --exclude device-shell --exclude wip)
+[ "${E2E_FUNDED:-}" = 1 ] || EXCLUDES+=(--exclude needs-funded)
 mkdir -p "$E2E_DIR/results"
 OUT=$(mktemp -d "$E2E_DIR/results/plan-$PLATFORM-XXXXXX")
 "$PYTHON" "$E2E_DIR/tools/selected_suites.py" --manifest "$OUT/selection.json" \
-  --exclude slow --exclude needs-funded --exclude excludefromci --exclude device-shell \
+  "${EXCLUDES[@]}" \
   "$@" "$E2E_DIR"/tests/*.robot >"$OUT/suites.txt"
 ARGS=()
 case "${E2E_SESSION_REUSE:-0}" in

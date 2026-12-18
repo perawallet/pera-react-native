@@ -21,13 +21,22 @@ check() { # $1 label  $2 expected  $3 actual
     fi
 }
 
-# A fresh repo whose package.json declares $1, with $2... created as tags.
+# A bare origin for the repo in the current directory, holding its main.
+add_origin() {
+    REMOTE=$(mktemp -d)
+    git init -q --bare "$REMOTE"
+    git remote add origin "$REMOTE"
+    git push -q origin main
+}
+
+# A fresh repo whose package.json declares $1, with $2... created as tags,
+# whose main is pushed to origin.
 new_repo() {
     local version="$1"
     shift
     REPO=$(mktemp -d)
     cd "$REPO" || exit 1
-    git init -q .
+    git init -q -b main .
     git config user.email t@t.t
     git config user.name t
     git config commit.gpgsign false
@@ -39,6 +48,7 @@ new_repo() {
         git tag -a "$tag" -m "$tag"
     done
     git commit -q --allow-empty -m "unreleased work"
+    add_origin
 }
 
 # The tag the script would cut, or "" when it declines to cut one.
@@ -128,7 +138,7 @@ check "suffix compares numerically, not as a string" \
 # The gate gets its own repo: HEAD must sit ON the last tag of the channel.
 REPO=$(mktemp -d)
 cd "$REPO" || exit 1
-git init -q .
+git init -q -b main .
 git config user.email t@t.t
 git config user.name t
 git config commit.gpgsign false
@@ -136,10 +146,46 @@ printf '{"version": "7.0.0"}\n' >package.json
 git add package.json
 git commit -q -m "initial"
 git tag -a v7.0.0-alpha.1 -m v7.0.0-alpha.1
+add_origin
 check "no new commits since the last tag of this channel: cuts nothing" \
     yes "$(skipped alpha)"
 check "the other channel is unaffected by that gate" \
     v7.0.0-rc.1 "$(next_tag rc)"
+
+# Whoever can dispatch the mint workflow on a branch must not get a tag on its
+# unreviewed commit, which the tag pipelines would build with signing material.
+refused() { # $1 channel
+    local out
+    out=$(DRY_RUN=1 CHANNEL="$1" PKG_JSON="$REPO/package.json" "$SCRIPT" 2>&1)
+    local status=$?
+    case "$out" in
+        *"Next "*" tag: "*) echo "tagged" ;;
+        *"is not on origin/main"*) [ "$status" -ne 0 ] && echo "refused" || echo "exit 0" ;;
+        *) echo "status $status: $out" ;;
+    esac
+}
+
+new_repo 7.0.0 v7.0.0
+git checkout -q -b side
+git commit -q --allow-empty -m "never merged"
+check "HEAD on an unmerged commit: alpha is refused" refused "$(refused alpha)"
+check "HEAD on an unmerged commit: rc is refused" refused "$(refused rc)"
+
+# origin/main is fetched, not trusted from the clone: a branch merged after
+# the checkout still counts.
+git push -q origin side:main
+check "the same commit once merged on origin: tagged" \
+    v7.0.1-alpha.1 "$(next_tag alpha)"
+
+# A main that moved on locally but was never pushed is not reviewed either.
+new_repo 7.0.0 v7.0.0
+git commit -q --allow-empty -m "local only"
+check "HEAD ahead of origin/main: refused" refused "$(refused alpha)"
+
+new_repo 7.0.0 v7.0.0
+git --git-dir="$REMOTE" update-ref -d refs/heads/main
+check "no main on origin: refused" "status 1" \
+    "$(DRY_RUN=1 CHANNEL=alpha PKG_JSON="$REPO/package.json" "$SCRIPT" >/dev/null 2>&1; echo "status $?")"
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"

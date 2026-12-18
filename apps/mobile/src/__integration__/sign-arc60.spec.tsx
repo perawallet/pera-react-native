@@ -153,6 +153,29 @@ describe('Flow: ARC-60 (SIWA) signing review', () => {
         expect(reject).not.toHaveBeenCalled()
     })
 
+    it('rejects a SIWA request when the user cancels', async () => {
+        const { request, approve, reject } = buildArc60SignRequest()
+
+        renderSignReview(request)
+
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('arc60-confirm-slide')).toBeTruthy()
+            },
+            { timeout: 10_000 },
+        )
+
+        fireEvent.click(screen.getByTestId('arc60-reject-button'))
+
+        await waitFor(
+            () => {
+                expect(reject).toHaveBeenCalled()
+            },
+            { timeout: 10_000 },
+        )
+        expect(approve).not.toHaveBeenCalled()
+    })
+
     it('Given a grant covering only the auth account, when a SIWA request signs in as an account rekeyed to it, then the wallet rejects it without opening a review', async () => {
         const authSigner = await seedAlgo25Signer()
         const rekeyedAccount: WalletAccount = {

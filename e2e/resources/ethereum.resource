@@ -1,5 +1,6 @@
 *** Settings ***
-Documentation       Ethereum seed import and a Sepolia send. Build and secret requirements: README, "Ethereum".
+Documentation       Ethereum seed import, a Sepolia send and the EVM send review. Build and secret requirements:
+...                 README, "Ethereum".
 Library             OperatingSystem
 Resource            onboarding.resource
 Resource            transactions.resource
@@ -21,6 +22,16 @@ ${SEND_SUCCESS}                    tid=send_success
 ${SEND_AWAITING_TITLE}             Transaction Submitted
 ${ETHEREUM_TX_ROW_PREFIX}          transaction_row_0x
 ${HISTORY_FILTER_ETHEREUM}         tid=history_network_filter_ethereum
+
+# The review is reached by an EIP-681 link, because Send hides assets the account holds none of. The
+# recipient holds no key on the device; lowercase, so the link's checksum validation cannot object.
+${EVM_REVIEW_RECIPIENT}            ${{ $ETHEREUM_VECTOR_ADDRESS.lower() }}
+${REVIEW_NETWORK}                  tid=send_confirm_network
+${REVIEW_TOTAL}                    tid=send_confirm_total
+${REVIEW_FEE_ROW}                  tid=transaction_fee_row
+${REVIEW_FEE_AMOUNT}               tid=fee_preset_selected_amount
+# The fee shows three significant digits and Total all of them, so the two never match to the digit.
+${EVM_FEE_TOLERANCE}               0.02
 
 
 *** Keywords ***
@@ -105,12 +116,70 @@ Ethereum Transaction Outcome
     Should Contain    ${text}    Failed    msg=Transaction ${hash} is not final yet: "${text}".
     RETURN    ${text}
 
-Pull To Refresh
-    Swipe By Percent    50    40    50    85    duration=500ms
-
 Leave Sepolia
     Capture Failure Screenshot
     # A build without Ethereum never switched to Sepolia, so there is nothing to leave.
     IF    $ETHEREUM_FUNDED_MNEMONIC and $ETHEREUM_OFFERED is not False
         Set Testnet    ${False}    ${SEPOLIA_RADIO}
     END
+
+Start With Fresh EVM Wallet
+    Skip If Ethereum Known Absent
+    Start With New Wallet
+
+Open EVM Send Review
+    [Documentation]    A zero-value payment link to ${eip155_id} opens Send on the amount step with the
+    ...                chain's coin and the recipient already chosen, enabling the chain on the account
+    ...                first. A zero amount needs no balance, so an unfunded wallet gets as far as the
+    ...                review. Stops there: nothing here touches the confirm slider.
+    [Arguments]    ${eip155_id}    ${network}
+    Open Deeplink    ethereum:${EVM_REVIEW_RECIPIENT}@${eip155_id}?value=0
+    # Deriving the chain's key can ask for the PIN.
+    Unlock With Known Pins
+    ${opened}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${SEND_NEXT_BUTTON}    timeout=60s
+    Should Be True    ${opened}
+    ...    The ${network} link did not open Send. The build's CHAINS may lack ${network}, or the app is on a testnet, where a mainnet link is refused.
+    Acknowledge Send Info
+    # The link's base-unit amount reaches the field once the asset has loaded.
+    Wait Until Keyword Succeeds    30s    1s    Expect Element    ${SEND_NEXT_BUTTON}    enabled    timeout=0s
+    Tap    ${SEND_NEXT_BUTTON}
+    Wait Until Page Contains Element    ${REVIEW_NETWORK}    timeout=60s
+
+Review Fee Text
+    ${preset}=    Is Shown    ${REVIEW_FEE_AMOUNT}
+    ${text}=    IF    ${preset}    Get Text    ${REVIEW_FEE_AMOUNT}
+    ...    ELSE    Text Under    ${REVIEW_FEE_ROW}
+    RETURN    ${text}
+
+Fee And Total Should Agree
+    [Documentation]    Reads both in one go: the fee quote refreshes while the review is open, and the two
+    ...                are only comparable when taken from the same quote, so a refresh between the reads
+    ...                fails this and the caller retries.
+    [Arguments]    ${symbol}    ${forbidden_symbol}
+    ${fee_text}=    Review Fee Text
+    ${total_text}=    Text Under    ${REVIEW_TOTAL}
+    ${fee}=    Number In    ${fee_text}
+    ${total}=    Number In    ${total_text}
+    Should Contain    ${fee_text}    ${symbol}    msg=The fee "${fee_text}" is not in ${symbol}.
+    Should Contain    ${total_text}    ${symbol}    msg=Total "${total_text}" is not in ${symbol}.
+    IF    $forbidden_symbol
+        Should Not Contain    ${fee_text}    ${forbidden_symbol}
+        Should Not Contain    ${total_text}    ${forbidden_symbol}
+    END
+    Should Be True    ${fee} > 0    msg=The review shows no fee: "${fee_text}".
+    Should Be True    abs(${total} - ${fee}) <= ${EVM_FEE_TOLERANCE} * ${fee}
+    ...    msg=Total "${total_text}" does not include the fee "${fee_text}".
+
+EVM Send Review Should Show
+    [Documentation]    Reads the review off the screen. The amount is zero, so Total is the fee alone, and a
+    ...                review that leaves the fee out of Total shows zero.
+    [Arguments]    ${network}    ${symbol}    ${forbidden_symbol}=${EMPTY}
+    ${chip}=    Text Under    ${REVIEW_NETWORK}
+    Should Be Equal As Strings    ${chip}    ${network}
+    ...    msg=The review names the network "${chip}", not ${network}.
+    Page Should Contain Text    Send ${symbol} on ${network}
+    ${amount_text}=    Get Text    ${SEND_CONFIRM_AMOUNT}
+    ${amount}=    Number In    ${amount_text}
+    Should Be Equal As Numbers    ${amount}    0    msg=The review shows "${amount_text}" for a zero-value send.
+    Wait Until Keyword Succeeds    60s    3s    Fee And Total Should Agree    ${symbol}    ${forbidden_symbol}

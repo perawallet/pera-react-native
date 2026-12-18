@@ -451,6 +451,10 @@
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportRun"] }] }
     },
     {
+      "files": ["extensions/provider/src/keystore/migrations/reportedLedger.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportLedgerWriteFailed"] }] }
+    },
+    {
       "files": ["packages/accounts/src/reconcile/reconcileAccountsAndKeys.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["report"] }] }
     },

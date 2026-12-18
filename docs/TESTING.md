@@ -362,6 +362,11 @@ output over the test suites' fake data. Refresh them when the backend changes on
 and never edit them by hand. A new EVM route needs an entry in that script and a contract spec. A
 spec that fails after a refresh means the schema or the backend is wrong, not the recording.
 
+## Upgrade harness
+
+`pnpm test:upgrade` replays every committed release's stored data on LocalNet and checks no key was
+lost; how to run it is in [MIGRATIONS.md](MIGRATIONS.md#checking-an-upgrade).
+
 ## On-device benchmarks
 
 Timing and heap for the wallet's own operations on a real device (startup work, queries, sync, import,

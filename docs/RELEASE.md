@@ -123,9 +123,15 @@ and [ad-hoc tester device registration](https://firebase.google.com/docs/app-dis
 
 Bitrise runs the YAML stored on bitrise.io; `.bitrise/bitrise.yml` mirrors it. The dashboard editor saves Ruby's `YAML.dump` of the config with every key sorted and drops YAML comments, so keep the mirror in that text: `pnpm format:bitrise` writes it, and `pnpm check:bitrise-yml` (pre-push and CI) fails on anything else. A paste into the editor then diffs only real changes. Put rationale inside a step's script, where it survives a save.
 
+Every workflow that clones the repository first runs "Refuse a commit outside main and support branches", which fails a build whose commit neither main nor a `support/*` branch on origin contains, before any script from the checkout sees the build's secrets. Its script is inline on purpose: the copy on bitrise.io is the one a pushed commit can't change, so it only takes effect once pasted there. A support release's tag has to sit on a `support/*` branch pushed to origin.
+
 Copy the mirror for a paste in a UTF-8 locale, `LANG=en_US.UTF-8 pbcopy < .bitrise/bitrise.yml`: without one, `pbcopy` garbles the emoji and other non-ASCII characters.
 
 `android-staging` builds native code for `arm64-v8a` only (`ORG_GRADLE_PROJECT_reactNativeArchitectures`), a quarter of the native compile. Its APK reaches only Firebase testers and the BrowserStack smoke gate, and every device Crashlytics saw on the last 20 staging builds was a 64-bit ARM phone. It does not install on an x86 emulator or a 32-bit-only phone. Production keeps all four ABIs.
+
+### Nightly E2E builds
+
+The `nightly-builds` pipeline also builds `android-e2e` and `ios-e2e`: the staging app with `E2E_FIXTURES=1`, which adds a deeplink that rewrites wallet state, so they are never uploaded to Firebase, TestFlight or a public install page (`E2E_BUILD=true` turns each of those off in the shared build workflows). Each build checks its own bundle for the fixture deeplink, uploads to BrowserStack and shares its `bs://` id. `dispatch-e2e` then starts "E2E / BrowserStack" on `main` with both ids, and the nightly card has a row for each step. With one build failed the other platform still runs.
 
 ### Required Bitrise secrets
 
@@ -134,6 +140,7 @@ Copy the mirror for a paste in a UTF-8 locale, `LANG=en_US.UTF-8 pbcopy < .bitri
 - `ANDROID_JSON_KEY_FILE`: Play service-account JSON (global secret; written to `apps/mobile/config/api-key.json`).
 - `FIREBASE_SERVICE_ACCOUNT_BASE64`: Firebase service account (base64).
 - The Chrome Web Store secrets below (`CWS_*`) are protected and not exposed to pull-request builds: between them they can upload or sign a package.
+- `E2E_DISPATCH_GITHUB_TOKEN`: fine-grained GitHub token with Actions write on this repository. `dispatch-e2e` uses it to start "E2E / BrowserStack" with the uploaded E2E app ids; `validate-env.sh` fails that workflow without it. The device run also needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` as GitHub repository secrets.
 - `CWS_SERVICE_ACCOUNT_BASE64`, `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`: Chrome Web Store service-account JSON key (base64, from the PeraCI Google Cloud project), publisher and extension item. Without them `web-production` fails at the upload step on an rc tag, after the zip is built.
 - `CWS_CRX_SIGNING_KEY_BASE64`: RSA 2048 private key PEM, base64, that signs the extension CRX. Optional until the store's verified-CRX opt-in; required after it, or every upload is rejected. pera-ci requires the name, so store it empty there until the key exists.
 - `PRODUCTION_FIREBASE_APP_ID_ANDROID`: Firebase Android app ID, aliased to `FIREBASE_APP_ID_ANDROID` by `setup-env-secrets.sh`. Required. If unset, the Firebase step aborts the release with `app: nil` _after_ the AAB is already on Play.

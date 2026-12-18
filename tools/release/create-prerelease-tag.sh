@@ -38,6 +38,18 @@ case "$CHANNEL" in
     ;;
 esac
 
+# The tag starts a build with signing material, so it may only land on
+# reviewed code. Fetched rather than taken from the checkout, which a workflow
+# dispatched on a branch makes from that branch.
+if ! git fetch --quiet --no-tags origin "+refs/heads/main:refs/remotes/origin/main"; then
+  echo "ERROR: could not fetch main from origin to check HEAD against." >&2
+  exit 1
+fi
+if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+  echo "ERROR: HEAD ($(git rev-parse HEAD)) is not on origin/main; prerelease tags are only cut from main." >&2
+  exit 1
+fi
+
 # --- Base version: the version prereleases are cut against ---
 # Start from package.json. If that version has already shipped as a STABLE tag
 # (vX.Y.Z, no suffix), the next dev cycle is the next patch, so prereleases roll
