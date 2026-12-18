@@ -211,6 +211,21 @@ an `.ipa` must be patched by `tools/qa/patch-ipa-for-browserstack.sh` first.
 The release smoke gate (`tools/qa/smoke-test.sh`) runs the `release-gate` case this way, and the
 "E2E / BrowserStack" workflow runs the whole suite against uploaded E2E builds.
 
+## Ownership and alerts
+
+<!-- Placeholders: fill these in once the owner is decided. -->
+
+- Suite owner: TBD (a developer, or QA with developer support)
+- Restarts the nightly when it breaks: TBD
+- QA's part: TBD (triaging the nightly report each morning into tickets, or also writing cases)
+
+A run of "E2E / BrowserStack" that is not green in every job, one that died at the config check
+included, posts a card to the team channel through `tools/qa/notify-e2e-failure.sh`. The card
+belongs to the workflow itself: the Bitrise nightly card (`ci/jobs/notify.sh`) only reports the
+Bitrise builds, so it never sees a failure in the GitHub run. The script decides from the job
+results alone and fails when `SLACK_WEBHOOK_URL` is missing, so a broken alert path shows up as a
+red job instead of silence.
+
 ## Adaptive scheduling and warm sessions
 
 The runner selects scenarios first, then plans their execution. Scheduling never skips a selected
@@ -256,9 +271,8 @@ The nightly run is started by Bitrise, not by the workflow's own schedule: the `
 builds an E2E app per platform (`android-e2e`, `ios-e2e`; staging with `E2E_FIXTURES=1`, never
 distributed), uploads each to BrowserStack and `dispatch-e2e` starts this workflow with the two
 `bs://` ids and `profile=full`. A platform whose build failed is left out and the card shows it red.
-A run started by `schedule` has no app ids of its own and fails at the first check. The workflow can
-also be called with `android_app` and/or `ios_app` by hand or from another workflow, and it does not
-test an old build on every source push.
+The workflow can also be called with `android_app` and/or `ios_app` by hand or from another workflow,
+and it does not test an old build on every source push.
 
 Compare cold and warm runs against the same app IDs, devices and selected scenarios before enabling
 reuse by default. Compare both elapsed time and failures; a quicker run with missing scenarios is
