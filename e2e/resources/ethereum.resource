@@ -3,6 +3,7 @@ Documentation       Ethereum seed import, a Sepolia send and the EVM send review
 ...                 README, "Ethereum".
 Library             OperatingSystem
 Resource            onboarding.resource
+Resource            security.resource
 Resource            transactions.resource
 
 
@@ -15,6 +16,14 @@ ${ETHEREUM_VECTOR_ADDRESS}         0x03Af7750c3F180Ba5c220da098147902cbF215a6
 ${ETHEREUM_FUNDED_MNEMONIC}        %{E2E_ETHEREUM_FUNDED_MNEMONIC=}
 ${ETHER_SEND_AMOUNT}               0.0001
 
+# Hardhat's first development account: a published key that holds no funds on any chain. Typed with
+# logging off and never returned from a keyword, so it stays out of the report anyway.
+${HARDHAT_DEV_KEY}                 ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+${KEY_ACCOUNT_NAME}                E2E Key Account
+${KEY_IMPORT_OPTION}               tid=import_account_options_private_key_button
+${KEY_IMPORT_FIELD}                tid=import_private_key_input
+${KEY_IMPORT_SUBMIT}               tid=import_private_key_submit_button
+
 ${SEPOLIA_RADIO}                   tid=node_settings_ethereum_sepolia_radio
 ${SEND_CHAIN_ETHEREUM}             tid=send_chain_row_ethereum
 ${SEND_ETHER_ROW}                  tid=asset-list-item-native
@@ -22,6 +31,14 @@ ${SEND_SUCCESS}                    tid=send_success
 ${SEND_AWAITING_TITLE}             Transaction Submitted
 ${ETHEREUM_TX_ROW_PREFIX}          transaction_row_0x
 ${HISTORY_FILTER_ETHEREUM}         tid=history_network_filter_ethereum
+
+# Speed up and cancel: a pending row opens a sheet, and the pick goes to a signing review of its own.
+${FEE_PRESET_TOGGLE}               tid=fee_preset_toggle
+${FEE_PRESET_SLOW}                 tid=fee_preset_slow
+${REPLACE_SPEED_UP}                tid=replace_transaction_speed_up
+${REPLACE_CANCEL}                  tid=replace_transaction_cancel
+${REPLACE_NOTICE}                  tid=signing_replaces_notice
+${REPLACE_CONFIRM_SLIDE}           tid=signing-confirm-slide
 
 # The review is reached by an EIP-681 link, because Send hides assets the account holds none of. The
 # recipient holds no key on the device; lowercase, so the link's checksum validation cannot object.
@@ -123,6 +140,71 @@ Leave Sepolia
         Set Testnet    ${False}    ${SEPOLIA_RADIO}
     END
 
+Import Private Key Account From Welcome
+    [Documentation]    A fresh device to Home holding one account imported from the published test key.
+    ...                Skips on a build that offers no private-key import: only a chain with raw keys
+    ...                (Ethereum, on a multichain build) lists the option.
+    Skip If Ethereum Known Absent
+    Start Without Wallet
+    Open Import Options From Welcome
+    Reveal Other Import Options
+    ${offered}=    Run Keyword And Return Status    Scroll Until Present    ${KEY_IMPORT_OPTION}
+    Skip If    not ${offered}    This build offers no private-key import: no chain with raw keys.
+    Scroll Until Tappable    ${KEY_IMPORT_OPTION}
+    Tap    ${KEY_IMPORT_OPTION}
+    Wait Until Page Contains Element    ${KEY_IMPORT_FIELD}    timeout=20s
+    Type Hardhat Dev Key
+    Tap    ${KEY_IMPORT_SUBMIT}
+    Name Account And Finish    ${KEY_ACCOUNT_NAME}
+    Wait Clear Of Startup Prompts
+
+Type Hardhat Dev Key
+    [Documentation]    The field is masked, so its text proves nothing; Submit enabling means a valid key went in.
+    ${level}=    Set Log Level    NONE
+    TRY
+        FOR    ${attempt}    IN RANGE    3
+            Type Into Field    ${KEY_IMPORT_FIELD}    ${HARDHAT_DEV_KEY}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
+            Dismiss Keyboard
+            ${ready}=    Run Keyword And Return Status
+            ...    Expect Element    ${KEY_IMPORT_SUBMIT}    enabled    timeout=3s    retry_interval=0.5s
+            IF    ${ready}    RETURN
+        END
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Fail    The private key never took: Submit stayed disabled.
+
+Start With Key Account Behind A Pin
+    Import Private Key Account From Welcome
+    Open Security Settings
+    Require Regular Pin
+    Go Home
+
+Open Private Key Reveal
+    [Documentation]    Taps the account option; with a PIN set the app asks for it before anything shows.
+    Open Account Option    ${OPTION_VIEW_PRIVATE_KEY}
+    Wait Until Page Contains Element    tid=numpad_key_0    timeout=20s
+    ...    error=View private key opened no PIN pad although a PIN is set.
+
+Revealed Key Should Be The Test Key
+    [Documentation]    Reads the sheet and compares in place, at log level NONE, so neither the key shown
+    ...                nor the expected one reaches the report.
+    Wait Until Page Contains Element    ${REVEAL_KEY_VALUE}    timeout=20s
+    ...    error=The right PIN opened no private key sheet.
+    ${level}=    Set Log Level    NONE
+    TRY
+        ${shown}=    AppiumLibrary.Get Text    ${REVEAL_KEY_VALUE}
+        ${same}=    Evaluate    ''.join($shown.split()).lower().removeprefix('0x') == $HARDHAT_DEV_KEY.lower()
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Should Be True    ${same}    msg=The sheet shows a key other than the one that was imported.
+
+Leave Key Account Case
+    [Documentation]    A PIN left on would lock every later case on its cold start and block the wipe.
+    Capture Failure Screenshot
+    IF    '${TEST STATUS}' != 'SKIP'    Run Keyword And Warn On Failure    Turn Pin Off
+
 Start With Fresh EVM Wallet
     Skip If Ethereum Known Absent
     Start With New Wallet
@@ -183,3 +265,113 @@ EVM Send Review Should Show
     ${amount}=    Number In    ${amount_text}
     Should Be Equal As Numbers    ${amount}    0    msg=The review shows "${amount_text}" for a zero-value send.
     Wait Until Keyword Succeeds    60s    3s    Fee And Total Should Agree    ${symbol}    ${forbidden_symbol}
+
+Send Ether To Self With Slow Fee
+    [Documentation]    Slow is the longest pending window the send review offers; there is no custom fee. Ends on
+    ...                the success screen's Done, with the send submitted and probably still unconfirmed.
+    [Arguments]    ${address}
+    Open Ether Amount Entry
+    Enter Amount    ${ETHER_SEND_AMOUNT}
+    Open Destination
+    Choose Own Address As Recipient    ${address}
+    Confirmation Should Show Amount    ${ETHER_SEND_AMOUNT}
+    Wait Until Page Contains Element    ${FEE_PRESET_TOGGLE}    timeout=60s
+    Tap    ${FEE_PRESET_TOGGLE}
+    Wait Until Page Contains Element    ${FEE_PRESET_SLOW}    timeout=10s
+    Tap    ${FEE_PRESET_SLOW}
+    Slide To Confirm    ${SEND_CONFIRM_SLIDE}
+    Wait Until Page Contains Element    ${SEND_SUCCESS}    timeout=60s
+    Tap    ${SEND_SUCCESS_DONE}
+
+Pending Ethereum Transaction After
+    [Documentation]    The hash of the send made since ${previous}, once History lists it as pending. Skips when
+    ...                the send has already confirmed: a testnet block takes 12 seconds, and a row that is no
+    ...                longer pending cannot be replaced, which says nothing about speed up or cancel.
+    [Arguments]    ${previous}
+    ${hash}=    Wait Until Keyword Succeeds    60s    3s    New Ethereum Transaction Should Be Listed    ${previous}
+    ${pending}=    Is Shown    tid=transaction_row_pending_${hash}
+    Skip If    not ${pending}
+    ...    The send confirmed before it could be replaced, so there was nothing to speed up or cancel.
+    RETURN    ${hash}
+
+Replace Pending Ethereum Transaction
+    [Documentation]    ${kind} is speed-up or cancel. Opens the pending row's sheet, picks the action and slides
+    ...                the replacement's review to confirm. The replacement is a second testnet transaction.
+    ...                Skips when the send confirmed before the replacement could be signed or submitted.
+    [Arguments]    ${hash}    ${kind}
+    IF    $kind not in ('speed-up', 'cancel')    Fail    Unknown replacement kind "${kind}".
+    ${button}=    Set Variable If    '${kind}' == 'cancel'    ${REPLACE_CANCEL}    ${REPLACE_SPEED_UP}
+    ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
+    IF    not ${opened}
+        Back To History And Skip If Not Pending    ${hash}
+        ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
+    END
+    IF    not ${opened}
+        Back To History And Skip If Not Pending    ${hash}
+        Fail    The replacement review did not open for ${hash}, though the row is still pending.
+    END
+    Slide To Confirm    ${REPLACE_CONFIRM_SLIDE}
+    # The review closes on success, and is swapped for an error view on failure.
+    Wait Until Page Does Not Contain Element    ${REPLACE_CONFIRM_SLIDE}    timeout=60s
+    ${lost}=    Run Keyword And Return Status    Page Should Contain Text    nothing was replaced
+    Skip If    ${lost}    The send confirmed first, so nothing was replaced.
+
+Open Replacement Review
+    [Arguments]    ${hash}    ${button}
+    Tap    tid=transaction_row_${hash}
+    Wait Until Page Contains Element    ${REPLACE_SPEED_UP}    timeout=20s
+    Page Should Contain Element    ${REPLACE_CANCEL}
+    Tap    ${button}
+    Wait Until Page Contains Element    ${REPLACE_NOTICE}    timeout=60s
+
+Back To History And Skip If Not Pending
+    [Documentation]    The row opens the replace sheet only once the replaceability query has resolved, and opens
+    ...                the detail screen before that or if replaceability regressed. So leave whichever screen
+    ...                the tap led to, refresh History and only then read the badge: on the detail screen it is
+    ...                never there, which would skip a real failure.
+    [Arguments]    ${hash}
+    ${detail}=    Is Shown    tid=transaction_detail_id
+    IF    ${detail}    Tap Back
+    Open History
+    Pull To Refresh
+    Skip If Ethereum Row Not Pending    ${hash}
+
+Skip If Ethereum Row Not Pending
+    [Arguments]    ${hash}
+    ${pending}=    Is Shown    tid=transaction_row_pending_${hash}
+    Skip If    not ${pending}    The send confirmed before it could be replaced.
+
+Replaced Ethereum Transaction Should Settle
+    [Documentation]    Pulls to refresh until the original row says it was replaced. A row that confirmed with no
+    ...                such notice means the replacement never landed, which is a failure: a send that won the
+    ...                race makes the signing step report "nothing was replaced", which skips earlier.
+    [Arguments]    ${hash}
+    Wait Until Keyword Succeeds    4 min    15s    Ethereum Row Should Be Replaced    ${hash}
+
+Ethereum Row Should Be Replaced
+    [Arguments]    ${hash}
+    Pull To Refresh
+    ${notice}=    Set Variable    tid=transaction_row_notice_${hash}
+    ${noticed}=    Is Shown    ${notice}
+    Should Be True    ${noticed}    Transaction ${hash} shows no notice yet.
+    ${text}=    Text Under    ${notice}
+    Should Contain    ${text}    Replaced    msg=Transaction ${hash} reads "${text}", not Replaced.
+
+Import Wallet And Replace Sepolia Send
+    [Documentation]    The whole flow for one ${kind} (speed-up or cancel): fund-checked import, a Slow self-send,
+    ...                the replacement from History, and the original leaving Pending.
+    [Arguments]    ${kind}
+    Import Funded Ethereum Wallet
+    ${address}=    Ethereum Address Of Selected Account
+    Set Testnet    ${True}    ${SEPOLIA_RADIO}
+    Open History
+    ${previous}=    Newest Ethereum Transaction Id
+    Go Home
+    Send Ether To Self With Slow Fee    ${address}
+    Go Home
+    Open History
+    ${hash}=    Pending Ethereum Transaction After    ${previous}
+    Replace Pending Ethereum Transaction    ${hash}    ${kind}
+    Go Home
+    Open History
+    Replaced Ethereum Transaction Should Settle    ${hash}

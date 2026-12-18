@@ -516,6 +516,30 @@ describe('buildAppConfig — Android manifest parity', () => {
         )
     })
 
+    it('strips androidx.credentials WebAuthn logging from release builds', () => {
+        const android = buildPropsAndroid(build({ APP_ENV: 'production' }))
+        const rules = (android.extraProguardRules as string).split('\n')
+
+        // The log rule only takes effect when R8 runs.
+        expect(android.enableMinifyInReleaseBuilds).toBe(true)
+
+        expect(rules).toContain(
+            '-maximumremovedandroidloglevel 7 class androidx.credentials.webauthn.** { *; }',
+        )
+        expect(
+            rules.filter(rule =>
+                rule.startsWith('-maximumremovedandroidloglevel'),
+            ),
+        ).toHaveLength(1)
+        expect(
+            rules.some(rule =>
+                /^-assumenosideeffects\s+class\s+android\.util\.Log\b/.test(
+                    rule,
+                ),
+            ),
+        ).toBe(false)
+    })
+
     it('requests POST_NOTIFICATIONS and never FOREGROUND_SERVICE', () => {
         const { permissions } = build({ APP_ENV: 'production' }).android
 

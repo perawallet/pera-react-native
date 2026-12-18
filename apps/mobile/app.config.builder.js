@@ -481,6 +481,10 @@ function buildAppConfig(env) {
               '-keep class org.bouncycastle.** { *; }',
               '-keepnames class org.bouncycastle.** { *; }',
               '-dontwarn org.bouncycastle.**',
+              // androidx.credentials logs each passkey creation request's rp, user and
+              // challenge at INFO from PublicKeyCredentialCreationOptions' constructor.
+              // Strips every Log call in that package; R8 matches nothing without `{ *; }`.
+              '-maximumremovedandroidloglevel 7 class androidx.credentials.webauthn.** { *; }',
             ].join('\n'),
             kotlinVersion: '2.2.10',
             // Package-visibility (API 30+) declarations so Linking.canOpenURL

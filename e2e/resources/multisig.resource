@@ -1,5 +1,6 @@
 *** Settings ***
 Resource            app.resource
+Resource            settings.resource
 
 
 *** Variables ***
@@ -18,6 +19,10 @@ ${OWN}                                  own
 # accessible row, so accounts are found by address (the row's test ID) instead.
 &{CREATED}
 ${IMPORT_LINK}                          perawallet://app/shared-account-import/?address=
+# The Screen Gallery opens the real invitation screen with a mock invitation.
+${GALLERY_SCREENS_CATEGORY}             tid=gallery_category_screens
+${GALLERY_INVITATION_ITEM}              tid=gallery_item_scr-multisig-invitation
+${INVITATION_NAME_CLEAR_BUTTON}         tid=name_account_clear_button
 
 ${ACCOUNT_SELECTION_BUTTON}             tid=account_selection_button
 ${ACCOUNT_ROW_PREFIX}                   account_switcher_row_
@@ -222,6 +227,22 @@ Register New Account
     Length Should Be    ${new}    1    Expected exactly one new account, found ${new}.
     Set To Dictionary    ${CREATED}    ${name}=${new}[0]
     RETURN    ${new}[0]
+
+Open Invitation Name Screen
+    [Documentation]    Settings > Developer > Debug Tools > Screen Gallery > Screens > Multisig invitation.
+    ...                The invitation screen is otherwise reached only from an Inbox invitation. A build
+    ...                without the gallery skips.
+    Open Settings
+    Open Debug Tools
+    ${offered}=    Run Keyword And Return Status    Page Should Contain Element    ${DEBUG_TOOLS_GALLERY_ITEM}
+    Skip If    not ${offered}    This build has no Screen Gallery.
+    Tap    ${DEBUG_TOOLS_GALLERY_ITEM}
+    Wait Until Settled    ${GALLERY_SCREENS_CATEGORY}
+    Tap    ${GALLERY_SCREENS_CATEGORY}
+    Scroll Until Present    ${GALLERY_INVITATION_ITEM}
+    Scroll Until Tappable    ${GALLERY_INVITATION_ITEM}
+    Tap    ${GALLERY_INVITATION_ITEM}
+    Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=15s
 
 Clean Up Test Accounts
     [Documentation]    Test Teardown. Removes the accounts the case created, except those named in

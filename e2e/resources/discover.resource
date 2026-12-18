@@ -39,9 +39,13 @@ ${DISCOVER_HOME_DAPP_ROW}   xpath=//*[(starts-with(@resource-id,'discover_home_d
 ${DISCOVER_DAPPS_ROW_OR_STATE}    xpath=//*[starts-with(@resource-id,'discover_dapps_row_') or starts-with(@name,'discover_dapps_row_') or starts-with(@content-desc,'discover_dapps_row_') or @resource-id='discover_dapps_error' or @name='discover_dapps_error' or @resource-id='discover_dapps_empty' or @name='discover_dapps_empty']
 ${DISCOVER_DAPPS_ROW}       xpath=//*[starts-with(@resource-id,'discover_dapps_row_') or starts-with(@name,'discover_dapps_row_') or starts-with(@content-desc,'discover_dapps_row_')]
 ${DISCOVER_HOME_NEWS_CARD}    xpath=//*[(starts-with(@resource-id,'discover_home_news_') or starts-with(@name,'discover_home_news_') or starts-with(@content-desc,'discover_home_news_')) and not(contains(@resource-id,'_header') or contains(@name,'_header') or contains(@content-desc,'_header'))]
-# The Debug Tools row to Manage Cache has no testID.
-${DEBUG_TOOLS_MANAGE_CACHE}     xpath=//*[@text='Manage Cache' or @label='Manage Cache']
-${CLEAR_ONE_TIME_FLAGS}         tid=manage_cache_clear_flags_button
+${DISCOVER_HOME_NEWS_HEADER}    tid=discover_home_news_header
+${DISCOVER_NEWS_SCREEN}     tid=discover_news_screen
+${DISCOVER_NEWS_ERROR}      tid=discover_news_error
+${DISCOVER_NEWS_CARD}       xpath=//*[starts-with(@resource-id,'discover_news_card_') or starts-with(@name,'discover_news_card_') or starts-with(@content-desc,'discover_news_card_')]
+${DISCOVER_NEWS_CARD_OR_ERROR}    xpath=//*[starts-with(@resource-id,'discover_news_card_') or starts-with(@name,'discover_news_card_') or starts-with(@content-desc,'discover_news_card_') or @resource-id='discover_news_error' or @name='discover_news_error' or @content-desc='discover_news_error']
+${DISCOVER_FAVORITES_SEE_ALL}    tid=discover_home_favorites_see_all
+${DISCOVER_ALL_FAVORITES_SCREEN}    tid=discover_all_favorites_screen
 
 
 *** Keywords ***
@@ -93,6 +97,20 @@ Set Dapp Favorite
         Wait Until Page Does Not Contain Element    tid=discover_home_favorite_${url}    timeout=15s
     END
 
+Open News List
+    [Documentation]    Taps the News header on the native home. Skips when the backend served no news,
+    ...                since the header is only drawn with at least one item.
+    ${listed}=    Run Keyword And Return Status    Scroll Until Present    ${DISCOVER_HOME_NEWS_HEADER}
+    Skip If    not ${listed}    The backend served no news, so there is no list to open.
+    Tap    ${DISCOVER_HOME_NEWS_HEADER}
+    Wait Until Page Contains Element    ${DISCOVER_NEWS_SCREEN}    timeout=15s
+
+Open All Favorites
+    [Documentation]    Taps See all in the Favorites section, which is drawn only once there is a favorite.
+    Scroll Until Present    ${DISCOVER_FAVORITES_SEE_ALL}
+    Tap    ${DISCOVER_FAVORITES_SEE_ALL}
+    Wait Until Page Contains Element    ${DISCOVER_ALL_FAVORITES_SCREEN}    timeout=15s
+
 Discover Should Be Loaded
     Wait Until Page Contains Element    ${DISCOVER_LOADED}    timeout=60s
     Page Should Not Contain Element    ${AGE_GATE_RETRY}
@@ -118,6 +136,6 @@ Clear One-Time Flags
     Tap    ${DEVELOPER_DEBUG_TOOLS_ITEM}
     Wait Until Settled    ${DEBUG_TOOLS_MANAGE_CACHE}
     Tap    ${DEBUG_TOOLS_MANAGE_CACHE}
-    Wait Until Settled    ${CLEAR_ONE_TIME_FLAGS}
-    Tap    ${CLEAR_ONE_TIME_FLAGS}
+    Wait Until Settled    ${MANAGE_CACHE_CLEAR_FLAGS}
+    Tap    ${MANAGE_CACHE_CLEAR_FLAGS}
     Go Home

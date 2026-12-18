@@ -96,7 +96,25 @@ ${ASSET_NETWORK_FILTER}             tid=asset_network_filter
 ${ASSET_NETWORK_FILTER_ALL}         tid=asset_network_filter_all
 ${ASSET_NETWORK_FILTER_ALGORAND}    tid=asset_network_filter_algorand
 ${ASSET_NETWORK_FILTER_ETHEREUM}    tid=asset_network_filter_ethereum
+${ASSET_NETWORK_CHIP_PREFIX}        asset_network_filter_
+# Every chain's native asset has the id `native`, so on a network chip this is that chain's own row.
+${ASSET_NATIVE_ROW}                 tid=asset_row_native
 
+
+${OPTION_VIEW_PRIVATE_KEY}          tid=account_option_view-private-key
+${REVEAL_KEY_SHEET}                 tid=reveal_private_key_bottom_sheet
+${REVEAL_KEY_VALUE}                 tid=reveal_private_key_bottom_sheet_value
+
+# The container's testID comes from the toolbar's prefix, which Home sets to account_screen; the rows
+# live in a modal and exist only while it is open.
+${HEADER_MENU}                      tid=account_screen_dropdown
+${HEADER_MENU_ENTER_STEALTH}        tid=account_header_menu_enter_stealth
+${HEADER_MENU_EXIT_STEALTH}         tid=account_header_menu_exit_stealth
+${HEADER_MENU_SHOW_CHART}           tid=account_header_menu_show_chart
+${HEADER_MENU_HIDE_CHART}           tid=account_header_menu_hide_chart
+${HEADER_MENU_SEARCH}               tid=account_header_menu_search
+${HEADER_MENU_ANY_ROW}              xpath=//*[starts-with(@content-desc,'account_header_menu_') or starts-with(@resource-id,'account_header_menu_') or starts-with(@name,'account_header_menu_')]
+${SEARCH_INPUT}                     tid=search_input
 
 ${FIRST_HD_WALLET_ROW}              tid=select_hd_wallet_item_0
 ${NAMING_OR_WALLET_PICKER}          xpath=//*[@resource-id='name_account_finish_button' or @name='name_account_finish_button' or @resource-id='select_hd_wallet_item_0' or @name='select_hd_wallet_item_0']
@@ -296,6 +314,113 @@ Select Another Account Than
     END
     Go Home
 
+Ensure EVM Watch Account Selected
+    [Documentation]    Selects a watch account for a public 0x address and leaves the app on Home with its
+    ...                asset list up. Skips on a build without Ethereum, which cannot watch a 0x address.
+    ...                Adding the account probes each EVM chain for activity, and only the chains where
+    ...                the address has some get a network chip.
+    [Arguments]    ${address}
+    Ensure Account On Ethereum
+    # Balances and prices on a testnet are not the ones this reads, so the network is pinned.
+    Load Fixture    mainnet
+    Go Home
+    Select Watch Account    ${address}
+    Go Home
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=90s
+
+Network Chip Ids
+    [Documentation]    The chain id of every network chip in the asset list's tree, All left out. Android
+    ...                lists only what is on screen, so a chip scrolled out of the row is not returned;
+    ...                Reveal Network Chip is what reaches a chip that is known by id.
+    ${chips}=    Rows With Prefix    ${ASSET_NETWORK_CHIP_PREFIX}
+    @{elements}=    Get WebElements    ${chips}
+    @{ids}=    Create List
+    FOR    ${element}    IN    @{elements}
+        ${test_id}=    Get Test ID    ${element}
+        ${chain}=    Evaluate    $test_id.removeprefix($ASSET_NETWORK_CHIP_PREFIX) if $test_id else ''
+        IF    $chain and $chain != 'all' and $chain not in $ids
+            Append To List    ${ids}    ${chain}
+        END
+    END
+    RETURN    ${ids}
+
+Select Network Chip
+    [Documentation]    From Home, narrows the asset list to one network.
+    [Arguments]    ${chain_id}
+    Reveal Network Chip    ${chain_id}
+    Tap    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}
+    # The previous list's native row stays mounted until the new one renders, and ETH reads the same on
+    # every chain, so the chip being selected is what says the list on screen is this chain's.
+    Wait Until Keyword Succeeds    15s    1s    Network Chip Should Be Selected    ${chain_id}
+
+Reveal Network Chip
+    [Documentation]    Swipes the chip row until the chip's centre is inside the window, the same way on both
+    ...                platforms. Android leaves a chip that is scrolled out of the row out of the tree and
+    ...                iOS keeps it with an off-screen position, so presence alone says nothing on iOS. The row
+    ...                is swiped toward its end first and back toward its start after that.
+    [Arguments]    ${chain_id}
+    ${chip}=    Set Variable    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}
+    Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
+    ${width}=    Get Window Width
+    FOR    ${i}    IN RANGE    16
+        ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${chip}
+        ${toward}=    Set Variable    ${{ 'end' if $i < 8 else 'start' }}
+        IF    ${present}
+            ${location}=    Get Element Location    ${chip}
+            ${size}=    Get Element Size    ${chip}
+            ${x}=    Evaluate    $location['x'] + $size['width'] / 2
+            IF    0 < $x < $width and $size['width'] > 0    RETURN
+            ${toward}=    Set Variable If    $x <= 0    start    end
+        END
+        ${row}=    Get Element Location    ${ASSET_NETWORK_FILTER}
+        ${row_size}=    Get Element Size    ${ASSET_NETWORK_FILTER}
+        ${y}=    Evaluate    int($row['y'] + $row_size['height'] / 2)
+        ${near}=    Evaluate    int($width * 0.8)
+        ${far}=    Evaluate    int($width * 0.2)
+        IF    $toward == 'start'
+            Swipe    start_x=${far}    start_y=${y}    end_x=${near}    end_y=${y}    duration=600ms
+        ELSE
+            Swipe    start_x=${near}    start_y=${y}    end_x=${far}    end_y=${y}    duration=600ms
+        END
+    END
+    Fail    The ${chain_id} chip never scrolled into view.
+
+Network Chip Should Be Selected
+    [Arguments]    ${chain_id}
+    ${selected}=    Get Element Attribute    tid=${ASSET_NETWORK_CHIP_PREFIX}${chain_id}    selected
+    Should Be True    str($selected).lower() in ('true', '1')    msg=The ${chain_id} chip is not selected after its tap.
+
+Native Row Should Not Show A Placeholder
+    [Documentation]    The price regression alone: a chain's native row, if it is listed, has no `---` where
+    ...                a value should be. A chain where the address holds little or nothing may list no
+    ...                native row at all, which is fine. The caller retries it for the price to load.
+    [Arguments]    ${chain_id}
+    ${listed}=    Run Keyword And Return Status    Scroll Until Present    ${ASSET_NATIVE_ROW}
+    IF    not ${listed}    RETURN
+    ${text}=    Text Under    ${ASSET_NATIVE_ROW}
+    Should Not Contain    ${text}    ---    msg=The ${chain_id} native row shows a placeholder instead of a value: "${text}".
+
+Native Row Should Show Balance And Fiat Value
+    [Documentation]    The narrowed list's native row has to print a non-zero amount of the coin and a
+    ...                non-zero value in the preferred currency (USD unless the device changed it). Both
+    ...                come from live data, so only their shape is read. The caller retries it: the value
+    ...                shows once the price has loaded.
+    [Arguments]    ${chain_id}
+    Scroll Until Present    ${ASSET_NATIVE_ROW}
+    ${text}=    Text Under    ${ASSET_NATIVE_ROW}
+    ${fiat}=    Evaluate    ''.join(__import__('re').findall(r'[$€£¥][ ]?[0-9][0-9,.]*', $text)[:1])
+    ${balance}=    Evaluate    $text.replace($fiat, '') if $fiat else $text
+    Should Not Contain    ${text}    ---    msg=The ${chain_id} native row shows a placeholder instead of a value: "${text}".
+    Should Not Be Empty    ${fiat}    msg=The ${chain_id} native row shows no fiat value: "${text}".
+    Should Match Regexp    ${fiat}    [1-9]    msg=The ${chain_id} native row values the holding at zero: "${text}".
+    Should Match Regexp    ${balance}    [1-9]    msg=The ${chain_id} native row shows no balance: "${text}".
+
+Account Total Should Show A Value
+    [Documentation]    The home total is a number, not the `---` shown while the fiat values are missing.
+    ${text}=    Text Under    ${PORTFOLIO_PRIMARY_VALUE}
+    Should Not Contain    ${text}    ---    msg=The account total is a placeholder: "${text}".
+    Should Match Regexp    ${text}    [1-9]    msg=The account total shows no value: "${text}".
+
 Receive Should Show Address
     [Documentation]    The receive screen prints the selected account's full address.
     [Arguments]    ${address}
@@ -449,3 +574,60 @@ Confirm Removal Until The Sheet Goes
     ${cancel}=    Run Keyword And Return Status
     ...    Page Should Contain Element    ${REMOVE_CANCEL_BUTTON}
     Fail    The remove-account sheet is still up after four taps on Remove (its Cancel is ${cancel} present), so the taps are not reaching the button.
+
+Open Header Menu
+    Wait Until Settled    ${HEADER_MENU}
+    Tap    ${HEADER_MENU}
+    Wait Until Page Contains Element    ${HEADER_MENU_ANY_ROW}    timeout=10s
+    ...    error=The header menu opened no rows.
+
+Header Menu Should Offer
+    [Arguments]    ${row}
+    Page Should Contain Element    ${row}
+    ...    message=The header menu does not offer ${row}.
+
+Choose Header Menu Row
+    [Documentation]    Picking a row closes the menu.
+    [Arguments]    ${row}
+    Tap    ${row}
+    Wait Until Page Does Not Contain Element    ${HEADER_MENU_ANY_ROW}    timeout=10s
+
+Header Menu Row Should Flip
+    [Documentation]    Picks whichever of the two rows the menu offers, expects the other one next, picks
+    ...                that to put the setting back, and expects the first again. Go Home at the end
+    ...                closes the menu the last check left open.
+    [Arguments]    ${one}    ${other}
+    Open Header Menu
+    ${one_up}=    Run Keyword And Return Status    Page Should Contain Element    ${one}
+    ${before}=    Set Variable If    ${one_up}    ${one}    ${other}
+    ${after}=    Set Variable If    ${one_up}    ${other}    ${one}
+    Choose Header Menu Row    ${before}
+    Open Header Menu
+    Header Menu Should Offer    ${after}
+    Choose Header Menu Row    ${after}
+    Open Header Menu
+    Header Menu Should Offer    ${before}
+    Go Home
+
+Restore Chart Hidden
+    [Documentation]    Hidden is the app's default, so that is what a case that failed halfway puts back.
+    Go Home
+    Open Header Menu
+    ${shown}=    Run Keyword And Return Status    Page Should Contain Element    ${HEADER_MENU_HIDE_CHART}
+    IF    ${shown}
+        Choose Header Menu Row    ${HEADER_MENU_HIDE_CHART}
+    ELSE
+        Go Home
+    END
+
+Restore Stealth Mode Off
+    [Documentation]    Stealth mode hides every amount in the app, so a case that fails halfway must not
+    ...                leave it on for the next one.
+    Go Home
+    Open Header Menu
+    ${on}=    Run Keyword And Return Status    Page Should Contain Element    ${HEADER_MENU_EXIT_STEALTH}
+    IF    ${on}
+        Choose Header Menu Row    ${HEADER_MENU_EXIT_STEALTH}
+    ELSE
+        Go Home
+    END

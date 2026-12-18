@@ -68,14 +68,21 @@ an imported phrase counts as backed up, so each of its funded cases creates a wa
 | `MNEMONIC_24_WORD`                                                         | Algorand testnet              | 24-word Universal wallet whose first account is funded                                                                                                                     | onboarding                                          |
 | `MNEMONIC_25_WORD`                                                         | Algorand testnet              | funded algo25 account; also the treasury that funds the wallets backup creates                                                                                             | onboarding, backup                                  |
 | `MNEMONIC_24_REKEYED_ACCOUNT`                                              | Algorand testnet              | 24-word Universal wallet with another account rekeyed to it                                                                                                                | onboarding                                          |
+| `MNEMONIC_24_KEY_LIMIT`                                                    | Algorand testnet              | 24-word Universal wallet funded at key indexes 0, 5, 10 and 15 of its first account                                                                                        | onboarding                                          |
+| `MNEMONIC_24_ACCOUNT_LIMIT`                                                | Algorand testnet              | 24-word Universal wallet funded at key 0 of accounts 0, 5 ... 45                                                                                                           | onboarding                                          |
 | `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                                                                                                            | rekey                                               |
-| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap                                                |
+| `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap, swap-evm                                      |
 | `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum); the nightly takes it from `E2E_ETHEREUM_FUNDED_MNEMONIC_<PLATFORM>`                                                                             | ethereum                                            |
 
 `node e2e/tools/testnet_fixtures.mjs generate <file>` creates every testnet wallet above with the
 app's own derivation and prints the one treasury address to fund from a faucet; `fund <file>` then
 spreads ALGO from it and sets up both rekeys. Keep the file outside the repo, and load it with
 `set -a; . <file>; set +a` before `E2E_FUNDED=1 tools/run.sh`.
+
+The two discovery-limit wallets exist so an import walk reaches its index limits (20 key indexes, 50
+account indexes): `fund` pays 4 and 10 addresses of them, about 2.8 testnet ALGO, which is why the
+treasury needs 16 ALGO. Their cases skip until the variables are set. `generate` refuses an existing file, so
+to add them to one made earlier, run it into a new file and copy the two lines across before `fund`.
 
 ### Test coins only
 
@@ -215,6 +222,21 @@ an `.ipa` must be patched by `tools/qa/patch-ipa-for-browserstack.sh` first.
 The release smoke gate (`tools/qa/smoke-test.sh`) runs the `release-gate` case this way, and the
 "E2E / BrowserStack" workflow runs the whole suite against uploaded E2E builds.
 
+## Ownership and alerts
+
+<!-- Placeholders: fill these in once the owner is decided. -->
+
+- Suite owner: TBD (a developer, or QA with developer support)
+- Restarts the nightly when it breaks: TBD
+- QA's part: TBD (triaging the nightly report each morning into tickets, or also writing cases)
+
+A run of "E2E / BrowserStack" that is not green in every job, one that died at the config check
+included, posts a card to the team channel through `tools/qa/notify-e2e-failure.sh`. The card
+belongs to the workflow itself: the Bitrise nightly card (`ci/jobs/notify.sh`) only reports the
+Bitrise builds, so it never sees a failure in the GitHub run. The script decides from the job
+results alone and fails when `SLACK_WEBHOOK_URL` is missing, so a broken alert path shows up as a
+red job instead of silence.
+
 ## Adaptive scheduling and warm sessions
 
 The runner selects scenarios first, then plans their execution. Scheduling never skips a selected
@@ -260,9 +282,8 @@ The nightly run is started by Bitrise, not by the workflow's own schedule: the `
 builds an E2E app per platform (`android-e2e`, `ios-e2e`; staging with `E2E_FIXTURES=1`, never
 distributed), uploads each to BrowserStack and `dispatch-e2e` starts this workflow with the two
 `bs://` ids and `profile=full`. A platform whose build failed is left out and the card shows it red.
-A run started by `schedule` has no app ids of its own and fails at the first check. The workflow can
-also be called with `android_app` and/or `ios_app` by hand or from another workflow, and it does not
-test an old build on every source push.
+The workflow can also be called with `android_app` and/or `ios_app` by hand or from another workflow,
+and it does not test an old build on every source push.
 
 Compare cold and warm runs against the same app IDs, devices and selected scenarios before enabling
 reuse by default. Compare both elapsed time and failures; a quicker run with missing scenarios is
@@ -312,14 +333,39 @@ Sepolia self-send must reach History as pending and then confirmed.
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- `accounts.network-chips.*` in `tests/accounts.robot` watch a public 0x address on mainnet and read each
+  network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. The
+  required chips (Ethereum and Base) assert a non-zero amount and a dollar value, never exact figures. Any
+  other chip the address earns, which varies with its live activity, only has to be free of the `---`
+  placeholder. A chip scrolled out of the row is reached by swiping the row, the same way on both platforms.
+  They skip on an Algorand-only build.
+- `onboarding.import.private-key` needs the same Ethereum build, since Ethereum is the chain that imports a raw
+  key. It types a published Hardhat key that holds no funds and skips on an Algorand-only build.
 - The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
   zero-value `ethereum:<address>@<chain id>` link, which enables Base, Arbitrum or Polygon on the account and
   opens Send past the empty asset list, and reads network, coin, fee and Total off the review. The amount is
   zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
   build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
   alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
+- The speed up and cancel cases (`ethereum.replace.*`, `needs-funded excludefromci`) use the same funded wallet.
+  Each sends to itself at the Slow fee, the longest pending window the send review offers since it has no
+  custom fee, then replaces the pending send from History. They spend gas twice per run, and skip when the send
+  confirmed before the row could be replaced, including when it confirms while the replacement is being signed.
+  Otherwise the original's row must end up reading Replaced.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
+
+### Swap on Ethereum
+
+`tests/swap_evm.robot` picks ETH to USDC on Ethereum mainnet and reads the quote and the confirmation. It never
+slides to confirm (`e2e/tools/test_swap_evm_never_signs.py` fails if a case could). Providers quote on mainnet only.
+
+- The quote cases import the test-vector wallet from `ethereum.resource`, which holds nothing: a quote does not
+  read the balance, and the Swap button stays disabled.
+- The confirmation opens only from an enabled Swap button, so `swap.evm.confirm-details` imports the swap wallet
+  (`PERA_E2E_SWAP_MNEMONIC`) and pays its Ethereum ERC-20 (USDC). It skips without that wallet or token.
+- Cases skip on a build without Ethereum, when swap is not offered on it, and when the router has no quote.
+- Every case carries `excludefromci` until it has passed on a device on both platforms. Base is not covered yet.
 
 ## Navigation trace
 

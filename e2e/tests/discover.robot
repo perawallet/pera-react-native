@@ -73,6 +73,33 @@ News Article Opens Its Detail
     Page Should Not Contain Element    ${DISCOVER_NEWS_DETAIL_ERROR}
     ...    message=The news article failed to load.
 
+News List Opens From The Home Header
+    [Tags]    id:discover.native.news-list    p2
+    Require Native Discover
+    Open News List
+    Wait Until Page Contains Element    ${DISCOVER_NEWS_CARD_OR_ERROR}    timeout=30s
+    Page Should Not Contain Element    ${DISCOVER_NEWS_ERROR}
+    ...    message=The news list failed to load.
+    Page Should Contain Element    ${DISCOVER_NEWS_CARD}
+
+All Favorites Lists A Starred dApp
+    [Documentation]    Favorites follow the device, so the star is left as it was found.
+    [Tags]    id:discover.native.all-favorites    p2
+    Require Native Discover
+    ${url}=    First Top Dapp Url
+    ${was}=    Run Keyword And Return Status    Page Should Contain Element    tid=discover_home_favorite_${url}
+    TRY
+        Set Dapp Favorite    ${url}    ${True}
+        Open All Favorites
+        Wait Until Page Contains Element    tid=discover_all_favorites_dapp_${url}    timeout=15s
+        Tap Back
+        Wait Until Page Contains Element    ${DISCOVER_HOME_SCREEN}    timeout=15s
+    FINALLY
+        ${listing}=    Run Keyword And Return Status    Page Should Contain Element    ${DISCOVER_ALL_FAVORITES_SCREEN}
+        IF    ${listing}    Tap Back
+        Set Dapp Favorite    ${url}    ${was}
+    END
+
 A dApp Can Be Starred And Unstarred
     [Documentation]    Favorites follow the device, so the star is left as it was found.
     [Tags]    id:discover.native.favorite-toggle    p1

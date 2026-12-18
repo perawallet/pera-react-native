@@ -1,5 +1,6 @@
 *** Settings ***
 Resource            app.resource
+Resource            accounts.resource
 
 
 *** Variables ***
@@ -7,13 +8,23 @@ Resource            app.resource
 ${MNEMONIC_24}                          %{MNEMONIC_24_WORD=}
 ${MNEMONIC_25}                          %{MNEMONIC_25_WORD=}
 ${MNEMONIC_24_REKEYED}                  %{MNEMONIC_24_REKEYED_ACCOUNT=}
+# Funded at key indexes 0, 5, 10 and 15 of account 0 (key limit), and at key 0 of accounts 0, 5 ... 45
+# (account limit), so each walk reaches its index limit with the gap still open.
+${MNEMONIC_24_KEY_LIMIT}                %{MNEMONIC_24_KEY_LIMIT=}
+${MNEMONIC_24_ACCOUNT_LIMIT}            %{MNEMONIC_24_ACCOUNT_LIMIT=}
 # These fixture wallets live on Algorand testnet, so their faucet funds cost nothing. Any other
 # phrase (the swap suite's mainnet wallet among them) imports on the build's default network.
 @{TESTNET_PHRASES}                      MNEMONIC_24_WORD    MNEMONIC_25_WORD    MNEMONIC_24_REKEYED_ACCOUNT
+...                                     MNEMONIC_24_KEY_LIMIT    MNEMONIC_24_ACCOUNT_LIMIT
 
 ${WALLET_NAME}                          E2E Onboarding
 # A public address with no key on the device; watching it needs no funds or secrets.
 ${WATCH_ADDRESS}                        UUZB34HTTJ6GM2XB44YSL333AWASFH7K3HSAK7R2AOJ4POGUXQSZIUM5XM
+# Hardhat's first development account: a published key that holds no funds, and the address it derives.
+${HARDHAT_TEST_KEY}                     ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+${HARDHAT_TEST_ADDRESS}                 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+# A well-formed Pera Web transfer link around a throwaway backup id and an all-zero key.
+${PERA_WEB_LINK}                        perawallet://app/web-import?backupId=e2e-throwaway-backup&encryptionKey=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D&version=1&action=import
 
 ${IMPORT_ACCOUNT_BUTTON}                tid=onboarding_import_account_button
 ${ACCOUNT_SELECTION_BUTTON}             tid=account_selection_button
@@ -56,6 +67,15 @@ ${IMPORT_OPTION_PAIR_LEDGER}            tid=import_account_options_pair_ledger_b
 ${IMPORT_OPTION_SEE_OTHER_OPTIONS}      tid=import_account_options_see_other_options_button
 ${IMPORT_OPTION_PERA_WEB}               tid=import_account_options_pera_web_button
 ${IMPORT_OPTION_ASB}                    tid=import_account_options_asb_button
+${IMPORT_OPTION_PRIVATE_KEY}            tid=import_account_options_private_key_button
+${PRIVATE_KEY_INPUT}                    tid=import_private_key_input
+${PRIVATE_KEY_SUBMIT}                   tid=import_private_key_submit_button
+# PWInput mounts its error node only while the field holds text the screen refuses.
+${PRIVATE_KEY_ERROR}                    tid=import_private_key_input-error
+${PERA_WEB_SCAN_BUTTON}                 tid=pera_web_import_info_scan_button
+${PERA_WEB_LOADING}                     tid=pera_web_import_loading_indicator
+${SELECT_ADDRESSES_LIMIT}               tid=import_select_addresses_limit_reached
+${SELECT_ADDRESSES_SCAN_FURTHER}        tid=import_select_addresses_scan_further_button
 ${RECOVER_UNIVERSAL_WALLET}             tid=import_options_hd_wallet_button
 ${RECOVER_ALGO25}                       tid=import_options_algo25_button
 ${IMPORT_INFO_RECOVER_BUTTON}           tid=import_info_recover_button
@@ -303,6 +323,72 @@ Import Universal Wallet Twice
     Wait Clear Of Startup Prompts
     Enter Recovery Phrase From Add Account    ${RECOVER_UNIVERSAL_WALLET}    MNEMONIC_24_WORD
     Wait Until Page Contains Element    ${IMPORT_ALL_IMPORTED_TITLE}    timeout=90s
+
+Open Private Key Import From Welcome
+    [Documentation]    Skips on a build whose chains import no raw key: the option is offered only
+    ...                where a chain has private keys (Ethereum, on a multichain build).
+    Skip If Ethereum Known Absent
+    Start Without Wallet
+    Open Import Options From Welcome
+    Reveal Other Import Options
+    ${offered}=    Run Keyword And Return Status    Scroll Until Present    ${IMPORT_OPTION_PRIVATE_KEY}
+    Skip If    not ${offered}
+    ...    This build offers no private-key import: no chain with raw keys.
+    Scroll Until Tappable    ${IMPORT_OPTION_PRIVATE_KEY}
+    Tap    ${IMPORT_OPTION_PRIVATE_KEY}
+    Wait Until Page Contains Element    ${PRIVATE_KEY_INPUT}    timeout=20s
+
+Enter Private Key
+    [Documentation]    The field is masked, so its text cannot confirm what landed; Submit enabling means
+    ...                a valid key did, and the address the case checks afterwards catches a wrong one.
+    ...                Logging is off throughout so the key never reaches the report.
+    [Arguments]    ${key}
+    ${level}=    Set Log Level    NONE
+    TRY
+        FOR    ${attempt}    IN RANGE    3
+            Type Into Field    ${PRIVATE_KEY_INPUT}    ${key}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
+            Dismiss Keyboard
+            ${ready}=    Run Keyword And Return Status
+            ...    Expect Element    ${PRIVATE_KEY_SUBMIT}    enabled    timeout=3s    retry_interval=0.5s
+            IF    ${ready}    RETURN
+        END
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Fail    The private key never took: Submit stayed disabled.
+
+Copied Ethereum Address Of Open Options
+    [Documentation]    With the account options open. A key-only account has no Algorand row, so the
+    ...                Ethereum one is the way to its address.
+    Scroll Until Tappable    ${OPTION_ETHEREUM_COPY}
+    Tap    ${OPTION_ETHEREUM_COPY}
+    ${text}=    AppiumLibrary.Get Clipboard Text
+    ${address}=    Evaluate    (__import__('re').fullmatch(r'0x[0-9a-fA-F]{40}', $text.strip()) or [None])[0]
+    Should Not Be Equal    ${address}    ${None}
+    ...    msg=The Ethereum copy action put no 0x address on the clipboard: "${text}".
+    RETURN    ${address}
+
+Import Until Select Addresses
+    [Documentation]    Fresh device to the address selection of an imported wallet, without committing
+    ...                it. A walk to an index limit probes every index on every chain, hence the wait.
+    [Arguments]    ${phrase_env}    ${timeout}=240s
+    Start Without Wallet
+    Use Network For Phrase    ${phrase_env}
+    Open Import Options From Welcome
+    Enter Recovery Phrase For    ${RECOVER_UNIVERSAL_WALLET}    ${phrase_env}
+    Wait Until Page Contains Element    ${SELECT_ADDRESSES_CONTINUE}    timeout=${timeout}
+    ...    error=The import never reached the address selection.
+
+Leave Uncommitted Import
+    [Documentation]    Teardown for a case that imports on testnet without committing. Start Without Wallet
+    ...                returns at Welcome without Remove All Accounts, the only other step that brings the
+    ...                default network back, so the next case would otherwise run on testnet.
+    Capture Failure Screenshot
+    IF    '${TEST STATUS}' != 'SKIP'    Load Fixture    mainnet
+
+Select Addresses Should Show No Limit Notice
+    Page Should Contain Element    ${SELECT_ADDRESSES_CONTINUE}
+    Page Should Not Contain Element    ${SELECT_ADDRESSES_LIMIT}
 
 Open Ledger Pairing
     [Documentation]    From the import options: Bluetooth and Algorand through whichever pickers come up.
