@@ -79,6 +79,34 @@ describe('useAccountHeaderMenu', () => {
         )
     })
 
+    it('gives every shared row a testID that names its action and state', () => {
+        mockLock.fn = vi.fn()
+        const { result } = renderHook(() => useAccountHeaderMenu())
+
+        expect(result.current.items.map(item => item.testID)).toEqual([
+            'account_header_menu_show_chart',
+            'account_header_menu_enter_stealth',
+            'account_header_menu_search',
+            'account_header_menu_lock_now',
+        ])
+    })
+
+    it.each([
+        [true, 'account_header_menu_hide_chart'],
+        [false, 'account_header_menu_show_chart'],
+    ])('names the chart row for chart shown=%s', (isChartVisible, testID) => {
+        ;(usePreferences as Mock).mockReturnValue({
+            getPreference: (key: string) =>
+                key === UserPreferences.chartVisible
+                    ? isChartVisible
+                    : undefined,
+            setPreference: vi.fn(),
+        })
+        const { result } = renderHook(() => useAccountHeaderMenu())
+
+        expect(result.current.items[0]?.testID).toBe(testID)
+    })
+
     it('leads with the chart toggle by default', () => {
         const { result } = renderHook(() => useAccountHeaderMenu())
 
