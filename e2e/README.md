@@ -56,7 +56,8 @@ id in `LegacyMigrationConstants.legacyAppGroupByBundleId` on iOS, which the E2E 
 
 ## Funded fixtures
 
-Cases tagged `needs-funded` read a wallet from the environment and skip when it is unset.
+Cases tagged `needs-funded` read a wallet from the environment and skip when it is unset, except
+`walletconnect.evm.transfer-review`, which does not import one yet and stays `wip`.
 `run.sh` and `browserstack.sh` leave them out unless `E2E_FUNDED=1`. Sends go back to the
 sending address and most cases only read balances or stop before signing. The exception is backup:
 an imported phrase counts as backed up, so each of its funded cases creates a wallet and pays it
@@ -381,6 +382,24 @@ slides to confirm (`e2e/tools/test_swap_evm_never_signs.py` fails if a case coul
   (`PERA_E2E_SWAP_MNEMONIC`) and pays its Ethereum ERC-20 (USDC). It skips without that wallet or token.
 - Cases skip on a build without Ethereum, when swap is not offered on it, and when the router has no quote.
 - Every case carries `excludefromci` until it has passed on a device on both platforms. Base is not covered yet.
+
+## WalletConnect harness
+
+`tests/walletconnect.robot` drives the wallet from a host-side dApp harness started outside the suite and
+reached at `WC_HARNESS_URL`. The harness is not in this repository, and the file is `excludefromci`, so the
+nightly never runs it. Routes the cases call:
+
+- Algorand (WalletConnect v1): `/uri`, `/status`, `/sign-result`, and the requests `/sign`, `/sign-arbitrary`
+  and `/sign-group`, each posted with the network as the body.
+- EVM (WalletConnect v2, eip155): `POST /evm/uri` with `{"chain": "<id>"}` answers `{"uri": "wc:..."}` for a
+  session that requires that chain, and `POST /evm/send-transaction` with `{"chain": "<id>", "network":
+  "mainnet|testnet", "value": "<wei>"}` sends a transaction request on it, a self transfer, with `value`
+  optional and `0` meaning an amount-less one. Chain ids are the app's own (`ethereum`, `base`, `polygon`).
+  A harness that answers 404 to either route makes the EVM cases skip.
+
+`walletconnect.evm.transfer-review` needs a funded EVM account but does not import one yet (it uses the suite's
+fresh wallet on the harness's mainnet), so it keeps `wip` until it does. The Polygon case
+(`walletconnect.evm.non-ethereum-review`) rejects a zero-value request, so it needs no funds.
 
 ## Navigation trace
 

@@ -25,6 +25,7 @@ ${ARC60_REJECT_BUTTON}              tid=arc60-reject-button
 ${WC_EVM_ACCOUNT_ROW}               tid=wc_evm_account_row
 ${REVIEW_FROM}                      tid=review_from
 ${ETHEREUM_REVIEW_FEE}              tid=ethereum_review_fee
+${REVIEW_NETWORK}                   tid=review_network
 # One row per asset sent, suffixed with its asset id; _nothing stands in when nothing is sent.
 ${REVIEW_SEND_ROW}                  xpath=//*[(starts-with(@name,'review_wallet_send_') or starts-with(@content-desc,'review_wallet_send_') or starts-with(@resource-id,'review_wallet_send_')) and not(@name='review_wallet_send_nothing') and not(@content-desc='review_wallet_send_nothing') and not(@resource-id='review_wallet_send_nothing')]
 
@@ -125,11 +126,13 @@ WC Sessions Should Be Empty
 
 Connect WC EVM Session
     [Documentation]    EVM requests reach the wallet only over a WalletConnect v2 session on eip155,
-    ...                which the harness opens at /evm/uri. A harness without it answers 404.
+    ...                which the harness opens at /evm/uri for the chain in the body. A harness without
+    ...                the route, or without that chain, answers 404.
+    [Arguments]    ${chain}=ethereum
     TRY
-        ${session}=    Send Harness Request    /evm/uri
+        ${session}=    Send Harness Request    /evm/uri    ${{ json.dumps({'chain': $chain}) }}
     EXCEPT    *HTTP Error 404*    type=GLOB
-        Skip    The WC harness has no /evm/uri: an EVM request needs a WalletConnect v2 (eip155) dApp session.
+        Skip    The WC harness has no /evm/uri for ${chain}: an EVM request needs a WalletConnect v2 (eip155) dApp session.
     END
     ${deeplink}=    Evaluate    'perawallet-wc://wc?uri=' + urllib.parse.quote($session['uri'], safe='')
     ...    modules=urllib.parse
@@ -141,3 +144,26 @@ Connect WC EVM Session
     Wait Until Keyword Succeeds    20s    1s    Harness Should Be Connected
     Close Sheet
     Wait Until Page Does Not Contain Element    ${WC_SUCCESS}    timeout=10s
+
+Send WC EVM Request
+    [Documentation]    Send one request only: a resend queues a duplicate that suppresses the sheet. The
+    ...                harness builds it on the given chain; a ${value} (in wei) replaces its default
+    ...                amount, and 0 makes it a transfer an unfunded account can still review.
+    [Arguments]    ${endpoint}    ${chain}=ethereum    ${value}=${EMPTY}
+    ${request}=    Create Dictionary    chain=${chain}    network=${WC_NETWORK}
+    IF    $value    Set To Dictionary    ${request}    value=${value}
+    TRY
+        Send Harness Request    ${endpoint}    ${{ json.dumps($request) }}
+    EXCEPT    *HTTP Error 404*    type=GLOB
+        Skip    The WC harness has no ${endpoint} for ${chain}.
+    END
+
+Review Should Show Network And Coin
+    [Documentation]    The review's Network row names the chain, and its fee is in that chain's own coin.
+    [Arguments]    ${network}    ${coin}
+    Wait Until Page Contains Element    ${REVIEW_NETWORK}    timeout=30s
+    ${shown}=    Text Under    ${REVIEW_NETWORK}
+    Should Contain    ${shown}    ${network}    msg=The review's Network row reads "${shown}", not ${network}.
+    Wait Until Page Contains Element    ${ETHEREUM_REVIEW_FEE}    timeout=30s
+    ${fee}=    Text Under    ${ETHEREUM_REVIEW_FEE}
+    Should Contain    ${fee}    ${coin}    msg=The review's fee reads "${fee}", which is not in ${coin}.
