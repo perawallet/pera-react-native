@@ -131,7 +131,7 @@ MODULES = {
     "settings": ["settings", "persistence", "cloud_backup", "discover", "stake", "onboarding"],
     "signing": ["send_receive", "swap", "assets", "walletconnect", "multisig", "rekey", "ethereum"],
     "staking": ["stake"],
-    "swap": ["swap"],
+    "swap": ["swap", "swap_evm"],
     "token": ["assets"],
     "transactions": ["transactions", "send_receive", "ethereum"],
     "view-passphrase": ["accounts", "device", "quantum"],
@@ -170,7 +170,7 @@ PACKAGES = {
     "settings": ["settings", "persistence"],
     "signing": ["send_receive", "swap", "assets", "walletconnect", "multisig", "rekey", "ethereum"],
     "staking": ["stake"],
-    "swaps": ["swap"],
+    "swaps": ["swap", "swap_evm"],
     "transactions": ["transactions", "send_receive", "ethereum"],
     "walletconnect": ["walletconnect", "settings"],
 }
