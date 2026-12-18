@@ -282,7 +282,7 @@ party's checkout are run by hand each release from the [manual checklist](MANUAL
 
 ## Ethereum and EVM
 
-Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot` and `tests/walletconnect.robot`; the rows below only point at them.
+Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot`, `tests/swap_evm.robot` and `tests/walletconnect.robot`; the rows below only point at them.
 
 | Flow                                      | Scenarios                                                                                                                                     | Not on a device because                                 |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -291,6 +291,8 @@ Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests
 | History and detail on EVM testnets        | `id:ethereum.history.sepolia`, `id:ethereum.history.base-sepolia`, `id:ethereum.history.arbitrum-sepolia`, `id:ethereum.history.polygon-amoy` |                                                         |
 | Add Ethereum to an account                | `id:accounts.networks.ethereum-added`                                                                                                         |                                                         |
 | Token approvals                           | `id:accounts.ethereum.token-approvals`                                                                                                        |                                                         |
+| Quote a swap on Ethereum                  | `id:swap.evm.quote-eth-usdc`, `id:swap.evm.quote-needs-funds`, `id:swap.evm.receive-lists-usdc`                                               |                                                         |
+| Confirm a swap on Ethereum                | `id:swap.evm.confirm-details`                                                                                                                 |                                                         |
 
 ## Pera Card
 

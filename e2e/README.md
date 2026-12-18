@@ -347,6 +347,18 @@ Sepolia self-send must reach History as pending and then confirmed.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
+### Swap on Ethereum
+
+`tests/swap_evm.robot` picks ETH to USDC on Ethereum mainnet and reads the quote and the confirmation. It never
+slides to confirm (`e2e/tools/test_swap_evm_never_signs.py` fails if a case could). Providers quote on mainnet only.
+
+- The quote cases import the test-vector wallet from `ethereum.resource`, which holds nothing: a quote does not
+  read the balance, and the Swap button stays disabled.
+- The confirmation opens only from an enabled Swap button, so `swap.evm.confirm-details` imports the swap wallet
+  (`PERA_E2E_SWAP_MNEMONIC`) and pays its Ethereum ERC-20 (USDC). It skips without that wallet or token.
+- Cases skip on a build without Ethereum, when swap is not offered on it, and when the router has no quote.
+- Every case carries `excludefromci` until it has passed on a device on both platforms. Base is not covered yet.
+
 ## Navigation trace
 
 E2E builds log every screen mount/unmount, focus/blur and app foreground/background
