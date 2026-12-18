@@ -100,6 +100,18 @@ ${ASSET_NETWORK_CHIP_PREFIX}        asset_network_filter_
 # Every chain's native asset has the id `native`, so on a network chip this is that chain's own row.
 ${ASSET_NATIVE_ROW}                 tid=asset_row_native
 
+# Same ids as ${NFTS_TAB} and ${FIRST_COLLECTIBLE} in assets.resource, which this file does not import.
+${EVM_NFTS_TAB}                     tid=tab_nfts
+# Each chip is this prefix with all or the chain id appended; the row only exists with two or more NFT networks.
+${NFT_NETWORK_CHIP_PREFIX}          nft_network_filter_
+${NFT_NETWORK_FILTER_ALL}           tid=nft_network_filter_all
+${EVM_COLLECTIBLE_DETAIL_SCREEN}    tid=collectible_detail_screen
+# The domain the collectible detail screen's "Show on" row shows for each chain, from the chain table's explorer.
+&{EVM_EXPLORER_DOMAINS}             ethereum=etherscan.io    base=basescan.org    polygon=polygonscan.com    arbitrum=arbiscan.io
+${ANY_COLLECTIBLE_ROW}              xpath=(//*[starts-with(@content-desc, 'collectible_row_') or starts-with(@resource-id, 'collectible_row_') or starts-with(@name,'collectible_row_')])[1]
+# The watch screen's caption once a typed name has resolved: this, the name, then the address.
+${NAME_RESOLVED_TEXT}              Resolved from
+
 
 ${OPTION_VIEW_PRIVATE_KEY}          tid=account_option_view-private-key
 ${REVEAL_KEY_SHEET}                 tid=reveal_private_key_bottom_sheet
@@ -305,7 +317,7 @@ Select Another Account Than
     Open Account Switcher
     @{addresses}=    Switcher Addresses
     FOR    ${candidate}    IN    @{addresses}
-        IF    $candidate != $address
+        IF    $candidate.lower() != $address.lower()
             ${row}=    Switcher Row    ${candidate}
             Tap    ${row}
             Wait Until Switcher Closed
@@ -479,6 +491,16 @@ Select Watch Account
         Wait Until Switcher Closed
         RETURN
     END
+    Add Watch Account    ${address}
+    Go Home
+    Open Account Switcher
+    Tap    ${row}
+    Wait Until Switcher Closed
+
+Add Watch Account
+    [Documentation]    From the open switcher, adds a watch account typing ${input}, an address or a name. A
+    ...                name has to be resolved first: pass the text its caption shows as ${resolved_text}.
+    [Arguments]    ${input}    ${resolved_text}=${EMPTY}
     Tap    ${ACCOUNT_MENU_ADD_BUTTON}
     Wait Until Page Contains Element    ${ADD_ACCOUNT_IMPORT_BUTTON}    timeout=20s
     Tap If Present    ${ADD_ACCOUNT_SEE_OTHER_BUTTON}
@@ -487,17 +509,112 @@ Select Watch Account
     Wait Until Page Contains Element    ${WATCH_INFO_CREATE_BUTTON}    timeout=20s
     Tap    ${WATCH_INFO_CREATE_BUTTON}
     Wait Until Page Contains Element    ${WATCH_ADDRESS_INPUT}    timeout=20s
-    Type Exactly    ${WATCH_ADDRESS_INPUT}    ${address}
+    Type Exactly    ${WATCH_ADDRESS_INPUT}    ${input}
     Dismiss Keyboard
+    # The backend answers a name search a moment after the typing settles; the button stays disabled until it does.
+    IF    $resolved_text
+        Wait Until Page Contains    ${resolved_text}    timeout=45s
+    END
     Tap Until    ${WATCH_SUBMIT_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
     Tap Until Gone    ${ACCOUNT_FINISH_BUTTON}    ${ACCOUNT_FINISH_BUTTON}
     Wait Until Page Contains Element    ${MORE_BUTTON}    timeout=60s
     Wait Clear Of Startup Prompts
+
+Watch Account By Name
+    [Documentation]    Adds a watch account by typing an ENS name and leaves the app on Home. Skips on a build
+    ...                without Ethereum, which cannot resolve names. The network is pinned to mainnet, where
+    ...                the name lives.
+    [Arguments]    ${name}
+    Ensure Account On Ethereum
+    Load Fixture    mainnet
     Go Home
     Open Account Switcher
-    Tap    ${row}
-    Wait Until Switcher Closed
+    Add Watch Account    ${name}    ${NAME_RESOLVED_TEXT} ${name}
+    Go Home
+
+Account Should Be Listed
+    [Documentation]    The switcher lists a row for ${address}, compared ignoring case so a constant that is not
+    ...                the checksummed form still matches the one the app stores.
+    [Arguments]    ${address}
+    Open Account Switcher
+    @{listed}=    Switcher Addresses
+    ${lowered}=    Evaluate    [a.lower() for a in $listed]
+    Go Home
+    Should Contain    ${lowered}    ${address.lower()}
+    ...    msg=The wallet does not list ${address}; its accounts are ${listed}.
+
+Watched Account Should List NFTs On
+    [Documentation]    Watches ${address} on mainnet, checks its NFTs tab lists at least one NFT and that the first
+    ...                one is on ${chain}. Skips on a build without Ethereum. With two or more NFT networks the tab
+    ...                has a chip per network, which is tapped. Either way the first collectible is opened and its
+    ...                detail screen has to link to ${chain}'s explorer, since the row list alone does not say which
+    ...                chain its rows belong to when there is no chip row.
+    [Arguments]    ${address}    ${chain}
+    Ensure Account On Ethereum
+    Load Fixture    mainnet
+    Go Home
+    Select Watch Account    ${address}
+    Go Home
+    Wait Until Page Contains Element    ${EVM_NFTS_TAB}    timeout=60s
+    ...    error=The watch account of ${address} has no NFTs tab, so no network it is on serves NFTs.
+    Tap    ${EVM_NFTS_TAB}
+    ${has_chips}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${NFT_NETWORK_FILTER_ALL}    timeout=30s
+    IF    ${has_chips}    Select NFT Network Chip    ${chain}    ${address}
+    Wait Until Page Contains Element    ${ANY_COLLECTIBLE_ROW}    timeout=60s
+    ...    error=The NFTs tab of ${address} lists no NFT on ${chain}.
+    Tap    ${ANY_COLLECTIBLE_ROW}
+    Wait Until Page Contains Element    ${EVM_COLLECTIBLE_DETAIL_SCREEN}    timeout=20s
+    ...    error=The first NFT of ${address} did not open its detail screen.
+    Collectible Detail Should Be On    ${chain}    ${address}
+
+Collectible Detail Should Be On
+    [Documentation]    The detail screen has no chain name. Its "Show on" row shows the explorer's domain, which is
+    ...                the chain's, so that row is what says the NFT is on ${chain}.
+    [Arguments]    ${chain}    ${address}
+    ${known}=    Run Keyword And Return Status    Dictionary Should Contain Key    ${EVM_EXPLORER_DOMAINS}    ${chain}
+    IF    not ${known}
+        Fail    The e2e has no explorer domain for ${chain}, so it cannot tell that its NFTs are on it.
+    END
+    ${domain}=    Get From Dictionary    ${EVM_EXPLORER_DOMAINS}    ${chain}
+    # iOS folds the row into one element labelled "Show on, <domain>"; the leading space keeps
+    # etherscan.io from matching optimistic.etherscan.io or sepolia.etherscan.io.
+    ${row}=    Set Variable    xpath=//*[@text='${domain}' or contains(concat(' ', @label), ' ${domain}') or contains(concat(' ', @name), ' ${domain}')]
+    Run Keyword And Ignore Error    Scroll Until Present    ${row}
+    Wait Until Page Contains Element    ${row}    timeout=5s
+    ...    error=The first NFT of ${address} does not link to ${domain}, so it is not on ${chain}.
+
+Select NFT Network Chip
+    [Documentation]    Taps the chip of ${chain}, swiping the chip row first when it is past the screen's edge.
+    ...                Android lists only what is on screen, and the chips follow the chain order.
+    [Arguments]    ${chain}    ${address}
+    ${chip}=    Set Variable    tid=${NFT_NETWORK_CHIP_PREFIX}${chain}
+    ${location}=    Get Element Location    ${NFT_NETWORK_FILTER_ALL}
+    ${height}=    Get Window Height
+    ${row_percent}=    Evaluate    int($location['y'] * 100 / $height) + 2
+    FOR    ${attempt}    IN RANGE    5
+        ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${chip}
+        IF    ${present}    BREAK
+        Swipe By Percent    80    ${row_percent}    20    ${row_percent}    duration=400ms
+    END
+    Wait Until Page Contains Element    ${chip}    timeout=5s
+    ...    error=The NFTs tab of ${address} has no ${chain} chip.
+    Tap    ${chip}
+    # The All list's rows stay mounted until the narrowed one renders, so the chip being selected is
+    # what says the rows below are this chain's.
+    Wait Until Keyword Succeeds    15s    1s    NFT Network Chip Should Be Selected    ${chain}
+
+NFT Network Chip Should Be Selected
+    [Arguments]    ${chain}
+    ${selected}=    Get Element Attribute    tid=${NFT_NETWORK_CHIP_PREFIX}${chain}    selected
+    Should Be True    str($selected).lower() in ('true', '1')    msg=The ${chain} NFT chip is not selected after its tap.
+
+Leave EVM Watch Account
+    [Documentation]    Teardown: the cases after this one act on the selected account and need one with a key.
+    [Arguments]    ${address}
+    Run Keywords    Capture Failure Screenshot    AND    Go Home
+    ...    AND    Select Another Account Than    ${address}
 
 Passphrase Ack Row
     [Documentation]    The acknowledgement row at this index. A bare prefix variable cannot be

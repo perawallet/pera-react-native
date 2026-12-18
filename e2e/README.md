@@ -334,6 +334,14 @@ Sepolia self-send must reach History as pending and then confirmed.
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- `accounts.nfts.evm.*` and `accounts.watch.ens-name` in `tests/accounts.robot` watch public mainnet accounts and
+  need no funds or secrets. They assert that an NFT row exists, that the first one opens a detail screen whose
+  "Show on" row shows the chain's explorer domain (the screen has no chain name, and with one NFT network the tab
+  has no chip row to say which chain the rows are on), and that the account an ENS name points at is listed,
+  never counts. The Ethereum address is confirmed on a public indexer. The Polygon and Arbitrum
+  addresses are the watch accounts QA reported as holding NFTs and are not confirmed from a public source, so
+  a failure there can mean the address changed hands. They also fail while the app serves no NFTs on those
+  chains, so the Polygon and Arbitrum cases carry `excludefromci` until it does.
 - `accounts.network-chips.*` in `tests/accounts.robot` watch a public 0x address on mainnet and read each
   network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. The
   required chips (Ethereum and Base) assert a non-zero amount and a dollar value, never exact figures. Any

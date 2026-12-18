@@ -16,6 +16,16 @@ Test Tags           accounts
 ${FUNDED_ADDRESS}       %{E2E_FUNDED_ADDRESS=}
 # A public address with no key on the device; watching it needs no funds or secrets.
 ${WATCH_ONLY_ADDRESS}   UUZB34HTTJ6GM2XB44YSL333AWASFH7K3HSAK7R2AOJ4POGUXQSZIUM5XM
+# Public mainnet accounts that hold NFTs. Only the presence of a row is read, never a count or a name.
+# Ethereum: long-lived collectibles, confirmed on a public indexer. Polygon and Arbitrum: the watch accounts QA
+# reported as holding NFTs in a retest of the NFT service, not confirmed from a public source.
+${NFT_WATCH_ETHEREUM}   0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
+${NFT_WATCH_POLYGON}    0x58BdBef274690222A88Ae4743d64E9E5320fAfcE
+${NFT_WATCH_ARBITRUM}   0x684eD31b306899395fb6BA18eddBC7b7de1c0336
+# ens.eth is the ENS DAO's own name and points at its treasury; the ENS registry and resolver answer this
+# address for it on Ethereum mainnet. Not the NFT address above: a duplicate cannot be watched twice.
+${ENS_WATCH_NAME}       ens.eth
+${ENS_WATCH_ADDRESS}    0xFe89cc7aBB2C4183683ab71653C4cdc9B02D44b7
 # A public address that holds ETH on several EVM chains, so watching it gives a network chip for each
 # without funds or secrets. It is a live mainnet account: the cases read the shape of what it shows.
 ${EVM_WATCH_ADDRESS}    0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
@@ -251,13 +261,39 @@ Watch Account Lists Algorand Alone And Offers No Key Actions
     Repeat Keyword    3 times    Swipe By Percent    50    75    50    30    duration=400ms
     Options Should Offer No Key Actions
 
+Ethereum Watch Account Lists Its NFTs In The Gallery
+    [Documentation]    Skips on a build without Ethereum.
+    [Tags]    id:accounts.nfts.evm.ethereum    p1
+    [Teardown]    Leave EVM Watch Account    ${NFT_WATCH_ETHEREUM}
+    Watched Account Should List NFTs On    ${NFT_WATCH_ETHEREUM}    ethereum
+
+Polygon Watch Account Lists Its NFTs In The Gallery
+    [Documentation]    Skips on a build without Ethereum. Red while Polygon serves no NFTs to the app, so it stays out of the nightly.
+    [Tags]    id:accounts.nfts.evm.polygon    p1    excludefromci
+    [Teardown]    Leave EVM Watch Account    ${NFT_WATCH_POLYGON}
+    Watched Account Should List NFTs On    ${NFT_WATCH_POLYGON}    polygon
+
+Arbitrum Watch Account Lists Its NFTs In The Gallery
+    [Documentation]    Skips on a build without Ethereum. Red while Arbitrum serves no NFTs to the app, so it stays out of the nightly.
+    [Tags]    id:accounts.nfts.evm.arbitrum    p1    excludefromci
+    [Teardown]    Leave EVM Watch Account    ${NFT_WATCH_ARBITRUM}
+    Watched Account Should List NFTs On    ${NFT_WATCH_ARBITRUM}    arbitrum
+
+Watching An ENS Name Adds The Address It Resolves To
+    [Documentation]    The name is typed instead of an address; the account has to be the one the name points at.
+    ...                Skips on a build without Ethereum.
+    [Tags]    id:accounts.watch.ens-name    p1
+    [Teardown]    Leave EVM Watch Account    ${ENS_WATCH_ADDRESS}
+    Watch Account By Name    ${ENS_WATCH_NAME}
+    Account Should Be Listed    ${ENS_WATCH_ADDRESS}
+
 Every Network Chip Of An EVM Watch Account Lists Its Balance And Price
     [Documentation]    Each required chain's asset list has to show the native coin with an amount and a
     ...                dollar value, the part that went missing on Base. Any other chip only has to be free
     ...                of the `---` placeholder, since the address's holdings there are live data we don't
     ...                control. Skips on a build without Ethereum.
     [Tags]    id:accounts.network-chips.balances-and-prices    p1
-    [Teardown]    Leave EVM Watch Account
+    [Teardown]    Leave EVM Watch Account    ${EVM_WATCH_ADDRESS}
     Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
     ${extra}=    Wait Until Keyword Succeeds    60s    3s    Required Network Chips Are Listed
     FOR    ${chain}    IN    @{EVM_REQUIRED_CHIPS}
@@ -271,7 +307,7 @@ All Networks Of An EVM Watch Account Show A Total And Rows
     [Documentation]    The All chip lists rows and the account total is a value, not the placeholder it
     ...                showed when only Ethereum was priced.
     [Tags]    id:accounts.network-chips.all-and-total    p1
-    [Teardown]    Leave EVM Watch Account
+    [Teardown]    Leave EVM Watch Account    ${EVM_WATCH_ADDRESS}
     Ensure EVM Watch Account Selected    ${EVM_WATCH_ADDRESS}
     Tap    ${ASSET_NETWORK_FILTER_ALL}
     Wait Until Keyword Succeeds    60s    3s    Account Total Should Show A Value
@@ -314,8 +350,3 @@ Network Chip Should Not Show A Placeholder
     Wait Until Page Contains Element    ${ASSET_NETWORK_FILTER}    timeout=30s
     Select Network Chip    ${chain}
     Wait Until Keyword Succeeds    45s    3s    Native Row Should Not Show A Placeholder    ${chain}
-
-Leave EVM Watch Account
-    # The cases that follow act on the selected account; the watch one is not theirs.
-    Run Keywords    Capture Failure Screenshot    AND    Go Home
-    ...    AND    Select Another Account Than    ${EVM_WATCH_ADDRESS}
