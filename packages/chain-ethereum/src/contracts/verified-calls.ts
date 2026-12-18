@@ -123,12 +123,13 @@ const argumentsOf = (
 /**
  * The call `data` makes, read under the single function of the verified ABI
  * whose selector it carries, or undefined unless the decoded arguments
- * re-encode to exactly `data`: a wrong name on a signing screen is worse than
- * none.
+ * re-encode to exactly `data`, less at most `maxTrailingBytes` the contract
+ * never reads: a wrong name on a signing screen is worse than none.
  */
 export const decodeEvmVerifiedCall = (
     data: Hex,
     answer: EvmVerifiedAbi,
+    maxTrailingBytes = 0,
 ): Optional<EvmVerifiedCall> => {
     if (size(data) < SELECTOR_SIZE) return undefined
     const selector = slice(data, 0, SELECTOR_SIZE).toLowerCase()
@@ -154,7 +155,15 @@ export const decodeEvmVerifiedCall = (
             functionName: item.name,
             args,
         })
-        if (reencoded.toLowerCase() !== data.toLowerCase()) return undefined
+        const isEncodedPrefix = data
+            .toLowerCase()
+            .startsWith(reencoded.toLowerCase())
+        if (
+            !isEncodedPrefix ||
+            size(data) - size(reencoded) > maxTrailingBytes
+        ) {
+            return undefined
+        }
         return {
             functionName: item.name,
             signature,

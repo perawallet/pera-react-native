@@ -49,15 +49,15 @@ const SELECTOR_SIZE = 4
 
 // `execute` ignores anything after its arguments, and the Uniswap app appends
 // a short attribution tag there; only the bytes up to it are the call.
-const MAX_TRAILING_BYTES = 64
+export const UNIVERSAL_ROUTER_MAX_TRAILING_BYTES = 64
 
-const EXECUTE_FUNCTIONS = parseAbi([
+export const UNIVERSAL_ROUTER_EXECUTE_ABI = parseAbi([
     'function execute(bytes commands, bytes[] inputs, uint256 deadline)',
     'function execute(bytes commands, bytes[] inputs)',
 ])
 
 const BY_SELECTOR = new Map<Hex, AbiFunction>(
-    EXECUTE_FUNCTIONS.map(item => [toFunctionSelector(item), item]),
+    UNIVERSAL_ROUTER_EXECUTE_ABI.map(item => [toFunctionSelector(item), item]),
 )
 
 // Aliases the router resolves itself: the caller, and the router.
@@ -332,7 +332,8 @@ const readExecute = (
     const encoded = encodeFunctionData({ abi: [item], args })
     const isEncodedPrefix = data.toLowerCase().startsWith(encoded.toLowerCase())
     const trailingBytes = size(data) - size(encoded)
-    if (!isEncodedPrefix || trailingBytes > MAX_TRAILING_BYTES) return undefined
+    if (!isEncodedPrefix || trailingBytes > UNIVERSAL_ROUTER_MAX_TRAILING_BYTES)
+        return undefined
     return { commands: args[0] as Hex, inputs: args[1] as readonly Hex[] }
 }
 

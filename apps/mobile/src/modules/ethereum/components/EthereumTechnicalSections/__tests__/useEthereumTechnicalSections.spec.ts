@@ -54,6 +54,10 @@ vi.mock('@modules/signing', () => ({
     ) => !!domain && !!origin?.includes(domain),
 }))
 
+// execute(0x0b00, [0x01], 1800000000) on a Universal Router.
+const EXECUTE_CALLDATA =
+    '0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000010100000000000000000000000000000000000000000000000000000000000000'
+
 const presentationOf = (
     view: Partial<EthereumTransactionPresentation['view']>,
     knownContract: EthereumTransactionPresentation['knownContract'] = null,
@@ -143,6 +147,47 @@ describe('useEthereumTechnicalSections', () => {
             sectionsOf(presentationOf({ action: { kind: 'wrap' } } as never))
                 .isNamedByContract,
         ).toBe(false)
+    })
+
+    it("names a known router's execute from the bundled ABI, with no lookup", () => {
+        const sections = sectionsOf({
+            ...presentationOf({
+                to: '0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40',
+                selector: '0x3593564c',
+                data: EXECUTE_CALLDATA,
+            }),
+            scope: { chainId: 'base', networkId: 'mainnet' },
+        } as EthereumTransactionPresentation)
+
+        expect(sections).toMatchObject({
+            functionName: 'execute',
+            isDecoded: true,
+            isNamedByContract: false,
+        })
+        expect(sections.arguments.map(argument => argument.name)).toEqual([
+            'commands',
+            'inputs',
+            'deadline',
+        ])
+        expect(vi.mocked(useEvmContractAbiQuery)).toHaveBeenCalledWith(
+            expect.objectContaining({ isEnabled: false }),
+        )
+    })
+
+    it("keeps the selector and the note for a router call it can't decode", () => {
+        const sections = sectionsOf({
+            ...presentationOf({
+                to: '0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40',
+                selector: '0xdeadbeef',
+                data: '0xdeadbeef',
+            }),
+            scope: { chainId: 'base', networkId: 'mainnet' },
+        } as EthereumTransactionPresentation)
+
+        expect(sections).toMatchObject({
+            functionName: '0xdeadbeef',
+            isDecoded: false,
+        })
     })
 
     it('falls back to the selector while the contract is unverified or loading', () => {
