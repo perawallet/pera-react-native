@@ -64,6 +64,8 @@ an imported phrase counts as backed up, so each of its funded cases creates a wa
 | `MNEMONIC_24_WORD`                                                         | Algorand testnet              | 24-word Universal wallet whose first account is funded                                                                                                                     | onboarding                                          |
 | `MNEMONIC_25_WORD`                                                         | Algorand testnet              | funded algo25 account; also the treasury that funds the wallets backup creates                                                                                             | onboarding, backup                                  |
 | `MNEMONIC_24_REKEYED_ACCOUNT`                                              | Algorand testnet              | 24-word Universal wallet with another account rekeyed to it                                                                                                                | onboarding                                          |
+| `MNEMONIC_24_KEY_LIMIT`                                                    | Algorand testnet              | 24-word Universal wallet funded at key indexes 0, 5, 10 and 15 of its first account                                                                                        | onboarding                                          |
+| `MNEMONIC_24_ACCOUNT_LIMIT`                                                | Algorand testnet              | 24-word Universal wallet funded at key 0 of accounts 0, 5 ... 45                                                                                                           | onboarding                                          |
 | `E2E_REKEY_AUTH_MNEMONIC`, `E2E_REKEY_AUTH_ADDRESS`, `E2E_REKEYED_ADDRESS` | Algorand testnet              | the auth account, and the address rekeyed to it                                                                                                                            | rekey                                               |
 | `PERA_E2E_SWAP_MNEMONIC`                                                   | Algorand and Ethereum mainnet | ALGO for 0.1 ALGO quotes; its Ethereum account holds an ERC-20 (1 USDC is enough, no ETH)                                                                                  | swap                                                |
 | `E2E_ETHEREUM_FUNDED_MNEMONIC`                                             | Sepolia                       | see [Ethereum](#ethereum); the nightly takes it from `E2E_ETHEREUM_FUNDED_MNEMONIC_<PLATFORM>`                                                                             | ethereum                                            |
@@ -72,6 +74,11 @@ an imported phrase counts as backed up, so each of its funded cases creates a wa
 app's own derivation and prints the one treasury address to fund from a faucet; `fund <file>` then
 spreads ALGO from it and sets up both rekeys. Keep the file outside the repo, and load it with
 `set -a; . <file>; set +a` before `E2E_FUNDED=1 tools/run.sh`.
+
+The two discovery-limit wallets exist so an import walk reaches its index limits (20 key indexes, 50
+account indexes): `fund` pays 4 and 10 addresses of them, about 2.8 testnet ALGO, which is why the
+treasury needs 16 ALGO. Their cases skip until the variables are set. `generate` refuses an existing file, so
+to add them to one made earlier, run it into a new file and copy the two lines across before `fund`.
 
 ### Test coins only
 
@@ -322,6 +329,8 @@ Sepolia self-send must reach History as pending and then confirmed.
   the `E2E_ETHEREUM_FUNDED_MNEMONIC_ANDROID` and `E2E_ETHEREUM_FUNDED_MNEMONIC_IOS` secrets. Without the
   secret the case skips and shows as skipped in the report.
 - BrowserStack's session video shows the phrase as it is typed, so these wallets hold Sepolia ETH only.
+- `onboarding.import.private-key` needs the same Ethereum build, since Ethereum is the chain that imports a raw
+  key. It types a published Hardhat key that holds no funds and skips on an Algorand-only build.
 - The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
   zero-value `ethereum:<address>@<chain id>` link, which enables Base, Arbitrum or Polygon on the account and
   opens Send past the empty asset list, and reads network, coin, fee and Total off the review. The amount is
