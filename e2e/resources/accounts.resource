@@ -578,7 +578,9 @@ Collectible Detail Should Be On
         Fail    The e2e has no explorer domain for ${chain}, so it cannot tell that its NFTs are on it.
     END
     ${domain}=    Get From Dictionary    ${EVM_EXPLORER_DOMAINS}    ${chain}
-    ${row}=    Set Variable    xpath=//*[@text='${domain}' or @label='${domain}' or @name='${domain}' or @value='${domain}']
+    # iOS folds the row into one element labelled "Show on, <domain>"; the leading space keeps
+    # etherscan.io from matching optimistic.etherscan.io or sepolia.etherscan.io.
+    ${row}=    Set Variable    xpath=//*[@text='${domain}' or contains(concat(' ', @label), ' ${domain}') or contains(concat(' ', @name), ' ${domain}')]
     Run Keyword And Ignore Error    Scroll Until Present    ${row}
     Wait Until Page Contains Element    ${row}    timeout=5s
     ...    error=The first NFT of ${address} does not link to ${domain}, so it is not on ${chain}.
