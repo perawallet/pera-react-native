@@ -268,14 +268,14 @@ Ethereum Watch Account Lists Its NFTs In The Gallery
     Watched Account Should List NFTs On    ${NFT_WATCH_ETHEREUM}    ethereum
 
 Polygon Watch Account Lists Its NFTs In The Gallery
-    [Documentation]    Skips on a build without Ethereum. Red while Polygon serves no NFTs to the app.
-    [Tags]    id:accounts.nfts.evm.polygon    p1
+    [Documentation]    Skips on a build without Ethereum. Red while Polygon serves no NFTs to the app, so it stays out of the nightly.
+    [Tags]    id:accounts.nfts.evm.polygon    p1    excludefromci
     [Teardown]    Leave EVM Watch Account    ${NFT_WATCH_POLYGON}
     Watched Account Should List NFTs On    ${NFT_WATCH_POLYGON}    polygon
 
 Arbitrum Watch Account Lists Its NFTs In The Gallery
-    [Documentation]    Skips on a build without Ethereum. Red while Arbitrum serves no NFTs to the app.
-    [Tags]    id:accounts.nfts.evm.arbitrum    p1
+    [Documentation]    Skips on a build without Ethereum. Red while Arbitrum serves no NFTs to the app, so it stays out of the nightly.
+    [Tags]    id:accounts.nfts.evm.arbitrum    p1    excludefromci
     [Teardown]    Leave EVM Watch Account    ${NFT_WATCH_ARBITRUM}
     Watched Account Should List NFTs On    ${NFT_WATCH_ARBITRUM}    arbitrum
 
