@@ -303,7 +303,11 @@ Replace Pending Ethereum Transaction
     ${button}=    Set Variable If    '${kind}' == 'cancel'    ${REPLACE_CANCEL}    ${REPLACE_SPEED_UP}
     ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
     IF    not ${opened}
-        Skip If Ethereum Row Not Pending    ${hash}
+        Back To History And Skip If Not Pending    ${hash}
+        ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
+    END
+    IF    not ${opened}
+        Back To History And Skip If Not Pending    ${hash}
         Fail    The replacement review did not open for ${hash}, though the row is still pending.
     END
     Slide To Confirm    ${REPLACE_CONFIRM_SLIDE}
@@ -319,6 +323,18 @@ Open Replacement Review
     Page Should Contain Element    ${REPLACE_CANCEL}
     Tap    ${button}
     Wait Until Page Contains Element    ${REPLACE_NOTICE}    timeout=60s
+
+Back To History And Skip If Not Pending
+    [Documentation]    The row opens the replace sheet only once the replaceability query has resolved, and opens
+    ...                the detail screen before that or if replaceability regressed. So leave whichever screen
+    ...                the tap led to, refresh History and only then read the badge: on the detail screen it is
+    ...                never there, which would skip a real failure.
+    [Arguments]    ${hash}
+    ${detail}=    Is Shown    tid=transaction_detail_id
+    IF    ${detail}    Tap Back
+    Open History
+    Pull To Refresh
+    Skip If Ethereum Row Not Pending    ${hash}
 
 Skip If Ethereum Row Not Pending
     [Arguments]    ${hash}
