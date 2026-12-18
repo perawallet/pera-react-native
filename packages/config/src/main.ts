@@ -488,7 +488,7 @@ const productionConfig: Omit<
     multisigSupportUrl:
         'https://support.perawallet.app/en/article/introduction-to-joint-accounts-1j0dt2g/',
     dispenserUrl: 'https://lora.algokit.io/testnet/fund/',
-    algorandDefiUrl: 'https://algorand.co/ecosystem/defi',
+    algorandDefiUrl: 'https://algorand.co/ecosystem/overview#defioverview',
     asaVerificationUrl: 'https://explorer.perawallet.app/asa-verification/',
     accountTypeSupportUrl:
         'https://support.perawallet.app/en/article/create-a-new-algorand-account-on-pera-wallet-1ehbj11/',

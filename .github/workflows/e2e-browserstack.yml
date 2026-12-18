@@ -39,9 +39,8 @@ on:
                 required: false
             E2E_ETHEREUM_FUNDED_MNEMONIC_IOS:
                 required: false
-    # Fails until the repository's E2E_ANDROID_APP/E2E_IOS_APP variables name E2E builds.
-    schedule:
-        - cron: '17 2 * * *'
+            SLACK_WEBHOOK_URL:
+                required: false
     workflow_dispatch:
         inputs:
             profile:
@@ -215,3 +214,22 @@ jobs:
                   name: e2e-${{ matrix.platform }}
                   path: e2e-results
                   if-no-files-found: warn
+
+    notify:
+        needs: [configuration, e2e]
+        if: always() && github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Alert the team channel
+              env:
+                  E2E_CONFIG_RESULT: ${{ needs.configuration.result }}
+                  E2E_RESULT: ${{ needs.e2e.result }}
+                  E2E_EVENT: ${{ github.event_name }}
+                  E2E_REF: ${{ github.ref_name }}
+                  E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+                  SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+              run: tools/qa/notify-e2e-failure.sh

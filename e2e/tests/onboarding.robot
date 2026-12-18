@@ -64,6 +64,53 @@ Algorand Secure Backup Option Opens Its Import Flow
     Tap    ${ASB_INFO_CONTINUE}
     Wait Until Page Contains Element    ${ASB_PICK_FILE_BUTTON}    timeout=20s
 
+Pera Web Option Opens Its Scan Screen
+    [Documentation]    Stops at the scan screen: scanning opens a camera, and the import behind it needs a
+    ...                backup made in Pera Web.
+    [Tags]    id:onboarding.import.pera-web-entry    p1
+    Start Without Wallet
+    Open Import Options From Welcome
+    Reveal Other Import Options
+    Scroll Until Tappable    ${IMPORT_OPTION_PERA_WEB}
+    Tap    ${IMPORT_OPTION_PERA_WEB}
+    Wait Until Page Contains Element    ${PERA_WEB_SCAN_BUTTON}    timeout=20s
+
+Pera Web Link Does Not Start An Import
+    [Documentation]    The import starts from a scanned QR code only, so a link carrying the same payload
+    ...                leaves the app where it was. A link that was taken would show the loading screen
+    ...                only until the made-up backup fails to load, so the screen is watched for, not
+    ...                looked for once afterwards.
+    [Tags]    id:onboarding.import.pera-web-link-ignored    p1
+    Start With New Wallet
+    Open Deeplink    ${PERA_WEB_LINK}
+    ${started}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${PERA_WEB_LOADING}    timeout=8s
+    Should Not Be True    ${started}    msg=A Pera Web link opened as a link started an import.
+    Page Should Contain Element    ${ACCOUNT_SELECTION_BUTTON}
+
+Private Key Imports As An Ethereum Account
+    [Documentation]    Skips on a build that offers no private-key import (no multichain build).
+    [Tags]    id:onboarding.import.private-key    p1
+    [Timeout]    10 minutes
+    Open Private Key Import From Welcome
+    Enter Private Key    ${HARDHAT_TEST_KEY}
+    Tap    ${PRIVATE_KEY_SUBMIT}
+    Name Account And Finish    ${WALLET_NAME}
+    Wait Clear Of Startup Prompts
+    Selected Account Should Be Named    ${WALLET_NAME}
+    ${address}=    Copied Ethereum Address Of Open Options
+    Should Be Equal As Strings    ${address}    ${HARDHAT_TEST_ADDRESS}    ignore_case=True
+    ...    msg=The imported key derived ${address} on Ethereum; the test key's address is ${HARDHAT_TEST_ADDRESS}.
+
+Malformed Private Key Cannot Be Submitted
+    [Tags]    id:onboarding.import.private-key-invalid    p2
+    Open Private Key Import From Welcome
+    Type Into Field    ${PRIVATE_KEY_INPUT}    not-a-private-key
+    Dismiss Keyboard
+    # Submit is disabled on an empty field too, so the error proves the text went in and was refused.
+    Wait Until Page Contains Element    ${PRIVATE_KEY_ERROR}    timeout=10s
+    Expect Element    ${PRIVATE_KEY_SUBMIT}    disabled    timeout=10s    retry_interval=0.5s
+
 Pair Ledger Option Opens Its Intro
     [Documentation]    Stops at the intro: anything past it needs a Ledger over Bluetooth.
     [Tags]    id:onboarding.import.ledger-entry    p1
@@ -149,6 +196,38 @@ Rescan Offers Rekeyed Accounts Skipped At Import
     Wait Clear Of Startup Prompts
     Open Rescan For Rekeyed Accounts
     Wait Until Page Contains Element    ${RESCAN_ADD_BUTTON}    timeout=90s
+
+Key Index Limit Offers To Scan Further
+    [Documentation]    Funded at key indexes 0, 5, 10 and 15 of the first account, so the walk reaches
+    ...                its 20 key index limit with the gap still open.
+    [Teardown]    Leave Uncommitted Import
+    [Tags]    id:onboarding.import.hd-key-limit    p1    needs-funded    excludefromci
+    [Timeout]    12 minutes
+    Skip If    not $MNEMONIC_24_KEY_LIMIT    MNEMONIC_24_KEY_LIMIT is not set.
+    Import Until Select Addresses    MNEMONIC_24_KEY_LIMIT
+    Page Should Contain Element    ${SELECT_ADDRESSES_LIMIT}
+    Page Should Contain Element    ${SELECT_ADDRESSES_SCAN_FURTHER}
+
+Scanning Further Clears The Limit Notice
+    [Documentation]    One more step past the limit finds nothing new, so the notice goes.
+    [Teardown]    Leave Uncommitted Import
+    [Tags]    id:onboarding.import.hd-scan-further    p1    needs-funded    excludefromci
+    [Timeout]    15 minutes
+    Skip If    not $MNEMONIC_24_KEY_LIMIT    MNEMONIC_24_KEY_LIMIT is not set.
+    Import Until Select Addresses    MNEMONIC_24_KEY_LIMIT
+    Wait Until Page Contains Element    ${SELECT_ADDRESSES_SCAN_FURTHER}    timeout=20s
+    Tap    ${SELECT_ADDRESSES_SCAN_FURTHER}
+    Wait Until Keyword Succeeds    240s    2s    Select Addresses Should Show No Limit Notice
+
+Account Index Limit Shows The Same Notice
+    [Documentation]    Funded at key 0 of accounts 0, 5 ... 45, so the walk reaches its 50 account index limit.
+    [Teardown]    Leave Uncommitted Import
+    [Tags]    id:onboarding.import.hd-account-limit    p2    needs-funded    excludefromci
+    [Timeout]    15 minutes
+    Skip If    not $MNEMONIC_24_ACCOUNT_LIMIT    MNEMONIC_24_ACCOUNT_LIMIT is not set.
+    Import Until Select Addresses    MNEMONIC_24_ACCOUNT_LIMIT    timeout=420s
+    Page Should Contain Element    ${SELECT_ADDRESSES_LIMIT}
+    Page Should Contain Element    ${SELECT_ADDRESSES_SCAN_FURTHER}
 
 New Account Is Added To The Existing Wallet
     [Tags]    id:onboarding.add-account.hd    p1
