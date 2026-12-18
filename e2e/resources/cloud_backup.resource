@@ -7,6 +7,7 @@ Documentation       Cloud Backup keywords. The feature is gated on the enable_cl
 Library             Collections
 Library             String
 Resource            app.resource
+Resource            backup.resource
 Resource            feature_flags.resource
 
 
@@ -56,6 +57,12 @@ ${CB_OVERVIEW_TURN_OFF}             tid=cloud_backup_overview_turn_off
 # TurnOffBackupSheet passes no testIDs, so its "Turn Off Backup" option is matched on its English title.
 ${CB_TURN_OFF_OPTION}               xpath=//*[@text='Turn Off Backup' or @label='Turn Off Backup']
 ${CB_TURN_OFF_CONFIRM}              tid=confirm_turn_off_backup_confirm
+# The sheet's at-risk layout, shown instead of the plain confirmation while a funded account has
+# only Pera's copy of its phrase.
+${CB_AT_RISK_SUMMARY}               tid=confirm_turn_off_backup_at_risk_summary
+${CB_AT_RISK_BACK_UP_FIRST}         tid=confirm_turn_off_backup_back_up_first
+${CB_AT_RISK_TURN_OFF_ANYWAY}       tid=confirm_turn_off_backup_turn_off_anyway
+${CB_AT_RISK_CANCEL}                tid=confirm_turn_off_backup_cancel
 
 ${CB_ACCOUNTS_SCREEN}               tid=cloud_backup_accounts_screen
 ${CB_CONTACTS_SCREEN}               tid=cloud_backup_contacts_screen
@@ -112,13 +119,18 @@ Start At Choice
     Wait Until Page Contains Element    ${CB_SETUP_OPTION}    timeout=20s
 
 Turn Off Cloud Backup
+    Open Turn Off Confirmation
+    Wait Until Settled    ${CB_TURN_OFF_CONFIRM}
+    Tap    ${CB_TURN_OFF_CONFIRM}
+    Wait Until Page Contains Element    ${CB_SCREEN}    timeout=20s
+
+Open Turn Off Confirmation
+    [Documentation]    From the overview through the "Turn Off Backup" choice to the confirmation sheet,
+    ...                whichever layout it takes.
     Swipe Until In View    ${CB_OVERVIEW_TURN_OFF}
     Tap    ${CB_OVERVIEW_TURN_OFF}
     Wait Until Settled    ${CB_TURN_OFF_OPTION}
     Tap    ${CB_TURN_OFF_OPTION}
-    Wait Until Settled    ${CB_TURN_OFF_CONFIRM}
-    Tap    ${CB_TURN_OFF_CONFIRM}
-    Wait Until Page Contains Element    ${CB_SCREEN}    timeout=20s
 
 Start At Setup Passphrase
     Start At Choice
@@ -427,3 +439,9 @@ Account Row Should Declare Its Backup State
         Page Should Contain Element    ${CB_ACCOUNT_BACK_UP}
         ...    message=The account is marked not backed up but its row offers no Back Up action.
     END
+
+Leave At Risk Case
+    [Documentation]    The wallet this case funded is wiped with its backup, so later cases meet the plain
+    ...                turn-off confirmation again.
+    Capture Failure Screenshot
+    IF    '${TEST STATUS}' != 'SKIP'    Reset To Fresh Wallet
