@@ -70,6 +70,9 @@ export const useAccountHeaderMenu = ({
                     ? t('common.exit_stealth_mode')
                     : t('common.enter_stealth_mode'),
                 icon: 'eye',
+                testID: privacyMode
+                    ? 'account_header_menu_exit_stealth'
+                    : 'account_header_menu_enter_stealth',
                 onPress: () => setPrivacyMode(!privacyMode),
             },
         ]
@@ -78,6 +81,7 @@ export const useAccountHeaderMenu = ({
             baseItems.push({
                 label: t('search.title'),
                 icon: 'magnifying-glass',
+                testID: 'account_header_menu_search',
                 onPress: () =>
                     navigation.navigate('Search', { screen: 'SearchScreen' }),
             })
@@ -89,6 +93,9 @@ export const useAccountHeaderMenu = ({
                     ? t('portfolio.hide_chart')
                     : t('portfolio.show_chart'),
                 icon: 'chart',
+                testID: chartVisible
+                    ? 'account_header_menu_hide_chart'
+                    : 'account_header_menu_show_chart',
                 onPress: () =>
                     setPreference(UserPreferences.chartVisible, !chartVisible),
             })
@@ -98,6 +105,7 @@ export const useAccountHeaderMenu = ({
             baseItems.push({
                 label: t('vault.security.lock_now'),
                 icon: 'locked',
+                testID: 'account_header_menu_lock_now',
                 // VaultGate observes the lock and takes over the screen.
                 onPress: () => void lockWallet?.(),
             })
