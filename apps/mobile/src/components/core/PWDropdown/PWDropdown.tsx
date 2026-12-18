@@ -26,6 +26,7 @@ export type PWDropdownItem = {
     onPress: () => void
     variant?: 'default' | 'destructive'
     isSelected?: boolean
+    testID?: string
 }
 
 export type PWDropdownProps = {
@@ -138,6 +139,7 @@ export const PWDropdown = ({
                                 key={index}
                                 style={styles.item}
                                 onPress={() => handleSelect(item)}
+                                testID={item.testID}
                             >
                                 {item.icon && (
                                     <PWIcon

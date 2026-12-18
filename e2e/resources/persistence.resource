@@ -8,6 +8,12 @@ Resource            accounts.resource
 *** Variables ***
 # The name a rename case found, for its teardown to put back.
 ${ORIGINAL_ACCOUNT_NAME}            ${EMPTY}
+${PIN_PROMPT_NOT_NOW}               tid=pin_security_prompt_not_now_button
+# Every startup prompt but the PIN one, which the prompt cases decide on themselves.
+@{OTHER_PROMPT_IDS}                 banners_carousel_modal_close    banner_prompt_close
+...                                 analytics_consent_prompt_decline_button
+...                                 biometrics_disabled_prompt_dismiss_button
+...                                 legacy_quantum_prompt_dismiss_button
 ${SETTINGS_DELETE_ALL_CONFIRM}      tid=settings_delete_all_confirm_button
 ${SETTINGS_DELETE_ALL_SUCCESS}      tid=settings_delete_all_success_bottom_sheet
 
@@ -75,3 +81,51 @@ Ensure Wallet After Test
         Create Wallet
         Wait Clear Of Startup Prompts
     END
+
+Start With Fresh Wallet Awaiting Prompts
+    [Documentation]    A wallet with no stored prompt answers, left on Home with its prompts still to come.
+    ...                Create Wallet, unlike Start With New Wallet, does not wait them out.
+    Go Home
+    Remove All Accounts
+    Create Wallet
+
+Answer Other Prompts
+    FOR    ${id}    IN    @{OTHER_PROMPT_IDS}
+        Tap If Present    tid=${id}
+    END
+
+Wait For Pin Prompt
+    [Documentation]    The PIN offer queues behind the analytics consent and any banner, so those are
+    ...                answered on the way. Fails, rather than skipping, when it never comes: a fresh
+    ...                wallet with no PIN is exactly when it is due.
+    [Arguments]    ${timeout}=60
+    ${deadline}=    Evaluate    time.time() + ${timeout}    modules=time
+    WHILE    ${{time.time()}} < ${deadline}
+        ${shown}=    Run Keyword And Return Status    Page Should Contain Element    ${PIN_PROMPT_DONT_ASK}
+        IF    ${shown}    RETURN
+        Answer Other Prompts
+        Sleep    0.5s
+    END
+    Fail    The PIN setup prompt never showed on a wallet with no PIN and no stored answer.
+
+Restart Keeping Prompts
+    [Documentation]    Relaunch Pera would dismiss every prompt on the way, hiding the thing being tested.
+    Restart Pera
+    Wait For First Screen
+    Dismiss Dev Client Intro
+    Unlock With Known Pins
+
+Pin Prompt Should Stay Away
+    [Arguments]    ${seconds}=12
+    ${deadline}=    Evaluate    time.time() + ${seconds}    modules=time
+    WHILE    ${{time.time()}} < ${deadline}
+        Page Should Not Contain Element    ${PIN_PROMPT_DONT_ASK}
+        ...    message=The PIN setup prompt came back after "Don't ask again".
+        Answer Other Prompts
+        Sleep    0.5s
+    END
+
+Leave Prompt Case
+    [Documentation]    A prompt left on screen swallows the next case's first tap.
+    Capture Failure Screenshot
+    Wait Clear Of Startup Prompts

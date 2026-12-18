@@ -30,12 +30,12 @@ def test_a_module_path_selects_its_suites_without_a_test_id():
     selected, reasons, everything = classify(
         ["apps/mobile/src/modules/swap/hooks/useQuote.ts"], SUITES, repo_dir="/nonexistent"
     )
-    assert selected == {"swap"} and reasons["swap"] == ["module swap"] and not everything
+    assert selected == {"swap", "swap_evm"} and reasons["swap"] == ["module swap"] and not everything
 
 
 def test_a_suite_file_and_a_resource_select_their_suites():
     selected, _, _ = classify(["e2e/tests/stake.robot", "e2e/resources/send_receive.resource"], SUITES)
-    assert selected == {"stake", "send_receive", "assets", "transactions", "ethereum"}
+    assert selected == {"stake", "send_receive", "assets", "transactions", "ethereum", "swap_evm"}
 
 
 def test_the_gift_card_module_selects_the_menu_cases():
