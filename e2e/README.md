@@ -338,6 +338,11 @@ Sepolia self-send must reach History as pending and then confirmed.
   zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
   build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
   alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
+- The speed up and cancel cases (`ethereum.replace.*`, `needs-funded excludefromci`) use the same funded wallet.
+  Each sends to itself at the Slow fee, the longest pending window the send review offers since it has no
+  custom fee, then replaces the pending send from History. They spend gas twice per run, and skip when the send
+  confirmed before the row could be replaced, including when it confirms while the replacement is being signed.
+  Otherwise the original's row must end up reading Replaced.
 - The history cases (`ethereum.history.*`) watch the 0x address in `E2E_EVM_HISTORY_ADDRESS` on Sepolia, Base
   Sepolia, Arbitrum Sepolia and Polygon Amoy in turn, open History for that network, then open the newest
   transactions until one shows a fee and read status, network, hash, fee and explorer link off its detail. They read

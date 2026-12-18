@@ -42,6 +42,14 @@ ${EVM_TX_ROW_ANY}                  xpath=//*[starts-with(@content-desc, 'transac
 ${HISTORY_NETWORK_FAILED}          tid=history_network_failed
 ${TX_DETAIL_STATUS}                tid=transaction_detail_status
 
+# Speed up and cancel: a pending row opens a sheet, and the pick goes to a signing review of its own.
+${FEE_PRESET_TOGGLE}               tid=fee_preset_toggle
+${FEE_PRESET_SLOW}                 tid=fee_preset_slow
+${REPLACE_SPEED_UP}                tid=replace_transaction_speed_up
+${REPLACE_CANCEL}                  tid=replace_transaction_cancel
+${REPLACE_NOTICE}                  tid=signing_replaces_notice
+${REPLACE_CONFIRM_SLIDE}           tid=signing-confirm-slide
+
 # The review is reached by an EIP-681 link, because Send hides assets the account holds none of. The
 # recipient holds no key on the device; lowercase, so the link's checksum validation cannot object.
 ${EVM_REVIEW_RECIPIENT}            ${{ $ETHEREUM_VECTOR_ADDRESS.lower() }}
@@ -363,3 +371,113 @@ Leave EVM Testnet
     IF    $EVM_HISTORY_ADDRESS and $ETHEREUM_OFFERED is not False
         Set Testnet    ${False}    ${SEPOLIA_RADIO}
     END
+
+Send Ether To Self With Slow Fee
+    [Documentation]    Slow is the longest pending window the send review offers; there is no custom fee. Ends on
+    ...                the success screen's Done, with the send submitted and probably still unconfirmed.
+    [Arguments]    ${address}
+    Open Ether Amount Entry
+    Enter Amount    ${ETHER_SEND_AMOUNT}
+    Open Destination
+    Choose Own Address As Recipient    ${address}
+    Confirmation Should Show Amount    ${ETHER_SEND_AMOUNT}
+    Wait Until Page Contains Element    ${FEE_PRESET_TOGGLE}    timeout=60s
+    Tap    ${FEE_PRESET_TOGGLE}
+    Wait Until Page Contains Element    ${FEE_PRESET_SLOW}    timeout=10s
+    Tap    ${FEE_PRESET_SLOW}
+    Slide To Confirm    ${SEND_CONFIRM_SLIDE}
+    Wait Until Page Contains Element    ${SEND_SUCCESS}    timeout=60s
+    Tap    ${SEND_SUCCESS_DONE}
+
+Pending Ethereum Transaction After
+    [Documentation]    The hash of the send made since ${previous}, once History lists it as pending. Skips when
+    ...                the send has already confirmed: a testnet block takes 12 seconds, and a row that is no
+    ...                longer pending cannot be replaced, which says nothing about speed up or cancel.
+    [Arguments]    ${previous}
+    ${hash}=    Wait Until Keyword Succeeds    60s    3s    New Ethereum Transaction Should Be Listed    ${previous}
+    ${pending}=    Is Shown    tid=transaction_row_pending_${hash}
+    Skip If    not ${pending}
+    ...    The send confirmed before it could be replaced, so there was nothing to speed up or cancel.
+    RETURN    ${hash}
+
+Replace Pending Ethereum Transaction
+    [Documentation]    ${kind} is speed-up or cancel. Opens the pending row's sheet, picks the action and slides
+    ...                the replacement's review to confirm. The replacement is a second testnet transaction.
+    ...                Skips when the send confirmed before the replacement could be signed or submitted.
+    [Arguments]    ${hash}    ${kind}
+    IF    $kind not in ('speed-up', 'cancel')    Fail    Unknown replacement kind "${kind}".
+    ${button}=    Set Variable If    '${kind}' == 'cancel'    ${REPLACE_CANCEL}    ${REPLACE_SPEED_UP}
+    ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
+    IF    not ${opened}
+        Back To History And Skip If Not Pending    ${hash}
+        ${opened}=    Run Keyword And Return Status    Open Replacement Review    ${hash}    ${button}
+    END
+    IF    not ${opened}
+        Back To History And Skip If Not Pending    ${hash}
+        Fail    The replacement review did not open for ${hash}, though the row is still pending.
+    END
+    Slide To Confirm    ${REPLACE_CONFIRM_SLIDE}
+    # The review closes on success, and is swapped for an error view on failure.
+    Wait Until Page Does Not Contain Element    ${REPLACE_CONFIRM_SLIDE}    timeout=60s
+    ${lost}=    Run Keyword And Return Status    Page Should Contain Text    nothing was replaced
+    Skip If    ${lost}    The send confirmed first, so nothing was replaced.
+
+Open Replacement Review
+    [Arguments]    ${hash}    ${button}
+    Tap    tid=transaction_row_${hash}
+    Wait Until Page Contains Element    ${REPLACE_SPEED_UP}    timeout=20s
+    Page Should Contain Element    ${REPLACE_CANCEL}
+    Tap    ${button}
+    Wait Until Page Contains Element    ${REPLACE_NOTICE}    timeout=60s
+
+Back To History And Skip If Not Pending
+    [Documentation]    The row opens the replace sheet only once the replaceability query has resolved, and opens
+    ...                the detail screen before that or if replaceability regressed. So leave whichever screen
+    ...                the tap led to, refresh History and only then read the badge: on the detail screen it is
+    ...                never there, which would skip a real failure.
+    [Arguments]    ${hash}
+    ${detail}=    Is Shown    tid=transaction_detail_id
+    IF    ${detail}    Tap Back
+    Open History
+    Pull To Refresh
+    Skip If Ethereum Row Not Pending    ${hash}
+
+Skip If Ethereum Row Not Pending
+    [Arguments]    ${hash}
+    ${pending}=    Is Shown    tid=transaction_row_pending_${hash}
+    Skip If    not ${pending}    The send confirmed before it could be replaced.
+
+Replaced Ethereum Transaction Should Settle
+    [Documentation]    Pulls to refresh until the original row says it was replaced. A row that confirmed with no
+    ...                such notice means the replacement never landed, which is a failure: a send that won the
+    ...                race makes the signing step report "nothing was replaced", which skips earlier.
+    [Arguments]    ${hash}
+    Wait Until Keyword Succeeds    4 min    15s    Ethereum Row Should Be Replaced    ${hash}
+
+Ethereum Row Should Be Replaced
+    [Arguments]    ${hash}
+    Pull To Refresh
+    ${notice}=    Set Variable    tid=transaction_row_notice_${hash}
+    ${noticed}=    Is Shown    ${notice}
+    Should Be True    ${noticed}    Transaction ${hash} shows no notice yet.
+    ${text}=    Text Under    ${notice}
+    Should Contain    ${text}    Replaced    msg=Transaction ${hash} reads "${text}", not Replaced.
+
+Import Wallet And Replace Sepolia Send
+    [Documentation]    The whole flow for one ${kind} (speed-up or cancel): fund-checked import, a Slow self-send,
+    ...                the replacement from History, and the original leaving Pending.
+    [Arguments]    ${kind}
+    Import Funded Ethereum Wallet
+    ${address}=    Ethereum Address Of Selected Account
+    Set Testnet    ${True}    ${SEPOLIA_RADIO}
+    Open History
+    ${previous}=    Newest Ethereum Transaction Id
+    Go Home
+    Send Ether To Self With Slow Fee    ${address}
+    Go Home
+    Open History
+    ${hash}=    Pending Ethereum Transaction After    ${previous}
+    Replace Pending Ethereum Transaction    ${hash}    ${kind}
+    Go Home
+    Open History
+    Replaced Ethereum Transaction Should Settle    ${hash}
