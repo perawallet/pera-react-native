@@ -12,10 +12,22 @@
 
 import { useCallback, useEffect } from 'react'
 import { LogBox } from 'react-native'
+import { Decimal } from 'decimal.js'
+import { useQueryClient } from '@tanstack/react-query'
 
-import { useHasAccounts } from '@perawallet/wallet-core-accounts'
-import { type WalletMode } from '@perawallet/wallet-core-chain-contract'
-import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import {
+    addressOn,
+    useHasAccounts,
+    useSelectedAccount,
+} from '@perawallet/wallet-core-accounts'
+import {
+    type ChainScope,
+    type WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    useNetworkStore,
+    useSelectedScope,
+} from '@perawallet/wallet-core-chain-shared'
 import {
     type Contact,
     replaceAllContacts,
@@ -23,9 +35,21 @@ import {
 import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import { useRemoteConfigOverrides } from '@perawallet/wallet-core-remote-config'
 import { logger } from '@perawallet/wallet-core-shared'
+import {
+    deleteTransactionsForAccount,
+    invalidateTransactionQueriesForAddresses,
+    upsertTransactions,
+    type TransactionHistoryItem,
+} from '@perawallet/wallet-core-transactions'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import { navigationRef } from '@routes/navigationRef'
 
+import {
+    CONTACT_ADDRESS,
+    LOOK_ALIKE_ADDRESS,
+    LOOK_ALIKE_TRANSACTION_ID,
+} from './e2eLookAlike'
 import type { DevE2eFixtureDeeplink, E2eFixtureName } from '../types'
 import {
     plantPera6Data,
@@ -87,27 +111,71 @@ export type E2eFixtureDeeplinkHandler = (
     deeplink: Pick<DevE2eFixtureDeeplink, 'fixture'>,
 ) => void
 
+type HistoryFixture = 'history-look-alike' | 'history-clear'
+
+const isHistoryFixture = (name: E2eFixtureName): name is HistoryFixture =>
+    name === 'history-look-alike' || name === 'history-clear'
+
+const CONTACT_ONE: Contact[] = [
+    {
+        id: 'e2e-fixture-contact',
+        name: 'AutoTestContact',
+        addresses: { algorand: CONTACT_ADDRESS },
+    },
+]
+
 // e2e/resources/contacts.resource mirrors these values; change both together.
 const FIXTURE_CONTACTS: Record<
-    Exclude<E2eFixtureName, 'home' | NetworkFixture | Pera6Fixture>,
+    Exclude<
+        E2eFixtureName,
+        'home' | HistoryFixture | NetworkFixture | Pera6Fixture
+    >,
     Contact[]
 > = {
     'contacts-empty': [],
-    'contacts-one': [
-        {
-            id: 'e2e-fixture-contact',
-            name: 'AutoTestContact',
-            addresses: {
-                algorand:
-                    'CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA',
-            },
-        },
-    ],
+    'contacts-one': CONTACT_ONE,
 }
+
+// A worthless payment from a look-alike of the fixture contact: the shape
+// History marks as suspected address poisoning.
+const buildLookAlikeTransfer = (receiver: string): TransactionHistoryItem => ({
+    id: LOOK_ALIKE_TRANSACTION_ID,
+    txType: 'pay',
+    sender: LOOK_ALIKE_ADDRESS,
+    assetSender: null,
+    receiver,
+    confirmedRound: 1,
+    roundTime: 1_700_000_000,
+    interpretedMeaning: null,
+    fee: new Decimal(1000),
+    amount: new Decimal(0),
+    asset: null,
+    balanceImpacts: [],
+    chainData: null,
+})
+
+const seedLookAlikeHistory = async (
+    receiver: string,
+    scope: ChainScope,
+): Promise<void> => {
+    replaceAllContacts(CONTACT_ONE)
+    await upsertTransactions({
+        items: [buildLookAlikeTransfer(receiver)],
+        accountAddress: receiver,
+        scope,
+    })
+}
+
+// Every network's rows for the account: the cache refills from the indexer on
+// the next sync, so only the planted ones are lost for good.
+const clearHistory = (address: string): Promise<void> =>
+    deleteTransactionsForAccount({ accountAddress: address })
 
 /**
  * `home` lands on Home and leaves data alone; the contacts fixtures replace
- * contacts wholesale and land on the contacts list. Either way the back stack is
+ * contacts wholesale and land on the contacts list. `history-look-alike` also
+ * replaces contacts, with the fixture contact its look-alike imitates;
+ * `history-clear` drops the selected account's cached History. Both land on Home. Either way the back stack is
  * fresh and no sheet is open, so a test starts from the same screen whatever the
  * last one left up.
  * Those do nothing without a wallet: TabBar only exists once an account does,
@@ -123,6 +191,9 @@ const FIXTURE_CONTACTS: Record<
  */
 export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
     const hasAccounts = useHasAccounts()
+    const selectedAccount = useSelectedAccount()
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const queryClient = useQueryClient()
     const setMode = useNetworkStore(state => state.setMode)
     const { setConfigOverride } = useRemoteConfigOverrides()
     const setMigrationStatus = useMigrationGateStore(state => state.setStatus)
@@ -144,15 +215,50 @@ export const useE2eFixtureDeeplink = (): E2eFixtureDeeplinkHandler => {
                 return
             }
             if (!hasAccounts) return
+            const address = selectedAccount
+                ? addressOn(selectedAccount, scope)
+                : undefined
+            if (isHistoryFixture(fixture) && !address) return
             // A dev client's LogBox toast sits over bottom-anchored buttons;
             // the errors still reach Metro.
             LogBox.ignoreAllLogs()
             // Sheets live above navigation, so a reset alone leaves the last
             // test's sheet up to swallow the next tap.
             useBottomSheetStore.getState().dismissAll()
+            if (isHistoryFixture(fixture) && address) {
+                // History's query never goes stale, so the DB write alone would
+                // leave a screen that already read the account showing the old rows.
+                const apply = (
+                    fixture === 'history-look-alike'
+                        ? seedLookAlikeHistory(address, scope)
+                        : clearHistory(address)
+                ).then(() =>
+                    invalidateTransactionQueriesForAddresses(
+                        queryClient,
+                        [address],
+                        scope,
+                    ),
+                )
+                void apply
+                    .catch(error =>
+                        logger.warn('e2e fixture: history step failed', {
+                            error,
+                        }),
+                    )
+                    .then(() => resetWhenReady(fixture))
+                return
+            }
             resetWhenReady(fixture)
         },
-        [hasAccounts, setMode, setConfigOverride, setMigrationStatus],
+        [
+            hasAccounts,
+            selectedAccount,
+            scope,
+            queryClient,
+            setMode,
+            setConfigOverride,
+            setMigrationStatus,
+        ],
     )
 }
 
@@ -172,7 +278,7 @@ const resetWhenReady = (
     // drawer: its open state is local to the shell, not in navigation.
     const tabBar = { name: 'TabBar', key: `TabBar-e2e-${Date.now()}` }
     snapshotOnNextState(`fixture:${fixture}`)
-    if (fixture === 'home') {
+    if (fixture === 'home' || isHistoryFixture(fixture)) {
         navigationRef.reset({ index: 0, routes: [tabBar] })
         return
     }

@@ -5,6 +5,7 @@ Documentation       Receive needs no funds, so it runs on the suite's own wallet
 ...                 when either is unset. Sends go to that same address, so a run spends only fees.
 Library             String
 Resource            accounts.resource
+Resource            contacts.resource
 
 
 *** Variables ***
@@ -50,6 +51,12 @@ ${OTHER_RECIPIENT_ROW}              xpath=(//*[(starts-with(@content-desc, 'acco
 ${SEND_CONFIRM_SLIDE}               tid=send_confirm_button
 ${SEND_CONFIRM_AMOUNT}              tid=send_confirm_amount
 ${SEND_SUCCESS_DONE}                tid=send_success-primary
+${LOOK_ALIKE_WARNING}               tid=address_poisoning_warning
+${LOOK_ALIKE_RECIPIENT}             tid=address_poisoning_recipient
+${LOOK_ALIKE_SIMILAR_TO}            tid=address_poisoning_similar_to
+${LOOK_ALIKE_ACKNOWLEDGE}           tid=address_poisoning_acknowledge
+${LOOK_ALIKE_CONTINUE}              tid=address_poisoning_continue
+${LOOK_ALIKE_CANCEL}                tid=address_poisoning_cancel
 
 
 *** Keywords ***
@@ -226,3 +233,28 @@ Confirmation Should Show Amount
     ${digits}=    Evaluate    __import__('re').sub(r'[^0-9.]', '', $shown)
     Should Be Equal As Numbers    ${digits}    ${expected}
     ...    msg=The confirmation screen shows "${shown}", not the ${expected} that was entered.
+
+Open Look-Alike Warning
+    [Documentation]    Sends to a look-alike of the fixture contact from the funded account, which stops at
+    ...                the warning. The amount step needs a balance, so only the funded account gets here.
+    Load Fixture    contacts-one
+    Go Home
+    Open Amount Entry
+    Enter Amount    ${SEND_AMOUNT}
+    Open Destination
+    Tap    ${ADDRESS_SEARCH_INPUT}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${FIXTURE_LOOK_ALIKE_ADDRESS}
+    ${row}=    Set Variable    tid=account_result_row_${FIXTURE_LOOK_ALIKE_ADDRESS}
+    Wait Until Page Contains Element    ${row}    timeout=15s
+    Dismiss Keyboard
+    Tap    ${row}
+    Wait Until Page Contains Element    ${LOOK_ALIKE_WARNING}    timeout=25s
+
+Warning Should Show Both Addresses
+    [Documentation]    The text is compared without spaces, since the warning splits an address into groups.
+    ${recipient}=    Get Text    ${LOOK_ALIKE_RECIPIENT}
+    ${similar}=    Get Text    ${LOOK_ALIKE_SIMILAR_TO}
+    ${recipient}=    Evaluate    ''.join($recipient.split())
+    ${similar}=    Evaluate    ''.join($similar.split())
+    Should Be Equal    ${recipient}    ${FIXTURE_LOOK_ALIKE_ADDRESS}
+    Should Be Equal    ${similar}    ${FIXTURE_CONTACT_ADDRESS}

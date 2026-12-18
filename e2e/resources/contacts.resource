@@ -6,6 +6,11 @@ Resource            app.resource
 # Mirrors FIXTURE_CONTACTS in apps/mobile/src/modules/deeplink/handlers/useE2eFixtureDeeplink.ts.
 ${FIXTURE_CONTACT_NAME}             AutoTestContact
 ${FIXTURE_CONTACT_ADDRESS}          CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA
+# Mirrors LOOK_ALIKE_ADDRESS and LOOK_ALIKE_TRANSACTION_ID in the same handler: a valid address that
+# shares the contact's first 16 and last 5 characters, and the id of the payment from it that the
+# history-look-alike fixture plants.
+${FIXTURE_LOOK_ALIKE_ADDRESS}       CBLWUBRWCWNKZ2Y2KJYB7PHG5JNQ7AAMJD6CK5Y3XLQ2AO7ZYMGLIDPLOA
+${FIXTURE_LOOK_ALIKE_TX_ID}         E2ELOOKALIKE00000000000000000000000000000000000000001
 
 ${MENU_CONTACTS_BUTTON}             tid=menu_contacts_button
 ${CONTACTS_SEARCH_INPUT}            tid=contacts_search_input

@@ -36,6 +36,10 @@ Fixture names and their data are defined in
 `apps/mobile/src/modules/deeplink/handlers/useE2eFixtureDeeplink.ts`, and
 `resources/contacts.resource` mirrors the values the tests assert on. Change both together.
 
+`history-look-alike` replaces contacts with the `contacts-one` contact and plants a zero-value payment
+from a look-alike of it into the selected account's History and `history-clear` drops that account's cached History again, so
+only the suite wallet should load them. Both land on Home.
+
 `testnet` and `mainnet` switch every chain to its default test or live network and leave the screen
 as it is. They are the only fixtures that act before a wallet exists, so an import from Welcome can
 find accounts that only exist on testnet. Remove All Accounts restores the build's default network.

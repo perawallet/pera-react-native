@@ -48,6 +48,8 @@ export type E2eFixtureName =
     | 'contacts-one'
     | 'testnet'
     | 'mainnet'
+    | 'history-look-alike'
+    | 'history-clear'
     | 'pera6-import'
     | 'pera6-reset'
 

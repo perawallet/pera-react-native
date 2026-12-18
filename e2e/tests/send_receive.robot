@@ -103,6 +103,29 @@ Own Address Leads To Confirmation
     Open Destination
     Choose Own Address As Recipient
 
+Look-Alike Recipient Warns Before Continuing
+    [Documentation]    Stops at the confirmation screen without sliding, so nothing is sent.
+    [Tags]    id:send.recipient.look-alike-warning    p1    needs-funded    excludefromci
+    [Setup]    Use Funded Testnet Account
+    [Teardown]    Leave Funded Testnet Account
+    Open Look-Alike Warning
+    Warning Should Show Both Addresses
+    Expect Element    ${LOOK_ALIKE_CONTINUE}    disabled    timeout=0s
+    Tap    ${LOOK_ALIKE_ACKNOWLEDGE}
+    Wait Until Keyword Succeeds    5s    0.5s    Expect Element    ${LOOK_ALIKE_CONTINUE}    enabled    timeout=0s
+    Tap    ${LOOK_ALIKE_CONTINUE}
+    Wait Until Page Contains Element    ${SEND_CONFIRM_SLIDE}    timeout=25s
+
+Cancelling The Look-Alike Warning Keeps The Send On The Recipient Step
+    [Tags]    id:send.recipient.look-alike-cancel    p1    needs-funded    excludefromci
+    [Setup]    Use Funded Testnet Account
+    [Teardown]    Leave Funded Testnet Account
+    Open Look-Alike Warning
+    Tap    ${LOOK_ALIKE_CANCEL}
+    Wait Until Page Does Not Contain Element    ${LOOK_ALIKE_WARNING}    timeout=10s
+    Page Should Contain Element    ${ADDRESS_SEARCH_INPUT}
+    Page Should Not Contain Element    ${SEND_CONFIRM_SLIDE}
+
 Send Executes On Testnet
     [Tags]    id:send.execute.testnet    p0    needs-funded    excludefromci
     [Setup]    Use Funded Testnet Account
