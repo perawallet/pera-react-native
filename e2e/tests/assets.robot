@@ -107,6 +107,13 @@ Collectible Detail Opens From The NFTs Tab
     Tap    ${FIRST_COLLECTIBLE}
     Wait Until Page Contains Element    ${COLLECTIBLE_DETAIL_SCREEN}    timeout=20s
 
+Hide Tokens Opens From Manage And Shows Its Empty State
+    [Documentation]    A fresh account holds no token besides the native coin, so the list is the empty
+    ...                state. Hiding one needs a held token, which needs funds on an EVM account.
+    [Tags]    id:assets.hide-tokens.empty    p2
+    Open Hide Tokens
+    Wait Until Page Contains    ${HIDE_TOKENS_EMPTY_TEXT}    timeout=30s
+
 Add Asset Search Offers A Chip Per Network The Account Is On
     [Documentation]    Skips on a build without Ethereum. The chips follow the account's own networks,
     ...                so the account is put on Ethereum first.

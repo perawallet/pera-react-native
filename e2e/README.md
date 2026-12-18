@@ -337,6 +337,12 @@ Sepolia self-send must reach History as pending and then confirmed.
   addresses are the watch accounts QA reported as holding NFTs and are not confirmed from a public source, so
   a failure there can mean the address changed hands. They also fail while the app serves no NFTs on those
   chains.
+- `accounts.network-chips.*` in `tests/accounts.robot` watch a public 0x address on mainnet and read each
+  network chip's native row, so they need a build that ships Ethereum and a backend that serves prices. The
+  required chips (Ethereum and Base) assert a non-zero amount and a dollar value, never exact figures. Any
+  other chip the address earns, which varies with its live activity, only has to be free of the `---`
+  placeholder. A chip scrolled out of the row is reached by swiping the row, the same way on both platforms.
+  They skip on an Algorand-only build.
 - `onboarding.import.private-key` needs the same Ethereum build, since Ethereum is the chain that imports a raw
   key. It types a published Hardhat key that holds no funds and skips on an Algorand-only build.
 - The send review cases (`ethereum.send-review.*`) need no funds and no secret. Each creates a wallet, opens a
@@ -345,6 +351,11 @@ Sepolia self-send must reach History as pending and then confirmed.
   zero, so Total must equal the fee. They stop before the slider and need `base`, `arbitrum` and `polygon` in the
   build's `CHAINS`, and skip on an Algorand-only build only once an earlier case in the run has found no Ethereum (run
   alone they fail instead); the fee is read from the chain's public RPC, so an RPC outage fails them.
+- The speed up and cancel cases (`ethereum.replace.*`, `needs-funded excludefromci`) use the same funded wallet.
+  Each sends to itself at the Slow fee, the longest pending window the send review offers since it has no
+  custom fee, then replaces the pending send from History. They spend gas twice per run, and skip when the send
+  confirmed before the row could be replaced, including when it confirms while the replacement is being signed.
+  Otherwise the original's row must end up reading Replaced.
 - Sepolia rather than the fake EVM node: a cloud device cannot reach a node on the CI runner, and mined
   history comes from the backend, which never sees a local node's transactions.
 
