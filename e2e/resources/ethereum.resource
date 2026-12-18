@@ -308,9 +308,11 @@ EVM Transaction Identity Should Show
     ...    msg=The detail shows the status "${status}".
     ${shown}=    Text Under    tid=transaction_detail_network
     Should Contain    ${shown}    ${network}    msg=The detail names the network "${shown}", not ${network}.
-    # The row prints its title before the shortened hash (0x + four characters).
+    # The detail shortens the hash to its first and last five characters (0x + three, then five).
     ${id}=    Text Under    tid=transaction_detail_id
-    Should Contain    ${id}    ${hash}[:6]    ignore_case=${True}
+    Should Contain    ${id}    ${hash}[:5]    ignore_case=${True}
+    ...    msg=The detail shows the hash "${id}" for the row ${hash}.
+    Should Contain    ${id}    ${hash}[-5:]    ignore_case=${True}
     ...    msg=The detail shows the hash "${id}" for the row ${hash}.
 
 EVM Transaction Fee Should Show
