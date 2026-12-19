@@ -65,7 +65,7 @@ done
 # exactly one reason to be red.
 SMOKE_TAG="${SMOKE_TAG:-release-gate}"
 SMOKE_SUITE="${SMOKE_SUITE:-$ROOT_DIR/e2e/tests/onboarding.robot}"
-UV_VERSION="${UV_VERSION:-0.12.2}"
+UV_VERSION="${UV_VERSION:-0.13.14}"
 
 # Outside the scratch dir: the Robot report matters most when the run fails,
 # and the trap below would take it with the venv.
