@@ -78,7 +78,7 @@ In QA, so a rank would read it as past In QA.
 What stops a pull request that would lose stored data on upgrade. See
 [MIGRATIONS.md](MIGRATIONS.md#adding-a-migration) for what each check enforces.
 
-| Check                                                                                           | Runs on                                        | Job (`ci-pre-merge.yml`) |
+| Check                                                                                           | Runs on                                        | Job (`ci-pr-checks.yml`) |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------ |
 | `pera/shipped-migrations-unchanged`, `pera/migration-has-spec`, `pera/store-migration-fixtures` | every PR                                       | Lint, lanekeep step      |
 | `node tools/check-migration-lock.mjs --base <PR base>`                                          | every PR                                       | `migration-lock`         |
@@ -122,8 +122,8 @@ zero or several active matches skip the assignment with a warning.
 
 `tools/__tests__/*.test.sh` cover the sync, range and release-publishing logic,
 against a stubbed Linear API or a throwaway git repo. The `CI Lint` job in
-`ci-pre-merge.yml` runs `actionlint`, `shellcheck --severity=error`, and those
-suites.
+`ci-pr-checks.yml` runs those suites; the shared `actionlint` job there runs
+`actionlint` and `shellcheck --severity=error`.
 
 Run one locally with `bash tools/__tests__/linear-sync.test.sh`.
 
