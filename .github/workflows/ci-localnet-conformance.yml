@@ -49,7 +49,7 @@ on:
             # A catalog bump of viem, keystore-core or algosdk changes the code under test.
             - 'pnpm-workspace.yaml'
 
-# Least-privilege default, matching ci-pre-merge.yml.
+# Least-privilege default, matching ci-pr-checks.yml.
 permissions:
     contents: read
 
@@ -71,7 +71,7 @@ jobs:
             - name: Install pnpm
               uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
 
-            # No `cache: pnpm`, as in ci-pre-merge.yml's Setup: node_modules
+            # No `cache: pnpm`, as in ci-pr-checks.yml's Setup: node_modules
             # comes from the copy ci-cache-warm.yml keeps on main.
             - name: Setup Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -113,7 +113,7 @@ jobs:
             # is wide (hardware-wallet, platform, database, remote-config, plus
             # their own deps like shared/config/devtools, PLUS multisig/assets for
             # the typecheck step) and turbo already knows it via `dependsOn:
-            # ["^build"]` — mirrors ci-pre-merge.yml's own `build` job (`pnpm run
+            # ["^build"]` — mirrors ci-pr-checks.yml's own `build` job (`pnpm run
             # build`, no filter) rather than hand-enumerating packages, which
             # missed two of them the first time this workflow was written.
             - name: Build

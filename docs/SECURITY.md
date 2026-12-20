@@ -170,7 +170,7 @@ pnpm audit --prod --audit-level=high  # What CI runs to block PRs
 
 ### CI-enforced
 
-See `.github/workflows/ci-pre-merge.yml`.
+See `.github/workflows/ci-pr-checks.yml`.
 
 - `pnpm audit`: moderate+ advisories in prod deps block merge.
 - Lockfile drift: `pnpm-lock.yaml` must be in sync with every `package.json`.

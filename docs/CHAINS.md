@@ -297,7 +297,7 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 
 - [ ] `.bitrise/bitrise.yml`, `ci/pipelines.yml` and `tools/__tests__/bitrise-chains.test.sh`: the id
       and its env in staging.
-- [ ] `.github/workflows/ci-pre-merge.yml` only if the package needs its own shard, and
+- [ ] `.github/workflows/ci-pr-checks.yml` only if the package needs its own shard, and
       `e2e/tools/affected_flows.py` if it is on a core path.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass

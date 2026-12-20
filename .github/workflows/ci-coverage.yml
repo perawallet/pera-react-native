@@ -2,7 +2,7 @@ name: CI / Coverage
 
 # Enforces the gate in packages/devtools/vitest/coverage.js on the chain
 # packages. Nightly because instrumenting a package slows its tests, and the PR
-# path in ci-pre-merge.yml runs without coverage. A red scheduled run is the
+# path in ci-pr-checks.yml runs without coverage. A red scheduled run is the
 # notification.
 
 on:
@@ -11,7 +11,7 @@ on:
         - cron: '0 4 * * *'
     workflow_dispatch: {}
 
-# Least-privilege default, matching ci-pre-merge.yml.
+# Least-privilege default, matching ci-pr-checks.yml.
 permissions:
     contents: read
 
@@ -34,7 +34,7 @@ jobs:
             - name: Install pnpm
               uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
 
-            # No `cache: pnpm`, as in ci-pre-merge.yml's Setup: node_modules
+            # No `cache: pnpm`, as in ci-pr-checks.yml's Setup: node_modules
             # comes from the copy ci-cache-warm.yml keeps on main.
             - name: Setup Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
