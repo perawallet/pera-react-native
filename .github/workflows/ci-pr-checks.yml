@@ -2,7 +2,6 @@ name: CI / PR Checks
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
 
 # Least-privilege default. Jobs that need more should override locally.
 permissions:
@@ -13,14 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pr-title:
-    uses: perawallet/.github/.github/workflows/pr-title.yml@v1
-    permissions: {}
-
-  cla:
-    uses: perawallet/.github/.github/workflows/cla.yml@v1
-    permissions: {}
-
   secret-scan:
     uses: perawallet/.github/.github/workflows/secret-scan.yml@v1
     permissions:
@@ -849,8 +840,6 @@ jobs:
     name: ci-passed
     if: always()
     needs:
-      - pr-title
-      - cla
       - secret-scan
       - actionlint
       - pnpm-audit
