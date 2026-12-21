@@ -9,7 +9,7 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     assetFromHoldingLiteRow,
@@ -38,18 +38,32 @@ import { useToast } from '@hooks/useToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import type { MessagesStackParamList } from '@modules/messages'
 import { useClaimAssets } from '@modules/transactions/hooks'
-import type { InboxRequestRow, TokenRow } from './inboxRequestRow'
+import {
+    buildInboxRows,
+    inboxRowUsdValue,
+    type InboxSortOrder,
+} from './buildInboxRows'
+import type { ClaimRow, InboxRequestRow, TokenRow } from './inboxRequestRow'
 import { useInboxRowSelection } from './useInboxRowSelection'
 import { useResolveSelectedRequests } from './useResolveSelectedRequests'
 
 export type { InboxRequestRow } from './inboxRequestRow'
+export type { InboxSortOrder } from './buildInboxRows'
 
 export type UseAssetTransferRequestsScreenResult = {
     rows: InboxRequestRow[]
     isPending: boolean
     isIntegrityBlocked: boolean
-    /** Reject All acts on the tokens waiting on the device; each is accepted on its own screen. */
+    sortOrder: InboxSortOrder
+    handleSortOrderChange: (order: InboxSortOrder) => void
+    /** Hides requests without a USD value. */
+    isValuedOnly: boolean
+    handleValuedOnlyChange: (isValuedOnly: boolean) => void
+    /** Whether any request waits, before the filter hides some. */
+    hasRequests: boolean
+    /** Reject All acts on the shown tokens waiting on the device; each is accepted on its own screen. */
     canRejectAll: boolean
+    rejectAllLabel: string
     /** Long-pressing a row starts selecting; null while not selecting. */
     selectedKeys: Nullable<ReadonlySet<string>>
     isAllSelected: boolean
@@ -111,38 +125,42 @@ export const useAssetTransferRequestsScreen =
             [tokenInbox.holdings],
         )
 
-        const rows = useMemo<InboxRequestRow[]>(() => {
-            const claimRows = backend.data.map(
-                (request, index): InboxRequestRow => ({
-                    kind: 'claim',
-                    key: `claim|${request.asset.assetId}|${index}`,
-                    scope: backendScope,
-                    request,
-                    index,
-                }),
-            )
-            const sections: InboxRequestRow[][] = [
-                claimRows,
-                ...sources.map(({ scope }) =>
-                    tokenRows.filter(
-                        row => toScopeKey(row.scope) === toScopeKey(scope),
-                    ),
+        const claimRows = useMemo(
+            () =>
+                backend.data.map(
+                    (request, index): ClaimRow => ({
+                        kind: 'claim',
+                        key: `claim|${request.asset.assetId}|${index}`,
+                        scope: backendScope,
+                        request,
+                        index,
+                    }),
                 ),
-            ]
-            const scopeOf = (section: InboxRequestRow[]) =>
-                (section[0] as Exclude<InboxRequestRow, { kind: 'header' }>)
-                    .scope
-            return sections
-                .filter(section => section.length > 0)
-                .flatMap(section => [
-                    {
-                        kind: 'header' as const,
-                        key: `header|${toScopeKey(scopeOf(section))}`,
-                        chainId: scopeOf(section).chainId,
-                    },
-                    ...section,
-                ])
-        }, [backend.data, backendScope, sources, tokenRows])
+            [backend.data, backendScope],
+        )
+
+        const [sortOrder, setSortOrder] = useState<InboxSortOrder>('value')
+        const [isValuedOnly, setIsValuedOnly] = useState(false)
+
+        const rows = useMemo(
+            () =>
+                buildInboxRows({
+                    claimRows,
+                    tokenRows,
+                    scopes: sources.map(({ scope }) => scope),
+                    sortOrder,
+                    isValuedOnly,
+                }),
+            [claimRows, tokenRows, sources, sortOrder, isValuedOnly],
+        )
+
+        const shownTokenRows = useMemo(
+            () =>
+                isValuedOnly
+                    ? tokenRows.filter(row => inboxRowUsdValue(row) !== null)
+                    : tokenRows,
+            [tokenRows, isValuedOnly],
+        )
 
         const {
             selectedKeys,
@@ -197,12 +215,21 @@ export const useAssetTransferRequestsScreen =
             ],
         )
 
+        const rejectAllLabel = isValuedOnly
+            ? t('asset_inbox.requests.reject_shown', {
+                  count: shownTokenRows.length,
+              })
+            : t('asset_inbox.requests.reject_all')
+
         const handleRejectAll = useCallback(async () => {
-            const count = tokenRows.length
+            const count = shownTokenRows.length
             const notes = [
                 t('asset_inbox.requests.reject_all_body', { count }),
                 ...(backend.data.length > 0
                     ? [t('asset_inbox.requests.reject_all_skips_claims')]
+                    : []),
+                ...(shownTokenRows.length < tokenRows.length
+                    ? [t('asset_inbox.requests.reject_shown_keeps_hidden')]
                     : []),
             ]
             const isConfirmed = await requestBottomSheet<boolean>({
@@ -210,9 +237,15 @@ export const useAssetTransferRequestsScreen =
                     <ConfirmActionContent
                         icon='warning'
                         iconVariant='error'
-                        title={t('asset_inbox.requests.reject_all_title')}
+                        title={
+                            isValuedOnly
+                                ? t('asset_inbox.requests.reject_shown_title', {
+                                      count,
+                                  })
+                                : t('asset_inbox.requests.reject_all_title')
+                        }
                         message={notes.join('\n\n')}
-                        confirmLabel={t('asset_inbox.requests.reject_all')}
+                        confirmLabel={rejectAllLabel}
                         cancelLabel={t('common.cancel.label')}
                         buttonPaddingStyle='dense'
                         testID='asset_inbox_reject_all_sheet'
@@ -223,7 +256,7 @@ export const useAssetTransferRequestsScreen =
             })
             if (!isConfirmed) return
             settleInboxTokens(
-                tokenRows.map(row => ({
+                shownTokenRows.map(row => ({
                     address: row.address,
                     scope: row.scope,
                     assetId: row.asset.assetId,
@@ -235,14 +268,29 @@ export const useAssetTransferRequestsScreen =
                 body: '',
                 type: 'success',
             })
-        }, [tokenRows, backend.data.length, requestBottomSheet, showToast, t])
+        }, [
+            shownTokenRows,
+            tokenRows.length,
+            isValuedOnly,
+            rejectAllLabel,
+            backend.data.length,
+            requestBottomSheet,
+            showToast,
+            t,
+        ])
 
         return {
             rows,
             isPending: backend.isPending || tokenInbox.isPending,
             isIntegrityBlocked:
                 backend.isError && isIntegrityRequiredError(backend.error),
-            canRejectAll: tokenRows.length > 0 && selectedKeys === null,
+            sortOrder,
+            handleSortOrderChange: setSortOrder,
+            isValuedOnly,
+            handleValuedOnlyChange: setIsValuedOnly,
+            hasRequests: claimRows.length > 0 || tokenRows.length > 0,
+            canRejectAll: shownTokenRows.length > 0 && selectedKeys === null,
+            rejectAllLabel,
             selectedKeys,
             isAllSelected,
             handleRowPress,
