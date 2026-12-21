@@ -11,8 +11,13 @@
  */
 
 import { makeStyles } from '@rneui/themed'
+import type { EdgeInsets } from 'react-native-safe-area-context'
 
-export const useStyles = makeStyles(theme => ({
+// Mounted on the root stack with no navigation header, so nothing else clears the status bar.
+export const useStyles = makeStyles((theme, insets: EdgeInsets) => ({
+    screen: {
+        paddingTop: insets.top,
+    },
     list: {
         gap: theme.spacing.sm,
     },

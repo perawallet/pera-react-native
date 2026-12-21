@@ -23,12 +23,13 @@ export type UseFoundWalletsScreenResult = {
     foundAccounts: WalletAccount[]
     handleRestore: () => void
     handleNotNow: () => void
+    handleDoNotShowAgain: () => void
 }
 
 export const useFoundWalletsScreen = (): UseFoundWalletsScreenResult => {
     const { t } = useLanguage()
     const { successToast, errorToast } = useToast()
-    const { foundAccounts, restore, dismiss } = useFoundAccounts()
+    const { foundAccounts, restore, snooze, decline } = useFoundAccounts()
 
     const handleRestore = useCallback(() => {
         let restored: WalletAccount[]
@@ -47,5 +48,10 @@ export const useFoundWalletsScreen = (): UseFoundWalletsScreenResult => {
         successToast(t('account_recovery.found_wallets.restored_toast'), '')
     }, [restore, successToast, errorToast, t])
 
-    return { foundAccounts, handleRestore, handleNotNow: dismiss }
+    return {
+        foundAccounts,
+        handleRestore,
+        handleNotNow: snooze,
+        handleDoNotShowAgain: decline,
+    }
 }

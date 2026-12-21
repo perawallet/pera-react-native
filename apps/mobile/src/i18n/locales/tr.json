@@ -5482,6 +5482,7 @@
             "body_other": "Pera bu cihazda hesap listende olmayan {{count}} cüzdan buldu. Yeniden kullanmak için geri yükle.",
             "restore": "Geri yükle",
             "not_now": "Şimdi değil",
+            "do_not_show_again": "Bir daha gösterme",
             "restored_toast": "Cüzdanlar geri yüklendi",
             "restore_failed": "Cüzdanların geri yüklenemedi. Lütfen tekrar dene."
         },

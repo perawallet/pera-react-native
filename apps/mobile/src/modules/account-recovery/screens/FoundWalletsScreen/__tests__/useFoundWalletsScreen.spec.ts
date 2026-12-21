@@ -16,7 +16,8 @@ import { useFoundWalletsScreen } from '../useFoundWalletsScreen'
 
 const mocks = vi.hoisted(() => ({
     restore: vi.fn(),
-    dismiss: vi.fn(),
+    snooze: vi.fn(),
+    decline: vi.fn(),
     successToast: vi.fn(),
     errorToast: vi.fn(),
     loggerError: vi.fn(),
@@ -29,7 +30,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         foundAccounts: found,
         isOffered: true,
         restore: mocks.restore,
-        dismiss: mocks.dismiss,
+        snooze: mocks.snooze,
+        decline: mocks.decline,
     }),
 }))
 
@@ -95,15 +97,27 @@ describe('useFoundWalletsScreen', () => {
             '',
         )
         expect(mocks.successToast).not.toHaveBeenCalled()
-        expect(mocks.dismiss).not.toHaveBeenCalled()
+        expect(mocks.snooze).not.toHaveBeenCalled()
+        expect(mocks.decline).not.toHaveBeenCalled()
     })
 
-    it('dismisses the offer for the session on "Not now"', () => {
+    it('snoozes the offer on "Not now"', () => {
         const { result } = renderHook(() => useFoundWalletsScreen())
 
         act(() => result.current.handleNotNow())
 
-        expect(mocks.dismiss).toHaveBeenCalledOnce()
+        expect(mocks.snooze).toHaveBeenCalledOnce()
+        expect(mocks.decline).not.toHaveBeenCalled()
+        expect(mocks.restore).not.toHaveBeenCalled()
+    })
+
+    it('declines the offer for good on "Don\'t show again"', () => {
+        const { result } = renderHook(() => useFoundWalletsScreen())
+
+        act(() => result.current.handleDoNotShowAgain())
+
+        expect(mocks.decline).toHaveBeenCalledOnce()
+        expect(mocks.snooze).not.toHaveBeenCalled()
         expect(mocks.restore).not.toHaveBeenCalled()
     })
 })

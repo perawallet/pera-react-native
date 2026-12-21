@@ -21,11 +21,13 @@ import {
 } from '@test-utils/render'
 import {
     chainAccountOf,
+    FOUND_ACCOUNTS_SNOOZE_MS,
     reconcileAccountsAndKeys,
     rehydrateAccountsStore,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
+    useFoundAccountDeclinesStore,
     useRemoveAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -137,12 +139,15 @@ describe('Flow: wallets found on this device', () => {
         useAccountsStore.getState().resetState()
         useAccountRecoveryStore.getState().resetState()
         useAccountRemovalTombstoneStore.getState().resetState()
+        useFoundAccountDeclinesStore.getState().resetState()
     })
 
     afterEach(() => {
+        vi.restoreAllMocks()
         useAccountsStore.getState().resetState()
         useAccountRecoveryStore.getState().resetState()
         useAccountRemovalTombstoneStore.getState().resetState()
+        useFoundAccountDeclinesStore.getState().resetState()
     })
 
     it('Given the accounts store was reset with the keys intact, when the user restores the wallets found on the device, then each account is back under its old name and still signs, and the quarantined blob is untouched', async () => {
@@ -229,6 +234,45 @@ describe('Flow: wallets found on this device', () => {
         )
         expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
             [],
+        )
+    })
+    it("Given a wallet found on the device, when the user taps Not now and later Don't show again, then it is hidden on the next launches, back after the snooze, gone for good after the decline, and its key stays on the device", async () => {
+        const algo25 = await mintAlgo25Account(ALGO25_NAME)
+        const keyPairId = chainAccountOf(algo25, 'algorand')!.keyPairId!
+        useAccountsStore.getState().resetState()
+        const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+        const boot = () =>
+            reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+        const offeredCount = () =>
+            useAccountRecoveryStore.getState().foundAccounts.length
+
+        await boot()
+        expect(offeredCount()).toBe(1)
+        const view = renderWithNavigation(FoundWalletsScreen, 'FoundWallets')
+        fireEvent.click(
+            await screen.findByTestId('found_wallets_not_now_button'),
+        )
+        expect(offeredCount()).toBe(0)
+        view.unmount()
+
+        await boot()
+        expect(offeredCount()).toBe(0)
+
+        now.mockReturnValue(1_800_000_000_000 + FOUND_ACCOUNTS_SNOOZE_MS)
+        await boot()
+        expect(offeredCount()).toBe(1)
+        renderWithNavigation(FoundWalletsScreen, 'FoundWallets')
+        fireEvent.click(
+            await screen.findByTestId('found_wallets_do_not_show_again_button'),
+        )
+        expect(offeredCount()).toBe(0)
+
+        now.mockReturnValue(1_800_000_000_000 + 100 * FOUND_ACCOUNTS_SNOOZE_MS)
+        await boot()
+        expect(offeredCount()).toBe(0)
+        expect(useAccountsStore.getState().accounts).toEqual([])
+        expect(getKeystoreStore().state.keys.map(({ id }) => id)).toContain(
+            keyPairId,
         )
     })
 })
