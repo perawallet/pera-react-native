@@ -25,6 +25,7 @@ import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import { ChainLabel } from '@modules/chain-ui/icon'
 import { AssetTransferRequestItem } from '@modules/transactions/components/claim-assets/AssetTransferRequestItem'
 import { InboxAssetRow } from '@modules/transactions/components/claim-assets/InboxAssetRow'
+import { InboxSortFilterBar } from '@modules/transactions/components/claim-assets/InboxSortFilterBar'
 import { useStyles } from './styles'
 import {
     useAssetTransferRequestsScreen,
@@ -41,7 +42,13 @@ export const AssetTransferRequestsScreen = () => {
         rows,
         isPending,
         isIntegrityBlocked,
+        sortOrder,
+        handleSortOrderChange,
+        isValuedOnly,
+        handleValuedOnlyChange,
+        hasRequests,
         canRejectAll,
+        rejectAllLabel,
         selectedKeys,
         isAllSelected,
         handleRowPress,
@@ -52,6 +59,7 @@ export const AssetTransferRequestsScreen = () => {
         handleResolveSelected,
     } = useAssetTransferRequestsScreen()
     const selectedCount = selectedKeys?.size ?? 0
+    const showChainBadge = sortOrder === 'value'
 
     useNavigationHeader({
         right: (
@@ -92,17 +100,27 @@ export const AssetTransferRequestsScreen = () => {
             />
         </PWView>
     ) : null
-    const rejectAllButton = canRejectAll ? (
-        <PWButton
-            variant='secondary'
-            paddingStyle='dense'
-            title={t('asset_inbox.requests.reject_all')}
-            onPress={handleRejectAll}
-            style={styles.rejectAll}
-            testID='asset_inbox_reject_all'
-        />
+    const listControls = hasRequests ? (
+        <>
+            <InboxSortFilterBar
+                sortOrder={sortOrder}
+                onSortOrderChange={handleSortOrderChange}
+                isValuedOnly={isValuedOnly}
+                onValuedOnlyChange={handleValuedOnlyChange}
+            />
+            {canRejectAll ? (
+                <PWButton
+                    variant='secondary'
+                    paddingStyle='dense'
+                    title={rejectAllLabel}
+                    onPress={handleRejectAll}
+                    style={styles.rejectAll}
+                    testID='asset_inbox_reject_all'
+                />
+            ) : null}
+        </>
     ) : null
-    const listHeader = selectionHeader ?? rejectAllButton
+    const listHeader = selectionHeader ?? listControls
 
     const renderItem = useCallback(
         ({ item: row }: { item: InboxRequestRow }) => {
@@ -120,6 +138,7 @@ export const AssetTransferRequestsScreen = () => {
                         <AssetTransferRequestItem
                             item={row.request}
                             scope={row.scope}
+                            showChainBadge={showChainBadge}
                             isSelected={selectedKeys?.has(row.key)}
                             onPress={() => handleRowPress(row)}
                             onLongPress={() => handleRowLongPress(row)}
@@ -133,6 +152,7 @@ export const AssetTransferRequestsScreen = () => {
                             scope={row.scope}
                             amount={row.amount}
                             usdPrice={row.usdPrice}
+                            showChainBadge={showChainBadge}
                             isSelected={selectedKeys?.has(row.key)}
                             onPress={() => handleRowPress(row)}
                             onLongPress={() => handleRowLongPress(row)}
@@ -145,6 +165,7 @@ export const AssetTransferRequestsScreen = () => {
             handleRowPress,
             handleRowLongPress,
             selectedKeys,
+            showChainBadge,
             styles.sectionHeader,
         ],
     )
@@ -198,8 +219,20 @@ export const AssetTransferRequestsScreen = () => {
                             placement='screen'
                             isLoading={isPending}
                             loadingStyle={styles.loadingView}
-                            title={t('asset_inbox.requests.empty_title')}
-                            body={t('asset_inbox.requests.empty_body')}
+                            title={
+                                hasRequests
+                                    ? t(
+                                          'asset_inbox.requests.valued_empty_title',
+                                      )
+                                    : t('asset_inbox.requests.empty_title')
+                            }
+                            body={
+                                hasRequests
+                                    ? t(
+                                          'asset_inbox.requests.valued_empty_body',
+                                      )
+                                    : t('asset_inbox.requests.empty_body')
+                            }
                         />
                     </OfflineTolerantView>
                 }

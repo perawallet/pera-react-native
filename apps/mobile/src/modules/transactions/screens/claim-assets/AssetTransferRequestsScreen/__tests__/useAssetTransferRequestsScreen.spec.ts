@@ -85,16 +85,25 @@ vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: () => ({ request: mocks.request }),
 }))
 
-const holding = (scope: typeof ETHEREUM, assetId: string, tier?: string) => ({
+const holding = (
+    scope: typeof ETHEREUM,
+    assetId: string,
+    tier?: string,
+    usdPrice: Decimal | null = null,
+) => ({
     address: '0xabc',
     scope,
     assetId,
     amount: new Decimal(5),
-    usdPrice: null,
+    usdPrice,
     tier,
 })
 
-const claim = { asset: { assetId: '77' } }
+const claim = {
+    asset: { assetId: '77', decimals: 0 },
+    totalAmount: new Decimal(1),
+    usdValue: null,
+}
 
 const setInbox = ({
     claims = [] as unknown[],
@@ -116,6 +125,11 @@ const setInbox = ({
 
 const render = () => renderHook(() => useAssetTransferRequestsScreen())
 
+const rowOf = (
+    result: { current: ReturnType<typeof useAssetTransferRequestsScreen> },
+    key: string,
+) => result.current.rows.find(row => row.key === key)!
+
 describe('useAssetTransferRequestsScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -128,8 +142,22 @@ describe('useAssetTransferRequestsScreen', () => {
         })
     })
 
-    it("lists the account's requests under a header per chain, the backend's first, then each network in source order", () => {
+    it('ranks every request by value by default, with no network headers and the flagged token last', () => {
         const { result } = render()
+
+        expect(result.current.sortOrder).toBe('value')
+        expect(result.current.isValuedOnly).toBe(false)
+        expect(result.current.rows.map(row => row.key)).toEqual([
+            'claim|77|0',
+            'token|base/mainnet|0xb',
+            'token|ethereum/mainnet|0xe',
+        ])
+    })
+
+    it("lists the account's requests under a header per chain once sorted by network, the backend's first, then each network in source order", () => {
+        const { result } = render()
+
+        act(() => result.current.handleSortOrderChange('network'))
 
         expect(
             result.current.rows.map(row =>
@@ -152,7 +180,7 @@ describe('useAssetTransferRequestsScreen', () => {
     it('opens a backend request in the claim flow', () => {
         const { result } = render()
 
-        act(() => result.current.handleRowPress(result.current.rows[1]!))
+        act(() => result.current.handleRowPress(rowOf(result, 'claim|77|0')))
 
         expect(mocks.setAccountAddress).toHaveBeenCalledWith('ALGO_ADDR')
         expect(mocks.setAssetRequests).toHaveBeenCalledWith([claim])
@@ -165,7 +193,11 @@ describe('useAssetTransferRequestsScreen', () => {
     it('opens a waiting token on its own screen', () => {
         const { result } = render()
 
-        act(() => result.current.handleRowPress(result.current.rows[3]!))
+        act(() =>
+            result.current.handleRowPress(
+                rowOf(result, 'token|ethereum/mainnet|0xe'),
+            ),
+        )
 
         expect(mocks.push).toHaveBeenCalledWith('Messages', {
             screen: 'TokenRequestDetail',
@@ -217,8 +249,14 @@ describe('useAssetTransferRequestsScreen', () => {
     it('ticks rows instead of opening them once a long-press starts selecting, and hides Reject All meanwhile', () => {
         const { result } = render()
 
-        act(() => result.current.handleRowLongPress(result.current.rows[1]!))
-        act(() => result.current.handleRowPress(result.current.rows[3]!))
+        act(() =>
+            result.current.handleRowLongPress(rowOf(result, 'claim|77|0')),
+        )
+        act(() =>
+            result.current.handleRowPress(
+                rowOf(result, 'token|ethereum/mainnet|0xe'),
+            ),
+        )
 
         expect([...result.current.selectedKeys!]).toEqual([
             'claim|77|0',
@@ -231,6 +269,100 @@ describe('useAssetTransferRequestsScreen', () => {
 
         expect(result.current.selectedKeys).toBeNull()
         expect(result.current.canRejectAll).toBe(true)
+    })
+
+    describe('with only valued tokens shown', () => {
+        const PRICE = new Decimal(2)
+
+        beforeEach(() => {
+            setInbox({
+                claims: [claim],
+                tokens: [
+                    holding(BASE, '0xb', undefined, PRICE),
+                    holding(BASE, '0xc'),
+                    holding(ETHEREUM, '0xe', 'suspicious', PRICE),
+                ],
+            })
+        })
+
+        it('shows only tokens with a value and labels Reject All with the shown count', () => {
+            const { result } = render()
+
+            act(() => result.current.handleValuedOnlyChange(true))
+
+            expect(result.current.rows.map(row => row.key)).toEqual([
+                'token|base/mainnet|0xb',
+            ])
+            expect(result.current.rejectAllLabel).toBe(
+                'asset_inbox.requests.reject_shown',
+            )
+            expect(result.current.canRejectAll).toBe(true)
+        })
+
+        it('rejects only the shown tokens once confirmed, saying the hidden ones stay', async () => {
+            mocks.request.mockResolvedValueOnce(true)
+            const { result } = render()
+            act(() => result.current.handleValuedOnlyChange(true))
+
+            await act(async () => result.current.handleRejectAll())
+
+            const sheet = mocks.request.mock.calls[0]![0].contents
+            expect(sheet.props.title).toBe(
+                'asset_inbox.requests.reject_shown_title',
+            )
+            expect(sheet.props.message).toContain(
+                'asset_inbox.requests.reject_shown_keeps_hidden',
+            )
+            expect(settleInboxTokens).toHaveBeenCalledWith(
+                [{ address: '0xabc', scope: BASE, assetId: '0xb' }],
+                false,
+            )
+        })
+
+        it('keeps the sort and filter when a token leaves the inbox', () => {
+            const { result, rerender } = render()
+            act(() => result.current.handleSortOrderChange('network'))
+            act(() => result.current.handleValuedOnlyChange(true))
+
+            setInbox({
+                claims: [claim],
+                tokens: [
+                    holding(BASE, '0xc'),
+                    holding(ETHEREUM, '0xe', 'suspicious', PRICE),
+                ],
+            })
+            rerender()
+
+            expect(result.current.sortOrder).toBe('network')
+            expect(result.current.isValuedOnly).toBe(true)
+            expect(result.current.rows).toEqual([])
+            expect(result.current.hasRequests).toBe(true)
+            expect(result.current.canRejectAll).toBe(false)
+        })
+
+        it('selects only the shown rows with Select All', () => {
+            const { result } = render()
+            act(() => result.current.handleValuedOnlyChange(true))
+
+            act(() =>
+                result.current.handleRowLongPress(
+                    rowOf(result, 'token|base/mainnet|0xb'),
+                ),
+            )
+            act(() => result.current.handleToggleSelectAll())
+            act(() => result.current.handleToggleSelectAll())
+
+            expect(result.current.isAllSelected).toBe(true)
+            expect([...result.current.selectedKeys!]).toEqual([
+                'token|base/mainnet|0xb',
+            ])
+        })
+    })
+
+    it('says no request waits only when the inbox is empty', () => {
+        setInbox()
+
+        expect(render().result.current.hasRequests).toBe(false)
     })
 
     it('flags a refusal for want of an integrity token', () => {
