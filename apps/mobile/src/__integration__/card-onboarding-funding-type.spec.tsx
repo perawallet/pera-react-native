@@ -288,13 +288,24 @@ describe('Flow: Card onboarding — select funding type', () => {
         const store = useCardStore.getState()
         store.resetState()
         store.setOnboardingId('mock-onboarding-id')
-        // Registration done + a funding source linked → the funding-type step
-        // is the active (final) one.
+        // Registration done, signed in and verified, with a funding source
+        // linked → the funding-type step is the active (final) one.
         store.setOnboardingStep(OnboardingStep.Completed)
+        await setCardSession({
+            accessToken: 'test-access-token',
+            refreshToken: '',
+        })
         store.setConnectedFundingSourceAddress(FUNDING_ADDRESS)
         useAccountsStore.getState().setAccounts([FUNDING_ACCOUNT])
         mockOnboardingDetails('VERIFIED')
         mockCardCreationPrereqs()
+        // No card yet. Answered here so the signed-in "card on another
+        // account" lookup settles at once instead of after its retries.
+        server.use(
+            http.get('*/v1/card/status', () =>
+                HttpResponse.json({ message: 'Not found' }, { status: 404 }),
+            ),
+        )
         autoFunding.enabled = true
         useAppIntegrityStore.getState().setRegistration({
             integrityToken: 'TEST_INTEGRITY_TOKEN',

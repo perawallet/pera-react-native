@@ -121,6 +121,64 @@ describe('useCardStore', () => {
         expect(persisted).not.toHaveProperty('verificationCode')
     })
 
+    test('the onboarding tax ID stays in memory and goes with the onboarding progress', async () => {
+        const { useCardStore } = await import('../ux-store')
+        const { result } = renderHook(() => useCardStore())
+
+        act(() => {
+            result.current.setOnboardingTaxId({
+                onboardingId: 'ob_1',
+                tin: 'AB123456C',
+                tinCountry: 'GB',
+            })
+        })
+
+        expect(result.current.onboardingTaxId).toEqual({
+            onboardingId: 'ob_1',
+            tin: 'AB123456C',
+            tinCountry: 'GB',
+        })
+        expect(persistedState(useCardStore)).not.toHaveProperty(
+            'onboardingTaxId',
+        )
+
+        act(() => {
+            result.current.resetOnboardingProgress()
+        })
+
+        expect(result.current.onboardingTaxId).toBeNull()
+    })
+
+    test('the KYC-started mark survives a relaunch but never follows another user', async () => {
+        const { useCardStore } = await import('../ux-store')
+        const { result } = renderHook(() => useCardStore())
+        act(() => {
+            result.current.adoptCardUser('user_1')
+            result.current.setHasStartedKyc(true)
+        })
+
+        expect(result.current.hasStartedKyc).toBe(true)
+        expect(persistedState(useCardStore)).toMatchObject({
+            hasStartedKyc: true,
+        })
+
+        act(() => {
+            result.current.adoptCardUser('user_1')
+        })
+        expect(result.current.hasStartedKyc).toBe(true)
+
+        act(() => {
+            result.current.adoptCardUser('user_2')
+        })
+        expect(result.current.hasStartedKyc).toBe(false)
+
+        act(() => {
+            result.current.setHasStartedKyc(true)
+            result.current.resetOnboardingProgress()
+        })
+        expect(result.current.hasStartedKyc).toBe(false)
+    })
+
     test('the password lives in the keystore, survives a restart and clears when onboarding restarts', async () => {
         const { useCardStore } = await import('../ux-store')
         const { result } = renderHook(() => useCardStore())

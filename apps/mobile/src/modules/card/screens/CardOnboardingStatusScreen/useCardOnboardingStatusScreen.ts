@@ -43,7 +43,7 @@ export type UseCardOnboardingStatusScreenResult = {
     documentsState: DocumentsState
     /** Every form Baanx asks for is in, so KYC can start. */
     areDetailsSubmitted: boolean
-    /** The account and session exist (KYC verified); gates the later steps. */
+    /** The session exists and KYC is verified; gates the later steps. */
     isRegistrationComplete: boolean
     /** A Pera account has been linked as the funding source. */
     isFundsConnected: boolean
@@ -98,8 +98,8 @@ export const useCardOnboardingStatusScreen =
             restartPolling,
         } = useOnboardingKycPoll(scope)
 
-        // Completed is written once the session exists, which Baanx only
-        // allows after KYC verifies; it unlocks Connect Funds.
+        // Completed is written once the session exists. Baanx creates the
+        // account at the address step, so that can be before KYC.
         const onboardingStep = useCardStore(state => state.onboardingStep)
         const isRegistrationComplete =
             onboardingStep === OnboardingStep.Completed
@@ -149,7 +149,8 @@ export const useCardOnboardingStatusScreen =
             email: onboardingRecord?.email ?? storedEmail ?? null,
         })
 
-        const documentsState = resolveDocumentsState(
+        const hasStartedKyc = useCardStore(state => state.hasStartedKyc)
+        const documentsState = resolveDocumentsState({
             isLoading,
             verificationState,
             hasPollTimedOut,
@@ -158,7 +159,9 @@ export const useCardOnboardingStatusScreen =
             accountPreparation,
             isLoginLocked,
             isRecordMissing,
-        )
+            isAuthenticated,
+            hasStartedKyc,
+        })
         const isIdentityVerified =
             documentsState === 'verified' ||
             documentsState === 'preparing' ||
@@ -192,9 +195,15 @@ export const useCardOnboardingStatusScreen =
         } = useStatusFundingSource(scope)
         const { isCardOnOtherAccount, isCardLookupPending } =
             useStatusCardOnOtherAccount(scope)
+        // The steps after the documents row wait for the KYC verdict as well
+        // as the session.
+        const canContinueSetup = isRegistrationComplete && isIdentityVerified
         // A locally picked account can't fund a card that's bound elsewhere.
         const isFundsConnected =
-            hasFundingSource && !isCardOnOtherAccount && !isCardLookupPending
+            canContinueSetup &&
+            hasFundingSource &&
+            !isCardOnOtherAccount &&
+            !isCardLookupPending
 
         // Once KYC is approved this screen becomes the card hub, so a back
         // action (header arrow, swipe, or Android hardware back) exits to the
@@ -237,7 +246,7 @@ export const useCardOnboardingStatusScreen =
         return {
             documentsState,
             areDetailsSubmitted,
-            isRegistrationComplete,
+            isRegistrationComplete: canContinueSetup,
             isFundsConnected,
             connectedAccount,
             connectedAddress,

@@ -33,8 +33,9 @@ const httpErrorState = (
     status: number,
     body: unknown,
     headers: Record<string, string> = {},
+    url = URL_WITH_QUERY,
 ): BeforeErrorState => {
-    const request = new Request(URL_WITH_QUERY, { method: 'POST' })
+    const request = new Request(url, { method: 'POST' })
     const error = new HTTPError(
         new Response(JSON.stringify(body), { status, headers }),
         request,
@@ -87,6 +88,33 @@ describe('logBaanxRequestError', () => {
             )
         },
     )
+
+    it('keeps a refused KYC session out of crash reporting, but not a 409 from anywhere else', () => {
+        logBaanxRequestError(
+            httpErrorState(
+                409,
+                { message: 'User verification is already in progress' },
+                {},
+                'https://baanx.test/v1/user/verification',
+            ),
+        )
+
+        expect(logger.error).not.toHaveBeenCalled()
+        expect(logger.warn).toHaveBeenCalledWith(
+            'Baanx request rejected',
+            expect.objectContaining({
+                status: 409,
+                path: '/v1/user/verification',
+            }),
+        )
+
+        logBaanxRequestError(httpErrorState(409, { message: 'Conflict' }))
+
+        expect(logger.error).toHaveBeenCalledWith(
+            'Baanx request failed',
+            expect.objectContaining({ status: 409 }),
+        )
+    })
 
     it('reports a 403 with its correlation id', () => {
         const state = httpErrorState(

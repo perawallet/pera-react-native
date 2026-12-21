@@ -134,8 +134,8 @@ export const useCardLoginMutation = (
             // unfinished.
             if (result.tokens) {
                 await setCardSession(result.tokens)
-                // Baanx only issues an access token once registration is done,
-                // so onboarding is complete even if this device never finished it.
+                // Baanx only issues an access token once the account exists,
+                // so every form is in even if this device never finished them.
                 store.setOnboardingStep(OnboardingStep.Completed)
                 store.clearLoginSecrets()
                 if (result.userId !== null) {
@@ -165,8 +165,8 @@ export const useCardLoginMutation = (
             store.recordLoginAttempt({ isAutomatic: false, at: Date.now() })
             // Mid-onboarding: bridge userId -> onboardingId so the resumed
             // onboarding/KYC screens (keyed on onboardingId) can read state and
-            // start KYC. The password is kept in the keystore for the login
-            // that creates the session once KYC verifies.
+            // start KYC. The password is kept in the keystore for a login
+            // that has to wait until the account exists.
             if (result.phase !== null && result.userId !== null) {
                 store.setOnboardingId(result.userId)
                 await store.setPassword(password)

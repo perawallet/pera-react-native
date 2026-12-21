@@ -118,7 +118,7 @@ describe('Flow: Card onboarding, additional details', () => {
         )
     })
 
-    it('Given Baanx asks for additional details, when personal details are saved, then the additional details step opens', async () => {
+    it('Given Baanx asks for additional details, when personal details are saved, then the additional details step opens with the TIN already in', async () => {
         server.use(
             http.post('*/v1/auth/register/personal-details', () =>
                 HttpResponse.json(
@@ -149,6 +149,10 @@ describe('Flow: Card onboarding, additional details', () => {
             'card-onboarding-employment-sector-field',
             'informationTechnology',
         )
+        fireEvent.change(
+            screen.getByTestId('card-onboarding-personal-tin-input'),
+            { target: { value: '123456789' } },
+        )
         const personalConfirm = () =>
             screen.getByTestId('card-onboarding-personal-details-confirm')
         await waitFor(() =>
@@ -159,6 +163,14 @@ describe('Flow: Card onboarding, additional details', () => {
         expect(
             await screen.findByTestId('card-onboarding-additional-details'),
         ).toBeTruthy()
+        // Baanx wants the TIN again here, so the one just sent is carried over.
+        await waitFor(() =>
+            expect(
+                screen
+                    .getByTestId('card-onboarding-tin-input')
+                    .getAttribute('value'),
+            ).toBe('123456789'),
+        )
     })
 
     it('Given a complete form, when Continue is pressed, then the details post and the address step opens', async () => {

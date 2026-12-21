@@ -40,6 +40,8 @@ const initialState = {
     email: null,
     countryIso: null,
     verificationCode: null,
+    onboardingTaxId: null,
+    hasStartedKyc: false,
     hasPassword: false,
     loginAttempts: INITIAL_LOGIN_ATTEMPTS,
     codeVerificationError: null,
@@ -115,6 +117,8 @@ export const useCardStore: UseBoundStore<
             setEmail: email => set({ email }),
             setCountryIso: countryIso => set({ countryIso }),
             setVerificationCode: verificationCode => set({ verificationCode }),
+            setOnboardingTaxId: onboardingTaxId => set({ onboardingTaxId }),
+            setHasStartedKyc: hasStartedKyc => set({ hasStartedKyc }),
             setPassword: async password => {
                 if (password === null) {
                     await discardLoginPassword()
@@ -197,6 +201,7 @@ export const useCardStore: UseBoundStore<
                     // selection.
                     return {
                         cardUserId: userId,
+                        hasStartedKyc: initialState.hasStartedKyc,
                         cardId: initialState.cardId,
                         lastKnownStatus: initialState.lastKnownStatus,
                         lastKnownPanLast4: initialState.lastKnownPanLast4,
@@ -219,6 +224,8 @@ export const useCardStore: UseBoundStore<
                     email: initialState.email,
                     countryIso: initialState.countryIso,
                     verificationCode: initialState.verificationCode,
+                    onboardingTaxId: initialState.onboardingTaxId,
+                    hasStartedKyc: initialState.hasStartedKyc,
                     hasPassword: initialState.hasPassword,
                     loginAttempts: initialState.loginAttempts,
                     codeVerificationError: initialState.codeVerificationError,
@@ -246,7 +253,8 @@ export const useCardStore: UseBoundStore<
             version: 1,
             migrate: migrateCardUxState,
             // `verificationCode` is intentionally omitted: a transient OTP
-            // never touches disk. `hasPassword` only mirrors the keystore.
+            // never touches disk, and neither does `onboardingTaxId`.
+            // `hasPassword` only mirrors the keystore.
             // `email`, `phoneCountryCode` and `phoneNumber` are likewise
             // omitted: KYC PII must not sit in unencrypted MMKV. The trade-off
             // is that a mid-onboarding resume re-prompts for them.
@@ -273,6 +281,7 @@ export const useCardStore: UseBoundStore<
                     state.connectedFundingSourceAddress,
                 selectedFundingType: state.selectedFundingType,
                 cardUserId: state.cardUserId,
+                hasStartedKyc: state.hasStartedKyc,
                 escrowCardAddress: state.escrowCardAddress,
                 escrowCardOwner: state.escrowCardOwner,
                 escrowCardScopeKey: state.escrowCardScopeKey,

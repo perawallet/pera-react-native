@@ -25,6 +25,8 @@ const VALUES = {
     employmentStatus: '',
     employmentSector: '',
     ssn: '',
+    tin: '123456789',
+    tinCountry: 'PT',
 }
 const CONTEXT = {
     onboardingId: 'ob_1',
@@ -41,8 +43,20 @@ describe('toPersonalDetailsInput', () => {
             dateOfBirth: '1986-02-27',
             countryOfNationality: 'PT',
             countryOfBirth: 'PT',
-            ssn: undefined,
+            tin: '123456789',
+            tinCountry: 'PT',
         })
+    })
+
+    it('sends the SSN instead of a TIN for a US resident', () => {
+        const input = toPersonalDetailsInput(
+            { ...VALUES, ssn: '123-45-6789', tin: '', tinCountry: '' },
+            { ...CONTEXT, isUsResident: true },
+        )
+
+        expect(input.ssn).toBe('123456789')
+        expect(input).not.toHaveProperty('tin')
+        expect(input).not.toHaveProperty('tinCountry')
     })
 
     it('adds the optional answers when present', () => {

@@ -132,10 +132,10 @@ export type OnboardingDetailsApiResponse = z.infer<
     typeof onboardingDetailsResponseSchema
 >
 
-// POST /v1/auth/register/address and /mailing-address. Baanx's flow answers
-// with a null token (the session comes from the login after KYC), while its
-// spec text still documents one; both are accepted. `user.id` is the only
-// field of the larger `user` block we read.
+// POST /v1/auth/register/address and /mailing-address. The answer carries the
+// new account's token, or a null one when the session is left to the login
+// after KYC; both are accepted. `user.id` is the only field of the larger
+// `user` block we read.
 export const addressResponseSchema = z.object({
     accessToken: z.string().nullish(),
     onboardingId: z.string(),

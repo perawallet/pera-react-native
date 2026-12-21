@@ -29,8 +29,8 @@ export const useSubmitAddressMutation = (
 ): UseSubmitAddressMutationResult => {
     const mutation = useMutation<SubmitAddressResult, Error, AddressInput>({
         mutationFn: address => submitAddress({ address, scope }),
-        // Baanx normally answers with no token and the session comes from the
-        // login after KYC; the spec still documents one here, so take it if sent.
+        // Baanx creates the account here and answers its token. An answer
+        // without one leaves the session to the login after KYC.
         onSuccess: async ({ accessToken, userId }) => {
             if (accessToken === null) return
             await finalizeCardRegistration({ accessToken, userId, scope })

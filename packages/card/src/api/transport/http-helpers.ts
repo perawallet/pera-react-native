@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { parseRetryAfterMs } from '@perawallet/wallet-core-shared'
 import type { CardResponseType, CardTransportResponse } from './types'
 
 // ky's prefix join rejects a leading slash on the path.
@@ -53,5 +54,11 @@ export const parseResponse = async <TData>(
             data = (text.trim() ? parseJsonOrText(text) : undefined) as TData
         }
     }
-    return { data, status: response.status, statusText: response.statusText }
+    const retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'))
+    return {
+        data,
+        status: response.status,
+        statusText: response.statusText,
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    }
 }

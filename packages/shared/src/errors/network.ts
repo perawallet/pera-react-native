@@ -98,8 +98,10 @@ type PeraNetworkErrorOptions = {
     expected?: boolean
 }
 
-// Delta-seconds or an HTTP date, per RFC 9110.
-const parseRetryAfterMs = (header: Nullable<string>): Optional<number> => {
+/** A `Retry-After` header in ms: delta-seconds or an HTTP date, per RFC 9110. */
+export const parseRetryAfterMs = (
+    header: Nullable<string>,
+): Optional<number> => {
     if (header === null) return undefined
     const seconds = Number(header)
     const ms = Number.isNaN(seconds)

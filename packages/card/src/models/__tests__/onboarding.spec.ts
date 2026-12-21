@@ -99,10 +99,66 @@ describe('personalDetailsSchema', () => {
         employmentStatus: 'employed',
         employmentSector: 'informationTechnology',
         ssn: '',
+        tin: 'AB123456C',
+        tinCountry: 'GB',
     }
 
     it('accepts a complete, valid record', () => {
         expect(personalDetailsSchema.safeParse(valid).success).toBe(true)
+    })
+
+    it('takes the SSN in place of a TIN from a US resident', () => {
+        const usSchema = createPersonalDetailsSchema({
+            isUsResident: true,
+            hasEmploymentStatuses: true,
+            hasEmploymentSectors: true,
+        })
+
+        expect(
+            usSchema.safeParse({
+                ...valid,
+                ssn: '123-45-6789',
+                tin: '',
+                tinCountry: '',
+            }).success,
+        ).toBe(true)
+    })
+
+    it('lets anyone outside the US leave the TIN out', () => {
+        expect(
+            personalDetailsSchema.safeParse({
+                ...valid,
+                tin: '   ',
+                tinCountry: '',
+            }).success,
+        ).toBe(true)
+    })
+
+    it.each([
+        ['no country', { tinCountry: '' }, 'tin-country-required'],
+        ['a US country', { tinCountry: 'US' }, 'tin-country-unsupported'],
+    ])(
+        'asks for the issuing country once a TIN is entered: reports %s',
+        (_label, override, message) => {
+            const result = personalDetailsSchema.safeParse({
+                ...valid,
+                ...override,
+            })
+
+            expect(
+                result.error?.issues.map(issue => [
+                    issue.path[0],
+                    issue.message,
+                ]),
+            ).toEqual([['tinCountry', message]])
+        },
+    )
+
+    it('rejects a TIN over 20 characters', () => {
+        expect(
+            personalDetailsSchema.safeParse({ ...valid, tin: 'A'.repeat(21) })
+                .success,
+        ).toBe(false)
     })
 
     it('requires a masked SSN for US residents only', () => {

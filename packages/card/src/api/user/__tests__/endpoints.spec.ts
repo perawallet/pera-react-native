@@ -45,6 +45,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
 
 import { HTTPError } from 'ky'
 import { fetchUser, fetchVerificationSession, setUserTaxId } from '../endpoints'
+import { CardVerificationUnavailableError } from '../../verification-session'
 
 const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
 
@@ -101,6 +102,59 @@ describe('user endpoints', () => {
                 path: '/v1/user/verification',
             }),
         )
+    })
+
+    it('asks again while Baanx is still preparing the KYC link', async () => {
+        vi.useFakeTimers()
+        request
+            .mockResolvedValueOnce({
+                data: { sessionUrl: null },
+                status: 202,
+                retryAfterMs: 3000,
+            })
+            .mockResolvedValueOnce({
+                data: { sessionUrl: 'https://kyc.example/session' },
+                status: 200,
+            })
+        const onPending = vi.fn()
+
+        const session = fetchVerificationSession({
+            scope: ALGORAND_MAINNET,
+            onPending,
+        })
+        await vi.advanceTimersByTimeAsync(3000)
+
+        await expect(session).resolves.toEqual({
+            sessionUrl: 'https://kyc.example/session',
+        })
+        expect(request).toHaveBeenCalledTimes(2)
+        expect(onPending).toHaveBeenCalledTimes(1)
+        vi.useRealTimers()
+    })
+
+    it("reports a 409 as a refused session, with Baanx's reason", async () => {
+        const conflict = Object.assign(new HTTPError(409), {
+            data: { message: 'User verification is already in progress' },
+        })
+        request.mockRejectedValue(conflict)
+
+        const session = fetchVerificationSession({ scope: ALGORAND_MAINNET })
+
+        await expect(session).rejects.toBeInstanceOf(
+            CardVerificationUnavailableError,
+        )
+        await expect(session).rejects.toMatchObject({
+            reason: 'User verification is already in progress',
+        })
+    })
+
+    it('passes any other failure through untouched', async () => {
+        const failure = new HTTPError(500)
+        request.mockRejectedValue(failure)
+
+        await expect(
+            fetchVerificationSession({ scope: ALGORAND_MAINNET }),
+        ).rejects.toBe(failure)
     })
 
     it('stores a TIN with its country via an authenticated PATCH', async () => {

@@ -14,6 +14,7 @@ import { createElement, useCallback, useState } from 'react'
 import { useForm, type Control, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
+    hasCardSession,
     mailingAddressSchema,
     OnboardingStep,
     useCardStore,
@@ -95,6 +96,12 @@ export const useCardOnboardingMailingAddressScreen =
         }, [request, setValue])
 
         const submitForm = handleSubmit(async values => {
+            // Back from the KYC entry screen: this step already created the
+            // account, so a second save has nothing to do.
+            if (hasCardSession()) {
+                goToNextStep({ localStep: OnboardingStep.Verification })
+                return
+            }
             // Set by email/verify; if missing, re-verify rather than submit an
             // empty onboarding id.
             if (onboardingId === null) {

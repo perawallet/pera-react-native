@@ -33,8 +33,13 @@ export const CardOnboardingVerificationScreen = () => {
     const styles = useStyles()
     const isDarkMode = useIsDarkMode()
     const peraCardHero = isDarkMode ? peraCardHeroDark : peraCardHeroLight
-    const { isBusy, handleVerify, handleLogout, handleOpenSupport } =
-        useCardOnboardingVerificationScreen()
+    const {
+        isBusy,
+        isPreparingLink,
+        handleVerify,
+        handleLogout,
+        handleOpenSupport,
+    } = useCardOnboardingVerificationScreen()
 
     return (
         <PWScreen
@@ -113,7 +118,9 @@ export const CardOnboardingVerificationScreen = () => {
                                 weight={400}
                                 style={styles.calloutBody}
                             >
-                                {t('peraCard.verification.callout_body')}
+                                {isPreparingLink
+                                    ? t('peraCard.verification.preparing_link')
+                                    : t('peraCard.verification.callout_body')}
                             </PWText>
                         </PWView>
                         <PWButton

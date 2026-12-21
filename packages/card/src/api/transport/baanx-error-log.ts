@@ -25,6 +25,12 @@ const MAX_BAANX_MESSAGE_LENGTH = 200
 // Anything else, a 403 included, is worth a report.
 const FLOW_STATUSES = new Set([400, 401, 404, 422])
 
+// Baanx starts no second KYC session once the documents are in, and the card
+// flow shows that as a state rather than a failure.
+const KYC_SESSION_PATH = '/v1/user/verification'
+const isExpectedConflict = (status: number, path: Optional<string>): boolean =>
+    status === 409 && path === KYC_SESSION_PATH
+
 // Path only: query strings on onboarding calls can carry the user's email.
 const pathOf = (url: Optional<string>): Optional<string> => {
     if (!url) return undefined
@@ -74,7 +80,10 @@ export const logBaanxRequestError = ({
         baanxMessage: baanxMessageOf(error.data),
     }
 
-    if (FLOW_STATUSES.has(status)) {
+    if (
+        FLOW_STATUSES.has(status) ||
+        isExpectedConflict(status, requestContext.path)
+    ) {
         logger.warn('Baanx request rejected', context)
     } else {
         logger.error('Baanx request failed', context)

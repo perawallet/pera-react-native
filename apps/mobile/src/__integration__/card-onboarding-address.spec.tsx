@@ -236,7 +236,7 @@ describe('Flow: Card onboarding — residential address', () => {
         )
     })
 
-    it('Given Baanx answers the address with a token, then registration completes and the checklist opens', async () => {
+    it('Given Baanx answers the address with a token, then the session starts and identity verification opens', async () => {
         server.use(
             http.post('*/v1/auth/register/address', () =>
                 HttpResponse.json(TOKEN_ADDRESS_RESPONSE, { status: 200 }),
@@ -252,8 +252,12 @@ describe('Flow: Card onboarding — residential address', () => {
         await waitFor(() => expect(isElementDisabled(confirm())).toBe(false))
         fireEvent.click(confirm())
 
+        // The account exists before KYC, so identity verification is still
+        // the next screen, with no detour through the checklist.
         await waitFor(() =>
-            expect(screen.getByTestId('card-onboarding-status')).toBeTruthy(),
+            expect(
+                screen.getByTestId('card-onboarding-verification'),
+            ).toBeTruthy(),
         )
         expect(useCardStore.getState().onboardingStep).toBe(
             OnboardingStep.Completed,
@@ -580,7 +584,9 @@ describe('Flow: Card onboarding — residential address', () => {
         expect(linkBody).toEqual({ userId: 'user_123' })
         // Registration still completes (the link is best-effort, not a gate).
         await waitFor(() =>
-            expect(screen.getByTestId('card-onboarding-status')).toBeTruthy(),
+            expect(
+                screen.getByTestId('card-onboarding-verification'),
+            ).toBeTruthy(),
         )
     })
 
@@ -612,7 +618,9 @@ describe('Flow: Card onboarding — residential address', () => {
 
         await waitFor(() => expect(linkSpy).toHaveBeenCalled())
         await waitFor(() =>
-            expect(screen.getByTestId('card-onboarding-status')).toBeTruthy(),
+            expect(
+                screen.getByTestId('card-onboarding-verification'),
+            ).toBeTruthy(),
         )
         expect(useCardStore.getState().onboardingStep).toBe(
             OnboardingStep.Completed,

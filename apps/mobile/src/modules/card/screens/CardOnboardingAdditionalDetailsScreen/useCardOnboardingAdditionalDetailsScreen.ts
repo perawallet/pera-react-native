@@ -115,6 +115,13 @@ export const useCardOnboardingAdditionalDetailsScreen =
         })
         const onboardingId = useCardStore(state => state.onboardingId)
         const countryIso = useCardStore(state => state.countryIso)
+        // The TIN this device just sent with this onboarding's personal
+        // details, if any.
+        const enteredTaxId = useCardStore(state =>
+            state.onboardingTaxId?.onboardingId === state.onboardingId
+                ? state.onboardingTaxId
+                : null,
+        )
         const submitAdditionalDetails =
             useSubmitAdditionalDetailsMutation(scope)
         const { data: settings } = useRegistrationSettingsQuery(scope)
@@ -148,7 +155,7 @@ export const useCardOnboardingAdditionalDetailsScreen =
             resolver: zodResolver(additionalDetailsSchema),
             mode: 'onChange',
             defaultValues: {
-                tin: '',
+                tin: enteredTaxId?.tin ?? '',
                 tinCountry: '',
                 occupation: '',
                 occupationOther: '',
@@ -212,9 +219,10 @@ export const useCardOnboardingAdditionalDetailsScreen =
             onChange: optionSetters.estimatedAnnualIncome,
         })
         // Baanx rejects a US TIN country, so a US residence is no default.
+        const residenceTinCountry = countryIso === US_ISO ? null : countryIso
         const tinCountry = usePreselectedCountryField({
             serverIso: null,
-            residenceIso: countryIso === US_ISO ? null : countryIso,
+            residenceIso: enteredTaxId?.tinCountry ?? residenceTinCountry,
             countries: settings?.countries,
             pickerTitle: t('peraCard.additional_details.tin_country_label'),
             onChange: useCallback(

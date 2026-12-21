@@ -2205,6 +2205,7 @@
             "dob_label": "Doğum tarihi GG/AA/YYYY",
             "dob_invalid": "Geçerli bir tarih gir (GG/AA/YYYY)",
             "ssn_label": "Sosyal Güvenlik Numarası (SSN)",
+            "tin_optional_label": "Vergi kimlik numarası (isteğe bağlı)",
             "ssn_invalid": "Geçerli 9 haneli bir Sosyal Güvenlik Numarası gir",
             "nationality_label": "Uyruk",
             "nationality_placeholder": "Uyruk seç",
@@ -2308,7 +2309,11 @@
             "contact_us": "Soruların varsa <0>bize ulaşmaktan</0> çekinme",
             "error_title": "Bir şeyler ters gitti",
             "error_body": "Doğrulamayı başlatamadık. Lütfen tekrar dene.",
-            "open_link_error_body": "Doğrulama sayfasını açamadık. Lütfen tekrar dene."
+            "open_link_error_body": "Doğrulama sayfasını açamadık. Lütfen tekrar dene.",
+            "preparing_link": "Doğrulama bağlantın hazırlanıyor. Bu birkaç dakika sürebilir.",
+            "link_not_ready_body": "Doğrulama bağlantın henüz hazır değil. Lütfen birkaç dakika sonra tekrar dene.",
+            "unavailable_title": "Doğrulama başlatılamıyor",
+            "unavailable_body": "Belgelerin zaten inceleniyor olabilir. Sonucu buradan takip edebilirsin."
         },
         "card_on_other_account": {
             "title": "Pera Card’ın başka bir hesaba bağlı",
@@ -2327,6 +2332,8 @@
             "documents_unverified_body": "Zincir üzerinde harcamaya başlamak için lütfen hesabını doğrula.",
             "documents_verify_button": "Hesabını doğrula",
             "documents_pending_body": "Doğrulaman gönderildi. Tamamlandığında sana e-posta göndereceğiz.",
+            "documents_submitted_unconfirmed_body": "Belgelerini gönderdiysen şu an inceliyoruz. Göndermediysen kaldığın yerden devam edebilirsin.",
+            "documents_continue_verification_button": "Doğrulamaya devam et",
             "documents_verified_body": "Kimliğin doğrulandı.",
             "documents_preparing_body": "Kimliğin doğrulandı. Hesabını hazırlıyoruz, bu genellikle birkaç dakika sürer.",
             "documents_preparing_slow_body": "Kimliğin doğrulandı. Bu normalden uzun sürüyor. Birkaç dakika sonra tekrar dene.",

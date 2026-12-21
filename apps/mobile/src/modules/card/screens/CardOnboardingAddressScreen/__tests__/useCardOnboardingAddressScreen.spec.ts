@@ -33,6 +33,7 @@ let mockOnboardingId: string | null = 'mock-onboarding-id'
 let mockOnboardingStep: OnboardingStep = OnboardingStep.EmailSend
 let mockCountryIso: string | null = 'GB'
 let mockProgressEmail: string | null = null
+let mockHasSession = false
 let mockSettings:
     | {
           countries: SupportedCountry[]
@@ -49,6 +50,7 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     >('@perawallet/wallet-core-card')
     return {
         ...actual,
+        hasCardSession: () => mockHasSession,
         useSubmitAddressMutation: () => ({
             mutate: vi.fn(),
             mutateAsync: mockMutateAsync,
@@ -204,6 +206,7 @@ describe('useCardOnboardingAddressScreen', () => {
         mockOnboardingStep = OnboardingStep.EmailSend
         mockCountryIso = 'GB'
         mockProgressEmail = null
+        mockHasSession = false
         mockAllowMarketing = true
         mockAllowSms = true
         mockSettings = {
@@ -401,6 +404,24 @@ describe('useCardOnboardingAddressScreen', () => {
             }),
         )
         expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('goes forward without saving again when this step already created the account', async () => {
+        mockHasSession = true
+        const { result } = renderHook(() => useCardOnboardingAddressScreen())
+        fillValidAddress(result)
+
+        await act(async () => {
+            result.current.handleConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mockGoToNextStep).toHaveBeenCalledWith({
+                localStep: OnboardingStep.Verification,
+            }),
+        )
+        expect(mockConsentMutateAsync).not.toHaveBeenCalled()
+        expect(mockMutateAsync).not.toHaveBeenCalled()
     })
 
     it('US: a separate mailing address posts the flag and continues to the mailing step', async () => {

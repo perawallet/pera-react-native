@@ -76,8 +76,8 @@ const outcomeWithoutToken = (
 }
 
 /**
- * Baanx creates the account only once KYC verifies, and only a verified user
- * can log in, so the session is minted here with the password held in the
+ * When the address step answered no token, the account exists only once KYC
+ * verifies, so the session is minted here with the password held in the
  * keystore since email/verify. One call is exactly one login: the caller owns the
  * budget, and every call is recorded against it.
  */

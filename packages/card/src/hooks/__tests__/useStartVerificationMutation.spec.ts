@@ -72,6 +72,8 @@ describe.each(SCOPES)('useStartVerificationMutation ($chainId)', SCOPE => {
         expect(startRegisterVerification).toHaveBeenCalledWith({
             onboardingId: 'ob_1',
             scope: SCOPE,
+            signal: expect.any(AbortSignal),
+            onPending: undefined,
         })
         expect(result.current.data?.sessionUrl).toBe(
             'https://kyc.example/session',
@@ -91,8 +93,36 @@ describe.each(SCOPES)('useStartVerificationMutation ($chainId)', SCOPE => {
         result.current.mutate({ onboardingId: null })
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true))
-        expect(fetchVerificationSession).toHaveBeenCalledWith({ scope: SCOPE })
+        expect(fetchVerificationSession).toHaveBeenCalledWith({
+            scope: SCOPE,
+            signal: expect.any(AbortSignal),
+            onPending: undefined,
+        })
         expect(startRegisterVerification).not.toHaveBeenCalled()
+    })
+
+    it('passes the pending callback on and stops the wait on unmount', async () => {
+        hasCardSession.mockReturnValue(true)
+        fetchVerificationSession.mockReturnValue(new Promise(() => {}))
+        const onPending = vi.fn()
+
+        const { result, unmount } = renderHook(
+            () => useStartVerificationMutation(SCOPE),
+            { wrapper },
+        )
+        result.current.mutate({ onboardingId: null, onPending })
+
+        await waitFor(() =>
+            expect(fetchVerificationSession).toHaveBeenCalledTimes(1),
+        )
+        const { signal, onPending: passed } =
+            fetchVerificationSession.mock.calls[0][0]
+        expect(passed).toBe(onPending)
+        expect(signal.aborted).toBe(false)
+
+        unmount()
+
+        expect(signal.aborted).toBe(true)
     })
 
     it('fails without an onboarding id when there is no session', async () => {

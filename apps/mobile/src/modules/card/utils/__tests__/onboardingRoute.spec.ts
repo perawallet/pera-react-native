@@ -89,4 +89,36 @@ describe('getOnboardingNextRoute', () => {
             step: OnboardingStep.AdditionalDetails,
         })
     })
+
+    it('starts KYC from its entry screen for an account the last form just created', () => {
+        expect(
+            getOnboardingNextRoute({
+                ...BASE,
+                hasSession: true,
+                localStep: OnboardingStep.Verification,
+            }),
+        ).toEqual({
+            screen: 'CardOnboardingVerification',
+            step: OnboardingStep.Completed,
+        })
+    })
+
+    it.each([
+        [
+            'met from the checklist or a sign-in',
+            { localStep: OnboardingStep.Completed },
+        ],
+        [
+            'whose documents are already in',
+            {
+                localStep: OnboardingStep.Verification,
+                verificationState: VerificationState.Pending,
+            },
+        ],
+    ])('keeps an account %s on the checklist', (_label, input) => {
+        expect(
+            getOnboardingNextRoute({ ...BASE, hasSession: true, ...input })
+                .screen,
+        ).toBe('CardOnboardingStatus')
+    })
 })

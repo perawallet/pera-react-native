@@ -15,6 +15,11 @@ import { HTTPError } from 'ky'
 import { ZodError } from 'zod'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { getCardTransport } from '../transport'
+import { getCardApiError } from '../errors'
+import {
+    awaitVerificationSessionResponse,
+    CardVerificationUnavailableError,
+} from '../verification-session'
 import type { CardUser, KycSession, TaxIdInput } from '../../models'
 import { userResponseSchema, verificationSessionResponseSchema } from './schema'
 import { transformUser } from './transformers'
@@ -56,23 +61,41 @@ export const fetchUser = async (
 export type FetchVerificationSessionParams = {
     scope: ChainScope
     signal?: AbortSignal
+    /** Called once if Baanx is still preparing the link. */
+    onPending?: () => void
 }
 
 /**
- * Starts/returns the KYC session via GET /v1/user/verification. The
- * caller opens the returned `sessionUrl`, then polls GET /v1/user for the
- * `verificationState` to transition.
+ * Starts/returns the KYC session via GET /v1/user/verification, waiting out
+ * the 202s Baanx answers while the link is being prepared. The caller opens
+ * the returned `sessionUrl`, then polls GET /v1/user for the
+ * `verificationState` to transition. A 409 rejects with
+ * {@link CardVerificationUnavailableError}.
  */
 export const fetchVerificationSession = async (
     params: FetchVerificationSessionParams,
 ): Promise<KycSession> => {
-    const response = await getCardTransport().request({
-        scope: params.scope,
-        method: 'GET',
-        path: '/v1/user/verification',
-        authenticated: true,
-        signal: params.signal,
-    })
+    let response
+    try {
+        response = await awaitVerificationSessionResponse({
+            send: () =>
+                getCardTransport().request({
+                    scope: params.scope,
+                    method: 'GET',
+                    path: '/v1/user/verification',
+                    authenticated: true,
+                    signal: params.signal,
+                }),
+            signal: params.signal,
+            onPending: params.onPending,
+        })
+    } catch (error) {
+        if (error instanceof HTTPError && error.response.status === 409) {
+            const { message } = await getCardApiError(error)
+            throw new CardVerificationUnavailableError(message)
+        }
+        throw error
+    }
     const parsed = verificationSessionResponseSchema.parse(response.data)
     return { sessionUrl: parsed.sessionUrl }
 }

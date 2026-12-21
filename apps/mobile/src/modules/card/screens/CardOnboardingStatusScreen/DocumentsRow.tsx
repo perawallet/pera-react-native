@@ -45,6 +45,13 @@ const DOCUMENTS_ROW: Record<
         bodyKey: i18nKey('peraCard.setup_status.documents_pending_body'),
         labelKey: i18nKey('peraCard.setup_status.documents_pending_label'),
     },
+    'submitted-unconfirmed': {
+        icon: 'pending',
+        variant: 'warning',
+        bodyKey: i18nKey(
+            'peraCard.setup_status.documents_submitted_unconfirmed_body',
+        ),
+    },
     verified: {
         icon: 'check',
         variant: 'positive',
@@ -136,6 +143,17 @@ export const DocumentsRow = ({
                     onPress={onVerify}
                     style={styles.detailsButton}
                     testID='card-onboarding-status-documents-verify'
+                />
+            ) : null}
+            {documentsState === 'submitted-unconfirmed' ? (
+                <PWButton
+                    variant='secondary'
+                    title={t(
+                        'peraCard.setup_status.documents_continue_verification_button',
+                    )}
+                    onPress={onVerify}
+                    style={styles.detailsButton}
+                    testID='card-onboarding-status-documents-continue'
                 />
             ) : null}
             {documentsState === 'preparing-slow' ? (

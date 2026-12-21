@@ -41,6 +41,7 @@ type MockOnboardingDetails = {
 let mockOnboardingDetails: MockOnboardingDetails | undefined
 let mockIsRecordLoading = false
 const mockRefetchRecord = vi.fn()
+const mockSetOnboardingTaxId = vi.fn()
 
 vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<
@@ -79,11 +80,13 @@ vi.mock('@perawallet/wallet-core-card', async () => {
             selector: (state: {
                 onboardingId: string | null
                 countryIso: string | null
+                setOnboardingTaxId: typeof mockSetOnboardingTaxId
             }) => unknown,
         ) =>
             selector({
                 onboardingId: mockOnboardingId,
                 countryIso: mockCountryIso,
+                setOnboardingTaxId: mockSetOnboardingTaxId,
             }),
     }
 })
@@ -166,8 +169,18 @@ type HookResult = {
     current: ReturnType<typeof useCardOnboardingPersonalDetailsScreen>
 }
 
-// The employment pickers have no server prefill, so every valid form needs them.
-const pickEmployment = async (result: HookResult) => {
+const TIN = 'AB123456C'
+
+// Neither the TIN nor the employment pickers have a server prefill, so every
+// valid form needs them. No input is rendered in a hook test, so the TIN goes
+// straight into the form store, where the picks' revalidation finds it.
+const fillUnprefilledFields = async (
+    result: HookResult,
+    { tin = TIN }: { tin?: string } = {},
+) => {
+    act(() => {
+        Object.assign(result.current.control._formValues, { tin })
+    })
     mockRequest.mockResolvedValueOnce(EMPLOYED)
     act(() => {
         result.current.handleSelectEmploymentStatus()
@@ -290,7 +303,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
 
         // Prefilled identity (DOB converted to DD/MM/YYYY) plus the employment
         // picks make the form valid with no typing, and those fields are locked.
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
         expect(result.current.isFirstNameLocked).toBe(true)
         expect(result.current.isLastNameLocked).toBe(true)
@@ -377,9 +390,111 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
                 useCardOnboardingPersonalDetailsScreen(),
             )
 
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             await waitFor(() => expect(result.current.isValid).toBe(true))
             expect(result.current.isUsResident).toBe(false)
+        })
+
+        it('sends the SSN and keeps no TIN for the next step', async () => {
+            mockCountryIso = 'US'
+            mockSettings = settingsWith([uk, france, usa])
+            prefillValidForm()
+            const { result } = renderHook(() =>
+                useCardOnboardingPersonalDetailsScreen(),
+            )
+            act(() => {
+                Object.assign(result.current.control._formValues, {
+                    ssn: '123-45-6789',
+                })
+            })
+            await fillUnprefilledFields(result, { tin: '' })
+            await waitFor(() => expect(result.current.isValid).toBe(true))
+
+            await act(async () => {
+                result.current.handleConfirm()
+            })
+
+            const [details] = mockMutateAsync.mock.calls[0]
+            expect(details.ssn).toBe('123456789')
+            expect(details).not.toHaveProperty('tin')
+            expect(mockSetOnboardingTaxId).toHaveBeenCalledWith(null)
+        })
+    })
+
+    describe('tax identification number', () => {
+        it('lets a non-US resident continue without a TIN and sends none', async () => {
+            prefillValidForm()
+            const { result } = renderHook(() =>
+                useCardOnboardingPersonalDetailsScreen(),
+            )
+
+            await fillUnprefilledFields(result, { tin: '' })
+            await waitFor(() => expect(result.current.isValid).toBe(true))
+            expect(result.current.hasTin).toBe(false)
+            await act(async () => {
+                result.current.handleConfirm()
+            })
+
+            const [details] = mockMutateAsync.mock.calls[0]
+            expect(details).not.toHaveProperty('tin')
+            expect(details).not.toHaveProperty('tinCountry')
+            expect(mockSetOnboardingTaxId).toHaveBeenCalledWith(null)
+        })
+
+        it('preselects the residence as the issuing country', async () => {
+            const { result } = renderHook(() =>
+                useCardOnboardingPersonalDetailsScreen(),
+            )
+
+            await waitFor(() =>
+                expect(result.current.selectedTinCountry).toEqual(uk),
+            )
+        })
+
+        it('sends the TIN with its country and keeps it for the next step', async () => {
+            prefillValidForm()
+            mockRequest.mockResolvedValueOnce(france)
+            const { result } = renderHook(() =>
+                useCardOnboardingPersonalDetailsScreen(),
+            )
+            act(() => {
+                result.current.handleSelectTinCountry()
+            })
+            await waitFor(() =>
+                expect(result.current.selectedTinCountry).toEqual(france),
+            )
+            await fillUnprefilledFields(result)
+            await waitFor(() => expect(result.current.isValid).toBe(true))
+
+            await act(async () => {
+                result.current.handleConfirm()
+            })
+
+            expect(mockMutateAsync).toHaveBeenCalledWith(
+                expect.objectContaining({ tin: TIN, tinCountry: 'FR' }),
+            )
+            expect(mockSetOnboardingTaxId).toHaveBeenCalledWith({
+                onboardingId: 'mock-onboarding-id',
+                tin: TIN,
+                tinCountry: 'FR',
+            })
+        })
+
+        it('keeps nothing when Baanx turns the details down', async () => {
+            prefillValidForm()
+            mockMutateAsync.mockRejectedValueOnce(new Error('boom'))
+            const { result } = renderHook(() =>
+                useCardOnboardingPersonalDetailsScreen(),
+            )
+            await fillUnprefilledFields(result)
+            await waitFor(() => expect(result.current.isValid).toBe(true))
+
+            await act(async () => {
+                result.current.handleConfirm()
+            })
+
+            await waitFor(() => expect(mockErrorToast).toHaveBeenCalled())
+            expect(mockSetOnboardingTaxId).not.toHaveBeenCalled()
         })
     })
 
@@ -388,7 +503,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
         const { result } = renderHook(() =>
             useCardOnboardingPersonalDetailsScreen(),
         )
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
 
         await act(async () => {
@@ -419,7 +534,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
         const { result } = renderHook(() =>
             useCardOnboardingPersonalDetailsScreen(),
         )
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
 
         await act(async () => {
@@ -443,7 +558,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
         const { result } = renderHook(() =>
             useCardOnboardingPersonalDetailsScreen(),
         )
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
 
         await act(async () => {
@@ -465,7 +580,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
         const { result } = renderHook(() =>
             useCardOnboardingPersonalDetailsScreen(),
         )
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
 
         await act(async () => {
@@ -493,7 +608,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
         const { result } = renderHook(() =>
             useCardOnboardingPersonalDetailsScreen(),
         )
-        await pickEmployment(result)
+        await fillUnprefilledFields(result)
         await waitFor(() => expect(result.current.isValid).toBe(true))
 
         await act(async () => {
@@ -538,7 +653,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
                 useCardOnboardingPersonalDetailsScreen(),
             )
 
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             const [statusRequest, sectorRequest] = mockRequest.mock.calls.map(
                 call => call[0],
             )
@@ -587,6 +702,15 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
 
         expect(result.current.hasEmploymentStatuses).toBe(false)
         expect(result.current.hasEmploymentSectors).toBe(false)
+        // With no employment pick to revalidate the form, the TIN country
+        // pick does.
+        act(() => {
+            Object.assign(result.current.control._formValues, { tin: TIN })
+        })
+        mockRequest.mockResolvedValueOnce(uk)
+        act(() => {
+            result.current.handleSelectTinCountry()
+        })
         await waitFor(() => expect(result.current.isValid).toBe(true))
         await act(async () => {
             result.current.handleConfirm()
@@ -626,7 +750,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
             const { result } = renderHook(() =>
                 useCardOnboardingPersonalDetailsScreen(),
             )
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
 
             await addNationality(result, france)
             expect(result.current.canAddNationality).toBe(true)
@@ -671,7 +795,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
             const { result } = renderHook(() =>
                 useCardOnboardingPersonalDetailsScreen(),
             )
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             await waitFor(() => expect(result.current.isValid).toBe(true))
 
             await addNationality(result, uk)
@@ -689,7 +813,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
             const { result } = renderHook(() =>
                 useCardOnboardingPersonalDetailsScreen(),
             )
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             await waitFor(() => expect(result.current.isValid).toBe(true))
 
             await act(async () => {
@@ -738,7 +862,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
             const { result } = renderHook(() =>
                 useCardOnboardingPersonalDetailsScreen(),
             )
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             expect(result.current.isPortugalResident).toBe(true)
             expect(result.current.isPortugalInvestmentScheme).toBe(false)
 
@@ -763,7 +887,7 @@ describe('useCardOnboardingPersonalDetailsScreen', () => {
             const { result } = renderHook(() =>
                 useCardOnboardingPersonalDetailsScreen(),
             )
-            await pickEmployment(result)
+            await fillUnprefilledFields(result)
             await waitFor(() => expect(result.current.isValid).toBe(true))
 
             await act(async () => {

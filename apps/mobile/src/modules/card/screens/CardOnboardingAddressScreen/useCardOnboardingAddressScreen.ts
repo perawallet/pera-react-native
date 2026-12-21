@@ -20,6 +20,7 @@ import {
     isDuplicateError,
     isOnboardingNotFoundError,
     getCardOnboardingProgress,
+    hasCardSession,
     isUserAlreadyCreatedError,
     OnboardingStep,
     US_ISO,
@@ -294,6 +295,13 @@ export const useCardOnboardingAddressScreen =
         }, [pushWebView, platformTermsUrl])
 
         const submitAddressForm = handleSubmit(async values => {
+            // Back from the KYC entry screen: this step already created the
+            // account, and Baanx would answer a second save with "already
+            // registered", so just go forward again.
+            if (hasCardSession()) {
+                goToNextStep({ localStep: OnboardingStep.Verification })
+                return
+            }
             // Re-collected SMS consent gates Continue; guard here too so no
             // edge path (a stray/programmatic submit) can record a silent
             // denial on a resumed session.
@@ -349,10 +357,9 @@ export const useCardOnboardingAddressScreen =
                 // finished registration, which the router sees as a session.
                 goToNextStep({ localStep: nextLocalStep })
             } catch (error) {
-                // The address step no longer creates the account, so a
-                // duplicate is usually an earlier save whose response was lost,
-                // and the record's phase says what's next. Only a record that's
-                // gone means the registration finished and needs a sign-in.
+                // A duplicate is usually an earlier save whose response was
+                // lost. The record's phase says what's next, and a record
+                // that's gone means the account exists and needs a sign-in.
                 // Otherwise prefer Baanx's own message.
                 const apiError = await getCardApiError(error)
                 if (

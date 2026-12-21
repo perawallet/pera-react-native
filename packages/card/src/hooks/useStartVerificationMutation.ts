@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useEffect, useRef } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -22,6 +23,8 @@ import { toCardMutationResult, type CardMutationResult } from './types'
 export type StartVerificationParams = {
     /** From email/verify; only the pre-auth start needs it. */
     onboardingId: Nullable<string>
+    /** Called once if Baanx is still preparing the link, which can take minutes. */
+    onPending?: () => void
 }
 
 export type UseStartVerificationMutationResult = CardMutationResult<
@@ -31,19 +34,35 @@ export type UseStartVerificationMutationResult = CardMutationResult<
 
 /**
  * Starts KYC and returns the hosted session URL for the caller to open. A user
- * who already has a card session (Baanx issued a token early) starts it through
- * the authenticated endpoint instead of the pre-auth one.
+ * who already has a card session (Baanx creates the account at the address
+ * step) starts it through the authenticated endpoint instead of the pre-auth
+ * one. Either endpoint may hold the link back for minutes; unmounting stops
+ * that wait.
  */
 export const useStartVerificationMutation = (
     scope: ChainScope,
 ): UseStartVerificationMutationResult => {
+    const abortRef = useRef<Nullable<AbortController>>(null)
+    useEffect(() => () => abortRef.current?.abort(), [])
+
     const mutation = useMutation<KycSession, Error, StartVerificationParams>({
-        mutationFn: ({ onboardingId }) => {
-            if (hasCardSession()) return fetchVerificationSession({ scope })
+        mutationFn: ({ onboardingId, onPending }) => {
+            abortRef.current?.abort()
+            const controller = new AbortController()
+            abortRef.current = controller
+            const { signal } = controller
+            if (hasCardSession()) {
+                return fetchVerificationSession({ scope, signal, onPending })
+            }
             if (onboardingId === null) {
                 throw new Error('Starting KYC needs an onboarding id')
             }
-            return startRegisterVerification({ onboardingId, scope })
+            return startRegisterVerification({
+                onboardingId,
+                scope,
+                signal,
+                onPending,
+            })
         },
         throwOnError: false,
     })

@@ -50,18 +50,48 @@ Types are `VIRTUAL`, `PHYSICAL` and `METAL`.
 
 ## Onboarding
 
-Baanx creates the account only once KYC verifies, and only a verified user can
-log in, so the forms come first and KYC last:
+Baanx creates the account when the last address step is saved, before KYC, so
+the forms come first and the session exists while identity is still unverified:
 
 1. Email and password (`email/send`, `email/verify`), then phone.
-2. Personal details, with employment status and sector.
+2. Personal details, with employment status and sector, and the tax id a card
+   order needs: the SSN from a US resident, which Baanx requires, and an
+   optional TIN with its issuing country from anyone else. The TIN is not
+   forced here because not everyone holds one; without it the dashboard asks
+   once KYC is verified.
 3. Additional details (tax id, occupation, source of wealth, income), only
    when Baanx asks for them: residents of the EU, Gibraltar, Iceland,
-   Liechtenstein, Norway and the UK.
+   Liechtenstein, Norway and the UK. A TIN given in step 2 is held in memory
+   so this form, where Baanx requires one, starts with it.
 4. Address, then a mailing address for a US resident shipping the card
-   elsewhere.
-5. KYC in a hosted Sumsub session, polled until Baanx reports a decision.
-6. Login, which mints the session, then the consent set is linked to the user.
+   elsewhere. The answer carries the access token: the session is minted and
+   the consent set linked to the user here.
+5. KYC in a hosted Sumsub session, polled until Baanx reports a decision. The
+   last form opens the KYC entry screen directly, session or not.
+
+A session therefore says nothing about KYC. The checklist reads the verdict
+from `GET /v1/user`, and its later rows (funds, funding type, create card) stay
+locked until that says `VERIFIED`. A completed registration whose session is
+gone has no user to read, so the documents row asks for a sign-in rather than
+guessing.
+
+Baanx leaves an account `UNVERIFIED` for the whole review, so that state alone
+cannot tell "never started" from "documents in". Two things follow. The poll
+keeps watching a signed-in `UNVERIFIED` user until a decision, and only failed
+reads make it give up, which shows the retry row. And the card store persists
+`hasStartedKyc` once a session was opened for the account or Baanx refused it a
+new one (`GET /v1/user/verification` answers 409): from then on the documents
+row says they may be under review and offers to continue, rather than asking to
+verify from scratch. It never says the documents are in, because Baanx answers
+409 for a blocked or incomplete account too, and it always leaves a way back
+into KYC. Returning from the browser is what hands such a user to the
+checklist, since no state change will.
+
+The KYC link comes from `GET /v1/user/verification` once the session exists,
+and from the pre-auth `POST /v1/auth/register/verification` before it. Either
+can answer 202 while the link is still being prepared: the request is repeated
+after `Retry-After` (every 20 seconds on the pre-auth endpoint, which allows 3
+requests a minute) and given up 5 minutes after the first 202.
 
 Each form response carries Baanx's `phase`, the step it expects next.
 `resolveOnboardingStep` (`packages/card/src/models/onboarding-step.ts`) turns
@@ -75,8 +105,10 @@ and "every form is in, continue with KYC" for everyone else. The residence
 behind that decision comes from the onboarding record when this device holds
 none (another device, a reinstall).
 
-The checklist screen runs the login once KYC reports `VERIFIED`, using the
-password from `email/verify` or from a mid-onboarding sign-in. That password is
+An address step that answers no token leaves the older order in place: KYC on
+the pre-auth endpoint, then a login. In that order the checklist screen runs
+the login once KYC reports `VERIFIED`, using the password from `email/verify`
+or from a mid-onboarding sign-in. That password is
 held in the card store in memory only (never in `partialize`, never in the
 keystore) and cleared once the login settles, on logout, on a fresh sign-up and
 when the onboarding navigator unmounts.
@@ -101,8 +133,7 @@ shows the locked message on the checklist and the sign-in screen.
 Only a refused password or a 2FA request sends the user to sign-in, with the
 email prefilled and a `finishesRegistration` flag; that flag is the only way a
 sign-in links the consent set stashed on this device, so a stash left by an
-abandoned sign-up is never bound to another account. Baanx's spec text still says the address step
-can return a token; one is accepted if sent, but the flow never waits for it.
+abandoned sign-up is never bound to another account.
 
 Sumsub returns users to `https://perawallet.app/qr/perawallet/app/cards?path=onboarding-status`
 (configured on Baanx's side). That cards deeplink reopens the checklist while

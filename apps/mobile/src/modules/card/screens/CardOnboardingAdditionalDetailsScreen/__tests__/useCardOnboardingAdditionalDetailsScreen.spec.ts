@@ -22,6 +22,11 @@ import type {
 const mockMutateAsync = vi.fn()
 let mockOnboardingId: string | null = 'mock-onboarding-id'
 let mockCountryIso: string | null = 'PT'
+let mockOnboardingTaxId: {
+    onboardingId: string
+    tin: string
+    tinCountry: string
+} | null = null
 let mockIsRecordLoading = false
 type MockRecord = {
     occupation: string | null
@@ -112,11 +117,13 @@ vi.mock('@perawallet/wallet-core-card', async () => {
             selector: (state: {
                 onboardingId: string | null
                 countryIso: string | null
+                onboardingTaxId: typeof mockOnboardingTaxId
             }) => unknown,
         ) =>
             selector({
                 onboardingId: mockOnboardingId,
                 countryIso: mockCountryIso,
+                onboardingTaxId: mockOnboardingTaxId,
             }),
     }
 })
@@ -233,6 +240,7 @@ describe('useCardOnboardingAdditionalDetailsScreen', () => {
         registerAlgorandCardAdapter()
         mockOnboardingId = 'mock-onboarding-id'
         mockCountryIso = 'PT'
+        mockOnboardingTaxId = null
         mockIsRecordLoading = false
         mockRecord = undefined
         mockSettings = SETTINGS
@@ -256,6 +264,37 @@ describe('useCardOnboardingAdditionalDetailsScreen', () => {
         )
         expect(result.current.incomeCountries).toEqual([PORTUGAL])
         expect(result.current.isValid).toBe(false)
+    })
+
+    it('starts with the TIN the personal details step just sent', async () => {
+        mockOnboardingTaxId = {
+            onboardingId: 'mock-onboarding-id',
+            tin: '123456789',
+            tinCountry: 'ES',
+        }
+
+        const { result } = renderScreenHook()
+
+        await waitFor(() =>
+            expect(result.current.selectedTinCountry).toEqual(SPAIN),
+        )
+        expect(result.current.control._formValues.tin).toBe('123456789')
+    })
+
+    it('ignores a TIN entered for another onboarding', async () => {
+        mockOnboardingTaxId = {
+            onboardingId: 'someone-elses-onboarding',
+            tin: '123456789',
+            tinCountry: 'ES',
+        }
+
+        const { result } = renderScreenHook()
+
+        // Falls back to the residence, as with no TIN held at all.
+        await waitFor(() =>
+            expect(result.current.selectedTinCountry).toEqual(PORTUGAL),
+        )
+        expect(result.current.control._formValues.tin).toBe('')
     })
 
     it('never preselects a US TIN country', async () => {

@@ -54,6 +54,8 @@ export type CardTransportResponse<TData> = {
     data: TData
     status: number
     statusText: string
+    /** The `Retry-After` header in ms, when the answer carries one. */
+    retryAfterMs?: number
 }
 
 /**
