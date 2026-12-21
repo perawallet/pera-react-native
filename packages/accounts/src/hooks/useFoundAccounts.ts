@@ -12,7 +12,11 @@
 
 import { useCallback } from 'react'
 import type { WalletAccount } from '../models'
-import { restoreFoundAccounts } from '../reconcile'
+import {
+    declineFoundAccounts,
+    FOUND_ACCOUNTS_SNOOZE_MS,
+    restoreFoundAccounts,
+} from '../reconcile'
 import { useAccountRecoveryStore } from '../store'
 
 export type UseFoundAccountsResult = {
@@ -21,22 +25,26 @@ export type UseFoundAccountsResult = {
     isOffered: boolean
     /** Adds the found accounts whose keys are still there; throws if they cannot be stored. */
     restore: () => WalletAccount[]
-    /** For this session only: the next boot offers them again. */
-    dismiss: () => void
+    /** Hides them for `FOUND_ACCOUNTS_SNOOZE_MS`, across launches. Keeps their keys. */
+    snooze: () => void
+    /** Hides them on every later launch. Keeps their keys. */
+    decline: () => void
 }
 
 export const useFoundAccounts = (): UseFoundAccountsResult => {
     const foundAccounts = useAccountRecoveryStore(state => state.foundAccounts)
-    const isDismissed = useAccountRecoveryStore(
-        state => state.isFoundAccountsDismissed,
-    )
-    const dismiss = useAccountRecoveryStore(state => state.dismissFoundAccounts)
     const restore = useCallback(() => restoreFoundAccounts(), [])
+    const snooze = useCallback(
+        () => declineFoundAccounts(Date.now() + FOUND_ACCOUNTS_SNOOZE_MS),
+        [],
+    )
+    const decline = useCallback(() => declineFoundAccounts(null), [])
 
     return {
         foundAccounts,
-        isOffered: foundAccounts.length > 0 && !isDismissed,
+        isOffered: foundAccounts.length > 0,
         restore,
-        dismiss,
+        snooze,
+        decline,
     }
 }

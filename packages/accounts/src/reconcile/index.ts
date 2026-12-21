@@ -15,7 +15,12 @@ export {
     finishAccountRemovals,
     planAccountKeyRemoval,
 } from './accountKeyRemoval'
-export { buildFoundAccounts, restoreFoundAccounts } from './foundAccounts'
+export {
+    buildFoundAccounts,
+    declineFoundAccounts,
+    FOUND_ACCOUNTS_SNOOZE_MS,
+    restoreFoundAccounts,
+} from './foundAccounts'
 export {
     readFoundAccountNames,
     type FoundAccountName,

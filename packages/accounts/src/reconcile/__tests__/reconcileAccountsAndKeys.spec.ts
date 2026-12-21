@@ -33,6 +33,7 @@ import {
     rehydrateAccountsStore,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
+    useFoundAccountDeclinesStore,
 } from '../../store'
 import { buildFoundAccounts } from '../foundAccounts'
 import {
@@ -548,18 +549,59 @@ describe('reconcileAccountsAndKeys', () => {
         )
     })
 
-    test('offers the keys again on the next boot after the user said not now', async () => {
-        setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'])
-        await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
-        useAccountRecoveryStore.getState().dismissFoundAccounts()
-        expect(
-            useAccountRecoveryStore.getState().isFoundAccountsDismissed,
-        ).toBe(true)
+    describe('after the user declined the offer', () => {
+        const NOW = 1_800_000_000_000
+        const offeredIds = () =>
+            useAccountRecoveryStore.getState().foundAccounts.map(({ id }) => id)
 
-        await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+        beforeEach(() => {
+            vi.useFakeTimers({ now: NOW })
+            useFoundAccountDeclinesStore.getState().resetState()
+        })
 
-        const recovery = useAccountRecoveryStore.getState()
-        expect(recovery.foundAccounts).toHaveLength(1)
-        expect(recovery.isFoundAccountsDismissed).toBe(false)
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        test('does not offer a snoozed account until the snooze has passed', async () => {
+            setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'])
+            useFoundAccountDeclinesStore
+                .getState()
+                .declineKeys(['raw-1'], NOW + 1000)
+
+            await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+            expect(offeredIds()).toEqual([])
+
+            vi.setSystemTime(NOW + 1000)
+            await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+            expect(offeredIds()).toEqual(['found-raw-1'])
+        })
+
+        test('never offers an account declined for good, but offers a key found since', async () => {
+            setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'], ['raw-2'])
+            useFoundAccountDeclinesStore.getState().declineKeys(['raw-1'], null)
+
+            vi.setSystemTime(NOW + 365 * 24 * 60 * 60 * 1000)
+            await reconcileAccountsAndKeys({ undecodableKeyRecordCount: 0 })
+
+            expect(offeredIds()).toEqual(['found-raw-2'])
+        })
+
+        test('still reports and returns a declined account as found', async () => {
+            setKeystore(['seed'], ['key-a', 'seed'], ['raw-1'])
+            useFoundAccountDeclinesStore.getState().declineKeys(['raw-1'], null)
+
+            const result = await reconcileAccountsAndKeys({
+                undecodableKeyRecordCount: 0,
+            })
+
+            expect(result?.foundAccounts.map(({ id }) => id)).toEqual([
+                'found-raw-1',
+            ])
+            expect(
+                eventsFor('keystore-maintenance/reconcile-found-keys'),
+            ).toHaveLength(1)
+            expect(keyIds()).toContain('raw-1')
+        })
     })
 })

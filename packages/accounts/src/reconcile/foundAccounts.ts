@@ -12,6 +12,7 @@
 
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import {
     accountsChainAdapters,
@@ -31,6 +32,7 @@ import {
     backfillAccountRecords,
     useAccountRecoveryStore,
     useAccountsStore,
+    useFoundAccountDeclinesStore,
 } from '../store'
 import type { FoundAccountNames } from './foundAccountNames'
 
@@ -210,4 +212,24 @@ export const restoreFoundAccounts = (): WalletAccount[] => {
     }
     clearFoundAccounts()
     return kept
+}
+
+/** How long "not now" keeps the found accounts from being offered, in ms. */
+export const FOUND_ACCOUNTS_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * Stops offering the current found accounts until `until` (epoch ms), or for
+ * good when `null`. Their keys stay in the keystore; a key found later is
+ * still offered.
+ */
+export const declineFoundAccounts = (until: Nullable<number>): void => {
+    const { foundAccounts, clearFoundAccounts } =
+        useAccountRecoveryStore.getState()
+    const keyIds = foundAccounts.flatMap(account =>
+        Object.values(account.chains).flatMap(entry =>
+            entry?.keyPairId === undefined ? [] : [entry.keyPairId],
+        ),
+    )
+    useFoundAccountDeclinesStore.getState().declineKeys(keyIds, until)
+    clearFoundAccounts()
 }

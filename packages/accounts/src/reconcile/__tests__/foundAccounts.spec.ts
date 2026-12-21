@@ -27,9 +27,17 @@ import {
     type RecoveredKeyRecord,
 } from '../../chain-adapter'
 import type { WalletAccount } from '../../models'
-import { useAccountRecoveryStore, useAccountsStore } from '../../store'
+import {
+    useAccountRecoveryStore,
+    useAccountsStore,
+    useFoundAccountDeclinesStore,
+} from '../../store'
 import type { FoundAccountNames } from '../foundAccountNames'
-import { buildFoundAccounts, restoreFoundAccounts } from '../foundAccounts'
+import {
+    buildFoundAccounts,
+    declineFoundAccounts,
+    restoreFoundAccounts,
+} from '../foundAccounts'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -296,6 +304,51 @@ describe('restoreFoundAccounts', () => {
         const restored = restoreFoundAccounts()
 
         expect(restored.map(({ name }) => name)).toEqual(['raw-2'])
+    })
+})
+
+describe('declineFoundAccounts', () => {
+    const offered = (id: string) =>
+        buildTestAccount(
+            TEST_CUSTODY.local,
+            { [FAKE_CHAIN_ID]: { address: `ADDR-${id}`, keyPairId: id } },
+            { id: `account-${id}`, name: id },
+        )
+
+    beforeEach(() => {
+        useAccountsStore.setState({ accounts: [], preservedRecords: [] })
+        useAccountRecoveryStore.getState().resetState()
+        useFoundAccountDeclinesStore.getState().resetState()
+        getKeystoreStore().state.keys = [
+            rawKey('raw-1'),
+            rawKey('raw-2'),
+        ] as never
+        useAccountRecoveryStore.getState().setReconciliation({
+            foundAccounts: [offered('raw-1'), offered('raw-2')],
+            keylessAccountIds: [],
+        })
+    })
+
+    test.each([{ until: 1_800_000_000_000 }, { until: null }])(
+        'declines every offered key until $until and clears the offer',
+        ({ until }) => {
+            declineFoundAccounts(until)
+
+            expect(
+                useFoundAccountDeclinesStore.getState().declinedKeys,
+            ).toEqual({ 'raw-1': until, 'raw-2': until })
+            expect(useAccountRecoveryStore.getState().foundAccounts).toEqual([])
+        },
+    )
+
+    test('leaves the keystore and the accounts untouched', () => {
+        declineFoundAccounts(null)
+
+        expect(getKeystoreStore().state.keys.map(({ id }) => id)).toEqual([
+            'raw-1',
+            'raw-2',
+        ])
+        expect(useAccountsStore.getState().accounts).toEqual([])
     })
 })
 

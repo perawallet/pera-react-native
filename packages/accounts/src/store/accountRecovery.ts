@@ -24,11 +24,7 @@ export type AccountReconciliationResult = {
 
 type AccountRecoveryState = BaseStoreState &
     AccountReconciliationResult & {
-        /** For the session only: the next boot offers the found accounts again. */
-        isFoundAccountsDismissed: boolean
-        /** Also lifts a dismissal, since the result is of a new pass. */
         setReconciliation: (result: AccountReconciliationResult) => void
-        dismissFoundAccounts: () => void
         clearFoundAccounts: () => void
     }
 
@@ -37,7 +33,6 @@ const STORE_NAME = 'account-recovery-store'
 const initialState = {
     foundAccounts: [] as WalletAccount[],
     keylessAccountIds: [] as string[],
-    isFoundAccountsDismissed: false,
 }
 
 // In memory only: the boot pass recomputes it from the keystore every launch.
@@ -46,12 +41,7 @@ export const useAccountRecoveryStore: UseBoundStore<
 > = create<AccountRecoveryState>(set => ({
     ...initialState,
     setReconciliation: ({ foundAccounts, keylessAccountIds }) =>
-        set({
-            foundAccounts,
-            keylessAccountIds,
-            isFoundAccountsDismissed: false,
-        }),
-    dismissFoundAccounts: () => set({ isFoundAccountsDismissed: true }),
+        set({ foundAccounts, keylessAccountIds }),
     clearFoundAccounts: () => set({ foundAccounts: [] }),
     resetState: () => set(initialState),
 }))
