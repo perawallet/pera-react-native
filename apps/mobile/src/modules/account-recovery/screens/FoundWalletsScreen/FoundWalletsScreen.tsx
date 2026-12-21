@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PWButton, PWScreen, PWView } from '@components/core'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { ScreenHeader } from '@components/ScreenHeader'
@@ -18,13 +19,15 @@ import { useFoundWalletsScreen } from './useFoundWalletsScreen'
 import { useStyles } from './styles'
 
 export const FoundWalletsScreen = () => {
-    const styles = useStyles()
+    const insets = useSafeAreaInsets()
+    const styles = useStyles(insets)
     const { t } = useLanguage()
-    const { foundAccounts, handleRestore, handleNotNow } =
+    const { foundAccounts, handleRestore, handleNotNow, handleDoNotShowAgain } =
         useFoundWalletsScreen()
 
     return (
         <PWScreen
+            style={styles.screen}
             footer={
                 <PWView style={styles.footer}>
                     <PWButton
@@ -38,6 +41,14 @@ export const FoundWalletsScreen = () => {
                         title={t('account_recovery.found_wallets.not_now')}
                         onPress={handleNotNow}
                         testID='found_wallets_not_now_button'
+                    />
+                    <PWButton
+                        variant='secondary'
+                        title={t(
+                            'account_recovery.found_wallets.do_not_show_again',
+                        )}
+                        onPress={handleDoNotShowAgain}
+                        testID='found_wallets_do_not_show_again_button'
                     />
                 </PWView>
             }

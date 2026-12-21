@@ -42,9 +42,11 @@ import type { AccountRemovalTombstone, WalletAccount } from '../models'
 import {
     isAccountRemovalTombstoneStoreReadable,
     isAccountsStoreTrustedForDeletion,
+    isFoundAccountDeclined,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
+    useFoundAccountDeclinesStore,
     whenAccountsHydrationSettled,
 } from '../store'
 import { finishAccountRemovals } from './accountKeyRemoval'
@@ -257,9 +259,15 @@ export const reconcileAccountsAndKeys = async (
                     : new Map(),
         })
 
-        useAccountRecoveryStore
-            .getState()
-            .setReconciliation({ foundAccounts, keylessAccountIds })
+        const { declinedKeys } = useFoundAccountDeclinesStore.getState()
+        const now = Date.now()
+        // Reported in full below: a declined key is still one no account holds.
+        useAccountRecoveryStore.getState().setReconciliation({
+            foundAccounts: foundAccounts.filter(
+                account => !isFoundAccountDeclined(account, declinedKeys, now),
+            ),
+            keylessAccountIds,
+        })
 
         reportAccounts(ids.foundKeys(), foundAccounts)
         reportAccounts(

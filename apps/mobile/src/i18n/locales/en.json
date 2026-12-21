@@ -5482,6 +5482,7 @@
             "body_other": "Pera found {{count}} wallets on this device that aren't in your accounts list. Restore them to use them again.",
             "restore": "Restore",
             "not_now": "Not now",
+            "do_not_show_again": "Don't show again",
             "restored_toast": "Wallets restored",
             "restore_failed": "Couldn't restore your wallets. Please try again."
         },

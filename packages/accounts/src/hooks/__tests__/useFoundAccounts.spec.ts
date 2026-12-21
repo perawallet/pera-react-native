@@ -16,7 +16,12 @@ import { act, renderHook } from '@testing-library/react'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import { FAKE_CHAIN_ID } from '../../__tests__/fakeAccountsChain'
-import { useAccountRecoveryStore, useAccountsStore } from '../../store'
+import { FOUND_ACCOUNTS_SNOOZE_MS } from '../../reconcile'
+import {
+    useAccountRecoveryStore,
+    useAccountsStore,
+    useFoundAccountDeclinesStore,
+} from '../../store'
 import { useFoundAccounts } from '../useFoundAccounts'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
@@ -42,6 +47,7 @@ describe('useFoundAccounts', () => {
     beforeEach(() => {
         useAccountsStore.setState({ accounts: [] })
         useAccountRecoveryStore.getState().resetState()
+        useFoundAccountDeclinesStore.getState().resetState()
         getKeystoreStore().state.keys = [
             { id: 'raw-1', type: 'ed25519', metadata: {} },
         ] as never
@@ -68,16 +74,43 @@ describe('useFoundAccounts', () => {
         expect(result.current.foundAccounts).toEqual([found])
     })
 
-    test('stops offering them after dismiss', () => {
+    test('snooze ends the offer and declines its keys for the snooze period, keeping them', () => {
+        vi.useFakeTimers({ now: 1_800_000_000_000 })
         useAccountRecoveryStore.getState().setReconciliation({
             foundAccounts: [found],
             keylessAccountIds: [],
         })
         const { result } = renderHook(() => useFoundAccounts())
 
-        act(() => result.current.dismiss())
+        act(() => result.current.snooze())
 
         expect(result.current.isOffered).toBe(false)
+        expect(useFoundAccountDeclinesStore.getState().declinedKeys).toEqual({
+            'raw-1': 1_800_000_000_000 + FOUND_ACCOUNTS_SNOOZE_MS,
+        })
+        expect(getKeystoreStore().state.keys.map(({ id }) => id)).toEqual([
+            'raw-1',
+        ])
+        vi.useRealTimers()
+    })
+
+    test('decline ends the offer and declines its keys for good, keeping them', () => {
+        useAccountRecoveryStore.getState().setReconciliation({
+            foundAccounts: [found],
+            keylessAccountIds: [],
+        })
+        const { result } = renderHook(() => useFoundAccounts())
+
+        act(() => result.current.decline())
+
+        expect(result.current.isOffered).toBe(false)
+        expect(useFoundAccountDeclinesStore.getState().declinedKeys).toEqual({
+            'raw-1': null,
+        })
+        expect(getKeystoreStore().state.keys.map(({ id }) => id)).toEqual([
+            'raw-1',
+        ])
+        expect(useAccountsStore.getState().accounts).toEqual([])
     })
 
     test('restore adds the found accounts to the wallet and ends the offer', () => {

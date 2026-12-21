@@ -5482,6 +5482,7 @@
             "body_other": "Pera encontró {{count}} wallets en este dispositivo que no están en tu lista de cuentas. Restáuralas para volver a usarlas.",
             "restore": "Restaurar",
             "not_now": "Ahora no",
+            "do_not_show_again": "No volver a mostrar",
             "restored_toast": "Wallets restauradas",
             "restore_failed": "No se pudieron restaurar tus wallets. Inténtalo de nuevo."
         },

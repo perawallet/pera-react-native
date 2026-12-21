@@ -49,6 +49,7 @@ export {
     useAccountChainStateStore,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
+    useFoundAccountDeclinesStore,
     useHoldingsRefreshStore,
     useHiddenTokensStore,
     hiddenAssetIdsOf,

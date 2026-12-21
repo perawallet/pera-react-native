@@ -5509,6 +5509,7 @@
             "body_other": "A Pera encontrou {{count}} wallets neste dispositivo que não estão na sua lista de contas. Restaure-as para voltar a usá-las.",
             "restore": "Restaurar",
             "not_now": "Agora não",
+            "do_not_show_again": "Não mostrar novamente",
             "restored_toast": "Wallets restauradas",
             "restore_failed": "Não foi possível restaurar suas wallets. Tente novamente."
         },
