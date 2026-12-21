@@ -29,6 +29,8 @@ export type InboxAssetRowProps = {
     usdPrice: Nullable<Decimal>
     /** Lines under the amount, such as who sent it. */
     footer?: ReactNode
+    /** Draws the network on the icon, for lists not grouped by network. */
+    showChainBadge?: boolean
     /** Set while the list is selecting rows; undefined shows no checkbox. */
     isSelected?: boolean
     onPress: () => void
@@ -42,6 +44,7 @@ export const InboxAssetRow = ({
     amount,
     usdPrice,
     footer,
+    showChainBadge = false,
     isSelected,
     onPress,
     onLongPress,
@@ -51,6 +54,7 @@ export const InboxAssetRow = ({
         <AssetItemView
             asset={asset}
             chainId={scope.chainId}
+            showChainBadge={showChainBadge}
             subtitle={
                 <AssetAmount
                     chainId={scope.chainId}

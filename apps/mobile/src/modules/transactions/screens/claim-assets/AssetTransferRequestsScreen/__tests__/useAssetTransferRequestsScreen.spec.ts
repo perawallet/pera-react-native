@@ -193,7 +193,11 @@ describe('useAssetTransferRequestsScreen', () => {
     it('opens a waiting token on its own screen', () => {
         const { result } = render()
 
-        act(() => result.current.handleRowPress(rowOf(result, 'token|ethereum/mainnet|0xe')))
+        act(() =>
+            result.current.handleRowPress(
+                rowOf(result, 'token|ethereum/mainnet|0xe'),
+            ),
+        )
 
         expect(mocks.push).toHaveBeenCalledWith('Messages', {
             screen: 'TokenRequestDetail',
@@ -245,8 +249,14 @@ describe('useAssetTransferRequestsScreen', () => {
     it('ticks rows instead of opening them once a long-press starts selecting, and hides Reject All meanwhile', () => {
         const { result } = render()
 
-        act(() => result.current.handleRowLongPress(rowOf(result, 'claim|77|0')))
-        act(() => result.current.handleRowPress(rowOf(result, 'token|ethereum/mainnet|0xe')))
+        act(() =>
+            result.current.handleRowLongPress(rowOf(result, 'claim|77|0')),
+        )
+        act(() =>
+            result.current.handleRowPress(
+                rowOf(result, 'token|ethereum/mainnet|0xe'),
+            ),
+        )
 
         expect([...result.current.selectedKeys!]).toEqual([
             'claim|77|0',

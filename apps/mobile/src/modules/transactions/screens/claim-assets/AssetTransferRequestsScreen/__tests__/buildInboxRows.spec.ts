@@ -20,11 +20,7 @@ import {
     inboxRowUsdValue,
     type BuildInboxRowsInput,
 } from '../buildInboxRows'
-import type {
-    ClaimRow,
-    InboxRequestRow,
-    TokenRow,
-} from '../inboxRequestRow'
+import type { ClaimRow, InboxRequestRow, TokenRow } from '../inboxRequestRow'
 
 const ALGORAND = { chainId: 'algorand', networkId: 'mainnet' } as ChainScope
 const ETHEREUM = { chainId: 'ethereum', networkId: 'mainnet' } as ChainScope
@@ -92,7 +88,10 @@ describe('inboxRowUsdValue', () => {
     it("multiplies a token's display amount by its price", () => {
         expect(
             inboxRowUsdValue(
-                token(ETHEREUM, 'a', { amount: '200000', usdPrice: '0.00000015' }),
+                token(ETHEREUM, 'a', {
+                    amount: '200000',
+                    usdPrice: '0.00000015',
+                }),
             )?.toString(),
         ).toBe('0.03')
     })
@@ -190,11 +189,19 @@ describe('buildInboxRows', () => {
                     isValuedOnly: true,
                 }),
             ),
-        ).toEqual(['# algorand', 'claim|7', '# ethereum', 'token|ethereum|cheap'])
+        ).toEqual([
+            '# algorand',
+            'claim|7',
+            '# ethereum',
+            'token|ethereum|cheap',
+        ])
     })
 
     it('moves a token up once its price arrives', () => {
-        const before = [token(ETHEREUM, 'a', { usdPrice: '1' }), token(BASE, 'b')]
+        const before = [
+            token(ETHEREUM, 'a', { usdPrice: '1' }),
+            token(BASE, 'b'),
+        ]
         const after = [
             token(ETHEREUM, 'a', { usdPrice: '1' }),
             token(BASE, 'b', { usdPrice: '2' }),

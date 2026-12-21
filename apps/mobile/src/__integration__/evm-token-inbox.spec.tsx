@@ -45,6 +45,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import { getSwitchControl } from '@test-utils/rnw'
 import {
     resetTestDatabase,
     setupTestDatabase,
@@ -74,6 +75,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
 const LISTED = '0x8aD3c73F833d3F9A523aB01476625F269aEb7Cf0'
 const AIRDROP = '0x514B0000000000000000000000000000000046ca'
 const SPAM = '0x3333333333333333333333333333333333333333'
+const UNPRICED = '0x4444444444444444444444444444444444444444'
 
 const ACCOUNT: WalletAccount = {
     id: 'eth-inbox',
@@ -306,5 +308,76 @@ describe('Flow: tokens an Ethereum account never asked for wait in its inbox', (
         expect(
             await screen.findByText('asset_inbox.requests.empty_title'),
         ).toBeTruthy()
+    })
+
+    it('Given an unpriced token and a flagged one a price feed values, when the user keeps only tokens with a value and rejects the shown ones, then only the priced token is rejected and the rest wait', async () => {
+        await upsertAssets({
+            items: [token(UNPRICED, 'Unpriced Coin', 'unverified')],
+            scope: ETH_SCOPE,
+        })
+        await insertAssetHolding({
+            accountAddress: ETH_ADDRESS,
+            assetId: UNPRICED,
+            scope: ETH_SCOPE,
+            amount: new Decimal('1000000000000000000'),
+        })
+        await upsertAssetPrices({
+            prices: [{ assetId: SPAM, usdPrice: new Decimal('100') }],
+            scope: ETH_SCOPE,
+        })
+        const rowOrder = () =>
+            screen
+                .getAllByTestId(/^asset_row_0x[0-9a-fA-F]+$/)
+                .map(row => row.getAttribute('data-testid'))
+        openInbox()
+
+        await waitFor(() =>
+            expect(rowOrder()).toEqual([
+                `asset_row_${AIRDROP}`,
+                `asset_row_${UNPRICED}`,
+                `asset_row_${SPAM}`,
+            ]),
+        )
+
+        fireEvent.click(
+            getSwitchControl(screen.getByTestId('asset_inbox_valued_only')),
+        )
+
+        await waitFor(() =>
+            expect(rowOrder()).toEqual([`asset_row_${AIRDROP}`]),
+        )
+        const rejectShown = screen.getByTestId('asset_inbox_reject_all')
+        expect(rejectShown.textContent).toContain(
+            'asset_inbox.requests.reject_shown',
+        )
+
+        fireEvent.click(rejectShown)
+        fireEvent.click(
+            await screen.findByTestId('asset_inbox_reject_all_confirm'),
+        )
+
+        await waitFor(() =>
+            expect(
+                hiddenAssetIdsOf(
+                    useHiddenTokensStore.getState().hiddenTokens,
+                    ETH_ADDRESS,
+                    ETH_SCOPE,
+                ),
+            ).toEqual([AIRDROP]),
+        )
+        expect(
+            await screen.findByText('asset_inbox.requests.valued_empty_title'),
+        ).toBeTruthy()
+
+        fireEvent.click(
+            getSwitchControl(screen.getByTestId('asset_inbox_valued_only')),
+        )
+
+        await waitFor(() =>
+            expect(rowOrder()).toEqual([
+                `asset_row_${UNPRICED}`,
+                `asset_row_${SPAM}`,
+            ]),
+        )
     })
 })

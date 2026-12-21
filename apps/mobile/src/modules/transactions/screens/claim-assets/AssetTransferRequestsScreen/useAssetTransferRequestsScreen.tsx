@@ -127,15 +127,13 @@ export const useAssetTransferRequestsScreen =
 
         const claimRows = useMemo(
             () =>
-                backend.data.map(
-                    (request, index): ClaimRow => ({
-                        kind: 'claim',
-                        key: `claim|${request.asset.assetId}|${index}`,
-                        scope: backendScope,
-                        request,
-                        index,
-                    }),
-                ),
+                backend.data.map((request, index): ClaimRow => ({
+                    kind: 'claim',
+                    key: `claim|${request.asset.assetId}|${index}`,
+                    scope: backendScope,
+                    request,
+                    index,
+                })),
             [backend.data, backendScope],
         )
 

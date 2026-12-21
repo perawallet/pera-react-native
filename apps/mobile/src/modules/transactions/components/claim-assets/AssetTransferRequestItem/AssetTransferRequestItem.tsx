@@ -21,6 +21,8 @@ import { useAssetTransferRequestItem } from './useAssetTransferRequestItem'
 export type AssetTransferRequestItemProps = {
     item: AssetInboxRequest
     scope: ChainScope
+    /** Draws the network on the icon, for lists not grouped by network. */
+    showChainBadge?: boolean
     /** Set while the list is selecting rows; undefined shows no checkbox. */
     isSelected?: boolean
     onPress: () => void
@@ -30,6 +32,7 @@ export type AssetTransferRequestItemProps = {
 export const AssetTransferRequestItem = ({
     item,
     scope,
+    showChainBadge = false,
     isSelected,
     onPress,
     onLongPress,
@@ -49,6 +52,7 @@ export const AssetTransferRequestItem = ({
             scope={scope}
             amount={amount}
             usdPrice={usdValue}
+            showChainBadge={showChainBadge}
             isSelected={isSelected}
             onPress={onPress}
             onLongPress={onLongPress}
