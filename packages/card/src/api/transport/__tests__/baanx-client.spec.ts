@@ -27,6 +27,10 @@ vi.mock('@perawallet/wallet-core-config', () => ({
     }),
 }))
 vi.mock('@perawallet/wallet-core-kms', () => ({ hasSecret, withSecret }))
+// The real module needs the full config and ky, both mocked away above.
+vi.mock('@perawallet/wallet-core-shared', () => ({
+    parseRetryAfterMs: () => undefined,
+}))
 vi.mock('../baanx-error-log', () => ({ logBaanxRequestError: vi.fn() }))
 
 import { baanxDirectRequest, resetBaanxClients } from '../baanx-client'
@@ -39,6 +43,7 @@ type FakeRequest = { headers: Headers }
 const fakeJsonResponse = (body: unknown, status = 200) => ({
     status,
     statusText: 'OK',
+    headers: new Headers(),
     text: async () => JSON.stringify(body),
 })
 
@@ -189,6 +194,7 @@ describe('baanxDirectRequest', () => {
         clientCall.mockResolvedValue({
             status: 200,
             statusText: 'OK',
+            headers: new Headers(),
             blob: async () => new Blob(['csv']),
         })
 

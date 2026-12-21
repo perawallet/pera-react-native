@@ -2205,6 +2205,7 @@
             "dob_label": "Date de naissance JJ/MM/AAAA",
             "dob_invalid": "Saisissez une date valide (JJ/MM/AAAA)",
             "ssn_label": "Numéro de sécurité sociale (SSN)",
+            "tin_optional_label": "Numéro d’identification fiscale (facultatif)",
             "ssn_invalid": "Saisissez un numéro de sécurité sociale valide à 9 chiffres",
             "nationality_label": "Nationalité",
             "nationality_placeholder": "Sélectionner une nationalité",
@@ -2308,7 +2309,11 @@
             "contact_us": "Si vous avez des questions, n’hésitez pas à <0>nous contacter</0>",
             "error_title": "Une erreur est survenue",
             "error_body": "Nous n’avons pas pu démarrer la vérification. Veuillez réessayer.",
-            "open_link_error_body": "Nous n’avons pas pu ouvrir la page de vérification. Veuillez réessayer."
+            "open_link_error_body": "Nous n’avons pas pu ouvrir la page de vérification. Veuillez réessayer.",
+            "preparing_link": "Nous préparons votre lien de vérification. Cela peut prendre quelques minutes.",
+            "link_not_ready_body": "Votre lien de vérification n’est pas encore prêt. Veuillez réessayer dans quelques minutes.",
+            "unavailable_title": "Impossible de démarrer la vérification",
+            "unavailable_body": "Vos documents sont peut-être déjà en cours d’examen. Revenez ici pour consulter le résultat."
         },
         "card_on_other_account": {
             "title": "Votre Pera Card est liée à un autre compte",
@@ -2327,6 +2332,8 @@
             "documents_unverified_body": "Veuillez vérifier votre compte pour commencer à payer on-chain.",
             "documents_verify_button": "Vérifier votre compte",
             "documents_pending_body": "Votre vérification a été envoyée. Nous vous enverrons un e-mail dès qu’elle sera terminée.",
+            "documents_submitted_unconfirmed_body": "Si vous avez terminé l’envoi de vos documents, nous les examinons. Sinon, vous pouvez reprendre là où vous vous étiez arrêté.",
+            "documents_continue_verification_button": "Continuer la vérification",
             "documents_verified_body": "Votre identité a été vérifiée.",
             "documents_preparing_body": "Votre identité est vérifiée. Nous configurons votre compte, ce qui prend généralement quelques minutes.",
             "documents_preparing_slow_body": "Votre identité est vérifiée. Cela prend plus de temps que d’habitude. Réessayez dans quelques minutes.",

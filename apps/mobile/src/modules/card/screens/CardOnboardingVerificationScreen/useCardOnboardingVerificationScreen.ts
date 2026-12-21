@@ -14,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking, type AppStateStatus } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import {
+    CardVerificationSessionNotReadyError,
+    CardVerificationUnavailableError,
     hasCardSession,
     useCardStore,
     useOnboardingKycPoll,
@@ -36,6 +38,8 @@ import { useCardScope } from '../../hooks/useCardScope'
 export type UseCardOnboardingVerificationScreenResult = {
     /** Start request in flight — disables the CTA and shows its spinner. */
     isBusy: boolean
+    /** Baanx is still preparing the KYC link, which can take minutes. */
+    isPreparingLink: boolean
     /** Opens the hosted KYC session in the system browser and starts polling. */
     handleVerify: () => void
     handleLogout: () => void
@@ -47,15 +51,27 @@ export const useCardOnboardingVerificationScreen =
         const scope = useCardScope()
         const { t } = useLanguage()
         const navigation = useAppNavigation()
-        const { errorToast } = useToast()
+        const { errorToast, infoToast } = useToast()
         const showError = useCardErrorToast({
             titleKey: i18nKey('peraCard.verification.error_title'),
             bodyKey: i18nKey('peraCard.verification.error_body'),
         })
         const { handleLogout } = useCardOnboardingLogout()
         const onboardingId = useCardStore(state => state.onboardingId)
+        const setHasStartedKyc = useCardStore(state => state.setHasStartedKyc)
+        // Leaving the screen stops the wait for the link, which rejects the
+        // start; that is not a failure to report.
+        const isMountedRef = useRef(true)
+        useEffect(() => {
+            // Set here too: StrictMode runs the cleanup once before the real mount.
+            isMountedRef.current = true
+            return () => {
+                isMountedRef.current = false
+            }
+        }, [])
         // Polling starts only once a KYC session has been opened.
         const [hasStarted, setHasStarted] = useState(false)
+        const [isPreparingLink, setIsPreparingLink] = useState(false)
         // Pause the 4 s poll while another screen covers this one; the
         // AppState listener below already refetches on refocus from the KYC session.
         const isFocused = useIsFocused()
@@ -88,6 +104,7 @@ export const useCardOnboardingVerificationScreen =
                 try {
                     const { sessionUrl } = await startVerification.mutateAsync({
                         onboardingId,
+                        onPending: () => setIsPreparingLink(true),
                     })
                     // Guard before opening: a malformed/unopenable session URL
                     // must not arm the status poll — nothing was opened, so
@@ -104,12 +121,37 @@ export const useCardOnboardingVerificationScreen =
                     }
                     // oxlint-disable-next-line pera/no-unvalidated-open-url -- httpsUrlSchema + https check above
                     await Linking.openURL(sessionUrl)
+                    if (hasCardSession()) setHasStartedKyc(true)
                     // A retry after a give-up starts a fresh session, so the
                     // poll budget starts over too.
                     restartPolling()
                     setHasStarted(true)
                 } catch (error) {
+                    if (!isMountedRef.current) return
+                    if (error instanceof CardVerificationUnavailableError) {
+                        // Baanx starts no second session once the documents
+                        // are in, so the checklist stops asking to verify
+                        // from scratch. It also refuses for other reasons,
+                        // which its message names.
+                        setHasStartedKyc(true)
+                        infoToast(
+                            t('peraCard.verification.unavailable_title'),
+                            error.reason ??
+                                t('peraCard.verification.unavailable_body'),
+                        )
+                        navigation.navigate('CardOnboardingStatus')
+                        return
+                    }
+                    if (error instanceof CardVerificationSessionNotReadyError) {
+                        errorToast(
+                            t('peraCard.verification.error_title'),
+                            t('peraCard.verification.link_not_ready_body'),
+                        )
+                        return
+                    }
                     await showError(error)
+                } finally {
+                    setIsPreparingLink(false)
                 }
             }
             void startKyc()
@@ -117,6 +159,8 @@ export const useCardOnboardingVerificationScreen =
             startVerification,
             onboardingId,
             errorToast,
+            infoToast,
+            setHasStartedKyc,
             showError,
             restartPolling,
             navigation,
@@ -163,6 +207,8 @@ export const useCardOnboardingVerificationScreen =
         isPollingRef.current = hasStarted
         const refetchRef = useRef(refetch)
         refetchRef.current = refetch
+        const navigationRef = useRef(navigation)
+        navigationRef.current = navigation
         useEffect(() => {
             const subscription = AppState.addEventListener(
                 'change',
@@ -172,9 +218,16 @@ export const useCardOnboardingVerificationScreen =
                         nextAppState,
                     )
                     previousAppState.current = nextAppState
-                    if (isPollingRef.current && wasForeground) {
-                        void refetchRef.current()
+                    if (!isPollingRef.current || !wasForeground) return
+                    // Baanx keeps an account UNVERIFIED during the review, so
+                    // no state change will ever hand a signed-in user over:
+                    // coming back from the browser does.
+                    if (hasCardSession()) {
+                        setHasStarted(false)
+                        navigationRef.current.navigate('CardOnboardingStatus')
+                        return
                     }
+                    void refetchRef.current()
                 },
             )
             return () => subscription.remove()
@@ -182,6 +235,7 @@ export const useCardOnboardingVerificationScreen =
 
         return {
             isBusy: startVerification.isPending,
+            isPreparingLink,
             handleVerify,
             handleLogout,
             handleOpenSupport,

@@ -17,6 +17,7 @@ import { Linking } from 'react-native'
 import {
     clearCardSession,
     OnboardingStep,
+    setCardSession,
     useCardStore,
 } from '@perawallet/wallet-core-card'
 
@@ -70,6 +71,28 @@ const mockOnboardingDetails = (verificationState: string) =>
             ),
         ),
     )
+
+// An account Baanx created at the address step: signed in, with the verdict
+// read from GET /v1/user.
+const signInAs = async (verificationState: string) => {
+    useCardStore.getState().setOnboardingStep(OnboardingStep.Completed)
+    await setCardSession({
+        accessToken: 'test-access-token',
+        refreshToken: '',
+    })
+    server.use(
+        http.get('*/v1/user', () =>
+            HttpResponse.json(
+                { id: 'user_123', verificationState },
+                { status: 200 },
+            ),
+        ),
+        // No card yet, which also settles the "card on another account" check.
+        http.get('*/v1/card/status', () =>
+            HttpResponse.json({ message: 'Not found' }, { status: 404 }),
+        ),
+    )
+}
 
 describe('Flow: Card onboarding — identity verification', () => {
     beforeEach(async () => {
@@ -441,9 +464,8 @@ describe('Flow: Card onboarding — identity verification', () => {
         ).toBeNull()
     })
 
-    it('Given registration is complete, then the Connect a Pera Account button shows', async () => {
-        mockOnboardingDetails('VERIFIED')
-        useCardStore.getState().setOnboardingStep(OnboardingStep.Completed)
+    it('Given a verified account, then the Connect a Pera Account button shows', async () => {
+        await signInAs('VERIFIED')
 
         renderStatus()
 
@@ -454,9 +476,103 @@ describe('Flow: Card onboarding — identity verification', () => {
         )
     })
 
-    it('Given a funding source is already connected, then the row shows it as done', async () => {
-        mockOnboardingDetails('VERIFIED')
+    it('Given an account created before KYC, when Baanx refuses a second session, then the checklist stops asking to verify from scratch', async () => {
+        await signInAs('UNVERIFIED')
+        server.use(
+            http.get('*/v1/user/verification', () =>
+                HttpResponse.json(
+                    { message: 'User verification is already in progress' },
+                    { status: 409 },
+                ),
+            ),
+        )
+
+        renderFlow()
+        fireEvent.click(screen.getByTestId('card-onboarding-verification-cta'))
+
+        await waitFor(() =>
+            expect(screen.getByTestId('card-onboarding-status')).toBeTruthy(),
+        )
+        expect(Linking.openURL).not.toHaveBeenCalled()
+        // No claim that the documents are in (Baanx refuses for other reasons
+        // too), no request to verify from scratch, and a way back into KYC.
+        await waitFor(() =>
+            expect(
+                screen.getByTestId('card-onboarding-status-documents-continue'),
+            ).toBeTruthy(),
+        )
+        expect(
+            screen.queryByTestId('card-onboarding-status-documents-verify'),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId('card-onboarding-status-connect-cta'),
+        ).toBeNull()
+    })
+
+    it('Given an account created before KYC, when Verify is pressed, then the session comes from the signed-in endpoint', async () => {
+        await signInAs('UNVERIFIED')
+        const preAuthStart = vi.fn()
+        server.use(
+            http.get('*/v1/user/verification', () =>
+                HttpResponse.json({ sessionUrl: SESSION_URL }, { status: 200 }),
+            ),
+            http.post('*/v1/auth/register/verification', () => {
+                preAuthStart()
+                return HttpResponse.json(
+                    { sessionUrl: SESSION_URL },
+                    { status: 200 },
+                )
+            }),
+        )
+
+        renderFlow()
+        fireEvent.click(screen.getByTestId('card-onboarding-verification-cta'))
+
+        await waitFor(() =>
+            expect(Linking.openURL).toHaveBeenCalledWith(SESSION_URL),
+        )
+        expect(preAuthStart).not.toHaveBeenCalled()
+        // Baanx still reads UNVERIFIED after the documents go in, so the
+        // checklist no longer asks to verify from scratch.
+        expect(useCardStore.getState().hasStartedKyc).toBe(true)
+    })
+
+    it('Given KYC was started for an account, then the checklist says the documents may be under review and offers to continue', async () => {
+        await signInAs('UNVERIFIED')
+        useCardStore.getState().setHasStartedKyc(true)
+
+        renderStatus()
+
+        await waitFor(() =>
+            expect(
+                screen.getByTestId('card-onboarding-status-documents-continue'),
+            ).toBeTruthy(),
+        )
+        expect(
+            screen.queryByTestId('card-onboarding-status-documents-verify'),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId('card-onboarding-status-connect-cta'),
+        ).toBeNull()
+    })
+
+    it('Given a completed registration whose session is gone, then the checklist asks for a sign-in and unlocks nothing', async () => {
         useCardStore.getState().setOnboardingStep(OnboardingStep.Completed)
+
+        renderStatus()
+
+        await waitFor(() =>
+            expect(
+                screen.getByTestId('card-onboarding-status-documents-sign-in'),
+            ).toBeTruthy(),
+        )
+        expect(
+            screen.queryByTestId('card-onboarding-status-connect-cta'),
+        ).toBeNull()
+    })
+
+    it('Given a funding source is already connected, then the row shows it as done', async () => {
+        await signInAs('VERIFIED')
         useCardStore
             .getState()
             .setConnectedFundingSourceAddress(

@@ -2205,6 +2205,7 @@
             "dob_label": "Fecha de nacimiento DD/MM/AAAA",
             "dob_invalid": "Introduce una fecha válida (DD/MM/AAAA)",
             "ssn_label": "Número de Seguro Social (SSN)",
+            "tin_optional_label": "Número de identificación fiscal (opcional)",
             "ssn_invalid": "Introduce un número de Seguro Social válido de 9 dígitos",
             "nationality_label": "Nacionalidad",
             "nationality_placeholder": "Selecciona la nacionalidad",
@@ -2308,7 +2309,11 @@
             "contact_us": "Si tienes alguna pregunta, no dudes en <0>contactarnos</0>",
             "error_title": "Algo salió mal",
             "error_body": "No pudimos iniciar la verificación. Vuelve a intentarlo.",
-            "open_link_error_body": "No pudimos abrir la página de verificación. Vuelve a intentarlo."
+            "open_link_error_body": "No pudimos abrir la página de verificación. Vuelve a intentarlo.",
+            "preparing_link": "Estamos preparando tu enlace de verificación. Esto puede tardar unos minutos.",
+            "link_not_ready_body": "Tu enlace de verificación aún no está listo. Vuelve a intentarlo en unos minutos.",
+            "unavailable_title": "No se puede iniciar la verificación",
+            "unavailable_body": "Es posible que tus documentos ya estén en revisión. Consulta aquí el resultado."
         },
         "card_on_other_account": {
             "title": "Tu Pera Card está vinculada a otra cuenta",
@@ -2327,6 +2332,8 @@
             "documents_unverified_body": "Verifica tu cuenta para empezar a gastar on-chain.",
             "documents_verify_button": "Verificar tu cuenta",
             "documents_pending_body": "Se ha enviado tu verificación. Te avisaremos por correo cuando esté completa.",
+            "documents_submitted_unconfirmed_body": "Si terminaste de enviar tus documentos, ya los estamos revisando. Si no, puedes continuar donde lo dejaste.",
+            "documents_continue_verification_button": "Continuar verificación",
             "documents_verified_body": "Tu identidad ha sido verificada.",
             "documents_preparing_body": "Tu identidad está verificada. Estamos configurando tu cuenta, lo que suele tardar unos minutos.",
             "documents_preparing_slow_body": "Tu identidad está verificada. Está tardando más de lo habitual. Vuelve a intentarlo en unos minutos.",

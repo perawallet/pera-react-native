@@ -19,6 +19,7 @@ import {
 import { getPeraServicesConfig } from '@perawallet/wallet-core-config'
 import { getCardApiError, isConflictError, isDuplicateError } from '../errors'
 import { getCardTransport } from '../transport'
+import { awaitVerificationSessionResponse } from '../verification-session'
 import { OnboardingPhase, VerificationState } from '../../models'
 import type {
     AdditionalDetailsInput,
@@ -179,24 +180,39 @@ export const submitAdditionalDetails = async (
     return toRegisterStepResult(response)
 }
 
+/**
+ * Baanx allows 3 session requests a minute here, so a 202 is asked again at
+ * this pace rather than after its 1-second `Retry-After`.
+ */
+const REGISTER_VERIFICATION_RETRY_MS = 20_000
+
 export type StartRegisterVerificationParams = ScopeParams & {
     onboardingId: string
+    /** Called once if Baanx is still preparing the link. */
+    onPending?: () => void
 }
 /**
- * Starts the onboarding KYC session once every form is in (after the address,
- * or the mailing address for a US resident shipping elsewhere). Pre-auth: only
- * the client key is required. The caller opens the returned `sessionUrl`, then
- * polls `fetchOnboardingDetails` for the `verificationState` to transition.
+ * Starts the onboarding KYC session for a record Baanx has not turned into an
+ * account yet; once the address step answers a token, the authenticated
+ * `fetchVerificationSession` takes over. Pre-auth: only the client key is
+ * required. The caller opens the returned `sessionUrl`, then polls
+ * `fetchOnboardingDetails` for the `verificationState` to transition.
  */
 export const startRegisterVerification = async (
     params: StartRegisterVerificationParams,
 ): Promise<KycSession> => {
-    const response = await getCardTransport().request({
-        scope: params.scope,
-        method: 'POST',
-        path: '/v1/auth/register/verification',
-        data: { onboardingId: params.onboardingId },
+    const response = await awaitVerificationSessionResponse({
+        send: () =>
+            getCardTransport().request({
+                scope: params.scope,
+                method: 'POST',
+                path: '/v1/auth/register/verification',
+                data: { onboardingId: params.onboardingId },
+                signal: params.signal,
+            }),
+        minRetryMs: REGISTER_VERIFICATION_RETRY_MS,
         signal: params.signal,
+        onPending: params.onPending,
     })
     return registerVerificationResponseSchema.parse(response.data)
 }
@@ -277,7 +293,10 @@ export const fetchOnboardingDetails = async (
 
 export type SubmitAddressParams = ScopeParams & { address: AddressInput }
 export type SubmitAddressResult = {
-    /** Usually null: the session comes from the login once KYC verifies. */
+    /**
+     * The new account's token; null for a US resident who still owes the
+     * mailing step, or when Baanx leaves the session to the login after KYC.
+     */
     accessToken: Nullable<string>
     onboardingId: string
     /** Permanent user id (`user.id`); null until Baanx returns the user block. */

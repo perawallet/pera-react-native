@@ -66,6 +66,8 @@ vi.mock('../useOnboardingDetailsQuery', () => ({
 
 let mockIsAuthenticated = false
 let mockUserVerificationState: string | undefined
+let mockUserDataUpdatedAt = 0
+let mockUserErrorUpdatedAt = 0
 let mockUserQueryOptions: Omit<MockQueryOptions, 'onboardingId'> | undefined
 vi.mock('../useCardSession', () => ({
     useCardSession: () => ({ isAuthenticated: mockIsAuthenticated }),
@@ -86,8 +88,8 @@ vi.mock('../useCardUserQuery', () => ({
                       },
             isLoading: false,
             refetch: mockRefetch,
-            dataUpdatedAt: 0,
-            errorUpdatedAt: 0,
+            dataUpdatedAt: mockUserDataUpdatedAt,
+            errorUpdatedAt: mockUserErrorUpdatedAt,
         }
     },
 }))
@@ -142,6 +144,8 @@ beforeEach(() => {
     mockOnboardingId = 'mock-onboarding-id'
     mockIsAuthenticated = false
     mockUserVerificationState = undefined
+    mockUserDataUpdatedAt = 0
+    mockUserErrorUpdatedAt = 0
     mockUserQueryOptions = undefined
     vi.useRealTimers()
 })
@@ -415,6 +419,47 @@ describe.each(SCOPES)('useOnboardingKycPoll ($chainId)', SCOPE => {
         }
 
         expect(result.current.hasPollTimedOut).toBe(true)
+    })
+
+    it('keeps watching a signed-in UNVERIFIED user, whom Baanx leaves that way during the review', () => {
+        mockIsAuthenticated = true
+        mockUserVerificationState = 'UNVERIFIED'
+        const { result, rerender } = renderHook(() =>
+            useOnboardingKycPoll(SCOPE),
+        )
+
+        for (let poll = 1; poll <= 30; poll += 1) {
+            mockUserDataUpdatedAt = poll
+            act(() => rerender())
+        }
+
+        expect(result.current.hasPollTimedOut).toBe(false)
+        const interval = mockUserQueryOptions?.refetchInterval
+        expect(
+            typeof interval === 'function'
+                ? interval({
+                      state: { data: { verificationState: 'UNVERIFIED' } },
+                  })
+                : interval,
+        ).not.toBe(false)
+    })
+
+    it('forgets a failure give-up once a signed-in UNVERIFIED read works again', () => {
+        mockIsAuthenticated = true
+        mockUserVerificationState = 'UNVERIFIED'
+        const { result, rerender } = renderHook(() =>
+            useOnboardingKycPoll(SCOPE),
+        )
+        for (const timestamp of [1, 2, 3]) {
+            mockUserErrorUpdatedAt = timestamp
+            act(() => rerender())
+        }
+        expect(result.current.hasPollTimedOut).toBe(true)
+
+        mockUserDataUpdatedAt = 10
+        act(() => rerender())
+
+        expect(result.current.hasPollTimedOut).toBe(false)
     })
 
     it('gives up after the record stays unmodelled (unknown) for the poll budget', () => {

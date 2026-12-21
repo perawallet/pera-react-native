@@ -245,6 +245,34 @@ describe('onboarding endpoints', () => {
         )
     })
 
+    it('asks for a pending KYC link at the pace its rate limit allows', async () => {
+        vi.useFakeTimers()
+        request
+            .mockResolvedValueOnce({
+                data: { sessionUrl: null },
+                status: 202,
+                retryAfterMs: 1000,
+            })
+            .mockResolvedValueOnce({
+                data: { sessionUrl: 'https://kyc.example/session' },
+                status: 200,
+            })
+
+        const result = startRegisterVerification({
+            onboardingId: 'ob_1',
+            scope: ALGORAND_MAINNET,
+        })
+        await vi.advanceTimersByTimeAsync(19_999)
+        expect(request).toHaveBeenCalledTimes(1)
+        await vi.advanceTimersByTimeAsync(1)
+
+        await expect(result).resolves.toEqual({
+            sessionUrl: 'https://kyc.example/session',
+        })
+        expect(request).toHaveBeenCalledTimes(2)
+        vi.useRealTimers()
+    })
+
     it('fetches onboarding details and maps the verification state', async () => {
         request.mockResolvedValue({
             data: { id: 'ob_1', verificationState: 'PENDING' },

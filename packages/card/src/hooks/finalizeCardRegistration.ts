@@ -61,6 +61,7 @@ export const finalizeCardRegistration = async ({
     const store = useCardStore.getState()
     store.setOnboardingStep(OnboardingStep.Completed)
     store.clearLoginSecrets()
+    store.setOnboardingTaxId(null)
     if (userId !== null) {
         store.adoptCardUser(userId)
         await linkStashedOnboardingConsent({ userId, scope })

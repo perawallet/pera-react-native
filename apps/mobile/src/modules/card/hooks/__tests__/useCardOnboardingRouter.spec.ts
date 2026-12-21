@@ -93,7 +93,7 @@ describe('useCardOnboardingRouter', () => {
         expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus')
     })
 
-    it('goes to the checklist once a session exists', () => {
+    it('starts KYC from its entry screen when the last form created the account', () => {
         mockSession.hasSession = true
         const { result } = renderHook(() => useCardOnboardingRouter())
 
@@ -102,6 +102,30 @@ describe('useCardOnboardingRouter', () => {
         })
 
         expect(route.step).toBe(OnboardingStep.Completed)
+        expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingVerification')
+    })
+
+    it.each([
+        ['the documents are already in', VerificationState.Pending],
+        ['Baanx has verified the identity', VerificationState.Verified],
+    ])('goes to the checklist for an account when %s', (_label, state) => {
+        mockSession.hasSession = true
+        const { result } = renderHook(() => useCardOnboardingRouter())
+
+        result.current.goToNextStep({
+            localStep: OnboardingStep.Verification,
+            verificationState: state,
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus')
+    })
+
+    it('goes to the checklist for an account met anywhere but its last form', () => {
+        mockSession.hasSession = true
+        const { result } = renderHook(() => useCardOnboardingRouter())
+
+        result.current.goToNextStep({ localStep: OnboardingStep.Completed })
+
         expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus')
     })
 })

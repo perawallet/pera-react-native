@@ -83,6 +83,10 @@ export {
 export { CardOrderNotVerifiedError } from './api/card'
 export { CardTaxIdInvalidError } from './api/user'
 export {
+    CardVerificationSessionNotReadyError,
+    CardVerificationUnavailableError,
+} from './api/verification-session'
+export {
     CardEscrowNotConfiguredError,
     CardOwnerMismatchError,
 } from './api/escrow'

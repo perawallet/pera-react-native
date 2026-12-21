@@ -53,7 +53,9 @@ const SCREEN_BY_STEP: Record<OnboardingStep, OnboardingRoute['screen']> = {
 /**
  * Maps the package's `resolveOnboardingStep` to a screen. At the KYC step the
  * checklist takes over once there is nothing left to start: KYC submitted or
- * decided, or the account already exists.
+ * decided, or the account already exists. The exception is the last form,
+ * whose answer creates the account: KYC then starts from its entry screen, as
+ * it does for a record, instead of one tap further on the checklist.
  */
 export const getOnboardingNextRoute = (
     input: OnboardingRouteInput,
@@ -64,6 +66,11 @@ export const getOnboardingNextRoute = (
         (isKycSubmitted(input.verificationState) ||
             input.verificationState === VerificationState.Rejected ||
             input.phase === OnboardingPhase.Account)
+    const isStartingKyc =
+        step === OnboardingStep.Completed &&
+        input.localStep === OnboardingStep.Verification &&
+        input.verificationState === null
+    if (isStartingKyc) return { screen: 'CardOnboardingVerification', step }
     return {
         screen: isAwaitingKyc ? 'CardOnboardingStatus' : SCREEN_BY_STEP[step],
         step,

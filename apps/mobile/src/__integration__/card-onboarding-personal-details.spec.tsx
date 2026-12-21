@@ -64,18 +64,32 @@ const pickOption = async (fieldTestId: string, optionKey: string) => {
     )
 }
 
-// Employment has no server prefill, so every complete form picks it.
-const pickEmployment = async () => {
+const TIN = 'AB123456C'
+
+// Employment has no server prefill, so every complete form picks it. The TIN
+// is optional and filled unless a test leaves it out; a US resident gives the
+// SSN in its place.
+const fillUnprefilledFields = async ({
+    isUsResident = false,
+    hasTin = true,
+}: { isUsResident?: boolean; hasTin?: boolean } = {}) => {
     await pickOption('card-onboarding-employment-status-field', 'employed')
     await pickOption(
         'card-onboarding-employment-sector-field',
         'informationTechnology',
     )
+    if (isUsResident || !hasTin) return
+    fireEvent.change(screen.getByTestId('card-onboarding-personal-tin-input'), {
+        target: { value: TIN },
+    })
 }
 
 // Fill only the name + date fields, leaving nationality to the preselect. The
 // form appears once the onboarding record has answered, so wait for it.
-const fillNameAndDob = async () => {
+const fillNameAndDob = async (options?: {
+    isUsResident?: boolean
+    hasTin?: boolean
+}) => {
     fireEvent.change(
         await screen.findByTestId('card-onboarding-first-name-input'),
         { target: { value: 'John' } },
@@ -87,7 +101,7 @@ const fillNameAndDob = async () => {
     fireEvent.change(screen.getByTestId('card-onboarding-dob-input'), {
         target: { value: '27021986' },
     })
-    await pickEmployment()
+    await fillUnprefilledFields(options)
 }
 
 // Fill the name + date fields and pick the UK as nationality so the form validates.
@@ -168,7 +182,11 @@ describe('Flow: Card onboarding — personal details', () => {
             countryOfBirth: 'GB',
             employmentStatus: 'employed',
             employmentSector: 'informationTechnology',
+            // The issuing country preselects from the residence.
+            tin: TIN,
+            tinCountry: 'GB',
         })
+        expect(body).not.toHaveProperty('ssn')
         expect(body).not.toHaveProperty('middleName')
         expect(body).not.toHaveProperty('additionalNationalities')
         expect(body).not.toHaveProperty('portugalInvestmentScheme')
@@ -236,7 +254,7 @@ describe('Flow: Card onboarding — personal details', () => {
 
         // The server-confirmed identity fields are populated from the record.
         await screen.findByTestId('card-onboarding-first-name-input')
-        await pickEmployment()
+        await fillUnprefilledFields()
         await waitFor(() =>
             expect(
                 screen
@@ -251,7 +269,7 @@ describe('Flow: Card onboarding — personal details', () => {
             // Server ISO datetime is shown in the masked DD/MM/YYYY format.
         ).toBe('08/11/1997')
 
-        // Prefill plus the employment picks make the form valid, no typing needed.
+        // Prefill, the employment picks and the TIN make the form valid.
         const confirm = () =>
             screen.getByTestId('card-onboarding-personal-details-confirm')
         await waitFor(() => expect(isElementDisabled(confirm())).toBe(false))
@@ -268,6 +286,34 @@ describe('Flow: Card onboarding — personal details', () => {
         })
     })
 
+    it('Given no TIN is entered, then Continue still works, its country is never asked for and none is posted', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(
+                '*/v1/auth/register/personal-details',
+                async ({ request }) => {
+                    body = (await request.json()) as Record<string, unknown>
+                    return HttpResponse.json({}, { status: 200 })
+                },
+            ),
+        )
+
+        renderFlow()
+        await fillNameAndDob({ hasTin: false })
+
+        expect(
+            screen.queryByTestId('card-onboarding-personal-tin-country-field'),
+        ).toBeNull()
+        const confirm = () =>
+            screen.getByTestId('card-onboarding-personal-details-confirm')
+        await waitFor(() => expect(isElementDisabled(confirm())).toBe(false))
+        fireEvent.click(confirm())
+
+        await waitFor(() => expect(body).toBeDefined())
+        expect(body).not.toHaveProperty('tin')
+        expect(body).not.toHaveProperty('tinCountry')
+    })
+
     it('Given a US resident, then the SSN is required and posted as nine digits', async () => {
         useCardStore.getState().setCountryIso('US')
         let body: Record<string, unknown> | undefined
@@ -282,7 +328,7 @@ describe('Flow: Card onboarding — personal details', () => {
         )
 
         renderFlow()
-        await fillNameAndDob()
+        await fillNameAndDob({ isUsResident: true })
 
         // Nationality and birth country preselect from the residence (US), so
         // the SSN is the only thing holding Continue back.
@@ -308,6 +354,10 @@ describe('Flow: Card onboarding — personal details', () => {
                 ssn: '123456789',
             }),
         )
+        expect(body).not.toHaveProperty('tin')
+        expect(
+            screen.queryByTestId('card-onboarding-personal-tin-input'),
+        ).toBeNull()
     })
 
     it('Given a Portugal resident with a middle name and a second nationality, when Continue is pressed, then all of them post', async () => {

@@ -15,6 +15,10 @@ import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AppState, Linking } from 'react-native'
 import { config } from '@perawallet/wallet-core-config'
+import {
+    CardVerificationSessionNotReadyError,
+    CardVerificationUnavailableError,
+} from '@perawallet/wallet-core-card'
 
 // Mutable capability map: mutate `mockCapabilities` per test to simulate the
 // native-shaped (inAppWebView: true) and web-shaped (false) route capability
@@ -28,6 +32,8 @@ vi.mock('@routes/capabilities', () => ({
 }))
 
 const mockStartMutateAsync = vi.fn()
+const mockSetHasStartedKyc = vi.fn()
+const mockInfoToast = vi.fn()
 const mockRefetch = vi.fn()
 const mockRestartPolling = vi.fn()
 let mockOnboardingId: string | null = 'mock-onboarding-id'
@@ -77,8 +83,15 @@ vi.mock('@perawallet/wallet-core-card', async () => {
             reset: vi.fn(),
         }),
         useCardStore: (
-            selector: (state: { onboardingId: string | null }) => unknown,
-        ) => selector({ onboardingId: mockOnboardingId }),
+            selector: (state: {
+                onboardingId: string | null
+                setHasStartedKyc: typeof mockSetHasStartedKyc
+            }) => unknown,
+        ) =>
+            selector({
+                onboardingId: mockOnboardingId,
+                setHasStartedKyc: mockSetHasStartedKyc,
+            }),
         hasCardSession: () => mockHasSession,
     }
 })
@@ -117,7 +130,7 @@ vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
         successToast: vi.fn(),
         errorToast: mockErrorToast,
-        infoToast: vi.fn(),
+        infoToast: mockInfoToast,
         showToast: vi.fn(),
     }),
 }))
@@ -179,6 +192,7 @@ describe('useCardOnboardingVerificationScreen', () => {
 
         expect(mockStartMutateAsync).toHaveBeenCalledWith({
             onboardingId: 'mock-onboarding-id',
+            onPending: expect.any(Function),
         })
     })
 
@@ -208,6 +222,7 @@ describe('useCardOnboardingVerificationScreen', () => {
 
         expect(mockStartMutateAsync).toHaveBeenCalledWith({
             onboardingId: null,
+            onPending: expect.any(Function),
         })
         expect(mockNavigate).not.toHaveBeenCalledWith(
             'CardOnboardingEmailVerify',
@@ -340,6 +355,123 @@ describe('useCardOnboardingVerificationScreen', () => {
         await startVerification(result)
     })
 
+    it('says the link is being prepared while Baanx holds it back', async () => {
+        let resolveSession: (session: { sessionUrl: string }) => void = () => {}
+        mockStartMutateAsync.mockImplementationOnce(
+            ({ onPending }: { onPending: () => void }) => {
+                onPending()
+                return new Promise(resolve => {
+                    resolveSession = resolve
+                })
+            },
+        )
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        act(() => {
+            result.current.handleVerify()
+        })
+        await waitFor(() => expect(result.current.isPreparingLink).toBe(true))
+
+        await act(async () => {
+            resolveSession({ sessionUrl: SESSION_URL })
+        })
+
+        await waitFor(() => expect(result.current.isPreparingLink).toBe(false))
+        expect(Linking.openURL).toHaveBeenCalledWith(SESSION_URL)
+    })
+
+    it('asks to try again later when the link never became ready', async () => {
+        mockStartMutateAsync.mockRejectedValueOnce(
+            new CardVerificationSessionNotReadyError(),
+        )
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        await act(async () => {
+            result.current.handleVerify()
+        })
+
+        await waitFor(() =>
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'peraCard.verification.error_title',
+                'peraCard.verification.link_not_ready_body',
+            ),
+        )
+        expect(Linking.openURL).not.toHaveBeenCalled()
+    })
+
+    it('marks KYC as started and returns to the checklist when Baanx refuses a second session', async () => {
+        mockStartMutateAsync.mockRejectedValueOnce(
+            new CardVerificationUnavailableError(
+                'User verification is already in progress',
+            ),
+        )
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        await act(async () => {
+            result.current.handleVerify()
+        })
+
+        await waitFor(() =>
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'peraCard.verification.unavailable_title',
+                'User verification is already in progress',
+            ),
+        )
+        expect(mockSetHasStartedKyc).toHaveBeenCalledWith(true)
+        expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus')
+        expect(mockErrorToast).not.toHaveBeenCalled()
+    })
+
+    it('falls back to its own wording when Baanx gives no reason for the refusal', async () => {
+        mockStartMutateAsync.mockRejectedValueOnce(
+            new CardVerificationUnavailableError(),
+        )
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        await act(async () => {
+            result.current.handleVerify()
+        })
+
+        await waitFor(() =>
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'peraCard.verification.unavailable_title',
+                'peraCard.verification.unavailable_body',
+            ),
+        )
+    })
+
+    it('says nothing when the wait for the link ends because the screen closed', async () => {
+        let rejectStart: (error: Error) => void = () => {}
+        mockStartMutateAsync.mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectStart = reject
+                }),
+        )
+        const { result, unmount } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+        act(() => {
+            result.current.handleVerify()
+        })
+
+        unmount()
+        await act(async () => {
+            rejectStart(new Error('aborted'))
+        })
+
+        expect(mockErrorToast).not.toHaveBeenCalled()
+        expect(mockInfoToast).not.toHaveBeenCalled()
+    })
+
     it("surfaces Baanx's own error message when starting fails with a response body", async () => {
         mockStartMutateAsync.mockRejectedValueOnce({
             response: { status: 400 },
@@ -438,6 +570,35 @@ describe('useCardOnboardingVerificationScreen', () => {
         })
 
         expect(mockRefetch).toHaveBeenCalled()
+    })
+
+    it('hands a signed-in user to the checklist on returning from the browser, since no state change will', async () => {
+        mockHasSession = true
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+        await startVerification(result)
+        mockRefetch.mockClear()
+
+        act(() => {
+            appStateListener?.('background')
+            appStateListener?.('active')
+        })
+
+        expect(mockSetHasStartedKyc).toHaveBeenCalledWith(true)
+        expect(mockNavigate).toHaveBeenCalledWith('CardOnboardingStatus')
+        expect(mockPollOptions?.enabled).toBe(false)
+        expect(mockRefetch).not.toHaveBeenCalled()
+    })
+
+    it('does not mark KYC as started for a record that is not an account yet', async () => {
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+
+        await startVerification(result)
+
+        expect(mockSetHasStartedKyc).not.toHaveBeenCalled()
     })
 
     it('wires logout and the support link', () => {

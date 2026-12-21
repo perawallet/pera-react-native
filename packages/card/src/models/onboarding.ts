@@ -139,6 +139,13 @@ export type PersonalDetailsInput = {
     employmentStatus?: string
     /** US residents only. */
     ssn?: string
+    /**
+     * Anyone else's tax identification number, when they gave one: at most 20
+     * characters, always with `tinCountry`, the ISO 3166-1 alpha-2 of the
+     * issuing country, never `US`.
+     */
+    tin?: string
+    tinCountry?: string
 }
 
 /** Occupation key that requires `occupationOther`. */
@@ -320,6 +327,8 @@ const isValidPastDob = (value: string): boolean => {
 const MIDDLE_NAME_REGEX = /^[\p{L}\p{M} '’-]*$/u
 const MIDDLE_NAME_MAX_LENGTH = 50
 const MAX_ADDITIONAL_NATIONALITIES = 2
+/** Baanx stores at most this many characters of a tax identification number. */
+const TIN_MAX_LENGTH = 20
 
 /** Validation for the personal-details onboarding step. */
 const personalDetailsBaseSchema = z.object({
@@ -347,14 +356,41 @@ const personalDetailsBaseSchema = z.object({
     employmentSector: z.string(),
     /** Display format `XXX-XX-XXXX`; empty unless the residence is the US. */
     ssn: z.string(),
+    /** Optional; empty means none. A US resident gives the SSN instead. */
+    tin: z.string().trim().max(TIN_MAX_LENGTH),
+    tinCountry: z.string(),
 })
 
 const SSN_DISPLAY_PATTERN = /^\d{3}-\d{2}-\d{4}$/
 
+type TaxIdIssueContext = Pick<z.RefinementCtx, 'addIssue'>
+
+/** The country that issued a TIN, which Baanx refuses to be the US. */
+const addTinCountryIssues = (
+    values: { tinCountry: string },
+    ctx: TaxIdIssueContext,
+): void => {
+    if (values.tinCountry.length !== 2) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tinCountry'],
+            message: 'tin-country-required',
+        })
+    } else if (values.tinCountry === US_ISO) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tinCountry'],
+            message: 'tin-country-unsupported',
+        })
+    }
+}
+
 /**
- * Baanx requires the SSN only for US residents, so the requirement is decided
- * by the residence rather than by the record itself. Employment is required
- * only where the environment lists options for it.
+ * Baanx requires the SSN from a US resident, decided by the residence rather
+ * than the record itself. Anyone else may give a TIN here to save a step
+ * before the card order; it stays optional, since not everyone holds one, and
+ * only needs its issuing country once entered. Employment is required only
+ * where the environment lists options for it.
  */
 export const createPersonalDetailsSchema = ({
     isUsResident,
@@ -380,12 +416,16 @@ export const createPersonalDetailsSchema = ({
                 message: 'employment-sector-required',
             })
         }
-        if (isUsResident && !SSN_DISPLAY_PATTERN.test(values.ssn)) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ['ssn'],
-                message: 'ssn-invalid',
-            })
+        if (isUsResident) {
+            if (!SSN_DISPLAY_PATTERN.test(values.ssn)) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['ssn'],
+                    message: 'ssn-invalid',
+                })
+            }
+        } else if (values.tin) {
+            addTinCountryIssues(values, ctx)
         }
         const nationalities = [
             values.countryOfNationality,
@@ -515,7 +555,6 @@ export const estimatedAnnualIncomeSchema = z
     .string()
     .refine((value): boolean => isEstimatedAnnualIncome(value))
 
-const TIN_MAX_LENGTH = 20
 const OTHER_TEXT_MAX_LENGTH = 100
 const MAX_INCOME_COUNTRIES = 3
 
@@ -650,19 +689,7 @@ export const createTaxIdSchema = ({
                 message: 'tin-required',
             })
         }
-        if (values.tinCountry.length !== 2) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ['tinCountry'],
-                message: 'tin-country-required',
-            })
-        } else if (values.tinCountry === US_ISO) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ['tinCountry'],
-                message: 'tin-country-unsupported',
-            })
-        }
+        addTinCountryIssues(values, ctx)
     })
 
 export type TaxIdFormValues = z.infer<typeof taxIdBaseSchema>

@@ -72,9 +72,10 @@ export type UseFinishRegistrationOnVerifiedResult = {
 }
 
 /**
- * Baanx creates the account once KYC verifies, and counts every login that
- * yields no session as a failed attempt, locking the account after repeated
- * ones. So this runs one automatic login on the verdict, a second only once
+ * For a registration whose address step answered no token: Baanx then creates
+ * the account once KYC verifies, and counts every login that yields no session
+ * as a failed attempt, locking the account after repeated ones. So this runs
+ * one automatic login on the verdict, a second only once
  * the onboarding record says the account exists, and otherwise waits for the
  * user's "Try again". Every login, tapped or not, spends the same session
  * budget in the card store.

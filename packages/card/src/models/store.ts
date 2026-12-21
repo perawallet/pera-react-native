@@ -24,6 +24,14 @@ import type { LoginAttempts } from './login-attempts'
 /** Which verification code Baanx rejected, surfaced on the matching verify screen. */
 export type CodeVerificationTarget = 'email' | 'phone'
 
+export type OnboardingTaxId = {
+    /** The onboarding it was entered for; any other one must not see it. */
+    onboardingId: string
+    tin: string
+    /** ISO 3166-1 alpha-2 of the issuing country. */
+    tinCountry: string
+}
+
 /** Client-only UX/navigation state. No tokens, no PAN/CVV/PIN. */
 export type CardUxState = BaseStoreState & {
     onboardingStep: OnboardingStep
@@ -33,6 +41,20 @@ export type CardUxState = BaseStoreState & {
     countryIso: Nullable<string>
     /** Transient OTP — memory only, excluded from `partialize`. */
     verificationCode: Nullable<string>
+    /**
+     * The TIN given with the personal details, kept so the additional-details
+     * step, which Baanx makes some residents repeat it on, starts prefilled.
+     * Memory only, excluded from `partialize`.
+     */
+    onboardingTaxId: Nullable<OnboardingTaxId>
+    /**
+     * KYC has been started for this account from this device: a session was
+     * opened, or Baanx refused a new one. Baanx keeps the account UNVERIFIED
+     * for the whole review, so this is the only way to tell "documents may be
+     * in" from "never started". Persisted, so a relaunch doesn't ask the user
+     * to verify from scratch.
+     */
+    hasStartedKyc: boolean
     /**
      * A password from email/verify or a mid-onboarding sign-in is held in the
      * encrypted keystore, outside the store, so the post-KYC login can create
@@ -115,6 +137,8 @@ export type CardUxState = BaseStoreState & {
     setEmail: (email: Nullable<string>) => void
     setCountryIso: (countryIso: Nullable<string>) => void
     setVerificationCode: (verificationCode: Nullable<string>) => void
+    setOnboardingTaxId: (taxId: Nullable<OnboardingTaxId>) => void
+    setHasStartedKyc: (hasStarted: boolean) => void
     /** Never rejects: a keystore failure leaves `hasPassword` false. */
     setPassword: (password: Nullable<string>) => Promise<void>
     recordLoginAttempt: (attempt: { isAutomatic: boolean; at: number }) => void

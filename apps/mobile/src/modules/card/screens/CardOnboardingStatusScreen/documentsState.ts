@@ -19,18 +19,23 @@ import type { AccountPreparation } from './useFinishRegistrationOnVerified'
  * - `locked`: the details aren't in yet, and KYC only starts after them.
  * - `unverified`: KYC not submitted yet (or state unknown).
  * - `pending`: submitted and under review.
+ * - `submitted-unconfirmed`: KYC was started for an account Baanx keeps
+ *   UNVERIFIED during the review, so the documents may or may not be in.
  * - `preparing` / `preparing-slow`: verified, and Baanx is still creating
  *   the account (for longer than usual in the second case).
  * - `preparing-stalled`: the same, with no logins left this session.
  * - `sign-in-required`: verified, and only the user's sign-in can finish it.
- * - `record-missing`: the record stopped resolving before this device saw it
- *   verified, so the stored id may be wrong; only a sign-in can tell.
+ * - `record-missing`: only a sign-in can tell where this registration stands.
+ *   The record stopped resolving before this device saw it verified, so the
+ *   stored id may be wrong, or the registration completed and its session is
+ *   gone.
  * - `account-locked`: Baanx locked the account after repeated failed logins.
  */
 export type DocumentsState =
     | 'locked'
     | 'unverified'
     | 'pending'
+    | 'submitted-unconfirmed'
     | 'verified'
     | 'preparing'
     | 'preparing-slow'
@@ -41,28 +46,52 @@ export type DocumentsState =
     | 'rejected'
     | 'error'
 
+export type DocumentsStateInput = {
+    isLoading: boolean
+    verificationState: Nullable<VerificationState>
+    hasPollTimedOut: boolean
+    isRegistrationComplete: boolean
+    areDetailsSubmitted: boolean
+    accountPreparation: AccountPreparation
+    isLoginLocked: boolean
+    isRecordMissing: boolean
+    isAuthenticated: boolean
+    /** KYC was started for this account from this device (see the card store). */
+    hasStartedKyc: boolean
+}
+
 /**
  * Maps the polled KYC state to the documents row. Loading shows a neutral
  * pending row (no actionable CTA) so a cold entry can't flash "verify" at an
- * already-decided user. Only a submitted-but-unconfirmed review (PENDING) that
- * the poll gave up on escalates to the retry 'error' row; UNVERIFIED and
- * unmodelled/unfetched states surface the actionable 'unverified' row, unless
- * registration has already completed: the account only exists once KYC
- * verified, so `Completed` with no poll data still reads as verified.
+ * already-decided user. Only a review the poll gave up on escalates to the
+ * retry 'error' row.
+ *
+ * Baanx creates the account before KYC, so neither a session nor a completed
+ * registration proves the verdict: a signed-in user is `verified` only when
+ * Baanx says so, and one whose state can't be read waits like a PENDING one.
+ * A completed registration with no session has no user to read, so only a
+ * sign-in can tell. An account under review still reads UNVERIFIED, so that
+ * state shows as `submitted-unconfirmed` once KYC was started: it never claims
+ * the documents are in, and always leaves a way back into KYC. Its reads are
+ * never given up on for staying UNVERIFIED, so a give-up there means they
+ * failed and gets the retry row.
  */
-export const resolveDocumentsState = (
-    isLoading: boolean,
-    verificationState: Nullable<VerificationState>,
-    hasPollTimedOut: boolean,
-    isRegistrationComplete: boolean,
-    areDetailsSubmitted: boolean,
-    accountPreparation: AccountPreparation,
-    isLoginLocked: boolean,
-    isRecordMissing: boolean,
-): DocumentsState => {
+export const resolveDocumentsState = ({
+    isLoading,
+    verificationState,
+    hasPollTimedOut,
+    isRegistrationComplete,
+    areDetailsSubmitted,
+    accountPreparation,
+    isLoginLocked,
+    isRecordMissing,
+    isAuthenticated,
+    hasStartedKyc,
+}: DocumentsStateInput): DocumentsState => {
     if (verificationState === VerificationState.Rejected) return 'rejected'
     if (isLoginLocked) return 'account-locked'
     if (isRecordMissing) return 'record-missing'
+    if (isRegistrationComplete && !isAuthenticated) return 'record-missing'
     if (!areDetailsSubmitted) return 'locked'
     if (isLoading) return 'pending'
     switch (verificationState) {
@@ -76,8 +105,14 @@ export const resolveDocumentsState = (
         case VerificationState.Pending: {
             return hasPollTimedOut ? 'error' : 'pending'
         }
+        case VerificationState.Unverified: {
+            if (!isAuthenticated) return 'unverified'
+            if (hasPollTimedOut) return 'error'
+            return hasStartedKyc ? 'submitted-unconfirmed' : 'unverified'
+        }
         default: {
-            return isRegistrationComplete ? 'verified' : 'unverified'
+            if (isAuthenticated) return hasPollTimedOut ? 'error' : 'pending'
+            return 'unverified'
         }
     }
 }

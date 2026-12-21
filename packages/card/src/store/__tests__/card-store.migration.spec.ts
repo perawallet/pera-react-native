@@ -35,6 +35,7 @@ describe('card-store migration', () => {
                     '7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q',
                 selectedFundingType: 'AUTO',
                 cardUserId: 'cu-1',
+                hasStartedKyc: false,
                 escrowCardAddress:
                     'GD64YIY3TWGDMCNPP553DZPPR6LDUSFQOIJVFDPPXWEG3FVOJCCDBBHU5A',
                 escrowCardOwner:
@@ -52,6 +53,7 @@ describe('card-store migration', () => {
             fixture: v1,
             expected: {
                 ...v1.state,
+                hasStartedKyc: false,
                 hasPassword: false,
                 loginAttempts: INITIAL_LOGIN_ATTEMPTS,
             },

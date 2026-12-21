@@ -2205,6 +2205,7 @@
             "dob_label": "Date of Birth DD/MM/YYYY",
             "dob_invalid": "Enter a valid date (DD/MM/YYYY)",
             "ssn_label": "Social Security Number",
+            "tin_optional_label": "Tax Identification Number (optional)",
             "ssn_invalid": "Enter a valid 9-digit Social Security Number",
             "nationality_label": "Nationality",
             "nationality_placeholder": "Select nationality",
@@ -2308,7 +2309,11 @@
             "contact_us": "If you have any questions, please do not hesitate to <0>contact us</0>",
             "error_title": "Something went wrong",
             "error_body": "We couldn't start verification. Please try again.",
-            "open_link_error_body": "We couldn't open the verification page. Please try again."
+            "open_link_error_body": "We couldn't open the verification page. Please try again.",
+            "preparing_link": "We're preparing your verification link. This can take a few minutes.",
+            "link_not_ready_body": "Your verification link isn't ready yet. Please try again in a few minutes.",
+            "unavailable_title": "Verification can't be started",
+            "unavailable_body": "Your documents may already be under review. Check back here for the result."
         },
         "card_on_other_account": {
             "title": "Your Pera Card is linked to another account",
@@ -2327,6 +2332,8 @@
             "documents_unverified_body": "Please verify your account to begin spending on-chain.",
             "documents_verify_button": "Verify your Account",
             "documents_pending_body": "Your verification has been submitted. We'll email you once it's complete.",
+            "documents_submitted_unconfirmed_body": "If you finished submitting your documents, we're reviewing them now. If you didn't, you can pick up where you left off.",
+            "documents_continue_verification_button": "Continue Verification",
             "documents_verified_body": "Your identity has been verified.",
             "documents_preparing_body": "Your identity is verified. We're setting up your account, which usually takes a few minutes.",
             "documents_preparing_slow_body": "Your identity is verified. This is taking longer than usual. Try again in a few minutes.",

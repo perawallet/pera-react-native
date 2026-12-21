@@ -163,16 +163,15 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
 
     const restoreEscrowCardAsync = restoreEscrowCard.mutateAsync
 
-    // Fully onboarded: a real access token is issued only once onboarding
-    // completes and is persisted in the login mutation's `onSuccess`. Honor it
-    // before any (possibly stale) `phase` so a completed account always lands
-    // on Home rather than being sent back into the onboarding stack.
+    // An access token means the account exists, so every form is in; it is
+    // persisted in the login mutation's `onSuccess`. Honor it before any
+    // (possibly stale) `phase` so an account is never sent back into the forms.
     //
-    // Registration complete is not setup complete: the on-chain card is created
-    // only through the checklist's signing steps, which a returning account may
-    // never have run. Without an escrow card, resume the checklist so the card
-    // gets created and bound, unless the backend already holds one made on
-    // another device.
+    // An account is not a finished setup: KYC may still be open, and the
+    // on-chain card is created only through the checklist's signing steps,
+    // which a returning account may never have run. Without an escrow card,
+    // resume the checklist so the card gets created and bound, unless the
+    // backend already holds one made on another device.
     const finishSignIn = useCallback(async () => {
         let hasEscrowCard = isEscrowCardCreated()
         if (!hasEscrowCard) {
@@ -268,11 +267,8 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
                     return
                 }
 
-                // Fully onboarded: a real access token is issued only once
-                // onboarding completes and is persisted in the mutation's
-                // `onSuccess`. Honor it before any (possibly stale) `phase` so a
-                // completed account always lands on Home rather than being sent
-                // back into the onboarding stack.
+                // A token means the account exists: honor it before any
+                // (possibly stale) `phase`.
                 if (result.accessToken) {
                     await finishSignIn()
                     return

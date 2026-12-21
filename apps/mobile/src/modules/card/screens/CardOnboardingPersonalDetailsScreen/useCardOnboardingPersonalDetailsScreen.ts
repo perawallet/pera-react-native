@@ -61,8 +61,12 @@ export type UseCardOnboardingPersonalDetailsScreenResult = {
     isNationalityLocked: boolean
     /** The form waits for the record so a late prefill can't overwrite typing. */
     isRecordLoading: boolean
-    /** Baanx requires an SSN from US residents, so the field shows only for them. */
+    /** A US resident gives the SSN; anyone else may give a TIN. */
     isUsResident: boolean
+    /** A TIN is typed in, so its issuing country is asked for too. */
+    hasTin: boolean
+    selectedTinCountry: Optional<SupportedCountry>
+    handleSelectTinCountry: () => void
     handleSelectNationality: () => void
     selectedBirthCountry: Optional<SupportedCountry>
     isBirthCountryLocked: boolean
@@ -99,6 +103,9 @@ export const useCardOnboardingPersonalDetailsScreen =
         })
         const { goToNextStep } = useCardOnboardingRouter()
         const onboardingId = useCardStore(state => state.onboardingId)
+        const setOnboardingTaxId = useCardStore(
+            state => state.setOnboardingTaxId,
+        )
         // On resume the onboarding record already holds the user's details, so
         // we prefill them and lock the fields the server has confirmed.
         const {
@@ -153,9 +160,12 @@ export const useCardOnboardingPersonalDetailsScreen =
                 employmentStatus: '',
                 employmentSector: '',
                 ssn: '',
+                tin: '',
+                tinCountry: '',
             },
         })
         const isPortugalInvestmentScheme = watch('portugalInvestmentScheme')
+        const hasTin = watch('tin').trim().length > 0
 
         const nationality = usePreselectedCountryField({
             serverIso: onboardingDetails?.countryOfNationality ?? null,
@@ -188,6 +198,20 @@ export const useCardOnboardingPersonalDetailsScreen =
             onChange: useCallback(
                 (country: SupportedCountry) =>
                     setValue('countryOfBirth', country.iso3166alpha2, {
+                        shouldValidate: true,
+                    }),
+                [setValue],
+            ),
+        })
+        // Baanx rejects a US TIN country, so a US residence is no default.
+        const tinCountry = usePreselectedCountryField({
+            serverIso: null,
+            residenceIso: isUsResident ? null : countryIso,
+            countries: settings?.countries,
+            pickerTitle: t('peraCard.additional_details.tin_country_label'),
+            onChange: useCallback(
+                (country: SupportedCountry) =>
+                    setValue('tinCountry', country.iso3166alpha2, {
                         shouldValidate: true,
                     }),
                 [setValue],
@@ -256,13 +280,23 @@ export const useCardOnboardingPersonalDetailsScreen =
                 navigation.navigate('CardOnboardingEmailVerify')
                 return
             }
+            const details = toPersonalDetailsInput(values, {
+                onboardingId,
+                isUsResident,
+                isPortugalResident,
+            })
             try {
-                const { phase } = await submitPersonalDetails.mutateAsync(
-                    toPersonalDetailsInput(values, {
-                        onboardingId,
-                        isUsResident,
-                        isPortugalResident,
-                    }),
+                const { phase } =
+                    await submitPersonalDetails.mutateAsync(details)
+                // Baanx makes some residents repeat the TIN on the next step.
+                setOnboardingTaxId(
+                    details.tin && details.tinCountry
+                        ? {
+                              onboardingId,
+                              tin: details.tin,
+                              tinCountry: details.tinCountry,
+                          }
+                        : null,
                 )
                 goToNextStep({ phase, localStep: OnboardingStep.Address })
             } catch (error) {
@@ -302,6 +336,9 @@ export const useCardOnboardingPersonalDetailsScreen =
             isNationalityLocked: nationality.isLocked,
             isRecordLoading,
             isUsResident,
+            hasTin,
+            selectedTinCountry: tinCountry.selected,
+            handleSelectTinCountry: tinCountry.handleSelect,
             handleSelectNationality: nationality.handleSelect,
             selectedBirthCountry: birthCountry.selected,
             isBirthCountryLocked: birthCountry.isLocked,

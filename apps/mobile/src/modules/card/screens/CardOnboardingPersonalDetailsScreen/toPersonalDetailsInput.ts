@@ -49,5 +49,8 @@ export const toPersonalDetailsInput = (
     ...(values.employmentSector
         ? { employmentSector: values.employmentSector }
         : {}),
-    ssn: isUsResident ? ssnToApi(values.ssn) : undefined,
+    ...(isUsResident ? { ssn: ssnToApi(values.ssn) } : {}),
+    ...(!isUsResident && values.tin
+        ? { tin: values.tin, tinCountry: values.tinCountry }
+        : {}),
 })

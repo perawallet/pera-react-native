@@ -42,6 +42,9 @@ export const CardOnboardingPersonalDetailsScreen = () => {
         isNationalityLocked,
         isRecordLoading,
         isUsResident,
+        hasTin,
+        selectedTinCountry,
+        handleSelectTinCountry,
         handleSelectNationality,
         selectedBirthCountry,
         isBirthCountryLocked,
@@ -246,6 +249,60 @@ export const CardOnboardingPersonalDetailsScreen = () => {
                                     testID='card-onboarding-ssn-input'
                                 />
                             )}
+                        />
+                    )}
+
+                    {!isUsResident && (
+                        <Controller
+                            control={control}
+                            name='tin'
+                            render={({
+                                field: { onChange, onBlur, value },
+                                fieldState: { error },
+                            }) => (
+                                <PWInput
+                                    label={t(
+                                        'peraCard.personal_details.tin_optional_label',
+                                    )}
+                                    value={value}
+                                    onChangeText={onChange}
+                                    onBlur={onBlur}
+                                    autoCapitalize='characters'
+                                    autoCorrect={false}
+                                    showErrorOnBlur
+                                    renderErrorMessage
+                                    errorStyle={styles.errorMessage}
+                                    errorMessage={
+                                        error && value
+                                            ? t(
+                                                  'peraCard.additional_details.tin_invalid',
+                                              )
+                                            : undefined
+                                    }
+                                    testID='card-onboarding-personal-tin-input'
+                                />
+                            )}
+                        />
+                    )}
+
+                    {!isUsResident && hasTin && (
+                        <CountrySelectorField
+                            label={t(
+                                'peraCard.additional_details.tin_country_label',
+                            )}
+                            placeholder={t(
+                                'peraCard.additional_details.country_placeholder',
+                            )}
+                            country={selectedTinCountry}
+                            onPress={handleSelectTinCountry}
+                            errorMessage={
+                                errors.tinCountry && selectedTinCountry
+                                    ? t(
+                                          'peraCard.additional_details.tin_country_unsupported',
+                                      )
+                                    : undefined
+                            }
+                            testID='card-onboarding-personal-tin-country-field'
                         />
                     )}
 

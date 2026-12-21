@@ -34,9 +34,10 @@ const VERIFIED_WATCH_LIMIT_MS = 30 * 60_000
 const POLL_FAILURE_LIMIT = 3
 
 /**
- * Consecutive "not reported back" polls (~60s) before giving up. A record that
- * stays UNVERIFIED (or on a state we don't model) means the KYC provider never
- * reported a result; polling it can't move it, so we stop and let the consumer act.
+ * Consecutive "not reported back" polls (~60s) before giving up. An onboarding
+ * record that stays UNVERIFIED (or any read on a state we don't model) means
+ * the KYC provider never reported a result; polling it can't move it, so we
+ * stop and let the consumer act.
  */
 const STUCK_POLL_LIMIT = 15
 
@@ -185,8 +186,8 @@ export const useOnboardingKycPoll = (
         verifiedOnboardingId,
         setVerifiedOnboardingId,
     ])
-    // Baanx only turns a verified record into an account, so a gone record
-    // means the account exists only if this device saw it verified first.
+    // Without a session, a gone record reads as a verified account only if
+    // this device saw it verified first; otherwise only a sign-in can tell.
     const hasSeenVerified =
         onboardingId !== null && verifiedOnboardingId === onboardingId
     const isAccountRecordGone =
@@ -226,6 +227,11 @@ export const useOnboardingKycPoll = (
         if (enabled) pollStartedAtRef.current = Date.now()
     }, [enabled])
 
+    // Baanx keeps an account UNVERIFIED for the whole review, so only a
+    // decision ends that watch: giving up would leave the verdict unseen.
+    const isAwaitingAccountVerdict =
+        isAuthenticated && verificationState === VerificationState.Unverified
+
     const pollFailuresRef = useRef(0)
     const unresolvedPollsRef = useRef(0)
     useEffect(() => {
@@ -238,10 +244,11 @@ export const useOnboardingKycPoll = (
     useEffect(() => {
         if (!dataUpdatedAt) return
         pollFailuresRef.current = 0
-        if (hasReportedBack) {
-            // A real result landed: clear the counter and any stale give-up
-            // (e.g. one earned earlier while UNVERIFIED, now that a late PENDING
-            // has arrived via the shared cache) so the row/poll recover.
+        if (hasReportedBack || isAwaitingAccountVerdict) {
+            // A real result landed, or an account's read worked again: clear
+            // the counter and any stale give-up (e.g. one earned earlier while
+            // UNVERIFIED, now that a late PENDING has arrived via the shared
+            // cache) so the row/poll recover.
             unresolvedPollsRef.current = 0
             setHasPollTimedOut(false)
         } else {
@@ -250,7 +257,7 @@ export const useOnboardingKycPoll = (
                 setHasPollTimedOut(true)
             }
         }
-    }, [dataUpdatedAt, hasReportedBack])
+    }, [dataUpdatedAt, hasReportedBack, isAwaitingAccountVerdict])
 
     const resetPollBudget = useCallback(() => {
         pollFailuresRef.current = 0
