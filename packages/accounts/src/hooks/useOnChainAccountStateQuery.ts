@@ -51,6 +51,8 @@ export type UseOnChainAccountStateQueryResult = {
     isFetching: boolean
     isSuccess: boolean
     isError: boolean
+    /** The read waits for a connection; `isPending` stays true meanwhile. */
+    isPaused: boolean
     refetch: (options?: RefetchOptions) => unknown
 }
 
@@ -92,6 +94,7 @@ export const useOnChainAccountStateQuery = (
         isFetching: query.isFetching,
         isSuccess: query.isSuccess,
         isError: query.isError,
+        isPaused: query.isPaused,
         refetch: query.refetch,
     }
 }

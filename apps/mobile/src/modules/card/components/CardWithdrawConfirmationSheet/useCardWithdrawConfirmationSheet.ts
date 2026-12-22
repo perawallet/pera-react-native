@@ -76,6 +76,7 @@ export const useCardWithdrawConfirmationSheet = ({
             !destinationAccount ||
             pending !== null ||
             amount.lte(0) ||
+            cardBalance === null ||
             amount.gt(cardBalance)
         ) {
             await showError(null)

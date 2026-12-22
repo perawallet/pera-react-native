@@ -117,6 +117,22 @@ describe.each(SCOPES)('useCardWalletBalanceQuery ($chainId)', SCOPE => {
         expect(result.current.refetch).toBe(first)
     })
 
+    it('is unavailable after a failed read, but not when there is no wallet yet', async () => {
+        fetchWalletBalance.mockRejectedValueOnce(new Error('503'))
+        fetchWalletBalance.mockResolvedValueOnce(null)
+        const { result } = renderHook(
+            () => useCardWalletBalanceQuery(SCOPE, CardWalletKind.Reward),
+            { wrapper },
+        )
+        await waitFor(() => expect(result.current.isUnavailable).toBe(true))
+
+        act(() => result.current.refetch())
+
+        await waitFor(() => expect(fetchWalletBalance).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.isUnavailable).toBe(false)
+    })
+
     it('refetch requests again', async () => {
         fetchWalletBalance.mockResolvedValue(wallet('w_1', '1'))
         const { result } = renderHook(

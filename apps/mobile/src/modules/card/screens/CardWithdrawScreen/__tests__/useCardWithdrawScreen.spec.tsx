@@ -17,7 +17,7 @@ import { Decimal } from 'decimal.js'
 const mockRequestSheet = vi.fn()
 const mockReplace = vi.fn()
 const mocks = vi.hoisted(() => ({
-    cardBalance: '150',
+    cardBalance: '150' as string | null,
     owner: null as unknown,
     pending: null as unknown,
     isFocused: true,
@@ -27,8 +27,11 @@ const owner = { address: 'OWNER', name: 'Main Account' }
 
 vi.mock('../../../hooks', () => ({
     useCardEscrowBalance: () => ({
-        balance: new Decimal(mocks.cardBalance),
+        balance:
+            mocks.cardBalance === null ? null : new Decimal(mocks.cardBalance),
         isLoading: false,
+        isOffline: false,
+        refetch: vi.fn(),
     }),
     useCardOwnerAccount: () => mocks.owner,
 }))
@@ -95,6 +98,16 @@ describe('useCardWithdrawScreen', () => {
         expect(result.current.isWithdrawDisabled).toBe(false)
 
         type(result, ['0', '0'])
+        expect(result.current.isWithdrawDisabled).toBe(true)
+    })
+
+    it('says the balance is unavailable instead of showing zero', () => {
+        mocks.cardBalance = null
+        const { result } = renderHook(() => useCardWithdrawScreen())
+        type(result, ['5'])
+
+        expect(result.current.balanceDisplay).toBe('---')
+        expect(result.current.isBalanceUnavailable).toBe(true)
         expect(result.current.isWithdrawDisabled).toBe(true)
     })
 

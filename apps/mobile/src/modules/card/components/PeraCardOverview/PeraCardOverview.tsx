@@ -28,6 +28,8 @@ export const PeraCardOverview = () => {
         currency,
         balance,
         isBalanceLoading,
+        isBalanceOffline,
+        onRetryBalance,
         credits,
         transactionSections,
         isLoadingTransactions,
@@ -48,6 +50,8 @@ export const PeraCardOverview = () => {
             <PeraCardBalanceSection
                 balance={balance}
                 isLoading={isBalanceLoading}
+                isOffline={isBalanceOffline}
+                onRetry={onRetryBalance}
                 currency={currency}
                 fundingTypeLabel={fundingTypeLabel}
                 onChangeFundingType={onChangeFundingType}
