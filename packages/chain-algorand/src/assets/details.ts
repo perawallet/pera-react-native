@@ -88,6 +88,12 @@ export const fetchAssetFromApis = async (
     const publicData =
         publicResult.status === 'fulfilled' ? publicResult.value : undefined
 
+    // The defaults alone would pass for an asset with 0 decimals, and its
+    // amounts would show undivided.
+    if (indexerResult.status === 'rejected' && !peraData && !publicData) {
+        throw indexerResult.reason
+    }
+
     const merged: PeraAsset = {
         ...DEFAULT_ASSET_VALUES,
         assetId,
@@ -109,8 +115,7 @@ export const fetchAssetFromApis = async (
     // re-fanning these three requests. Node half ONLY: the detail endpoint is
     // not device-scoped, so its pera opinion (is_favorited et al) must never
     // overwrite assets_pera — the device-scoped bulk sync owns that table.
-    // Guarded on an authoritative lane so an all-defaults merge (e.g. every
-    // endpoint failed offline) can't poison decimals in the DB.
+    // Guarded on an authoritative lane.
     if (peraData || indexerData) {
         try {
             await upsertNodeAssets({ items: [asset], scope })

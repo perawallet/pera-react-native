@@ -112,8 +112,10 @@ export const useSingleAssetDetailsQuery = (
         enabled: !!assetId.length,
         // SQLite is the source of truth; run the queryFn even while offline instead
         // of pausing it (TanStack's default networkMode: 'online'), which would strand
-        // consumers in `pending`. The network fallback uses Promise.allSettled and
-        // never rejects, so running it offline is safe (it simply yields empty data).
+        // consumers in `pending`. Offline, a DB miss ends in an error.
         networkMode: 'always',
+        // Off by default under networkMode 'always'. Only a query with no data is
+        // ever stale here, so this retries just the lookups that failed.
+        refetchOnReconnect: true,
     })
 }

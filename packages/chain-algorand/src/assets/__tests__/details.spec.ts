@@ -180,16 +180,17 @@ describe('fetchAssetFromApis', () => {
         } as const)
     })
 
-    it('does not persist a merge built only from defaults (every lane failed)', async () => {
-        mocks.fetchAssetDetails.mockRejectedValue(new Error('down'))
-        mocks.fetchIndexerAssetDetails.mockRejectedValue(new Error('down'))
+    it('rejects when every lane failed, instead of returning an asset with 0 decimals', async () => {
+        const failure = new Error('down')
+        mocks.fetchAssetDetails.mockRejectedValue(new Error('no backend'))
+        mocks.fetchIndexerAssetDetails.mockRejectedValue(failure)
 
-        const asset = await fetchAssetFromApis('10458941', {
-            chainId: ALGORAND_CHAIN_ID,
-            networkId: 'testnet',
-        } as const)
-
-        expect(asset.assetId).toBe('10458941')
+        await expect(
+            fetchAssetFromApis('10458941', {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'testnet',
+            } as const),
+        ).rejects.toBe(failure)
         expect(mocks.upsertNodeAssets).not.toHaveBeenCalled()
     })
 

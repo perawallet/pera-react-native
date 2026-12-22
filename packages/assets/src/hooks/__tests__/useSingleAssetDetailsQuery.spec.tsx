@@ -16,7 +16,7 @@ import {
     type AssetRef,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
 import { QueryClient, onlineManager } from '@tanstack/react-query'
@@ -296,6 +296,24 @@ describe('useSingleAssetDetailsQuery', () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true))
         expect(result.current.error?.message).toBe('adapter down')
+    })
+
+    it('asks again for a failed lookup once the connection is back', async () => {
+        mocks.getAssetMetadata.mockRejectedValueOnce(new Error('offline'))
+        const { result } = renderHook(
+            () => useSingleAssetDetailsQuery('123', mainnetScope),
+            { wrapper: createWrapper(queryClient) },
+        )
+        await waitFor(() => expect(result.current.isError).toBe(true))
+
+        const asset = makeAsset('123', 'Back Online')
+        mocks.getAssetMetadata.mockResolvedValue(asset)
+        act(() => {
+            onlineManager.setOnline(false)
+            onlineManager.setOnline(true)
+        })
+
+        await waitFor(() => expect(result.current.data).toEqual(asset))
     })
 
     it('serves a stored row for a chain this build has no adapter for', async () => {

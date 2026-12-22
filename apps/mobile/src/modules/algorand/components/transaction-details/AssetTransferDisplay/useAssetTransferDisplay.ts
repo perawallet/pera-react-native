@@ -35,12 +35,12 @@ export const useAssetTransferDisplay = (
     const assetTransfer = transaction.assetTransferTransaction
     const closeToAddress = assetTransfer?.closeTo
     const closeAmountValue = useMemo(() => {
-        if (assetTransfer?.closeAmount === undefined) return null
+        if (assetTransfer?.closeAmount === undefined || !asset) return null
         return baseUnitsToDisplayUnits(
             assetTransfer.closeAmount,
-            asset?.decimals ?? 6,
+            asset.decimals,
         )
-    }, [assetTransfer?.closeAmount, asset?.decimals])
+    }, [assetTransfer?.closeAmount, asset])
 
     const metadataHash = useMemo(() => asset?.metadata, [asset])
 
