@@ -35,6 +35,7 @@ import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import { findEnabledByTestId } from '@test-utils/rnw'
 import {
     resetTestDatabase,
     setupTestDatabase,
@@ -131,7 +132,7 @@ describe('Flow: stepping back through and closing the send flow', () => {
         fireEvent.click(await screen.findByTestId(`asset-list-item-${ETHER}`))
         await screen.findByTestId('send_input_amount')
         fireEvent.click(screen.getByTestId('numpad_key_1'))
-        fireEvent.click(screen.getByTestId('send_input_next_button'))
+        fireEvent.click(await findEnabledByTestId('send_input_next_button'))
         fireEvent.click(await recipientRow())
         await screen.findByTestId(REVIEW, undefined, { timeout: 5000 })
 
@@ -146,7 +147,7 @@ describe('Flow: stepping back through and closing the send flow', () => {
         pressBack()
         await screen.findByTestId('send_input_amount')
         // The recipient went with the picker, so Next asks again.
-        fireEvent.click(screen.getByTestId('send_input_next_button'))
+        fireEvent.click(await findEnabledByTestId('send_input_next_button'))
         await recipientRow()
         expect(screen.queryByTestId(REVIEW)).toBeNull()
 

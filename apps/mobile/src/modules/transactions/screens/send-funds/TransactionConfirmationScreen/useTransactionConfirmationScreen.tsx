@@ -178,9 +178,13 @@ export const useTransactionConfirmationScreen =
             [amount, asset],
         )
         const isFocused = useIsFocused()
-        const isFeeCoverageChecked = !sendFlowChainAdapters.has(scope.chainId)
         const nativeAsset = useNativeAsset(scope)
         const isNativeAssetId = useIsNativeAssetId(scope)
+        // Algorand's amount step already sizes a native send against its reserve
+        // and close-out, but holds nothing back for an asset send's fee.
+        const isFeeCoverageChecked =
+            !sendFlowChainAdapters.has(scope.chainId) ||
+            !isNativeAssetId(selectedAssetId)
         const isMaxNativeSend =
             isMaxAmount &&
             isFeeCoverageChecked &&
@@ -328,8 +332,7 @@ export const useTransactionConfirmationScreen =
         const networkName = chainDisplayNameOf(scope.chainId) ?? scope.chainId
 
         // A node refuses a send its native balance can't cover at the selected
-        // preset's worst-case fee, so check that before signing. Algorand's
-        // amount step already sizes the send against its reserve and close-out.
+        // preset's worst-case fee, so check that before signing.
         const feeShortfall = useMemo(() => {
             if (
                 !isFeeCoverageChecked ||
@@ -374,7 +377,9 @@ export const useTransactionConfirmationScreen =
                           fee: maxFeeLabel,
                       })
                     : t(
-                          'send_funds.confirmation.fee_shortfall.body_non_native',
+                          feePresets
+                              ? 'send_funds.confirmation.fee_shortfall.body_non_native'
+                              : 'send_funds.confirmation.fee_shortfall.body_fixed_fee',
                           {
                               fee: maxFeeLabel,
                               network: networkName,
@@ -385,6 +390,7 @@ export const useTransactionConfirmationScreen =
         }, [
             isFeeCoverageChecked,
             maxFeeAmount,
+            feePresets,
             nativeSpendable,
             baseUnitAmount,
             isMaxNativeSend,

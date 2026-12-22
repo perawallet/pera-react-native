@@ -327,13 +327,23 @@ export const useInputScreen = () => {
     // so MAX would offer an amount the send can't pay for.
     const isMaxReady = reservedFee !== undefined && !isSpendablePending
 
+    // Next checks the amount against these balances; pressing it before they
+    // load would reject a valid amount as exceeding a zero balance, or let one
+    // fee too much through.
+    const isBalanceReady = !!spendable
+    const canCheckAmount = !!asset && isBalanceReady && isMaxReady
+
+    const reportFeeFailure = useCallback(() => {
+        const { title, body } = feeErrorCopy(feeError, t)
+        errorToast(title, body, {
+            notifier: bottomSheetNotifier.current ?? undefined,
+        })
+        refreshFee()
+    }, [feeError, t, errorToast, refreshFee])
+
     const setMax = useCallback(() => {
         if (isFeeFailed) {
-            const { title, body } = feeErrorCopy(feeError, t)
-            errorToast(title, body, {
-                notifier: bottomSheetNotifier.current ?? undefined,
-            })
-            refreshFee()
+            reportFeeFailure()
             return
         }
         if (!isMaxReady) return
@@ -341,10 +351,7 @@ export const useInputScreen = () => {
         setIsMaxApplied(true)
     }, [
         isFeeFailed,
-        feeError,
-        t,
-        errorToast,
-        refreshFee,
+        reportFeeFailure,
         isMaxReady,
         isReserveReleasable,
         maxAmount,
@@ -459,6 +466,12 @@ export const useInputScreen = () => {
     }, [errorToast, t, haptics])
 
     const handleNext = useCallback(async () => {
+        if (isFeeFailed) {
+            reportFeeFailure()
+            return
+        }
+        if (!canCheckAmount) return
+
         const amountValue =
             exactAmountRef.current ?? (value ? new Decimal(value) : null)
         // Zero-amount ALGO payments are valid on-chain (used for notes and
@@ -512,6 +525,9 @@ export const useInputScreen = () => {
         setAmount(amountValue)
         proceedToDestination()
     }, [
+        isFeeFailed,
+        reportFeeFailure,
+        canCheckAmount,
         isNativeAssetId,
         value,
         selectedAssetId,
@@ -532,10 +548,6 @@ export const useInputScreen = () => {
         confirmCloseAccount,
         continuePastMax,
     ])
-
-    // Next checks the amount against these balances; pressing it before they
-    // load would reject a valid amount as exceeding a zero balance.
-    const isBalanceReady = !!spendable
 
     const unavailableReason = useMemo((): Nullable<UnavailableReason> => {
         if (
@@ -567,12 +579,6 @@ export const useInputScreen = () => {
         isAssetBalanceError,
         isHoldingsRefreshFailed,
     ])
-
-    const canCheckAmount =
-        !!asset &&
-        isBalanceReady &&
-        !isSpendablePending &&
-        reservedFee !== undefined
 
     // A resumed send (see `shouldContinueToConfirm`) runs the user's own Next,
     // so every check a real tap makes still applies on the way to confirm.
@@ -679,8 +685,9 @@ export const useInputScreen = () => {
         handleRetry,
         cryptoValue: value,
         isMaxReady,
-        // A failed fee leaves MAX tappable so it can say why.
+        // A failed fee leaves MAX and Next tappable so they can say why.
         isMaxDisabled: !isMaxReady && !isFeeFailed,
+        isNextDisabled: !value || (!canCheckAmount && !isFeeFailed),
         isFeeReserveHintVisible,
         setMax,
         handleNext,

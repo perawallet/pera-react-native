@@ -3675,7 +3675,8 @@
             "fee_shortfall": {
                 "title": "{{symbol}} insuficiente para a taxa",
                 "body": "Este envio pode custar até {{fee}} em taxas. Diminua o valor ou escolha uma taxa mais lenta.",
-                "body_non_native": "Este envio pode custar até {{fee}} em taxas na rede {{network}}. Adicione {{symbol}} ou escolha uma taxa mais lenta."
+                "body_non_native": "Este envio pode custar até {{fee}} em taxas na rede {{network}}. Adicione {{symbol}} ou escolha uma taxa mais lenta.",
+                "body_fixed_fee": "Este envio custa {{fee}} em taxas de rede. Adicione {{symbol}} a esta conta e tente novamente."
             },
             "fee_unavailable": {
                 "title": "Não foi possível estimar a taxa",

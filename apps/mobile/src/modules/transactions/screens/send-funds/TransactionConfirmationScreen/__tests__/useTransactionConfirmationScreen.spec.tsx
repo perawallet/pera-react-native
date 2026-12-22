@@ -259,7 +259,7 @@ vi.mock('@perawallet/wallet-core-transactions', async () => {
         useRecipientWarningQuery: vi.fn(),
         sendFlowChainAdapters: { has: vi.fn(() => true) },
         useSpendableBalanceQuery: vi.fn(() => ({
-            data: undefined,
+            data: { balance: new Decimal(1e9), max: new Decimal(1e9) },
             isPending: false,
         })),
         useSendFeeQuery: vi.fn(
@@ -620,7 +620,7 @@ describe('useTransactionConfirmationScreen', () => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(true)
             ;(useSendFeeQuery as Mock).mockImplementation(plannerFee!)
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
-                data: undefined,
+                data: { balance: new Decimal(1e9), max: new Decimal(1e9) },
                 isPending: false,
             })
         })
@@ -900,6 +900,10 @@ describe('useTransactionConfirmationScreen', () => {
         })
 
         it('holds Confirm while the native balance is loading', () => {
+            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
+                data: undefined,
+                isPending: true,
+            })
             const result = confirmNativeSend(new Decimal(500))
 
             expect(result.current.isFeeCoveragePending).toBe(true)
@@ -1078,6 +1082,10 @@ describe('useTransactionConfirmationScreen', () => {
 
         it('asks a token send short of the fee for the native coin on its network, not a lower amount', () => {
             ;(sendFlowChainAdapters.has as Mock).mockReturnValue(false)
+            ;(useSendFeeQuery as Mock).mockReturnValue({
+                ...ETH_FEE,
+                presets: {},
+            })
             ;(useSpendableBalanceQuery as Mock).mockReturnValue({
                 data: { balance: new Decimal(100), max: new Decimal(100) },
                 isPending: false,
@@ -1117,13 +1125,50 @@ describe('useTransactionConfirmationScreen', () => {
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
 
-        it('reads no native balance on a chain with a send-flow adapter', () => {
+        it('reports a token send short of the fee before signing on a chain with a send-flow adapter, naming no speed it lacks', () => {
+            ;(useSpendableBalanceQuery as Mock).mockReturnValue({
+                data: { balance: new Decimal(1000), max: new Decimal(499) },
+                isPending: false,
+            })
+            ;(useSelectedAccount as Mock).mockReturnValue(mockAccount)
+            ;(useSendFunds as Mock).mockReturnValue({
+                ...mockSendFundsState,
+                selectedAssetId: mockSelectedAssetId,
+                amount: new Decimal(10),
+                destination: 'DEST_ADDRESS',
+            })
+            ;(useAssetsQuery as Mock).mockReturnValue({
+                data: new Map([['123', mockAsset]]),
+            })
+            const { result } = renderHook(() =>
+                useTransactionConfirmationScreen(),
+            )
+
+            act(() => {
+                result.current.handleConfirm()
+            })
+
+            expect(result.current.feeShortfall?.body).toBe(
+                'send_funds.confirmation.fee_shortfall.body_fixed_fee',
+            )
+            expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        const selectNative = () =>
+            (useSendFunds as Mock).mockReturnValue({
+                ...mockSendFundsState,
+                selectedAssetId: '0',
+            })
+
+        it('reads no native balance for a native send on a chain with a send-flow adapter', () => {
+            selectNative()
             renderHook(() => useTransactionConfirmationScreen())
 
             expect(useSpendableBalanceQuery).toHaveBeenCalledWith(undefined)
         })
 
-        it('shows the total without a shortfall on a chain with a send-flow adapter', () => {
+        it('shows the total without a shortfall for a native send on a chain with a send-flow adapter', () => {
+            selectNative()
             const { result } = renderHook(() =>
                 useTransactionConfirmationScreen(),
             )
