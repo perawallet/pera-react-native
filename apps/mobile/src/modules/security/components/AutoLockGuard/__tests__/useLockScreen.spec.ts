@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { useLockScreen } from '../useLockScreen'
+import { STALL_LIMIT_MS } from '@hooks/useHasStalled'
 import {
     usePinCode,
     useBiometrics,
@@ -139,6 +140,74 @@ describe('useLockScreen', () => {
 
         expect(mockUnlockWithBiometrics).not.toHaveBeenCalled()
         expect(mockOnUnlock).not.toHaveBeenCalled()
+    })
+
+    describe('when an unlock never settles', () => {
+        const renderLocked = () =>
+            renderHook(() =>
+                useLockScreen({ onUnlock: mockOnUnlock, isLocked: true }),
+            )
+        const advance = (ms: number) =>
+            act(async () => {
+                await vi.advanceTimersByTimeAsync(ms)
+            })
+
+        it('reports a stuck PIN check, and still unlocks if it finishes late', async () => {
+            let settle: (value: { kind: 'ok' }) => void = () => {}
+            mockVerifyPin.mockReturnValue(
+                new Promise(resolve => {
+                    settle = resolve
+                }),
+            )
+            const { result } = renderLocked()
+            act(() => {
+                void result.current.handlePinComplete('123456')
+            })
+
+            await advance(STALL_LIMIT_MS - 1)
+            expect(result.current.hasUnlockStalled).toBe(false)
+            await advance(1)
+            expect(result.current.hasUnlockStalled).toBe(true)
+            expect(result.current.isPinUnlockInProgress).toBe(true)
+            expect(mockOnUnlock).not.toHaveBeenCalled()
+
+            settle({ kind: 'ok' })
+            await advance(0)
+
+            expect(mockOnUnlock).toHaveBeenCalledTimes(1)
+            expect(result.current.hasUnlockStalled).toBe(false)
+        })
+
+        it('reports a biometric unlock stuck after the ceremony passed', async () => {
+            mockUnlockWithBiometrics.mockImplementation(
+                (_prompt, options?: { onAuthenticated?: () => void }) => {
+                    options?.onAuthenticated?.()
+                    return new Promise(() => {})
+                },
+            )
+            const { result } = renderLocked()
+            await advance(0)
+
+            await advance(STALL_LIMIT_MS)
+
+            expect(result.current.hasUnlockStalled).toBe(true)
+        })
+
+        // A restart mid-wipe would interrupt it, and the prompt would tell an
+        // onlooker that this unlock is not a normal one.
+        it('never reports a stall during a duress wipe', async () => {
+            mockVerifyPin.mockResolvedValue({ kind: 'duress' })
+            mockPerformDuressWipe.mockReturnValue(new Promise(() => {}))
+            const { result } = renderLocked()
+            await act(async () => {
+                void result.current.handlePinComplete('999999')
+            })
+
+            await advance(STALL_LIMIT_MS * 2)
+
+            expect(result.current.isPinUnlockInProgress).toBe(true)
+            expect(result.current.hasUnlockStalled).toBe(false)
+        })
     })
 
     describe('unlockWithBiometrics outcome handling', () => {

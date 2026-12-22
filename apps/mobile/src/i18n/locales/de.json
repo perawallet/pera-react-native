@@ -166,6 +166,10 @@
             "keystore_locked": {
                 "title": "Entsperre dein Gerät",
                 "body": "Pera kann die Schlüssel deiner Wallets nicht lesen, solange dieses Gerät gesperrt ist. Entsperre dein Gerät und tippe dann auf „Erneut versuchen“.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel deiner Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
+            },
+            "stalled": {
+                "title": "Das dauert zu lange",
+                "body": "Pera braucht länger als gewöhnlich zum Starten. Tippe auf „Erneut versuchen“, um die App neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
             }
         }
     },
@@ -3386,7 +3390,8 @@
             "unlock_title": "Gib deine PIN ein",
             "change_old_title": "Gib deine alte\n6-stellige PIN ein",
             "matches_duress_pin": "Deine neue PIN muss sich von deiner Notfall-PIN unterscheiden.",
-            "logging_in": "Anmeldung läuft"
+            "logging_in": "Anmeldung läuft",
+            "unlock_stalled": "Das dauert länger als gewöhnlich. Tippe auf „Erneut versuchen“, um Pera neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder."
         },
         "lockout": {
             "title": "Pera Wallet App ist gesperrt",

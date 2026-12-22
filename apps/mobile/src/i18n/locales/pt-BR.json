@@ -166,6 +166,10 @@
             "keystore_locked": {
                 "title": "Desbloqueie seu dispositivo",
                 "body": "O Pera não consegue ler as chaves das suas carteiras enquanto este dispositivo estiver bloqueado. Desbloqueie seu dispositivo e toque em “Tentar novamente”.\n\nNão exclua nem reinstale o app e não apague os dados dele: as chaves das suas carteiras estão armazenadas neste dispositivo e podem ser perdidas."
+            },
+            "stalled": {
+                "title": "Está demorando demais",
+                "body": "A Pera está demorando mais do que o normal para iniciar. Toque em “Tentar novamente” para reiniciá-la. Se não resolver, feche o app completamente e abra-o de novo.\n\nNão exclua nem reinstale o app e não limpe os dados dele: as chaves das suas wallets ficam armazenadas neste dispositivo e poderiam ser perdidas."
             }
         }
     },
@@ -3410,7 +3414,8 @@
             "unlock_title": "Digite seu código PIN",
             "change_old_title": "Digite seu antigo\ncódigo PIN de 6 dígitos",
             "matches_duress_pin": "Seu novo PIN precisa ser diferente do seu PIN de emergência.",
-            "logging_in": "Entrando"
+            "logging_in": "Entrando",
+            "unlock_stalled": "Isso está demorando mais do que o normal. Toque em “Tentar novamente” para reiniciar a Pera. Se não resolver, feche o app completamente e abra-o de novo."
         },
         "lockout": {
             "title": "O app Pera Wallet está bloqueado",

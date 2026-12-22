@@ -15,6 +15,7 @@ import { renderHook, act } from '@testing-library/react'
 import * as SplashScreen from 'expo-splash-screen'
 import { databaseRecovery } from '../bootstrap/databaseRecovery'
 import { useAppBootstrap } from '../useAppBootstrap'
+import { STALL_LIMIT_MS } from '@hooks/useHasStalled'
 
 const mocks = vi.hoisted(() => {
     // Mirrors the provider's class so `instanceof` works against the mocked
@@ -93,6 +94,7 @@ const mocks = vi.hoisted(() => {
         hydrateAccountChainStates: vi.fn(),
         backfillAccountRecords: vi.fn(),
         reconcileAccountsAndKeys: vi.fn(),
+        restartApp: vi.fn(),
     }
 })
 
@@ -143,6 +145,10 @@ vi.mock('../providers/QueryProvider', () => ({
 
 vi.mock('../bootstrap/migration-outcome-sink', () => ({
     bindMigrationOutcomeSink: mocks.bindMigrationOutcomeSink,
+}))
+
+vi.mock('@utils/restartApp', () => ({
+    restartApp: mocks.restartApp,
 }))
 
 vi.mock('../bootstrap/passkey-autofill', () => ({
@@ -621,6 +627,97 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.initError).toBeNull()
         expect(result.current.bootstrapped).toBe(true)
+    })
+
+    describe('when a startup step never settles', () => {
+        const advance = (ms: number) =>
+            act(async () => {
+                await vi.advanceTimersByTimeAsync(ms)
+            })
+
+        const maintenanceResult = {
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: [],
+        }
+
+        beforeEach(() => {
+            mocks.restartApp.mockClear()
+            mocks.runKeystoreMaintenance.mockClear()
+        })
+
+        it('reports the stall, and a retry restarts the app instead of queueing behind the stuck step', async () => {
+            mocks.runKeystoreMaintenance.mockReturnValue(new Promise(() => {}))
+            const { result } = renderHook(() => useAppBootstrap())
+
+            await advance(STALL_LIMIT_MS - 1)
+            expect(result.current.initError).toBeNull()
+            await advance(1)
+            expect(result.current.initError).toBe('stalled')
+
+            act(() => result.current.retryBootstrap())
+
+            expect(mocks.restartApp).toHaveBeenCalledTimes(1)
+            expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(1)
+        })
+
+        it('opens the app when the slow step finishes after the limit', async () => {
+            let finish: (value: typeof maintenanceResult) => void = () => {}
+            mocks.runKeystoreMaintenance.mockReturnValue(
+                new Promise(resolve => {
+                    finish = resolve
+                }),
+            )
+            const { result } = renderHook(() => useAppBootstrap())
+            await advance(STALL_LIMIT_MS)
+            expect(result.current.initError).toBe('stalled')
+
+            finish(maintenanceResult)
+            await advance(0)
+
+            expect(result.current.initError).toBeNull()
+            expect(result.current.bootstrapped).toBe(true)
+        })
+
+        it('shows the real error when the slow step fails after the limit', async () => {
+            let fail: (error: Error) => void = () => {}
+            mocks.runKeystoreMaintenance.mockReturnValue(
+                new Promise((_, reject) => {
+                    fail = reject
+                }),
+            )
+            const { result } = renderHook(() => useAppBootstrap())
+            await advance(STALL_LIMIT_MS)
+
+            fail(new mocks.KeystoreMasterKeyError('locked'))
+            await advance(0)
+
+            expect(result.current.initError).toBe('keystore-locked')
+        })
+
+        it('has no limit while the database upgrades, and applies it again afterwards', async () => {
+            let finishUpgrade: () => void = () => {}
+            mocks.initializeDatabase.mockImplementation(
+                (_db: unknown, options: { onUpgradeStart: () => void }) => {
+                    options.onUpgradeStart()
+                    return new Promise<void>(resolve => {
+                        finishUpgrade = resolve
+                    })
+                },
+            )
+            mocks.runKeystoreMaintenance.mockReturnValue(new Promise(() => {}))
+            const { result } = renderHook(() => useAppBootstrap())
+
+            await advance(STALL_LIMIT_MS * 10)
+            expect(result.current.initError).toBeNull()
+
+            finishUpgrade()
+            await advance(0)
+            expect(result.current.initError).toBeNull()
+            await advance(STALL_LIMIT_MS)
+
+            expect(result.current.initError).toBe('stalled')
+        })
     })
 
     it('forces English when language selection is disabled, even if a language was previously active', async () => {

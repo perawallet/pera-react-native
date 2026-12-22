@@ -166,6 +166,10 @@
             "keystore_locked": {
                 "title": "Cihazınızın kilidini açın",
                 "body": "Bu cihaz kilitliyken Pera cüzdanlarınızın anahtarlarını okuyamaz. Cihazınızın kilidini açın, ardından “Tekrar dene”ye dokunun.\n\nUygulamayı silmeyin veya yeniden yüklemeyin ve verilerini temizlemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
+            },
+            "stalled": {
+                "title": "Çok uzun sürüyor",
+                "body": "Pera’nın başlatılması normalden uzun sürüyor. Yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç.\n\nUygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir."
             }
         }
     },
@@ -3394,7 +3398,8 @@
             "unlock_title": "PIN kodunu gir",
             "change_old_title": "Eski 6 haneli PIN\nkodunu gir",
             "matches_duress_pin": "Yeni PIN’in zorlama PIN’inden farklı olmalı.",
-            "logging_in": "Giriş yapılıyor"
+            "logging_in": "Giriş yapılıyor",
+            "unlock_stalled": "Bu işlem normalden uzun sürüyor. Pera’yı yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç."
         },
         "lockout": {
             "title": "Pera Wallet uygulaması kilitli",

@@ -13,6 +13,10 @@
 import { vi } from 'vitest'
 
 // Mock expo-splash-screen
+vi.mock('expo', () => ({
+    reloadAppAsync: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('expo-splash-screen', () => ({
     preventAutoHideAsync: vi.fn().mockResolvedValue(true),
     hideAsync: vi.fn().mockResolvedValue(true),

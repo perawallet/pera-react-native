@@ -32,6 +32,10 @@ const INIT_ERROR_KEYS: Record<AppInitError, ErrorMessageKeys> = {
         titleKey: i18nKey('app.initialization_failed.keystore_locked.title'),
         bodyKey: i18nKey('app.initialization_failed.keystore_locked.body'),
     },
+    stalled: {
+        titleKey: i18nKey('app.initialization_failed.stalled.title'),
+        bodyKey: i18nKey('app.initialization_failed.stalled.body'),
+    },
     generic: {
         titleKey: i18nKey('app.initialization_failed.title'),
         bodyKey: i18nKey('app.initialization_failed.body'),
