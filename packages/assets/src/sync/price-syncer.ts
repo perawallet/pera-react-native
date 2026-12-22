@@ -15,28 +15,30 @@ import {
     getStaleOrMissingPriceAssetIds,
     recordPriceMisses,
     clearPriceMisses,
+    deleteAssetPrices,
+    getAssetPricesByIds,
+    getPriceMissAssetIds,
     type AssetPriceRow,
 } from '../db'
 
 import {
     toScopeKey,
-    type AssetPrice,
     type AssetRef,
     type ChainScope,
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import { openDatabaseSession } from '@perawallet/wallet-core-database'
 import { isChainRefusedError, partition } from '@perawallet/wallet-core-shared'
-import { assetsAdapterFor } from '../chain-adapter'
+import { assetsAdapterFor, type AssetPriceAnswer } from '../chain-adapter'
 
 const PRICE_FETCH_CONCURRENCY = 5
 
-const toRows = (prices: AssetPrice[]): AssetPriceRow[] =>
-    prices.map(p => ({
-        assetId: p.assetRef.assetId,
-        usdPrice: p.usdPrice,
-        usdChange24hPercent: p.usdChange24hPercent,
-    }))
+const toRows = (prices: AssetPriceAnswer[]): AssetPriceRow[] =>
+    prices.flatMap(({ assetRef, usdPrice, usdChange24hPercent }) =>
+        usdPrice === null
+            ? []
+            : [{ assetId: assetRef.assetId, usdPrice, usdChange24hPercent }],
+    )
 
 // Below the sync service's 60 s price-resync cadence so the periodic pass
 // always refreshes, while the overlapping enrichment/post-submission callers
@@ -152,11 +154,40 @@ async function runPricePass(
                 // An id the source has no price for is left out, not priced
                 // 0: persist it as a miss instead.
                 const prices = await adapter.getPrices(batch.map(ref), scope)
+                const unpricedIds = prices
+                    .filter(p => p.usdPrice === null)
+                    .map(p => p.assetRef.assetId)
                 const rows = toRows(prices)
                 const pricedIds = new Set(rows.map(p => p.assetId))
                 const hitIds = batch.filter(id => pricedIds.has(id))
-                const missedIds = batch.filter(id => !pricedIds.has(id))
+                const answeredIds = new Set([...pricedIds, ...unpricedIds])
+                const unansweredIds = batch.filter(id => !answeredIds.has(id))
                 await session.write(async () => {
+                    // One "no price" answer may be a passing fault at the source.
+                    // A second, a miss retry later, means the old price is dead.
+                    // Read here, not before the request: another pass may have
+                    // recorded the same fault, or a price, meanwhile.
+                    const lostIds = await getPriceMissAssetIds({
+                        assetIds: unpricedIds,
+                        scope,
+                        olderThanMs: PRICE_MISS_RETRY_MS,
+                    })
+                    // A miss next to a stored price must stand for a "no price"
+                    // answer, so an id left unanswered records none there.
+                    const stored = await getAssetPricesByIds({
+                        assetIds: unansweredIds,
+                        scope,
+                    })
+                    session.assertOpen()
+                    const storedIds = new Set(stored.map(p => p.assetId))
+                    const missedIds = [
+                        ...unpricedIds,
+                        ...unansweredIds.filter(id => !storedIds.has(id)),
+                    ]
+                    if (lostIds.length > 0) {
+                        await deleteAssetPrices({ assetIds: lostIds, scope })
+                        session.assertOpen()
+                    }
                     if (missedIds.length > 0) {
                         await recordPriceMisses({ assetIds: missedIds, scope })
                         session.assertOpen()
