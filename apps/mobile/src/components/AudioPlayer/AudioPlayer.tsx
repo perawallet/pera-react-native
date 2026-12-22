@@ -20,6 +20,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio'
 import {
     PWIcon,
     PWImage,
+    PWLoadingIndicator,
     PWText,
     PWTouchableIcon,
     PWView,
@@ -75,6 +76,7 @@ export const AudioPlayer = ({
                     source={{ uri: posterUri }}
                     style={styles.poster}
                     resizeMode='contain'
+                    PlaceholderContent={<PWLoadingIndicator />}
                 />
             ) : (
                 <PWView style={styles.posterPlaceholder}>
