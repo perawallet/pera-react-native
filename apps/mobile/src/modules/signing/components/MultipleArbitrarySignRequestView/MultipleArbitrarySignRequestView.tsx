@@ -19,6 +19,7 @@ import {
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useLanguage } from '@hooks/useLanguage'
+import { ArbitraryDataContent } from '../ArbitraryDataContent'
 import { useStyles } from './styles'
 
 export type MultipleArbitrarySignRequestViewProps = {
@@ -52,7 +53,10 @@ export const MultipleArbitrarySignRequestView = ({
                     <PWText variant='h3'>
                         {t('signing.arbitrary_data_view.body')}
                     </PWText>
-                    <PWText>{request.message}</PWText>
+                    <ArbitraryDataContent
+                        request={request}
+                        chainId={ALGORAND_CHAIN_ID}
+                    />
                     <PWButton
                         title={t('signing.arbitrary_data_view.show_details')}
                         variant='linkPositive'
