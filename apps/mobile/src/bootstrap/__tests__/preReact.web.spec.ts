@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
         initDecimalConfig: record('initDecimalConfig'),
         registerAppBottomSheets: record('registerAppBottomSheets'),
         registerChainAdapters: record('registerChainAdapters'),
+        watchSharedStores: record('watchSharedStores'),
         updateQueryHeaders: record('updateQueryHeaders'),
         initNetworkStatus: vi.fn(() => {
             calls.push('initNetworkStatus')
@@ -39,6 +40,9 @@ vi.mock('../bottom-sheet-registrations', () => ({
 }))
 vi.mock('../chain-adapters', () => ({
     registerChainAdapters: mocks.registerChainAdapters,
+}))
+vi.mock('../watchSharedStores.web', () => ({
+    watchSharedStores: mocks.watchSharedStores,
 }))
 vi.mock('../query-headers', () => ({
     updateQueryHeaders: mocks.updateQueryHeaders,
@@ -59,13 +63,14 @@ describe('initRuntime (web)', () => {
         expect(mocks.calls).toEqual([])
     })
 
-    it('configures Decimal, registers sheets and chain adapters, sets backend headers and seeds network status', () => {
+    it('configures Decimal, registers sheets and chain adapters, watches the shared stores, sets backend headers and seeds network status', () => {
         initRuntime()
 
         expect(mocks.calls).toEqual([
             'initDecimalConfig',
             'registerAppBottomSheets',
             'registerChainAdapters',
+            'watchSharedStores',
             'updateQueryHeaders',
             'initNetworkStatus',
         ])

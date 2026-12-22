@@ -64,6 +64,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
+        getAllAccounts: () => mockUseAllAccounts(),
         useSelectedAccountId: () => ({
             selectedAccountId: null,
             setSelectedAccountId: mockSetSelectedAccountId,
@@ -310,6 +311,27 @@ describe('useMultisigInvitationNameScreen', () => {
         })
 
         expect(result.current.isFinishDisabled).toBe(true)
+    })
+
+    it('keeps an account added while the request was under way', async () => {
+        const added = {
+            chains: { algorand: { address: 'ADDED' } },
+            name: 'Added meanwhile',
+            custody: { kind: 'watch' },
+        } as WalletAccount
+        mockMutateAsync.mockImplementation(async () => {
+            mockUseAllAccounts.mockReturnValue([added])
+        })
+        const { result } = renderHook(() => useMultisigInvitationNameScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockSetAccounts).toHaveBeenCalledWith([
+            added,
+            expect.objectContaining({ custody: { kind: 'multisig' } }),
+        ])
     })
 
     it('handleFinish follows happy path: DELETE, setAccounts, select new account, play confetti, success toast, popToTop', async () => {

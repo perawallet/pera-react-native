@@ -26,13 +26,14 @@ import {
     useAssetsQuery,
 } from '@perawallet/wallet-core-assets'
 import { useSendFundsStore } from '@modules/transactions/hooks'
+import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import { useSendFundsContent } from '../useSendFundsContent'
 import { useSendFlowHardwareBack } from '../useSendFlowHardwareBack'
 
 const mockDismiss = vi.fn()
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSelectedAccount: vi.fn(() => ({ address: 'SENDERADDR' })),
+    useSelectedAccount: vi.fn(() => ({ id: 'sender', address: 'SENDERADDR' })),
     useAccountChainId: () => 'algorand',
 }))
 
@@ -159,8 +160,24 @@ describe('useSendFundsContent — deterministic initial route', () => {
         const { result } = renderHook(() => useSendFundsContent(ASA))
 
         expect(result.current.selectedAccount).toEqual({
+            id: 'sender',
             address: 'SENDERADDR',
         })
+    })
+
+    it('offers no sender once another account is selected under an open send', () => {
+        const { result, rerender } = renderHook(() => useSendFundsContent(ASA))
+        expect(result.current.selectedAccount).toMatchObject({ id: 'sender' })
+
+        ;(useSelectedAccount as Mock).mockReturnValue({ id: 'other' })
+        rerender()
+        const { selectedAccount } = result.current
+        ;(useSelectedAccount as Mock).mockReturnValue({
+            id: 'sender',
+            address: 'SENDERADDR',
+        })
+
+        expect(selectedAccount).toBeNull()
     })
 
     it('leaves an asset already selected under the same ref untouched', () => {

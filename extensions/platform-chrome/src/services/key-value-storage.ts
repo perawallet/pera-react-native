@@ -29,8 +29,8 @@ export const KV_PREFIX = 'kv:'
  * Reports the key but NEVER the value — the persisted TanStack Query cache
  * lives under this prefix and its contents are not safe to ship to telemetry.
  */
-const reportWriteFailure = (
-    operation: 'set' | 'remove',
+const reportStorageFailure = (
+    operation: 'get' | 'set' | 'remove',
     key: string,
     error: unknown,
 ): void => {
@@ -45,6 +45,8 @@ const reportWriteFailure = (
     )
 }
 
+type OwnWrite = { value: Nullable<string> }
+
 /**
  * KeyValueStorageService backed by chrome.storage.local behind a synchronous
  * in-memory cache. `hydrate()` must complete before any sync read/write —
@@ -54,6 +56,10 @@ const reportWriteFailure = (
  */
 export class ChromeKeyValueStorageService implements KeyValueStorageService {
     private cache: Nullable<Map<string, string>> = null
+    // Own writes Chrome has not finished, oldest first.
+    private readonly unfinishedWrites = new Map<string, OwnWrite[]>()
+    private readonly overtakenKeys = new Set<string>()
+    private readonly externalChangeListeners = new Set<(key: string) => void>()
 
     async hydrate(): Promise<void> {
         if (this.cache !== null) return
@@ -70,17 +76,86 @@ export class ChromeKeyValueStorageService implements KeyValueStorageService {
             if (areaName !== 'local' || !this.cache) return
             for (const [key, change] of Object.entries(changes)) {
                 if (!key.startsWith(KV_PREFIX)) continue
-                const cacheKey = key.slice(KV_PREFIX.length)
-                if (change.newValue === undefined) {
-                    this.cache.delete(cacheKey)
-                } else {
-                    this.cache.set(cacheKey, String(change.newValue))
-                }
+                this.applyChange(
+                    key.slice(KV_PREFIX.length),
+                    change.newValue === undefined
+                        ? null
+                        : String(change.newValue),
+                )
             }
         })
-        // chrome fires onChanged for same-context writes too; the echo re-sets
-        // the value already in the cache (idempotent) — do NOT filter "self"
-        // events, the same listener is what keeps other contexts coherent.
+    }
+
+    /**
+     * Calls `listener` with each key another extension context changed, once
+     * the new value is readable here. Own writes are never reported.
+     */
+    onExternalChange(listener: (key: string) => void): () => void {
+        this.externalChangeListeners.add(listener)
+        return () => {
+            this.externalChangeListeners.delete(listener)
+        }
+    }
+
+    // Chrome also reports this context's own writes, in storage order and
+    // before each write's promise settles. Applying one while a newer own write
+    // is under way would roll the cache back.
+    private applyChange(key: string, value: Nullable<string>): void {
+        const writes = this.unfinishedWrites.get(key) ?? []
+        const echoIndex = writes.findIndex(write => write.value === value)
+        if (echoIndex !== -1) {
+            writes.splice(0, echoIndex + 1)
+            return
+        }
+        if (writes.length > 0) {
+            this.overtakenKeys.add(key)
+            return
+        }
+        this.adopt(key, value)
+    }
+
+    private adopt(key: string, value: Nullable<string>): void {
+        const cache = this.ensureCache()
+        if ((cache.get(key) ?? null) === value) return
+        if (value === null) {
+            cache.delete(key)
+        } else {
+            cache.set(key, value)
+        }
+        this.externalChangeListeners.forEach(listener => listener(key))
+    }
+
+    private trackWrite(
+        key: string,
+        value: Nullable<string>,
+        operation: 'set' | 'remove',
+        write: () => Promise<void>,
+    ): void {
+        const own: OwnWrite = { value }
+        const writes = this.unfinishedWrites.get(key) ?? []
+        this.unfinishedWrites.set(key, writes)
+        writes.push(own)
+        void write()
+            .catch(error => reportStorageFailure(operation, key, error))
+            .then(() => {
+                const index = writes.indexOf(own)
+                if (index !== -1) writes.splice(index, 1)
+                if (writes.length > 0 || !this.overtakenKeys.delete(key)) return
+                return this.rereadKey(key)
+            })
+    }
+
+    // A foreign change arrived during an own write that Chrome never echoed (it
+    // changed nothing), so only storage knows which of the two came last.
+    private async rereadKey(key: string): Promise<void> {
+        const storageKey = KV_PREFIX + key
+        try {
+            const stored = await chrome.storage.local.get(storageKey)
+            const value = stored[storageKey]
+            this.applyChange(key, value === undefined ? null : String(value))
+        } catch (error) {
+            reportStorageFailure('get', key, error)
+        }
     }
 
     private ensureCache(): Map<string, string> {
@@ -99,16 +174,16 @@ export class ChromeKeyValueStorageService implements KeyValueStorageService {
 
     setItem(key: string, value: string): void {
         this.ensureCache().set(key, value)
-        chrome.storage.local
-            .set({ [KV_PREFIX + key]: value })
-            .catch(error => reportWriteFailure('set', key, error))
+        this.trackWrite(key, value, 'set', () =>
+            chrome.storage.local.set({ [KV_PREFIX + key]: value }),
+        )
     }
 
     removeItem(key: string): void {
         this.ensureCache().delete(key)
-        chrome.storage.local
-            .remove(KV_PREFIX + key)
-            .catch(error => reportWriteFailure('remove', key, error))
+        this.trackWrite(key, null, 'remove', () =>
+            chrome.storage.local.remove(KV_PREFIX + key),
+        )
     }
 
     setJSON<T>(key: string, value: T): void {
