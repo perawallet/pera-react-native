@@ -314,6 +314,49 @@ describe('aggregateTransactionWarnings', () => {
         ])
     })
 
+    test.each([
+        ['clear', 'app-clear'],
+        ['update', 'app-update'],
+        ['delete', 'app-delete'],
+    ])(
+        'warns about an app call that completes with %s',
+        (onCompletion, type) => {
+            const tx = makeTx({
+                applicationTransaction: { applicationId: 1234n, onCompletion },
+            } as any)
+
+            expect(
+                aggregateTransactionWarnings(
+                    [tx],
+                    userAccountAddresses,
+                    signableAddresses,
+                ),
+            ).toEqual([{ type, senderAddress: 'ADDR1', targetId: '1234' }])
+            expect(
+                aggregateTransactionWarnings([tx], new Set(), new Set()),
+            ).toEqual([])
+        },
+    )
+
+    test.each([
+        ['an ordinary call', { applicationId: 1234n, onCompletion: 'noop' }],
+        ['an opt-in', { applicationId: 1234n, onCompletion: 'optin' }],
+        ['a close-out', { applicationId: 1234n, onCompletion: 'closeout' }],
+        ['a creation', { applicationId: 0n, onCompletion: 'delete' }],
+    ])('has no app warning for %s', (_, applicationTransaction) => {
+        expect(
+            aggregateTransactionWarnings(
+                [
+                    makeTx({
+                        applicationTransaction,
+                    } as Partial<PeraDisplayableTransaction>),
+                ],
+                userAccountAddresses,
+                signableAddresses,
+            ),
+        ).toEqual([])
+    })
+
     test('detects asset-freeze alongside other warnings', () => {
         const txs = [
             makeTx({

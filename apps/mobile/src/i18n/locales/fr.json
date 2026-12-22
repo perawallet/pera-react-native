@@ -4207,6 +4207,9 @@
             "technical_details": "Détails techniques",
             "technical_details_evm": "Contrat, fonction et détail des frais",
             "title_approve": "Autoriser",
+            "title_app_clear": "Effacer les données de l’app",
+            "title_app_update": "Mettre à jour l’app",
+            "title_app_delete": "Supprimer l’app",
             "title_clawback": "Récupération",
             "title_contract_interaction": "Interaction avec un contrat",
             "token_contract": "Contrat du jeton {{symbol}}",
@@ -4407,7 +4410,13 @@
             "asset_freeze_confirm_go_to_settings": "Aller aux paramètres avancés",
             "asset_freeze_are_you_sure_title": "Voulez-vous continuer ?",
             "asset_freeze_are_you_sure_description": "Cette signature inclut une transaction de gel d’actif, qui peut empêcher le compte ciblé d’effectuer des transactions avec l’actif indiqué. Assurez-vous de bien comprendre les conséquences avant de continuer.",
-            "asset_freeze_are_you_sure_continue": "Continuer"
+            "asset_freeze_are_you_sure_continue": "Continuer",
+            "app_clear_warning": "Cette transaction efface ce que l’application {{id}} a enregistré pour ce compte. L’app ne peut pas l’annuler, et les fonds ou positions qu’elle suit pour vous peuvent être perdus. Veuillez l’examiner attentivement avant de signer.",
+            "app_clear_group_warning": "Ce groupe de transactions efface ce qu’une application a enregistré pour l’un de vos comptes. L’app ne peut pas l’annuler, et les fonds ou positions qu’elle suit pour vous peuvent être perdus. Veuillez l’examiner attentivement avant de signer.",
+            "app_update_warning": "Cette transaction remplace le code de l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
+            "app_update_group_warning": "Ce groupe de transactions remplace le code d’une application. Veuillez l’examiner attentivement avant de signer.",
+            "app_delete_warning": "Cette transaction supprime définitivement l’application {{id}}. Veuillez l’examiner attentivement avant de signer.",
+            "app_delete_group_warning": "Ce groupe de transactions supprime définitivement une application. Veuillez l’examiner attentivement avant de signer."
         },
         "fee_warning": {
             "title": "Frais non standard",

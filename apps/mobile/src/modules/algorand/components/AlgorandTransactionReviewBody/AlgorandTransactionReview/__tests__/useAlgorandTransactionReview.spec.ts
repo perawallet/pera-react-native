@@ -119,6 +119,20 @@ describe('useAlgorandTransactionReview', () => {
         })
     })
 
+    it.each([
+        ['clear', 'signing.review.title_app_clear'],
+        ['update', 'signing.review.title_app_update'],
+        ['delete', 'signing.review.title_app_delete'],
+        ['noop', 'transactions.list_item.app_call'],
+    ])('titles an app call that completes with %s', (onCompletion, title) => {
+        expect(
+            reviewOf('app-call', {
+                ...VIEW,
+                applicationTransaction: { applicationId: 1234n, onCompletion },
+            } as AlgorandTransactionView).title,
+        ).toBe(title)
+    })
+
     it('has no target for a kind that names none', () => {
         expect(reviewOf('key-registration').target).toBeUndefined()
     })

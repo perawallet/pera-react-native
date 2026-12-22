@@ -4207,6 +4207,9 @@
             "technical_details": "Teknik detaylar",
             "technical_details_evm": "Sözleşme, fonksiyon ve ücret dökümü",
             "title_approve": "Onayla",
+            "title_app_clear": "Uygulama verilerini sil",
+            "title_app_update": "Uygulamayı güncelle",
+            "title_app_delete": "Uygulamayı sil",
             "title_clawback": "Geri alma",
             "title_contract_interaction": "Sözleşme etkileşimi",
             "token_contract": "Token sözleşmesi: {{symbol}}",
@@ -4407,7 +4410,13 @@
             "asset_freeze_confirm_go_to_settings": "Gelişmiş ayarlara git",
             "asset_freeze_are_you_sure_title": "Emin misin?",
             "asset_freeze_are_you_sure_description": "Bu imza, hedef hesabın belirtilen varlıkla işlem yapmasını engelleyebilecek bir varlık dondurma işlemi içeriyor. Devam etmeden önce sonuçlarını anladığından emin ol.",
-            "asset_freeze_are_you_sure_continue": "Devam et"
+            "asset_freeze_are_you_sure_continue": "Devam et",
+            "app_clear_warning": "Bu işlem {{id}} ID’li uygulamanın bu hesap için sakladığı verileri siler. Uygulama bunu geri alamaz ve senin için takip ettiği varlıklar veya pozisyonlar kaybolabilir. İmzalamadan önce dikkatlice incele.",
+            "app_clear_group_warning": "Bu işlem grubu bir uygulamanın hesaplarından biri için sakladığı verileri siler. Uygulama bunu geri alamaz ve senin için takip ettiği varlıklar veya pozisyonlar kaybolabilir. İmzalamadan önce dikkatlice incele.",
+            "app_update_warning": "Bu işlem {{id}} ID’li uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
+            "app_update_group_warning": "Bu işlem grubu bir uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
+            "app_delete_warning": "Bu işlem {{id}} ID’li uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele.",
+            "app_delete_group_warning": "Bu işlem grubu bir uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele."
         },
         "fee_warning": {
             "title": "Standart dışı ücretler",

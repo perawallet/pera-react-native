@@ -495,9 +495,16 @@ describe('useSigningPipeline', () => {
             targetAddress,
             assetId,
         })
+        const deleteApp = (targetId: string): TransactionWarning => ({
+            type: 'app-delete',
+            senderAddress: 'A',
+            targetId,
+        })
         const distinct = [
             rekey('A'),
             rekey('B'),
+            deleteApp('1'),
+            deleteApp('2'),
             optOut('T1', 1n),
             optOut('T2', 1n),
             optOut('T2', 2n),
@@ -506,6 +513,7 @@ describe('useSigningPipeline', () => {
             aggregateTransactionWarnings: vi.fn(() => [
                 ...distinct,
                 rekey('A'),
+                deleteApp('2'),
                 optOut('T2', 2n),
             ]),
         })

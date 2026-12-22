@@ -4207,6 +4207,9 @@
             "technical_details": "Detalles técnicos",
             "technical_details_evm": "Contrato, función y desglose de comisiones",
             "title_approve": "Aprobar",
+            "title_app_clear": "Borrar datos de la app",
+            "title_app_update": "Actualizar app",
+            "title_app_delete": "Eliminar app",
             "title_clawback": "Recuperación",
             "title_contract_interaction": "Interacción con contrato",
             "token_contract": "Contrato del token {{symbol}}",
@@ -4407,7 +4410,13 @@
             "asset_freeze_confirm_go_to_settings": "Ir a ajustes avanzados",
             "asset_freeze_are_you_sure_title": "¿Estás seguro?",
             "asset_freeze_are_you_sure_description": "Esta firma incluye una transacción de congelación de activos, que puede impedir que la cuenta afectada opere con el activo indicado. Asegúrate de entender las consecuencias antes de continuar.",
-            "asset_freeze_are_you_sure_continue": "Continuar"
+            "asset_freeze_are_you_sure_continue": "Continuar",
+            "app_clear_warning": "Esta transacción borra lo que la aplicación {{id}} ha guardado para esta cuenta. La app no puede deshacerlo, y podrías perder los fondos o posiciones que registra por ti. Revísalo con atención antes de firmar.",
+            "app_clear_group_warning": "Este grupo de transacciones borra lo que una aplicación ha guardado para una de tus cuentas. La app no puede deshacerlo, y podrías perder los fondos o posiciones que registra por ti. Revísalo con atención antes de firmar.",
+            "app_update_warning": "Esta transacción reemplaza el código de la aplicación {{id}}. Revísalo con atención antes de firmar.",
+            "app_update_group_warning": "Este grupo de transacciones reemplaza el código de una aplicación. Revísalo con atención antes de firmar.",
+            "app_delete_warning": "Esta transacción elimina de forma permanente la aplicación {{id}}. Revísalo con atención antes de firmar.",
+            "app_delete_group_warning": "Este grupo de transacciones elimina de forma permanente una aplicación. Revísalo con atención antes de firmar."
         },
         "fee_warning": {
             "title": "Comisiones no estándar",

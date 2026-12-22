@@ -69,6 +69,21 @@ const WARNING_DISPLAYS: WarningDisplay[] = [
         copyKey: i18nKey('transactions.warning.asset_freeze_warning'),
         boldKey: i18nKey('transactions.warning.asset_freeze_warning_bold'),
     },
+    {
+        type: 'app-clear',
+        icon: 'transactions/application-call',
+        copyKey: i18nKey('transactions.warning.app_clear_warning'),
+    },
+    {
+        type: 'app-update',
+        icon: 'transactions/application-call',
+        copyKey: i18nKey('transactions.warning.app_update_warning'),
+    },
+    {
+        type: 'app-delete',
+        icon: 'transactions/application-call',
+        copyKey: i18nKey('transactions.warning.app_delete_warning'),
+    },
 ]
 
 export const TransactionWarningsContent = ({
@@ -96,7 +111,7 @@ export const TransactionWarningsContent = ({
         >
             {rows.map(({ display, warning }, index) => (
                 <PWView
-                    key={`${display.type}-${warning.senderAddress}-${warning.targetAddress}`}
+                    key={`${display.type}-${warning.senderAddress}-${'targetAddress' in warning ? warning.targetAddress : warning.targetId}`}
                     style={styles.warningSection}
                 >
                     {index > 0 && (
@@ -113,12 +128,19 @@ export const TransactionWarningsContent = ({
                         />
                         <PWView style={styles.warningMessageContainer}>
                             <PWText style={styles.warningMessage}>
-                                {t(display.copyKey, {
-                                    address: truncateMiddle(
-                                        warning.targetAddress,
-                                        LONG_ADDRESS_LENGTH,
-                                    ),
-                                })}
+                                {t(
+                                    display.copyKey,
+                                    'targetAddress' in warning
+                                        ? {
+                                              address: truncateMiddle(
+                                                  warning.targetAddress,
+                                                  LONG_ADDRESS_LENGTH,
+                                              ),
+                                          }
+                                        : {
+                                              id: warning.targetId,
+                                          },
+                                )}
                             </PWText>
                             {display.boldKey && (
                                 <PWText variant='h4'>

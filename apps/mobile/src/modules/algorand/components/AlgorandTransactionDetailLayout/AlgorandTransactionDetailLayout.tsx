@@ -35,7 +35,7 @@ export const AlgorandTransactionDetailLayout = ({
             summary={summary}
             isHeroShown={summary.status !== undefined}
             warnings={
-                summary.status === 'pending' ? (
+                summary.status === undefined ? (
                     <TransactionWarnings transaction={transaction} />
                 ) : undefined
             }

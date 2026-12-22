@@ -11,8 +11,12 @@
  */
 
 import React from 'react'
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@test-utils/render'
+import {
+    useAllAccounts,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import type { AlgorandTransactionView } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import type {
     ChainScope,
@@ -273,6 +277,52 @@ describe('TransactionDetailBody', () => {
         expect(screen.queryByText(FIXTURE_TRANSACTION_ID)).toBeNull()
         expect(screen.queryByTestId('transaction_detail_explorer')).toBeNull()
         expect(screen.getByTestId('transaction_detail_fee')).toBeTruthy()
+    })
+
+    describe('warnings', () => {
+        const clearState: Partial<AlgorandTransactionView> = {
+            applicationTransaction: {
+                applicationId: 1234n,
+                onCompletion: 'clear',
+            },
+        }
+
+        beforeEach(() => {
+            vi.mocked(useAllAccounts).mockReturnValue([
+                { chains: { algorand: { address: FIXTURE_SENDER } } },
+            ] as unknown as WalletAccount[])
+        })
+
+        afterEach(() => {
+            vi.mocked(useAllAccounts).mockReturnValue([])
+        })
+
+        it('warns about a clear-state call that is not signed yet', () => {
+            renderDetail(
+                buildAlgorandDisplayFixture('app-call', {
+                    ...clearState,
+                    id: undefined,
+                    confirmedRound: undefined,
+                }),
+            )
+
+            expect(screen.getByText('transactions.warning.title')).toBeTruthy()
+        })
+
+        it.each([
+            ['with an id', {}],
+            ['with a round but no id', { id: undefined }],
+            ['with an id but no round yet', { confirmedRound: undefined }],
+        ])('shows no warning on a sent clear-state call %s', (_, state) => {
+            renderDetail(
+                buildAlgorandDisplayFixture('app-call', {
+                    ...clearState,
+                    ...state,
+                }),
+            )
+
+            expect(screen.queryByText('transactions.warning.title')).toBeNull()
+        })
     })
 
     it('hides the explorer link on a network without an explorer', () => {

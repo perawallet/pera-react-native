@@ -4207,6 +4207,9 @@
             "technical_details": "Technical details",
             "technical_details_evm": "Contract, function and fee breakdown",
             "title_approve": "Approve",
+            "title_app_clear": "Clear app data",
+            "title_app_update": "Update app",
+            "title_app_delete": "Delete app",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Contract interaction",
             "token_contract": "{{symbol}} token contract",
@@ -4407,7 +4410,13 @@
             "asset_freeze_confirm_go_to_settings": "Go to Advanced Settings",
             "asset_freeze_are_you_sure_title": "Are you sure?",
             "asset_freeze_are_you_sure_description": "This signature includes an asset freeze transaction, which may prevent the target account from transacting with the specified asset. Please make sure that you understand the implications before proceeding.",
-            "asset_freeze_are_you_sure_continue": "Continue"
+            "asset_freeze_are_you_sure_continue": "Continue",
+            "app_clear_warning": "This transaction erases what application {{id}} has stored for this account. The app can't undo it, and any funds or positions it tracks for you may be lost. Please review carefully before signing.",
+            "app_clear_group_warning": "This transaction group erases what an application has stored for one of your accounts. The app can't undo it, and any funds or positions it tracks for you may be lost. Please review carefully before signing.",
+            "app_update_warning": "This transaction replaces the code of application {{id}}. Please review carefully before signing.",
+            "app_update_group_warning": "This transaction group replaces the code of an application. Please review carefully before signing.",
+            "app_delete_warning": "This transaction permanently deletes application {{id}}. Please review carefully before signing.",
+            "app_delete_group_warning": "This transaction group permanently deletes an application. Please review carefully before signing."
         },
         "fee_warning": {
             "title": "Non-Standard Fees",

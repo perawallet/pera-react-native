@@ -156,6 +156,36 @@ describe('useWarningItem', () => {
         )
     })
 
+    it.each([
+        ['app-clear', 'app_clear'],
+        ['app-update', 'app_update'],
+        ['app-delete', 'app_delete'],
+    ] as const)('names the application in a %s warning', (type, key) => {
+        const warning = { type, senderAddress: 'SENDER', targetId: '1234' }
+
+        const { result } = renderHook(() =>
+            useWarningItem({ warning, isGroup: false, scope: ALGO_SCOPE }),
+        )
+        expect(result.current.message).toBe(
+            `transactions.warning.${key}_warning`,
+        )
+        expect(mockT).toHaveBeenCalledWith(
+            `transactions.warning.${key}_warning`,
+            { id: '1234' },
+        )
+
+        const { result: group } = renderHook(() =>
+            useWarningItem({ warning, isGroup: true, scope: ALGO_SCOPE }),
+        )
+        expect(group.current.message).toBe(
+            `transactions.warning.${key}_group_warning`,
+        )
+        expect(group.current.caption).toContain('transactions.summary.app_id')
+        expect(mockT).toHaveBeenCalledWith('transactions.summary.app_id', {
+            id: '1234',
+        })
+    })
+
     it('uses the group copy for a close-account warning in a group', () => {
         renderHook(() =>
             useWarningItem({
