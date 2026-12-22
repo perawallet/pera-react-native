@@ -2202,6 +2202,9 @@ importers:
       '@perawallet/wallet-core-chain-shared':
         specifier: workspace:*
         version: link:../chain-shared
+      '@perawallet/wallet-core-database':
+        specifier: workspace:*
+        version: link:../database
       '@perawallet/wallet-core-shared':
         specifier: workspace:*
         version: link:../shared
@@ -2278,6 +2281,9 @@ importers:
       '@perawallet/wallet-core-currencies':
         specifier: workspace:*
         version: link:../currencies
+      '@perawallet/wallet-core-database':
+        specifier: workspace:*
+        version: link:../database
       '@perawallet/wallet-core-device':
         specifier: workspace:*
         version: link:../device

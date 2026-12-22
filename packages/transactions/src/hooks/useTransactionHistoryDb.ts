@@ -13,15 +13,19 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import { upsertTransactions } from '../db'
+import type { DatabaseSession } from '@perawallet/wallet-core-database'
 import type { TransactionHistoryItem } from '../models/types'
 
 export const persistTransactionsToDb = async (
     items: TransactionHistoryItem[],
     accountAddress: string,
     scope: ChainScope,
+    session: DatabaseSession,
 ): Promise<void> => {
     try {
-        await upsertTransactions({ items, accountAddress, scope })
+        await session.write(() =>
+            upsertTransactions({ items, accountAddress, scope }),
+        )
     } catch (error) {
         logger.warn('Failed to persist transactions to database', { error })
     }

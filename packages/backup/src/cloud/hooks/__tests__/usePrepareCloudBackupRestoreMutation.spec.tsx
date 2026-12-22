@@ -51,6 +51,7 @@ vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
 
 import { useCloudBackupRestoreProgressStore } from '../../store/restoreProgressStore'
 import { useCloudBackupRestoreSessionStore } from '../../store/restoreSessionStore'
+import { suspendBackupSync } from '../../sync/suspendBackupSync'
 import { usePrepareCloudBackupRestoreMutation } from '../usePrepareCloudBackupRestoreMutation'
 
 const SALT = 'c2FsdA=='
@@ -128,6 +129,7 @@ describe('usePrepareCloudBackupRestoreMutation', () => {
             salt: SALT,
             deviceId: 'device-123',
             onProgress: expect.any(Function),
+            isAborted: expect.any(Function),
         })
         expect(useCloudBackupRestoreSessionStore.getState().session).toEqual({
             prepared: PREPARED,
@@ -167,6 +169,23 @@ describe('usePrepareCloudBackupRestoreMutation', () => {
                 useCloudBackupRestoreSessionStore.getState().session,
             ).not.toBeNull(),
         )
+    })
+
+    test('holds no session once a wipe stopped it', async () => {
+        const finish = pending()
+        const onError = vi.fn()
+        const { result } = renderPrepare({ onError })
+        act(() =>
+            result.current.mutate({ salt: SALT, credentialsConfirmed: true }),
+        )
+        await waitFor(() => expect(prepareMock).toHaveBeenCalled())
+
+        const stopped = suspendBackupSync()
+        await act(async () => finish())
+        await stopped
+
+        await waitFor(() => expect(onError).toHaveBeenCalled())
+        expect(useCloudBackupRestoreSessionStore.getState().session).toBeNull()
     })
 
     test('rejects with the categorized error and holds no session', async () => {

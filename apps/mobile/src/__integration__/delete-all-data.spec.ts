@@ -25,6 +25,7 @@ import {
 } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
+import { Decimal } from 'decimal.js'
 
 // The default driver mock has no migration or key-value surface, so every wipe
 // step that reaches them would log a failure; the in-memory driver implements them.
@@ -32,6 +33,9 @@ vi.unmock('@perawallet/wallet-extension-platform-driver')
 vi.unmock('@perawallet/wallet-extension-platform')
 
 import {
+    accountsChainAdapters,
+    fetchAndPersistAccount,
+    getAccountChainStateRow,
     rehydrateAccountsStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
@@ -185,6 +189,76 @@ describe('delete-all-data', () => {
 
         expect(keystoreStorage.getAllKeys()).toEqual([])
         expect(getMasterKeyDestroyCount() - destroyedBefore).toBe(1)
+    })
+
+    it('Given an account read in flight, when delete-all-data runs before it answers, then the address is not saved again', async () => {
+        const address = 'REAL_ACCOUNT_ADDRESS'
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        let answer = () => {}
+        const fetchAccountState = vi
+            .spyOn(accountsChainAdapters.get('algorand'), 'fetchAccountState')
+            .mockImplementation(async () => {
+                await new Promise<void>(resolve => {
+                    answer = resolve
+                })
+                return {
+                    nativeBalanceBaseUnits: new Decimal(1),
+                    chainState: {
+                        family: 'algorand',
+                        minBalance: new Decimal(0),
+                        status: 'Offline',
+                        totalAssetsOptedIn: 0,
+                        totalCreatedAssets: 0,
+                        totalAppsOptedIn: 0,
+                    },
+                    holdings: [{ assetId: '0', amount: new Decimal(1) }],
+                    observedCursor: null,
+                }
+            })
+        const read = fetchAndPersistAccount(address, scope)
+        await waitFor(() => expect(fetchAccountState).toHaveBeenCalled())
+
+        await wipe()
+        answer()
+        await Promise.allSettled([read])
+
+        expect(
+            await getAccountChainStateRow({ accountAddress: address, scope }),
+        ).toBeUndefined()
+    })
+
+    it('Given a wipe, when a wallet is made afterwards in the same run, then what is read about it is saved', async () => {
+        const { result } = renderHook(() => useDuressWipe(), {
+            wrapper: createQueryClientWrapper(),
+        })
+        await act(() => result.current.performDuressWipe())
+        const address =
+            useAccountsStore.getState().accounts[0]?.chains.algorand?.address
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        vi.spyOn(
+            accountsChainAdapters.get('algorand'),
+            'fetchAccountState',
+        ).mockResolvedValue({
+            nativeBalanceBaseUnits: new Decimal(1),
+            chainState: {
+                family: 'algorand',
+                minBalance: new Decimal(0),
+                status: 'Offline',
+                totalAssetsOptedIn: 0,
+                totalCreatedAssets: 0,
+                totalAppsOptedIn: 0,
+            },
+            holdings: [{ assetId: '0', amount: new Decimal(1) }],
+            observedCursor: null,
+        })
+
+        await fetchAndPersistAccount(address!, scope)
+
+        const row = await getAccountChainStateRow({
+            accountAddress: address!,
+            scope,
+        })
+        expect(row?.nativeBalance).toEqual(new Decimal(1))
     })
 
     it('Given a wipe the process died in after the keystore went, when the app relaunches, then the wipe finishes before the lock check and no account is left', async () => {

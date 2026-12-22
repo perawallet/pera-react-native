@@ -12,6 +12,7 @@
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { endDatabaseSessions } from '@perawallet/wallet-core-database'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 
 const fetchAssetsMock = vi.hoisted(() => vi.fn())
@@ -125,6 +126,19 @@ describe('fetchAndPersistAssets', () => {
         expect(fetchAssetsMock).toHaveBeenCalledTimes(1)
         expect(fetchCrossChainAssetGroupsMock).toHaveBeenCalledTimes(1)
         expect(fetchAssetItemsMock).not.toHaveBeenCalled()
+    })
+
+    test('saves no asset when the database was cleared during the read', async () => {
+        fetchAssetsMock.mockImplementation(async () => {
+            await endDatabaseSessions()
+            return { results: [{ asset_id: 1 }] }
+        })
+
+        await fetchAndPersistAssets(['1'], MAINNET_SCOPE)
+
+        expect(fetchAssetsMock).toHaveBeenCalled()
+        expect(upsertAssetsMock).not.toHaveBeenCalled()
+        expect(upsertNodeAssetsMock).not.toHaveBeenCalled()
     })
 
     test('device-scoped: passes the network device id to fetchAssets', async () => {
