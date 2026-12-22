@@ -34,6 +34,10 @@ const mocks = vi.hoisted(() => ({
         .fn<() => Promise<void>>()
         .mockResolvedValue(undefined),
     backfillAccountRecords: vi.fn(),
+    reconcileIfOnlyPage: vi
+        .fn<(count: number) => Promise<void>>()
+        .mockResolvedValue(undefined),
+    isFoundWalletsOffered: false,
     initializeSyncService: vi.fn(),
     syncStart: vi.fn(),
     syncStop: vi.fn(),
@@ -89,10 +93,15 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return {
         ...original,
         useHasAccounts: () => mocks.hasAccounts,
+        useFoundAccounts: () => ({ isOffered: mocks.isFoundWalletsOffered }),
         hydrateAccountChainStates: () => mocks.hydrateAccountChainStates(),
         backfillAccountRecords: () => mocks.backfillAccountRecords(),
     }
 })
+
+vi.mock('../bootstrap/reconcileIfOnlyPage.web', () => ({
+    reconcileIfOnlyPage: mocks.reconcileIfOnlyPage,
+}))
 
 vi.mock('../bootstrap/migration-outcome-sink', () => ({
     bindMigrationOutcomeSink: mocks.bindMigrationOutcomeSink,
@@ -217,6 +226,8 @@ describe('useWebAppShell', () => {
         mocks.isUnlocked = null
         mocks.showOnboarding = false
         mocks.hasAccounts = false
+        mocks.isFoundWalletsOffered = false
+        mocks.reconcileIfOnlyPage.mockResolvedValue(undefined)
         mocks.passkeySetupPending = false
         useDatabaseReadinessStore.getState().resetState()
         mocks.initializeDatabase.mockResolvedValue(undefined)
@@ -317,6 +328,47 @@ describe('useWebAppShell', () => {
         await flush()
         expect(result.current.shellState).toBe('main')
     })
+
+    it('compares accounts with keys after the backfill and before the shell opens', async () => {
+        mocks.isInitialized = true
+        mocks.isUnlocked = true
+        mocks.checkLegacyMaterial.mockResolvedValue({
+            reminted: 0,
+            unrecoverable: ['k1', 'k2'],
+        })
+        let finish: () => void = () => {}
+        mocks.reconcileIfOnlyPage.mockReturnValue(
+            new Promise(resolve => {
+                finish = resolve
+            }),
+        )
+
+        const { result } = renderHook(() => useWebAppShell())
+        await flush()
+
+        expect(mocks.backfillAccountRecords).toHaveBeenCalledOnce()
+        expect(mocks.reconcileIfOnlyPage).toHaveBeenCalledExactlyOnceWith(2)
+        expect(result.current.shellState).toBe('resolving')
+
+        finish()
+        await flush()
+        expect(result.current.shellState).toBe('main')
+    })
+
+    it.each([true, false])(
+        'offers found wallets before anything else (onboarding due: %s)',
+        async showOnboarding => {
+            mocks.isInitialized = true
+            mocks.isUnlocked = true
+            mocks.showOnboarding = showOnboarding
+            mocks.isFoundWalletsOffered = true
+
+            const { result } = renderHook(() => useWebAppShell())
+            await flush()
+
+            expect(result.current.shellState).toBe('found-wallets')
+        },
+    )
 
     it('returns approval-placeholder when surface is approval, regardless of vault state', () => {
         mocks.surface = 'approval'

@@ -504,8 +504,13 @@ while the accounts store is untrusted or any keystore record failed to decode, a
 | `reconcile-removals`          | Tombstones to finish          | `applied` with `seen` and `changed`, or the gate's `write-failed` |
 
 Found and keyless counts go out as `applied` with `counts.failed > 0` because that is what makes the
-sink record a non-fatal: they are what a lost wallet looks like. The web shell does not run the pass,
-since it keeps the keystore behind the vault unlock.
+sink record a non-fatal: they are what a lost wallet looks like.
+
+The extension runs the pass after the vault unlock, and only in a page that is the sole one open: a
+key another page has saved but not yet stored an account for would look unused. With another page
+open it is left to a later boot, with no event (`reconcileIfOnlyPage.web.ts`). Records the vault key
+cannot open count as undecodable there. The offer is a state of the shell, not a route, since the
+extension mounts onboarding and the main routes separately.
 
 ## Keystore generations
 
