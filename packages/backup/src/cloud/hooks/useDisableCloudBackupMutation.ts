@@ -15,6 +15,7 @@ import { deleteBackupKeys } from '../credentials/keyStorage'
 import { useCloudBackupStore } from '../store/store'
 import { useBackupSyncActivityStore } from '../store/syncActivityStore'
 import { useBackupSyncStateStore } from '../store/syncStateStore'
+import { suspendBackupSync } from '../sync/suspendBackupSync'
 
 /** Local only — drops this device's keys and sync state, and leaves the remote
  *  backup intact. Use {@link useRemoveCloudBackupMutation} to destroy it. */
@@ -30,7 +31,13 @@ export const useDisableCloudBackupMutation = (
     return useMutation({
         throwOnError: false,
         mutationFn: async (): Promise<void> => {
-            await deleteBackupKeys()
+            const resumeSync = await suspendBackupSync()
+            try {
+                await deleteBackupKeys()
+            } catch (error) {
+                resumeSync()
+                throw error
+            }
             resetCloudBackup()
             resetSyncState()
             resetSyncActivity()
