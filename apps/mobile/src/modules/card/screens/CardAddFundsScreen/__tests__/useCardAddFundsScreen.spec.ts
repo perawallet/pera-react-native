@@ -13,7 +13,10 @@
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SubmissionError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 
 const mockDeposit = vi.fn()
 const mockDepositErrorToast = vi.fn()
@@ -208,6 +211,25 @@ describe('useCardAddFundsScreen', () => {
         await waitFor(() => expect(mockDepositErrorToast).toHaveBeenCalled())
         expect(mockSuccessToast).not.toHaveBeenCalled()
         expect(mockGoBack).not.toHaveBeenCalled()
+    })
+
+    it('leaves the screen when the deposit was sent but not confirmed', async () => {
+        const unknown = new SubmissionError(
+            ['TX1'],
+            'unknown-outcome',
+            Object.assign(new Error('not confirmed'), {
+                code: 'confirmation_unknown',
+            }),
+        )
+        mockDeposit.mockRejectedValueOnce(unknown)
+        const { result } = renderHook(() => useCardAddFundsScreen())
+        type(result, ['5'])
+
+        act(() => result.current.handleDeposit())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalledTimes(1))
+        expect(mockDepositErrorToast).toHaveBeenCalledExactlyOnceWith(unknown)
+        expect(mockSuccessToast).not.toHaveBeenCalled()
     })
 
     // Backing out of the signing review is a user action, not a failure.

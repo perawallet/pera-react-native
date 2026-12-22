@@ -14,6 +14,8 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { SubmitAndConfirmParams } from '@perawallet/wallet-core-card'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 
 const mocks = vi.hoisted(() => ({
     escrowCardAddress: 'CARD' as string | null,
@@ -27,6 +29,7 @@ const mocks = vi.hoisted(() => ({
     submit: vi.fn(),
     assignFeeToGroup: vi.fn(),
     invalidateQueries: vi.fn(),
+    onLedgerChange: undefined as (() => void) | undefined,
 }))
 
 vi.mock('@perawallet/wallet-core-card', async () => ({
@@ -49,6 +52,12 @@ vi.mock('@perawallet/wallet-core-card', async () => ({
 }))
 vi.mock('@perawallet/wallet-core-signing', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-signing')),
+    subscribeToSubmissionLedger: (listener: () => void) => {
+        mocks.onLedgerChange = listener
+        return () => {
+            mocks.onLedgerChange = undefined
+        }
+    },
     useMinimumFeeCalculator: () => ({
         assignFeeToGroup: mocks.assignFeeToGroup,
     }),
@@ -110,7 +119,12 @@ describe('useCardWithdraw', () => {
                 transactions,
             }),
         )
-        mocks.submit.mockResolvedValue({ txIds: ['TX'] })
+        mocks.submit.mockImplementation(
+            async ({ buildTransactions }: SubmitAndConfirmParams) => {
+                await buildTransactions()
+                return { txIds: ['TX'] }
+            },
+        )
         mocks.invalidatePending.mockResolvedValue(undefined)
     })
 
@@ -129,7 +143,10 @@ describe('useCardWithdraw', () => {
             amount: 250_000n,
         })
         expect(mocks.submit).toHaveBeenCalledWith({
-            unsignedTxs: ['REQ'],
+            sender: 'OWNER',
+            action: 'withdraw-request',
+            amount: 250_000n,
+            buildTransactions: expect.any(Function),
             source: {
                 name: 'card-withdraw-request',
                 description:
@@ -151,7 +168,10 @@ describe('useCardWithdraw', () => {
             amount: 250_000n,
         })
         expect(mocks.submit).toHaveBeenCalledWith({
-            unsignedTxs: ['WITHDRAW'],
+            sender: 'OWNER',
+            action: 'withdraw-complete',
+            amount: 250_000n,
+            buildTransactions: expect.any(Function),
             source: {
                 name: 'card-withdraw',
                 description: 'peraCard.signing.withdraw_source_description',
@@ -176,13 +196,52 @@ describe('useCardWithdraw', () => {
             cardAddress: 'CARD',
         })
         expect(mocks.submit).toHaveBeenCalledWith({
-            unsignedTxs: ['CANCEL'],
+            sender: 'OWNER',
+            action: 'withdraw-cancel',
+            buildTransactions: expect.any(Function),
             source: {
                 name: 'card-withdraw-cancel',
                 description:
                     'peraCard.signing.withdraw_cancel_source_description',
             },
         })
+    })
+
+    it.each(['request', 'complete', 'cancel'] as const)(
+        'keeps the unknown outcome of a %s and still refreshes the pending state',
+        async step => {
+            mocks.pending = pendingCreatedAt(nowSeconds() - 60)
+            const unknown = new SubmissionError(
+                ['TX1'],
+                'unknown-outcome',
+                Object.assign(new Error('not confirmed'), {
+                    code: 'confirmation_unknown',
+                }),
+            )
+            mocks.submit.mockRejectedValue(unknown)
+            const { result } = renderHook(() => useCardWithdraw())
+
+            await act(async () => {
+                await expect(
+                    result.current[step](new Decimal('0.25')),
+                ).rejects.toBe(unknown)
+            })
+
+            expect(mocks.invalidatePending).toHaveBeenCalledTimes(1)
+        },
+    )
+
+    it('refreshes the card balance and pending state when an attempt settles later', () => {
+        const { unmount } = renderHook(() => useCardWithdraw())
+
+        mocks.onLedgerChange?.()
+
+        expect(mocks.invalidatePending).toHaveBeenCalledTimes(1)
+        expect(JSON.stringify(mocks.invalidateQueries.mock.calls)).toContain(
+            'CARD',
+        )
+        unmount()
+        expect(mocks.onLedgerChange).toBeUndefined()
     })
 
     it('refuses every step without a card owner in the wallet', async () => {

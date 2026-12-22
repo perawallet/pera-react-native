@@ -21,6 +21,7 @@ import {
     CardAccountLinkedElsewhereError,
     CardCreateInProgressError,
     CardCreateUnavailableError,
+    CardEarlierTransactionPendingError,
     CardOwnershipProofRejectedError,
     CardSetupIncompleteError,
 } from '@perawallet/wallet-core-card'
@@ -29,10 +30,16 @@ import {
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
 import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-algorand/fee-delegation'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SubmissionError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
-const mocks = vi.hoisted(() => ({ errorToast: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+    errorToast: vi.fn(),
+    infoToast: vi.fn(),
+}))
 
 // The suite-wide stub short-circuits the node-error parser the card adapter
 // reads to `unknown_node_error`; this file asserts on the real parser's codes.
@@ -44,7 +51,7 @@ vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', async () =>
 
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
-        infoToast: vi.fn(),
+        infoToast: mocks.infoToast,
         errorToast: mocks.errorToast,
         showToast: vi.fn(),
         successToast: vi.fn(),
@@ -63,6 +70,54 @@ beforeEach(() => {
 describe('useCardErrorToast', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+    })
+
+    it.each([
+        [
+            'confirmation_unknown',
+            'Transaction not confirmed yet',
+            'peraCard.confirmation_pending',
+        ],
+        [
+            'network_unavailable',
+            'Network request failed',
+            'errors.submission.unknown_outcome',
+        ],
+    ])(
+        'never calls an unknown outcome (%s) a failure',
+        async (code, message, keyPrefix) => {
+            const { result } = renderHook(() => useCardErrorToast())
+
+            await act(async () => {
+                await result.current(
+                    new SubmissionError(
+                        ['TX1'],
+                        'unknown-outcome',
+                        Object.assign(new Error(message), { code }),
+                    ),
+                )
+            })
+
+            expect(mocks.infoToast).toHaveBeenCalledExactlyOnceWith(
+                `${keyPrefix}.title`,
+                `${keyPrefix}.body`,
+            )
+            expect(mocks.errorToast).not.toHaveBeenCalled()
+        },
+    )
+
+    it('says a transaction blocked by an earlier one was not sent', async () => {
+        const { result } = renderHook(() => useCardErrorToast())
+
+        await act(async () => {
+            await result.current(new CardEarlierTransactionPendingError())
+        })
+
+        expect(mocks.infoToast).toHaveBeenCalledExactlyOnceWith(
+            'peraCard.earlier_transaction_pending.title',
+            'peraCard.earlier_transaction_pending.body',
+        )
+        expect(mocks.errorToast).not.toHaveBeenCalled()
     })
 
     it('surfaces the backend message when present', async () => {

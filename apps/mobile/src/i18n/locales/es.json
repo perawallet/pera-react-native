@@ -1771,6 +1771,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Aún no enviada",
+            "body": "Una transacción anterior aún se está confirmando. Esta no se ha enviado."
+        },
+        "confirmation_pending": {
+            "title": "Aún en confirmación",
+            "body": "Tu transacción se envió y aún se está confirmando. No necesitas enviarla de nuevo.",
+            "check_button": "Comprobar de nuevo"
+        },
         "service_unavailable": {
             "title": "Pera Card no está disponible temporalmente",
             "body": "Vuelve a intentarlo en unos minutos.",

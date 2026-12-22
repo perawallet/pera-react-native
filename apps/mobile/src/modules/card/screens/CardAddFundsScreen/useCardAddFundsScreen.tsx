@@ -26,7 +26,10 @@ import {
     type Maybe,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { getCardSettlementAssetId } from '@perawallet/wallet-core-card'
+import {
+    getCardSettlementAssetId,
+    isCardOutcomeUnknown,
+} from '@perawallet/wallet-core-card'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useTranslation } from 'react-i18next'
@@ -204,6 +207,8 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
                     if (error instanceof UserRejectedSigningError) return
                     logger.error('Card manual deposit failed', { error })
                     await showDepositError(error)
+                    // Left open, the same amount would count as a retry of this one.
+                    if (isCardOutcomeUnknown(error)) navigation.goBack()
                 })
             return
         }

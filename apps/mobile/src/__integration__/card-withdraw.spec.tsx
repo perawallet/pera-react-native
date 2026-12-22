@@ -11,7 +11,16 @@
  */
 
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
 import {
     act,
     fireEvent,
@@ -34,6 +43,11 @@ import { server } from '@test-utils/msw-server'
 import { render } from '@test-utils/render'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import {
+    resetTestDatabase,
+    setupTestDatabase,
+    teardownTestDatabase,
+} from '@test-utils/database-setup'
 import {
     useAccountsStore,
     type WalletAccount,
@@ -261,7 +275,10 @@ const goToWithdrawAndTypeAmount = async () => {
 describe('Flow: Card withdraw', () => {
     let box: BoxState
 
-    beforeEach(() => {
+    beforeAll(setupTestDatabase)
+    afterAll(teardownTestDatabase)
+    beforeEach(async () => {
+        await resetTestDatabase()
         vi.mocked(Notifier.showNotification).mockClear()
         resetTestKeystore()
         box = { pendingAmount: null, createdAt: 0, requestedNames: [] }

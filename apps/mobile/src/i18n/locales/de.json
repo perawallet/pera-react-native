@@ -1763,6 +1763,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Noch nicht gesendet",
+            "body": "Eine frühere Transaktion wird noch bestätigt. Diese wurde nicht gesendet."
+        },
+        "confirmation_pending": {
+            "title": "Wird noch bestätigt",
+            "body": "Deine Transaktion wurde gesendet und wird noch bestätigt. Du musst sie nicht erneut senden.",
+            "check_button": "Erneut prüfen"
+        },
         "service_unavailable": {
             "title": "Pera Card ist vorübergehend nicht verfügbar",
             "body": "Bitte versuche es in ein paar Minuten erneut.",
