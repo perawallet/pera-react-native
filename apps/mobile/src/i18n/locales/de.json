@@ -4421,7 +4421,10 @@
             "asset_roles_warning": "Diese Transaktion legt fest, wer das Asset {{id}} kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_roles_group_warning": "Diese Transaktions\u00ADgruppe legt fest, wer ein Asset kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
             "asset_destroy_warning": "Diese Transaktion zerstört das Asset {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
-            "asset_destroy_group_warning": "Diese Transaktions\u00ADgruppe zerstört ein Asset endgültig. Bitte prüfe sorgfältig, bevor du signierst."
+            "asset_destroy_group_warning": "Diese Transaktions\u00ADgruppe zerstört ein Asset endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "non_participation_warning": "Diese Transaktion markiert das folgende Konto als nicht teilnehmend: {{address}}.",
+            "non_participation_group_warning": "Diese Transaktions\u00ADgruppe markiert eines deiner Konten als nicht teilnehmend.",
+            "non_participation_warning_bold": "Das ist endgültig. Das Konto kann nie wieder online gehen oder Staking-Belohnungen erhalten. Bitte prüfe sorgfältig, bevor du signierst."
         },
         "fee_warning": {
             "title": "Nicht standardmäßige Gebühren",
@@ -4472,7 +4475,8 @@
             "state_proof_key": "State-Proof-Schlüssel",
             "status": "Registrierungs\u00ADstatus",
             "online": "Online",
-            "offline": "Offline"
+            "offline": "Offline",
+            "non_participating": "Dauerhaft nicht teilnehmend"
         },
         "heartbeat": {
             "description": "Ein Heartbeat beweist, dass ein Konto weiterhin online ist und am Algorand-Konsens teilnimmt. Dabei werden keine Guthaben bewegt.",

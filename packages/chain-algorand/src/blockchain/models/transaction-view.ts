@@ -27,7 +27,7 @@ export type AlgorandTransactionKind =
     | 'heartbeat'
     | 'unknown'
 
-export type KeyRegType = 'online' | 'offline'
+export type KeyRegType = 'online' | 'offline' | 'non_participating'
 
 export type AssetTransferType =
     | 'transfer'

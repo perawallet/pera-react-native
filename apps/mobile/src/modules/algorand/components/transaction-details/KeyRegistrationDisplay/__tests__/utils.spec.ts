@@ -41,10 +41,10 @@ describe('getKeyRegType', () => {
         expect(getKeyRegType(tx({ nonParticipation: false }))).toBe('offline')
     })
 
-    // `nonParticipation` means "never participate again", which is still
-    // offline — not a third status the UI has copy for.
-    it('reports offline for a non-participation keyreg', () => {
-        expect(getKeyRegType(tx({ nonParticipation: true }))).toBe('offline')
+    it('reports a non-participation keyreg apart from a reversible offline one', () => {
+        expect(getKeyRegType(tx({ nonParticipation: true }))).toBe(
+            'non_participating',
+        )
     })
 
     it('reports offline when the keyreg payload is absent', () => {
