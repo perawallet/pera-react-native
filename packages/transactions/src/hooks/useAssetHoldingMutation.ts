@@ -43,6 +43,8 @@ export type AssetHoldingMutationOutcome = {
     txIds: string[]
     /** Account whose cached reads are invalidated once `run` resolves. */
     sender: string
+    /** What stopped `run` after part of its work had landed; thrown after the invalidation. */
+    error?: Error
 }
 
 type UseAssetHoldingMutationOptions<TParams> = {
@@ -83,7 +85,7 @@ export const useAssetHoldingMutation = <TParams>({
         retry: false,
         mutationFn: async params => {
             try {
-                const { txIds, sender } = await run(params, {
+                const { txIds, sender, error } = await run(params, {
                     scope,
                     // A Falcon signer needs the PQ minimum or algod rejects
                     // the whole group (`txgroup with 1mA fees is less than
@@ -104,6 +106,7 @@ export const useAssetHoldingMutation = <TParams>({
                 // Infinity, and the sync diff can't catch a holding change
                 // that `run` has already persisted.
                 invalidateAccountQueriesForAddresses(queryClient, [sender])
+                if (error) throw error
                 return { txIds }
             } catch (err) {
                 throw toError(err)

@@ -43,7 +43,8 @@ export type UseBulkClaimProcessingScreenResult = {
     items: BulkClaimItem[]
     title: string
     subtitle: string
-    /** The batch ended with failures; the screen stays so they can be read. */
+    /** The batch ended with a problem; the screen stays so it can be read. */
+    isShowingProblem: boolean
     hasFailed: boolean
     statusLabel: (status: AssetInboxBatchItemStatus) => string
     handleDone: () => void
@@ -106,15 +107,20 @@ export const useBulkClaimProcessingScreen =
 
             const run = async () => {
                 try {
-                    const { doneCount, failedCount, firstError } =
-                        await resolve({
-                            mode,
-                            sender: account,
-                            requests,
-                            onStatus,
-                        })
+                    const {
+                        doneCount,
+                        failedCount,
+                        isUnconfirmed,
+                        firstError,
+                    } = await resolve({
+                        mode,
+                        sender: account,
+                        requests,
+                        onStatus,
+                    })
+                    const hasProblem = failedCount > 0 || isUnconfirmed
                     // Only one toast shows at a time; on failure the screen lists what went through.
-                    if (doneCount > 0 && failedCount === 0) {
+                    if (doneCount > 0 && !hasProblem) {
                         showToast({
                             title:
                                 mode === 'claim'
@@ -130,7 +136,7 @@ export const useBulkClaimProcessingScreen =
                             type: 'success',
                         })
                     }
-                    if (failedCount > 0) {
+                    if (hasProblem) {
                         handleSubmitError(firstError)
                         showError(
                             firstError,
@@ -179,6 +185,9 @@ export const useBulkClaimProcessingScreen =
                 }
                 if (status === 'failed')
                     return t('asset_inbox.bulk.status_failed')
+                if (status === 'unconfirmed') {
+                    return t('asset_inbox.bulk.status_unconfirmed')
+                }
                 if (status === 'cancelled') {
                     return t('asset_inbox.bulk.status_cancelled')
                 }
@@ -197,22 +206,34 @@ export const useBulkClaimProcessingScreen =
             current: Math.min(settledCount + 1, items.length),
             total: items.length,
         }
-        const isShowingFailures = isFinished && failedCount > 0
+        const hasFailed = isFinished && failedCount > 0
+        const hasUnconfirmed =
+            isFinished && items.some(item => item.status === 'unconfirmed')
 
         const runningTitle =
             mode === 'claim'
                 ? t('asset_inbox.bulk.claiming_title', progress)
                 : t('asset_inbox.bulk.rejecting_title', progress)
 
+        const unconfirmedTitle = hasUnconfirmed
+            ? t('errors.submission.unknown_outcome.title')
+            : runningTitle
+        const settledSubtitle = hasFailed
+            ? t('asset_inbox.bulk.failed_subtitle')
+            : t('asset_inbox.bulk.subtitle')
+
         return {
             items,
-            title: isShowingFailures
+            title: hasFailed
                 ? t('asset_inbox.bulk.failed_title', { count: failedCount })
-                : runningTitle,
-            subtitle: isShowingFailures
-                ? t('asset_inbox.bulk.failed_subtitle')
-                : t('asset_inbox.bulk.subtitle'),
-            hasFailed: isShowingFailures,
+                : unconfirmedTitle,
+            // Trying an unconfirmed request again is the one risky step, so
+            // its advice wins over the failures' own.
+            subtitle: hasUnconfirmed
+                ? t('errors.submission.unknown_outcome.body')
+                : settledSubtitle,
+            isShowingProblem: hasFailed || hasUnconfirmed,
+            hasFailed,
             statusLabel,
             handleDone,
         }

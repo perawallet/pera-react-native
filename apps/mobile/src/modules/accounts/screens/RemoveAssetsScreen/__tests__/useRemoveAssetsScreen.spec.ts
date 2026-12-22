@@ -77,7 +77,15 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
     useNativeAsset: () => ({ decimals: 6 }),
 }))
 
-const { mockOptOut } = vi.hoisted(() => ({
+const { mockOptOut, PartialAssetOptOutError } = vi.hoisted(() => ({
+    PartialAssetOptOutError: class extends Error {
+        constructor(
+            readonly removedAssetIds: string[],
+            override readonly cause: unknown,
+        ) {
+            super()
+        }
+    },
     mockOptOut: vi.fn().mockResolvedValue({ txIds: ['tx1'] }),
 }))
 
@@ -90,6 +98,7 @@ vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
 }))
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
+    PartialAssetOptOutError,
     useAssetOptOutMutation: () => ({
         optOut: mockOptOut,
         isLoading: false,
@@ -370,6 +379,47 @@ describe('useRemoveAssetsScreen', () => {
         })
 
         expect(mockShowError).not.toHaveBeenCalled()
+    })
+
+    describe('when only some of the assets were removed', () => {
+        const removeBoth = async (cause: unknown) => {
+            mockOptOut.mockRejectedValueOnce(
+                new PartialAssetOptOutError(['123'], cause),
+            )
+            const { result } = renderHook(() => useRemoveAssetsScreen())
+            act(() => {
+                result.current.handleToggleSelect('123')
+                result.current.handleToggleSelect('456')
+            })
+            await act(async () => {
+                await result.current.handleRemoveSelected()
+            })
+            return result
+        }
+
+        it('keeps the rest selected and explains what stopped it', async () => {
+            const cause = new Error('Rate limited')
+
+            const result = await removeBoth(cause)
+
+            expect([...result.current.selectedAssetIds]).toEqual(['456'])
+            expect(mockShowError).toHaveBeenCalledWith(
+                cause,
+                'asset_opt_out.partial',
+            )
+        })
+
+        it('says so when the user declined the rest', async () => {
+            const result = await removeBoth(new UserRejectedSigningError())
+
+            expect([...result.current.selectedAssetIds]).toEqual(['456'])
+            expect(mockShowToast).toHaveBeenCalledWith({
+                title: 'asset_opt_out.partial',
+                body: '',
+                type: 'info',
+            })
+            expect(mockShowError).not.toHaveBeenCalled()
+        })
     })
 
     it('clears the selection without an error when the opt-outs go to co-signers', async () => {

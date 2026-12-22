@@ -42,7 +42,10 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Decimal } from 'decimal.js'
-import { useAssetOptOutMutation } from '@perawallet/wallet-core-transactions'
+import {
+    PartialAssetOptOutError,
+    useAssetOptOutMutation,
+} from '@perawallet/wallet-core-transactions'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -202,16 +205,39 @@ export const useRemoveAssetsScreen = (): UseRemoveAssetsScreenResult => {
                 type: 'success',
             })
             handleAfterRemove()
-        } catch (err) {
+        } catch (thrown) {
+            const partial =
+                thrown instanceof PartialAssetOptOutError ? thrown : null
+            const err = partial ? partial.cause : thrown
+            const partialTitle =
+                partial &&
+                t('asset_opt_out.partial', {
+                    removed: partial.removedAssetIds.length,
+                    total: optOutParams.length,
+                })
+            if (partial) {
+                setSelectedAssetIds(
+                    prev =>
+                        new Set(
+                            [...prev].filter(
+                                id => !partial.removedAssetIds.includes(id),
+                            ),
+                        ),
+                )
+            }
             if (err instanceof SignRequestProposedError) {
                 setSelectedAssetIds(new Set())
                 return
             }
             if (err instanceof UserRejectedSigningError) {
-                // User dismissed the LedgerSigningContent sheet — sheet already went away; no toast.
+                // User dismissed the LedgerSigningContent sheet, which already went away;
+                // only assets removed before that are news.
+                if (partialTitle) {
+                    showToast({ title: partialTitle, body: '', type: 'info' })
+                }
                 return
             }
-            showError(err, t('asset_opt_out.error'))
+            showError(err, partialTitle ?? t('asset_opt_out.error'))
         }
     }, [
         selectedAddress,

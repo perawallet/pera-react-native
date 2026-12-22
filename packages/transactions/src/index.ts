@@ -127,6 +127,7 @@ export {
     InsufficientBalanceForOptInError,
     NonZeroBalanceError,
     CreatorCannotOptOutError,
+    PartialAssetOptOutError,
     AssetFrozenError,
     FeeAboveShownError,
     TransactionNotReplaceableError,

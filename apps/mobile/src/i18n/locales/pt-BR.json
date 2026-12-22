@@ -275,6 +275,7 @@
         "account_label": "Conta",
         "success": "Ativo removido",
         "error": "Não foi possível remover o ativo",
+        "partial": "{{removed}} de {{total}} ativos removidos",
         "opt_out_cta": "Remover"
     },
     "remove_assets": {
@@ -490,6 +491,7 @@
             "status_rejected": "Recusado",
             "status_proposed": "Enviado aos cossignatários",
             "status_failed": "Falhou",
+            "status_unconfirmed": "Não confirmado",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitação não pôde ser concluída",
             "failed_title_other": "{{count}} solicitações não puderam ser concluídas",

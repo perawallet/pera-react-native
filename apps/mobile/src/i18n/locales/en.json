@@ -275,6 +275,7 @@
         "account_label": "Account",
         "success": "Asset removed",
         "error": "Unable to remove asset",
+        "partial": "Removed {{removed}} of {{total}} assets",
         "opt_out_cta": "Opt-out"
     },
     "remove_assets": {
@@ -490,6 +491,7 @@
             "status_rejected": "Rejected",
             "status_proposed": "Sent to co-signers",
             "status_failed": "Failed",
+            "status_unconfirmed": "Not confirmed",
             "status_cancelled": "Cancelled",
             "failed_title_one": "{{count}} request couldn’t be completed",
             "failed_title_other": "{{count}} requests couldn’t be completed",
