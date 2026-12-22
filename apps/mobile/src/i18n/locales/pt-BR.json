@@ -2107,6 +2107,7 @@
             "status_waiting": "Pronto para concluir em {{seconds}} s",
             "status_ready": "Pronto para concluir. Confirme a transação para mover os fundos para sua conta.",
             "status_none": "Nenhum saque em andamento.",
+            "status_error": "Não foi possível verificar se há um saque em andamento.",
             "complete_button": "Concluir saque",
             "cancel_button": "Cancelar saque",
             "in_progress_button": "Saque em andamento",
