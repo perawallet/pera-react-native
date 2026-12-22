@@ -11,21 +11,12 @@
  */
 
 import type React from 'react'
-import { withAgeGate } from '@components/AgeGated'
-import { DiscoverTabScreen } from '@modules/discover/routes'
-import { OnrampScreen } from '@modules/onramp/routes'
-import { SwapScreen } from '@modules/swap/routes'
 import { MenuScreen } from '@modules/menu/routes'
 import { AccountStackNavigator } from '@modules/accounts/routes'
 import { headeredLayout, safeAreaLayout } from '@layouts/index'
 import type { CapabilityRequirement } from '@hooks/useCapability'
+import { lazyScreens } from './lazy-screens'
 import type { TabBarStackParamList } from './tab-types'
-
-// Age-gated at the navigator so the screens (and their side effects) only
-// mount for users who pass the gate (moved verbatim from tabbar.tsx).
-const GatedDiscoverScreen = withAgeGate(DiscoverTabScreen)
-const GatedSwapScreen = withAgeGate(SwapScreen)
-const GatedOnrampScreen = withAgeGate(OnrampScreen)
 
 /** Shared shape of `@layouts/index`'s layout wrappers (`headeredLayout`, `safeAreaLayout`, …). */
 export type TabScreenLayout = (props: {
@@ -36,9 +27,12 @@ export type TabScreenOptions = {
     tabBarButtonTestID?: string
 }
 
-export type TabScreenDescriptor = {
+type TabScreenComponent =
+    | { component: React.ComponentType; getComponent?: never }
+    | { component?: never; getComponent: () => React.ComponentType }
+
+export type TabScreenDescriptor = TabScreenComponent & {
     name: keyof TabBarStackParamList
-    component: React.ComponentType
     layout?: TabScreenLayout
     options?: TabScreenOptions
     /** The tab is left out of the bar while this does not hold. */
@@ -55,19 +49,19 @@ export const tabScreens: TabScreenDescriptor[] = [
     },
     {
         name: 'Discover',
-        component: GatedDiscoverScreen as React.ComponentType,
+        getComponent: lazyScreens.DiscoverTab,
         layout: headeredLayout,
         requires: { platform: 'discoverTab', anyChain: 'discover' },
     },
     {
         name: 'Swap',
-        component: GatedSwapScreen as React.ComponentType,
+        getComponent: lazyScreens.SwapTab,
         layout: safeAreaLayout,
         requires: { platform: 'swapTab', anyChain: 'swap' },
     },
     {
         name: 'Fund',
-        component: GatedOnrampScreen as React.ComponentType,
+        getComponent: lazyScreens.FundTab,
         layout: headeredLayout,
         // Fund stays visible when `onramp` is off: its screen shows the
         // informational placeholder instead of the purchase flow.
