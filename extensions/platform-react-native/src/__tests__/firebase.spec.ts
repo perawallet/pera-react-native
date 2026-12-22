@@ -737,6 +737,39 @@ describe('RNFirebaseService', () => {
                 expect(mockRemoveResponseSubscription).toHaveBeenCalled()
             })
 
+            // An activity recreation or a bootstrap retry runs it again on this
+            // same service.
+            it('leaves one set of listeners when it runs twice', async () => {
+                const active = { message: 0, opened: 0, response: 0 }
+                const track = (name: keyof typeof active) => () => {
+                    active[name] += 1
+                    return () => {
+                        active[name] -= 1
+                    }
+                }
+                vi.mocked(messaging.onMessage)
+                    .mockImplementationOnce(track('message'))
+                    .mockImplementationOnce(track('message'))
+                vi.mocked(onNotificationOpenedApp)
+                    .mockImplementationOnce(track('opened'))
+                    .mockImplementationOnce(track('opened'))
+                vi.mocked(notifications.addNotificationResponseReceivedListener)
+                    .mockImplementationOnce(() => ({
+                        remove: track('response')(),
+                    }))
+                    .mockImplementationOnce(() => ({
+                        remove: track('response')(),
+                    }))
+
+                await Promise.all([
+                    service.initializeNotifications(),
+                    service.initializeNotifications(),
+                ])
+
+                expect(messaging.onMessage).toHaveBeenCalledTimes(2)
+                expect(active).toEqual({ message: 1, opened: 1, response: 1 })
+            })
+
             it('resolves without a token or listeners when permission is denied', async () => {
                 vi.mocked(
                     notifications.requestPermissionsAsync,
