@@ -225,6 +225,13 @@ export class SubmissionError extends PipelineError {
     }
 }
 
+/** The transaction may still land, so nobody waiting on it may be told it was declined. */
+export const isUnknownOutcomeError = (
+    error: unknown,
+): error is SubmissionError & { classification: 'unknown-outcome' } =>
+    error instanceof SubmissionError &&
+    error.classification === 'unknown-outcome'
+
 export class TransportError extends PipelineError {
     constructor(
         message: string,

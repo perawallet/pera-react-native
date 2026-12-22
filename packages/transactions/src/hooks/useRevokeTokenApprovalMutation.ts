@@ -26,6 +26,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     broadcasterChainAdapters,
+    isUnknownOutcomeError,
     useSigningRequest,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
@@ -111,6 +112,14 @@ export const useRevokeTokenApprovalMutation = (
                         reject(new UserRejectedSigningError())
                     },
                     error: async error => {
+                        // The chain settles it, as for a revoke that was answered.
+                        if (
+                            isUnknownOutcomeError(error) &&
+                            error.txIds.length > 0
+                        ) {
+                            resolve(error.txIds)
+                            return
+                        }
                         reject(error)
                     },
                 })

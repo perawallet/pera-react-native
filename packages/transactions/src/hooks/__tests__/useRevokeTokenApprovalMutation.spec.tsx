@@ -35,6 +35,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningRequest: () => ({ addSignRequest: mocks.addSignRequest }),
     UserRejectedSigningError: mocks.UserRejectedSigningError,
+    isUnknownOutcomeError: (error: { classification?: string }) =>
+        error.classification === 'unknown-outcome',
     broadcasterChainAdapters: {
         get: () => ({ waitForConfirmation: mocks.waitForConfirmation }),
     },
@@ -243,6 +245,24 @@ describe('useRevokeTokenApprovalMutation', () => {
 
         await expect(result.current.revoke(params)).rejects.toBe(failure)
         expect(mocks.waitForConfirmation).not.toHaveBeenCalled()
+    })
+
+    it('waits for the chain when the submit got no answer, and reads the list again', async () => {
+        const unknown = Object.assign(new Error('no answer'), {
+            classification: 'unknown-outcome',
+            txIds: ['0xhash'],
+        })
+        answerWith(request => void request.error(unknown))
+        const { result, invalidate } = renderMutation()
+
+        await result.current.revoke(params)
+
+        expect(mocks.waitForConfirmation).toHaveBeenCalledWith(SCOPE, [
+            '0xhash',
+        ])
+        expect(invalidate).toHaveBeenCalledWith({
+            queryKey: getTokenApprovalsQueryKey(SCOPE, ACCOUNT),
+        })
     })
 
     it('reads the list again and rethrows when the chain does not confirm', async () => {

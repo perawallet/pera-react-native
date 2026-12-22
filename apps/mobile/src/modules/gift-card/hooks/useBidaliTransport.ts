@@ -34,7 +34,11 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedChainMode } from '@perawallet/wallet-core-chain-shared'
 import { track, watchConsent } from '@perawallet/wallet-core-device'
-import { useSigningRequest } from '@perawallet/wallet-core-signing'
+import {
+    broadcasterChainAdapters,
+    isUnknownOutcomeError,
+    useSigningRequest,
+} from '@perawallet/wallet-core-signing'
 import { sendFlowChainAdapters } from '@perawallet/wallet-core-transactions'
 import {
     generateOrderedUniqueId,
@@ -330,8 +334,24 @@ export const useBidaliTransport = (
                     reject: async () => {
                         sendBidaliEvent(webviewRef, 'paymentCancelled')
                     },
-                    error: async () => {
-                        sendBidaliEvent(webviewRef, 'paymentCancelled')
+                    error: async error => {
+                        if (!isUnknownOutcomeError(error)) {
+                            sendBidaliEvent(webviewRef, 'paymentCancelled')
+                            return
+                        }
+                        // The checkout stays open: told it was cancelled, it
+                        // could take a second payment while this one lands.
+                        if (error.txIds.length === 0) return
+                        try {
+                            await broadcasterChainAdapters
+                                .get(scope.chainId)
+                                .waitForConfirmation(scope, error.txIds)
+                            sendBidaliEvent(webviewRef, 'paymentSent')
+                        } catch (cause) {
+                            logger.warn('Bidali: payment not confirmed', {
+                                error: cause,
+                            })
+                        }
                     },
                 })
                 if (hasConsentHeld()) {

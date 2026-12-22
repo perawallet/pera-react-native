@@ -264,6 +264,7 @@ export {
     TransportError,
     UserCancelledError,
     isFeeAdjustmentDeliveryError,
+    isUnknownOutcomeError,
 } from './pipeline/errors'
 export { walletConnectHandoffs } from './pipeline/walletConnectHandoffs'
 export type { PendingWalletConnectHandoff } from './pipeline/walletConnectHandoffs'

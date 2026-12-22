@@ -32,7 +32,6 @@ import {
 import { setOnConfirmedHandler } from '../onConfirmedRegistry'
 import {
     getOpenSubmissionAttempts,
-    getSubmissionAttemptsByTxIds,
     SubmissionAttemptsSchema,
 } from '@perawallet/wallet-core-signing'
 import {
@@ -598,6 +597,85 @@ describe('submitAndAutoRefreshCore ledger', () => {
             const rows = await db.select().from(SubmissionAttemptsSchema).all()
             expect(rows).toHaveLength(1)
             expect(rows[0]).toMatchObject({ status: 'confirmed' })
+        })
+    })
+
+    describe('a retry the node refuses as expired', () => {
+        const notFound = Object.assign(new Error('not found'), {
+            response: { status: 404 },
+        })
+        const reply = (value: unknown) => () => ({
+            do: vi.fn(async () => {
+                if (value instanceof Error) throw value
+                return value
+            }),
+        })
+        const submitExpired = (chain: {
+            pending?: unknown
+            indexed?: unknown
+            indexerRound?: number
+            currentRound?: number
+        }) =>
+            submitAndAutoRefreshCore(
+                baseInput({
+                    waitForConfirmation: vi
+                        .fn()
+                        .mockRejectedValue(new Error('too old')),
+                    algokit: {
+                        client: {
+                            algod: {
+                                sendRawTransaction: reply(
+                                    new Error(
+                                        `txn dead: round ${chain.currentRound ?? 3000} outside of 1000--2000`,
+                                    ),
+                                ),
+                                pendingTransactionInformation: reply(
+                                    chain.pending ?? notFound,
+                                ),
+                            },
+                            indexer: {
+                                lookupTransactionByID: reply(
+                                    chain.indexed ?? notFound,
+                                ),
+                                makeHealthCheck: reply({
+                                    round: chain.indexerRound ?? 3000,
+                                }),
+                            },
+                        },
+                    },
+                }),
+            )
+        const readRow = async () =>
+            (await db.select().from(SubmissionAttemptsSchema).all())[0]
+
+        test('succeeds when the chain shows an earlier send landed', async () => {
+            const result = submitExpired({ indexed: { transaction: {} } })
+
+            await expect(result).resolves.toEqual({ txIds: ['LOCAL_TX'] })
+            expect(await readRow()).toMatchObject({ status: 'confirmed' })
+        })
+
+        test.each([
+            ['the indexer is behind', { indexerRound: 1999 }],
+            ['the node cannot be asked', { pending: new Error('offline') }],
+            ['the indexer cannot be asked', { indexed: new Error('offline') }],
+        ])('stays unknown when %s', async (_case, chain) => {
+            await expect(submitExpired(chain)).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                txIds: ['LOCAL_TX'],
+                metadata: { retryable: true },
+            })
+            expect(await readRow()).toMatchObject({ status: 'unknown' })
+        })
+
+        test.each([
+            ['the chain proves it never landed', {}],
+            ['its window has not opened yet', { currentRound: 999 }],
+        ])('stays a refusal when %s', async (_case, chain) => {
+            await expect(submitExpired(chain)).rejects.toMatchObject({
+                classification: 'rejected-by-node',
+            })
+            expect(await readRow()).toMatchObject({ status: 'failed' })
         })
     })
 

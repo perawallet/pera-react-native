@@ -13,7 +13,13 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { AppError, logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    ErrorCategory,
+    ErrorSeverity,
+    logger,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 
 // Module mocks — mirror useSigningRequest.spec.ts conventions
 
@@ -937,6 +943,104 @@ describe('useSigningActorLifecycle', () => {
             )
         },
     )
+
+    describe('dismissing a request after a submit', () => {
+        const submissionError = (
+            classification: 'unknown-outcome' | 'rejected-by-node',
+            txIds = ['TX1'],
+        ) =>
+            new SubmissionError(
+                txIds,
+                classification,
+                Object.assign(new Error('no answer'), { code: 'any' }),
+            )
+        const deviceError = new AppError('device disconnected', {
+            severity: ErrorSeverity.MEDIUM,
+            category: ErrorCategory.TRANSACTIONS,
+            retryable: true,
+        })
+
+        const dismissAfter = async (failures: Error[]) => {
+            const actor = makeMockActor('tx-dismissed')
+            vi.mocked(createSigningMachine).mockReturnValue(actor as never)
+            renderHook(() => useSigningActorLifecycle())
+            const reject = vi.fn(async () => {})
+            const error = vi.fn(async () => {})
+            const request = makeTxRequest({
+                id: 'tx-dismissed',
+                sourceType: 'gift-card',
+                reject,
+                error,
+            })
+            act(() => {
+                useSigningStore.getState().addSignRequest(request)
+            })
+            await flushQueue()
+            act(() => {
+                for (const failure of failures) {
+                    actor.emit({ value: 'failed', request, error: failure })
+                }
+                actor.emit({
+                    value: 'rejected',
+                    status: 'done',
+                    request,
+                    error: failures.at(-1),
+                })
+            })
+            return { reject, error }
+        }
+
+        test('reports an unknown outcome as an error, not as a decline', async () => {
+            const unknown = submissionError('unknown-outcome')
+
+            const { reject, error } = await dismissAfter([unknown])
+
+            expect(reject).not.toHaveBeenCalled()
+            expect(error).toHaveBeenCalledExactlyOnceWith(unknown)
+            expect(useSigningStore.getState().pendingSignRequests).toHaveLength(
+                0,
+            )
+        })
+
+        test('still reports the unknown outcome when a retry failed for another reason', async () => {
+            const unknown = submissionError('unknown-outcome')
+
+            const { reject, error } = await dismissAfter([unknown, deviceError])
+
+            expect(reject).not.toHaveBeenCalled()
+            expect(error).toHaveBeenCalledExactlyOnceWith(unknown)
+        })
+
+        test('keeps the transaction ids when the retry times out without any', async () => {
+            const unknown = submissionError('unknown-outcome')
+
+            const { error } = await dismissAfter([
+                unknown,
+                submissionError('unknown-outcome', []),
+            ])
+
+            expect(error).toHaveBeenCalledExactlyOnceWith(unknown)
+        })
+
+        test('reports a decline once the node has refused the retry', async () => {
+            const refused = submissionError('rejected-by-node')
+
+            const { reject, error } = await dismissAfter([
+                submissionError('unknown-outcome'),
+                refused,
+            ])
+
+            expect(error).toHaveBeenCalledExactlyOnceWith(refused)
+            expect(reject).toHaveBeenCalledOnce()
+        })
+
+        test('reports a decline when nothing was submitted', async () => {
+            const { reject, error } = await dismissAfter([deviceError])
+
+            expect(reject).toHaveBeenCalledOnce()
+            expect(error).not.toHaveBeenCalled()
+        })
+    })
 
     test('stopActor stops the running actor and releases the approval gate', async () => {
         const actor = makeMockActor('tx-stop')

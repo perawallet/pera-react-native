@@ -31,6 +31,7 @@ const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
 let mockNetwork = 'mainnet'
 let mockChainMode = 'live'
 const mockBuildTransferTxs = vi.fn()
+const mockWaitForConfirmation = vi.fn()
 
 vi.mock('react-native', () => ({
     Linking: { openURL: vi.fn() },
@@ -110,6 +111,11 @@ vi.mock('@utils/submitFailureReason', () => ({
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
     useSigningRequest: () => ({ addSignRequest: mockAddSignRequest }),
+    isUnknownOutcomeError: (error: { classification?: string }) =>
+        error.classification === 'unknown-outcome',
+    broadcasterChainAdapters: {
+        get: () => ({ waitForConfirmation: mockWaitForConfirmation }),
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async () => {
@@ -811,6 +817,74 @@ describe('useBidaliTransport', () => {
                 expect.anything(),
             )
             expect(mockAddSignRequest).not.toHaveBeenCalled()
+        })
+    })
+
+    // -- Payment request: outcome -------------------------------------------
+
+    describe('bidaliPaymentRequest outcome', () => {
+        const queuePayment = async () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            const injectJavaScript = vi.fn()
+            result.current.webviewRef.current = { injectJavaScript } as never
+            await act(async () =>
+                result.current.handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: VALID_ADDRESS,
+                        amount: '1',
+                        protocol: 'algorand',
+                    }),
+                    FROM_BIDALI,
+                ),
+            )
+            const request = mockAddSignRequest.mock.calls[0]![0] as {
+                error: (error: Error) => Promise<void>
+            }
+            return { request, injectJavaScript }
+        }
+        const unknownOutcome = (txIds: string[]) =>
+            Object.assign(new Error('no answer'), {
+                classification: 'unknown-outcome',
+                txIds,
+            })
+
+        it('reports the payment as cancelled when it definitely failed', async () => {
+            const { request, injectJavaScript } = await queuePayment()
+
+            await request.error(new Error('refused'))
+
+            expect(injectJavaScript).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('paymentCancelled'),
+            )
+        })
+
+        it('reports a payment of unknown outcome as sent once the chain confirms it', async () => {
+            mockWaitForConfirmation.mockResolvedValue(undefined)
+            const { request, injectJavaScript } = await queuePayment()
+
+            await request.error(unknownOutcome(['TX1']))
+
+            expect(mockWaitForConfirmation).toHaveBeenCalledWith(
+                { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' },
+                ['TX1'],
+            )
+            expect(injectJavaScript).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('paymentSent'),
+            )
+        })
+
+        it.each([
+            ['the chain never shows it', ['TX1']],
+            ['its id is unknown', []],
+        ])('leaves the checkout waiting when %s', async (_case, txIds) => {
+            mockWaitForConfirmation.mockRejectedValue(new Error('not found'))
+            const { request, injectJavaScript } = await queuePayment()
+
+            await request.error(unknownOutcome(txIds))
+
+            expect(injectJavaScript).not.toHaveBeenCalled()
         })
     })
 
