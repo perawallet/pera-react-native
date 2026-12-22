@@ -13,11 +13,22 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
+    fetchMoreTransactions,
     fetchTransactionHistory,
     hasCachedHistoryRows,
     healCachedRows,
 } from '../history-adapter'
-import { getLatestTransactionRoundTime, upsertTransactions } from '../db'
+import {
+    clearTransactionRoundTimes,
+    getLatestTransactionRoundTime,
+    upsertTransactions,
+} from '../db'
+
+// The endpoint's ceiling. A Pera page URL carries it on to every later page.
+const CATCH_UP_PAGE_SIZE = 100
+
+// Pages load one after another and the next sync waits for them.
+const MAX_CATCH_UP_PAGES = 10
 
 export async function fetchAndPersistTransactions(
     address: string,
@@ -40,15 +51,49 @@ export async function fetchAndPersistTransactions(
             .split('T')[0]
     }
 
-    const result = await fetchTransactionHistory({
+    let page = await fetchTransactionHistory({
         accountAddress: address,
         scope,
         afterTime,
+        limit: latestRoundTime === null ? undefined : CATCH_UP_PAGE_SIZE,
     })
+    const transactions = [...page.transactions]
 
-    if (result.transactions.length > 0) {
+    // A first sync has nothing to connect to: History pages below it on demand.
+    if (latestRoundTime !== null) {
+        const isGapOpen = () =>
+            !page.transactions.some(tx => tx.roundTime < latestRoundTime)
+
+        for (
+            let pageCount = 1;
+            page.pagination.nextUrl !== null && isGapOpen();
+            pageCount++
+        ) {
+            if (pageCount === MAX_CATCH_UP_PAGES) {
+                // Before the write below, so an interruption can't leave the
+                // old rows under a gap. History pages down from the new ones.
+                await clearTransactionRoundTimes({
+                    accountAddress: address,
+                    scope,
+                })
+                break
+            }
+            page = await fetchMoreTransactions({
+                url: page.pagination.nextUrl,
+                accountAddress: address,
+                scope,
+                afterTime,
+                limit: CATCH_UP_PAGE_SIZE,
+            })
+            transactions.push(...page.transactions)
+        }
+    }
+
+    if (transactions.length > 0) {
         await upsertTransactions({
-            items: result.transactions,
+            // Oldest first, and only once every page is in: the newest stored
+            // row is the next sync's cursor, so a hole below it is never filled.
+            items: transactions.reverse(),
             accountAddress: address,
             scope,
         })

@@ -222,6 +222,8 @@ export async function getTransactionHistory({
     const conditions = [
         eq(AccountTransactionsSchema.accountAddress, accountAddress),
         eq(AccountTransactionsSchema.scope, scopeKey),
+        // An untimed link has no place in the order; a sync gives it its time.
+        isNotNull(AccountTransactionsSchema.roundTime),
     ]
 
     if (assetId !== undefined) {
@@ -477,6 +479,33 @@ export async function getLatestTransactionRoundTime({
         .all()
 
     return rows[0]?.maxRoundTime ?? null
+}
+
+type ClearTransactionRoundTimesParams = {
+    db?: Database
+    accountAddress: string
+    scope: ChainScope
+}
+
+/**
+ * Takes an account's rows on `scope` out of its history and sync cursor. The
+ * rows stay, so the recipient checks still know who the account has paid.
+ */
+export async function clearTransactionRoundTimes({
+    db = getDatabase(),
+    accountAddress,
+    scope,
+}: ClearTransactionRoundTimesParams): Promise<void> {
+    await db
+        .update(AccountTransactionsSchema)
+        .set({ roundTime: null })
+        .where(
+            and(
+                eq(AccountTransactionsSchema.accountAddress, accountAddress),
+                eq(AccountTransactionsSchema.scope, toScopeKey(scope)),
+            ),
+        )
+        .run()
 }
 
 // A failed or replaced send never reached the receiver, so it isn't history

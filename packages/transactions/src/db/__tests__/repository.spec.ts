@@ -748,6 +748,35 @@ describe('transaction repository', () => {
         expect(result.map(r => r.id)).toEqual(['TX_NEW', 'TX_MID', 'TX_OLD'])
     })
 
+    it('leaves a row with no round time out of the history but keeps its receiver known', async () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        await upsertTransactions({
+            db,
+            items: [
+                makeTx({ id: 'TIMED', receiver: null }),
+                makeTx({ id: 'UNTIMED', receiver: 'PAID_BEFORE' }),
+            ],
+            accountAddress: 'ACCT1',
+            scope,
+        })
+        await db
+            .update(AccountTransactionsSchema)
+            .set({ roundTime: null })
+            .where(eq(AccountTransactionsSchema.transactionId, 'UNTIMED'))
+            .run()
+
+        const rows = await getTransactionHistory({
+            db,
+            accountAddress: 'ACCT1',
+            scope,
+        })
+
+        expect(rows.map(tx => tx.id)).toEqual(['TIMED'])
+        expect(
+            await getSentToAddresses({ db, scope, senders: ['SENDER_ADDR'] }),
+        ).toEqual(['PAID_BEFORE'])
+    })
+
     it('isolates transactions by network', async () => {
         await upsertTransactions({
             db,
