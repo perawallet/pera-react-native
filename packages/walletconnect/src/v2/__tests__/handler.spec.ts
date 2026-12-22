@@ -548,6 +548,66 @@ describe('deferred start', () => {
         expect(await store.list()).toEqual([])
     })
 
+    it('keeps a session approved while the boot reconcile waits on the relay', async () => {
+        const walletKit = createFakeWalletKit({
+            [OTHER_TOPIC]: makeSession({ topic: OTHER_TOPIC }),
+        })
+        const { startWhen: idleEnded, open: endIdle } = gate()
+        walletKit.disconnectSession.mockImplementationOnce(idleEnded)
+        const { handler } = makeHandler({
+            walletKit,
+            startWhen: async () => undefined,
+        })
+        const store = memoryStore([
+            storedV2Record({
+                id: OTHER_TOPIC,
+                lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+            }),
+        ])
+        const context = makeContext(store)
+        await handler.initialize(context)
+        await flush()
+
+        walletKit.emit('session_proposal', makeProposal())
+        await flush()
+        await context.onProposal.mock.calls[0][0].approve([ADDRESS])
+        endIdle()
+        await flush()
+
+        expect((await store.list()).map(({ id }) => id)).toEqual([TOPIC])
+    })
+
+    it('starts a client of its own after a remount overtakes the first start', async () => {
+        const landings: ((walletKit: FakeWalletKit) => void)[] = []
+        const createWalletKit = vi.fn<WalletKitFactory>(
+            () => new Promise(resolve => landings.push(resolve)),
+        )
+        const first = createFakeWalletKit({ [TOPIC]: makeSession() })
+        const second = createFakeWalletKit({ [TOPIC]: makeSession() })
+        const { handler } = makeHandler({
+            createWalletKit,
+            startWhen: async () => undefined,
+        })
+        const context = makeContext(memoryStore([storedV2Record()]))
+        await handler.initialize(context)
+        await flush()
+
+        await handler.teardown()
+        await handler.initialize(context)
+        await flush()
+        // Two clients on one relay would double every inbound frame.
+        expect(createWalletKit).toHaveBeenCalledTimes(1)
+
+        landings[0](first)
+        await flush()
+        expect(first.transportClose).toHaveBeenCalledTimes(1)
+        landings[1](second)
+        await flush()
+
+        expect(second.boundEvents()).toEqual(EXPECTED_BOUND_EVENTS)
+        expect((await handler.restore()).map(({ id }) => id)).toEqual([TOPIC])
+    })
+
     it('closes a client that lands after teardown', async () => {
         let land: (walletKit: FakeWalletKit) => void = () => undefined
         const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })

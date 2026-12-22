@@ -14,9 +14,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryKeyValueStorage } from '@perawallet/wallet-extension-platform/test-utils'
 import { memoryStore } from '@perawallet/wallet-core-connections/testing'
 import { logger } from '@perawallet/wallet-core-shared'
+import type { Connection } from '@perawallet/wallet-extension-connections'
 import type { WalletKitFactory } from '../client'
+import { WALLET_CONNECT_V2_KIND } from '../connection'
 import { createWalletConnectV2Handler } from '../handler'
 import {
+    ADDRESS,
     createFakeWalletKit,
     flush,
     makeSession,
@@ -51,6 +54,23 @@ const comeToForeground = (): void => {
         listener('background')
         listener('active')
     }
+}
+
+const storedRecord: Connection = {
+    id: TOPIC,
+    kind: WALLET_CONNECT_V2_KIND,
+    name: 'Stored dApp',
+    peer: { name: 'Stored dApp' },
+    accounts: [ADDRESS],
+    status: 'active',
+    createdAt: 1_700_000_000_000,
+    lastActiveAt: Date.now(),
+    metadata: {
+        topic: TOPIC,
+        chains: ['algorand:chain'],
+        methods: ['algo_signTxn'],
+        expiry: 1_700_000_900,
+    },
 }
 
 const makeContext = () => ({
@@ -141,6 +161,57 @@ describe('v2 relay reconnect on foreground', () => {
             expect.anything(),
         )
         expect(walletKit.restartTransport).toHaveBeenCalledTimes(2)
+    })
+
+    describe('after a boot start that failed', () => {
+        const failedBoot = async () => {
+            vi.spyOn(logger, 'error').mockImplementation(() => {})
+            const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+            const createWalletKit = vi
+                .fn<WalletKitFactory>()
+                .mockRejectedValueOnce(new Error('storage unavailable'))
+                .mockResolvedValue(walletKit)
+            const handler = createWalletConnectV2Handler({
+                getNetworkId: () => 'mainnet',
+                isDappConnectEnabled: () => true,
+                projectId: 'a-reown-project-id',
+                keyValueStorage: new MemoryKeyValueStorage(),
+                createWalletKit,
+                startWhen: async () => undefined,
+            })
+            const context = makeContext()
+            await context.store.upsert(storedRecord)
+            await handler.initialize(context)
+            await flush()
+            return { handler, walletKit, createWalletKit }
+        }
+
+        it('keeps the stored sessions and starts again on the next foreground', async () => {
+            const { handler, walletKit, createWalletKit } = await failedBoot()
+            expect((await handler.restore()).map(({ id }) => id)).toEqual([
+                TOPIC,
+            ])
+
+            comeToForeground()
+            await flush()
+
+            expect(createWalletKit).toHaveBeenCalledTimes(2)
+            expect(walletKit.boundEvents()).toContain('session_request')
+
+            comeToForeground()
+            await flush()
+            expect(createWalletKit).toHaveBeenCalledTimes(2)
+        })
+
+        it('starts nothing once torn down', async () => {
+            const { handler, createWalletKit } = await failedBoot()
+
+            await handler.teardown()
+            comeToForeground()
+            await flush()
+
+            expect(createWalletKit).toHaveBeenCalledTimes(1)
+        })
     })
 
     it('stops reconnecting after teardown', async () => {

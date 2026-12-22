@@ -1183,6 +1183,38 @@ describe('wallet_switchEthereumChain', () => {
         expect(walletKit.respondSessionRequest).not.toHaveBeenCalled()
     })
 
+    // sign-client puts the old namespaces back and still resolves.
+    it('throws, and leaves the record alone, when the update never reached the relay', async () => {
+        const { walletKit, store, message } = await lackingMainnet()
+        walletKit.updateSession.mockResolvedValueOnce({
+            acknowledged: async () => {},
+        })
+
+        await expect(
+            message.respond({ type: 'switch-network' }),
+        ).rejects.toThrow()
+
+        const [stored] = await store.list()
+        expect(stored.metadata?.chains).toEqual([MAINNET_CHAIN_ID, ETH_SEPOLIA])
+        expect(walletKit.respondSessionRequest).not.toHaveBeenCalled()
+    })
+
+    it('does not bring back a session disconnected while the update was in flight', async () => {
+        const { walletKit, store, message } = await lackingMainnet()
+        const publish = walletKit.updateSession.getMockImplementation()
+        walletKit.updateSession.mockImplementationOnce(async update => {
+            await store.remove(TOPIC)
+            return publish!(update)
+        })
+
+        await expect(
+            message.respond({ type: 'switch-network' }),
+        ).rejects.toThrow('No session found')
+
+        expect(await store.list()).toEqual([])
+        expect(walletKit.emitSessionEvent).not.toHaveBeenCalled()
+    })
+
     it('sends a rejected switch as the user-rejection code and leaves the session alone', async () => {
         const { walletKit, message } = await lackingMainnet()
 
@@ -1644,9 +1676,10 @@ describe('changeAccount', () => {
     it('narrows the stored session before telling the relay', async () => {
         const { handler, walletKit, store } = await withSession()
         let storedDuringUpdate: string[] = []
-        walletKit.updateSession.mockImplementationOnce(async () => {
+        const publish = walletKit.updateSession.getMockImplementation()
+        walletKit.updateSession.mockImplementationOnce(async update => {
             storedDuringUpdate = (await store.list())[0].accounts
-            return { acknowledged: async () => {} }
+            return publish!(update)
         })
 
         await handler.changeAccount?.(TOPIC, 'ethereum', NEW_ETH)
@@ -1664,6 +1697,47 @@ describe('changeAccount', () => {
 
         expect((await store.list())[0].accounts).toEqual([ADDRESS, ETH])
         expect(walletKit.emitSessionEvent).not.toHaveBeenCalled()
+    })
+
+    // sign-client puts the old namespaces back and still resolves.
+    it('restores the stored session when the update never reached the relay', async () => {
+        const { handler, walletKit, store } = await withSession()
+        walletKit.updateSession.mockResolvedValueOnce({
+            acknowledged: async () => {},
+        })
+
+        await expect(
+            handler.changeAccount?.(TOPIC, 'ethereum', NEW_ETH),
+        ).rejects.toThrow()
+
+        expect((await store.list())[0].accounts).toEqual([ADDRESS, ETH])
+        expect(walletKit.emitSessionEvent).not.toHaveBeenCalled()
+    })
+
+    it('notices an update that failed to drop an account', async () => {
+        const { handler, walletKit, store } = await withSession({
+            accounts: [ETH, NEW_ETH].flatMap(address => [
+                `${ETH_MAINNET}:${address}`,
+                `${ETH_SEPOLIA}:${address}`,
+            ]),
+        })
+        await store.upsert({
+            ...(await store.list())[0],
+            accounts: [ADDRESS, ETH, NEW_ETH],
+        })
+        walletKit.updateSession.mockResolvedValueOnce({
+            acknowledged: async () => {},
+        })
+
+        await expect(
+            handler.changeAccount?.(TOPIC, 'ethereum', NEW_ETH),
+        ).rejects.toThrow()
+
+        expect((await store.list())[0].accounts).toEqual([
+            ADDRESS,
+            ETH,
+            NEW_ETH,
+        ])
     })
 
     // The switch has landed by then; telling the dApp is best effort.
@@ -1855,5 +1929,103 @@ describe('changeAccount', () => {
 
         expect(walletKit.updateSession).not.toHaveBeenCalled()
         expect((await store.list())[0].accounts).toEqual([ADDRESS, ETH])
+    })
+
+    describe('while a boot reconcile waits for the relay to end an idle session', () => {
+        const chains = () => [MAINNET_CHAIN_ID, ETH_MAINNET, ETH_SEPOLIA]
+
+        const openWhileIdleEnds = async (
+            session: ReturnType<typeof liveSession>,
+            overrides: Parameters<typeof recordFor>[1],
+        ) => {
+            const walletKit = createFakeWalletKit({
+                [SECOND_TOPIC]: liveSession(SECOND_TOPIC),
+                [TOPIC]: session,
+            })
+            let endIdle = () => {}
+            walletKit.disconnectSession.mockImplementationOnce(
+                () => new Promise(resolve => (endIdle = resolve)),
+            )
+            const record = {
+                ...recordFor(TOPIC, overrides),
+                lastActiveAt: Date.now(),
+            }
+            const { handler, store } = await open(
+                [recordFor(SECOND_TOPIC), record],
+                walletKit,
+                {
+                    canSignWith: (chainId, address) =>
+                        chainId === 'ethereum' && signable.has(address),
+                    startWhen: async () => undefined,
+                },
+            )
+            await flush()
+            expect(walletKit.disconnectSession).toHaveBeenCalledTimes(1)
+            return {
+                handler,
+                store,
+                walletKit,
+                record,
+                finishReconcile: async () => {
+                    endIdle()
+                    await flush()
+                },
+            }
+        }
+
+        it.each([
+            { state: 'has landed', isLanded: true },
+            { state: 'is still on its way', isLanded: false },
+        ])(
+            'keeps an account change that $state when the reconcile writes',
+            async ({ isLanded }) => {
+                const { handler, store, walletKit, finishReconcile } =
+                    await openWhileIdleEnds(
+                        liveSession(TOPIC, BOTH_ETHEREUM_NETWORKS),
+                        { chains: chains() },
+                    )
+                let land = () => {}
+                const landed = new Promise<void>(resolve => (land = resolve))
+                const publish = walletKit.updateSession.getMockImplementation()!
+                walletKit.updateSession.mockImplementationOnce(async update => {
+                    await landed
+                    return publish(update)
+                })
+
+                const changed = handler.changeAccount?.(
+                    TOPIC,
+                    'ethereum',
+                    NEW_ETH,
+                )
+                if (isLanded) {
+                    land()
+                    await changed
+                }
+                await flush()
+                await finishReconcile()
+                land()
+                await changed
+
+                const stored = await store.get(TOPIC)
+                expect(stored?.accounts).toEqual([ADDRESS, NEW_ETH])
+                expect(stored?.accountsGrantedAt).toBeDefined()
+            },
+        )
+
+        it('keeps a chain added meanwhile', async () => {
+            const { store, walletKit, record, finishReconcile } =
+                await openWhileIdleEnds(liveSession(), {})
+
+            // What an approved chain switch leaves behind.
+            const { namespaces } = liveSession(TOPIC, BOTH_ETHEREUM_NETWORKS)
+            await walletKit.updateSession({ topic: TOPIC, namespaces })
+            await store.upsert({
+                ...record,
+                metadata: { ...record.metadata, chains: chains() },
+            })
+            await finishReconcile()
+
+            expect((await store.get(TOPIC))?.metadata?.chains).toEqual(chains())
+        })
     })
 })
