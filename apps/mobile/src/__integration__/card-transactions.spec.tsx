@@ -10,13 +10,17 @@
  limitations under the License
  */
 
+import { useEffect } from 'react'
 import { describe, expect, it } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
+import { onlineManager } from '@tanstack/react-query'
 
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { PeraCardOverview } from '@modules/card/components/PeraCardOverview'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { ReportTransactionsSheet } from '@modules/card/components/ReportTransactionsSheet'
 import { CardTransactionsScreen } from '@modules/card/screens/CardTransactionsScreen'
 import { buildMockCardTransactions } from './__fixtures__/cardTransactions'
 
@@ -36,6 +40,17 @@ const activeCardStatus = http.get('*/v1/card/status', () =>
         { status: 200 },
     ),
 )
+
+const ReportSheetHost = () => {
+    const { request } = useBottomSheet()
+    useEffect(() => {
+        void request({
+            contents: <ReportTransactionsSheet />,
+            options: { size: 'modal', autoCreateContainer: false },
+        })
+    }, [request])
+    return null
+}
 
 describe('Flow: Card transactions list', () => {
     it('renders fetched transactions grouped across months on the full screen', async () => {
@@ -75,6 +90,47 @@ describe('Flow: Card transactions list', () => {
         expect(
             await screen.findByTestId('card_transactions_retry'),
         ).toBeTruthy()
+    })
+
+    it.each([
+        ['the overview', PeraCardOverview],
+        ['the report sheet', ReportSheetHost],
+    ])(
+        'offers a retry instead of the empty state on %s when the request fails',
+        async (_, Surface) => {
+            server.use(
+                activeCardStatus,
+                http.get('*/v1/card/transactions', () =>
+                    HttpResponse.json({ message: 'boom' }, { status: 500 }),
+                ),
+            )
+
+            renderWithNavigation(Surface, 'Surface')
+
+            expect(
+                await screen.findByTestId('card_transactions_error'),
+            ).toBeTruthy()
+            expect(
+                screen.queryByText('peraCard.account.transactions_empty'),
+            ).toBeNull()
+
+            server.use(transactionsHandler(buildMockCardTransactions()))
+            fireEvent.click(screen.getByText('common.retry.label'))
+            expect(await screen.findByText('Sesame Street Cafe')).toBeTruthy()
+        },
+    )
+
+    it('says the list is offline, not empty, while the first read waits for a connection', async () => {
+        onlineManager.setOnline(false)
+        try {
+            renderWithNavigation(CardTransactionsScreen, 'CardTransactions')
+
+            expect(
+                await screen.findByTestId('card_transactions_offline'),
+            ).toBeTruthy()
+        } finally {
+            onlineManager.setOnline(true)
+        }
     })
 
     it('navigates from the overview "Show all" link to the transactions screen', async () => {

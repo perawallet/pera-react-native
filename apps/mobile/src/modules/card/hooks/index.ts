@@ -40,6 +40,11 @@ export {
 export { useCardFundingAccount } from './useCardFundingAccount'
 export { useCardScope } from './useCardScope'
 export {
+    useRecentCardTransactions,
+    type CardTransactionsLoadState,
+    type UseRecentCardTransactionsResult,
+} from './useRecentCardTransactions'
+export {
     useCardOptionField,
     type UseCardOptionFieldResult,
 } from './useCardOptionField'

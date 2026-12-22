@@ -18,7 +18,6 @@ import {
     DEFAULT_CARD_CURRENCY,
     CardWalletKind,
     useCardWalletBalanceQuery,
-    useCardTransactionsQuery,
     type UseCardWalletBalanceQueryResult,
 } from '@perawallet/wallet-core-card'
 import {
@@ -40,6 +39,8 @@ import {
     useCardFundingAccount,
     useIsCardAutoFundingActive,
     useCardWithdraw,
+    useRecentCardTransactions,
+    type CardTransactionsLoadState,
     useSyncCardFundingTypeFromChain,
 } from '../../hooks'
 // Imported directly (not via the hooks barrel) to avoid an import cycle: it
@@ -86,7 +87,7 @@ type UsePeraCardOverviewResult = {
     onRetryBalance: () => void
     credits: PeraCardCredits
     transactionSections: CardTransactionSection[]
-    isLoadingTransactions: boolean
+    transactionsLoadState: CardTransactionsLoadState
     /** Open timelocked withdrawal, if any; the overview hosts its Complete and Cancel steps. */
     /** Idle opens the form; the other two lead to the open request. */
     withdrawState: CardWithdrawState
@@ -114,7 +115,8 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
         ? t('peraCard.account.funding_type_enabled_auto')
         : t('peraCard.account.funding_type_enabled_manual')
     const onChangeFundingType = useOpenFundingTypeSheet()
-    const { transactions, isLoading } = useCardTransactionsQuery(scope)
+    const { transactions, loadState: transactionsLoadState } =
+        useRecentCardTransactions()
 
     const transactionSections = useMemo(
         () => groupCardTransactionsByMonth(transactions),
@@ -287,7 +289,7 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
         onRetryBalance,
         credits,
         transactionSections,
-        isLoadingTransactions: isLoading,
+        transactionsLoadState,
         withdrawState,
         onWithdraw,
         onAddFunds,
