@@ -86,16 +86,16 @@ const arc59AssetCreatorSchema = z.object({
 })
 
 const arc59AssetCollectibleSchema = z.object({
-    title: z.string(),
+    title: z.string().nullish(),
     primary_image: z.string().nullable(),
 })
 
 const arc59AssetSchema = z.object({
     // uint64 asset id — normalized to a decimal string (see uint64IdSchema).
     asset_id: uint64IdSchema,
-    name: z.string(),
+    name: z.string().nullish(),
     logo: z.string().nullable(),
-    unit_name: z.string(),
+    unit_name: z.string().nullish(),
     fraction_decimals: z.number(),
     usd_value: z.string().nullable(),
     verification_tier: z.string(),
@@ -136,6 +136,10 @@ export const arc59AssetRequestsResponseSchema = z.object({
     inbox_address: z.string().nullable().optional(),
 })
 
+// What a live answer is read with; the strict one above checks test fixtures.
+export const arc59AssetRequestsEnvelopeSchema =
+    arc59AssetRequestsResponseSchema.extend({ results: z.array(z.unknown()) })
+
 export type Arc59AssetRequestResponse = z.infer<typeof arc59AssetRequestSchema>
 export type Arc59AssetRequestsResponse = z.infer<
     typeof arc59AssetRequestsResponseSchema
@@ -152,8 +156,8 @@ export const mapArc59AssetRequest = (
     totalAmount: new Decimal(raw.total_amount),
     asset: {
         assetId: raw.asset.asset_id,
-        name: raw.asset.name,
-        unitName: raw.asset.unit_name,
+        name: raw.asset.name ?? undefined,
+        unitName: raw.asset.unit_name ?? undefined,
         decimals: raw.asset.fraction_decimals,
         peraMetadata: {
             verificationTier: raw.asset
@@ -168,7 +172,7 @@ export const mapArc59AssetRequest = (
             ),
             collectible: raw.asset.collectible
                 ? {
-                      title: raw.asset.collectible.title,
+                      title: raw.asset.collectible.title ?? undefined,
                       primaryImage: approvedCollectibleMediaUrlOf(
                           raw.asset.collectible.primary_image,
                       ),
