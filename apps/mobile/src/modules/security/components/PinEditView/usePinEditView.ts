@@ -11,11 +11,7 @@
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import {
-    PinMatchesDuressPinError,
-    usePinCode,
-    useBiometrics,
-} from '@perawallet/wallet-core-security'
+import { usePinCode, useBiometrics } from '@perawallet/wallet-core-security'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useErrorToast } from '@hooks/useErrorToast'
@@ -217,10 +213,6 @@ export const usePinEditView = ({
                             try {
                                 await savePin(pin)
                             } catch (error) {
-                                if (
-                                    !(error instanceof PinMatchesDuressPinError)
-                                )
-                                    throw error
                                 showError(error)
                                 setStoredPin('')
                                 setCurrentMode('setup')
@@ -231,6 +223,9 @@ export const usePinEditView = ({
                             onSuccess?.()
                         }
                     } else {
+                        // The first entry may be the typo, and some hosts have no way out.
+                        setStoredPin('')
+                        setCurrentMode('setup')
                         setHasError(true)
                     }
                     break

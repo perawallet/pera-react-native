@@ -253,6 +253,31 @@ describe('usePinEditView change to the duress PIN', () => {
     })
 })
 
+describe('usePinEditView setup recovery', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isLockedOut = false
+    })
+
+    it('starts over after the confirmation does not match', async () => {
+        mocks.savePin.mockResolvedValue(undefined)
+        const onSuccess = vi.fn()
+        const { result } = renderHook(() =>
+            usePinEditView({ mode: 'setup', onSuccess }),
+        )
+
+        act(() => result.current.handlePinComplete('123456'))
+        await act(async () => result.current.handlePinComplete('654321'))
+        expect(result.current.hasError).toBe(true)
+        expect(result.current.title).toBe('security.pin.setup_title')
+
+        act(() => result.current.handlePinComplete('654321'))
+        await act(async () => result.current.handlePinComplete('654321'))
+        expect(mocks.savePin).toHaveBeenCalledExactlyOnceWith('654321')
+        expect(onSuccess).toHaveBeenCalledOnce()
+    })
+})
+
 describe('usePinEditView titles', () => {
     beforeEach(() => {
         vi.clearAllMocks()

@@ -421,6 +421,22 @@ describe('services/security/store', () => {
         }
     })
 
+    test('an owed Pera 6 PIN survives a restart and settles once', async () => {
+        const { useSecurityStore } = await import('../store')
+        useSecurityStore.getState().resetState()
+
+        useSecurityStore.getState().settleLegacyPinImport()
+        expect(useSecurityStore.getState().legacyPinImport).toBeNull()
+
+        useSecurityStore.getState().oweLegacyPinImport()
+        vi.resetModules()
+        const { useSecurityStore: rehydrated } = await import('../store')
+        expect(rehydrated.getState().legacyPinImport).toBe('owed')
+
+        rehydrated.getState().settleLegacyPinImport()
+        expect(rehydrated.getState().legacyPinImport).toBe('settled')
+    })
+
     test('registers resetState and clearStorage callbacks', async () => {
         const { useSecurityStore } = await import('../store')
 

@@ -24,9 +24,16 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import { hasSecret } from '@perawallet/wallet-core-kms'
+import {
+    PIN_RECORD_KEY_ID,
+    useSecurityStore,
+} from '@perawallet/wallet-core-security'
 import {
     readFailed,
+    readValue,
     setMigrationOutcomeSink,
+    type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { LegacyStoreReadError } from '@perawallet/wallet-extension-platform'
@@ -76,6 +83,18 @@ const installLegacyStore = (algo25Key: 'readable' | 'locked') => {
     })
 }
 
+const installLegacyStoreWithPin = (pin: ReadResult<Uint8Array>) => {
+    installStubMigrationService({
+        hasData: true,
+        data: {
+            ...createEmptyLegacyMigrationData('ios'),
+            accounts: [legacyHdAccount()],
+            hdSeeds: [legacyHdWallet()],
+            auth: { pin },
+        },
+    })
+}
+
 describe('Flow: Pera 6 import → wallets that could not be imported', () => {
     let analytics: AnalyticsRecorder
 
@@ -90,6 +109,7 @@ describe('Flow: Pera 6 import → wallets that could not be imported', () => {
         resetTestKeystore()
         useAccountsStore.getState().setAccounts([])
         useMigrationGateStore.getState().resetState()
+        useSecurityStore.getState().resetState()
     })
 
     afterEach(() => {
@@ -199,6 +219,48 @@ describe('Flow: Pera 6 import → wallets that could not be imported', () => {
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
         expect(storedAccountAt(ALGO25_TEST_ADDRESS)?.custody.kind).toBe('local')
+    })
+
+    it('owes a locked PIN and imports it on the next launch', async () => {
+        installLegacyStoreWithPin(readFailed('locked'))
+        renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
+        await screen.findByTestId('migration_splash_failure', undefined, {
+            timeout: SLOW_WAIT_TIMEOUT_MS,
+        })
+        expect(useSecurityStore.getState().legacyPinImport).toBe('owed')
+        const recorded =
+            await getProvider().migration.getCompletedStepVersions()
+        expect(recorded).not.toHaveProperty('auth')
+
+        cleanup()
+        installLegacyStoreWithPin(readValue(new TextEncoder().encode('123456')))
+        await getProvider().migration.setCompletedStepVersions(recorded ?? {})
+        renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
+
+        await waitFor(
+            () =>
+                expect(
+                    getProvider().migration.isMigrationComplete(),
+                ).resolves.toBe(true),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(hasSecret(PIN_RECORD_KEY_ID)).toBe(true)
+        expect(useSecurityStore.getState().legacyPinImport).toBe('settled')
+    })
+
+    it('completes the import on a corrupt PIN but still owes one', async () => {
+        installLegacyStoreWithPin(readFailed('corrupt'))
+        renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
+
+        await waitFor(
+            () =>
+                expect(
+                    getProvider().migration.isMigrationComplete(),
+                ).resolves.toBe(true),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(hasSecret(PIN_RECORD_KEY_ID)).toBe(false)
+        expect(useSecurityStore.getState().legacyPinImport).toBe('owed')
     })
 
     it('retries in place after a read failure and completes without leaving the screen', async () => {

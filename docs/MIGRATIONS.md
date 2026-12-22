@@ -130,6 +130,11 @@ A marker advances only on `applied` or on `skipped` with `nothing-to-do`. A skip
 There is no permanent-failure outcome: `corrupt` and `undecryptable` data defer and report on every
 launch, because deciding it is gone is the loss this design prevents.
 
+The Pera 6 PIN is the one exception. A `corrupt` or `undecryptable` PIN finishes the `auth` step, because
+the user can replace it and a step that never finishes would keep the whole import pending. The security
+store's `legacyPinImport` stays `owed`, and the app asks for a new PIN before it can be used, until one is
+set. A PIN that read `locked`, `unavailable` or `unknown` is `owed` too, but its step runs again next launch.
+
 ## Migration code (lint scope)
 
 The lint rules apply to these paths, and to nothing else:

@@ -14,7 +14,8 @@ import {
     useAnalyticsConsent,
     usePreferences,
 } from '@perawallet/wallet-core-settings'
-import { usePinCode } from '@perawallet/wallet-core-security'
+import { usePinCode, useSecurityStore } from '@perawallet/wallet-core-security'
+import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
 import { useIsLockOverlayVisible } from '@modules/security'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
 import {
@@ -25,6 +26,10 @@ import {
     useState,
 } from 'react'
 import { PinSecurityPrompt } from '../PinSecurityPrompt/PinSecurityPrompt'
+import {
+    PinRequiredPrompt,
+    PIN_REQUIRED_PROMPT_ID,
+} from '@modules/prompts/components/PinRequiredPrompt'
 import type { PromptViewProps } from '@modules/prompts/models'
 import { useHasAccounts } from '@perawallet/wallet-core-accounts'
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
@@ -100,6 +105,12 @@ type UsePromptContainerResult = {
 export const usePromptContainer = (): UsePromptContainerResult => {
     const { getPreference, setPreference } = usePreferences()
     const { checkPinEnabled } = usePinCode()
+    const isLegacyPinOwed = useSecurityStore(
+        state => state.legacyPinImport === 'owed',
+    )
+    // An import that is still to run, or its splash's Retry, may read the PIN after all.
+    const { isChecking, needsMigration } = useNeedsMigration()
+    const isPinRequired = isLegacyPinOwed && !isChecking && !needsMigration
     const hasAccounts = useHasAccounts()
     const { needsAcceptance: needsTermsAcceptance } = useTermsAcceptance()
     const isLockOverlayVisible = useIsLockOverlayVisible()
@@ -132,6 +143,16 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 // Version-based rather than a one-time preference: a bumped
                 // terms version must re-prompt everyone.
                 isDue: needsTermsAcceptance,
+            },
+            {
+                // No `getPreference` guard: an imported "don't ask again" must
+                // not leave the wallet open.
+                id: PIN_REQUIRED_PROMPT_ID,
+                priority: PromptPriority.pinRequired,
+                isGate: true,
+                isFullBleed: true,
+                component: PinRequiredPrompt,
+                isDue: routeCapabilities.pin && isPinRequired,
             },
             {
                 // A gate so it is answered rather than worked around; until it
@@ -199,11 +220,14 @@ export const usePromptContainer = (): UsePromptContainerResult => {
                 // Its PIN step's numpad clears the bottom inset itself.
                 isFullBleed: true,
                 component: BiometricsDisabledPrompt,
-                isDue: biometricsDisabledPrompt.isDue,
+                // Re-enabling asks for the PIN, so an owed one is set first.
+                isDue: biometricsDisabledPrompt.isDue && !isLegacyPinOwed,
             },
         ],
         [
             needsTermsAcceptance,
+            isPinRequired,
+            isLegacyPinOwed,
             analyticsConsent,
             getPreference,
             bannerPrompt.isDue,

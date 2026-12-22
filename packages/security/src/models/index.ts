@@ -38,6 +38,13 @@ export type BiometricsDisabledReason =
     | 'not-available'
     | 'rebind-required'
 
+/**
+ * `owed`: Pera 6 may have had a PIN that is not in this wallet yet, so the app
+ * must not be used before one is set. `settled`: it was imported, replaced or
+ * found not to exist, and a repeated import must not bring an old one back.
+ */
+export type LegacyPinImport = 'owed' | 'settled'
+
 export type SecurityState = BaseStoreState & {
     failedAttempts: number
     /** In memory only; the PIN record is the authority it is hydrated from. */
@@ -106,6 +113,8 @@ export type SecurityState = BaseStoreState & {
      * before the PIN is ever entered.
      */
     isBiometricRearmPending: boolean
+    /** Persisted: the import may never run again to raise it. Null when no Pera 6 PIN was ever owed. */
+    legacyPinImport: Nullable<LegacyPinImport>
 
     incrementFailedAttempts: () => void
     setFailedAttempts: (count: number) => void
@@ -123,6 +132,9 @@ export type SecurityState = BaseStoreState & {
     ) => void
     setBiometricUnwrapFailures: (count: number) => void
     setBiometricRearmPending: (pending: boolean) => void
+    oweLegacyPinImport: () => void
+    /** Does nothing unless a PIN is owed. */
+    settleLegacyPinImport: () => void
 }
 
 export type PinEntryMode =

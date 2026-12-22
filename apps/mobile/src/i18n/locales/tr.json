@@ -3069,7 +3069,8 @@
             "pin_title": "PIN kodu ile güvenliğini artır",
             "pin_description": "Pera Wallet’ı kullanmak için bu 6 haneli PIN kodu gerekli olacak. Telefonunun çalınması durumunda cüzdan güvenliğini artırmaya yardımcı olması için bir PIN kodu oluşturmanı önemle öneriyoruz.",
             "pin_setpin": "PIN kodu belirle",
-            "pin_notnow": "Şimdi değil"
+            "pin_notnow": "Şimdi değil",
+            "pin_required_title": "Pera 6 PIN kodun geri yüklenemedi. Yeni bir PIN kodu belirle"
         }
     },
     "quantum": {
