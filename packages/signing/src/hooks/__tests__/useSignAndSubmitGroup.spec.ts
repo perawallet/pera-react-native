@@ -79,6 +79,7 @@ describe('useSignAndSubmitGroup', () => {
                 scope: SCOPE,
                 unsignedTxs: [fakeTxn, fakeTxn],
                 source: { name: 'opt-in', description: 'test' },
+                intentKey: { kind: 'card', action: 'deposit', baseUnits: '10' },
             }),
         )
 
@@ -97,6 +98,7 @@ describe('useSignAndSubmitGroup', () => {
         expect(captured).not.toHaveProperty('chainId')
         expect(mockSubmitAndAutoRefresh).toHaveBeenCalledWith(SCOPE, signed, {
             flow: 'sign-and-submit',
+            intentKey: { kind: 'card', action: 'deposit', baseUnits: '10' },
         })
     })
 

@@ -27,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { submitAndAutoRefresh } from '../broadcaster'
 import { plannerChainAdapters } from '../chain-adapter'
+import type { IntentKey } from '../db/types'
 import type { UnsignedTransactionSignRequest } from '../models'
 import { useSigningRequest } from './useSigningRequest'
 
@@ -60,6 +61,8 @@ export type SignAndSubmitGroupParams = {
     source: SignAndSubmitGroupSource
     /** Ask for approval of the assembled group before signing. */
     reviewFee?: boolean
+    /** Lets the caller find this attempt on the submission ledger; chains that submit for themselves don't record it. */
+    intentKey?: IntentKey
 }
 
 export type SignAndSubmitGroupResult = {
@@ -82,6 +85,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
             unsignedTxs,
             source,
             reviewFee = false,
+            intentKey,
         }: SignAndSubmitGroupParams): Promise<{ txIds: string[] }> => {
             if (unsignedTxs.length === 0) {
                 return Promise.resolve({ txIds: [] })
@@ -135,7 +139,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                             const txIds = await submitAndAutoRefresh(
                                 scope,
                                 signedTxns,
-                                { flow: 'sign-and-submit' },
+                                { flow: 'sign-and-submit', intentKey },
                             )
                             resolve({ txIds })
                         } catch (err) {

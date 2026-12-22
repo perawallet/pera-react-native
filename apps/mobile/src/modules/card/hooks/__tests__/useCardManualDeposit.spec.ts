@@ -13,8 +13,13 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
+import { assertOnline, NoConnectionError } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { CardOwnerMismatchError } from '@perawallet/wallet-core-card'
+import {
+    CardOwnerMismatchError,
+    type SubmitAndConfirmParams,
+} from '@perawallet/wallet-core-card'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 
 const mocks = vi.hoisted(() => ({
     escrowCardAddress: null as string | null,
@@ -73,7 +78,12 @@ describe('useCardManualDeposit', () => {
         mockSettlementAsset.mockReturnValue('10458941')
         mockBuildDeposit.mockResolvedValue(['TXN'])
         mockAssignFeeToGroup.mockResolvedValue({ transactions: ['FEED_TXN'] })
-        mockSubmit.mockResolvedValue({ txIds: ['TX1'] })
+        mockSubmit.mockImplementation(
+            async ({ buildTransactions }: SubmitAndConfirmParams) => {
+                await buildTransactions()
+                return { txIds: ['TX1'] }
+            },
+        )
     })
 
     it('transfers USDC in base units from the account to the escrow card', async () => {
@@ -90,12 +100,17 @@ describe('useCardManualDeposit', () => {
             transactions: ['TXN'],
         })
         expect(mockSubmit).toHaveBeenCalledWith({
-            unsignedTxs: ['FEED_TXN'],
+            sender: 'FUNDINGADDR',
+            action: 'deposit',
+            amount: 400_000n,
+            buildTransactions: expect.any(Function),
             source: {
                 name: 'card-add-funds',
                 description: 'peraCard.signing.add_funds_source_description',
             },
         })
+        const [{ buildTransactions }] = mockSubmit.mock.calls[0]
+        await expect(buildTransactions()).resolves.toEqual(['FEED_TXN'])
     })
 
     // The card balance is read off the escrow account, so a deposit that
@@ -112,6 +127,39 @@ describe('useCardManualDeposit', () => {
         expect(keys.some(key => key.includes(ESCROW))).toBe(true)
     })
 
+    it('keeps the unknown outcome and still refreshes the balances', async () => {
+        const unknown = new SubmissionError(
+            ['TX1'],
+            'unknown-outcome',
+            Object.assign(new Error('not confirmed'), {
+                code: 'confirmation_unknown',
+            }),
+        )
+        mockSubmit.mockRejectedValue(unknown)
+        const { result } = renderHook(() => useCardManualDeposit())
+
+        await expect(
+            result.current.deposit({ account, amount: new Decimal('1') }),
+        ).rejects.toBe(unknown)
+        expect(JSON.stringify(mockInvalidateQueries.mock.calls)).toContain(
+            ESCROW,
+        )
+        expect(mockBuildDeposit).not.toHaveBeenCalled()
+    })
+
+    it('offline, still runs the submit so an earlier transfer can be rechecked, but builds nothing', async () => {
+        vi.mocked(assertOnline).mockImplementationOnce(() => {
+            throw new NoConnectionError()
+        })
+        const { result } = renderHook(() => useCardManualDeposit())
+
+        await expect(
+            result.current.deposit({ account, amount: new Decimal('1') }),
+        ).rejects.toBeInstanceOf(NoConnectionError)
+        expect(mockSubmit).toHaveBeenCalledTimes(1)
+        expect(mockBuildDeposit).not.toHaveBeenCalled()
+    })
+
     it('refuses to deposit when no card has been created', async () => {
         mocks.escrowCardAddress = null
         const { result } = renderHook(() => useCardManualDeposit())
@@ -122,7 +170,7 @@ describe('useCardManualDeposit', () => {
         expect(mockSubmit).not.toHaveBeenCalled()
     })
 
-    it('never assigns fees or submits when the card owner check refuses the stored address', async () => {
+    it('never assigns fees when the card owner check refuses the stored address', async () => {
         const mismatch = new CardOwnerMismatchError()
         mockBuildDeposit.mockRejectedValueOnce(mismatch)
         const { result } = renderHook(() => useCardManualDeposit())
@@ -135,7 +183,6 @@ describe('useCardManualDeposit', () => {
             SCOPE,
         )
         expect(mockAssignFeeToGroup).not.toHaveBeenCalled()
-        expect(mockSubmit).not.toHaveBeenCalled()
     })
 
     it('refuses to deposit on a network with no settlement asset', async () => {

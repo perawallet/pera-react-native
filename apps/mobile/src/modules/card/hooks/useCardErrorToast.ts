@@ -18,11 +18,14 @@ import {
     CardAccountLinkedElsewhereError,
     CardCreateInProgressError,
     CardCreateUnavailableError,
+    CardEarlierTransactionPendingError,
     CardEscrowNotConfiguredError,
     CardOwnershipProofRejectedError,
     CardSetupIncompleteError,
     describeCardChainError,
     getCardApiError,
+    isCardConfirmationPending,
+    isCardOutcomeUnknown,
     type CardApiError,
 } from '@perawallet/wallet-core-card'
 import {
@@ -113,6 +116,23 @@ export const resolveCardErrorCopy = (
     apiError?: CardApiError,
 ): Maybe<CardErrorCopy> => {
     if (error instanceof UserRejectedSigningError) return null
+    if (error instanceof CardEarlierTransactionPendingError) {
+        return {
+            titleKey: i18nKey('peraCard.earlier_transaction_pending.title'),
+            bodyKey: i18nKey('peraCard.earlier_transaction_pending.body'),
+        }
+    }
+    if (isCardOutcomeUnknown(error)) {
+        return isCardConfirmationPending(error)
+            ? {
+                  titleKey: i18nKey('peraCard.confirmation_pending.title'),
+                  bodyKey: i18nKey('peraCard.confirmation_pending.body'),
+              }
+            : {
+                  titleKey: i18nKey('errors.submission.unknown_outcome.title'),
+                  bodyKey: i18nKey('errors.submission.unknown_outcome.body'),
+              }
+    }
     if (isTimeoutError(error)) {
         return {
             titleKey: i18nKey('errors.network.timeout.title'),
@@ -246,12 +266,13 @@ export const useCardErrorToast = ({
     resolvedApiError?: CardApiError,
 ) => Promise<void>) => {
     const { t } = useLanguage()
-    const { errorToast } = useToast()
+    const { errorToast, infoToast } = useToast()
     const scope = useCardScope()
 
     return useCallback(
         async (error: unknown, resolvedApiError?: CardApiError) => {
-            if (isConnectivityError(error)) {
+            // A lost reply reads as offline too, but the transaction may have landed.
+            if (!isCardOutcomeUnknown(error) && isConnectivityError(error)) {
                 errorToast(
                     t('errors.network.no_connection.title'),
                     t('errors.network.no_connection.body'),
@@ -262,7 +283,11 @@ export const useCardErrorToast = ({
             const copy = resolveCardErrorCopy(error, scope, apiError)
             if (copy === null) return
             if (copy) {
-                errorToast(t(copy.titleKey), t(copy.bodyKey, copy.bodyValues))
+                const isStillPending =
+                    isCardOutcomeUnknown(error) ||
+                    error instanceof CardEarlierTransactionPendingError
+                const toast = isStillPending ? infoToast : errorToast
+                toast(t(copy.titleKey), t(copy.bodyKey, copy.bodyValues))
                 return
             }
             if (!shouldUseBackendMessage) {
@@ -271,6 +296,14 @@ export const useCardErrorToast = ({
             }
             errorToast(t(titleKey), apiError.message ?? t(bodyKey))
         },
-        [errorToast, t, scope, titleKey, bodyKey, shouldUseBackendMessage],
+        [
+            errorToast,
+            infoToast,
+            t,
+            scope,
+            titleKey,
+            bodyKey,
+            shouldUseBackendMessage,
+        ],
     )
 }

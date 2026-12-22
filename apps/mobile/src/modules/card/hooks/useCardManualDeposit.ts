@@ -99,45 +99,49 @@ export const useCardManualDeposit = (): UseCardManualDepositResult => {
             }
             setIsDepositing(true)
             try {
-                assertOnline()
-
                 const decimals =
                     assets.get(usdcAssetId)?.decimals ?? USDC_FALLBACK_DECIMALS
-                const transactions = await buildCardManualDeposit(
-                    {
-                        sender,
-                        cardAddress: escrowCardAddress,
-                        amount: BigInt(
-                            displayUnitsToBaseUnits(amount, decimals).toFixed(
-                                0,
-                            ),
-                        ),
-                    },
-                    scope,
+                const baseUnits = BigInt(
+                    displayUnitsToBaseUnits(amount, decimals).toFixed(0),
                 )
-                // Quantum senders need a fee sized for their larger signature,
-                // which the builder's default estimate undercuts.
-                const { transactions: unsignedTxs } = await assignFeeToGroup({
-                    transactions,
-                })
-
-                const result = await submit({
-                    unsignedTxs,
-                    source: {
-                        name: SOURCE.name,
-                        description: t(SOURCE.descriptionKey),
-                    },
-                })
-
-                await queryClient.invalidateQueries({
-                    queryKey: getOnChainAccountStateQueryKey(
-                        escrowCardAddress,
+                const buildTransactions = async () => {
+                    assertOnline()
+                    const transactions = await buildCardManualDeposit(
+                        {
+                            sender,
+                            cardAddress: escrowCardAddress,
+                            amount: baseUnits,
+                        },
                         scope,
-                    ),
-                })
-                invalidateAccountQueriesForAddresses(queryClient, [sender])
+                    )
+                    // Quantum senders need a fee sized for their larger
+                    // signature, which the builder's default estimate undercuts.
+                    const { transactions: unsignedTxs } =
+                        await assignFeeToGroup({ transactions })
+                    return unsignedTxs
+                }
 
-                return result
+                try {
+                    return await submit({
+                        sender,
+                        action: 'deposit',
+                        amount: baseUnits,
+                        buildTransactions,
+                        source: {
+                            name: SOURCE.name,
+                            description: t(SOURCE.descriptionKey),
+                        },
+                    })
+                } finally {
+                    // Also on a failure: an unconfirmed transfer may have moved the USDC.
+                    await queryClient.invalidateQueries({
+                        queryKey: getOnChainAccountStateQueryKey(
+                            escrowCardAddress,
+                            scope,
+                        ),
+                    })
+                    invalidateAccountQueriesForAddresses(queryClient, [sender])
+                }
             } catch (error) {
                 throw toError(error)
             } finally {

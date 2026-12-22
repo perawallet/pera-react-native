@@ -398,7 +398,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     const isConnectivityError = (error: unknown): boolean => {
         if (isPeraNetworkError(error)) return error.kind === 'offline'
         if (error instanceof NoConnectionError) return true
-        return (error as { name?: string } | null)?.name === 'NetworkError'
+        if (!(error instanceof Error)) return false
+        return (
+            error.name === 'NetworkError' ||
+            /network request failed|fetch failed/i.test(error.message)
+        )
     }
 
     const keysFor = (base: string): ErrorMessageKeys => ({

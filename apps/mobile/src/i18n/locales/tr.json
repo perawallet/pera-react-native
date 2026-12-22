@@ -1771,6 +1771,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Henüz gönderilmedi",
+            "body": "Önceki bir işlem hâlâ onaylanıyor. Bu işlem gönderilmedi."
+        },
+        "confirmation_pending": {
+            "title": "Hâlâ onaylanıyor",
+            "body": "İşlemin gönderildi ve hâlâ onaylanıyor. Tekrar göndermene gerek yok.",
+            "check_button": "Tekrar kontrol et"
+        },
         "service_unavailable": {
             "title": "Pera Card geçici olarak kullanılamıyor",
             "body": "Lütfen birkaç dakika sonra tekrar dene.",

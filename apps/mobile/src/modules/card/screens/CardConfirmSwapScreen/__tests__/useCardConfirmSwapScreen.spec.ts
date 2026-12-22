@@ -13,7 +13,11 @@
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import { CardEarlierTransactionPendingError } from '@perawallet/wallet-core-card'
+import {
+    SubmissionError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 
 const mockGoBack = vi.fn()
 const mockPop = vi.fn()
@@ -76,7 +80,8 @@ vi.mock('../../../hooks', () => ({
     useCardErrorToast: () => mockDepositError,
 }))
 
-vi.mock('@perawallet/wallet-core-card', () => ({
+vi.mock('@perawallet/wallet-core-card', async () => ({
+    ...(await vi.importActual<object>('@perawallet/wallet-core-card')),
     // Mirrors the Algorand adapter: `null` off the Pera-backed lane, so the
     // hook's `usdcAssetId !== null` gate is actually reachable here.
     getCardSettlementAssetId: ({ networkId }: { networkId: string }) =>
@@ -270,6 +275,89 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockExecuteSwap).toHaveBeenCalledTimes(1)
         expect(mockWaitCredit).toHaveBeenCalledTimes(1)
         expect(mockDeposit).toHaveBeenCalledTimes(2)
+    })
+
+    it('says a sent deposit is unconfirmed and checks it again for the same amount', async () => {
+        mockSwap.quote = QUOTE
+        const unknown = new SubmissionError(
+            ['TX1'],
+            'unknown-outcome',
+            Object.assign(new Error('not confirmed'), {
+                code: 'confirmation_unknown',
+            }),
+        )
+        mockDeposit.mockRejectedValueOnce(unknown)
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() =>
+            expect(result.current.step).toBe('deposit-unconfirmed'),
+        )
+        expect(mockDepositError).toHaveBeenCalledExactlyOnceWith(unknown)
+        expect(result.current.steps.map(row => row.status)).toEqual([
+            'done',
+            'active',
+        ])
+        expect(result.current.noteKey).toBe(
+            'peraCard.confirmation_pending.body',
+        )
+        expect(result.current.retryButtonKey).toBe(
+            'peraCard.confirmation_pending.check_button',
+        )
+
+        act(() => result.current.handleRetryDeposit())
+
+        await waitFor(() => expect(mockPop).toHaveBeenCalledWith(2))
+        const [[first], [second]] = mockDeposit.mock.calls
+        expect(second.amount).toEqual(first.amount)
+        expect(mockExecuteSwap).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        [['TX1'], 'peraCard.confirmation_pending.check_button'],
+        [[], 'peraCard.add_funds.swap_deposit_retry_button'],
+    ])(
+        'does not claim an unanswered deposit was sent (ids: %j)',
+        async (txIds, retryButtonKey) => {
+            mockSwap.quote = QUOTE
+            mockDeposit.mockRejectedValueOnce(
+                new SubmissionError(
+                    txIds,
+                    'unknown-outcome',
+                    Object.assign(new Error('no answer'), {
+                        code: 'network_unavailable',
+                    }),
+                    { isUnanswered: true },
+                ),
+            )
+            const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+            act(() => result.current.handleConfirm())
+
+            await waitFor(() =>
+                expect(result.current.step).toBe('deposit-unconfirmed'),
+            )
+            expect(result.current.noteKey).toBe(
+                'errors.submission.unknown_outcome.body',
+            )
+            expect(result.current.retryButtonKey).toBe(retryButtonKey)
+        },
+    )
+
+    it('keeps a deposit blocked by an earlier one as not sent, with a retry', async () => {
+        mockSwap.quote = QUOTE
+        mockDeposit.mockRejectedValueOnce(
+            new CardEarlierTransactionPendingError(),
+        )
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() => expect(result.current.step).toBe('deposit-failed'))
+        expect(result.current.noteKey).toBe(
+            'peraCard.add_funds.swap_deposit_failed_body',
+        )
     })
 
     it('treats a declined deposit review as a quiet stop, not an error', async () => {
