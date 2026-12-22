@@ -112,7 +112,7 @@ describe('usePWWebView', () => {
     it('starts on the url it was given', () => {
         const { result } = renderHook(() => usePWWebView(baseProps))
 
-        expect(result.current.committedUrl).toBe('https://good.xyz/landing')
+        expect(result.current.pageUrl).toBe('https://good.xyz/landing')
     })
 
     it('hands a custom message over with the posting frame it came from', () => {

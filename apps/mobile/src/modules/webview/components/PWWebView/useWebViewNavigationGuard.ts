@@ -50,7 +50,7 @@ type ExternalNavigationHandoff = {
 
 type UseWebViewNavigationGuardOptions = {
     isTrustedOrigin: boolean
-    /** Live page URL — logged (host only) when a dispatch is refused. */
+    /** Last loaded page URL, empty when unknown — logged (host only) when a dispatch is refused. */
     pageUrl: string
     /**
      * Drives the web load itself when a social-app handoff fails despite a
