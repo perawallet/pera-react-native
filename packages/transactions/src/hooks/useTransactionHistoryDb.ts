@@ -10,6 +10,10 @@
  limitations under the License
  */
 
+import {
+    findAccountByAddressOn,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import { upsertTransactions } from '../db'
@@ -20,6 +24,10 @@ export const persistTransactionsToDb = async (
     accountAddress: string,
     scope: ChainScope,
 ): Promise<void> => {
+    // Removed during the read: its rows were deleted and must not come back.
+    const { accounts } = useAccountsStore.getState()
+    if (!findAccountByAddressOn(accounts, scope.chainId, accountAddress)) return
+
     try {
         await upsertTransactions({ items, accountAddress, scope })
     } catch (error) {

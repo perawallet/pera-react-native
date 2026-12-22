@@ -18,6 +18,7 @@ import type { WalletAccount } from '../models'
 import { canSignWith } from '../signer-resolution'
 import { useAccountChainStateStore, useAccountsStore } from '../store'
 import { useRegisteredChainIds } from './accountChainEntries'
+import { useSelectedChainStates } from './useSelectedChainStates'
 
 /** `account` need not be held; whatever signs for it on `chainId` must be. */
 export const useCanSignWith = (
@@ -25,9 +26,11 @@ export const useCanSignWith = (
     chainId: ChainId,
 ): boolean => {
     const accounts = useAccountsStore(state => state.accounts)
+    const chainStates = useSelectedChainStates(chainId)
     return useMemo(
         () => !!account && canSignWith(account, accounts, chainId),
-        [account, accounts, chainId],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- canSignWith reads the selected network's chain states from the store
+        [account, accounts, chainId, chainStates],
     )
 }
 

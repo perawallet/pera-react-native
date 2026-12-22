@@ -20,6 +20,7 @@ import {
     or,
     isNull,
     sql,
+    notLike,
 } from 'drizzle-orm'
 import { unionAll } from 'drizzle-orm/sqlite-core'
 import { Decimal } from 'decimal.js'
@@ -27,6 +28,7 @@ import {
     toScopeKey,
     type ChainHoldingNative,
     type ChainScope,
+    type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     forEachWriteChunk,
@@ -638,15 +640,25 @@ export async function getHeldAssetIdsByAccount({
 type DeleteAllAssetHoldingsForAccountParams = {
     db?: Database
     accountAddress: string
+    /** Chains another account still holds the address on; their rows stay. */
+    heldChainIds?: readonly ChainId[]
 }
 
 /** Deletes every holdings row for an account, across all networks. */
 export async function deleteAllAssetHoldingsForAccount({
     db = getDatabase(),
     accountAddress,
+    heldChainIds = [],
 }: DeleteAllAssetHoldingsForAccountParams): Promise<void> {
     await db
         .delete(AccountAssetHoldingsSchema)
-        .where(eq(AccountAssetHoldingsSchema.accountAddress, accountAddress))
+        .where(
+            and(
+                eq(AccountAssetHoldingsSchema.accountAddress, accountAddress),
+                ...heldChainIds.map(chainId =>
+                    notLike(AccountAssetHoldingsSchema.scope, `${chainId}/%`),
+                ),
+            ),
+        )
         .run()
 }

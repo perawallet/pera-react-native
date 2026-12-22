@@ -36,6 +36,10 @@ vi.mock('@perawallet/wallet-core-database', async importActual => ({
     >()),
     getDatabase: () => mocks.db,
 }))
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    findAccountByAddressOn: () => ({ id: 'held' }),
+    useAccountsStore: { getState: () => ({ accounts: [] }) },
+}))
 
 import {
     getSentToAddresses,
