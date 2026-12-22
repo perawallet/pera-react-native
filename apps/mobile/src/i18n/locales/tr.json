@@ -2993,6 +2993,7 @@
                 "already_imported": "Zaten içe aktarıldı",
                 "continue": "Hesapları kurtar",
                 "importing": "Hesaplar kurtarılıyor…",
+                "interrupted": "İçe aktarma kesintiye uğradı. Devam etmek için yedek dosyanı yeniden seç.",
                 "errors": {
                     "title": "Kurtarma başarısız",
                     "body": "Bazı hesaplar kurtarılamadı. Lütfen tekrar dene."

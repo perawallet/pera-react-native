@@ -72,6 +72,17 @@ export const useAsbImportSelectAccountsScreen =
         // a mid-flight background can break the loop before the next
         // iteration reads a now-wiped privateKey buffer.
         const cancelledRef = useRef(false)
+        const importStartedRef = useRef(false)
+        const unmountedRef = useRef(false)
+
+        const handleInterruptedRef = useRef(() => {})
+        handleInterruptedRef.current = () => {
+            errorToast(
+                t('onboarding.asb_import.select.errors.title'),
+                t('onboarding.asb_import.select.interrupted'),
+            )
+            navigation.goBack()
+        }
 
         // While the user is on this screen the decrypted ASB payload (one
         // 32- or 64-byte private key per selected account) is live in the
@@ -81,13 +92,25 @@ export const useAsbImportSelectAccountsScreen =
         // on a rooted device.
         useEffect(() => {
             cancelledRef.current = false
+            unmountedRef.current = false
+            let didInterrupt = false
             const appStateSub = AppState.addEventListener('change', state => {
                 if (state !== 'active') {
+                    // A started import reports its own outcome.
+                    if (!cancelledRef.current && !importStartedRef.current) {
+                        didInterrupt = true
+                    }
                     cancelledRef.current = true
                     resetRef.current()
+                    return
                 }
+                if (!didInterrupt) return
+                didInterrupt = false
+                handleInterruptedRef.current()
             })
             return () => {
+                cancelledRef.current = true
+                unmountedRef.current = true
                 appStateSub.remove()
                 // Cleanup covers system back, navigator preemption, and
                 // force-quit recovery. After a successful import the loop
@@ -150,6 +173,7 @@ export const useAsbImportSelectAccountsScreen =
         const handleContinue = useCallback(async () => {
             if (!payload || selectedSet.size === 0 || isProcessing) return
 
+            importStartedRef.current = true
             setIsProcessing(true)
             try {
                 const before = getAllAccounts()
@@ -164,14 +188,11 @@ export const useAsbImportSelectAccountsScreen =
                     selectedSet.has(a.address),
                 )
 
-                for (const account of toImport) {
+                for (const [index, account] of toImport.entries()) {
+                    // Interrupted mid-import: the store reset wiped the rest.
                     if (cancelledRef.current) {
-                        accountFunnel.added(
-                            'import_backup',
-                            ALGORAND_CHAIN_ID,
-                            before,
-                        )
-                        return
+                        failedCount += toImport.length - index
+                        break
                     }
                     try {
                         await importAccount(account)
@@ -202,11 +223,11 @@ export const useAsbImportSelectAccountsScreen =
                 }
 
                 accountFunnel.added('import_backup', ALGORAND_CHAIN_ID, before)
-                if (importedCount === 0 && failedCount > 0) {
+                if (importedCount === 0 && firstError !== undefined) {
                     accountFunnel.failed('import_backup', firstError)
                 }
 
-                if (cancelledRef.current) return
+                if (unmountedRef.current) return
                 // Wipe whatever the store still holds (the QR-equivalent
                 // envelope reference, plus any unselected accounts' seeds)
                 // before navigating. The result screen only needs aggregate
