@@ -843,6 +843,47 @@ describe('pullBackupItems', () => {
         ).toBe('Y3JlZC1pZA==')
     })
 
+    it.each([
+        ['its display name', { displayName: 'Ada' }, 'Ada'],
+        ['its site when it has no display name', {}, 'webauthn.io'],
+    ])('labels a tracked passkey with %s', async (_name, extra, label) => {
+        const key = 'passkeys/Y3JlZC1pZA=='
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'sha256:global',
+            lastSeq: 1,
+            items: {
+                [key]: {
+                    type: 'PASSKEY',
+                    ver: 1,
+                    status: 'ACTIVE',
+                    hash: 'h1',
+                    lastSeq: 1,
+                },
+            },
+        })
+        readItems.mockResolvedValue([
+            {
+                key,
+                ver: 1,
+                hash: 'h1',
+                payload: enc(
+                    key,
+                    JSON.stringify({
+                        credentialId: 'Y3JlZC1pZA==',
+                        origin: 'webauthn.io',
+                        publicKeySpkiDer: 'cHVi',
+                        createdAt: 1,
+                        ...extra,
+                    }),
+                ),
+            },
+        ])
+
+        const result = await pull()
+
+        expect(result.trackedByKey[key]?.label).toBe(label)
+    })
+
     it('records an unparseable passkey as skipped rather than throwing', async () => {
         fetchManifest.mockResolvedValue({
             backupGlobalHash: 'sha256:global',

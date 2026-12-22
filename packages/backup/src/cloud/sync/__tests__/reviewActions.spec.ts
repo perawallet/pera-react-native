@@ -51,7 +51,7 @@ import {
     markContactForBackup,
     markPasskeyForBackup,
 } from '../reviewActions'
-import type { PulledAccount } from '../types'
+import type { PasskeyImportFn, PulledAccount } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 
 const hashAddress = createItemKeyHasher(new Uint8Array(32).fill(1))
@@ -94,7 +94,7 @@ const baseDeps = () => ({
     importContacts: vi.fn(async () => ({ imported: 1, failed: [] })),
     getSettings: () => TEST_SETTINGS,
     importSettings: vi.fn(),
-    importPasskeys: vi.fn(async () => ({
+    importPasskeys: vi.fn<PasskeyImportFn>(async () => ({
         imported: 1,
         skipped: [],
         failed: [],
@@ -933,6 +933,19 @@ describe('passkey review actions', () => {
         })
     })
 
+    it('keepPasskeyInBackup holds the item even if its secret is uploaded later', () => {
+        const next = keepPasskeyInBackup(
+            passkey({ isAwaitingSecret: true }),
+            'one',
+            'Alice',
+        )
+
+        expect(next.items[PASSKEY_ONE_KEY]).toMatchObject({
+            pendingImport: true,
+            isAwaitingSecret: false,
+        })
+    })
+
     it('keepPasskeyInBackup leaves a state the backup does not hold alone', () => {
         const state = passkey({ status: BackupItemStatus.IGNORED })
 
@@ -1012,6 +1025,34 @@ describe('passkey review actions', () => {
             knownVer: 4,
         })
     })
+
+    it.each(['seed-missing', 'secret-missing'] as const)(
+        'importPasskeyFromBackup keeps the row and fails when the import skips it as %s',
+        async reason => {
+            const deps = servingPasskey({
+                credentialId: 'one',
+                origin: 'https://example.com',
+                publicKeySpkiDer: 'pk',
+                createdAt: 5,
+                updatedAt: 5,
+            })
+            deps.importPasskeys.mockResolvedValueOnce({
+                imported: 0,
+                skipped: [{ credentialId: 'one', reason }],
+                failed: [],
+            })
+            const state = passkey({ pendingImport: true })
+
+            const { state: next, summary } = await importPasskeyFromBackup({
+                state,
+                credentialId: 'one',
+                deps,
+            })
+
+            expect(next).toBe(state)
+            expect(summary.failed).toEqual([{ credentialId: 'one', reason }])
+        },
+    )
 
     describe('with a backed-up secret', () => {
         const pair = (overrides: Partial<SyncItemState> = {}): SyncState => {

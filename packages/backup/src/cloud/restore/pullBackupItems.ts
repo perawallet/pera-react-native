@@ -296,6 +296,7 @@ const collectItemPayloads = (
             trackedByKey[item.key] = {
                 address: parsed.payload.credentialId,
                 accountType: null,
+                label: parsed.payload.displayName ?? parsed.payload.origin,
             }
             passkeyPayloads.push(parsed.payload)
             continue

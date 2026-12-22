@@ -29,7 +29,7 @@ import {
     type SyncState,
 } from '../models'
 import { collectAccountPayloads } from './collectAccountPayloads'
-import { recordImportResults } from './importRetry'
+import { holdUnwrittenPasskeys, recordImportResults } from './importRetry'
 import { collectContactPayloads } from './collectContactPayloads'
 import { collectPasskeyPayloads } from './collectPasskeyPayloads'
 import { collectSettingsPayloads } from './collectSettingsPayloads'
@@ -78,6 +78,23 @@ const withPasskeyPartners = (
         }
     }
     return [...wanted]
+}
+
+/** `items` is mutated in place. Lets the pair be read again, as it would have
+ *  been had both halves arrived together. */
+const releaseAwaitingPasskey = (
+    items: Record<string, SyncItemState>,
+    secretKey: BackupItemKey,
+): void => {
+    const recordKey = passkeyPartnerKey(secretKey)
+    const record = recordKey === null ? undefined : items[recordKey]
+    if (recordKey === null || !record?.isAwaitingSecret) return
+    if (record.pendingDelete === true) return
+    items[recordKey] = {
+        ...record,
+        pendingImport: false,
+        isAwaitingSecret: false,
+    }
 }
 
 export const applyDeltas = async ({
@@ -149,9 +166,14 @@ export const applyDeltas = async ({
             localContentHash: existing?.localContentHash ?? null,
             localUpdatedAt: existing?.localUpdatedAt ?? null,
             pendingImport,
+            // The user deleted it since, so its hold is theirs now.
+            ...(existing?.status === BackupItemStatus.IGNORED &&
+                existing.isAwaitingSecret && { isAwaitingSecret: false }),
         }
         if (d.status !== BackupItemStatus.ACTIVE) continue
         if (!isKnownKey) continue
+        if (isPasskeySecretsItemKey(d.key) && !pendingImport)
+            releaseAwaitingPasskey(items, d.key)
         // A held item's own record is still downloaded, because its cached
         // address is what puts the row on the review screen. Only the secret
         // stays untouched until the user adds the account or credential back.
@@ -206,7 +228,8 @@ export const applyDeltas = async ({
         )
     }
     if (contacts.length > 0) await deps.importContacts(contacts)
-    if (passkeys.length > 0) await deps.importPasskeys(passkeys)
+    if (passkeys.length > 0)
+        holdUnwrittenPasskeys(items, await deps.importPasskeys(passkeys))
     // Last, so a launch account that arrived in this same batch is already
     // held when it is pinned.
     if (Object.keys(settings).length > 0) deps.importSettings(settings)
