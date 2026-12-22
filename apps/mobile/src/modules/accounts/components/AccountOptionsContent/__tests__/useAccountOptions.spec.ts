@@ -228,6 +228,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         useRemoveAccount: () => mockRemoveAccount,
         useUpdateAccount: () => mockUpdateAccount,
         useAllAccounts: () => mockAllAccounts(),
+        getAllAccounts: () => mockAllAccounts(),
         useCanSignWith: (account?: WalletAccount | null) =>
             mockUseCanSignWith(account),
         useMultisigDetailsBackfill: () => ({ isBackfilling: false }),
@@ -1223,6 +1224,21 @@ describe('useAccountOptions', () => {
             })
         })
 
+        const renameAlgo25 = async () => {
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+            await act(async () => {
+                await sheetOptionsOf(result.current)
+                    .find(o => o.id === 'rename-account')
+                    ?.onPress()
+            })
+        }
+
         it('closes options sheet and requests rename bottom sheet when pressed', async () => {
             mockRequestBottomSheet.mockResolvedValueOnce(undefined)
             const { result } = renderHook(() =>
@@ -1281,6 +1297,39 @@ describe('useAccountOptions', () => {
                 }),
                 expect.anything(),
             )
+        })
+
+        it('keeps a network added to the account while the rename sheet was open', async () => {
+            const withEthereum: WalletAccount = {
+                ...algo25Account,
+                chains: {
+                    ...algo25Account.chains,
+                    ethereum: { address: '0xabc', keyPairId: 'key-e' },
+                },
+            }
+            mockRequestBottomSheet.mockImplementation(async () => {
+                mockAllAccounts.mockReturnValue([withEthereum])
+                return 'New Name'
+            })
+
+            await renameAlgo25()
+
+            expect(mockUpdateAccount).toHaveBeenCalledWith({
+                ...withEthereum,
+                name: 'New Name',
+            })
+        })
+
+        it('saves nothing when the account was removed while the rename sheet was open', async () => {
+            mockRequestBottomSheet.mockImplementation(async () => {
+                mockAllAccounts.mockReturnValue([])
+                return 'New Name'
+            })
+
+            await renameAlgo25()
+
+            expect(mockUpdateAccount).not.toHaveBeenCalled()
+            expect(mockShowToast).not.toHaveBeenCalled()
         })
 
         it('does not update the account when rename is cancelled', async () => {
