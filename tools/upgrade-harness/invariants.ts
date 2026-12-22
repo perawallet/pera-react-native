@@ -22,12 +22,14 @@ import { removedSecretIds } from './stateDiff.js'
 import type { UpgradeSummary } from './summary.js'
 
 export type UpgradeInvariant =
+    | 'boots'
     | 'same-accounts'
     | 'still-signs'
     | 'proved-deletes'
     | 'outcome-reported'
 
 export const INVARIANT_TEXT: Record<UpgradeInvariant, string> = {
+    boots: 'the app boots',
     'same-accounts':
         'the same set of accounts with the same addresses and kinds',
     'still-signs': 'every account that could sign before signs after',
@@ -49,11 +51,25 @@ export interface BootResult {
 }
 
 export const ALL_INVARIANTS: readonly UpgradeInvariant[] = [
+    'boots',
     'same-accounts',
     'still-signs',
     'proved-deletes',
     'outcome-reported',
 ]
+
+// A crashed boot leaves the seed as its state, so a set with nothing to sign
+// passes every other check.
+const boots = (boot: BootResult): InvariantViolation[] =>
+    boot.output.initError === null
+        ? []
+        : [
+              {
+                  invariant: 'boots',
+                  kind: 'unattributed',
+                  detail: boot.output.initError,
+              },
+          ]
 
 const sameAccounts = (
     before: UpgradeSummary,
@@ -177,6 +193,9 @@ export const checkBoot = (input: {
     const { before, seed, boot, invariants } = input
     return invariants.flatMap(invariant => {
         switch (invariant) {
+            case 'boots': {
+                return boots(boot)
+            }
             case 'same-accounts': {
                 return sameAccounts(before, boot)
             }

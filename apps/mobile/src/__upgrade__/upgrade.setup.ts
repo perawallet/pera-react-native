@@ -80,15 +80,15 @@ vi.mock('@joe-p/react-native-falcon', () => {
     throw new Error('Falcon is not available in an upgrade replay')
 })
 
-// The Expo module behind passkey autofill. The service in front of it calls
-// only what the module defines and no-ops the rest, so an empty module keeps
-// the real service in place.
-vi.mock('@algorandfoundation/react-native-passkey-autofill', () => ({
-    default: { addListener: () => ({ remove: () => {} }) },
+// No native modules, so no Pera 6 data to import. `doMock` registers after the
+// imports above, which replace `expo` with a stub that lacks this export.
+vi.doMock('expo', () => ({
+    requireOptionalNativeModule: () => null,
+    // Only passkey autofill asks for one. The service in front of it no-ops what
+    // the module doesn't define, so an empty module keeps the real service.
+    requireNativeModule: () => ({ addListener: () => ({ remove: () => {} }) }),
+    reloadAppAsync: async () => {},
 }))
-
-// No Pera 6 data to import.
-vi.mock('expo', () => ({ requireOptionalNativeModule: () => null }))
 
 void readBootRequest
 

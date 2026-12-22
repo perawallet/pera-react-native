@@ -116,7 +116,9 @@ describe('checkBoot', () => {
         const violations = check(result)
 
         expect(violations.length).toBeGreaterThan(0)
-        expect(violations.every(v => v.invariant === 'still-signs')).toBe(true)
+        expect(new Set(violations.map(v => v.invariant))).toEqual(
+            new Set(['boots', 'still-signs']),
+        )
         expect(
             violations.every(v => v.detail.includes('bootstrap threw')),
         ).toBe(true)
