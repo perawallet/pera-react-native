@@ -153,6 +153,30 @@ describe('Flow: ARC-60 (SIWA) signing review', () => {
         expect(reject).not.toHaveBeenCalled()
     })
 
+    it('names the domain being signed in to and the dApp asking for it', async () => {
+        const { request } = buildArc60SignRequest({
+            domain: 'exchange.example',
+            sourceType: 'walletconnect',
+            overrides: {
+                sourceMetadata: {
+                    name: 'Another dApp',
+                    url: 'https://another.example',
+                },
+            },
+        })
+        renderSignReview(request)
+
+        const domain = await screen.findByTestId(
+            'arc60_domain',
+            {},
+            { timeout: 10_000 },
+        )
+        expect(domain.textContent).toContain('exchange.example')
+        expect(screen.getByText('Another dApp')).toBeTruthy()
+        expect(screen.getByText('https://another.example')).toBeTruthy()
+        expect(screen.queryByTestId('arc60_address')).toBeNull()
+    })
+
     it('rejects a SIWA request when the user cancels', async () => {
         const { request, approve, reject } = buildArc60SignRequest()
 
@@ -413,6 +437,10 @@ describe('Flow: ARC-60 (SIWA) signing review', () => {
                 expect(screen.getByTestId('arc60-confirm-slide')).toBeTruthy()
             },
             { timeout: 10_000 },
+        )
+
+        expect(screen.getByTestId('arc60_address').textContent).toContain(
+            REKEYED_SIGNER_ADDRESS,
         )
 
         confirm('arc60-confirm-slide')
