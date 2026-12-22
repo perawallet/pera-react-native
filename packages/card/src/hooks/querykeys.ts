@@ -17,6 +17,9 @@ import type { CardTransactionFilters, CardWalletKind } from '../models'
 
 export const MODULE_PREFIX = 'card'
 const AUTO_DRAW_ENABLED = 'auto-draw-enabled'
+const ONBOARDING_DETAILS = 'onboarding-details'
+const REGISTRATION_SETTINGS = 'registration-settings'
+const CURRENT_REGION = 'current-region'
 
 // Sensitive flows (card details / PIN) deliberately have no query keys — they
 // are imperative mutations and must never be cached.
@@ -26,11 +29,11 @@ export const cardQueryKeys = {
         [MODULE_PREFIX, 'status', { scope }] as const,
     user: (scope: ChainScope) => [MODULE_PREFIX, 'user', { scope }] as const,
     onboardingDetails: (scope: ChainScope, onboardingId: Nullable<string>) =>
-        [MODULE_PREFIX, 'onboarding-details', { scope, onboardingId }] as const,
+        [MODULE_PREFIX, ONBOARDING_DETAILS, { scope, onboardingId }] as const,
     registrationSettings: (scope: ChainScope) =>
-        [MODULE_PREFIX, 'registration-settings', { scope }] as const,
+        [MODULE_PREFIX, REGISTRATION_SETTINGS, { scope }] as const,
     currentRegion: (scope: ChainScope) =>
-        [MODULE_PREFIX, 'current-region', { scope }] as const,
+        [MODULE_PREFIX, CURRENT_REGION, { scope }] as const,
     transactions: (scope: ChainScope, filters?: CardTransactionFilters) =>
         [MODULE_PREFIX, 'transactions', { scope, ...(filters ?? {}) }] as const,
     pendingWithdrawal: (scope: ChainScope, ownerAddress: Nullable<string>) =>
@@ -118,5 +121,38 @@ export const invalidateCardQueries = (
                 options?.exceptAutoDrawSwitch &&
                 query.queryKey[1] === AUTO_DRAW_ENABLED
             ),
+    })
+}
+
+// Not tied to the signed-in account: an onboarding record is keyed by its own
+// id, and the other two are the same for everyone. Sign-up screens are showing
+// them when an account is adopted.
+const SIGN_UP_QUERIES: ReadonlySet<unknown> = new Set([
+    ONBOARDING_DETAILS,
+    REGISTRATION_SETTINGS,
+    CURRENT_REGION,
+])
+
+export type ResetCardCacheOptions = {
+    exceptSignUp?: boolean
+}
+
+/**
+ * Forgets what the cache holds about the card user, order attempts included:
+ * the keys name the scope, not the user. Reset rather than removed, because a
+ * mounted screen keeps showing a removed query's last answer.
+ */
+export const resetCardCache = (
+    queryClient: QueryClient,
+    options?: ResetCardCacheOptions,
+): void => {
+    const mutationCache = queryClient.getMutationCache()
+    mutationCache
+        .findAll({ mutationKey: cardMutationKeys.order })
+        .forEach(mutation => mutationCache.remove(mutation))
+    void queryClient.resetQueries({
+        predicate: query =>
+            isCardQuery(query.queryKey) &&
+            !(options?.exceptSignUp && SIGN_UP_QUERIES.has(query.queryKey[1])),
     })
 }

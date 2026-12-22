@@ -20,7 +20,10 @@ const { clearCardSession } = vi.hoisted(() => ({ clearCardSession: vi.fn() }))
 vi.mock('../../session', () => ({ clearCardSession }))
 
 import { useCardStore } from '../../store'
+import { cardMutationKeys, cardQueryKeys } from '../querykeys'
 import { useCardLogout } from '../useCardLogout'
+
+const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 describe('useCardLogout', () => {
     let queryClient: QueryClient
@@ -38,17 +41,44 @@ describe('useCardLogout', () => {
             children,
         )
 
-    it('clears the session, the in-memory password and invalidates card queries', async () => {
+    it('clears the session and the in-memory password', async () => {
         useCardStore.getState().setPassword('pw')
-        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
         const { result } = renderHook(() => useCardLogout(), { wrapper })
         await result.current.logout()
 
         expect(clearCardSession).toHaveBeenCalledTimes(1)
         expect(useCardStore.getState().hasPassword).toBe(false)
-        expect(invalidateSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ predicate: expect.any(Function) }),
+    })
+
+    it('forgets the card data and order attempts, and nothing else', async () => {
+        const accountsKey = ['accounts', 'list']
+        queryClient.setQueryData(cardQueryKeys.user(SCOPE), { id: 'user-a' })
+        queryClient.setQueryData(
+            cardQueryKeys.onboardingDetails(SCOPE, 'ob_1'),
+            { email: 'a@example.com' },
         )
+        queryClient.setQueryData(accountsKey, ['kept'])
+        const mutationCache = queryClient.getMutationCache()
+        mutationCache.build(queryClient, {
+            mutationKey: cardMutationKeys.order,
+        })
+        mutationCache.build(queryClient, { mutationKey: ['accounts', 'save'] })
+
+        const { result } = renderHook(() => useCardLogout(), { wrapper })
+        await result.current.logout()
+
+        expect(
+            queryClient.getQueryData(cardQueryKeys.user(SCOPE)),
+        ).toBeUndefined()
+        expect(
+            queryClient.getQueryData(
+                cardQueryKeys.onboardingDetails(SCOPE, 'ob_1'),
+            ),
+        ).toBeUndefined()
+        expect(queryClient.getQueryData(accountsKey)).toEqual(['kept'])
+        expect(
+            mutationCache.getAll().map(({ options }) => options.mutationKey),
+        ).toEqual([['accounts', 'save']])
     })
 })

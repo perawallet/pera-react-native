@@ -1327,15 +1327,56 @@ describe('logging', () => {
 
         test('redacts multiple sensitive params', () => {
             const out = redactSensitiveUrl(
-                'https://example.com/?passphrase=secret&pin=123456&safe=ok',
+                'perawallet://app/?passphrase=secret&pin=123456&safe=ok',
             )
             expect(out).toContain('passphrase=[REDACTED]')
             expect(out).toContain('pin=[REDACTED]')
             expect(out).toContain('safe=ok')
         })
 
-        test('is a no-op for URLs without sensitive params', () => {
-            const url = 'https://example.com/path?foo=bar&baz=qux'
+        test.each([
+            [
+                'Request failed with status code 401: GET https://api.example/v1/record?recordId=ob-1&q=rent',
+                'Request failed with status code 401: GET https://api.example/v1/record',
+            ],
+            [
+                '{"url":"https://api.example/a?q=rent","status":401}',
+                '{"url":"https://api.example/a","status":401}',
+            ],
+            [
+                'wss://relay.example/?auth=abc and http://b.example/x?y=(z',
+                'wss://relay.example/ and http://b.example/x',
+            ],
+            [
+                'at run (http://localhost:8081/index.bundle?platform=ios&dev=true:12:34)\nat next',
+                'at run (http://localhost:8081/index.bundle:12:34)\nat next',
+            ],
+        ])('drops the query of a web url in %s', (input, expected) => {
+            expect(redactSensitiveUrl(input)).toBe(expected)
+        })
+
+        test('keeps what a reported HTTP error and its stack say, without the query', () => {
+            const reporter = vi.fn()
+            logger.setErrorReporter(reporter)
+            const error = Object.assign(
+                new Error(
+                    'Request failed: GET https://api.example/v1/list?searchKey=rent',
+                ),
+                { request: { url: 'https://api.example/?searchKey=rent' } },
+            )
+
+            logger.error('Query failed', { error })
+            logger.setErrorReporter(null)
+
+            const { error: report, withoutContext } = reporter.mock.calls[0][0]
+            for (const sent of [report, withoutContext]) {
+                expect(sent.message).toContain('https://api.example/v1/list')
+                expect(`${sent.message}${sent.stack}`).not.toContain('rent')
+            }
+        })
+
+        test('is a no-op for an app link without sensitive params', () => {
+            const url = 'perawallet://app/path?foo=bar&baz=qux'
             expect(redactSensitiveUrl(url)).toBe(url)
         })
 

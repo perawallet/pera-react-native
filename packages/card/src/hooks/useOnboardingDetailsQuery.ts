@@ -17,6 +17,7 @@ import {
     fetchOnboardingDetails,
     type OnboardingDetails,
 } from '../api/onboarding'
+import { getParsedCardApiError, isOnboardingNotFoundError } from '../api/errors'
 import { cardQueryKeys } from './querykeys'
 
 export type { OnboardingDetails }
@@ -39,6 +40,10 @@ export type UseOnboardingDetailsQueryOptions = {
     refetchInterval?: OnboardingDetailsRefetchInterval
 }
 
+// The normal end of a sign-up: the record became an account.
+const isRecordGone = (error: unknown): boolean =>
+    isOnboardingNotFoundError(getParsedCardApiError(error))
+
 /** Pre-auth onboarding status (GET /v1/auth/register) — polls the KYC state. */
 export const useOnboardingDetailsQuery = (
     scope: ChainScope,
@@ -59,5 +64,6 @@ export const useOnboardingDetailsQuery = (
             }),
         enabled: Boolean(onboardingId) && (enabled ?? true),
         refetchInterval,
+        meta: { isExpectedFailure: isRecordGone },
     })
 }

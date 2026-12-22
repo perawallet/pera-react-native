@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { acquireCardSessionTokens, loginRequest } from '../api/auth'
@@ -23,7 +23,10 @@ import {
 } from '../models'
 import { setCardSession } from '../session'
 import { useCardStore } from '../store'
-import { linkStashedOnboardingConsent } from './finalizeCardRegistration'
+import {
+    adoptSignedInUser,
+    linkStashedOnboardingConsent,
+} from './finalizeCardRegistration'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
 export type CardLoginParams = {
@@ -61,6 +64,7 @@ export type UseCardLoginMutationResult = CardMutationResult<
 export const useCardLoginMutation = (
     scope: ChainScope,
 ): UseCardLoginMutationResult => {
+    const queryClient = useQueryClient()
     const mutation = useMutation<CardLoginData, Error, CardLoginParams>({
         mutationFn: async ({ email, password, otpCode }) => {
             const result = await loginRequest({
@@ -138,8 +142,8 @@ export const useCardLoginMutation = (
                 // so every form is in even if this device never finished them.
                 store.setOnboardingStep(OnboardingStep.Completed)
                 store.clearLoginSecrets()
+                adoptSignedInUser(queryClient, result.userId)
                 if (result.userId !== null) {
-                    store.adoptCardUser(result.userId)
                     // A stash left by an abandoned sign-up must never be bound
                     // to whoever signs in next, and the email stays editable.
                     // Baanx hasn't confirmed the account keeps the onboarding

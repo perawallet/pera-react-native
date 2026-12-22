@@ -31,11 +31,14 @@ const KYC_SESSION_PATH = '/v1/user/verification'
 const isExpectedConflict = (status: number, path: Optional<string>): boolean =>
     status === 409 && path === KYC_SESSION_PATH
 
+// Names one user's sign-up, so it must not reach a report.
+const CONSENT_SET_ID = /(\/consent\/onboarding\/)[^/]+/
+
 // Path only: query strings on onboarding calls can carry the user's email.
 const pathOf = (url: Optional<string>): Optional<string> => {
     if (!url) return undefined
     try {
-        return new URL(url).pathname
+        return new URL(url).pathname.replace(CONSENT_SET_ID, '$1<id>')
     } catch {
         return undefined
     }
