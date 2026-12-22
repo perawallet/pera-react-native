@@ -689,6 +689,14 @@ describe('credential storage plugins', () => {
     })
 })
 
+describe('buildAppConfig — dev network inspector', () => {
+    it.each(['ios', 'android'])('is off on %s', platform => {
+        expect(
+            pluginOptions(build({}), 'expo-build-properties')[platform],
+        ).toMatchObject({ networkInspector: false })
+    })
+})
+
 describe('buildAppConfig — iOS ccache', () => {
     const ccacheEnabled = (env: Record<string, string | undefined>) =>
         (

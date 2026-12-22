@@ -252,6 +252,43 @@ describe('PeraNetworkError.fromKyErrorWithBody', () => {
         )
         expect(error.backendCode).toBeUndefined()
     })
+
+    it('reads the code nested under details', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(403, {
+                status: 403,
+                error: 'Forbidden',
+                details: { code: 'device_secret_mismatch' },
+            }),
+            ['device_secret_mismatch'],
+        )
+
+        expect(error.backendCode).toBe('device_secret_mismatch')
+        expect(error.metadata.expected).toBe(true)
+    })
+
+    it('prefers a top-level code to one under details', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(403, {
+                code: 'top_level',
+                details: { code: 'nested' },
+            }),
+        )
+
+        expect(error.backendCode).toBe('top_level')
+    })
+
+    it.each([null, 'text', ['item'], { code: 7 }])(
+        'leaves backendCode unset for details of %j',
+        async details => {
+            const error = await PeraNetworkError.fromKyErrorWithBody(
+                makeHttpErrorWithBody(400, { error: 'Bad request', details }),
+            )
+
+            expect(error.kind).toBe('client')
+            expect(error.backendCode).toBeUndefined()
+        },
+    )
 })
 
 describe('getNetworkErrorMessageKeys', () => {

@@ -13,6 +13,7 @@
 import ky, {
     type SearchParamsOption,
     type KyInstance,
+    type Options as KyOptions,
     type BeforeRequestState,
     type BeforeRetryState,
     type BeforeErrorState,
@@ -43,6 +44,7 @@ import {
     getActiveLocale,
     logger,
     parsePrecisionSafeJson,
+    type Nullable,
     type Optional,
 } from '../utils'
 import {
@@ -51,6 +53,7 @@ import {
     isChainRefusedError,
     isNetworkTransportError,
     isPeraNetworkError,
+    readBackendCode,
 } from '../errors/network'
 import { PeraServiceUnavailableError } from '../errors/pera-service'
 import {
@@ -58,6 +61,7 @@ import {
     isIntegrityRequiredError,
     toIntegrityRequiredError,
 } from '../errors/integrity'
+import { readDeviceSecret } from './device-secret-provider'
 import {
     notifyIntegrityRefused,
     readIntegrityToken,
@@ -133,10 +137,10 @@ export const isTransientNetworkError = (error: unknown): boolean => {
 const isAbortError = (error: Error): boolean => error.name === 'AbortError'
 
 const isChainRefusalBody = (error: HTTPError): boolean => {
-    const code = (error.data as { code?: unknown } | undefined)?.code
+    const code = readBackendCode(error.data)
     return (
         error.response?.status === 422 &&
-        typeof code === 'string' &&
+        code !== undefined &&
         CHAIN_REFUSAL_CODES.includes(code)
     )
 }
@@ -146,11 +150,11 @@ const isExpectedRefusalBody = (
     codes: Optional<readonly string[]>,
 ): boolean => {
     const status = error.response?.status ?? 0
-    const code = (error.data as { code?: unknown } | undefined)?.code
+    const code = readBackendCode(error.data)
     return (
         status >= 400 &&
         status < 500 &&
-        typeof code === 'string' &&
+        code !== undefined &&
         (codes?.includes(code) ?? false)
     )
 }
@@ -271,9 +275,23 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
     return error
 }
 
+const DEVICE_SECRET_HEADER = 'X-Device-Secret'
+
+// ky's errors keep the request and its options, headers included.
+const removeDeviceSecret = (error: unknown): void => {
+    const { request, options } = (error ?? {}) as {
+        request?: { headers?: Headers }
+        options?: { headers?: Headers }
+    }
+    request?.headers?.delete(DEVICE_SECRET_HEADER)
+    options?.headers?.delete(DEVICE_SECRET_HEADER)
+}
+
 // Expected and handled by the realm, so not reported. The backup client keeps
 // logError: that service answers 401 for its own signed-request checks.
 const logPeraError = (state: BeforeErrorState): Error => {
+    // Runs once ky is done retrying, so no attempt loses the header.
+    removeDeviceSecret(state.error)
     const refusal = config.webIntegrityBearerEnabled
         ? toIntegrityRequiredError(state.error)
         : null
@@ -326,6 +344,37 @@ const refuseWithoutToken = (
     throw refusal
 }
 
+const deviceSecretFor = async (
+    requestConfig: RequestConfiguration<unknown>,
+): Promise<Nullable<string>> => {
+    if (!requestConfig.deviceSecret) return null
+    const deployment =
+        requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope)
+    if (!deployment) return null
+    try {
+        return await readDeviceSecret(deployment)
+    } catch (error) {
+        if (requestConfig.deviceSecret === 'required') throw error
+        return null
+    }
+}
+
+const withDeviceSecret = (
+    callerHeaders: Optional<HeadersInit>,
+    secret: string,
+): Pick<KyOptions, 'headers' | 'redirect'> => {
+    const headers = new Headers(callerHeaders)
+    headers.set(DEVICE_SECRET_HEADER, secret)
+    // iOS writes request headers to disk with a cached response.
+    headers.set('Cache-Control', 'no-store')
+    return {
+        headers,
+        // A followed redirect can hand the header to another host. React
+        // Native's `Request` drops this option, so there it still follows.
+        redirect: 'error',
+    }
+}
+
 const createFetchClient = () => {
     return async <TData, TVariables = unknown>(
         requestConfig: RequestConfiguration<TVariables>,
@@ -350,6 +399,8 @@ const createFetchClient = () => {
             refuseWithoutToken(requestConfig)
         }
 
+        const deviceSecret = await deviceSecretFor(requestConfig)
+
         try {
             const path = requestConfig.url.startsWith('/')
                 ? requestConfig.url.slice(1)
@@ -362,7 +413,9 @@ const createFetchClient = () => {
                     ? { body: requestConfig.body }
                     : { json: requestConfig.data }),
                 signal: requestConfig.signal,
-                headers: requestConfig.headers,
+                ...(deviceSecret === null
+                    ? { headers: requestConfig.headers }
+                    : withDeviceSecret(requestConfig.headers, deviceSecret)),
                 ...(requestConfig.timeout !== undefined
                     ? { timeout: requestConfig.timeout }
                     : {}),
@@ -437,6 +490,7 @@ const createFetchClient = () => {
                 headers: response.headers,
             }
         } catch (error) {
+            if (deviceSecret !== null) removeDeviceSecret(error)
             logger.debug('Query error', { error })
             // Caller-initiated aborts must keep their identity so TanStack
             // Query's cancellation handling still recognizes them.

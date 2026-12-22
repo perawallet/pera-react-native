@@ -24,6 +24,7 @@ import {
     settleBatch,
     timeoutErrorOf,
     withDeadline,
+    withLock,
     withLockIfFree,
     withTimeout,
 } from '../async'
@@ -705,5 +706,89 @@ describe('withLockIfFree', () => {
         })
 
         expect(await withLockIfFree('lock-web', async () => 7)).toBe(7)
+    })
+})
+
+describe('withLock', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    // Grants one exclusive request per name at a time, as the browser does.
+    const webLocks = () => {
+        const tails = new Map<string, Promise<unknown>>()
+        return {
+            request: (name: string, callback: () => Promise<unknown>) => {
+                const turn = (tails.get(name) ?? Promise.resolve()).then(
+                    callback,
+                    callback,
+                )
+                tails.set(name, turn)
+                return turn
+            },
+        }
+    }
+
+    describe.each([
+        ['Web Locks', () => ({ locks: webLocks() })],
+        ['no Web Locks', () => ({})],
+    ])('with %s', (_label, createNavigator) => {
+        beforeEach(() => {
+            vi.stubGlobal('navigator', createNavigator())
+        })
+
+        it('runs calls for one name one after the other, in call order', async () => {
+            const order: string[] = []
+            let release: () => void = () => {}
+            const first = withLock('lock', async () => {
+                order.push('first starts')
+                await new Promise<void>(resolve => (release = resolve))
+                order.push('first ends')
+                return 1
+            })
+            const second = withLock('lock', async () => {
+                order.push('second')
+                return 2
+            })
+            const third = withLock('lock', async () => {
+                order.push('third')
+                return 3
+            })
+            await new Promise(resolve => setTimeout(resolve, 0))
+            expect(order).toEqual(['first starts'])
+
+            release()
+
+            expect(await Promise.all([first, second, third])).toEqual([1, 2, 3])
+            expect(order).toEqual([
+                'first starts',
+                'first ends',
+                'second',
+                'third',
+            ])
+        })
+
+        it('does not hold up another name', async () => {
+            let release: () => void = () => {}
+            const holder = withLock(
+                'lock',
+                () => new Promise<void>(resolve => (release = resolve)),
+            )
+
+            expect(await withLock('other', async () => 'ran')).toBe('ran')
+
+            release()
+            await holder
+        })
+
+        it('frees the lock when a holder rejects', async () => {
+            const failed = withLock('lock', async () => {
+                throw new Error('boom')
+            })
+            const next = withLock('lock', async () => 'next')
+
+            await expect(failed).rejects.toThrow('boom')
+            expect(await next).toBe('next')
+        })
     })
 })

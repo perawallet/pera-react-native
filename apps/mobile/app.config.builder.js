@@ -447,6 +447,7 @@ function buildAppConfig(env) {
             targetSdkVersion: 36,
             compileSdkVersion: 37,
             buildToolsVersion: '37.0.0',
+            networkInspector: false,
             // R8 minification + resource shrinking for release builds.
             // Obfuscates native (Java/Kotlin) symbols and strips unused code/resources,
             // reducing APK/AAB size and hardening the native layer. `enableProguardInReleaseBuilds`

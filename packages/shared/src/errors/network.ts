@@ -110,6 +110,16 @@ export const parseRetryAfterMs = (
     return Number.isFinite(ms) ? Math.max(ms, 0) : undefined
 }
 
+/** The `code` of an error body, at the top level or under `details`. */
+export const readBackendCode = (body: unknown): Optional<string> => {
+    const { code, details } = (body ?? {}) as {
+        code?: unknown
+        details?: Nullable<{ code?: unknown }>
+    }
+    if (typeof code === 'string') return code
+    return typeof details?.code === 'string' ? details.code : undefined
+}
+
 /**
  * Typed representation of a network failure. Subclasses {@link AppError} so
  * existing catch-sites and `isRetryableError`/logging keep working.
@@ -124,8 +134,9 @@ export class PeraNetworkError extends AppError {
      */
     public readonly backendType?: string
     /**
-     * The machine-readable `code` of a `{ error, code }` error body (e.g.
-     * `unknown_chain`), parsed by {@link fromKyErrorWithBody}.
+     * The machine-readable `code` of a `{ error, code }` or
+     * `{ error, details: { code } }` body (e.g. `unknown_chain`), parsed by
+     * {@link fromKyErrorWithBody}.
      */
     public readonly backendCode?: string
     /** The response's `Retry-After`, when it sent one. */
@@ -217,9 +228,9 @@ export class PeraNetworkError extends AppError {
                     ? error.data
                     : await error.response.clone().json()
             if (typeof body !== 'object' || body === null) return base
-            const { type, code } = body as { type?: unknown; code?: unknown }
+            const { type } = body as { type?: unknown }
             const backendType = typeof type === 'string' ? type : undefined
-            const backendCode = typeof code === 'string' ? code : undefined
+            const backendCode = readBackendCode(body)
             if (backendType === undefined && backendCode === undefined)
                 return base
             return new PeraNetworkError(base.kind, {
