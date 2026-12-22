@@ -604,6 +604,54 @@ describe('Flow: list and revoke an Ethereum account’s token approvals', () => 
             ).toBeNull()
         })
 
+        it.each([
+            ['the rest are listed', true],
+            ['the account is not said to have none', false],
+        ])(
+            'Given an approval that cannot be read, when the screen opens, then the list is marked incomplete and %s',
+            async (_name, hasReadable) => {
+                const unreadable = {
+                    ...evmAllowanceCandidate({ token: DAI, spender: SEAPORT }),
+                    token: 'not an address',
+                }
+                server.use(
+                    ...peraEvmHandlers({
+                        baseUrl: PERA_URL,
+                        approvals: {
+                            [OWNER.toLowerCase()]: [
+                                hasReadable
+                                    ? [
+                                          unreadable,
+                                          evmOperatorCandidate({
+                                              collection: APES,
+                                              operator: SEAPORT,
+                                          }),
+                                      ]
+                                    : [unreadable],
+                            ],
+                        },
+                    }),
+                )
+                renderScreen()
+
+                expect(
+                    await screen.findByTestId(
+                        'token_approvals_incomplete',
+                        {},
+                        { timeout: 10_000 },
+                    ),
+                ).toBeTruthy()
+                expect(
+                    screen.queryByTestId(
+                        `token_approval_revoke_${APES_ROW}`,
+                    ) !== null,
+                ).toBe(hasReadable)
+                expect(
+                    screen.queryByText('token_approvals.empty_title'),
+                ).toBeNull()
+            },
+        )
+
         it('Given the backend cannot be read, when the screen opens, then it offers a retry instead of an empty list', async () => {
             server.use(
                 ...peraEvmHandlers({ baseUrl: PERA_URL, approvals: 503 }),
