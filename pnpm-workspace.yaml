@@ -213,6 +213,11 @@ auditConfig:
     - GHSA-4x64-245j-54h4 # css-what: accepts and re-emits raw CSS structural characters
     - GHSA-2xp8-p559-r942 # css-what: deeply nested selectors overflow the parser
     - GHSA-9j36-46c5-8qff # css-what: serializing deeply nested selector ASTs exhausts the stack
+    # The flaw is in plist's binary parser, which 3.x doesn't have: simple-plist
+    # sends binary plists to bplist-parser and only XML to plist. The fix (5.0.1)
+    # is ESM-only and outside simple-plist's `^3.0.5`. Drop this entry once
+    # simple-plist moves to plist 5.
+    - GHSA-rwwr-mcmf-whxp # plist: exponential recursion in the binary parser
 
 minimumReleaseAgeExclude:
   # @algorandfoundation/keystore is deliberately NOT listed: nothing in the
@@ -526,8 +531,9 @@ overrides:
   # v7.0.0. Deliberately outside @gorhom/portal's declared `^3.3.1`.
   '@gorhom/portal>nanoid': 6.0.0
   # @expo/cli's range still admits releases with open TLS, PKCS#12, X.509,
-  # AES-GCM, PEM and http-header advisories; 1.4.3 is the first clean one.
-  node-forge@<1.4.3: 1.4.3
+  # AES-GCM, PEM, http-header and multi-prime RSA advisories; 1.4.4 is the
+  # first clean one.
+  node-forge@<1.4.4: 1.4.4
   # One copy of each crypto library per major, enforced by
   # pera/single-copy-packages. The 1.x lines are closed (1.9.7 and 1.8.0 are
   # their last releases), and every 1.x consumer imports only subpaths and
@@ -545,6 +551,9 @@ overrides:
   # Signature.fromHex and Secp256k1.recoverAddress, signature-identical in 0.9
   # and 0.14, on its session_authenticate path.
   '@walletconnect/utils>ox': 0.14.56
+  # GHSA-wp8c-jm64-5g84 (crash on two consecutive low surrogates), patched in
+  # 8.1.1. Only jsdom pulls it in, and its range already admits the fix.
+  parse5@>=7.0.0 <8.1.1: 8.1.1
   picomatch@3: 3.0.1
   picomatch@4: 4.0.4
   # GHSA-vr58-973w-rrxh (unbounded recursion in Any.fromObject), patched in
