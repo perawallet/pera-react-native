@@ -14,6 +14,7 @@ import { useCallback } from 'react'
 import { AlgoAmount } from '@algorandfoundation/algokit-utils/types/amount'
 import type { EnsureSwapReceivable } from '@perawallet/wallet-core-swaps'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { SignRequestProposedError } from '@perawallet/wallet-core-signing'
 import { useAssetOptInMutation } from '@perawallet/wallet-core-transactions'
 import {
     useAlgorandClient,
@@ -46,7 +47,8 @@ const SOURCE = {
  * opt-in. Otherwise a fee-delegated one, built with a zero fee: the sponsor
  * tops the group's fee pool up to the full requirement, and the account can't
  * afford a fee of its own. Throws `FeeDelegationAttestationRequiredError`
- * without a valid attestation.
+ * without a valid attestation. Resolves false when a shared account's
+ * co-signers still have to approve the opt-in.
  */
 export const useEnsureAssetOptIn = (): ((
     params: EnsureAssetOptInParams,
@@ -105,17 +107,22 @@ export const useEnsureAssetOptIn = (): ((
                     sourceMetadata,
                 })
             } else {
-                ;({ txIds } = await optIn({
-                    sender: address,
-                    assetId: asa,
-                    maxFee:
-                        typeof approval === 'bigint'
-                            ? approval
-                            : resolveAlgorandSenderFee(
-                                  address,
-                                  BigInt(suggestedParams.minFee),
-                              ),
-                }))
+                try {
+                    ;({ txIds } = await optIn({
+                        sender: address,
+                        assetId: asa,
+                        maxFee:
+                            typeof approval === 'bigint'
+                                ? approval
+                                : resolveAlgorandSenderFee(
+                                      address,
+                                      BigInt(suggestedParams.minFee),
+                                  ),
+                    }))
+                } catch (error) {
+                    if (error instanceof SignRequestProposedError) return false
+                    throw error
+                }
             }
             onSubmitted?.(txIds)
 

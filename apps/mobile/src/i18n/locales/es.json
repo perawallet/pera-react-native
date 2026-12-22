@@ -476,6 +476,7 @@
             "status_sending": "Enviando",
             "status_claimed": "Reclamado",
             "status_rejected": "Rechazado",
+            "status_proposed": "Enviado a los cofirmantes",
             "status_failed": "Error",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitud no se pudo completar",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Cobertura de comisión no disponible",
                 "body": "Pera no puede cubrir la comisión de red de esta transacción en este momento. Vuelve a intentarlo más tarde."
+            },
+            "shared_account": {
+                "title": "ALGO insuficiente",
+                "body": "Pera no puede cubrir el coste de añadir un activo a una cuenta compartida. Añade ALGO a esta cuenta y vuelve a intentarlo."
             }
         },
         "api": {

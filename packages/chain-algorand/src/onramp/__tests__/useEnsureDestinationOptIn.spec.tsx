@@ -77,10 +77,12 @@ vi.mock('../../fee-delegation', async () => ({
 
 import {
     FeeDelegationAttestationRequiredError,
+    FeeDelegationSharedAccountError,
     FeeDelegationUnavailableError,
 } from '../../fee-delegation'
 import {
     RampAttestationRequiredError,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
 } from '@perawallet/wallet-core-onramp'
 import { useEnsureDestinationOptIn } from '../useEnsureDestinationOptIn'
@@ -388,5 +390,26 @@ describe('onramp/useEnsureDestinationOptIn', () => {
                 assetId: USDC_ASSET_ID,
             }),
         ).rejects.toBeInstanceOf(RampSponsorUnavailableError)
+    })
+
+    test('a shared account that needs a sponsor surfaces as the onramp error', async () => {
+        accountInformationMock.mockResolvedValue({
+            amount: 100_000n,
+            minBalance: 100_000n,
+            assets: [],
+        })
+        submitWithFeeDelegationMock.mockRejectedValue(
+            new FeeDelegationSharedAccountError(),
+        )
+
+        const result = renderEnsure()
+
+        await expect(
+            result.current.ensureOptIn({
+                address: ADDRESS,
+                scope: MAINNET,
+                assetId: USDC_ASSET_ID,
+            }),
+        ).rejects.toBeInstanceOf(RampSharedAccountUnfundedError)
     })
 })

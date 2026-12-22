@@ -15,7 +15,10 @@ import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import type { AssetInboxRequest } from '../../chain-adapter'
 import { useAssetInboxBatchResolution } from '../useAssetInboxBatchResolution'
 
@@ -147,6 +150,29 @@ describe('useAssetInboxBatchResolution', () => {
             doneCount: 1,
             isCancelled: true,
             firstError: null,
+        })
+    })
+
+    it('proposes every request of a shared account, counting none as done or failed', async () => {
+        mocks.execute.mockRejectedValue(new SignRequestProposedError())
+
+        const { outcome, statuses } = await run()
+
+        expect(sent().map(params => params.shouldClaimAlgo)).toEqual([
+            true,
+            false,
+            false,
+        ])
+        expect(statuses.map(each => each.at(-1))).toEqual([
+            'proposed',
+            'proposed',
+            'proposed',
+        ])
+        expect(outcome).toEqual({
+            doneCount: 0,
+            failedCount: 0,
+            firstError: null,
+            isCancelled: false,
         })
     })
 

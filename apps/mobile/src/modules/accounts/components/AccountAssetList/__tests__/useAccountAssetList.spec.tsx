@@ -14,7 +14,10 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useAccountAssetList } from '../useAccountAssetList'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import {
     setCapabilityOverrides,
@@ -1094,6 +1097,21 @@ describe('useAccountAssetList', () => {
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
+
+        const { result } = renderHook(() =>
+            useAccountAssetList({ account: mockAccount, t: mockT }),
+        )
+
+        await act(async () => {
+            result.current.handleSwipeAction(makeHolding('123'), 'optOut')
+        })
+
+        expect(mockShowError).not.toHaveBeenCalled()
+    })
+
+    it('does not show an error toast when the opt-out goes to co-signers', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
+        mockOptOut.mockRejectedValueOnce(new SignRequestProposedError())
 
         const { result } = renderHook(() =>
             useAccountAssetList({ account: mockAccount, t: mockT }),

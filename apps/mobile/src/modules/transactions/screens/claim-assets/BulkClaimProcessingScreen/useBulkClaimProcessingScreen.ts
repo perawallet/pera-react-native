@@ -171,6 +171,9 @@ export const useBulkClaimProcessingScreen =
                         ? t('asset_inbox.bulk.status_claimed')
                         : t('asset_inbox.bulk.status_rejected')
                 }
+                if (status === 'proposed') {
+                    return t('asset_inbox.bulk.status_proposed')
+                }
                 if (status === 'sending') {
                     return t('asset_inbox.bulk.status_sending')
                 }

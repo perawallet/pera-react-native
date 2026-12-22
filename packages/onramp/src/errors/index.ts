@@ -64,6 +64,27 @@ export class RampSponsorUnavailableError extends AppError {
     }
 }
 
+/** A shared account must pay to prepare itself: no sponsor covers one. */
+export class RampSharedAccountUnfundedError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The shared account cannot pay to prepare itself.',
+            {
+                severity: ErrorSeverity.LOW,
+                category: ErrorCategory.TRANSACTIONS,
+                recoverable: true,
+                expected: true,
+                titleKey: i18nKey('errors.fee_delegation.shared_account.title'),
+                messageKey: i18nKey(
+                    'errors.fee_delegation.shared_account.body',
+                ),
+            },
+            originalError,
+        )
+        this.name = 'RampSharedAccountUnfundedError'
+    }
+}
+
 /**
  * Source-amount limits of a quote the router refused, in the source's display
  * units. Either bound may be absent.

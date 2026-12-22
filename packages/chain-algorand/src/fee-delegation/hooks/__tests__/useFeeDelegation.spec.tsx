@@ -13,11 +13,21 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import {
+    useAccountChainStateStore,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 
 import {
     FeeDelegationAttestationRequiredError,
     FeeDelegationResponseMismatchError,
+    FeeDelegationSharedAccountError,
 } from '../../errors'
+import {
+    multisigAccount,
+    standaloneAccount,
+} from '../../../__tests__/algorandAccounts'
+import { seedAuthority } from '../../../accounts/__tests__/seedAuthority'
 
 const {
     addSignRequestMock,
@@ -135,6 +145,8 @@ function renderDelegation() {
 beforeEach(() => {
     vi.clearAllMocks()
     canCallIntegrityGuardedRouteMock.mockReturnValue(true)
+    useAccountsStore.setState({ accounts: [] })
+    useAccountChainStateStore.getState().resetState()
 })
 
 describe('fee-delegation/useFeeDelegation', () => {
@@ -147,6 +159,31 @@ describe('fee-delegation/useFeeDelegation', () => {
             result.current.submitWithFeeDelegation(baseParams),
         ).rejects.toBeInstanceOf(FeeDelegationAttestationRequiredError)
         expect(requestFeeDelegationMock).not.toHaveBeenCalled()
+    })
+
+    test.each([
+        [
+            'a shared account',
+            () => [multisigAccount(ACCOUNT, { addresses: ['P1', 'P2'] })],
+        ],
+        [
+            'an account rekeyed to a shared account',
+            () => {
+                seedAuthority(ACCOUNT, 'SHARED')
+                return [
+                    standaloneAccount(ACCOUNT),
+                    multisigAccount('SHARED', { addresses: ['P1', 'P2'] }),
+                ]
+            },
+        ],
+    ])('refuses %s before asking the sponsor', async (_name, seed) => {
+        useAccountsStore.setState({ accounts: seed() })
+
+        await expect(
+            renderDelegation().current.submitWithFeeDelegation(baseParams),
+        ).rejects.toBeInstanceOf(FeeDelegationSharedAccountError)
+        expect(requestFeeDelegationMock).not.toHaveBeenCalled()
+        expect(addSignRequestMock).not.toHaveBeenCalled()
     })
 
     test('sends the encoded group, signs the wallet slot, and submits in order', async () => {

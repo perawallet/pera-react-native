@@ -476,6 +476,7 @@
             "status_sending": "Gönderiliyor",
             "status_claimed": "Talep edildi",
             "status_rejected": "Reddedildi",
+            "status_proposed": "Diğer imzalayanlara gönderildi",
             "status_failed": "Başarısız",
             "status_cancelled": "İptal edildi",
             "failed_title_one": "Tamamlanamayan istek sayısı: {{count}}",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Ücret karşılama kullanılamıyor",
                 "body": "Pera bu işlemin ağ ücretini şu anda karşılayamıyor. Daha sonra tekrar dene."
+            },
+            "shared_account": {
+                "title": "Yetersiz ALGO",
+                "body": "Pera, paylaşılan bir hesaba varlık eklemenin maliyetini karşılayamaz. Bu hesaba ALGO ekleyip tekrar dene."
             }
         },
         "api": {

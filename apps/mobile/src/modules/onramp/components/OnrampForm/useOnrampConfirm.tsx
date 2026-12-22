@@ -22,6 +22,7 @@ import {
     isRampQuoteGoneError,
     toOnrampUserMessage,
     rampTokenAsset,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
     type RampPair,
     type RampQuote,
@@ -238,6 +239,11 @@ export const useOnrampConfirm = ({
                 errorToast(
                     t('errors.fee_delegation.unavailable.title'),
                     t('errors.fee_delegation.unavailable.body'),
+                )
+            } else if (error instanceof RampSharedAccountUnfundedError) {
+                errorToast(
+                    t('errors.fee_delegation.shared_account.title'),
+                    t('errors.fee_delegation.shared_account.body'),
                 )
             } else {
                 errorToast(

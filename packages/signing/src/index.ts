@@ -141,6 +141,7 @@ export {
     useProgramSigner,
 } from './hooks/useProgramSigner'
 export {
+    SignRequestProposedError,
     UserRejectedSigningError,
     useSignAndSubmitGroup,
     type SignAndSubmitGroupParams,

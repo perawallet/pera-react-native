@@ -16,7 +16,10 @@ import {
     getSelectedScope,
     useSelectedScope,
 } from '@perawallet/wallet-core-chain-shared'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { useAssetOptInMutation } from '@perawallet/wallet-core-transactions'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useBottomSheetStore } from '@modules/bottom-sheet'
@@ -126,7 +129,12 @@ export const useAssetOptInDeeplink = (): AssetOptInDeeplinkHandler => {
                     type: 'success',
                 })
             } catch (error) {
-                if (error instanceof UserRejectedSigningError) return
+                if (
+                    error instanceof UserRejectedSigningError ||
+                    error instanceof SignRequestProposedError
+                ) {
+                    return
+                }
                 handleSubmitError(error)
                 showError(error, t('add_asset.opt_in.failed_title'))
             }

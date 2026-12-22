@@ -75,3 +75,21 @@ export class FeeDelegationUnavailableError extends AppError {
         this.name = 'FeeDelegationUnavailableError'
     }
 }
+
+/**
+ * Thrown when a shared account asks for a sponsor. The sponsor's transaction is
+ * signed when the group is built, so it can't wait for the co-signers.
+ */
+export class FeeDelegationSharedAccountError extends AppError {
+    constructor() {
+        super('A shared account cannot use fee delegation.', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.TRANSACTIONS,
+            recoverable: true,
+            expected: true,
+            titleKey: i18nKey('errors.fee_delegation.shared_account.title'),
+            messageKey: i18nKey('errors.fee_delegation.shared_account.body'),
+        })
+        this.name = 'FeeDelegationSharedAccountError'
+    }
+}

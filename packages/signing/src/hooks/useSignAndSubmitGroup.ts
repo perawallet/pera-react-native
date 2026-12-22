@@ -23,11 +23,13 @@ import {
     ErrorSeverity,
     generateOrderedUniqueId,
     type Nullable,
+    type Optional,
     toError,
 } from '@perawallet/wallet-core-shared'
 import { submitAndAutoRefresh } from '../broadcaster'
 import { plannerChainAdapters } from '../chain-adapter'
 import type { UnsignedTransactionSignRequest } from '../models'
+import { signingEventBus } from '../pipeline/signingEventBus'
 import { useSigningRequest } from './useSigningRequest'
 
 /**
@@ -42,6 +44,21 @@ export class UserRejectedSigningError extends AppError {
             category: ErrorCategory.TRANSACTIONS,
         })
         this.name = 'UserRejectedSigningError'
+    }
+}
+
+/**
+ * Thrown when a shared account's request was handed to its co-signers, so there
+ * is no transaction yet. Neither a failure nor a completed submit: callers leave
+ * their flow, and the app shows the pending signatures.
+ */
+export class SignRequestProposedError extends AppError {
+    constructor() {
+        super('Sign request proposed to co-signers', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.TRANSACTIONS,
+        })
+        this.name = 'SignRequestProposedError'
     }
 }
 
@@ -72,6 +89,7 @@ export type SignAndSubmitGroupResult = {
  * transactions and wait for a new approval. Hardware wallet requests still
  * surface their device prompt. Algorand returns the signed bytes for this
  * hook to submit, and other chains submit through their own broadcaster.
+ * Rejects with `SignRequestProposedError` when co-signers have to sign first.
  */
 export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
     const { addSignRequest } = useSigningRequest()
@@ -87,7 +105,20 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                 return Promise.resolve({ txIds: [] })
             }
             const sourceType = reviewFee ? 'local-fee-review' : 'local'
-            return new Promise((resolve, reject) => {
+            const id = generateOrderedUniqueId()
+            let unsubscribe: Optional<() => void>
+            return new Promise<{ txIds: string[] }>((resolve, reject) => {
+                // A proposal answers through no request callback. `onProposed`
+                // isn't enough: a hardware-only proposer's draft never calls it.
+                unsubscribe = signingEventBus.subscribe(event => {
+                    if (
+                        event.request.id === id &&
+                        event.type === 'transport-result' &&
+                        event.result.type === 'proposed'
+                    ) {
+                        reject(new SignRequestProposedError())
+                    }
+                })
                 const callbacks = {
                     reject: async () => {
                         reject(new UserRejectedSigningError())
@@ -102,7 +133,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                 // the submission ledger with its history entry.
                 if (!plannerChainAdapters.has(scope.chainId)) {
                     const selfSubmitted: UnsignedTransactionSignRequest = {
-                        id: generateOrderedUniqueId(),
+                        id,
                         type: 'transactions',
                         transport: 'submit-and-answer',
                         sourceType,
@@ -118,7 +149,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                 }
 
                 const request: UnsignedTransactionSignRequest = {
-                    id: generateOrderedUniqueId(),
+                    id,
                     type: 'transactions',
                     transport: 'callback',
                     sourceType,
@@ -153,7 +184,7 @@ export const useSignAndSubmitGroup = (): SignAndSubmitGroupResult => {
                     ...callbacks,
                 }
                 addSignRequest(request)
-            })
+            }).finally(() => unsubscribe?.())
         },
         [addSignRequest],
     )
