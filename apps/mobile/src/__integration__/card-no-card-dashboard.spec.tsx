@@ -11,8 +11,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
+import { CARD_ISSUING_DELAYED_AFTER_MS } from '@perawallet/wallet-core-card'
 
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
@@ -142,5 +143,45 @@ describe('Flow: Card dashboard without a Baanx card', () => {
         ).toBeNull()
         // Still exactly one order across the whole transition.
         expect(order).toHaveBeenCalledTimes(1)
+    })
+
+    it('VERIFIED, ordered, but no card ever appears: offers Try Again instead of waiting forever', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            // Baanx accepts the order, yet the status keeps saying no card.
+            const order = vi.fn(() =>
+                HttpResponse.json({ success: true }, { status: 200 }),
+            )
+            server.use(
+                http.get('*/v1/card/status', noCardResponse),
+                http.get('*/v1/user', () =>
+                    HttpResponse.json(baanxUser('VERIFIED'), { status: 200 }),
+                ),
+                http.post('*/v1/card/order', order),
+            )
+
+            renderWithNavigation(PeraCardDetails, 'CardDetails')
+
+            expect(
+                await screen.findByTestId('pera_card_issuance_issuing_notice'),
+            ).toBeTruthy()
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CARD_ISSUING_DELAYED_AFTER_MS)
+            })
+
+            expect(
+                await screen.findByTestId('pera_card_issuance_delayed_notice'),
+            ).toBeTruthy()
+            fireEvent.click(
+                screen.getByTestId('pera_card_issuance_delayed_retry_button'),
+            )
+
+            await waitFor(() => expect(order).toHaveBeenCalledTimes(2))
+            expect(
+                await screen.findByTestId('pera_card_issuance_issuing_notice'),
+            ).toBeTruthy()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })

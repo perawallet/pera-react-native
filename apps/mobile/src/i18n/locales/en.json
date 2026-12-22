@@ -1797,6 +1797,8 @@
             "issuance_edd_body": "Your identity was verified, but extra compliance checks are needed before your card can be issued. Contact support if you haven't heard from us.",
             "issuance_issuing_title": "Your card is being issued",
             "issuance_issuing_body": "This usually takes a couple of minutes.",
+            "issuance_delayed_title": "This is taking longer than usual",
+            "issuance_delayed_body": "Your card hasn't been issued yet. Try again to send the request once more.",
             "issuance_rejected_title": "Verification unsuccessful",
             "issuance_rejected_body": "We couldn't verify your identity, so a card can't be issued.",
             "issuance_rejected_support": "Contact Support",

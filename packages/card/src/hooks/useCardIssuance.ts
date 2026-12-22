@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     useMutationState,
     useQueryClient,
@@ -39,6 +39,13 @@ const STATUS_POLL_MS = 5000
  */
 const USER_POLL_MS = 15_000
 
+/**
+ * How long "being issued" may last with no card visible before the dashboard
+ * offers to order again. Baanx documents provisioning as up to ~2 minutes,
+ * and an order the app waits on gives up after 60 s.
+ */
+export const CARD_ISSUING_DELAYED_AFTER_MS = 3 * 60_000
+
 export const CardIssuanceState = {
     /** Card/user state not known yet (first fetch, or a cold fetch error). */
     Loading: 'LOADING',
@@ -48,6 +55,8 @@ export const CardIssuanceState = {
     VerificationRejected: 'VERIFICATION_REJECTED',
     /** Order in flight or accepted, or the card is provisioning (PENDING). */
     Issuing: 'ISSUING',
+    /** ISSUING with no card visible for too long: offer a fresh order (docs/PERA_CARD.md). */
+    IssuingDelayed: 'ISSUING_DELAYED',
     /** KYC is VERIFIED but no tax ID is on file, which an order needs. */
     TaxIdRequired: 'TAX_ID_REQUIRED',
     /** The order attempt failed for a non-KYC reason: offer a retry. */
@@ -60,7 +69,7 @@ export type CardIssuanceState =
 
 export type UseCardIssuanceResult = {
     state: CardIssuanceState
-    /** Fires a fresh order: after a failed attempt, or once a tax ID is added. */
+    /** Fires a fresh order: after a failed or delayed attempt, or once a tax ID is added. */
     retryOrder: () => void
     /** The Baanx card, once the status query has one. `null` when there is no
      *  card yet, `undefined` while the first fetch is in flight. */
@@ -149,7 +158,11 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
         undefined,
     )
     const isOrderInFlight = latestAttempt?.status === 'pending'
-    const hasOrderSucceeded = latestAttempt?.status === 'success'
+    // Any accepted attempt, not only the newest: a Try Again that fails after
+    // an accepted order must not hide that order or stop the poll for it.
+    const hasOrderSucceeded = orderAttempts.some(
+        attempt => attempt.status === 'success',
+    )
 
     const statusQuery = useCardStatusQuery(scope, {
         // Poll while issuance is in motion: order accepted (or still in
@@ -258,6 +271,50 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
         state = CardIssuanceState.Issuing
     } else {
         state = CardIssuanceState.VerificationPending
+    }
+
+    // Time-boxed from the latest order (see docs/PERA_CARD.md), so a remount
+    // keeps the clock. The flip needs a status read from after the deadline:
+    // polls pause in the background, and a card issued meanwhile must not be
+    // offered a retry.
+    const isWaitingForCard =
+        state === CardIssuanceState.Issuing && card === null
+    const latestSubmittedAt = latestAttempt?.submittedAt ?? 0
+    const [waitingSince, setWaitingSince] = useState<Nullable<number>>(null)
+    useEffect(() => {
+        if (!isWaitingForCard) {
+            setWaitingSince(null)
+            return
+        }
+        setWaitingSince(latestSubmittedAt > 0 ? latestSubmittedAt : Date.now())
+    }, [isWaitingForCard, latestSubmittedAt])
+    const deadline =
+        waitingSince === null
+            ? null
+            : waitingSince + CARD_ISSUING_DELAYED_AFTER_MS
+    const [isPastDeadline, setIsPastDeadline] = useState(false)
+    const { refetch: refetchStatus } = statusQuery
+    useEffect(() => {
+        setIsPastDeadline(false)
+        if (deadline === null) return
+        const timer = setTimeout(
+            () => {
+                setIsPastDeadline(true)
+                void refetchStatus()
+            },
+            Math.max(0, deadline - Date.now()),
+        )
+        return () => clearTimeout(timer)
+    }, [deadline, refetchStatus])
+    const hasReadStatusSinceDeadline =
+        deadline !== null && statusQuery.dataUpdatedAt >= deadline
+    if (
+        isWaitingForCard &&
+        isPastDeadline &&
+        hasReadStatusSinceDeadline &&
+        !isOrderInFlight
+    ) {
+        state = CardIssuanceState.IssuingDelayed
     }
 
     return {

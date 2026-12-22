@@ -11,8 +11,8 @@
  */
 
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 
@@ -33,7 +33,11 @@ vi.mock('../../api/user', async () => ({
 }))
 
 import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { useCardIssuance, CardIssuanceState } from '../useCardIssuance'
+import {
+    CARD_ISSUING_DELAYED_AFTER_MS,
+    useCardIssuance,
+    CardIssuanceState,
+} from '../useCardIssuance'
 import { CardStatus, CardType, VerificationState } from '../../models'
 import type { Card } from '../../models'
 
@@ -294,5 +298,186 @@ describe.each(SCOPES)('useCardIssuance ($chainId)', SCOPE => {
             expect(result.current.state).toBe(CardIssuanceState.Issuing),
         )
         expect(orderCard).not.toHaveBeenCalled()
+    })
+
+    describe('when no card shows up', () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ shouldAdvanceTime: true })
+        })
+
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        it('offers to order again once an accepted order has shown no card for too long', async () => {
+            // Baanx answered the order, but no card ever appears.
+            fetchCardStatus.mockResolvedValue(null)
+            fetchUser.mockResolvedValue(user(VerificationState.Verified))
+            orderCard.mockResolvedValue(undefined)
+
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Issuing),
+            )
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    CARD_ISSUING_DELAYED_AFTER_MS - 10_000,
+                )
+            })
+            expect(result.current.state).toBe(CardIssuanceState.Issuing)
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(10_000)
+            })
+            expect(result.current.state).toBe(CardIssuanceState.IssuingDelayed)
+
+            act(() => {
+                result.current.retryOrder()
+            })
+            await waitFor(() => expect(orderCard).toHaveBeenCalledTimes(2))
+            // A fresh order starts a fresh wait.
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Issuing),
+            )
+        })
+
+        it('reaches READY when the retried order finds the card', async () => {
+            let hasCard = false
+            fetchCardStatus.mockImplementation(async () =>
+                hasCard ? ACTIVE_CARD : null,
+            )
+            fetchUser.mockResolvedValue(user(VerificationState.Verified))
+            orderCard
+                .mockResolvedValueOnce(undefined)
+                .mockImplementation(async () => {
+                    hasCard = true
+                })
+
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CARD_ISSUING_DELAYED_AFTER_MS)
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(
+                    CardIssuanceState.IssuingDelayed,
+                ),
+            )
+
+            act(() => {
+                result.current.retryOrder()
+            })
+
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Ready),
+            )
+        })
+
+        it('keeps the accepted order alive when a Try Again fails', async () => {
+            let hasCard = false
+            fetchCardStatus.mockImplementation(async () =>
+                hasCard ? ACTIVE_CARD : null,
+            )
+            fetchUser.mockResolvedValue(user(VerificationState.Verified))
+            orderCard
+                .mockResolvedValueOnce(undefined)
+                .mockRejectedValueOnce(
+                    baanxError(500, { message: 'Internal error' }),
+                )
+
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CARD_ISSUING_DELAYED_AFTER_MS)
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(
+                    CardIssuanceState.IssuingDelayed,
+                ),
+            )
+            act(() => {
+                result.current.retryOrder()
+            })
+            await waitFor(() => expect(orderCard).toHaveBeenCalledTimes(2))
+
+            // The first order still stands: no failure shown, and the poll
+            // picks up the card once Baanx issues it.
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Issuing),
+            )
+            hasCard = true
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(10_000)
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Ready),
+            )
+        })
+
+        it('reads the status again at the deadline before offering a retry', async () => {
+            // No order attempt, so nothing polls the status on its own.
+            fetchCardStatus.mockResolvedValue(null)
+            fetchUser.mockResolvedValue(user(VerificationState.Verified))
+            orderCard.mockResolvedValue(undefined)
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Issuing),
+            )
+            // A card issued while the app wasn't looking shows up on that read.
+            fetchCardStatus.mockResolvedValue(ACTIVE_CARD)
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CARD_ISSUING_DELAYED_AFTER_MS)
+            })
+
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Ready),
+            )
+        })
+
+        it('keeps waiting while an order is still in flight', async () => {
+            fetchCardStatus.mockResolvedValue(null)
+            fetchUser.mockResolvedValue(user(VerificationState.Verified))
+            orderCard.mockReturnValue(new Promise(() => {}))
+
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await waitFor(() => expect(orderCard).toHaveBeenCalledTimes(1))
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    CARD_ISSUING_DELAYED_AFTER_MS * 2,
+                )
+            })
+
+            expect(result.current.state).toBe(CardIssuanceState.Issuing)
+        })
+
+        it('never gives up on a card Baanx is still provisioning', async () => {
+            fetchCardStatus.mockResolvedValue({
+                ...ACTIVE_CARD,
+                status: CardStatus.Pending,
+            })
+
+            const { result } = renderHook(() => useCardIssuance(SCOPE), {
+                wrapper,
+            })
+            await waitFor(() =>
+                expect(result.current.state).toBe(CardIssuanceState.Issuing),
+            )
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(
+                    CARD_ISSUING_DELAYED_AFTER_MS * 2,
+                )
+            })
+
+            expect(result.current.state).toBe(CardIssuanceState.Issuing)
+        })
     })
 })

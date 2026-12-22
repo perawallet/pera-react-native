@@ -24,7 +24,7 @@ type CardIssuanceNoticeProps = {
     state: CardIssuanceState
     /** Baanx's reason for withholding the card, when it gives one. */
     eligibilityReason: Nullable<CardEligibilityReason>
-    /** Fires a fresh order attempt (rendered for ORDER_FAILED only). */
+    /** Fires a fresh order attempt (rendered for ORDER_FAILED and ISSUING_DELAYED). */
     onRetryOrder: () => void
     /** Opens support (rendered for the terminal VERIFICATION_REJECTED only). */
     onContactSupport: () => void
@@ -34,8 +34,8 @@ type CardIssuanceNoticeProps = {
 
 /**
  * Replaces the reveal pill while the Baanx card doesn't exist yet: says why
- * (KYC in review / provisioning / KYC rejected / tax ID missing / order
- * failed) and carries
+ * (KYC in review / provisioning / provisioning for too long / KYC rejected /
+ * tax ID missing / order failed) and carries
  * the state's one action when there is one. Renders nothing once the card is
  * READY (or while the state is still loading, so card-holders never see it
  * flash on entry).
@@ -126,6 +126,24 @@ export const CardIssuanceNotice = ({
                     title={t('peraCard.account.issuance_rejected_support')}
                     onPress={onContactSupport}
                     testID='pera_card_issuance_edd_support_button'
+                />
+            </PWView>
+        )
+    }
+
+    if (state === CardIssuanceState.IssuingDelayed) {
+        return (
+            <PWView style={styles.issuanceNotice}>
+                <InfoCallout
+                    title={t('peraCard.account.issuance_delayed_title')}
+                    body={t('peraCard.account.issuance_delayed_body')}
+                    testID='pera_card_issuance_delayed_notice'
+                />
+                <PWButton
+                    variant='secondary'
+                    title={t('peraCard.account.issuance_retry')}
+                    onPress={onRetryOrder}
+                    testID='pera_card_issuance_delayed_retry_button'
                 />
             </PWView>
         )

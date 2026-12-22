@@ -105,7 +105,7 @@ type UsePeraCardDetailsResult = {
     issuanceState: CardIssuanceState
     /** Baanx's reason for withholding the card; refines the pending notice. */
     eligibilityReason: Nullable<CardEligibilityReason>
-    /** Fires a fresh order after a failed attempt (ORDER_FAILED notice). */
+    /** Fires a fresh order (ORDER_FAILED and ISSUING_DELAYED notices). */
     onRetryOrder: () => void
     /** Opens support for the terminal VERIFICATION_REJECTED notice. */
     onContactSupport: () => void
