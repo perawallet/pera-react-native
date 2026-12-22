@@ -636,6 +636,59 @@ describe('useTransactionHistoryQuery', () => {
         )
     })
 
+    test.each([
+        { filter: 'asset', filters: { assetId: '31566704' } },
+        { filter: 'start date', filters: { afterTime: '2024-01-01' } },
+        { filter: 'end date', filters: { beforeTime: '2024-01-31' } },
+    ])('does not cache API pages narrowed by $filter', async ({ filters }) => {
+        mockGetTransactionHistory.mockResolvedValue([])
+        const page = (id: string, nextUrl: string | null) => ({
+            transactions: [{ ...mockTransaction, id }],
+            pagination: {
+                hasNextPage: nextUrl !== null,
+                hasPreviousPage: true,
+                nextUrl,
+                previousUrl: null,
+                totalFetched: 1,
+            },
+            currentRound: 12350,
+        })
+        ;(endpoints.fetchTransactionHistory as Mock).mockResolvedValue(
+            page('FIRST_API_PAGE', 'CURSOR1'),
+        )
+        ;(endpoints.fetchMoreTransactions as Mock).mockResolvedValue(
+            page('SECOND_API_PAGE', null),
+        )
+
+        const { result } = renderHook(
+            () =>
+                useTransactionHistoryQuery({
+                    accountAddress: mockAddress,
+                    scope: {
+                        chainId: 'algorand',
+                        networkId: 'mainnet',
+                    } as const,
+                    ...filters,
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() =>
+            expect(result.current.transactions.map(tx => tx.id)).toEqual([
+                'FIRST_API_PAGE',
+            ]),
+        )
+        result.current.fetchNextPage()
+        await waitFor(() =>
+            expect(result.current.transactions.map(tx => tx.id)).toEqual([
+                'FIRST_API_PAGE',
+                'SECOND_API_PAGE',
+            ]),
+        )
+
+        expect(mockPersistTransactions).not.toHaveBeenCalled()
+    })
+
     test('strips API rows that overlap the DB tail by round', async () => {
         const fullPage = Array.from({ length: 25 }, (_, i) => ({
             ...mockTransaction,

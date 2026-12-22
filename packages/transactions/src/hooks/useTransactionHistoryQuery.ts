@@ -237,6 +237,11 @@ export const useTransactionHistoryQuery = (
         },
     )
 
+    const isUnfiltered =
+        assetId === undefined &&
+        afterTime === undefined &&
+        beforeTime === undefined
+
     const query = useInfiniteQuery({
         queryKey,
         queryFn: async ({
@@ -270,12 +275,7 @@ export const useTransactionHistoryQuery = (
                 // attempts as pending rows, deduped against what SQLite
                 // already holds (a confirmed row may exist while the ledger
                 // row is still open).
-                if (
-                    pageParam == null &&
-                    assetId === undefined &&
-                    afterTime === undefined &&
-                    beforeTime === undefined
-                ) {
+                if (pageParam == null && isUnfiltered) {
                     const pending = await buildPendingHistoryItems({
                         accountAddress,
                         scope,
@@ -357,8 +357,9 @@ export const useTransactionHistoryQuery = (
                     limit,
                 })
 
-                // Persist to DB in background
-                if (result.transactions.length > 0) {
+                // Unfiltered pages only: SQLite is read back as contiguous
+                // history, and a filtered page skips the rows in between.
+                if (isUnfiltered && result.transactions.length > 0) {
                     void persistTransactionsToDb(
                         result.transactions,
                         accountAddress,
@@ -403,8 +404,7 @@ export const useTransactionHistoryQuery = (
                       )
                     : result.transactions
 
-            // Persist to DB in background
-            if (dedupedTransactions.length > 0) {
+            if (isUnfiltered && dedupedTransactions.length > 0) {
                 void persistTransactionsToDb(
                     dedupedTransactions,
                     accountAddress,
