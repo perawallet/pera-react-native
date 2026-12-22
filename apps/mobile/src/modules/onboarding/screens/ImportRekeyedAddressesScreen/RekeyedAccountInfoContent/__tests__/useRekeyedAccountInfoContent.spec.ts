@@ -15,6 +15,7 @@ import { Decimal } from 'decimal.js'
 import { renderHook } from '@testing-library/react'
 import {
     useAccountChainStateStore,
+    useHoldingsRefreshStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -48,10 +49,16 @@ const rekeyed = (authority?: string): WalletAccount => {
     }
 }
 
+const holding = (amount: number) => ({
+    assetBalances: [{ assetId: '0', amount: new Decimal(amount) }],
+    nativeValue: new Decimal(amount),
+})
+
 describe('useRekeyedAccountInfoContent', () => {
     beforeEach(() => {
         registerAlgorandAccountsAdapter()
         useAccountChainStateStore.getState().resetState()
+        useHoldingsRefreshStore.getState().resetState()
         vi.clearAllMocks()
         mocks.useAccountBalancesQuery.mockReturnValue({
             accountBalances: new Map(),
@@ -82,12 +89,7 @@ describe('useRekeyedAccountInfoContent', () => {
 
     it('reads the rekeyed account balances at its Algorand address', () => {
         mocks.useAccountBalancesQuery.mockReturnValue({
-            accountBalances: new Map([
-                [
-                    'REKEYED_ADDR',
-                    { assetBalances: [], nativeValue: new Decimal(5) },
-                ],
-            ]),
+            accountBalances: new Map([['REKEYED_ADDR', holding(5)]]),
             isPending: false,
         })
 
@@ -110,5 +112,83 @@ describe('useRekeyedAccountInfoContent', () => {
             expect.objectContaining({ chainId: 'algorand' }),
             false,
         ])
+    })
+    it('knows neither balance while they are loading', () => {
+        mocks.useAccountBalancesQuery.mockReturnValue({
+            accountBalances: new Map(),
+            isPending: true,
+        })
+
+        const { result } = renderHook(() =>
+            useRekeyedAccountInfoContent({ account: rekeyed('AUTH_ADDR') }),
+        )
+
+        expect(result.current.rekeyedAccountAlgoValue).toBeNull()
+        expect(result.current.authAccountAlgoValue).toBeNull()
+    })
+
+    it('knows no balance for an account whose holdings came back empty', () => {
+        const nothing = { assetBalances: [], nativeValue: new Decimal(0) }
+        mocks.useAccountBalancesQuery.mockReturnValue({
+            accountBalances: new Map([
+                ['REKEYED_ADDR', nothing],
+                ['AUTH_ADDR', nothing],
+            ]),
+            isPending: false,
+        })
+
+        const { result } = renderHook(() =>
+            useRekeyedAccountInfoContent({ account: rekeyed('AUTH_ADDR') }),
+        )
+
+        expect(result.current.rekeyedAccountAlgoValue).toBeNull()
+        expect(result.current.authAccountAlgoValue).toBeNull()
+    })
+
+    describe('when a first read failed and left a zero behind', () => {
+        const failRead = (address: string) =>
+            useHoldingsRefreshStore
+                .getState()
+                .setFirstReadFailed(
+                    { chainId: 'algorand', networkId: 'mainnet' },
+                    address,
+                    true,
+                )
+
+        beforeEach(() => {
+            mocks.useAccountBalancesQuery.mockReturnValue({
+                accountBalances: new Map([
+                    ['REKEYED_ADDR', holding(0)],
+                    ['AUTH_ADDR', holding(0)],
+                ]),
+                isPending: false,
+            })
+        })
+
+        it("shows the account's balance as unknown and lists no holdings", () => {
+            failRead('REKEYED_ADDR')
+
+            // Discovery records the signing address before any balance is read.
+            const { result } = renderHook(() =>
+                useRekeyedAccountInfoContent({ account: rekeyed('AUTH_ADDR') }),
+            )
+
+            expect(result.current.authAddress).toBe('AUTH_ADDR')
+            expect(result.current.rekeyedAccountAlgoValue).toBeNull()
+            expect(result.current.rekeyedAccountBalances).toEqual([])
+        })
+
+        it("shows the signing account's balance as unknown beside the account's own real zero", () => {
+            failRead('AUTH_ADDR')
+
+            const { result } = renderHook(() =>
+                useRekeyedAccountInfoContent({ account: rekeyed('AUTH_ADDR') }),
+            )
+
+            expect(result.current.authAccountAlgoValue).toBeNull()
+            expect(result.current.rekeyedAccountAlgoValue).toEqual(
+                new Decimal(0),
+            )
+        })
     })
 })

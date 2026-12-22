@@ -12,17 +12,20 @@
 
 import { useMemo } from 'react'
 import {
+    type AccountHoldingSource,
     type AssetWithAccountBalance,
     buildAccount,
     chainAccountOf,
     useAccountBalancesQuery,
     useAuthorityOf,
+    useFailedFirstReadChainIds,
     type WalletAccount,
     type WatchAccount,
 } from '@perawallet/wallet-core-accounts'
 
-import { Decimal } from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { useIsNativeAssetId } from '@perawallet/wallet-core-assets'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -41,6 +44,11 @@ export type UseRekeyedAccountInfoContentResult = {
     authAccountAlgoValue: Nullable<Decimal>
     isPending: boolean
 }
+
+const sourcesOf = (
+    address: Optional<string>,
+    scope: ChainScope,
+): AccountHoldingSource[] => (address ? [{ address, scope }] : [])
 
 export function useRekeyedAccountInfoContent({
     account,
@@ -73,14 +81,21 @@ export function useRekeyedAccountInfoContent({
             !!authAccount,
         )
 
+    const authAddress = authority ?? undefined
+    const isRekeyedUnread =
+        useFailedFirstReadChainIds(sourcesOf(address, scope)).size > 0
+    const isAuthUnread =
+        useFailedFirstReadChainIds(sourcesOf(authAddress, scope)).size > 0
+
     const rekeyedAccountData = useMemo(() => {
         const balanceData =
-            address === undefined ? undefined : rekeyedBalances.get(address)
-        if (!balanceData) {
-            return {
-                balances: [],
-                algoValue: new Decimal(0),
-            }
+            address === undefined || isRekeyedUnread
+                ? undefined
+                : rekeyedBalances.get(address)
+        // A read always stores the native holding, so without one the balance
+        // was never read.
+        if (!balanceData?.assetBalances.some(b => isNativeAssetId(b.assetId))) {
+            return { balances: [], algoValue: null }
         }
 
         const sorted = [...balanceData.assetBalances].sort((a, b) => {
@@ -93,21 +108,21 @@ export function useRekeyedAccountInfoContent({
             balances: sorted,
             algoValue: balanceData.nativeValue,
         }
-    }, [isNativeAssetId, rekeyedBalances, address])
+    }, [isNativeAssetId, rekeyedBalances, address, isRekeyedUnread])
 
     const authAccountAlgoValue = useMemo((): Nullable<Decimal> => {
-        const authAddress =
-            authAccount && chainAccountOf(authAccount, scope.chainId)?.address
-        if (!authAddress) return new Decimal(0)
+        if (!authAddress || isAuthUnread) return null
         const balanceData = authBalances.get(authAddress)
-        return balanceData ? balanceData.nativeValue : new Decimal(0)
-    }, [authBalances, authAccount, scope.chainId])
+        return balanceData?.assetBalances.some(b => isNativeAssetId(b.assetId))
+            ? balanceData.nativeValue
+            : null
+    }, [authBalances, authAddress, isAuthUnread, isNativeAssetId])
 
     return {
         address: address ?? '',
         rekeyedAccountBalances: rekeyedAccountData.balances,
         rekeyedAccountAlgoValue: rekeyedAccountData.algoValue,
-        authAddress: authority ?? undefined,
+        authAddress,
         authAccountAlgoValue,
         isPending: isRekeyedPending || isAuthPending,
     }
