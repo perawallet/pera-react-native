@@ -11,12 +11,10 @@
  */
 
 import { useCallback } from 'react'
-import { AUTO_FUNDING_PER_TX_LIMIT_USD } from '@perawallet/wallet-core-card'
 import {
     getAccountDisplayName,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { formatCurrency } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -57,11 +55,6 @@ export const useAuthorizeCardDelegation =
                             message={t(
                                 'peraCard.account.authorize_delegation_body',
                                 {
-                                    limit: formatCurrency(
-                                        AUTO_FUNDING_PER_TX_LIMIT_USD,
-                                        0,
-                                        'USD',
-                                    ),
                                     account: getAccountDisplayName(
                                         account,
                                         ALGORAND_CHAIN_ID,

@@ -12,7 +12,6 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { Decimal } from 'decimal.js'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
 const mockRequest = vi.fn()
@@ -33,9 +32,6 @@ vi.mock('@components/ConfirmActionContent', () => ({
     ConfirmActionContent: () => null,
 }))
 
-vi.mock('@perawallet/wallet-core-card', () => ({
-    AUTO_FUNDING_PER_TX_LIMIT_USD: new Decimal(400),
-}))
 // Stands in for the real network store, which needs the shared store registry this spec mocks away.
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     getSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
@@ -43,7 +39,6 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
-    formatCurrency: () => '$400',
     truncateAlgorandAddress: (address: string) => address,
 }))
 
