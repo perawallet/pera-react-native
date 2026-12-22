@@ -31,6 +31,7 @@ Environment:
   SMOKE_SUITE                  suite file (default: e2e/tests/onboarding.robot)
   SMOKE_RESULTS_DIR            Robot output dir (default: ./smoke-results)
   UV_VERSION                   uv release used to build the e2e venv
+Any other variable is dropped unless ALLOWED_ENV in this script names it.
 EOF
   exit 1
 }
@@ -45,21 +46,35 @@ esac
 : "${BROWSERSTACK_ACCESS_KEY:?BROWSERSTACK_ACCESS_KEY is required}"
 
 # The gate installs and runs third-party test tooling (the BrowserStack SDK,
-# Robot and their dependencies) in this environment, where CI exposes every
-# secret to every step. It needs none of the signing or store credentials, so
-# drop them before it runs.
-# ponytail: denylist, so a new secret leaks until listed; an `env -i` allowlist
-# around the run closes that once its required vars are pinned down.
-unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
-  ANDROID_KEY_PASSWORD ANDROID_JSON_KEY_FILE FIREBASE_SERVICE_ACCOUNT_BASE64 \
-  APP_STORE_CONNECT_API_KEY_CONTENT APP_STORE_CONNECT_API_KEY_ISSUER_ID \
-  APP_STORE_CONNECT_API_KEY_KEY_ID BITRISE_CERTIFICATE_URL \
-  BITRISE_CERTIFICATE_PASSPHRASE BITRISE_PROVISION_URL BITRISE_KEYCHAIN_PASSWORD \
-  BITRISE_API_TOKEN SLACK_WEBHOOK_URL BACKEND_API_KEY TESTNET_BAANX_CLIENT_KEY
-# The per-environment originals that tools/dev/setup-env-secrets.sh aliases from.
-for var in $(compgen -v); do
-  case "$var" in STAGING_* | PRODUCTION_*) unset "$var" ;; esac
-done
+# Robot and their dependencies) on a runner that hands every step every secret.
+# So the script restarts itself with only the names below: an allowlist, because
+# a secret nobody listed must stay out. `exec` replaces the process, so this
+# script's own /proc entry is clean too. Still open: on Bitrise the step's shell
+# and the CLI above it keep every secret, and on the Linux stack the tooling runs
+# as the same user. Closing that takes a job that is never given the secrets.
+# Never list a pattern: E2E_* also matches a GitHub token and wallet phrases.
+ALLOWED_ENV=(
+  PATH HOME USER LOGNAME TMPDIR TERM TZ LANG LC_ALL LC_CTYPE
+  # Reaching the network, and where uv keeps its downloads.
+  HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy
+  SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE
+  XDG_CACHE_HOME XDG_DATA_HOME UV_CACHE_DIR
+  # Read by this script.
+  BROWSERSTACK_USERNAME BROWSERSTACK_ACCESS_KEY APP_VERSION
+  SMOKE_TAG SMOKE_SUITE SMOKE_RESULTS_DIR SMOKE_STRICT UV_VERSION
+  # Read by e2e/tools/browserstack.sh.
+  E2E_DEVICE E2E_PARALLEL E2E_TIMINGS_FILE E2E_JOB_SECONDS E2E_SESSION_REUSE
+  E2E_TEST_TIMEOUT
+  # Lets the SDK label the BrowserStack build with the CI build it came from.
+  CI BITRISE_IO BITRISE_BUILD_NUMBER BITRISE_BUILD_URL BITRISE_TRIGGERED_WORKFLOW_ID
+)
+if [ "${SMOKE_ENV_FILTERED:-}" != 1 ]; then
+  FILTERED=(SMOKE_ENV_FILTERED=1)
+  for name in "${ALLOWED_ENV[@]}"; do
+    if [ -n "${!name+set}" ]; then FILTERED+=("$name=${!name}"); fi
+  done
+  exec env -i "${FILTERED[@]}" "$BASH" "$ROOT_DIR/tools/qa/smoke-test.sh" "$PLATFORM" "$ARTIFACT"
+fi
 
 # Its own tag rather than the suite's broader p0: a release gate should have
 # exactly one reason to be red.
@@ -78,7 +93,7 @@ WORK_DIR=$(mktemp -d)
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 # uv fetches a known interpreter rather than whatever the stack ships; pinned
-# for reproducibility, --seed because the SDK expects pip.
+# for reproducibility.
 if ! command -v uv >/dev/null 2>&1; then
   echo "--- Installing uv $UV_VERSION"
   curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" \
@@ -87,9 +102,12 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "--- Preparing the e2e venv"
-uv venv --seed --quiet --python 3.11 "$WORK_DIR/venv"
-uv pip install --quiet --python "$WORK_DIR/venv/bin/python" \
-  -r "$ROOT_DIR/e2e/requirements-browserstack.txt"
+LOCK="$ROOT_DIR/e2e/requirements-browserstack.lock"
+uv venv --quiet --python 3.11 "$WORK_DIR/venv"
+# --require-hashes skips what builds a source package, so those tools are held to
+# the same lock.
+uv pip install --quiet --python "$WORK_DIR/venv/bin/python" --require-hashes \
+  --require-build-hashes --build-constraints "$LOCK" -r "$LOCK"
 
 echo "--- Running '$SMOKE_TAG' from $SMOKE_SUITE"
 export BROWSERSTACK_BUILD_NAME="RN smoke ${APP_VERSION:-local} ${PLATFORM}"
