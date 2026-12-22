@@ -39,9 +39,11 @@ const mocks = vi.hoisted(() => {
             calls.push('preventAutoHideAsync')
             return Promise.resolve(true)
         }),
+        Platform: { OS: 'ios' },
     }
 })
 
+vi.mock('react-native', () => ({ Platform: mocks.Platform }))
 vi.mock('../bottom-sheet-registrations', () => ({
     registerAppBottomSheets: mocks.registerAppBottomSheets,
 }))
@@ -78,6 +80,7 @@ describe('initRuntime (native)', () => {
     beforeEach(() => {
         mocks.calls.length = 0
         vi.clearAllMocks()
+        mocks.Platform.OS = 'ios'
     })
 
     it('has no effect until called, so the entry decides when startup runs', () => {
@@ -100,5 +103,13 @@ describe('initRuntime (native)', () => {
         expect(mocks.registerHardwareWalletTransports).toHaveBeenCalledWith(
             mocks.hardwareWalletRegistry,
         )
+    })
+
+    it('lets Android lift the splash at the first content instead of holding it', () => {
+        mocks.Platform.OS = 'android'
+
+        initRuntime()
+
+        expect(mocks.preventAutoHideAsync).not.toHaveBeenCalled()
     })
 })

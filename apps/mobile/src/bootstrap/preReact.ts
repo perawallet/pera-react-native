@@ -17,6 +17,7 @@ import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
 import { registerLocaleTour } from '@modules/locale-tour/register'
+import { isAndroid } from '@utils/platform'
 import { registerHardwareWalletTransports } from './hardware-wallet-transports'
 import { registerChainAdapters } from './chain-adapters'
 
@@ -39,6 +40,8 @@ export const initRuntime = (): void => {
     initDecimalConfig()
     // Before any screen view is logged, so nothing is sent without consent.
     syncAnalyticsConsent()
-    // useAppBootstrap hides it once the first layout after bootstrap lands.
-    void SplashScreen.preventAutoHideAsync()
+    // Held on iOS until useAppBootstrap hides it. Android draws no frame while
+    // the splash is held, and a window without one can't take input, so there it
+    // gives way to the loading view as soon as that mounts.
+    if (!isAndroid()) void SplashScreen.preventAutoHideAsync()
 }
