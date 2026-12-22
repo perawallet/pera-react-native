@@ -1797,6 +1797,8 @@
             "issuance_edd_body": "Kimliğin doğrulandı, ancak kartın verilmeden önce ek uyumluluk kontrolleri gerekiyor. Bizden haber alamazsan destek ekibine yaz.",
             "issuance_issuing_title": "Kartın oluşturuluyor",
             "issuance_issuing_body": "Bu genellikle birkaç dakika sürer.",
+            "issuance_delayed_title": "Bu normalden uzun sürüyor",
+            "issuance_delayed_body": "Kartın henüz oluşturulmadı. Talebi yeniden göndermek için tekrar dene.",
             "issuance_rejected_title": "Doğrulama başarısız",
             "issuance_rejected_body": "Kimliğini doğrulayamadık, bu yüzden kart oluşturulamıyor.",
             "issuance_rejected_support": "Destekle iletişime geç",

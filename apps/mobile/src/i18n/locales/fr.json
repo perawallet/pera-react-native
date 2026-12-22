@@ -1797,6 +1797,8 @@
             "issuance_edd_body": "Votre identité a été vérifiée, mais des contrôles de conformité supplémentaires sont nécessaires avant l'émission de votre carte. Contactez le support si vous êtes sans nouvelles.",
             "issuance_issuing_title": "Votre carte est en cours d’émission",
             "issuance_issuing_body": "Cela prend généralement quelques minutes.",
+            "issuance_delayed_title": "Cela prend plus de temps que d’habitude",
+            "issuance_delayed_body": "Votre carte n’a pas encore été émise. Réessayez pour envoyer à nouveau la demande.",
             "issuance_rejected_title": "Vérification échouée",
             "issuance_rejected_body": "Nous n’avons pas pu vérifier votre identité, aucune carte ne peut donc être émise.",
             "issuance_rejected_support": "Contacter le support",

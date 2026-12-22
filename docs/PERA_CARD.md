@@ -46,6 +46,17 @@ on demand and never persisted.
 It is modelled explicitly because the transformer's fail-safe would
 otherwise render a provisioning card as permanently `BLOCKED`.
 
+The dashboard orders the card itself once KYC is verified and then shows "being
+issued" until a card appears. While no card is visible that wait is
+time-boxed (`CARD_ISSUING_DELAYED_AFTER_MS`, from the latest order): after it,
+and once a status read taken after the deadline still shows no card, the
+dashboard says it is taking longer and offers Try Again, which sends a fresh
+order. An order can be
+lost before it reaches Baanx, or answered as done for a card that never
+appears, and the app has no other way to tell; a fresh order is harmless for a
+card that does exist, since Baanx answers "already has a card" and the app
+reads that as success. A card Baanx reports as `PENDING` is not time-boxed.
+
 Types are `VIRTUAL`, `PHYSICAL` and `METAL`.
 
 ## Onboarding

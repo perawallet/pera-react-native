@@ -1797,6 +1797,8 @@
             "issuance_edd_body": "Verificamos tu identidad, pero hacen falta comprobaciones de cumplimiento adicionales antes de emitir tu tarjeta. Contacta con soporte si no tienes noticias nuestras.",
             "issuance_issuing_title": "Se está emitiendo tu tarjeta",
             "issuance_issuing_body": "Esto suele tardar un par de minutos.",
+            "issuance_delayed_title": "Está tardando más de lo habitual",
+            "issuance_delayed_body": "Tu tarjeta aún no se ha emitido. Vuelve a intentarlo para enviar la solicitud de nuevo.",
             "issuance_rejected_title": "Verificación no superada",
             "issuance_rejected_body": "No pudimos verificar tu identidad, así que no se puede emitir la tarjeta.",
             "issuance_rejected_support": "Contactar con soporte",

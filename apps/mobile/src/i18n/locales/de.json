@@ -1789,6 +1789,8 @@
             "issuance_edd_body": "Deine Identität wurde bestätigt, aber vor der Ausgabe deiner Karte sind zusätzliche Compliance-Prüfungen nötig. Melde dich beim Support, falls du nichts von uns hörst.",
             "issuance_issuing_title": "Deine Karte wird ausgestellt",
             "issuance_issuing_body": "Dies dauert normalerweise ein paar Minuten.",
+            "issuance_delayed_title": "Das dauert länger als üblich",
+            "issuance_delayed_body": "Deine Karte wurde noch nicht ausgestellt. Versuche es erneut, um die Anfrage noch einmal zu senden.",
             "issuance_rejected_title": "Verifizierung nicht erfolgreich",
             "issuance_rejected_body": "Wir konnten deine Identität nicht verifizieren, daher kann keine Karte ausgestellt werden.",
             "issuance_rejected_support": "Support kontaktieren",
