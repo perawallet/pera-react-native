@@ -228,6 +228,10 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     hasCachedHistoryRows: vi.fn(() => true),
+    getAddressesWithHistory: vi.fn(
+        ({ addresses }: { addresses: string[] }): Promise<string[]> =>
+            Promise.resolve(addresses),
+    ),
     fetchTransactionHistory: vi.fn(() =>
         Promise.resolve({
             transactions: [],
@@ -3583,6 +3587,200 @@ describe('SyncService', () => {
                     },
                 )
             }
+        })
+    })
+
+    describe('history reads', () => {
+        const ACCOUNT_COUNT = 25
+        const ACTIVE = 'ACC0'
+        let changed: string[]
+        let failing: string[]
+        let withoutHistory: string[]
+        let reads: string[]
+
+        const pass = async (): Promise<string[]> => {
+            reads = []
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+            return reads
+        }
+
+        beforeEach(async () => {
+            const { fetchAndPersistAccount } =
+                await import('@perawallet/wallet-core-accounts')
+            const { fetchAndPersistTransactions, getAddressesWithHistory } =
+                await import('@perawallet/wallet-core-transactions')
+            changed = []
+            failing = []
+            withoutHistory = []
+            reads = []
+            vi.mocked(fetchAndPersistAccount).mockImplementation(
+                async address => ({
+                    changed: changed.includes(address),
+                    holdingsChanged: false,
+                    observedCursor: null,
+                }),
+            )
+            vi.mocked(fetchAndPersistTransactions).mockImplementation(
+                async address => {
+                    reads.push(address)
+                    if (failing.includes(address)) throw new Error('down')
+                },
+            )
+            vi.mocked(getAddressesWithHistory).mockImplementation(
+                async ({ addresses }) =>
+                    addresses.filter(
+                        address => !withoutHistory.includes(address),
+                    ),
+            )
+            mockSendShouldRefreshRequest.mockResolvedValue({
+                refresh: true,
+                round: 1,
+            })
+            service = new SyncService({
+                queryClient,
+                stores: {
+                    ...createSyncStorePorts(),
+                    getChangeCursor: () => 1,
+                    getAccountChainAddresses: () =>
+                        Array.from({ length: ACCOUNT_COUNT }, (_, i) => ({
+                            chainId: 'algorand' as const,
+                            address: `ACC${i}`,
+                        })),
+                },
+                chains: chainsDep(),
+            })
+        })
+
+        afterEach(async () => {
+            const { getAddressesWithHistory } =
+                await import('@perawallet/wallet-core-transactions')
+            vi.mocked(getAddressesWithHistory).mockImplementation(
+                async ({ addresses }) => [...addresses],
+            )
+        })
+
+        const start = async () => {
+            service.start()
+            await vi.advanceTimersByTimeAsync(0)
+        }
+
+        // Every account on every pass would be 100 reads.
+        it('reads only the active account of 25 over four changed passes', async () => {
+            await start()
+            expect(reads).toHaveLength(ACCOUNT_COUNT)
+
+            changed = [ACTIVE]
+            const passes = [
+                await pass(),
+                await pass(),
+                await pass(),
+                await pass(),
+            ]
+
+            expect(passes.flat()).toEqual([ACTIVE, ACTIVE, ACTIVE, ACTIVE])
+        })
+
+        it('keeps reading a changed account whose new row may still be on its way', async () => {
+            await start()
+            changed = [ACTIVE]
+            await pass()
+
+            changed = ['ACC1']
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC1'])
+        })
+
+        it('keeps reading an account refreshed after a send, though its new state is already stored', async () => {
+            await start()
+            await service.refreshAccounts(['ACC2'], MAINNET)
+
+            changed = [ACTIVE]
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC2'])
+        })
+
+        it('keeps reading a changed account when the pass that saw the change stops early', async () => {
+            const { getAllHeldAssetIdsForNetwork } =
+                await import('@perawallet/wallet-core-accounts')
+            await start()
+            vi.mocked(getAllHeldAssetIdsForNetwork).mockRejectedValueOnce(
+                new Error('read failed'),
+            )
+            mockSyncedAt = {}
+            changed = [ACTIVE]
+            expect(await pass()).toEqual([])
+
+            changed = ['ACC1']
+
+            await pass()
+            expect(await pass()).toEqual([ACTIVE, 'ACC1'])
+        })
+
+        it('reads an account with no cached history', async () => {
+            await start()
+            withoutHistory = ['ACC3']
+
+            changed = [ACTIVE]
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC3'])
+        })
+
+        it('reads an account again after its history read failed', async () => {
+            failing = ['ACC4']
+            await start()
+            changed = [ACTIVE]
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC4'])
+
+            failing = []
+            await pass()
+
+            expect(await pass()).toEqual([ACTIVE, 'ACC4'])
+        })
+
+        it('reads every account when no balance explains the change', async () => {
+            await start()
+
+            expect(await pass()).toHaveLength(ACCOUNT_COUNT)
+        })
+
+        it('still reads a quiet account in time while another one changes on every pass', async () => {
+            await start()
+            changed = [ACTIVE]
+            reads = []
+
+            await vi.advanceTimersByTimeAsync(MAX_UNREAD_SCOPE_MS)
+
+            expect(reads.filter(address => address === 'ACC1')).toHaveLength(1)
+        })
+
+        it('still reads a quiet account in time when the active one has just gone quiet', async () => {
+            await start()
+            changed = [ACTIVE]
+            await vi.advanceTimersByTimeAsync(
+                MAX_UNREAD_SCOPE_MS - POLL_INTERVAL,
+            )
+            changed = []
+            mockSendShouldRefreshRequest.mockResolvedValue({
+                refresh: false,
+                round: 1,
+            })
+
+            expect(await pass()).toHaveLength(ACCOUNT_COUNT)
+        })
+
+        it('reads every account once the scope has gone unread too long', async () => {
+            await start()
+            mockSendShouldRefreshRequest.mockResolvedValue({
+                refresh: false,
+                round: 1,
+            })
+            await vi.advanceTimersByTimeAsync(
+                MAX_UNREAD_SCOPE_MS - POLL_INTERVAL,
+            )
+            changed = [ACTIVE]
+
+            expect(await pass()).toHaveLength(ACCOUNT_COUNT)
         })
     })
 })

@@ -14,6 +14,7 @@ export { TransactionsSchema, AccountTransactionsSchema } from './schema'
 export {
     upsertTransactions,
     getTransactionHistory,
+    getAddressesWithHistory,
     getLatestTransactionRoundTime,
     clearTransactionRoundTimes,
     getRowsByChainData,

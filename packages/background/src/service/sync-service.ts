@@ -23,6 +23,7 @@ import {
     invalidateAssetQueries,
 } from '@perawallet/wallet-core-assets'
 import {
+    getAddressesWithHistory,
     hasCachedHistoryRows,
     invalidateSpendableBalanceQueries,
     invalidateTransactionQueries,
@@ -104,7 +105,8 @@ const ASSET_RESYNC_INTERVAL_MS = 10 * 60 * 1000
 // TTL gate would classify every periodic pass as fresh and stop re-pricing.
 const PRICE_RESYNC_INTERVAL_MS = 60 * 1000
 // A change signal can miss activity, and every "unchanged" answer would keep
-// the balance as it is indefinitely. A scope not read for this long is read anyway.
+// the balance as it is indefinitely. A scope not read in full for this long is
+// read anyway.
 export const MAX_UNREAD_SCOPE_MS = 5 * 60 * 1000
 // A forced pass (launch, return from background, MAX_UNREAD_SCOPE_MS) reads
 // every scope, and each scope's asset, price and history writes land on the
@@ -142,8 +144,9 @@ const isRefusedCredential = (error: unknown): boolean =>
 export class SyncService {
     private timer: Nullable<ReturnType<typeof setTimeout>> = null
     private running = false
-    // When each scope's accounts were last read (epoch ms); a scope absent
-    // here is read without asking its change signal.
+    // When each scope was last read in full, every account's history included
+    // (epoch ms); a scope absent here is read without asking its change signal.
+    // A signalled pass leaves it alone: it can skip quiet accounts' history.
     private scopeReadAt = new Map<ChainScopeKey, number>()
     // When each scope last asked for assets or prices, whether or not it got
     // them, so a quiet scope doesn't ask a failing source on every tick.
@@ -158,6 +161,10 @@ export class SyncService {
     // costs only its own scope. Cleared on restart() and on reconnect, and an
     // entry goes once its scope stops syncing (network switched).
     private scopeBackoffs = new Map<ChainScopeKey, Backoff>()
+    // Until when each address's history is read on every pass (epoch ms),
+    // because the history source can trail the balance that announced a row.
+    // An absent address has not been read yet; Infinity is a failed read.
+    private historyOwedUntil = new Map<ChainScopeKey, Map<string, number>>()
     private currentInterval: number
     // Coalesce query invalidations. invalidateAccountQueries fans out to every
     // mounted balance/summary/list query (a wide read each), so firing it
@@ -351,6 +358,7 @@ export class SyncService {
     restart(): void {
         this.stop()
         this.scopeReadAt.clear()
+        this.historyOwedUntil.clear()
         this.clearBackoffs()
         this.currentInterval = this.baseInterval
         this.start()
@@ -646,7 +654,9 @@ export class SyncService {
         // Negative when the device clock moved back; read rather than stall.
         if (unreadMs < 0 || unreadMs >= MAX_UNREAD_SCOPE_MS) {
             this.scopeReadAt.set(key, nowMs)
-            return this.syncScopeState(scope, addresses, null, session)
+            return this.syncScopeState(scope, addresses, null, session, {
+                shouldReadAllHistory: true,
+            })
         }
 
         const cursor = this.deps.stores.getChangeCursor(scope)
@@ -676,7 +686,6 @@ export class SyncService {
             // the asset pass may be due.
             return this.syncScopeState(scope, [], null, session)
         }
-        this.scopeReadAt.set(key, nowMs)
         return this.syncScopeState(
             scope,
             addresses,
@@ -755,6 +764,7 @@ export class SyncService {
         addresses: string[],
         fallbackCursor: Nullable<number>,
         session: DatabaseSession,
+        { shouldReadAllHistory = false } = {},
     ): Promise<ScopeSyncOutcome> {
         let isRateLimited = false
         // Tracked across all phases because allSettled absorbs non-429 failures,
@@ -788,6 +798,15 @@ export class SyncService {
         // Invalidation forces a wide DB re-read per account, so skip the
         // unchanged ones — which is the common tick.
         const { changedAddresses } = accountPass
+        // Before the asset pass, which can throw with the cursor already moved.
+        this.oweHistory(
+            scope,
+            addresses.filter(
+                (address, index) =>
+                    changedAddresses.includes(address) ||
+                    accountPass.results[index].status === 'rejected',
+            ),
+        )
         // Keyed per scope: the debounce keeps only the latest run per key, so
         // a shared key would drop the earlier scope's addresses.
         if (changedAddresses.length > 0) {
@@ -841,12 +860,18 @@ export class SyncService {
             }
         }
 
+        // A signalled change no balance explains could be any account's.
+        const historyAddresses =
+            shouldReadAllHistory || changedAddresses.length === 0
+                ? addresses
+                : await this.addressesOwedHistory(scope, addresses)
         const txPass = await syncTransactionsPhase(
-            addresses,
+            historyAddresses,
             scope,
             'transactions',
             session,
         )
+        this.recordHistoryReads(scope, historyAddresses, txPass.results)
         recordOutcome(txPass)
         // Per scope, like the accounts key above.
         const transactionsKey = `transactions:${toScopeKey(scope)}`
@@ -883,6 +908,58 @@ export class SyncService {
             hadAccountFailure: accountPass.hasFailure,
             isRateLimited,
         }
+    }
+
+    private historyOwedOn(scope: ChainScope): Map<string, number> {
+        const key = toScopeKey(scope)
+        const owed = this.historyOwedUntil.get(key) ?? new Map<string, number>()
+        this.historyOwedUntil.set(key, owed)
+        return owed
+    }
+
+    private oweHistory(scope: ChainScope, addresses: readonly string[]): void {
+        const owed = this.historyOwedOn(scope)
+        const until = Date.now() + MAX_UNREAD_SCOPE_MS
+        addresses.forEach(address => owed.set(address, until))
+    }
+
+    private async addressesOwedHistory(
+        scope: ChainScope,
+        addresses: string[],
+    ): Promise<string[]> {
+        // Its history is read on demand, so there are no rows to look for.
+        if (!hasCachedHistoryRows(scope.chainId)) return addresses
+        const owed = this.historyOwedOn(scope)
+        const nowMs = Date.now()
+        const withHistory = new Set(
+            await getAddressesWithHistory({ addresses, scope }),
+        )
+        return addresses.filter(
+            address =>
+                !withHistory.has(address) ||
+                nowMs < (owed.get(address) ?? Infinity),
+        )
+    }
+
+    private recordHistoryReads(
+        scope: ChainScope,
+        addresses: readonly string[],
+        results: readonly PromiseSettledResult<void>[],
+    ): void {
+        const owed = this.historyOwedOn(scope)
+        results.forEach(({ status }, index) => {
+            const address = addresses[index]
+            const until = owed.get(address)
+            if (status === 'rejected') {
+                owed.set(address, Infinity)
+            } else if (until === undefined) {
+                owed.set(address, 0)
+            } else if (until === Infinity) {
+                // It may have failed right after a change, so it is owed the
+                // same following passes.
+                this.oweHistory(scope, [address])
+            }
+        })
     }
 
     // The whole-portfolio asset reads are expensive, so each kind runs on a
@@ -1007,6 +1084,9 @@ export class SyncService {
             session,
             options,
         )
+        // The next pass finds this state already stored, so it can't tell that
+        // these accounts have just changed.
+        this.oweHistory(scope, addresses)
         await syncTransactionsPhase(
             addresses,
             scope,
