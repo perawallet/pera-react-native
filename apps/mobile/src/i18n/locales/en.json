@@ -166,6 +166,10 @@
             "keystore_locked": {
                 "title": "Unlock Your Device",
                 "body": "Pera can't read the keys to your wallets while this device is locked. Unlock your device, then tap “Try again”.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
+            },
+            "stalled": {
+                "title": "Taking Too Long",
+                "body": "Pera is taking longer than usual to start. Tap “Try again” to restart it. If that doesn't help, close the app completely and open it again.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
             }
         }
     },
@@ -3394,7 +3398,8 @@
             "unlock_title": "Enter your PIN",
             "change_old_title": "Enter your old\n6-digit PIN",
             "matches_duress_pin": "Your new PIN must be different from your duress PIN.",
-            "logging_in": "Logging in"
+            "logging_in": "Logging in",
+            "unlock_stalled": "This is taking longer than usual. Tap “Try again” to restart Pera. If that doesn't help, close the app completely and open it again."
         },
         "lockout": {
             "title": "Pera Wallet app is locked",

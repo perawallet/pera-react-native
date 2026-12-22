@@ -11,6 +11,7 @@
  */
 
 import React from 'react'
+import { PWButton } from '../PWButton'
 import { PWOverlay } from '../PWOverlay'
 import { PWText } from '../PWText'
 import { PWLoadingIndicator } from '../PWLoadingIndicator'
@@ -21,12 +22,14 @@ export type PWLoadingOverlayProps = {
     isVisible: boolean
     title?: string
     description?: string
+    action?: { title: string; onPress: () => void }
 }
 
 export const PWLoadingOverlay = ({
     isVisible,
     title,
     description,
+    action,
 }: PWLoadingOverlayProps) => {
     const styles = useStyles()
 
@@ -48,6 +51,13 @@ export const PWLoadingOverlay = ({
                 >
                     {description}
                 </PWText>
+            )}
+            {!!action && (
+                <PWButton
+                    variant='secondary'
+                    title={action.title}
+                    onPress={action.onPress}
+                />
             )}
         </PWOverlay>
     )

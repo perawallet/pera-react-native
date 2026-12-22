@@ -139,6 +139,18 @@ describe('AppContent without a surrounding theme', () => {
         ).toBeTruthy()
     })
 
+    it('explains a startup that is taking too long and offers the retry', () => {
+        mockInitError = 'stalled'
+
+        render(<AppContent />)
+
+        expect(
+            screen.getByText('app.initialization_failed.stalled.body'),
+        ).toBeTruthy()
+        fireEvent.click(screen.getByText('app.initialization_failed.retry'))
+        expect(mockRetryBootstrap).toHaveBeenCalledTimes(1)
+    })
+
     it('shows the support address once opening support has failed', () => {
         mockHasOpenFailed = true
 

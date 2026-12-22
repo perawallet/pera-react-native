@@ -17,6 +17,7 @@ import { PWButton, PWLoadingOverlay, PWView } from '@components/core'
 import { EmptyView } from '@components/EmptyView'
 import { PinEntry } from '../PinEntry'
 import { useLanguage } from '@hooks/useLanguage'
+import { restartApp } from '@utils/restartApp'
 import { LockOverlayProvider } from '@hooks/useIsLockOverlayVisible'
 import { AppLockedProvider } from '@hooks/useIsAppLocked'
 import { LockoutView } from './LockoutView'
@@ -45,6 +46,7 @@ export const AutoLockGuard = ({
         remainingSeconds,
         isPinUnlockInProgress,
         isBiometricUnlockInProgress,
+        hasUnlockStalled,
         handlePinComplete,
         handleErrorAnimationComplete,
     } = useLockScreen({ onUnlock: unlock, isLocked })
@@ -127,6 +129,19 @@ export const AutoLockGuard = ({
             <PWLoadingOverlay
                 isVisible={isPinUnlockInProgress || isBiometricUnlockInProgress}
                 title={t('security.pin.logging_in')}
+                description={
+                    hasUnlockStalled
+                        ? t('security.pin.unlock_stalled')
+                        : undefined
+                }
+                action={
+                    hasUnlockStalled
+                        ? {
+                              title: t('app.initialization_failed.retry'),
+                              onPress: restartApp,
+                          }
+                        : undefined
+                }
             />
         </>
     )

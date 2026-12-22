@@ -15,6 +15,7 @@ import { AppState, type NativeEventSubscription } from 'react-native'
 import { usePinCode, useBiometrics } from '@perawallet/wallet-core-security'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useHaptics } from '@hooks/useHaptics'
+import { useHasStalled } from '@hooks/useHasStalled'
 import { useLanguage } from '@hooks/useLanguage'
 import { useDuressWipe } from '@modules/security/hooks/useDuressWipe'
 import { useShakeToLockHandler } from '@modules/security/hooks/useShakeToLockHandler'
@@ -32,6 +33,8 @@ type UseLockScreenResult = {
     remainingSeconds: number
     isPinUnlockInProgress: boolean
     isBiometricUnlockInProgress: boolean
+    /** The unlock has not settled within the limit; it may still finish. */
+    hasUnlockStalled: boolean
     handlePinComplete: (pin: string) => Promise<void>
     handleErrorAnimationComplete: () => void
 }
@@ -57,8 +60,14 @@ export const useLockScreen = ({
     const [hasError, setHasError] = useState(false)
     const [remainingSeconds, setRemainingSeconds] = useState(0)
     const [isPinUnlockInProgress, setIsPinUnlockInProgress] = useState(false)
+    const [isPinCheckPending, setIsPinCheckPending] = useState(false)
     const [isBiometricUnlockInProgress, setIsBiometricUnlockInProgress] =
         useState(false)
+    // Tracks the PIN check alone: the duress wipe also holds the overlay, and
+    // a restart offered during it would interrupt the wipe and give it away.
+    const hasUnlockStalled = useHasStalled(
+        isPinCheckPending || isBiometricUnlockInProgress,
+    )
 
     useEffect(() => {
         // Expiry is read back from the PIN record rather than written from
@@ -248,8 +257,11 @@ export const useLockScreen = ({
             // Verifying hashes the PIN against both slots and reads the record,
             // which takes seconds on a slow keystore; the pad must not look idle.
             setIsPinUnlockInProgress(true)
+            setIsPinCheckPending(true)
             try {
-                const result = await verifyPin(pin)
+                const result = await verifyPin(pin).finally(() =>
+                    setIsPinCheckPending(false),
+                )
                 if (result.kind === 'ok') {
                     onUnlock()
                     return
@@ -287,6 +299,7 @@ export const useLockScreen = ({
         remainingSeconds,
         isPinUnlockInProgress,
         isBiometricUnlockInProgress,
+        hasUnlockStalled,
         handlePinComplete,
         handleErrorAnimationComplete,
     }

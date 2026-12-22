@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { render, screen } from '@test-utils/render'
-import { describe, it, expect } from 'vitest'
+import { fireEvent, render, screen } from '@test-utils/render'
+import { describe, it, expect, vi } from 'vitest'
 import { PWLoadingOverlay } from '../PWLoadingOverlay'
 
 describe('PWLoadingOverlay', () => {
@@ -50,5 +50,19 @@ describe('PWLoadingOverlay', () => {
             />,
         )
         expect(screen.getByText('This can take a while.')).toBeTruthy()
+    })
+
+    it('offers the action when provided', () => {
+        const onPress = vi.fn()
+        render(
+            <PWLoadingOverlay
+                isVisible={true}
+                action={{ title: 'Try again', onPress }}
+            />,
+        )
+
+        fireEvent.click(screen.getByText('Try again'))
+
+        expect(onPress).toHaveBeenCalledTimes(1)
     })
 })

@@ -50,6 +50,8 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import type { Persister } from '@tanstack/react-query-persist-client'
+import { useHasStalled } from '@hooks/useHasStalled'
+import { restartApp } from '@utils/restartApp'
 import { queryClient } from './providers/QueryProvider'
 import { databaseRecovery } from './bootstrap/databaseRecovery'
 import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenance'
@@ -66,8 +68,15 @@ import { i18n } from './i18n'
  * undecodable records, or the master key is unreadable. Retrying usually
  * cannot succeed (a locked device is the exception), so the UI must say so
  * instead of a generic "try again".
+ *
+ * 'stalled' means a step has not settled within the limit. It clears if the
+ * step still finishes.
  */
-export type AppInitError = 'keystore' | 'keystore-locked' | 'generic'
+export type AppInitError =
+    | 'keystore'
+    | 'keystore-locked'
+    | 'generic'
+    | 'stalled'
 
 // A master key that is only locked reads once the device is unlocked, so that
 // case gets copy that points to Retry instead of to support.
@@ -164,7 +173,16 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     const [retryNonce, setRetryNonce] = useState(0)
     const provider = usePeraProvider()
 
+    // A database upgrade can take minutes, and restarting would interrupt it.
+    const hasStalled = useHasStalled(
+        !bootstrapped && initError === null && !isUpdatingData,
+    )
+
     const retryBootstrap = () => {
+        if (hasStalled) {
+            restartApp()
+            return
+        }
         setInitError(null)
         setRetryNonce(nonce => nonce + 1)
     }
@@ -255,7 +273,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                         setIsUpdatingData(true)
                         hideSplash()
                     },
-                }).then(() => seedNativeAssets(getDatabase()))
+                })
+                    .then(() => seedNativeAssets(getDatabase()))
+                    .finally(() => setIsUpdatingData(false))
 
                 const languageBranch = syncLanguagePreference().catch(err =>
                     logger.error('Language preference sync failed', {
@@ -339,7 +359,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         bootstrapped,
         persister,
         fcmToken,
-        initError,
+        initError: initError ?? (hasStalled ? 'stalled' : null),
         isUpdatingData,
         retryBootstrap,
     }

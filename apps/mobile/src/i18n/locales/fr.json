@@ -166,6 +166,10 @@
             "keystore_locked": {
                 "title": "Déverrouillez votre appareil",
                 "body": "Pera ne peut pas lire les clés de vos portefeuilles tant que cet appareil est verrouillé. Déverrouillez votre appareil, puis appuyez sur « Réessayer ».\n\nNe supprimez pas et ne réinstallez pas l’application, et n’effacez pas ses données : les clés de vos portefeuilles sont stockées sur cet appareil et pourraient être perdues."
+            },
+            "stalled": {
+                "title": "C’est trop long",
+                "body": "Pera met plus de temps que d’habitude à démarrer. Appuyez sur « Réessayer » pour redémarrer l’app. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la.\n\nNe supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et pourraient être perdues."
             }
         }
     },
@@ -3394,7 +3398,8 @@
             "unlock_title": "Saisissez votre code PIN",
             "change_old_title": "Saisissez votre ancien\ncode PIN à 6 chiffres",
             "matches_duress_pin": "Votre nouveau code PIN doit être différent de votre code PIN de contrainte.",
-            "logging_in": "Connexion en cours"
+            "logging_in": "Connexion en cours",
+            "unlock_stalled": "Cela prend plus de temps que d’habitude. Appuyez sur « Réessayer » pour redémarrer Pera. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la."
         },
         "lockout": {
             "title": "L’application Pera Wallet est verrouillée",
