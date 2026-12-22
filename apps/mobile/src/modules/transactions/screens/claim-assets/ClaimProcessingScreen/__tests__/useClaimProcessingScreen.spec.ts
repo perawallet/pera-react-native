@@ -204,6 +204,7 @@ describe('useClaimProcessingScreen', () => {
                 expect(mockReplace).toHaveBeenCalledWith('ClaimSuccess', {
                     transactionId: 'tx-id-123',
                     variant: mode,
+                    scope: ALGORAND_SCOPE,
                 }),
             )
         })
