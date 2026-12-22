@@ -61,6 +61,19 @@ describe('classifySubmitFailure', () => {
         expect(outcome.error.isUnanswered).toBe(isUnanswered)
     })
 
+    it('flags a submit whose connection dropped as unanswered', () => {
+        const outcome = classifySubmitFailure(
+            new Error('fetch failed: The network connection was lost.'),
+            TX_IDS,
+            'test',
+        )
+
+        expect(outcome).toMatchObject({
+            kind: 'classified',
+            error: { classification: 'unknown-outcome', isUnanswered: true },
+        })
+    })
+
     it('classifies a node verdict as rejected-by-node and non-retryable', () => {
         const outcome = classifySubmitFailure(
             new AlgodError('overspend', {}),
