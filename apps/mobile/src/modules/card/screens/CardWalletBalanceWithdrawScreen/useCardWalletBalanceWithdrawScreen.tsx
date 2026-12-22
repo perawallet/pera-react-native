@@ -32,7 +32,7 @@ import {
     CARD_WALLET_PRESENTATION,
     type CardWalletCopy,
 } from '../../utils/cardWalletPresentation'
-import { USDC_DISPLAY_PRECISION } from '../../utils/usdc'
+import { toUsdcBalanceText, USDC_DISPLAY_PRECISION } from '../../utils/usdc'
 
 type UseCardWalletBalanceWithdrawScreenResult = {
     copy: CardWalletCopy
@@ -72,7 +72,7 @@ export const useCardWalletBalanceWithdrawScreen =
         } = useNumberPadAmount({ decimals: USDC_DISPLAY_PRECISION })
 
         const balanceDisplay = useMemo(
-            () => balance.toFixed(USDC_DISPLAY_PRECISION),
+            () => toUsdcBalanceText(balance),
             [balance],
         )
 
