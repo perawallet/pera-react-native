@@ -113,14 +113,19 @@ export const useWarningItem = ({
         isGroup,
     )
 
+    const from = t('transactions.warning.from_account', {
+        address: truncateMiddle(warning.senderAddress, LONG_ADDRESS_LENGTH),
+    })
+
     return {
         icon,
         message: t(messageKey, {
             address: truncateMiddle(warning.targetAddress, LONG_ADDRESS_LENGTH),
         }),
         emphasis: boldKey ? t(boldKey) : undefined,
-        caption: t('transactions.warning.from_account', {
-            address: truncateMiddle(warning.senderAddress, LONG_ADDRESS_LENGTH),
-        }),
+        caption:
+            warning.assetId === undefined
+                ? from
+                : `${from}\n${t('transactions.common.asset_id')} ${warning.assetId}`,
     }
 }

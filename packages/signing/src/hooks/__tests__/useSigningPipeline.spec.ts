@@ -18,7 +18,11 @@ import {
     chainAccountOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { FeeAdjustment, TransactionSignRequest } from '../../models'
+import type {
+    FeeAdjustment,
+    TransactionSignRequest,
+    TransactionWarning,
+} from '../../models'
 import {
     TEST_CHAIN_ID,
     algo25Account,
@@ -474,6 +478,48 @@ describe('useSigningPipeline', () => {
         const { result } = renderHook(() => useSigningPipeline())
 
         expect(result.current.warnings.map(w => w.type)).toEqual(['delegation'])
+    })
+
+    test('lists each account, target and asset a warning concerns once', () => {
+        const rekey = (senderAddress: string): TransactionWarning => ({
+            type: 'delegation',
+            senderAddress,
+            targetAddress: 'T1',
+        })
+        const optOut = (
+            targetAddress: string,
+            assetId: bigint,
+        ): TransactionWarning => ({
+            type: 'close-asset',
+            senderAddress: 'A',
+            targetAddress,
+            assetId,
+        })
+        const distinct = [
+            rekey('A'),
+            rekey('B'),
+            optOut('T1', 1n),
+            optOut('T2', 1n),
+            optOut('T2', 2n),
+        ]
+        registerFakeReviewerAdapter({
+            aggregateTransactionWarnings: vi.fn(() => [
+                ...distinct,
+                rekey('A'),
+                optOut('T2', 2n),
+            ]),
+        })
+        mockSigningRequest.currentRequest = {
+            id: 'req-distinct',
+            type: 'transactions',
+            chainId: 'algorand',
+            transport: 'callback',
+            txs: [{ sender: 'A', fee: 1000n } as never],
+        } satisfies TransactionSignRequest
+
+        const { result } = renderHook(() => useSigningPipeline())
+
+        expect(result.current.distinctWarnings).toEqual(distinct)
     })
 
     test('subscribes to actor ref and derives stage from snapshot', () => {
