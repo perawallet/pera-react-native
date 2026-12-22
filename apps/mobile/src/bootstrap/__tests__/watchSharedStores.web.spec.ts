@@ -17,6 +17,8 @@ import { createChromeFake } from '@perawallet/wallet-extension-platform-chrome/t
 
 vi.unmock('@perawallet/wallet-core-accounts')
 vi.unmock('@perawallet/wallet-core-settings')
+vi.unmock('@perawallet/wallet-core-contacts')
+vi.unmock('@perawallet/wallet-core-currencies')
 vi.unmock('@perawallet/wallet-core-chain-shared')
 
 const account = (id: string): WalletAccount =>
@@ -50,6 +52,11 @@ const openPage = async (beforeListening = () => {}) => {
     const accounts = await import('@perawallet/wallet-core-accounts')
     const { useSettingsStore } =
         await import('@perawallet/wallet-core-settings')
+    const backup = await import('@perawallet/wallet-core-backup')
+    const { useContactsStore } =
+        await import('@perawallet/wallet-core-contacts')
+    const { useCurrenciesStore } =
+        await import('@perawallet/wallet-core-currencies')
     const { watchSharedStores } = await import('../watchSharedStores.web')
     await accounts.rehydrateAccountsStore()
     beforeListening()
@@ -59,6 +66,13 @@ const openPage = async (beforeListening = () => {}) => {
         store,
         tombstones: accounts.useAccountRemovalTombstoneStore,
         settings: useSettingsStore,
+        backup: backup.useCloudBackupStore,
+        backupSync: backup.useBackupSyncStateStore,
+        backupSources: backup.createBackupSyncStoreSources('algorand'),
+        contacts: useContactsStore,
+        currencies: useCurrenciesStore,
+        hiddenTokens: accounts.useHiddenTokensStore,
+        keptTokens: accounts.useKeptTokensStore,
         refreshSharedKeys,
         stop,
         ids: () => store.getState().accounts.map(({ id }) => id),
@@ -141,6 +155,72 @@ describe('watchSharedStores', () => {
         )
 
         expect(late.settings.getState().getPreference('seen')).toBe(false)
+    })
+
+    it('reads what the popup saved about the backup, its keys before its id', async () => {
+        const { tab, popup } = await openTabAndPopup()
+        const syncState = { backupId: 'b', items: {} } as never
+        let finishKeys = () => {}
+        tab.refreshSharedKeys.mockImplementationOnce(
+            () =>
+                new Promise<void>(resolve => {
+                    finishKeys = resolve
+                }),
+        )
+
+        popup.backupSync.getState().setSyncState(syncState)
+        expect(tab.backupSync.getState().syncState).toEqual(syncState)
+
+        popup.backup.getState().setConfigured({
+            backupId: 'b',
+            salt: 's',
+            deviceId: 'd',
+            credentialsConfirmed: true,
+        })
+        expect(tab.refreshSharedKeys).toHaveBeenCalledOnce()
+        expect(tab.backup.getState().backupId).toBeNull()
+
+        finishKeys()
+        await vi.waitFor(() => expect(tab.backup.getState().backupId).toBe('b'))
+    })
+
+    it('has what a sync in the popup imported by the time it reads that sync state', async () => {
+        const { tab, popup } = await openTabAndPopup()
+        const bob = { id: 'bob', name: 'Bob' }
+        popup.contacts.setState({
+            contacts: [{ ...bob, addresses: { algorand: 'OLD' } }],
+        })
+        const readSyncedData = ({ backupSources }: typeof tab) => ({
+            contacts: backupSources.listContacts(),
+            settings: backupSources.getSettings(),
+        })
+        let seenWithSyncState: unknown
+        tab.backupSync.subscribe(() => {
+            seenWithSyncState = readSyncedData(tab)
+        })
+
+        popup.contacts.setState({
+            contacts: [{ ...bob, addresses: { algorand: 'NEW' } }],
+        })
+        popup.currencies.getState().setPreferredCurrency('EUR')
+        const tokens = { A: { 'algorand:mainnet': ['1'] } }
+        popup.hiddenTokens.setState({ hiddenTokens: tokens })
+        popup.keptTokens.setState({ keptTokens: tokens })
+        popup.settings.getState().setConfirmationMode('tap')
+        popup.store.getState().setSortMode('manual')
+        popup.backupSync
+            .getState()
+            .setSyncState({ backupId: 'b', items: {} } as never)
+
+        expect(seenWithSyncState).toEqual(readSyncedData(popup))
+        expect(seenWithSyncState).toMatchObject({
+            contacts: [{ addresses: { algorand: 'NEW' } }],
+            settings: {
+                currency: { preferred: 'EUR' },
+                hiddenTokens: tokens,
+                keptTokens: tokens,
+            },
+        })
     })
 
     it('does not bring accounts back after the popup deletes all data', async () => {

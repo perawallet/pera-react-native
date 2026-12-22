@@ -51,6 +51,7 @@ import {
 import { accountFingerprint } from './accountFingerprint'
 import { contactsFingerprint } from './contactsFingerprint'
 import { canonicalJson } from './canonicalize'
+import { mergeSyncState } from './mergeSyncState'
 import { syncBackup } from './syncBackup'
 import { pullBackupDeltas } from './pullBackupDeltas'
 import { fetchManifestOrNull } from './rebuildFromManifest'
@@ -139,6 +140,9 @@ export class BackupSyncManager {
     /** Edits made while a run was in flight. That run read the state before
      *  them and commits its own, so they are applied again on top of it. */
     private pendingLocalEdits: ((state: SyncState) => SyncState)[] = []
+    /** The stored state the run in flight started from, or that an edit made
+     *  here since left. Anything else in the store is another page's write. */
+    private runBase: Nullable<SyncState> = null
     private accountsFingerprint = ''
     private contactsFingerprint = ''
     private settingsFingerprint = ''
@@ -154,6 +158,7 @@ export class BackupSyncManager {
 
     private hold<T>(work: () => Promise<T>): Promise<T> {
         this.state.setIsSyncing(true)
+        this.startFromSyncState()
         const run = (async () => {
             try {
                 return await work()
@@ -168,13 +173,24 @@ export class BackupSyncManager {
         return run
     }
 
+    private startFromSyncState(): Nullable<SyncState> {
+        this.runBase = this.state.getSyncState()
+        return this.runBase
+    }
+
     /** Drops a run's result once its backup was turned off or replaced. */
     private commitSyncState(next: SyncState, backupId: string): void {
         if (this.state.getBackupId() !== backupId) return
         const edits = this.pendingLocalEdits
         this.pendingLocalEdits = []
+        const merged = mergeSyncState({
+            base: this.runBase,
+            stored: this.state.getSyncState(),
+            next,
+        })
+        if (merged === null) return
         this.state.setSyncState(
-            edits.reduce((state, edit) => edit(state), next),
+            edits.reduce((state, edit) => edit(state), merged),
         )
     }
 
@@ -202,12 +218,14 @@ export class BackupSyncManager {
         if (this.deps.isLocked()) return false
         const ctx = this.context()
         if (!ctx) return false
+        const current = this.state.getSyncState()
         this.state.setSyncState(
-            edit(
-                this.state.getSyncState() ?? createEmptySyncState(ctx.backupId),
-            ),
+            edit(current ?? createEmptySyncState(ctx.backupId)),
         )
-        if (this.inFlight) this.pendingLocalEdits.push(edit)
+        if (this.inFlight) {
+            this.pendingLocalEdits.push(edit)
+            if (current === this.runBase) this.startFromSyncState()
+        }
         return true
     }
 
@@ -298,7 +316,7 @@ export class BackupSyncManager {
                             this.deps.sources.importSettings(settings),
                     }
                     const stored =
-                        this.state.getSyncState() ??
+                        this.startFromSyncState() ??
                         createEmptySyncState(ctx.backupId)
                     return run(
                         deps,
