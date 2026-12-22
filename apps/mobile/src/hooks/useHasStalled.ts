@@ -17,9 +17,10 @@ export const STALL_LIMIT_MS = 30_000
 
 /**
  * True once `isPending` has held for the limit, until it clears. The work is
- * not cancelled: one that settles late still counts.
+ * not cancelled: one that settles late still counts. Changing `waitKey` clears
+ * the stall and gives the work the full limit again.
  */
-export const useHasStalled = (isPending: boolean): boolean => {
+export const useHasStalled = (isPending: boolean, waitKey = 0): boolean => {
     const [hasTimedOut, setHasTimedOut] = useState(false)
 
     useEffect(() => {
@@ -29,7 +30,7 @@ export const useHasStalled = (isPending: boolean): boolean => {
             clearTimeout(timer)
             setHasTimedOut(false)
         }
-    }, [isPending])
+    }, [isPending, waitKey])
 
     return isPending && hasTimedOut
 }

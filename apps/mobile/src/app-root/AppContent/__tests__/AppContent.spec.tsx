@@ -20,6 +20,7 @@ import { AppContent } from '../AppContent'
 const mockOpenSupport = vi.fn()
 let mockHasOpenFailed = false
 const mockRetryBootstrap = vi.fn()
+const mockKeepWaiting = vi.fn()
 let mockInitError: AppInitError | null = 'generic'
 
 // The shared unit-test stub of @rneui/themed makes makeStyles ignore the
@@ -59,6 +60,7 @@ vi.mock('../../../useAppBootstrap', () => ({
         initError: mockInitError,
         isUpdatingData: false,
         retryBootstrap: mockRetryBootstrap,
+        keepWaiting: mockKeepWaiting,
     }),
 }))
 vi.mock('../../LaunchErrorScreen/useLaunchErrorSupport', () => ({
@@ -149,6 +151,28 @@ describe('AppContent without a surrounding theme', () => {
         ).toBeTruthy()
         fireEvent.click(screen.getByText('app.initialization_failed.retry'))
         expect(mockRetryBootstrap).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets a startup that is taking too long keep going', () => {
+        mockInitError = 'stalled'
+
+        render(<AppContent />)
+
+        fireEvent.click(
+            screen.getByText('app.initialization_failed.stalled.keep_waiting'),
+        )
+        expect(mockKeepWaiting).toHaveBeenCalledTimes(1)
+        expect(mockRetryBootstrap).not.toHaveBeenCalled()
+    })
+
+    it('does not offer to keep waiting once startup has failed', () => {
+        render(<AppContent />)
+
+        expect(
+            screen.queryByText(
+                'app.initialization_failed.stalled.keep_waiting',
+            ),
+        ).toBeNull()
     })
 
     it('shows the support address once opening support has failed', () => {

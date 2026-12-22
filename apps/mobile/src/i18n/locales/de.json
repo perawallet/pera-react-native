@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "Das dauert zu lange",
-                "body": "Pera braucht länger als gewöhnlich zum Starten. Tippe auf „Erneut versuchen“, um die App neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen."
+                "body": "Pera braucht länger als gewöhnlich zum Starten. Tippe auf „Erneut versuchen“, um die App neu zu starten. Wenn das nicht hilft, schließe die App vollständig und öffne sie wieder.\n\nLösche die App nicht, installiere sie nicht neu und lösche nicht ihre Daten: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen.",
+                "keep_waiting": "Weiter warten"
             }
         }
     },

@@ -45,6 +45,7 @@ const INIT_ERROR_KEYS: Record<AppInitError, ErrorMessageKeys> = {
 type LaunchErrorScreenProps = {
     initError: AppInitError
     onRetry: () => void
+    onKeepWaiting: () => void
 }
 
 // Renders before the app's providers exist, so it may use only the theme and
@@ -52,6 +53,7 @@ type LaunchErrorScreenProps = {
 export const LaunchErrorScreen = ({
     initError,
     onRetry,
+    onKeepWaiting,
 }: LaunchErrorScreenProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -71,6 +73,15 @@ export const LaunchErrorScreen = ({
                         title={t('app.initialization_failed.retry')}
                         onPress={onRetry}
                     />
+                    {initError === 'stalled' && (
+                        <PWButton
+                            variant='secondary'
+                            title={t(
+                                'app.initialization_failed.stalled.keep_waiting',
+                            )}
+                            onPress={onKeepWaiting}
+                        />
+                    )}
                     <PWButton
                         variant='secondary'
                         title={t('app.initialization_failed.support')}

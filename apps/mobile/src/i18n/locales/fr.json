@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "C’est trop long",
-                "body": "Pera met plus de temps que d’habitude à démarrer. Appuyez sur « Réessayer » pour redémarrer l’app. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la.\n\nNe supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et pourraient être perdues."
+                "body": "Pera met plus de temps que d’habitude à démarrer. Appuyez sur « Réessayer » pour redémarrer l’app. Si cela ne suffit pas, fermez complètement l’app, puis rouvrez-la.\n\nNe supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et pourraient être perdues.",
+                "keep_waiting": "Continuer à attendre"
             }
         }
     },
