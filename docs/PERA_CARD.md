@@ -165,7 +165,10 @@ Chosen on the setup checklist, and switchable afterwards:
   groups are pre-signed, so the deposit cannot join them. The screen waits for
   the USDC to land and deposits exactly the credited amount.
 - `AUTO` (AutoDraw): a delegated LogicSig lets Baanx draw from the connected
-  account, capped at $400 per transaction.
+  account, never more than the card debit in the same group. Neither the program
+  nor Baanx sets a per-payment maximum; Baanx enforces daily, weekly and lifetime
+  spending limits per user tier (`GET /v1/user/limits`), which the app doesn't
+  read. That is why the consent copy names no figure.
 
 Delegation runs entirely through Baanx; the app never calls the delegation
 service directly. Creating a card ends with
@@ -216,8 +219,8 @@ Two Baanx-held balances sit beside the card and share one contract
 - **Refunds** (`credit`): when a merchant refunds a card purchase the money lands
   here, not back on the card. Baanx cannot push crypto to a user in every
   jurisdiction, so the payout has to be user-initiated. Baanx draws this balance
-  first when the card is used, so it counts toward the per-transaction figure;
-  rewards do not until claimed.
+  first when the card is used, so it is spendable without a claim; rewards are
+  not until claimed.
 
 Both wallets answer 404 until the first credit, which the client treats as an
 empty balance. The claim flow, screens and query keys are parametrized by
