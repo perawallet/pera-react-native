@@ -540,6 +540,18 @@ describe('buildAppConfig — Android manifest parity', () => {
         ).toBe(false)
     })
 
+    it.each(['production', 'staging', undefined])(
+        'keeps layouts left to right on a right-to-left phone when APP_ENV is %s',
+        env => {
+            const options = pluginOptions(
+                build({ APP_ENV: env }),
+                'expo-localization',
+            )
+
+            expect(options.supportsRTL).toBe(false)
+        },
+    )
+
     it('requests POST_NOTIFICATIONS and never FOREGROUND_SERVICE', () => {
         const { permissions } = build({ APP_ENV: 'production' }).android
 

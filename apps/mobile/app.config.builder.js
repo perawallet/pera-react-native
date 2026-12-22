@@ -416,8 +416,9 @@ function buildAppConfig(env) {
           },
         },
       ],
-      // Localization
-      'expo-localization',
+      // The app ships no right-to-left language and its gestures assume left to
+      // right; the plugin's default would mirror layouts on an RTL phone.
+      ['expo-localization', { supportsRTL: false }],
 
       // Build properties for native compilation
       [
