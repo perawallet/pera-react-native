@@ -766,6 +766,65 @@ describe('SyncService', () => {
             expect(accountReads).toHaveBeenCalled()
         })
 
+        it('prices the scope every minute while the signal answers unchanged, reading nothing else', async () => {
+            const accountReads = await startAfterFirstPass()
+            const { fetchAndPersistAssets, fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            const { fetchAndPersistTransactions } =
+                await import('@perawallet/wallet-core-transactions')
+            vi.mocked(fetchAndPersistAssets).mockClear()
+            vi.mocked(fetchAndPersistPrices).mockClear()
+            vi.mocked(fetchAndPersistTransactions).mockClear()
+
+            await vi.advanceTimersByTimeAsync(4 * 60_000)
+
+            const passes = vi.mocked(fetchAndPersistPrices).mock.calls.length
+            expect(passes).toBeGreaterThanOrEqual(3)
+            expect(passes).toBeLessThanOrEqual(4)
+            expect(accountReads).not.toHaveBeenCalled()
+            expect(fetchAndPersistAssets).not.toHaveBeenCalled()
+            expect(fetchAndPersistTransactions).not.toHaveBeenCalled()
+        })
+
+        it('asks a failing price source once a minute, not on every tick', async () => {
+            const { fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistPrices).mockRejectedValue(
+                new Error('prices down'),
+            )
+            await startAfterFirstPass()
+            vi.mocked(fetchAndPersistPrices).mockClear()
+
+            await vi.advanceTimersByTimeAsync(4 * 60_000)
+
+            const passes = vi.mocked(fetchAndPersistPrices).mock.calls.length
+            expect(passes).toBeGreaterThanOrEqual(3)
+            expect(passes).toBeLessThanOrEqual(4)
+        })
+
+        it('keeps asking the signal at the normal pace while only the prices fail', async () => {
+            const { fetchAndPersistPrices } =
+                await import('@perawallet/wallet-core-assets')
+            vi.mocked(fetchAndPersistPrices).mockRejectedValue(
+                new Error('prices down'),
+            )
+            await startAfterFirstPass()
+            vi.mocked(fetchAndPersistPrices).mockClear()
+            const askedAt: number[] = []
+            mockSendShouldRefreshRequest.mockImplementation(async () => {
+                askedAt.push(Date.now())
+                return { refresh: false, round: null }
+            })
+
+            await vi.advanceTimersByTimeAsync(2 * 60_000)
+
+            expect(fetchAndPersistPrices).toHaveBeenCalled()
+            const gaps = askedAt
+                .slice(1)
+                .map((time, index) => time - askedAt[index])
+            expect(Math.max(...gaps)).toBeLessThan(2 * POLL_INTERVAL)
+        })
+
         it('reads every scope on reconnect without asking the signal', async () => {
             const accountReads = await startAfterFirstPass()
             onlineManager.setOnline(false)
@@ -1527,11 +1586,14 @@ describe('SyncService', () => {
             expect(invalidateAssetQueries).toHaveBeenCalledWith(queryClient)
         })
 
-        it('does not enrich asset metadata when no holdings changed', async () => {
+        it('fetches prices but no asset metadata when no holdings changed', async () => {
             const { fetchAndPersistAccount } =
                 await import('@perawallet/wallet-core-accounts')
-            const { fetchAndPersistAssets, invalidateAssetQueries } =
-                await import('@perawallet/wallet-core-assets')
+            const {
+                fetchAndPersistAssets,
+                fetchAndPersistPrices,
+                invalidateAssetQueries,
+            } = await import('@perawallet/wallet-core-assets')
 
             vi.mocked(fetchAndPersistAccount).mockResolvedValue({
                 changed: true,
@@ -1541,8 +1603,12 @@ describe('SyncService', () => {
 
             await service.refreshAccounts(['ADDR1'], MAINNET)
 
+            expect(fetchAndPersistPrices).toHaveBeenCalledWith(
+                ['123', '456'],
+                MAINNET,
+            )
             expect(fetchAndPersistAssets).not.toHaveBeenCalled()
-            expect(invalidateAssetQueries).not.toHaveBeenCalled()
+            expect(invalidateAssetQueries).toHaveBeenCalledWith(queryClient)
 
             vi.mocked(fetchAndPersistAccount).mockImplementation(() =>
                 Promise.resolve({ changed: true, holdingsChanged: true }),

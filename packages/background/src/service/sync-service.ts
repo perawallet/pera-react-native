@@ -145,6 +145,9 @@ export class SyncService {
     // When each scope's accounts were last read (epoch ms); a scope absent
     // here is read without asking its change signal.
     private scopeReadAt = new Map<ChainScopeKey, number>()
+    // When each scope last asked for assets or prices, whether or not it got
+    // them, so a quiet scope doesn't ask a failing source on every tick.
+    private assetsAskedAt = new Map<ChainScopeKey, number>()
     // A scope whose change signal got a 401/403: the key is wrong/missing, a
     // config-level problem retrying every tick can't fix. Reset on
     // start()/restart() so a rebuilt or reconfigured session recovers.
@@ -662,7 +665,16 @@ export class SyncService {
             }
             // Nothing new to read, but a change held earlier may now be due.
             this.refreshChangedCharts(key, [], nowMs)
-            return CLEAN_OUTCOME
+            const askedAt = this.assetsAskedAt.get(key)
+            if (
+                askedAt !== undefined &&
+                nowMs - askedAt < PRICE_RESYNC_INTERVAL_MS
+            ) {
+                return CLEAN_OUTCOME
+            }
+            // Prices move while accounts are quiet: no account to read, but
+            // the asset pass may be due.
+            return this.syncScopeState(scope, [], null, session)
         }
         this.scopeReadAt.set(key, nowMs)
         return this.syncScopeState(
@@ -796,6 +808,7 @@ export class SyncService {
             accountPass.hasHoldingsChanged,
         )
         if (dueKinds.length > 0) {
+            this.assetsAskedAt.set(toScopeKey(scope), nowMs)
             const assetPass = await syncAssetsPhase(
                 scope,
                 dueKinds,
@@ -861,7 +874,10 @@ export class SyncService {
         }
 
         return {
-            hadTotalFailure: hadAnyFailure && !hadAnySuccess,
+            // With no account to read, only the asset pass ran. It has its own
+            // pacing, and its failure must not slow the change signal down.
+            hadTotalFailure:
+                addresses.length > 0 && hadAnyFailure && !hadAnySuccess,
             // Rejections freeze the cursor (see resolveCheckpointCursor), so
             // the caller must back off or it re-syncs the scope every tick.
             hadAccountFailure: accountPass.hasFailure,
@@ -1002,15 +1018,13 @@ export class SyncService {
         // renders a skeleton. Enrich immediately rather than waiting for the
         // coarse tick, which by then sees the holding already persisted
         // (holdingsChanged === false) and won't fetch until the interval elapses.
+        // Unchanged holdings still need their prices: a pull asks for them too.
         const { hasHoldingsChanged } = accountPass
-        if (!hasHoldingsChanged) {
-            return { hasHoldingsChanged, hasAssetsRefreshed: false }
-        }
         // Self-contained so a read failure here can't skip the invalidations.
         try {
             const assetPass = await syncAssetsPhase(
                 scope,
-                ['assets', 'prices'],
+                hasHoldingsChanged ? ['assets', 'prices'] : ['prices'],
                 'refresh-asset-metadata-or-prices',
                 session,
             )
