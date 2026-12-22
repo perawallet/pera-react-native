@@ -18,6 +18,7 @@ import { createEthereumAccountStateOps } from './account-state'
 import { createEthereumBalanceHistoryOps } from './balance-history'
 import { assertEthereumBip44PathMatches } from './bip44'
 import {
+    hasUnreadEthereumHoldings,
     summarizeEthereumChainState,
     toEthereumChainState,
 } from './chain-state'
@@ -50,6 +51,7 @@ export const createEthereumAccountsAdapter = (
     ...createEthereumBalanceHistoryOps(ctx, chain, Date.now, listedTokens),
     toChainState: toEthereumChainState,
     summarizeChainState: summarizeEthereumChainState,
+    hasUnreadHoldings: hasUnreadEthereumHoldings,
     hdKeyPairId: (seedKeyId, { account, keyIndex }) =>
         ethereumHdKeyId(seedKeyId, account, keyIndex),
     assertHdPathMatches: assertEthereumBip44PathMatches,

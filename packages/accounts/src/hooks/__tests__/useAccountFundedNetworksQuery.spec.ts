@@ -11,7 +11,7 @@
  */
 
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import React from 'react'
 import {
@@ -30,6 +30,11 @@ import {
     useAccountFundedNetworksQuery,
     useFundedAccountIdsQuery,
 } from '../useAccountFundedNetworksQuery'
+import {
+    accountsChainAdapters,
+    type AccountsChainAdapter,
+} from '../../chain-adapter'
+import { useHoldingsRefreshStore } from '../../store/holdingsRefresh'
 
 import type { WalletAccount } from '../../models'
 
@@ -70,7 +75,14 @@ const registerChains = (...ids: string[]) => {
 }
 
 const mockGetAccountFundedNetworks = vi.fn()
+const mockGetAccountChainStateRow = vi.fn(
+    (_params: { accountAddress: string; scope: ChainScope }) =>
+        Promise.resolve<unknown>({}),
+)
 vi.mock('../../db', () => ({
+    getAccountChainStateRow: (
+        params: Parameters<typeof mockGetAccountChainStateRow>[0],
+    ) => mockGetAccountChainStateRow(params),
     getAccountFundedNetworks: (...args: unknown[]) =>
         mockGetAccountFundedNetworks(...args),
 }))
@@ -92,6 +104,7 @@ const wrapper = () => {
 describe('useAccountFundedNetworksQuery', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockGetAccountChainStateRow.mockResolvedValue({})
         registerChains('algorand', 'ethereum', 'base')
     })
 
@@ -194,11 +207,14 @@ describe('useFundedAccountIdsQuery', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        mockGetAccountChainStateRow.mockResolvedValue({})
         registerChains('algorand', 'ethereum')
     })
 
     afterEach(() => {
         getProvider().chains.reset()
+        accountsChainAdapters.reset()
+        useHoldingsRefreshStore.getState().resetState()
     })
 
     it('returns only the funded accounts, in input order', async () => {
@@ -253,6 +269,83 @@ describe('useFundedAccountIdsQuery', () => {
         await waitFor(() => expect(result.current.isPending).toBe(false))
         expect(result.current.fundedAccountIds).toEqual(['first'])
         expect(result.current.failedAccountIds).toEqual(['second'])
+    })
+
+    it('reports an account whose balance was never read on the active network', async () => {
+        mockGetAccountFundedNetworks.mockResolvedValue([])
+        mockGetAccountChainStateRow.mockImplementation(({ accountAddress }) =>
+            Promise.resolve(accountAddress === 'ADDR2' ? undefined : {}),
+        )
+
+        const { result } = renderHook(
+            () => useFundedAccountIdsQuery([first, second], SCOPE),
+            { wrapper: wrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.fundedAccountIds).toEqual([])
+        expect(result.current.failedAccountIds).toEqual(['second'])
+    })
+
+    it('reports an account whose balance was never read on another chain', async () => {
+        mockGetAccountFundedNetworks.mockResolvedValue([])
+        mockGetAccountChainStateRow.mockImplementation(({ scope }) =>
+            Promise.resolve(scope.chainId === 'ethereum' ? undefined : {}),
+        )
+
+        const { result } = renderHook(
+            () => useFundedAccountIdsQuery([first, third], SCOPE),
+            { wrapper: wrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.failedAccountIds).toEqual(['third'])
+    })
+
+    it('reports an account whose stored row says its tokens were never all read', async () => {
+        accountsChainAdapters.register({
+            chainId: 'ethereum',
+            hasUnreadHoldings: (state: { tokenList?: string }) =>
+                state.tokenList === undefined,
+        } as unknown as AccountsChainAdapter)
+        mockGetAccountFundedNetworks.mockResolvedValue([])
+        const lookUp = async (chainData: object) => {
+            mockGetAccountChainStateRow.mockResolvedValue({ chainData })
+            const { result } = renderHook(
+                () => useFundedAccountIdsQuery([first, third], SCOPE),
+                { wrapper: wrapper() },
+            )
+            await waitFor(() => expect(result.current.isPending).toBe(false))
+            return result.current.failedAccountIds
+        }
+
+        expect(await lookUp({})).toEqual(['third'])
+        expect(await lookUp({ tokenList: 'read' })).toEqual([])
+    })
+
+    it('reports an account until a read that missed its tokens is made good', async () => {
+        mockGetAccountFundedNetworks.mockResolvedValue([])
+        const setFailed = (hasFailed: boolean) =>
+            useHoldingsRefreshStore
+                .getState()
+                .setHoldingsRefreshFailed(
+                    { chainId: 'ethereum', networkId: 'mainnet' },
+                    '0xabc',
+                    hasFailed,
+                )
+        setFailed(true)
+
+        const { result } = renderHook(
+            () => useFundedAccountIdsQuery([first, third], SCOPE),
+            { wrapper: wrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.failedAccountIds).toEqual(['third'])
+
+        act(() => setFailed(false))
+
+        expect(result.current.failedAccountIds).toEqual([])
     })
 
     it('stays pending until the reads settle', async () => {

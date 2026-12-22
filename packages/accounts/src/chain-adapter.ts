@@ -359,6 +359,12 @@ export interface AccountsChainAdapter {
         chainState: AccountChainState,
     ): Pick<AccountState, 'reserveBalance' | 'heldTokenCount'>
     /**
+     * Whether no sync has yet looked for every token the account may hold, so
+     * finding no balance proves nothing. Absent on a chain whose account read
+     * always covers every holding.
+     */
+    hasUnreadHoldings?(chainState: AccountChainState): boolean
+    /**
      * When each held asset was acquired, keyed by asset id; higher means later.
      * Orders the collectibles gallery. Absent on a chain with no such order.
      */

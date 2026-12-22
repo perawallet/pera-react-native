@@ -93,6 +93,7 @@ describe('createEthereumAccountStateOps', () => {
             expect(state.chainState).toEqual({
                 family: 'evm',
                 nonce: { latest: 7, pending: 9 },
+                tokenList: 'unavailable',
             })
             expect(state.nativeBalanceBaseUnits.toFixed()).toBe(
                 '1000000000000000000',
