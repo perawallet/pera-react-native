@@ -17,17 +17,9 @@ import { File } from 'expo-file-system'
 import * as MediaLibrary from 'expo-media-library/legacy'
 import { saveImageToDevice } from '../saveImageToDevice'
 import { MediaPermissionDeniedError } from '../mediaErrors'
+import { files, resetFiles } from './fakeFileSystem'
 
-const mockFileInstance = {
-    uri: 'file:///cache/collectible_12345.png',
-}
-
-vi.mock('expo-file-system', () => ({
-    File: vi.fn().mockImplementation(function FileMock(this: unknown) {
-        Object.assign(this as object, mockFileInstance)
-    }),
-    Paths: { cache: { uri: 'file:///cache' } },
-}))
+vi.mock('expo-file-system', () => import('./fakeFileSystem'))
 
 vi.mock('expo-media-library/legacy', () => ({
     requestPermissionsAsync: vi.fn(),
@@ -39,9 +31,8 @@ describe('saveImageToDevice', () => {
         vi.mocked(MediaLibrary.requestPermissionsAsync).mockResolvedValue({
             status: 'granted',
         } as never)
-        vi.mocked(File).downloadFileAsync = vi
-            .fn()
-            .mockResolvedValue(mockFileInstance)
+        resetFiles()
+        vi.spyOn(File, 'downloadFileAsync')
     })
 
     it('requests write-only gallery permission, downloads the file, then saves it', async () => {
@@ -54,11 +45,28 @@ describe('saveImageToDevice', () => {
         expect(vi.mocked(File).downloadFileAsync).toHaveBeenCalledWith(
             'https://example.com/full.png',
             expect.any(Object),
-            { idempotent: true },
         )
         expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalledWith(
-            'file:///cache/collectible_12345.png',
+            expect.stringMatching(/\/collectible_12345\.png$/),
         )
+    })
+
+    it('deletes the download once the gallery has it, and when saving fails', async () => {
+        const save = () =>
+            saveImageToDevice('https://example.com/full.png', 'file.png')
+        vi.mocked(MediaLibrary.saveToLibraryAsync).mockImplementationOnce(
+            async () => {
+                expect(files.size).toBe(1)
+            },
+        )
+        await save()
+        expect(files.size).toBe(0)
+
+        vi.mocked(MediaLibrary.saveToLibraryAsync).mockRejectedValueOnce(
+            new Error('no space'),
+        )
+        await expect(save()).rejects.toThrow('no space')
+        expect(files.size).toBe(0)
     })
 
     it('throws MediaPermissionDeniedError and never downloads when permission is denied', async () => {

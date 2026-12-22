@@ -241,8 +241,8 @@ vi.mock('expo-file-system', () => {
     // the native picker and then reads `.text()` on the picked file.
     // Tests override the `pickFileAsync` vi.fn() per-case to supply backup
     // contents — see `__integration__/onboarding-import-asb.spec.tsx`.
-    // `shareFile` instead constructs `new File(Paths.cache, fileName)` and
-    // calls `create`/`write`/`uri`/`exists`/`delete`.
+    // `stagedFiles` instead constructs `new File(directory, fileName)` in a
+    // `Directory` of its own, and lists and deletes those.
     class File {
         name = 'mock-file.txt'
         uri = 'file:///test/mock-file.txt'
@@ -265,13 +265,26 @@ vi.mock('expo-file-system', () => {
             return ''
         }
         write(_data: unknown): void {}
+        get parentDirectory(): Directory {
+            return new Directory()
+        }
         static pickFileAsync = vi.fn(async () => ({
             result: new File(),
             canceled: false,
         }))
     }
+    class Directory {
+        name = 'mock-directory'
+        exists = true
+        create(_options?: unknown): void {}
+        delete(): void {}
+        list(): File[] {
+            return []
+        }
+    }
     return {
         File,
+        Directory,
         Paths: { document: '/test/document', cache: '/test/cache' },
         documentDirectory: '/test/document/',
         cacheDirectory: '/test/cache/',

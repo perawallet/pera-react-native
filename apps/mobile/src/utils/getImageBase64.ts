@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import { File, Paths } from 'expo-file-system'
+import { File } from 'expo-file-system'
+import { stageFile, unstageFile } from './stagedFiles'
 
 /**
  * Downloads a remote image into the cache directory and returns its bytes as
@@ -22,9 +23,11 @@ export const getImageBase64 = async (
     imageUrl: string,
     cacheKey: string,
 ): Promise<string> => {
-    const dest = new File(Paths.cache, cacheKey)
-    const file = await File.downloadFileAsync(imageUrl, dest, {
-        idempotent: true,
-    })
-    return file.base64()
+    const staged = stageFile(cacheKey)
+    try {
+        const file = await File.downloadFileAsync(imageUrl, staged)
+        return await file.base64()
+    } finally {
+        unstageFile(staged)
+    }
 }

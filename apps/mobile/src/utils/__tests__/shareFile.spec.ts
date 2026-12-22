@@ -15,23 +15,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Share from 'react-native-share'
 import { shareFile } from '../shareFile'
+import { File, files, resetFiles } from './fakeFileSystem'
 
-const { stagedFile } = vi.hoisted(() => ({
-    stagedFile: {
-        uri: 'file:///cache/report.csv',
-        exists: true,
-        create: vi.fn(),
-        write: vi.fn(),
-        delete: vi.fn(),
-    },
-}))
-
-vi.mock('expo-file-system', () => ({
-    File: vi.fn().mockImplementation(function FileMock(this: unknown) {
-        Object.assign(this as object, stagedFile)
-    }),
-    Paths: { cache: { uri: 'file:///cache' } },
-}))
+vi.mock('expo-file-system', () => import('./fakeFileSystem'))
 
 vi.mock('react-native-share', () => ({
     default: { open: vi.fn() },
@@ -46,7 +32,7 @@ const shareCancelled = () =>
 
 describe('shareFile', () => {
     beforeEach(() => {
-        stagedFile.exists = true
+        resetFiles()
         vi.mocked(Share.open).mockResolvedValue({ success: true, message: '' })
     })
 
@@ -55,10 +41,10 @@ describe('shareFile', () => {
             shareFile(FILE_NAME, CONTENTS, { mimeType: MIME_TYPE }),
         ).resolves.toBe('shared')
 
-        expect(stagedFile.create).toHaveBeenCalledWith({ overwrite: true })
-        expect(stagedFile.write).toHaveBeenCalledWith(CONTENTS)
+        const [[uri, contents]] = [...files]
+        expect(contents).toBe(CONTENTS)
         expect(Share.open).toHaveBeenCalledWith({
-            url: stagedFile.uri,
+            url: uri,
             filename: FILE_NAME,
             type: MIME_TYPE,
             saveToFiles: false,
@@ -73,7 +59,7 @@ describe('shareFile', () => {
             shareFile('statement.pdf', bytes, { mimeType: 'application/pdf' }),
         ).resolves.toBe('shared')
 
-        expect(stagedFile.write).toHaveBeenCalledWith(bytes)
+        expect([...files.values()]).toEqual([bytes])
     })
 
     it('resolves cancelled when the share sheet is dismissed', async () => {
@@ -91,7 +77,23 @@ describe('shareFile', () => {
     it('keeps the staged file after a share-sheet share, which the target app may still be reading', async () => {
         await shareFile(FILE_NAME, CONTENTS, { mimeType: MIME_TYPE })
 
-        expect(stagedFile.delete).not.toHaveBeenCalled()
+        expect(files.size).toBe(1)
+    })
+
+    it('leaves no file behind when writing it or opening the share sheet fails', async () => {
+        vi.spyOn(File.prototype, 'write').mockImplementationOnce(() => {
+            throw new Error('disk full')
+        })
+        await expect(
+            shareFile(FILE_NAME, CONTENTS, { mimeType: MIME_TYPE }),
+        ).rejects.toThrow('disk full')
+
+        vi.mocked(Share.open).mockRejectedValueOnce(new Error('no activity'))
+        await expect(
+            shareFile(FILE_NAME, CONTENTS, { mimeType: MIME_TYPE }),
+        ).rejects.toThrow('no activity')
+
+        expect(files.size).toBe(0)
     })
 
     describe('with saveToFiles', () => {
@@ -105,7 +107,7 @@ describe('shareFile', () => {
             expect(Share.open).toHaveBeenCalledWith(
                 expect.objectContaining({ saveToFiles: true }),
             )
-            expect(stagedFile.delete).toHaveBeenCalled()
+            expect(files.size).toBe(0)
         })
 
         it('resolves cancelled and removes the staged copy when Save to Files is dismissed', async () => {
@@ -114,7 +116,7 @@ describe('shareFile', () => {
             await expect(shareFile(FILE_NAME, CONTENTS, options)).resolves.toBe(
                 'cancelled',
             )
-            expect(stagedFile.delete).toHaveBeenCalled()
+            expect(files.size).toBe(0)
         })
 
         it('rethrows any other failure and still removes the staged copy', async () => {
@@ -125,16 +127,7 @@ describe('shareFile', () => {
             await expect(
                 shareFile(FILE_NAME, CONTENTS, options),
             ).rejects.toThrow('Presentation failed')
-            expect(stagedFile.delete).toHaveBeenCalled()
-        })
-
-        it('skips the delete when the staged copy is already gone', async () => {
-            stagedFile.exists = false
-
-            await expect(shareFile(FILE_NAME, CONTENTS, options)).resolves.toBe(
-                'shared',
-            )
-            expect(stagedFile.delete).not.toHaveBeenCalled()
+            expect(files.size).toBe(0)
         })
     })
 })
