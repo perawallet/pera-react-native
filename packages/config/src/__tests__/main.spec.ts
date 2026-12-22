@@ -298,7 +298,7 @@ describe('config/main', () => {
             polygon: { readMs: 15_000, submitMs: 30_000 },
             optimism: { readMs: 15_000, submitMs: 30_000 },
         })
-        expect(config.signingTransportTimeout).toBe(60_000)
+        expect(config.signingTransportTimeout).toBe(120_000)
     })
 
     test('schema rejects a non-integer readMs', () => {

@@ -27,6 +27,7 @@ import {
     type TransportResult,
 } from '@perawallet/wallet-core-signing'
 import { EvmError, EvmErrorCode } from '@perawallet/wallet-core-chain-ethereum'
+import { algorandBroadcasterAdapter } from '@perawallet/wallet-core-chain-algorand/signing'
 import { navigateToAccountHistory } from '@modules/deeplink/core'
 import {
     useAccountChainStateStore,
@@ -387,6 +388,19 @@ describe('useTransactionProcessingScreen', () => {
                 [AnalyticsMetadataKey.IsRetryable]: true,
             }),
         )
+    })
+
+    it('closes the send and opens History when an Algorand submit hits the signing ceiling', async () => {
+        mockExecute.mockRejectedValueOnce(
+            algorandBroadcasterAdapter.submitTimeoutError(120_000),
+        )
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
+        expect(mockGoBack).not.toHaveBeenCalled()
+        expect(mockOnFinished).toHaveBeenCalled()
+        expect(navigateToAccountHistory).toHaveBeenCalled()
     })
 
     it('returns to Confirm when the outcome is unknown but a node did answer', async () => {
