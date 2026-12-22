@@ -476,6 +476,7 @@
             "status_sending": "Sending",
             "status_claimed": "Claimed",
             "status_rejected": "Rejected",
+            "status_proposed": "Sent to co-signers",
             "status_failed": "Failed",
             "status_cancelled": "Cancelled",
             "failed_title_one": "{{count}} request couldn’t be completed",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Fee coverage unavailable",
                 "body": "Pera can't cover the network fee for this transaction right now. Try again later."
+            },
+            "shared_account": {
+                "title": "Not enough ALGO",
+                "body": "Pera can't cover the cost of adding an asset to a shared account. Add ALGO to this account, then try again."
             }
         },
         "api": {

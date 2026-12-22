@@ -43,7 +43,10 @@ import {
     useDebouncedValue,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { trackEvent, AssetDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAssetOptOutMutation } from '@perawallet/wallet-core-transactions'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -404,7 +407,10 @@ export const useAccountAssetList = ({
                     type: 'success',
                 })
             } catch (err) {
-                if (err instanceof UserRejectedSigningError) {
+                if (
+                    err instanceof UserRejectedSigningError ||
+                    err instanceof SignRequestProposedError
+                ) {
                     return
                 }
                 showError(err, t('asset_opt_out.error'))

@@ -54,9 +54,10 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     // hand-rolled one, but every caller here has already exhausted the
     // AppError/SubmissionError/NoConnectionError branches by the time it is
     // reached, so it only ever sees plain Errors.
-    const { isExpectedError } = await vi.importActual<
-        typeof import('@packages/shared/src/errors/expected')
-    >('@packages/shared/src/errors/expected')
+    const { isExpectedError, isRawPlatformNetworkError } =
+        await vi.importActual<
+            typeof import('@packages/shared/src/errors/expected')
+        >('@packages/shared/src/errors/expected')
 
     // Real money math, not a stub: unit-conversion.ts imports only constants
     // and decimal-config.
@@ -702,6 +703,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         assertOnline: vi.fn(),
         NoConnectionError,
         isExpectedError,
+        isRawPlatformNetworkError,
         setIntegrityTokenProvider: vi.fn(),
         readIntegrityToken: vi.fn(() => null),
         waitForIntegrityToken: vi.fn(async () => undefined),

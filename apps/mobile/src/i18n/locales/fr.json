@@ -476,6 +476,7 @@
             "status_sending": "Envoi",
             "status_claimed": "Réclamé",
             "status_rejected": "Refusé",
+            "status_proposed": "Envoyé aux cosignataires",
             "status_failed": "Échec",
             "status_cancelled": "Annulé",
             "failed_title_one": "{{count}} demande n’a pas pu aboutir",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Prise en charge des frais indisponible",
                 "body": "Pera ne peut pas prendre en charge les frais de réseau de cette transaction pour le moment. Réessayez plus tard."
+            },
+            "shared_account": {
+                "title": "ALGO insuffisant",
+                "body": "Pera ne peut pas prendre en charge le coût de l’ajout d’un actif à un compte partagé. Ajoutez des ALGO à ce compte, puis réessayez."
             }
         },
         "api": {

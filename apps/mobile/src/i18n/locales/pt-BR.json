@@ -476,6 +476,7 @@
             "status_sending": "Enviando",
             "status_claimed": "Recebido",
             "status_rejected": "Recusado",
+            "status_proposed": "Enviado aos cossignatários",
             "status_failed": "Falhou",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitação não pôde ser concluída",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Cobertura da taxa indisponível",
                 "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            },
+            "shared_account": {
+                "title": "ALGO insuficiente",
+                "body": "A Pera não consegue cobrir o custo de adicionar um ativo a uma conta compartilhada. Adicione ALGO a esta conta e tente novamente."
             }
         },
         "api": {

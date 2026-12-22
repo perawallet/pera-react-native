@@ -476,6 +476,7 @@
             "status_sending": "Wird gesendet",
             "status_claimed": "Beansprucht",
             "status_rejected": "Abgelehnt",
+            "status_proposed": "An Mitsignierer gesendet",
             "status_failed": "Fehlgeschlagen",
             "status_cancelled": "Abgebrochen",
             "failed_title_one": "{{count}} Anfrage konnte nicht abgeschlossen werden",
@@ -1625,6 +1626,10 @@
             "unavailable": {
                 "title": "Gebührenübernahme nicht verfügbar",
                 "body": "Pera kann die Netzwerkgebühr für diese Transaktion gerade nicht übernehmen. Versuche es später erneut."
+            },
+            "shared_account": {
+                "title": "Nicht genügend ALGO",
+                "body": "Pera kann die Kosten für das Hinzufügen eines Assets bei einem Gemeinschafts\u00ADkonto nicht übernehmen. Lade ALGO auf dieses Konto und versuche es dann erneut."
             }
         },
         "api": {

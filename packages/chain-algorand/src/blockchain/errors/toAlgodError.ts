@@ -11,7 +11,10 @@
  */
 
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import {
+    isRawPlatformNetworkError,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { AlgodError } from './AlgodError'
 import { parseAlgodMessage } from './parseAlgodMessage'
 
@@ -27,7 +30,10 @@ export const toAlgodError = (err: unknown): AlgodError => {
     const maybeError = err instanceof Error ? err : undefined
 
     if (maybeError && isApiErrorLike(err)) return fromApiError(err, maybeError)
-    if (maybeError && isFetchTypeError(maybeError)) {
+    if (
+        maybeError &&
+        (isFetchTypeError(maybeError) || isRawPlatformNetworkError(maybeError))
+    ) {
         return new AlgodError('network_unavailable', {}, maybeError)
     }
     // Checked independently of `maybeError`: AbortSignal.timeout(...) throws a
@@ -140,17 +146,11 @@ const tryParseJson = (text: string): unknown => {
     }
 }
 
-// Catches React Native's `TypeError: Network request failed` and Node's
-// `fetch failed` style errors that don't carry a status code.
-const isFetchTypeError = (err: Error): boolean => {
-    if (!(err instanceof TypeError)) return false
-    const m = err.message.toLowerCase()
-    return (
-        m.includes('network request failed') ||
-        m.includes('fetch failed') ||
-        m.includes('failed to fetch')
-    )
-}
+// Looser than `isRawPlatformNetworkError`, which wants this browser message
+// whole: here it counts anywhere in the text.
+const isFetchTypeError = (err: Error): boolean =>
+    err instanceof TypeError &&
+    err.message.toLowerCase().includes('failed to fetch')
 
 // Thrown by AbortSignal.timeout(...) / AbortController.abort() as a
 // DOMException (`name === 'TimeoutError'` / `'AbortError'`). Duck-typed on

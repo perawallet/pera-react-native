@@ -16,7 +16,7 @@ import type {
     BaseHTTPClientResponse,
     TokenHeader,
 } from 'algosdk'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { toError, type Optional } from '@perawallet/wallet-core-shared'
 
 /**
  * A query is an optional key-value object of query parameters. Mirrors
@@ -197,8 +197,18 @@ export class TimeoutHttpClient implements BaseHTTPClient {
         res: Response,
     ): Promise<BaseHTTPClientResponse> {
         await TimeoutHttpClient.checkHttpError(res)
+        // The native body read rejects with bare OS text, which would otherwise
+        // pass for a node reply that couldn't be parsed.
+        const body = await TimeoutHttpClient.readBody(res).catch(
+            (cause: unknown) => {
+                throw new TypeError(
+                    `Network request failed: ${toError(cause).message}`,
+                    { cause },
+                )
+            },
+        )
         return {
-            body: await TimeoutHttpClient.readBody(res),
+            body,
             status: res.status,
             headers: TimeoutHttpClient.formatFetchResponseHeaders(res.headers),
         }

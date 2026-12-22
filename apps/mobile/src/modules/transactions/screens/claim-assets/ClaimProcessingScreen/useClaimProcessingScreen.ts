@@ -25,7 +25,10 @@ import {
     useAssetInboxInvalidator,
     useTransactionSendFlow,
 } from '@perawallet/wallet-core-transactions'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import type { MessagesStackParamList } from '@modules/messages'
 import {
     useAccountBalancesInvalidator,
@@ -102,6 +105,10 @@ export const useClaimProcessingScreen = () => {
                 })
             })
             .catch(error => {
+                if (error instanceof SignRequestProposedError) {
+                    appNavigation.replace('TabBar', { screen: 'Home' })
+                    return
+                }
                 if (error instanceof UserRejectedSigningError) {
                     // Silent navigation back — user already saw the overlay's cancel button.
                     navigation.goBack()

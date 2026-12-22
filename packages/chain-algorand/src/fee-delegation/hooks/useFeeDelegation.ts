@@ -11,8 +11,13 @@
  */
 
 import { useCallback } from 'react'
+import {
+    isMultisigAccount,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import { compactSignedResults, useTransactionEncoder } from '../../blockchain'
 import {
+    type ChainScope,
     type SignedTransaction,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
@@ -32,6 +37,8 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 
+import { getAlgorandAuthAccount } from '../../accounts/signer-resolution'
+import { algorandAddressOf } from '../../accounts/vocabulary'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandNetworkOf } from '../../network-id'
 import {
@@ -43,6 +50,7 @@ import { requestFeeDelegation } from '../api'
 import {
     FeeDelegationAttestationRequiredError,
     FeeDelegationResponseMismatchError,
+    FeeDelegationSharedAccountError,
 } from '../errors'
 import { returnedTransactionsMatchSent } from '../utils'
 
@@ -124,6 +132,15 @@ const requestSignatures = (
         addSignRequest(request)
     })
 
+const isSignedByCoSigners = (address: string, scope: ChainScope): boolean => {
+    const { accounts } = useAccountsStore.getState()
+    const account = accounts.find(
+        candidate => algorandAddressOf(candidate) === address,
+    )
+    const auth = account && getAlgorandAuthAccount(account, accounts, scope)
+    return !!auth && isMultisigAccount(auth)
+}
+
 /**
  * Submits a transaction group with backend-sponsored fees (and optionally MBR
  * funding) via `POST /api/v3/fee-delegation`:
@@ -139,6 +156,9 @@ const requestSignatures = (
  * 3. Sponsor slots come back pre-signed (`stxn`); wallet slots are signed
  *    through the signing pipeline, scattered back into submission order, and
  *    submitted.
+ *
+ * Throws `FeeDelegationSharedAccountError` for an account whose signature comes
+ * from co-signers.
  */
 export const useFeeDelegation = (): UseFeeDelegationResult => {
     const scope = useSelectedScope(ALGORAND_CHAIN_ID)
@@ -159,6 +179,9 @@ export const useFeeDelegation = (): UseFeeDelegationResult => {
             optInAssetIds = [],
             sourceMetadata,
         }: FeeDelegatedSubmitParams): Promise<string[]> => {
+            if (isSignedByCoSigners(account, scope)) {
+                throw new FeeDelegationSharedAccountError()
+            }
             if (!canCallIntegrityGuardedRoute()) {
                 throw new FeeDelegationAttestationRequiredError()
             }

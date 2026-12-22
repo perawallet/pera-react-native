@@ -33,6 +33,7 @@ const STATUS_ICONS: Record<
 > = {
     waiting: { name: 'minus', variant: 'secondary' },
     done: { name: 'check', variant: 'positive' },
+    proposed: { name: 'check', variant: 'secondary' },
     failed: { name: 'error-circle', variant: 'error' },
     cancelled: { name: 'cross', variant: 'secondary' },
 }
