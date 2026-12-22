@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mocks = vi.hoisted(() => ({
     getLatestTransactionRoundTime: vi.fn(),
     fetchTransactionHistory: vi.fn(),
+    fetchMoreTransactions: vi.fn(),
     upsertTransactions: vi.fn(),
     healCachedRows: vi.fn(),
     hasCachedHistoryRows: vi.fn(),
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../history-adapter', () => ({
     fetchTransactionHistory: mocks.fetchTransactionHistory,
+    fetchMoreTransactions: mocks.fetchMoreTransactions,
     healCachedRows: mocks.healCachedRows,
     hasCachedHistoryRows: mocks.hasCachedHistoryRows,
 }))
@@ -93,6 +95,7 @@ describe('fetchAndPersistTransactions', () => {
         mocks.getLatestTransactionRoundTime.mockResolvedValue(latestRoundTime)
         mocks.fetchTransactionHistory.mockResolvedValue({
             transactions: [{ id: 'tx2' }],
+            pagination: { nextUrl: null },
         })
 
         await fetchAndPersistTransactions(ADDRESS, {
@@ -107,11 +110,44 @@ describe('fetchAndPersistTransactions', () => {
             accountAddress: ADDRESS,
             scope: { chainId: 'algorand', networkId: NETWORK } as const,
             afterTime: expectedAfterTime,
+            limit: 100,
         })
         expect(mocks.upsertTransactions).toHaveBeenCalledWith({
             items: [{ id: 'tx2' }],
             accountAddress: ADDRESS,
             scope: { chainId: 'algorand', networkId: NETWORK } as const,
+        })
+    })
+
+    it('stores the pages of one sync oldest first', async () => {
+        const [newest, middle, oldest] = [3, 2, 1].map(n => ({
+            id: `tx${n}`,
+            roundTime: 1_700_000_000 + n,
+        }))
+        mocks.getLatestTransactionRoundTime.mockResolvedValue(1_700_000_000)
+        mocks.fetchTransactionHistory.mockResolvedValue({
+            transactions: [newest, middle],
+            pagination: { nextUrl: 'CURSOR1' },
+        })
+        mocks.fetchMoreTransactions.mockResolvedValue({
+            transactions: [oldest],
+            pagination: { nextUrl: null },
+        })
+        const scope = { chainId: 'algorand', networkId: NETWORK } as const
+
+        await fetchAndPersistTransactions(ADDRESS, scope)
+
+        expect(mocks.fetchMoreTransactions).toHaveBeenCalledWith({
+            url: 'CURSOR1',
+            accountAddress: ADDRESS,
+            scope,
+            afterTime: '2023-11-14',
+            limit: 100,
+        })
+        expect(mocks.upsertTransactions).toHaveBeenCalledExactlyOnceWith({
+            items: [oldest, middle, newest],
+            accountAddress: ADDRESS,
+            scope,
         })
     })
 
