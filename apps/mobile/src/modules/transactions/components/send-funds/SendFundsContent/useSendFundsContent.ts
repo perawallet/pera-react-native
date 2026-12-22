@@ -53,7 +53,12 @@ export const useSendFundsContent = (
     // own chain rather than whatever the send scope resolves to before then.
     const sendScope = useSendScope()
     const scope = useSelectedScope(prefilledAsset?.chainId ?? sendScope.chainId)
-    const selectedAccount = useSelectedAccount()
+    // The amount and close-out were chosen for the account the sheet opened with,
+    // and another extension page can remove that one while it is open.
+    const currentAccount = useSelectedAccount()
+    const [senderId] = useState(currentAccount?.id)
+    const selectedAccount =
+        currentAccount?.id === senderId ? currentAccount : null
     const {
         canSelectAsset,
         selectedAsset,

@@ -11,10 +11,13 @@
  */
 
 import type { Key } from '@algorandfoundation/keystore-core'
+import { createIndexedDBDriver } from '@algorandfoundation/keystore-web'
 import {
     readAbsent,
+    type Optional,
     type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
+import { resolveEngineKey } from './engineKeySource'
 import type { MasterKeyStatus } from './maintenance'
 import type { QuantumMaterialRepairResult } from './repairQuantumMaterial'
 import type { PQDerivation } from './pqDerivation'
@@ -27,8 +30,8 @@ import type { FlatProviderCredential } from './passkeyCredentials/splitProviderC
  * MMKV primitives are missing:
  *
  * - **Reconcile** exists because Android's passkey credential provider writes
- *   to the keystore from a second process. The extension has no such writer;
- *   keystore-web's engine owns its IndexedDB exclusively.
+ *   to the keystore from a second process. The extension's other pages do write
+ *   the same IndexedDB; {@link readSharedKeys} covers those.
  * - **Material repair** re-mints Falcon children whose sealed material predates
  *   keystore custody. That state only exists on device, where quantum signing
  *   used to re-derive from the seed each time.
@@ -49,6 +52,21 @@ export const readPersistedKeys = (): {
     keys: Key[]
     failedIds: string[]
 } => ({ keys: [], failedIds: [] })
+
+let metadataReader: Optional<ReturnType<typeof createIndexedDBDriver>>
+
+/**
+ * Every key in IndexedDB, including those another extension page wrote since
+ * this one loaded. Metadata is not sealed, so it works with the wallet locked.
+ */
+export const readSharedKeys = async (): Promise<Key[]> => {
+    metadataReader ??= createIndexedDBDriver({
+        host: globalThis.crypto.subtle,
+        masterKey: resolveEngineKey,
+    })
+    await metadataReader.ready
+    return metadataReader.listMeta()
+}
 
 export const runMaterialRepair = async (_deps: {
     keys: () => Key[]

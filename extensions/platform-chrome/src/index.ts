@@ -36,6 +36,7 @@ export { getFirebaseApp } from './services/firebase-app'
 export { getPlatformServices, hydratePlatform } from './resources'
 export {
     AUTHENTICATED_KV_KEYS,
+    onExternalKvChange,
     sealLegacyKvRecords,
     setKvAuthKey,
 } from './key-value-singleton'

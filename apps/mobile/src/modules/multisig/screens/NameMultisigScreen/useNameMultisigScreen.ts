@@ -16,6 +16,7 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import {
     buildAccount,
     findAccountByAddressOn,
+    getAllAccounts,
     nextAccountName,
     useAccountsStore,
     useAllAccounts,
@@ -170,7 +171,7 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 { version, threshold, addresses },
             )
 
-            setAccounts([...accounts, newAccount])
+            setAccounts([...getAllAccounts(), newAccount])
             setIsCreated(true)
             setSelectedAccountId(newAccount.id)
             setShouldPlayConfetti(true)

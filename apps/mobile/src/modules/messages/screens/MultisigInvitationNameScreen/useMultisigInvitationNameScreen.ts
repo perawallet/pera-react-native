@@ -20,6 +20,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
     buildAccount,
     findAccountByAddressOn,
+    getAllAccounts,
     nextAccountName,
     useAccountsStore,
     useAllAccounts,
@@ -181,7 +182,7 @@ export const useMultisigInvitationNameScreen =
                     },
                 )
 
-                setAccounts([...accounts, newAccount])
+                setAccounts([...getAllAccounts(), newAccount])
                 setSelectedAccountId(newAccount.id)
                 setShouldPlayConfetti(true)
                 successToast(

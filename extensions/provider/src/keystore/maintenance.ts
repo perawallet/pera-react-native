@@ -101,6 +101,10 @@ export const readPersistedKeys = (): PersistedKeysResult => {
     return { keys, failedIds }
 }
 
+/** Every key in storage, whichever extension page wrote it; see the web build. */
+export const readSharedKeys = async (): Promise<Key[]> =>
+    readPersistedKeys().keys
+
 /** Binds {@link repairQuantumMaterial} to the live keystore's storage. */
 export const runMaterialRepair = (deps: {
     keys: () => Key[]
