@@ -20,6 +20,7 @@ import {
 import {
     FeeDelegationAttestationRequiredError,
     FeeDelegationResponseMismatchError,
+    FeeDelegationSharedAccountError,
     FeeDelegationUnavailableError,
 } from '..'
 
@@ -53,6 +54,18 @@ describe('FeeDelegationUnavailableError', () => {
             retryable: true,
             titleKey: 'errors.fee_delegation.unavailable.title',
             messageKey: 'errors.fee_delegation.unavailable.body',
+        })
+        expect(isExpectedError(error)).toBe(true)
+    })
+})
+
+describe('FeeDelegationSharedAccountError', () => {
+    it('declares the user-facing copy and stays out of crash reporting', () => {
+        const error = new FeeDelegationSharedAccountError()
+
+        expect(error.metadata).toMatchObject({
+            titleKey: 'errors.fee_delegation.shared_account.title',
+            messageKey: 'errors.fee_delegation.shared_account.body',
         })
         expect(isExpectedError(error)).toBe(true)
     })

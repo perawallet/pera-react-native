@@ -137,6 +137,30 @@ describe('useBulkClaimProcessingScreen', () => {
         expect(mocks.showError).not.toHaveBeenCalled()
     })
 
+    it('returns to the list without a toast when every request went to co-signers', async () => {
+        mocks.resolve.mockImplementation(
+            async ({ onStatus }: ResolveAssetInboxBatchParams) => {
+                onStatus(0, 'proposed')
+                onStatus(1, 'proposed')
+                return {
+                    doneCount: 0,
+                    failedCount: 0,
+                    firstError: null,
+                    isCancelled: false,
+                }
+            },
+        )
+
+        const { result } = renderHook(() => useBulkClaimProcessingScreen())
+
+        await waitFor(() => expect(mocks.goBack).toHaveBeenCalled())
+        expect(
+            result.current.statusLabel(result.current.items[0]!.status),
+        ).toBe('asset_inbox.bulk.status_proposed')
+        expect(mocks.showToast).not.toHaveBeenCalled()
+        expect(mocks.showError).not.toHaveBeenCalled()
+    })
+
     it('explains a failure and stays on screen until Done', async () => {
         mocks.resolve.mockImplementation(resolveWith(['done', 'failed']))
 

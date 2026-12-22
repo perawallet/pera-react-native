@@ -30,8 +30,8 @@ import {
 } from '@perawallet/wallet-core-transactions'
 import {
     SubmissionError,
+    SignRequestProposedError,
     UserRejectedSigningError,
-    useSigningEvent,
 } from '@perawallet/wallet-core-signing'
 import {
     isRetryableError,
@@ -116,40 +116,9 @@ export const useTransactionProcessingScreen =
 
         const { execute } = useTransactionSendFlow(scope)
 
-        // Multisig propose returns via the `proposed` transport result instead
-        // of resolving the algod submission Promise — `execute()` never settles
-        // in that case. Subscribe to the signing event bus and exit the
-        // send-funds flow so the PendingSignaturesBottomSheet (opened by
-        // useMultisigProposeListener on the same event) can take over.
-        const hasExitedRef = useRef(false)
         // The submit effect below runs once, so it reads the latest callback here.
         const onFinishedRef = useRef(onFinished)
         onFinishedRef.current = onFinished
-        const proposeReceivedRef = useRef(false)
-
-        useSigningEvent(
-            event =>
-                event.type === 'transport-result' &&
-                event.result.type === 'proposed',
-            () => {
-                proposeReceivedRef.current = true
-                if (hasExitedRef.current) return
-                if (!onFinished) return
-                hasExitedRef.current = true
-                onFinished()
-            },
-        )
-
-        useEffect(() => {
-            // Re-fire when onFinished becomes available after a propose event
-            // arrived early — avoids stranding the screen with a consumed
-            // propose result.
-            if (!proposeReceivedRef.current) return
-            if (hasExitedRef.current) return
-            if (!onFinished) return
-            hasExitedRef.current = true
-            onFinished()
-        }, [onFinished])
 
         useEffect(() => {
             const subscription = BackHandler.addEventListener(
@@ -228,6 +197,10 @@ export const useTransactionProcessingScreen =
                     )
                 })
                 .catch(error => {
+                    if (error instanceof SignRequestProposedError) {
+                        onFinishedRef.current?.()
+                        return
+                    }
                     if (error instanceof UserRejectedSigningError) {
                         // Silent navigation back — user already saw the overlay's cancel button.
                         navigation.goBack()

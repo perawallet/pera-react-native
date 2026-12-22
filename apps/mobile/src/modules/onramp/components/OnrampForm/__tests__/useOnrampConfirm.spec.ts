@@ -19,6 +19,7 @@ import {
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
 import {
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
@@ -278,6 +279,24 @@ describe('useOnrampConfirm', () => {
             'errors.fee_delegation.unavailable.body',
         )
         expect(mockCreateRampOrder).not.toHaveBeenCalled()
+    })
+
+    it('asks for funds when a shared account cannot pay for its opt-in, and places no order', async () => {
+        mockEnsureOptIn.mockRejectedValueOnce(
+            new RampSharedAccountUnfundedError(),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.shared_account.title',
+            'errors.fee_delegation.shared_account.body',
+        )
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(result.current.isConfirming).toBe(false)
     })
 
     it('re-quotes before preparing the account when the quote already expired', async () => {

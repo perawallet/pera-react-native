@@ -22,9 +22,8 @@ import {
 import { useTransactionProcessingScreen } from '../useTransactionProcessingScreen'
 import {
     SubmissionError,
+    SignRequestProposedError,
     UserRejectedSigningError,
-    signingEventBus,
-    type TransportResult,
 } from '@perawallet/wallet-core-signing'
 import { EvmError, EvmErrorCode } from '@perawallet/wallet-core-chain-ethereum'
 import { algorandBroadcasterAdapter } from '@perawallet/wallet-core-chain-algorand/signing'
@@ -207,37 +206,12 @@ const defaultSender = {
 
 const testAsset = { id: '123', name: 'Test Asset' }
 
-const fakeRequest = (id: string = 'req-1') =>
-    ({ id, type: 'transactions' }) as never
-
-const proposedResult = (
-    overrides: Partial<Extract<TransportResult, { type: 'proposed' }>> = {},
-): TransportResult => ({
-    type: 'proposed',
-    signRequestId: 'sr-1',
-    status: 'pending',
-    sourceType: 'local',
-    ...overrides,
-})
-
-const publishProposed = (
-    overrides?: Partial<Extract<TransportResult, { type: 'proposed' }>>,
-    requestId: string = 'req-1',
-) => {
-    signingEventBus.publish({
-        type: 'transport-result',
-        request: fakeRequest(requestId),
-        result: proposedResult(overrides),
-    })
-}
-
 describe('useTransactionProcessingScreen', () => {
     beforeEach(() => {
         registerEthereumChain()
         registerAlgorandAccountsAdapter()
         useAccountChainStateStore.getState().resetState()
         vi.clearAllMocks()
-        signingEventBus.__resetForTests()
         Object.assign(sendFundsState, {
             selectedAssetId: '0',
             amount: undefined,
@@ -479,58 +453,18 @@ describe('useTransactionProcessingScreen', () => {
         )
     })
 
-    it('exits the send-funds flow via onFinished when a `proposed` transport-result event is published', () => {
-        // execute() never settles for multisig propose; the hook must rely on
-        // the signing event bus to know when to leave the screen.
-        mockExecute.mockReturnValue(new Promise(() => {}))
+    it('closes the send without an error once the request goes to co-signers', async () => {
+        mockExecute.mockRejectedValueOnce(new SignRequestProposedError())
 
         renderHook(() => useTransactionProcessingScreen())
 
-        publishProposed()
-
-        expect(mockOnFinished).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(mockOnFinished).toHaveBeenCalledTimes(1))
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockReplace).not.toHaveBeenCalled()
-    })
-
-    it('does not call onFinished for non-proposed transport results', () => {
-        mockExecute.mockReturnValue(new Promise(() => {}))
-
-        renderHook(() => useTransactionProcessingScreen())
-
-        signingEventBus.publish({
-            type: 'transport-result',
-            request: fakeRequest(),
-            result: {
-                type: 'submitted',
-                txIds: ['tx-1'],
-            } as TransportResult,
-        })
-
-        expect(mockOnFinished).not.toHaveBeenCalled()
-    })
-
-    it('only exits once even if multiple propose events arrive', () => {
-        mockExecute.mockReturnValue(new Promise(() => {}))
-
-        renderHook(() => useTransactionProcessingScreen())
-
-        publishProposed()
-        publishProposed(undefined, 'req-2')
-        publishProposed(undefined, 'req-3')
-
-        expect(mockOnFinished).toHaveBeenCalledTimes(1)
-    })
-
-    it('does not exit when a prior propose event was published before mount and no replay is requested', () => {
-        // Simulates re-entering the send-funds flow with leftover bus state
-        // from a prior in-session send.
-        mockExecute.mockReturnValue(new Promise(() => {}))
-        publishProposed()
-
-        renderHook(() => useTransactionProcessingScreen())
-
-        expect(mockOnFinished).not.toHaveBeenCalled()
+        expect(mockTrackEvent).not.toHaveBeenCalledWith(
+            TransactionsEvent.Failed,
+            expect.anything(),
+        )
     })
 
     it('derives hardware copy from the auth account for a rekeyed-to-Ledger sender', () => {

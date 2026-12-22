@@ -13,7 +13,10 @@
 import { renderHook, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useClaimProcessingScreen } from '../useClaimProcessingScreen'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import { Decimal } from 'decimal.js'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { ETHEREUM_CHAIN_ID } from '@test-utils/chain-fixtures'
@@ -22,6 +25,7 @@ const ALGORAND_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 const mockGoBack = vi.fn()
 const mockReplace = vi.fn()
+const mockAppReplace = vi.fn()
 
 const { mockRouteParams } = vi.hoisted(() => ({
     mockRouteParams: {
@@ -118,7 +122,7 @@ vi.mock('@perawallet/wallet-core-messages', () => ({
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
-    useAppNavigation: () => ({ replace: vi.fn() }),
+    useAppNavigation: () => ({ replace: mockAppReplace }),
 }))
 
 vi.mock('react-native', () => ({
@@ -212,6 +216,21 @@ describe('useClaimProcessingScreen', () => {
 
             await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
             expect(mockHandleSubmitError).toHaveBeenCalledWith(executeError)
+        })
+
+        it('leaves for Home without an error once the request goes to co-signers', async () => {
+            mockExecute.mockRejectedValueOnce(new SignRequestProposedError())
+
+            renderHook(() => useClaimProcessingScreen())
+
+            await waitFor(() =>
+                expect(mockAppReplace).toHaveBeenCalledWith('TabBar', {
+                    screen: 'Home',
+                }),
+            )
+            expect(mockGoBack).not.toHaveBeenCalled()
+            expect(mockShowError).not.toHaveBeenCalled()
+            expect(mockHandleSubmitError).not.toHaveBeenCalled()
         })
 
         it('plays no transaction haptic when the user cancels', async () => {

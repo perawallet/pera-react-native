@@ -59,6 +59,7 @@ import {
     mockAlgodTransactionParams,
     mockIndexerSearchForAccounts,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
+import { generateMultisigAddress } from '@perawallet/wallet-core-chain-algorand/multisig'
 import { useClaimAssetsStore } from '@modules/transactions/hooks/claim-assets/useClaimAssets'
 import {
     AssetTransferRequestsScreen,
@@ -571,6 +572,85 @@ describe('Flow: Inbound ARC-59 asset claim (Requests → Detail → Processing �
         >
         const body = await calls[0][0].request.arrayBuffer()
         expect(body.byteLength).toBeGreaterThan(50)
+    })
+
+    it('Given a shared account with a co-signer on this device, when the user confirms the claim, then it is proposed to the co-signers and the flow exits to Home', async () => {
+        const participant = await seedClaimingAccount()
+        const participants = [ALGO25_TEST_ADDRESS, SENDER_ADDRESS]
+        const sharedAddress = generateMultisigAddress(1, 2, participants)
+        useAccountsStore.getState().setAccounts([
+            participant,
+            {
+                id: 'shared-1',
+                custody: { kind: 'multisig' },
+                chains: {
+                    algorand: {
+                        address: sharedAddress,
+                        native: {
+                            family: 'algorand',
+                            multisig: {
+                                threshold: 2,
+                                addresses: participants,
+                                version: 1,
+                            },
+                        },
+                    },
+                },
+                name: 'Shared',
+            },
+        ])
+        const proposeSpy = vi.fn(() =>
+            HttpResponse.json(
+                {
+                    id: 'sign-request-1',
+                    status: 'pending',
+                    type: 'async',
+                    creation_datetime: '2026-01-01T00:00:00Z',
+                    expected_expire_datetime: '2026-01-02T00:00:00Z',
+                    fail_reason_display: null,
+                    joint_account: {
+                        custom_id: 'msig-custom-1',
+                        creation_datetime: '2026-01-01T00:00:00Z',
+                        address: sharedAddress,
+                        version: 1,
+                        threshold: 2,
+                        participant_addresses: participants,
+                    },
+                    transaction_lists: [],
+                    proposer_address: ALGO25_TEST_ADDRESS,
+                },
+                { status: 200 },
+            ),
+        )
+        server.use(
+            mockAlgodAccountInformation({
+                address: sharedAddress,
+                response: { amount: 5_000_000, 'min-balance': 100_000 },
+            }),
+            http.post('*/v1/joint-accounts/sign-requests/', proposeSpy),
+        )
+        useClaimAssetsStore.setState({
+            assetRequests: [buildAssetRequest()],
+            accountAddress: sharedAddress,
+        })
+
+        renderClaimFlow('AssetClaimDetail')
+        fireEvent.click(
+            await screen.findByTestId(
+                'asset_inbox_claim_confirm_slide',
+                {},
+                { timeout: 5000 },
+            ),
+        )
+
+        expect(
+            await screen.findByTestId(
+                'claim-flow-home',
+                {},
+                { timeout: 15_000 },
+            ),
+        ).toBeTruthy()
+        expect(proposeSpy).toHaveBeenCalledTimes(1)
     })
 
     it('Given a collectible request, when the claim detail screen renders, then the NFT preview image is shown', async () => {

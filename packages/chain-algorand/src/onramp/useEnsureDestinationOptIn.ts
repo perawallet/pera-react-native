@@ -13,10 +13,12 @@
 import { useCallback } from 'react'
 import {
     FeeDelegationAttestationRequiredError,
+    FeeDelegationSharedAccountError,
     FeeDelegationUnavailableError,
 } from '../fee-delegation'
 import {
     RampAttestationRequiredError,
+    RampSharedAccountUnfundedError,
     RampSponsorUnavailableError,
     type EnsureCanReceive,
     type EnsureCanReceiveParams,
@@ -37,7 +39,8 @@ const SOURCE = {
  * onramp order is created. An opt-in runs the `confirm` gate first when
  * provided; a sponsored one needs a valid device attestation token, and throws
  * the onramp's `RampAttestationRequiredError` otherwise. A sponsor that can't pay
- * surfaces as `RampSponsorUnavailableError`.
+ * surfaces as `RampSponsorUnavailableError`, and a shared account that would
+ * need one as `RampSharedAccountUnfundedError`.
  */
 export const useEnsureDestinationOptIn =
     (): UseEnsureDestinationOptInResult => {
@@ -66,6 +69,9 @@ export const useEnsureDestinationOptIn =
                     }
                     if (error instanceof FeeDelegationUnavailableError) {
                         throw new RampSponsorUnavailableError(error)
+                    }
+                    if (error instanceof FeeDelegationSharedAccountError) {
+                        throw new RampSharedAccountUnfundedError(error)
                     }
                     throw error
                 }

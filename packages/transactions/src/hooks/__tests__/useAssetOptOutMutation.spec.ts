@@ -37,7 +37,12 @@ const mockDeleteAssetHoldings = vi.fn().mockResolvedValue(undefined)
 const mockInvalidate = vi.fn()
 const mockAssignFeeToGroup = vi.fn()
 
+const { SignRequestProposedError } = vi.hoisted(() => ({
+    SignRequestProposedError: class extends Error {},
+}))
+
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    SignRequestProposedError,
     useSignAndSubmitGroup: () => ({ submit: mockSubmit }),
     useMinimumFeeCalculator: () => ({
         assignFeeToGroup: mockAssignFeeToGroup,
@@ -342,6 +347,30 @@ describe('useAssetOptOutMutation', () => {
 
             expect(mockSubmit.mock.calls[0][0].reviewFee).toBeFalsy()
             expect(mockSubmit.mock.calls[1][0].reviewFee).toBe(true)
+        })
+
+        it('proposes every group of a shared account before handing off, and keeps the holdings', async () => {
+            mockBuild.mockResolvedValueOnce([
+                [{ sender: 'SENDER' }],
+                [{ sender: 'SENDER' }],
+            ])
+            mockAccountState.mockResolvedValueOnce(heldBy(1n, 2n))
+            mockSubmit.mockRejectedValue(new SignRequestProposedError())
+            const { result } = renderHook(() => useAssetOptOutMutation(SCOPE), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await expect(
+                    result.current.optOut([
+                        { sender: 'SENDER', assetId: 1n, creator: 'C' },
+                        { sender: 'SENDER', assetId: 2n, creator: 'C' },
+                    ]),
+                ).rejects.toBeInstanceOf(SignRequestProposedError)
+            })
+
+            expect(mockSubmit).toHaveBeenCalledTimes(2)
+            expect(mockDeleteAssetHoldings).not.toHaveBeenCalled()
         })
 
         it('stops at the group that fails and leaves local holdings alone', async () => {

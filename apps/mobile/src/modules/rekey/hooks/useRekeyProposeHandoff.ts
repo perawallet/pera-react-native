@@ -34,9 +34,9 @@ export type UseRekeyProposeHandoffResult = {
  * surfaces as a `'proposed'` signing event), so a confirm screen that just
  * awaits it would leave its CTA spinning until the 5-minute timeout.
  *
- * This mirrors the send-funds pattern: react to the `'proposed'` event, hand
- * off to the global pending-signatures sheet (opened by
- * `useMultisigProposeListener` on the same event), and stop awaiting.
+ * Instead: react to the `'proposed'` event, hand off to the global
+ * pending-signatures sheet (opened by `useMultisigProposeListener` on the same
+ * event), and stop awaiting.
  *
  * `markSubmitted` gates the handler to this screen's own in-flight submit so
  * an unrelated propose elsewhere can't trigger it.
