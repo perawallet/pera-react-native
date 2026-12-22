@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { LayoutChangeEvent, ViewStyle } from 'react-native'
 import { useTheme } from '@rneui/themed'
 import { Gesture } from 'react-native-gesture-handler'
@@ -65,7 +65,6 @@ export const usePWSlideToConfirm = ({
     const { theme } = useTheme()
     const translateX = useSharedValue(0)
     const trackWidth = useSharedValue(0)
-    const startX = useSharedValue(0)
     const phase = useSharedValue(getPhaseTarget(isLoading, isConfirmed))
 
     useEffect(() => {
@@ -74,13 +73,21 @@ export const usePWSlideToConfirm = ({
         })
     }, [isLoading, isConfirmed, phase])
 
+    // A confirm that starts no loading (it failed, was refused or opened another
+    // screen) changes neither flag, so counting confirms is what returns the thumb.
+    const [confirmCount, setConfirmCount] = useState(0)
+    const handleConfirm = useCallback(() => {
+        setConfirmCount(count => count + 1)
+        onConfirm()
+    }, [onConfirm])
+
     useEffect(() => {
         if (!isLoading && !isConfirmed) {
             translateX.value = withTiming(0, {
                 duration: SLIDE_TO_CONFIRM_ANIMATION_DURATION,
             })
         }
-    }, [isLoading, isConfirmed, translateX])
+    }, [isLoading, isConfirmed, confirmCount, translateX])
 
     const onTrackLayout = useCallback(
         (event: LayoutChangeEvent) => {
@@ -91,16 +98,17 @@ export const usePWSlideToConfirm = ({
 
     const panGesture = Gesture.Pan()
         .enabled(!isLoading && !isDisabled && !isConfirmed)
-        .onStart(() => {
-            startX.value = translateX.value
-        })
         .onUpdate(event => {
             const maxOffset = Math.max(
                 0,
                 trackWidth.value - thumbSize - trackInset * 2,
             )
-            const next = startX.value + event.translationX
-            translateX.value = Math.min(Math.max(0, next), maxOffset)
+            // Measured from the start, never from a thumb still on its way back,
+            // so every confirm takes a full slide.
+            translateX.value = Math.min(
+                Math.max(0, event.translationX),
+                maxOffset,
+            )
         })
         .onEnd(() => {
             const maxOffset = Math.max(
@@ -115,7 +123,7 @@ export const usePWSlideToConfirm = ({
                     { duration: SLIDE_TO_CONFIRM_ANIMATION_DURATION },
                     finished => {
                         if (finished) {
-                            scheduleOnRN(onConfirm)
+                            scheduleOnRN(handleConfirm)
                         }
                     },
                 )
