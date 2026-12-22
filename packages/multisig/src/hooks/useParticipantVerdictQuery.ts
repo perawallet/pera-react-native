@@ -27,9 +27,11 @@ type UseParticipantVerdictQueryParams = {
 }
 
 export type UseParticipantVerdictQueryResult = {
-    /** `null` while loading and on error, which callers treat like `unclassified`. */
+    /** `null` until the chain answers; only `unclassified` says it can't tell. */
     verdict: Nullable<ParticipantVerdict>
     isFetching: boolean
+    /** False once settled means the check failed or is paused offline. */
+    isSuccess: boolean
 }
 
 export const useParticipantVerdictQuery = ({
@@ -49,5 +51,9 @@ export const useParticipantVerdictQuery = ({
         retry: false,
     })
 
-    return { verdict: query.data ?? null, isFetching: query.isFetching }
+    return {
+        verdict: query.data ?? null,
+        isFetching: query.isFetching,
+        isSuccess: query.isSuccess,
+    }
 }

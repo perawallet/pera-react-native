@@ -77,6 +77,7 @@ describe('useParticipantVerdictQuery', () => {
                 ParticipantVerdicts.unclassified,
             ),
         )
+        expect(result.current.isSuccess).toBe(true)
     })
 
     test('reports no verdict when the chain fails to classify', async () => {
@@ -89,6 +90,7 @@ describe('useParticipantVerdictQuery', () => {
 
         await waitFor(() => expect(result.current.isFetching).toBe(false))
         expect(result.current.verdict).toBeNull()
+        expect(result.current.isSuccess).toBe(false)
     })
 
     test('does not classify an empty or disabled address', () => {
