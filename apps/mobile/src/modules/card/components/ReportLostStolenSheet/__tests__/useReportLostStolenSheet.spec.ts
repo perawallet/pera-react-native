@@ -15,7 +15,8 @@ import { act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-    status: 'ACTIVE' as string,
+    status: 'ACTIVE' as Optional<string>,
+    lastKnownStatus: null as Nullable<string>,
     panLast4: '4242' as string | null,
     freezeMutateAsync: vi.fn(),
     freezePending: false,
@@ -36,10 +37,19 @@ vi.mock('@perawallet/wallet-core-card', async () => {
     const actual = await vi.importActual<object>('@perawallet/wallet-core-card')
     return {
         ...actual,
-        useCardStatusQuery: () => ({ data: { status: mocks.status } }),
+        useCardStatusQuery: () => ({
+            data: mocks.status && { status: mocks.status },
+        }),
         useCardStore: (
-            selector: (state: { lastKnownPanLast4: string | null }) => unknown,
-        ) => selector({ lastKnownPanLast4: mocks.panLast4 }),
+            selector: (state: {
+                lastKnownPanLast4: Nullable<string>
+                lastKnownStatus: Nullable<string>
+            }) => unknown,
+        ) =>
+            selector({
+                lastKnownPanLast4: mocks.panLast4,
+                lastKnownStatus: mocks.lastKnownStatus,
+            }),
         useFreezeCardMutation: () => ({
             mutate: vi.fn(),
             mutateAsync: mocks.freezeMutateAsync,
@@ -89,6 +99,7 @@ vi.mock('react-i18next', async () => {
 
 import { useReportLostStolenSheet } from '../useReportLostStolenSheet'
 import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 beforeEach(() => {
     registerAlgorandCardAdapter()
@@ -98,6 +109,7 @@ describe('useReportLostStolenSheet', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.status = 'ACTIVE'
+        mocks.lastKnownStatus = null
         mocks.panLast4 = '4242'
         mocks.freezePending = false
         mocks.freezeMutateAsync.mockResolvedValue(undefined)
@@ -137,6 +149,47 @@ describe('useReportLostStolenSheet', () => {
         await waitFor(() => expect(mocks.sendEmail).toHaveBeenCalled())
         expect(mocks.freezeMutateAsync).not.toHaveBeenCalled()
         expect(mocks.resolve).toHaveBeenCalledWith('skipped')
+    })
+
+    it.each(['ACTIVE', 'FROZEN', 'BLOCKED'])(
+        'sends the freeze when the status could not be read but was last %s',
+        async lastKnownStatus => {
+            mocks.status = undefined
+            mocks.lastKnownStatus = lastKnownStatus
+            const { result } = renderHook(() => useReportLostStolenSheet())
+
+            act(() => {
+                result.current.onConfirm()
+            })
+
+            await waitFor(() =>
+                expect(mocks.resolve).toHaveBeenCalledWith('frozen'),
+            )
+            expect(mocks.freezeMutateAsync).toHaveBeenCalledTimes(1)
+            expect(mocks.sendEmail.mock.calls[0][0].body).toBe(
+                'peraCard.account.report_lost_email_body 4242',
+            )
+        },
+    )
+
+    it('still emails, without claiming a freeze, when it fails for a card that could not be read', async () => {
+        mocks.status = undefined
+        mocks.lastKnownStatus = 'FROZEN'
+        mocks.freezeMutateAsync.mockRejectedValue(new Error('baanx down'))
+        const { result } = renderHook(() => useReportLostStolenSheet())
+
+        act(() => {
+            result.current.onConfirm()
+        })
+
+        await waitFor(() =>
+            expect(mocks.resolve).toHaveBeenCalledWith('skipped'),
+        )
+        expect(mocks.errorToast).toHaveBeenCalledTimes(1)
+        expect(mocks.stopAutoFunding).toHaveBeenCalledTimes(1)
+        expect(mocks.sendEmail.mock.calls[0][0].body).toBe(
+            'peraCard.account.report_lost_email_body_not_frozen 4242',
+        )
     })
 
     it('keeps the sheet open and skips the email when the freeze fails', async () => {

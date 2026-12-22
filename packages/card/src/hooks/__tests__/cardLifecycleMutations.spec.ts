@@ -31,6 +31,7 @@ import { useFreezeCardMutation } from '../useFreezeCardMutation'
 import { useUnfreezeCardMutation } from '../useUnfreezeCardMutation'
 import { cardQueryKeys } from '../querykeys'
 import { CardStatus, type Card } from '../../models/card'
+import { useCardStore } from '../../store'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
@@ -125,6 +126,32 @@ describe('card lifecycle mutation hooks', () => {
             CardStatus.Active,
         )
     })
+
+    it.each([
+        [useFreezeCardMutation, CardStatus.Active, CardStatus.Frozen],
+        [useUnfreezeCardMutation, CardStatus.Frozen, CardStatus.Active],
+    ])(
+        'remembers the new status when the card itself cannot be read (%o)',
+        async (useMutationHook, before, after) => {
+            useCardStore.getState().setCardSnapshot({
+                cardId: 'card_1',
+                status: before,
+                panLast4: '1234',
+            })
+            const { result } = renderHook(() => useMutationHook(SCOPE), {
+                wrapper,
+            })
+
+            result.current.mutate()
+
+            await waitFor(() => expect(result.current.isSuccess).toBe(true))
+            expect(useCardStore.getState()).toMatchObject({
+                cardId: 'card_1',
+                lastKnownStatus: after,
+                lastKnownPanLast4: '1234',
+            })
+        },
+    )
 
     it('useFreezeCardMutation surfaces the error and skips status invalidation on failure', async () => {
         api.freezeCard.mockRejectedValue(new Error('freeze failed'))

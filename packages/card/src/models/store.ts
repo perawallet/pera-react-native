@@ -190,6 +190,8 @@ export type CardUxState = BaseStoreState & {
             panLast4: Nullable<string>
         }>,
     ) => void
+    /** Records a freeze or unfreeze the server accepted, in case the card can't be read back. */
+    setLastKnownStatus: (status: CardStatus) => void
     setTransactionFilters: (filters: CardTransactionFilters) => void
     /**
      * Clears the onboarding-flow fields when a new sign-up begins. Leaves

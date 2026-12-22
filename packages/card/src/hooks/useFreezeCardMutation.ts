@@ -15,6 +15,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { freezeCard } from '../api/card'
 import { CardStatus, type Card } from '../models/card'
+import { useCardStore } from '../store'
 import { cardMutationKeys, cardQueryKeys } from './querykeys'
 import { toCardMutationResult, type CardMutationResult } from './types'
 
@@ -37,6 +38,7 @@ export const useFreezeCardMutation = (
                 cardQueryKeys.status(scope),
                 prev => (prev ? { ...prev, status: CardStatus.Frozen } : prev),
             )
+            useCardStore.getState().setLastKnownStatus(CardStatus.Frozen)
             void queryClient.invalidateQueries({
                 queryKey: cardQueryKeys.status(scope),
             })

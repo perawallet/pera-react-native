@@ -135,6 +135,17 @@ describe('cardFunnel', () => {
         expect(calls()).toEqual([])
     })
 
+    it('waits for the real verdict when the card state cannot be read', () => {
+        cardFunnel.kycStarted()
+        track.mockClear()
+
+        cardFunnel.issuanceRead(CardIssuanceState.Unavailable)
+        expect(calls()).toEqual([])
+
+        cardFunnel.kycStateRead(VerificationState.Verified)
+        expect(calls()).toEqual([['card_kyc_result', { result: 'verified' }]])
+    })
+
     it('forgets a rejected check, so a later verified state is not credited to it', () => {
         cardFunnel.kycStarted()
         cardFunnel.kycStateRead(VerificationState.Rejected)

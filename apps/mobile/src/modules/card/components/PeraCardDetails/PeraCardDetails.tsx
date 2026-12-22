@@ -40,6 +40,9 @@ export const PeraCardDetails = () => {
         issuanceState,
         eligibilityReason,
         onRetryOrder,
+        onRetryRead,
+        isRetryingRead,
+        hasCardActions,
         onContactSupport,
         onAddTaxId,
         isOffline,
@@ -67,6 +70,10 @@ export const PeraCardDetails = () => {
     // issuance notice explains what the dimmed card is waiting on. Loading
     // stays undimmed and notice-free so card-holders get no flash on entry.
     const isReady = issuanceState === CardIssuanceState.Ready
+    const isCardMissing =
+        !isReady &&
+        issuanceState !== CardIssuanceState.Loading &&
+        issuanceState !== CardIssuanceState.Unavailable
 
     return (
         <PWScrollView contentContainerStyle={styles.content}>
@@ -77,9 +84,7 @@ export const PeraCardDetails = () => {
                     maskedPan={maskedPan}
                     secureImageUrl={secureImageUrl ?? undefined}
                     isOpen={isCardOpen}
-                    isDimmed={
-                        !isReady && issuanceState !== CardIssuanceState.Loading
-                    }
+                    isDimmed={isCardMissing}
                     onSecureImageLoad={onSecureImageLoad}
                     onSecureImageError={onSecureImageError}
                 />
@@ -96,7 +101,10 @@ export const PeraCardDetails = () => {
                     <CardIssuanceNotice
                         state={issuanceState}
                         eligibilityReason={eligibilityReason}
+                        isOffline={isOffline}
+                        isRetryingRead={isRetryingRead}
                         onRetryOrder={onRetryOrder}
+                        onRetryRead={onRetryRead}
                         onContactSupport={onContactSupport}
                         onAddTaxId={onAddTaxId}
                     />
@@ -117,7 +125,7 @@ export const PeraCardDetails = () => {
                 showAddToWallet={showAddToWallet}
                 isSettingPin={isSettingPin}
                 isOffline={isOffline}
-                showCardActions={isReady}
+                showCardActions={hasCardActions}
                 onAccountsDetails={onAccountsDetails}
                 onAddToWallet={onAddToWallet}
                 onSetPin={onSetPin}

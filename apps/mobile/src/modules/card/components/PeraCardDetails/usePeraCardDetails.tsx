@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking } from 'react-native'
 import {
+    CardIssuanceState,
     CardStatus,
     useCardDetailsMutation,
     useCardIssuance,
@@ -21,7 +22,6 @@ import {
     setCardFundingSourceAddress,
     useSetCardPinMutation,
     type CardEligibilityReason,
-    type CardIssuanceState,
 } from '@perawallet/wallet-core-card'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -106,6 +106,11 @@ type UsePeraCardDetailsResult = {
     eligibilityReason: Nullable<CardEligibilityReason>
     /** Fires a fresh order (ORDER_FAILED and ISSUING_DELAYED notices). */
     onRetryOrder: () => void
+    /** Reads the card again (UNAVAILABLE notice). */
+    onRetryRead: () => void
+    isRetryingRead: boolean
+    /** False while no card is known to exist; hides the card-only rows. */
+    hasCardActions: boolean
     /** Opens support for the terminal VERIFICATION_REJECTED notice. */
     onContactSupport: () => void
     /** Opens the tax ID screen from the TAX_ID_REQUIRED notice. */
@@ -146,6 +151,7 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     const navigation = useAppNavigation()
 
     const panLast4 = useCardStore(state => state.lastKnownPanLast4)
+    const lastKnownStatus = useCardStore(state => state.lastKnownStatus)
     const fundingAddress = useCardStore(
         state => state.connectedFundingSourceAddress,
     )
@@ -159,13 +165,26 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     const {
         state: issuanceState,
         retryOrder: onRetryOrder,
+        retryRead: onRetryRead,
+        isRetryingRead,
         card,
         isStatusPaused,
         eligibilityReason,
     } = useCardIssuance(scope)
-    const isFrozen = card?.status === CardStatus.Frozen
+    // The card seen last time, so a stolen one can still be frozen and reported
+    // while its status can't be read.
+    const cardStatus =
+        issuanceState === CardIssuanceState.Unavailable
+            ? lastKnownStatus
+            : card?.status
+    const hasCardActions =
+        issuanceState === CardIssuanceState.Ready ||
+        (issuanceState === CardIssuanceState.Unavailable &&
+            lastKnownStatus !== null &&
+            lastKnownStatus !== CardStatus.Pending)
+    const isFrozen = cardStatus === CardStatus.Frozen
     // Freeze/unfreeze only applies to a live card; a BLOCKED card can't toggle.
-    const canToggleFreeze = card?.status !== CardStatus.Blocked
+    const canToggleFreeze = cardStatus !== CardStatus.Blocked
     // Offline whenever the device has no connectivity, or the status query is
     // sitting paused waiting for it to return (fail-fast mutations reject
     // instead, but the query can still be mid-pause on mount).
@@ -477,6 +496,9 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         issuanceState,
         eligibilityReason,
         onRetryOrder,
+        onRetryRead,
+        isRetryingRead,
+        hasCardActions,
         onContactSupport,
         onAddTaxId,
         isOffline,

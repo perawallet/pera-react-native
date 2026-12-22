@@ -32,7 +32,9 @@ type UseReportLostStolenSheetResult = {
  * Baanx can't cancel cards, so a lost/stolen report freezes the card first
  * (skipped when already frozen), stops auto-funding so the funding account
  * can't be drawn on, and then opens a support email. A freeze failure keeps the
- * sheet open for a retry; the email is best-effort.
+ * sheet open for a retry, unless the card's status can't be read: an outage or a
+ * card that is already frozen would then block the report for good. The email is
+ * best-effort.
  */
 export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
     const { t } = useLanguage()
@@ -42,25 +44,34 @@ export const useReportLostStolenSheet = (): UseReportLostStolenSheetResult => {
     const { stopAutoFunding } = useStopCardAutoFunding()
     const showError = useCardErrorToast()
 
-    const onFrozen = useCallback(async () => {
-        // The card is already frozen here and the email is the only way to get
-        // it cancelled, so a failed kill() (it isn't fee-sponsored, so an empty
-        // funding account fails every retry) must not block it.
-        try {
-            if ((await stopAutoFunding()) === 'cancelled') return false
-        } catch (error) {
-            await showError(error)
-        }
-        sendEmail({
-            to: config.cardSupportEmail,
-            subject: t('peraCard.account.report_lost_email_subject'),
-            body: t('peraCard.account.report_lost_email_body', {
-                panLast4: panLast4 ?? '-',
-            }),
-        })
-    }, [stopAutoFunding, showError, sendEmail, panLast4, t])
+    const onFrozen = useCallback(
+        async (hasFailed: boolean) => {
+            // The email is the only way to get
+            // it cancelled, so a failed kill() (it isn't fee-sponsored, so an empty
+            // funding account fails every retry) must not block it.
+            try {
+                if ((await stopAutoFunding()) === 'cancelled') return false
+            } catch (error) {
+                await showError(error)
+            }
+            sendEmail({
+                to: config.cardSupportEmail,
+                subject: t('peraCard.account.report_lost_email_subject'),
+                body: t(
+                    hasFailed
+                        ? 'peraCard.account.report_lost_email_body_not_frozen'
+                        : 'peraCard.account.report_lost_email_body',
+                    { panLast4: panLast4 ?? '-' },
+                ),
+            })
+        },
+        [stopAutoFunding, showError, sendEmail, panLast4, t],
+    )
 
-    const { isFreezing, onConfirm, onClose } = useCardFreezeAction({ onFrozen })
+    const { isFreezing, onConfirm, onClose } = useCardFreezeAction({
+        onFrozen,
+        shouldActWhenUnread: true,
+    })
 
     return {
         isPending: isFreezing,

@@ -25,11 +25,16 @@ type UseCardConfirmMutationOptions<TResolved> = {
     /** When false the mutation is skipped but the sheet still resolves — e.g.
      * the card is already in the target state. Defaults to always running. */
     shouldMutate?: boolean
+    /** When true a failed mutation still shows its error, but then runs
+     * `onMutated` and resolves with `resolveOnSkip` instead of keeping the
+     * sheet open. */
+    shouldContinueOnError?: boolean
     /** Runs after the mutation settles (whether it ran or was skipped) and
      * before the sheet resolves — e.g. to open a support email. Awaited: a throw
      * surfaces the error and keeps the sheet open, and `false` keeps it open
-     * without an error (the user backed out of a prompt). */
-    onMutated?: () => void | boolean | Promise<void | boolean>
+     * without an error (the user backed out of a prompt). `hasFailed` is only
+     * ever true with `shouldContinueOnError`. */
+    onMutated?: (hasFailed: boolean) => void | boolean | Promise<void | boolean>
     /** Resolved value when the mutation actually ran. */
     resolveOnMutate: TResolved
     /** Resolved value when the mutation was skipped; defaults to `resolveOnMutate`. */
@@ -53,6 +58,7 @@ type UseCardConfirmMutationResult = {
 export const useCardConfirmMutation = <TResolved>({
     mutation,
     shouldMutate = true,
+    shouldContinueOnError = false,
     onMutated,
     resolveOnMutate,
     resolveOnSkip,
@@ -69,18 +75,20 @@ export const useCardConfirmMutation = <TResolved>({
         if (isMutating || isRunningRef.current) return
         isRunningRef.current = true
         try {
+            let hasFailed = false
             if (shouldMutate) {
                 try {
                     await mutateAsync()
                 } catch (error) {
                     await showError(error)
-                    return
+                    if (!shouldContinueOnError) return
+                    hasFailed = true
                 }
             }
             if (onMutated) {
                 setIsSettling(true)
                 try {
-                    if ((await onMutated()) === false) return
+                    if ((await onMutated(hasFailed)) === false) return
                 } catch (error) {
                     await showError(error)
                     return
@@ -89,7 +97,7 @@ export const useCardConfirmMutation = <TResolved>({
                 }
             }
             resolve(
-                shouldMutate
+                shouldMutate && !hasFailed
                     ? resolveOnMutate
                     : (resolveOnSkip ?? resolveOnMutate),
             )
@@ -99,6 +107,7 @@ export const useCardConfirmMutation = <TResolved>({
     }, [
         isMutating,
         shouldMutate,
+        shouldContinueOnError,
         mutateAsync,
         onMutated,
         resolve,
