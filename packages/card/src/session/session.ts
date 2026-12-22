@@ -18,9 +18,14 @@ import {
     zeroBytes,
 } from '@perawallet/wallet-core-kms'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    bytesEqual,
+    logger,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import { setRefreshHandler, setSessionLostHandler } from '../api/transport'
 import { refreshTokenRequest } from '../api/auth'
+import { getCardApiError } from '../api/errors'
 import { useCardSessionStore } from '../store/session-store'
 import type { CardSessionTokens } from '../models'
 import { ACCESS_TOKEN_SECRET_ID, REFRESH_TOKEN_SECRET_ID } from './secret-ids'
@@ -77,34 +82,71 @@ export const clearCardSession = async (): Promise<void> => {
     useCardSessionStore.getState().resetState()
 }
 
-/**
- * Refresh handler invoked by the transport on a 401. Reads the refresh token
- * from the keystore and exchanges it (decoded only inside the `withSecret`
- * handler). Returns whether a usable session is now in place; on any failure
- * (including no refresh token — e.g. a registration-finalize session that
- * predates the OAuth exchange) it clears the session so the UI routes the
- * user back to login.
- */
-export const refreshSession = async (scope: ChainScope): Promise<boolean> => {
-    try {
-        const tokens = await withSecret(REFRESH_TOKEN_SECRET_ID, bytes =>
-            refreshTokenRequest({
-                // lanekeep-ignore-next-line pera/no-secret-strings reason: the refresh-token request body takes a string
-                refreshToken: textDecoder.decode(bytes),
-                scope,
-            }),
-        )
-        if (!tokens) {
-            await clearCardSession()
-            return false
-        }
-        await setCardSession(tokens)
-        return true
-    } catch (error) {
-        logger.warn('Baanx session refresh failed', { error })
+// A timeout, an outage or a proxy's 403 says nothing about the refresh token.
+const isRefreshTokenRefused = async (error: unknown): Promise<boolean> => {
+    const { status } = await getCardApiError(error)
+    return status === 400 || status === 401
+}
+
+const exchangeRefreshToken = async (scope: ChainScope): Promise<boolean> => {
+    const isRefreshed = await withSecret(
+        REFRESH_TOKEN_SECRET_ID,
+        async exchanged => {
+            // The user can log out, or sign in again, while Baanx answers: the
+            // reply is about this token only, not the session that is there now.
+            const isStillStored = async (): Promise<boolean> =>
+                (await withSecret(REFRESH_TOKEN_SECRET_ID, stored =>
+                    bytesEqual(stored, exchanged),
+                )) === true
+
+            try {
+                const tokens = await refreshTokenRequest({
+                    // lanekeep-ignore-next-line pera/no-secret-strings reason: the refresh-token request body takes a string
+                    refreshToken: textDecoder.decode(exchanged),
+                    scope,
+                })
+                if (await isStillStored()) {
+                    await setCardSession(tokens)
+                    return true
+                }
+            } catch (error) {
+                logger.warn('Baanx session refresh failed', { error })
+                if (!(await isRefreshTokenRefused(error))) return false
+                if (await isStillStored()) {
+                    await clearCardSession()
+                    return false
+                }
+            }
+            return hasCardSession()
+        },
+    )
+    if (isRefreshed === null) {
         await clearCardSession()
         return false
     }
+    return isRefreshed
+}
+
+let refreshInFlight: Nullable<Promise<boolean>> = null
+
+/**
+ * Refresh handler invoked by the transport on a 401. Exchanges the stored
+ * refresh token and returns whether a usable session is now in place. Requests
+ * that fail together share one exchange, since each reply replaces the token.
+ * The session is cleared, which routes the user to login, only when there is no
+ * refresh token (e.g. a registration-finalize session that predates the OAuth
+ * exchange) or Baanx refuses it.
+ */
+export const refreshSession = (scope: ChainScope): Promise<boolean> => {
+    refreshInFlight ??= exchangeRefreshToken(scope)
+        .catch(error => {
+            logger.warn('Baanx session refresh failed', { error })
+            return false
+        })
+        .finally(() => {
+            refreshInFlight = null
+        })
+    return refreshInFlight
 }
 
 // Register the refresh handler with the transport on module load (avoids a
