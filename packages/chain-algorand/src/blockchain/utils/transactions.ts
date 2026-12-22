@@ -248,17 +248,23 @@ export const getAssetConfigType = (
         return 'create'
     }
 
-    const hasNoAddresses =
-        assetConfig.params?.manager === undefined &&
-        assetConfig.params?.reserve === undefined &&
-        assetConfig.params?.freeze === undefined &&
-        assetConfig.params?.clawback === undefined
+    // Only wholly empty params destroy an asset. Any other field set leaves it in
+    // place and clears whichever roles are missing, for good.
+    const params = assetConfig.params
+    const hasParams =
+        !!params?.manager ||
+        !!params?.reserve ||
+        !!params?.freeze ||
+        !!params?.clawback ||
+        !!params?.name ||
+        !!params?.unitName ||
+        !!params?.url ||
+        !!params?.metadataHash ||
+        !!params?.defaultFrozen ||
+        !!params?.decimals ||
+        !!params?.total
 
-    if (hasNoAddresses) {
-        return 'destroy'
-    }
-
-    return 'update'
+    return hasParams ? 'update' : 'destroy'
 }
 
 const txTypeToPeraTypeMap: Record<string, AlgorandTransactionKind> = {

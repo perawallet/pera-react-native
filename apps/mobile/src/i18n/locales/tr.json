@@ -4214,6 +4214,11 @@
             "title_app_clear": "Uygulama verilerini sil",
             "title_app_update": "Uygulamayı güncelle",
             "title_app_delete": "Uygulamayı sil",
+            "title_asset_create": "Varlık oluştur",
+            "title_asset_update": "Varlık rollerini değiştir",
+            "title_asset_destroy": "Varlığı yok et",
+            "title_asset_freeze": "Varlığı dondur",
+            "title_asset_unfreeze": "Varlığın dondurmasını kaldır",
             "title_clawback": "Geri alma",
             "title_contract_interaction": "Sözleşme etkileşimi",
             "token_contract": "Token sözleşmesi: {{symbol}}",
@@ -4420,7 +4425,11 @@
             "app_update_warning": "Bu işlem {{id}} ID’li uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
             "app_update_group_warning": "Bu işlem grubu bir uygulamanın kodunu değiştirir. İmzalamadan önce dikkatlice incele.",
             "app_delete_warning": "Bu işlem {{id}} ID’li uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele.",
-            "app_delete_group_warning": "Bu işlem grubu bir uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele."
+            "app_delete_group_warning": "Bu işlem grubu bir uygulamayı kalıcı olarak siler. İmzalamadan önce dikkatlice incele.",
+            "asset_roles_warning": "Bu işlem {{id}} ID’li varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
+            "asset_roles_group_warning": "Bu işlem grubu bir varlığı kimin kontrol edeceğini belirler. Boş bırakılan bir rol bir daha asla atanamaz. İmzalamadan önce dikkatlice incele.",
+            "asset_destroy_warning": "Bu işlem {{id}} ID’li varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele.",
+            "asset_destroy_group_warning": "Bu işlem grubu bir varlığı kalıcı olarak yok eder. İmzalamadan önce dikkatlice incele."
         },
         "fee_warning": {
             "title": "Standart dışı ücretler",
@@ -4454,7 +4463,8 @@
             "reserve": "Rezerv",
             "freeze_addr": "Dondurma adresi",
             "clawback": "Clawback adresi",
-            "metadata_hash": "Metadata"
+            "metadata_hash": "Metadata",
+            "no_role": "Yok"
         },
         "asset_freeze": {
             "target": "Hedef hesap",

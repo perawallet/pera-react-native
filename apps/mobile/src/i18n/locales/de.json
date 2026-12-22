@@ -4206,6 +4206,11 @@
             "title_app_clear": "App-Daten löschen",
             "title_app_update": "App aktualisieren",
             "title_app_delete": "App löschen",
+            "title_asset_create": "Asset erstellen",
+            "title_asset_update": "Asset-Rollen ändern",
+            "title_asset_destroy": "Asset zerstören",
+            "title_asset_freeze": "Asset einfrieren",
+            "title_asset_unfreeze": "Asset freigeben",
             "title_clawback": "Clawback",
             "title_contract_interaction": "Smart-Contract-Interaktion",
             "token_contract": "{{symbol}}-Token-Contract",
@@ -4412,7 +4417,11 @@
             "app_update_warning": "Diese Transaktion ersetzt den Code der Anwendung {{id}}. Bitte prüfe sorgfältig, bevor du signierst.",
             "app_update_group_warning": "Diese Transaktions\u00ADgruppe ersetzt den Code einer Anwendung. Bitte prüfe sorgfältig, bevor du signierst.",
             "app_delete_warning": "Diese Transaktion löscht die Anwendung {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
-            "app_delete_group_warning": "Diese Transaktions\u00ADgruppe löscht eine Anwendung endgültig. Bitte prüfe sorgfältig, bevor du signierst."
+            "app_delete_group_warning": "Diese Transaktions\u00ADgruppe löscht eine Anwendung endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_roles_warning": "Diese Transaktion legt fest, wer das Asset {{id}} kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_roles_group_warning": "Diese Transaktions\u00ADgruppe legt fest, wer ein Asset kontrolliert. Eine leer gelassene Rolle kann nie wieder vergeben werden. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_destroy_warning": "Diese Transaktion zerstört das Asset {{id}} endgültig. Bitte prüfe sorgfältig, bevor du signierst.",
+            "asset_destroy_group_warning": "Diese Transaktions\u00ADgruppe zerstört ein Asset endgültig. Bitte prüfe sorgfältig, bevor du signierst."
         },
         "fee_warning": {
             "title": "Nicht standardmäßige Gebühren",
@@ -4446,7 +4455,8 @@
             "reserve": "Reserve",
             "freeze_addr": "Freeze-Adresse",
             "clawback": "Clawback-Adresse",
-            "metadata_hash": "Metadaten"
+            "metadata_hash": "Metadaten",
+            "no_role": "Keine"
         },
         "asset_freeze": {
             "target": "Zielkonto",
