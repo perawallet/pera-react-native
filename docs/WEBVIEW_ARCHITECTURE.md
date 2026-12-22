@@ -37,6 +37,12 @@ sent `version=5` as a query param; RN does not) and not off the injected
 - `requireSecure` guard: guarded methods run only while the webview's
   current origin matches `config.discoverBaseUrl` (re-checked on every
   navigation). Otherwise the page gets `-32001 Unauthorized`.
+- Page origin: the title bar's host and the trust given to links and pushed
+  notifications need the loaded page and the latest navigation to agree on the
+  origin. While they differ the title bar says "Unknown site" and nothing is
+  trusted, because neither platform reports an abandoned navigation. iOS does
+  not report a commit either, so there the page stays unnamed and untrusted
+  until one finishes loading, also after a download link to another origin.
 - Bridge token: a per-load secret is stamped onto every message by the
   main-frame-only injected script. Unstamped (subframe or forged) messages are
   dropped before dispatch.
