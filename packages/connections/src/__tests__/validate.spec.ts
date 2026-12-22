@@ -524,6 +524,24 @@ describe('validateRawMessage', () => {
         expect(result.ok).toBe(false)
     })
 
+    it('rejects an auth-data payload for the reserved device domain', () => {
+        const result = validateRawMessage(
+            request('sign-data', {
+                data: 'AQID',
+                signer: 'addr1',
+                domain: 'device.perawallet.app',
+                authenticatorData: VALID_AUTH_DATA,
+                metadata: { scope: 1, encoding: 'base64' },
+            }),
+        )
+
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+            expect(result.error).toMatchObject({ code: 'invalid-payload' })
+            expect(result.error.message).toMatch(/domain/)
+        }
+    })
+
     it('rejects authenticatorData that is not valid base64', () => {
         // Long enough to clear the 32-byte floor, so this reaches the
         // alphabet check rather than the length one: `decodeFromBase64`

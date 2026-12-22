@@ -111,6 +111,25 @@ describe('parseArc60WireRequest', () => {
         },
     )
 
+    it.each([
+        'device.perawallet.app',
+        'Device.PeraWallet.app',
+        'device.perawallet.app.',
+    ])('refuses the reserved domain %s', domain => {
+        expect(() =>
+            parseArc60WireRequest({ ...validWireRequest, domain }),
+        ).toThrow(Arc60BadRequestError)
+    })
+
+    it('accepts the parent of the reserved domain', () => {
+        const { authData } = parseArc60WireRequest({
+            ...validWireRequest,
+            domain: 'perawallet.app',
+        })
+
+        expect(authData.domain).toBe('perawallet.app')
+    })
+
     it('throws Arc60BadRequestError when metadata.scope is the wrong type', () => {
         expect(() =>
             parseArc60WireRequest({
