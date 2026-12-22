@@ -1585,6 +1585,108 @@ describe('createEip1193ConnectionHandler', () => {
         })
     })
 
+    describe('when something changes during the site check', () => {
+        const setupChecked = (
+            duringCheck: () => unknown,
+            options: SetupOptions = {},
+        ) => {
+            let isLocked = false
+            const site = setup([connectedOn('ethereum')], {
+                ...options,
+                siteWarningOf: async () => {
+                    await duringCheck()
+                    return 'clear'
+                },
+                isWalletLocked: () => isLocked,
+            })
+            return {
+                ...site,
+                lock: () => {
+                    isLocked = true
+                },
+            }
+        }
+        const NO_GESTURE = { hasUserActivation: false }
+
+        it.each([
+            ['eth_accounts', []],
+            ['wallet_getPermissions', []],
+            ['eth_requestAccounts', EIP1193_ERROR_CODE.unauthorized],
+        ])('%s answers no account after a lock', async (method, expected) => {
+            const site = setupChecked(() => site.lock())
+            await site.registry.initialize()
+
+            const response = await site.transport.send(
+                ORIGIN,
+                method,
+                undefined,
+                NO_GESTURE,
+            )
+
+            expect(errorOf(response)?.code ?? resultOf(response)).toEqual(
+                expected,
+            )
+        })
+
+        it.each([
+            ['eth_accounts', []],
+            ['wallet_getPermissions', []],
+            ['eth_requestAccounts', EIP1193_ERROR_CODE.unauthorized],
+        ])(
+            '%s answers no account after a disconnect',
+            async (method, expected) => {
+                const site = setupChecked(() => site.registry.disconnect(ID))
+                await site.registry.initialize()
+
+                const response = await site.transport.send(
+                    ORIGIN,
+                    method,
+                    undefined,
+                    NO_GESTURE,
+                )
+
+                expect(errorOf(response)?.code ?? resultOf(response)).toEqual(
+                    expected,
+                )
+            },
+        )
+
+        it('an unlock pushes no accounts to a site disconnected meanwhile', async () => {
+            const site = setupChecked(() => site.registry.disconnect(ID))
+            await site.registry.initialize()
+
+            await site.handler.notify?.(ID, {
+                type: 'lock-changed',
+                isLocked: false,
+            })
+
+            expect(JSON.stringify(site.transport.notifications)).not.toContain(
+                ADDR_X,
+            )
+        })
+
+        it('a switch to an approved chain is asked for again after a lock', async () => {
+            const site = setupChecked(() => site.lock(), {
+                shouldProposeEveryServedChain: true,
+            })
+            await site.store.upsert({
+                ...connectedOn('ethereum'),
+                metadata: {
+                    chainId: 'ethereum',
+                    approvedChainIds: ['ethereum', 'base'],
+                },
+            } as Connection)
+            await site.registry.initialize()
+
+            void site.transport.send(ORIGIN, 'wallet_switchEthereumChain', [
+                { chainId: '0x2105' },
+            ])
+            await flush()
+
+            expect(site.messages).toHaveLength(1)
+        })
+    })
+
     describe('wallet_getPermissions', () => {
         it('returns the site’s grant', async () => {
             const { transport, registry } = setup([
