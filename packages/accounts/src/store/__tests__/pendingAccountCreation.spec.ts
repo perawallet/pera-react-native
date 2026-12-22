@@ -16,6 +16,8 @@ import {
     setPendingAccountRollback,
     clearPendingAccountRollback,
     consumePendingAccountRollback,
+    settlePendingAccountRollback,
+    takePendingAccountRollback,
 } from '../pendingAccountCreation'
 
 const getRollback = () =>
@@ -79,6 +81,24 @@ describe('consumePendingAccountRollback', () => {
     it('resolves without error when there is nothing to roll back', async () => {
         await expect(consumePendingAccountRollback()).resolves.toBeUndefined()
         expect(getRollback()).toBeNull()
+    })
+})
+
+describe('takePendingAccountRollback', () => {
+    it('hands the rollback over without running it', async () => {
+        const rollback = vi.fn(async () => {})
+        setPendingAccountRollback(rollback)
+
+        const taken = takePendingAccountRollback()
+        await settlePendingAccountRollback()
+        expect(rollback).not.toHaveBeenCalled()
+
+        await taken?.()
+        expect(rollback).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns null when there is nothing to roll back', () => {
+        expect(takePendingAccountRollback()).toBeNull()
     })
 })
 

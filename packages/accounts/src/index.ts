@@ -101,6 +101,7 @@ export {
     setPendingAccountRollback,
     clearPendingAccountRollback,
     consumePendingAccountRollback,
+    takePendingAccountRollback,
     usePendingAccountCreationStore,
 } from './store'
 

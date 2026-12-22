@@ -98,8 +98,15 @@ vi.mock('@perawallet/wallet-core-kms', async () => {
     }
 })
 
+const keystore = vi.hoisted(() => ({
+    keys: [] as { id: string }[],
+    remove: vi.fn(async (_id: string) => {}),
+}))
+
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    getKeystoreStore: () => ({ state: { keys: keystore.keys } }),
     getProvider: () => ({
+        key: { store: { remove: keystore.remove } },
         deviceInfo: {
             getDevicePlatform: () => 'ios',
         },
@@ -134,6 +141,88 @@ describe('useCreateAccount', () => {
         })
         kmsMock.removeKeyAndChildren.mockResolvedValue(undefined)
         storeTrust.isTrusted = true
+    })
+
+    describe('backing out of an account derived from a seed already held', () => {
+        const FIRST_KEY = 'SEED-acc1-idx0-dt9'
+
+        beforeEach(() => {
+            keystore.keys = []
+            keystore.remove.mockReset().mockImplementation(async id => {
+                keystore.keys = keystore.keys.filter(key => key.id !== id)
+            })
+            kmsMock.getKey.mockReturnValue({ id: 'SEED' })
+            const derive = deriveAccount().getMockImplementation()!
+            deriveAccount().mockImplementation(async (...args) => {
+                const derived = await derive(...args)
+                keystore.keys = [...keystore.keys, { id: derived.keyPairId }]
+                return derived
+            })
+            return () => deriveAccount().mockImplementation(derive)
+        })
+
+        const build = async () => {
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+            return result.current.buildHdWalletAccount({
+                walletId: 'SEED',
+                account: 1,
+                keyIndex: 0,
+            })
+        }
+
+        test('removes the keys it derived and keeps the seed', async () => {
+            await build()
+            await consumePendingAccountRollback()
+
+            expect(keystore.remove.mock.calls).toEqual([[FIRST_KEY]])
+            expect(kmsMock.removeKeyAndChildren).not.toHaveBeenCalled()
+        })
+
+        test('keeps a key that was there before', async () => {
+            keystore.keys = [{ id: FIRST_KEY }]
+
+            await build()
+            await consumePendingAccountRollback()
+
+            expect(keystore.remove).not.toHaveBeenCalled()
+        })
+
+        test('keeps a key an account has been stored with since', async () => {
+            const account = await build()
+            useAccountsStore.setState({ accounts: [account] })
+            await consumePendingAccountRollback()
+
+            expect(keystore.remove).not.toHaveBeenCalled()
+        })
+
+        test('never removes the keys of the next draft of the same account', async () => {
+            let finishRemoval = () => {}
+            const remove = keystore.remove.getMockImplementation()!
+            keystore.remove.mockImplementationOnce(async id => {
+                await new Promise<void>(resolve => {
+                    finishRemoval = resolve
+                })
+                await remove(id)
+            })
+
+            await build()
+            void consumePendingAccountRollback()
+            const next = build()
+            await vi.waitFor(() => expect(keystore.remove).toHaveBeenCalled())
+            finishRemoval()
+            await next
+
+            expect(keystore.keys).toEqual([{ id: FIRST_KEY }])
+            await consumePendingAccountRollback()
+            expect(keystore.keys).toEqual([])
+        })
+
+        test('replaces a draft still pending without removing the new keys', async () => {
+            await build()
+            await build()
+
+            expect(keystore.keys).toEqual([{ id: FIRST_KEY }])
+        })
     })
 
     describe('rollback on a write-blocked accounts store', () => {

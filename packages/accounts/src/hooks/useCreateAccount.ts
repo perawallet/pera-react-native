@@ -16,10 +16,16 @@ import {
     generateOrderedUniqueId,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { useAccountsStore, withDefaultChains } from '../store'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
+import {
+    removeUnclaimedKeys,
+    useAccountsStore,
+    withDefaultChains,
+} from '../store'
 import type { WalletAccount } from '../models'
 import { NoHdSeedError } from '../errors'
 import { buildAccount } from '../credentials'
+import { accountKeyIds } from '../credentials/keyAncestry'
 import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import {
     accountsChainAdapters,
@@ -30,6 +36,7 @@ import {
 import {
     setPendingAccountRollback,
     clearPendingAccountRollback,
+    settlePendingAccountRollback,
 } from '../store/pendingAccountCreation'
 
 export const useCreateAccount = (scope: ChainScope) => {
@@ -118,6 +125,11 @@ export const useCreateAccount = (scope: ChainScope) => {
 
             if (!seedKeyId) throw new NoHdSeedError(rootWalletId)
 
+            if (!createdNewSeed) await settlePendingAccountRollback()
+            const earlierKeyIds = new Set(
+                getKeystoreStore().state.keys.map(key => key.id),
+            )
+
             const newAccount = await withDefaultChains(
                 await buildHdWalletAccountForSeed({
                     seedKeyId,
@@ -126,9 +138,16 @@ export const useCreateAccount = (scope: ChainScope) => {
                 }),
             )
 
+            const addedKeyIds = accountKeyIds([newAccount]).filter(
+                id => !earlierKeyIds.has(id),
+            )
             if (createdNewSeed) {
                 setPendingAccountRollback(() =>
                     removeKeyAndChildren(rootWalletId),
+                )
+            } else if (addedKeyIds.length > 0) {
+                setPendingAccountRollback(() =>
+                    removeUnclaimedKeys(addedKeyIds),
                 )
             }
 
