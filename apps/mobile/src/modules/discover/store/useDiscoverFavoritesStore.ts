@@ -68,7 +68,7 @@ type DiscoverFavoritesActions = {
         entries: readonly LegacyFavorite[],
         directory: Readonly<Record<string, DiscoverDapp>>,
     ): LegacyImportResult
-    /** Counts a failed attempt; returns the status it leaves the import in. */
+    /** Counts a failed attempt of a pending import; returns the status it leaves it in. */
     recordLegacyImportFailure(): LegacyImportStatus
     resetState(): void
 }
@@ -204,6 +204,10 @@ export const useDiscoverFavoritesStore = create<DiscoverFavoritesStore>()(
             },
             importLegacyFavorites: (entries, directory) => {
                 const { favorites, legacyImport } = get()
+                // A reader that outlives a wipe answers after `resetState`.
+                if (legacyImport.status !== 'pending') {
+                    return { imported: 0, alreadyFavorite: 0 }
+                }
                 const added: Record<string, DiscoverFavorite> = {}
                 const addedOrder: string[] = []
                 let alreadyFavorite = 0
@@ -242,7 +246,11 @@ export const useDiscoverFavoritesStore = create<DiscoverFavoritesStore>()(
                 return { imported: addedOrder.length, alreadyFavorite }
             },
             recordLegacyImportFailure: () => {
-                const attempts = get().legacyImport.attempts + 1
+                const { legacyImport } = get()
+                if (legacyImport.status !== 'pending') {
+                    return legacyImport.status
+                }
+                const attempts = legacyImport.attempts + 1
                 const status: LegacyImportStatus =
                     attempts >= LEGACY_IMPORT_MAX_ATTEMPTS
                         ? 'gave_up'
@@ -250,7 +258,13 @@ export const useDiscoverFavoritesStore = create<DiscoverFavoritesStore>()(
                 set({ legacyImport: { status, attempts } })
                 return status
             },
-            resetState: () => set(initialState),
+            // Done, not pending: a wipe must not bring back the favorites the old
+            // web Discover left behind.
+            resetState: () =>
+                set({
+                    ...initialState,
+                    legacyImport: { status: 'done', attempts: 0 },
+                }),
         }),
         {
             name: STORE_NAME,

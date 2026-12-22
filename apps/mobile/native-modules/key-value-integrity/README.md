@@ -12,11 +12,14 @@ check has to happen before MMKV touches the file, which only native code can do.
 
 ## Contract
 
-Both functions are synchronous.
-
 - `preserveIfDamaged(id)` returns `{ status: "intact" | "absent" | "preserved" }`.
   It throws when the file is damaged and cannot be copied, or cannot be read.
 - `discardPreserved(id)` deletes every copy `preserveIfDamaged` made for `id`.
+- `clearWebViewData()` deletes the cookies, site storage and cache of every page
+  the in-app browser opened. It has nothing to do with MMKV: it lives here because
+  Reset All Data needs it and it is too small for a module of its own. The only
+  asynchronous one. On Android it rejects when the cache could not be cleared,
+  after clearing the rest. Called from `apps/mobile/src/hooks/clearWebViewData.ts`.
 
 ## Directory
 

@@ -691,11 +691,9 @@ describe('delete-all-data on a registered device', () => {
 
         await expect(wipe()).rejects.toThrow()
 
-        await waitFor(() => expect(registrations().length).toBeGreaterThan(0))
         await new Promise(resolve => setTimeout(resolve, 50))
-        expect(registrations().every(each => each.accounts?.length === 0)).toBe(
-            true,
-        )
+        expect(useAccountsStore.getState().accounts).toEqual([])
+        expect(registrations()).toEqual([])
         clearPendingWipe()
     })
 
