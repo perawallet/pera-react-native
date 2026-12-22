@@ -32,6 +32,7 @@ import { toEvmNftAssetId } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
 import { sendSummary } from '../transfer/summary'
 import { toAllowanceAmount } from './allowance'
+import { addressArgumentOf, argumentWordOf } from './read-function'
 import type { EvmNftItem, EvmStandardCall } from './standard-call-types'
 import { toDecimal } from './to-decimal'
 
@@ -185,6 +186,56 @@ export const decodeEvmStandardCall = (call: {
     } catch {
         return undefined
     }
+}
+
+const APPROVAL_NAMES: ReadonlySet<string> = new Set([
+    'approve',
+    'increaseAllowance',
+    'setApprovalForAll',
+])
+
+/**
+ * The approval a token contract may read from a call, whatever its encoding,
+ * for warning about it and screening who it lets in. Contracts ignore trailing
+ * bytes, and older or hand-written ones also mask the address word, take any
+ * non-zero bool as true and read missing bytes as zeros. It proves nothing
+ * about the bytes: `decodeEvmStandardCall` does.
+ */
+export const readEvmApprovalCall = (call: {
+    from: Address
+    to?: Address
+    data: Hex
+}): Optional<EvmStandardCall> => {
+    if (!call.to || size(call.data) < SELECTOR_SIZE) return undefined
+    const item = BY_SELECTOR.get(
+        slice(call.data, 0, SELECTOR_SIZE).toLowerCase() as Hex,
+    )
+    if (!item || !APPROVAL_NAMES.has(item.name)) return undefined
+    const spender = addressArgumentOf(call.data, 0)
+    const value = BigInt(argumentWordOf(call.data, 1))
+    return toCall(
+        item,
+        [spender, item.name === 'setApprovalForAll' ? value !== 0n : value],
+        getAddress(call.from),
+        getAddress(call.to),
+    )
+}
+
+const RECIPIENT_INDEXES: ReadonlyMap<string, number> = new Map([
+    ['transfer', 0],
+    ['transferFrom', 1],
+    ['safeTransferFrom', 1],
+    ['safeBatchTransferFrom', 1],
+])
+
+/** Who a token transfer pays, whatever its encoding: for screening only, as `readEvmApprovalCall` proves nothing about the bytes. */
+export const readEvmTransferRecipient = (data: Hex): Optional<Address> => {
+    if (size(data) < SELECTOR_SIZE) return undefined
+    const item = BY_SELECTOR.get(
+        slice(data, 0, SELECTOR_SIZE).toLowerCase() as Hex,
+    )
+    const index = item && RECIPIENT_INDEXES.get(item.name)
+    return index === undefined ? undefined : addressArgumentOf(data, index)
 }
 
 /**

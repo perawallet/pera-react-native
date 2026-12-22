@@ -10,7 +10,15 @@
  limitations under the License
  */
 
-import { getAddress, maxUint256, pad, parseAbi, slice } from 'viem'
+import {
+    getAddress,
+    maxUint256,
+    pad,
+    parseAbi,
+    size,
+    slice,
+    toFunctionSelector,
+} from 'viem'
 import type { Address, Hex } from 'viem'
 import {
     i18nKey,
@@ -24,7 +32,7 @@ import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
 import type { EvmActionAsset, EvmContractAction } from './contract-action-types'
 import type { KnownEvmContract } from './known-contracts'
-import { readFunction } from './read-function'
+import { addressArgumentOf, readFunction } from './read-function'
 import { decodeUniswapV4PositionAction } from './uniswap-v4-positions'
 import { decodeUniversalRouterSwap } from './universal-router'
 import { toDecimal } from './to-decimal'
@@ -555,6 +563,13 @@ export const decodePermit2Approval = (call: {
         return undefined
     }
 }
+
+/** Who a Permit2 `approve` lets in, whatever its encoding, amount or ether: for screening only. */
+export const readPermit2Spender = (data: Hex): Optional<Address> =>
+    size(data) >= 4 &&
+    slice(data, 0, 4).toLowerCase() === toFunctionSelector(PERMIT2_FUNCTIONS[0])
+        ? addressArgumentOf(data, 1)
+        : undefined
 
 /** The review and history title for an action: `transactions.list_item.<kind>`. */
 export const contractActionTitleKeyOf = (action: EvmContractAction): I18nKey =>
