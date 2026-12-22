@@ -52,6 +52,7 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
+import { QUERY_CACHE_STORAGE_KEY } from '@providers/query-cache-persister'
 import { clearWebViewData } from './clearWebViewData'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
@@ -60,8 +61,6 @@ import { withDevicesHeld } from './withDevicesHeld'
 // Past it a run still going is refused every later import, so nothing is lost
 // by not waiting: a backup request over a dead network can take minutes.
 const BACKUP_SYNC_WAIT_MS = 3000
-
-const REACT_QUERY_PERSIST_KEY = 'reactQuery'
 const DISCONNECT_WAIT_MS = 3000
 const WEB_VIEW_CLEAR_PENDING_KEY = 'web-view-clear-pending'
 
@@ -298,7 +297,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // React Query recreate and refetch against the now-deleted database.
         try {
             queryClient?.removeQueries()
-            getProvider().keyValueStorage.removeItem(REACT_QUERY_PERSIST_KEY)
+            getProvider().keyValueStorage.removeItem(QUERY_CACHE_STORAGE_KEY)
         } catch (e) {
             logger.error('Failed to clear the query cache', { error: e })
         }

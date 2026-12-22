@@ -23,8 +23,6 @@ import {
 } from '@perawallet/wallet-core-database'
 import {
     logger,
-    parseTypedJson,
-    stringifyTypedJson,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -49,11 +47,11 @@ import {
     runKeystoreMaintenance,
     usePeraProvider,
 } from '@perawallet/wallet-extension-provider'
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import { useHasStalled } from '@hooks/useHasStalled'
 import { restartApp } from '@utils/restartApp'
 import { queryClient } from './providers/QueryProvider'
+import { createQueryCachePersister } from './providers/query-cache-persister'
 import { databaseRecovery } from './bootstrap/databaseRecovery'
 import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenance'
 import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
@@ -332,13 +330,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 updateQueryHeaders()
 
-                const reactQueryPersistor = createAsyncStoragePersister({
-                    storage: provider.keyValueStorage,
-                    serialize: stringifyTypedJson,
-                    deserialize: parseTypedJson,
-                })
-
-                setPersister(reactQueryPersistor)
+                setPersister(
+                    createQueryCachePersister(provider.keyValueStorage),
+                )
 
                 setBootstrapped(true)
             } catch (err) {

@@ -212,7 +212,6 @@ describe('useDeleteAllData', () => {
         })
 
         expect(mockRemoveQueries).toHaveBeenCalledTimes(1)
-        expect(mockRemoveItem).toHaveBeenCalledWith('reactQuery')
         expect(mockDeleteKey).toHaveBeenCalledTimes(2)
         expect(mockDeleteKey).toHaveBeenCalledWith('key-1')
         expect(mockDeleteKey).toHaveBeenCalledWith('key-2')
@@ -436,6 +435,21 @@ describe('useDeleteAllData', () => {
         await retryWebViewDataClear()
         await retryWebViewDataClear()
         expect(mockClearWebViewData).toHaveBeenCalledTimes(1)
+    })
+
+    it('deletes the saved query cache before storage is compacted', async () => {
+        kvItems.set('REACT_QUERY_OFFLINE_CACHE', 'saved-cache')
+        let savedAtTrim: unknown = 'not compacted'
+        mockTrim.mockImplementationOnce(() => {
+            savedAtTrim = mockGetItem('REACT_QUERY_OFFLINE_CACHE')
+        })
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(savedAtTrim).toBeNull()
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {
