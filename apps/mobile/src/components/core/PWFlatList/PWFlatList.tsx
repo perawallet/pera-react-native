@@ -61,12 +61,13 @@ export type PWFlatListProps<T> = FlashListProps<T> & {
 }
 
 /**
- * FlashList prepares only 250dp beyond the viewport by default — roughly a
- * third of a phone screen, so a fast fling outruns cell preparation and leaves
- * blank space until it catches up. Two screens' worth buys that headroom; the
- * cost is a slightly larger recycle pool, not more mounted rows.
+ * In dp. FlashList mounts every row within twice this distance beyond the
+ * viewport: most of it ahead of the scroll, all of it below at the top of the
+ * list. So 400 keeps about 11 rows of 72dp mounted off screen. Its own default
+ * of 250 leaves blank space on a fast fling; a larger value slows down the first
+ * mount and every data change.
  */
-const DEFAULT_DRAW_DISTANCE = 1000
+const DEFAULT_DRAW_DISTANCE = 400
 
 export const PWFlatList = forwardRef<PWFlatListRef, PWFlatListProps<unknown>>(
     (
