@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { TransactionHistoryType } from '@perawallet/wallet-core-transactions'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -47,10 +47,8 @@ export const useAccountHistoryFilter = (): UseAccountHistoryFilterResult => {
     const [isSuspiciousShown, setIsSuspiciousShown] = useState(false)
     const { request: requestBottomSheet } = useBottomSheet()
 
-    const { afterTime, beforeTime } = useMemo(
-        () => getFilterTimes(activeFilter, customRange),
-        [activeFilter, customRange],
-    )
+    // Not memoized: the days move on at midnight with the same filter picked.
+    const { afterTime, beforeTime } = getFilterTimes(activeFilter, customRange)
 
     const openFilter = useCallback(
         async (canFilterByType: boolean) => {

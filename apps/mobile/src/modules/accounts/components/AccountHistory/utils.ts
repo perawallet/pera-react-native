@@ -16,80 +16,44 @@ import {
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { formatISODate, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     TransactionFilter,
     type CustomDateRange,
 } from '../TransactionsFilterContent'
 
-/**
- * Helper to get start/end dates for filters
- */
+/** First and last day to list, on the device's calendar. */
 export const getFilterTimes = (
     filter: TransactionFilter,
     customRange?: CustomDateRange,
 ): { afterTime?: string; beforeTime?: string } => {
     const now = new Date()
-    const startOfDay = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-    )
-
-    const toISODate = (d: Date) => d.toISOString().split('T')[0]
+    const year = now.getFullYear()
+    const month = now.getMonth()
+    const daysAgo = (days: number) =>
+        formatISODate(new Date(year, month, now.getDate() - days))
 
     switch (filter) {
         case TransactionFilter.Today: {
-            return {
-                afterTime: toISODate(startOfDay),
-            }
+            return { afterTime: daysAgo(0) }
         }
         case TransactionFilter.Yesterday: {
-            const yesterdayStart = new Date(startOfDay)
-            yesterdayStart.setDate(yesterdayStart.getDate() - 1)
-            const yesterdayEnd = new Date(startOfDay)
-            yesterdayEnd.setMilliseconds(-1) // End of yesterday
-
-            return {
-                afterTime: toISODate(yesterdayStart),
-                beforeTime: toISODate(yesterdayEnd),
-            }
+            return { afterTime: daysAgo(1), beforeTime: daysAgo(1) }
         }
         case TransactionFilter.LastWeek: {
-            const end = new Date(startOfDay)
-            const start = new Date(startOfDay)
-            start.setDate(start.getDate() - 7)
-
-            return {
-                afterTime: toISODate(start),
-                beforeTime: toISODate(end),
-            }
+            return { afterTime: daysAgo(6), beforeTime: daysAgo(0) }
         }
         case TransactionFilter.LastMonth: {
-            const startOfLastMonth = new Date(
-                now.getFullYear(),
-                now.getMonth() - 1,
-                1,
-            )
-            const endOfLastMonth = new Date(
-                now.getFullYear(),
-                now.getMonth(),
-                0,
-                23,
-                59,
-                59,
-            )
-
             return {
-                afterTime: toISODate(startOfLastMonth),
-                beforeTime: toISODate(endOfLastMonth),
+                afterTime: formatISODate(new Date(year, month - 1, 1)),
+                beforeTime: formatISODate(new Date(year, month, 0)),
             }
         }
         case TransactionFilter.CustomRange: {
             if (!customRange) return {}
             return {
-                afterTime: toISODate(customRange.from),
-                beforeTime: toISODate(customRange.to),
+                afterTime: formatISODate(customRange.from),
+                beforeTime: formatISODate(customRange.to),
             }
         }
         case TransactionFilter.AllTime:

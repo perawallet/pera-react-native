@@ -946,18 +946,18 @@ describe('transaction repository', () => {
     })
 
     describe('date range filtering', () => {
-        // UTC start-of-day round times for consecutive days.
-        const JAN_01 = 1704067200 // 2024-01-01T00:00:00Z
-        const JAN_02 = 1704153600 // 2024-01-02T00:00:00Z
-        const JAN_03 = 1704240000 // 2024-01-03T00:00:00Z
+        // Start of each day on the device.
+        const JAN_01 = new Date(2024, 0, 1).getTime() / 1000
+        const JAN_02 = new Date(2024, 0, 2).getTime() / 1000
+        const JAN_03 = new Date(2024, 0, 3).getTime() / 1000
 
         beforeEach(async () => {
             await upsertTransactions({
                 db,
                 items: [
                     makeTx({ id: 'TX_JAN01', roundTime: JAN_01 + 100 }),
-                    makeTx({ id: 'TX_JAN02', roundTime: JAN_02 + 100 }),
-                    makeTx({ id: 'TX_JAN03', roundTime: JAN_03 + 100 }),
+                    makeTx({ id: 'TX_JAN02', roundTime: JAN_02 }),
+                    makeTx({ id: 'TX_JAN03', roundTime: JAN_03 }),
                 ],
                 accountAddress: 'ACCT1',
                 scope: {
