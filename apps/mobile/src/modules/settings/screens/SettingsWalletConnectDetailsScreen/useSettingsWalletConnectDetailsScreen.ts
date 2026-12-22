@@ -47,6 +47,7 @@ import {
     isSiteConnectionKind,
     type ConnectionKindCopy,
 } from '@modules/settings/utils/connectionKindCopy'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 
 export type ConnectedNetworkLabel = {
     key: string
@@ -120,8 +121,13 @@ const toConnectedAccountRows = (
     }))
 }
 
+// Already bounded when stored, but a session saved by an older version is not.
+const PEER_DESCRIPTION_MAX_LENGTH = 300
+
 export type UseSettingsWalletConnectDetailsScreenResult = {
     isSite: boolean
+    /** The dApp's own words, safe to render; empty when it gave none. */
+    peer: { name: string; url: string; description: string }
     copy: ConnectionKindCopy
     preferredIcon: Optional<string>
     connectedAccounts: ConnectedAccountRow[]
@@ -166,6 +172,14 @@ export const useSettingsWalletConnectDetailsScreen = (
     )
 
     const isSite = isSiteConnectionKind(connection.kind)
+    const peer = {
+        name: toPeerDisplayText(connection.peer.name),
+        url: toPeerDisplayText(connection.peer.url),
+        description: toPeerDisplayText(
+            connection.peer.description,
+            PEER_DESCRIPTION_MAX_LENGTH,
+        ),
+    }
     const copy = connectionKindCopy(connection.kind)
     const preferredIcon = getPreferredDappIcon(connection.peer.icons)
     const permissions = useMemo(
@@ -226,6 +240,7 @@ export const useSettingsWalletConnectDetailsScreen = (
 
     return {
         isSite,
+        peer,
         copy,
         preferredIcon,
         connectedAccounts,

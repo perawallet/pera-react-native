@@ -48,10 +48,10 @@ export const SettingsWalletConnectDetailsScreen = ({
     const styles = useStyles()
     const { theme } = useTheme()
     const { connection } = route.params
-    const { peer } = connection
 
     const {
         isSite,
+        peer,
         copy,
         preferredIcon,
         connectedAccounts,

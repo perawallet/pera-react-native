@@ -13,6 +13,7 @@
 import type { Connection } from '@perawallet/wallet-extension-connections'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { toPeerDisplayText } from '@utils/peerDisplay'
 import { useReturnToDapp } from '../../hooks/useReturnToDapp'
 
 export type UseConnectionApprovalSuccessViewResult = {
@@ -31,7 +32,7 @@ export const useConnectionApprovalSuccessView = (
     const { resolve } = useBottomSheetResult<boolean>()
     const { canReturnToDapp, returnToDapp } = useReturnToDapp()
 
-    const dAppName = connection.peer.name
+    const dAppName = toPeerDisplayText(connection.peer.name)
     const returnArgs = { browserName: connection.origin?.browserName }
     const showReturnCta =
         connection.origin?.source === 'external-browser' &&

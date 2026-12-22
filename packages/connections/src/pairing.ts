@@ -74,12 +74,38 @@ const READY_OPERATION = 'connections.ready'
 // the topic would receive the replayed handshake and queue a duplicate sheet.
 const inFlightPairings = new Map<string, Promise<ConnectionPairingResult>>()
 
+// The last `registry.pair` call per handshake topic. A v2 pairing's id is the
+// topic itself, so a call that outlives its timeout may share it with a retry.
+const latestPairCalls = new Map<string, Promise<string>>()
+
 export const resetConnectionPairingStateForTesting = (): void => {
     inFlightPairings.clear()
+    latestPairCalls.clear()
+}
+
+/**
+ * Lets go of a pairing that came up only after it was reported as failed,
+ * unless its sheet is already up or a retry took over the same pairing.
+ */
+const abandonLatePairing = async (
+    registry: ConnectionRegistryClient,
+    key: string,
+    paired: Promise<string>,
+    earlyAnswer: Promise<ConnectionPairingOutcome>,
+): Promise<void> => {
+    const [pairingId, answer] = await Promise.all([paired, earlyAnswer])
+    if (answer.type === 'proposal') return
+    const latest = latestPairCalls.get(key)
+    if (latest !== undefined && latest !== paired) {
+        const retriedId = await latest.catch(() => undefined)
+        if (retriedId === pairingId) return
+    }
+    registry.abandonPairing(pairingId)
 }
 
 const runPairing = async (
     registry: ConnectionRegistryClient,
+    key: string,
     uri: string,
     options?: ConnectionPairingOptions,
 ): Promise<ConnectionPairingResult> => {
@@ -94,8 +120,10 @@ const runPairing = async (
         return { type: 'connect-failed', error: toError(error) }
     }
 
+    const paired = registry.pair(uri, { origin: options?.origin })
+    latestPairCalls.set(key, paired)
     const pairing = withTimeout(
-        registry.pair(uri, { origin: options?.origin }),
+        paired,
         CONNECTION_PAIR_TIMEOUT_MS,
         PAIR_OPERATION,
         options?.pairTimeoutError,
@@ -108,11 +136,18 @@ const runPairing = async (
         options?.outcomeTimeoutMs ?? CONNECTION_OUTCOME_TIMEOUT_MS,
     )
 
+    // Only what arrived while `pair` was still running.
+    const earlyAnswer = waitForPairingOutcome(registry, paired, 0)
+
     let pairingId: string
     let answer: ConnectionPairingOutcome
     try {
         ;[pairingId, answer] = await Promise.all([pairing, outcome])
     } catch (error) {
+        // Nothing to let go of when `pair` itself failed.
+        abandonLatePairing(registry, key, paired, earlyAnswer).catch(
+            () => undefined,
+        )
         return { type: 'connect-failed', error: toError(error) }
     }
 
@@ -161,7 +196,7 @@ export const pairConnection = (
     const key = registry.describeUri(uri).topic ?? uri
     const inFlight = inFlightPairings.get(key)
     if (inFlight) return inFlight
-    const pairing = runPairing(registry, uri, options).finally(() => {
+    const pairing = runPairing(registry, key, uri, options).finally(() => {
         inFlightPairings.delete(key)
     })
     inFlightPairings.set(key, pairing)

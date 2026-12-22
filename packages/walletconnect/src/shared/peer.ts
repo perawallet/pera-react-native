@@ -17,6 +17,11 @@ import { readString } from './read'
 /** Upper bound on persisted peer icons; a peer's metadata is hostile input. */
 const MAX_PEER_ICONS = 8
 
+const MAX_PEER_NAME_LENGTH = 100
+const MAX_PEER_DESCRIPTION_LENGTH = 300
+/** A longer url is dropped, not cut: a cut one names another page. */
+const MAX_PEER_URL_LENGTH = 2048
+
 const FALLBACK_PEER_NAME = 'Unknown dApp'
 
 const readTrimmed = (
@@ -33,8 +38,14 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
         return { name: FALLBACK_PEER_NAME }
     }
     const source = peerMeta as Record<string, unknown>
-    const url = readTrimmed(source, 'url')
-    const description = readTrimmed(source, 'description')
+    const rawUrl = readTrimmed(source, 'url')
+    const url =
+        rawUrl && rawUrl.length <= MAX_PEER_URL_LENGTH ? rawUrl : undefined
+    const description = readTrimmed(source, 'description')?.slice(
+        0,
+        MAX_PEER_DESCRIPTION_LENGTH,
+    )
+    const name = readTrimmed(source, 'name') ?? url ?? FALLBACK_PEER_NAME
     const icons = Array.isArray(source.icons)
         ? source.icons
               .filter(
@@ -45,7 +56,7 @@ export const toPeer = (peerMeta: unknown): ConnectionPeer => {
         : undefined
 
     return {
-        name: readTrimmed(source, 'name') ?? url ?? FALLBACK_PEER_NAME,
+        name: name.slice(0, MAX_PEER_NAME_LENGTH),
         ...(url ? { url } : {}),
         ...(description ? { description } : {}),
         ...(icons ? { icons } : {}),

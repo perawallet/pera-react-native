@@ -269,6 +269,85 @@ describe('pairConnection', () => {
         )
     })
 
+    describe('a pair step that finishes after its timeout', () => {
+        const URI = 'wc:topic@1?bridge=b'
+        const pairAfter = (ms: number, id = 'pairing-a') =>
+            new Promise<string>(resolve => setTimeout(() => resolve(id), ms))
+        const LATE_MS = CONNECTION_PAIR_TIMEOUT_MS + 5000
+
+        it('is abandoned, so no sheet opens after the failure was reported', async () => {
+            const { registry } = makeRegistry()
+            vi.mocked(registry.pair).mockReturnValueOnce(pairAfter(LATE_MS))
+
+            const pairing = pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+            await expect(pairing).resolves.toMatchObject({
+                type: 'connect-failed',
+            })
+            expect(registry.abandonPairing).not.toHaveBeenCalled()
+            await vi.advanceTimersByTimeAsync(5001)
+
+            expect(registry.abandonPairing).toHaveBeenCalledExactlyOnceWith(
+                'pairing-a',
+            )
+        })
+
+        it('is kept when its sheet is already up', async () => {
+            const { registry, emitProposal } = makeRegistry()
+            vi.mocked(registry.pair).mockReturnValueOnce(pairAfter(LATE_MS))
+
+            const pairing = pairConnection(registry, URI)
+            await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+            await pairing
+            emitProposal('pairing-a')
+            await vi.advanceTimersByTimeAsync(5001)
+
+            expect(registry.abandonPairing).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            { retriedId: 'pairing-a', abandoned: [] },
+            { retriedId: 'pairing-b', abandoned: [['pairing-a']] },
+        ])(
+            'leaves a retry that pairs as $retriedId alone',
+            async ({ retriedId, abandoned }) => {
+                const { registry, emitProposal } = makeRegistry()
+                vi.mocked(registry.pair)
+                    .mockReturnValueOnce(pairAfter(LATE_MS))
+                    .mockResolvedValueOnce(retriedId)
+                const first = pairConnection(registry, URI)
+                await vi.advanceTimersByTimeAsync(CONNECTION_PAIR_TIMEOUT_MS)
+                await first
+
+                const retry = pairConnection(registry, URI)
+                await settlePairCall()
+                await vi.advanceTimersByTimeAsync(5001)
+                emitProposal(retriedId)
+
+                await expect(retry).resolves.toEqual({ type: 'session' })
+                expect(vi.mocked(registry.abandonPairing).mock.calls).toEqual(
+                    abandoned,
+                )
+            },
+        )
+    })
+
+    it('gives the dApp its whole answer budget after a slow pair step', async () => {
+        const { registry, emitProposal } = makeRegistry()
+        vi.mocked(registry.pair).mockImplementationOnce(
+            () =>
+                new Promise(resolve =>
+                    setTimeout(() => resolve('pairing-a'), 7000),
+                ),
+        )
+
+        const pairing = pairConnection(registry, 'wc:topic@1?bridge=b')
+        await vi.advanceTimersByTimeAsync(CONNECTION_OUTCOME_TIMEOUT_MS + 1000)
+        emitProposal('pairing-a')
+
+        await expect(pairing).resolves.toEqual({ type: 'session' })
+    })
+
     it('falls back to a plain timeout error when no factory is supplied', async () => {
         const { registry } = makeRegistry()
         vi.mocked(registry.pair).mockReturnValueOnce(new Promise(() => {}))

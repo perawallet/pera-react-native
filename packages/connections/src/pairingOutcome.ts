@@ -47,6 +47,7 @@ type SeenEvent = {
  * Only events scoped to `pairingId` count, since proposals and errors fan out
  * from every live connection. Accepts the pending `pair()` promise because v1
  * can answer before the id is known; events seen meanwhile are buffered and matched by id.
+ * The budget starts once the id is known, so a slow `pair()` takes nothing from it.
  */
 export const waitForPairingOutcome = (
     registry: PairingOutcomeSource,
@@ -57,6 +58,7 @@ export const waitForPairingOutcome = (
         let knownId: Optional<string> = undefined
         let identified = false
         let settled = false
+        let timer: Optional<ReturnType<typeof setTimeout>> = undefined
         const seen: SeenEvent[] = []
 
         const finish = (): void => {
@@ -87,6 +89,7 @@ export const waitForPairingOutcome = (
             if (settled) return
             identified = true
             knownId = id
+            timer = setTimeout(() => settle({ type: 'timeout' }), timeoutMs)
             if (id === undefined) return
             const buffered = seen.find(event => event.pairingId === id)
             if (buffered) settle(buffered.outcome)
@@ -98,7 +101,6 @@ export const waitForPairingOutcome = (
         const unsubscribeErrors = registry.subscribeToErrors((error, scope) => {
             record(scope?.pairingId, { type: 'error', error })
         })
-        const timer = setTimeout(() => settle({ type: 'timeout' }), timeoutMs)
 
         if (isPromiseLike(pairingId)) {
             pairingId.then(identify, (error: unknown) => {

@@ -186,6 +186,23 @@ describe('useSettingsWalletConnectDetailsScreen', () => {
         })
     })
 
+    it('shows the peer’s own text cleaned and cut', () => {
+        const { result } = renderHook(() =>
+            useSettingsWalletConnectDetailsScreen({
+                ...connectionRow(),
+                peer: {
+                    name: `\u202E${'n'.repeat(500)}`,
+                    url: `https://d.app/${'u'.repeat(500)}`,
+                    description: 'd'.repeat(500),
+                },
+            }),
+        )
+
+        expect(result.current.peer.name).toBe(`${'n'.repeat(59)}…`)
+        expect(result.current.peer.url).toHaveLength(60)
+        expect(result.current.peer.description).toHaveLength(300)
+    })
+
     it('navigates back once the session is actually revoked', async () => {
         const { result } = renderHook(() =>
             useSettingsWalletConnectDetailsScreen(connectionRow()),

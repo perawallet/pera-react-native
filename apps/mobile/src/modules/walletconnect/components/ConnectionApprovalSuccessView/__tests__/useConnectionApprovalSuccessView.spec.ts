@@ -87,6 +87,18 @@ describe('useConnectionApprovalSuccessView', () => {
         },
     )
 
+    it('shows a hostile name cleaned and cut', () => {
+        const { result } = renderHook(() =>
+            useConnectionApprovalSuccessView({
+                ...connection(),
+                peer: { name: `\u202E${'x'.repeat(500)}` },
+            }),
+        )
+
+        expect(result.current.dAppName).toBe(`${'x'.repeat(59)}…`)
+        expect(result.current.returnLabel).not.toContain('x'.repeat(60))
+    })
+
     // A migrated connection predating the origin field, or one whose stamp
     // failed — it must read as "no hand-off", never crash on the missing field.
     it('withholds the hand-off for a connection with no recorded origin', () => {
