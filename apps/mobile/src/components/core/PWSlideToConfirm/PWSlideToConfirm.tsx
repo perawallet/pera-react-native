@@ -18,7 +18,7 @@ import { PWLottie } from '@components/core/PWLottie'
 import { PWText } from '@components/core/PWText'
 import { HiddenContainerProvider } from '@hooks/useIsAnimationVisible'
 import peraTransactionLoading from '@assets/animations/pera-transaction-loading.json'
-import { getTestProps } from '@utils/test-id-helper'
+import { getContainerTestProps, getTestProps } from '@utils/test-id-helper'
 import { THUMB_SIZE, TRACK_INSET, useStyles } from './styles'
 import { usePWSlideToConfirm } from './usePWSlideToConfirm'
 
@@ -54,6 +54,7 @@ export const PWSlideToConfirm = ({
         loadingContentStyle,
         confirmedContentStyle,
         onTrackLayout,
+        accessibilityProps,
     } = usePWSlideToConfirm({
         onConfirm,
         thumbSize: THUMB_SIZE,
@@ -70,6 +71,8 @@ export const PWSlideToConfirm = ({
             style={[styles.root, style]}
             onLayout={onTrackLayout}
             {...getTestProps(testID)}
+            {...accessibilityProps}
+            accessibilityLabel={title}
         >
             <Animated.View
                 style={[styles.background, rootAnimatedStyle]}
@@ -117,7 +120,7 @@ export const PWSlideToConfirm = ({
                 <GestureDetector gesture={panGesture}>
                     <Animated.View
                         style={[styles.thumb, thumbAnimatedStyle]}
-                        {...getTestProps(testID, 'thumb')}
+                        {...getContainerTestProps(testID && `${testID}_thumb`)}
                     >
                         <PWIcon
                             name='chevron-right'

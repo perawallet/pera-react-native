@@ -13,7 +13,7 @@
 import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LayoutChangeEvent } from 'react-native'
+import type { AccessibilityActionEvent, LayoutChangeEvent } from 'react-native'
 import { usePWSlideToConfirm } from '../usePWSlideToConfirm'
 
 const pan = vi.hoisted(() => ({
@@ -72,6 +72,29 @@ const slide = (translationX: number) =>
         pan.update({ translationX })
         pan.end()
     })
+
+const activateEvent = (actionName: string) =>
+    ({ nativeEvent: { actionName } }) as AccessibilityActionEvent
+
+const renderIdleSlider = (
+    flags: Partial<
+        Record<'isLoading' | 'isDisabled' | 'isConfirmed', boolean>
+    > = {},
+) => {
+    const onConfirm = vi.fn()
+    const { result } = renderHook(() =>
+        usePWSlideToConfirm({
+            onConfirm,
+            thumbSize: THUMB_SIZE,
+            trackInset: TRACK_INSET,
+            isLoading: false,
+            isDisabled: false,
+            isConfirmed: false,
+            ...flags,
+        }),
+    )
+    return { onConfirm, accessibilityProps: result.current.accessibilityProps }
+}
 
 const renderSlider = (startsLoading = false) => {
     const onConfirm = vi.fn()
@@ -150,4 +173,32 @@ describe('usePWSlideToConfirm', () => {
         act(() => result.current.setIsLoading(false))
         expect(thumbX()).toBe(0)
     })
+
+    it('confirms on a screen reader activation, on iOS and on Android', () => {
+        const { onConfirm, accessibilityProps } = renderIdleSlider()
+
+        accessibilityProps.onAccessibilityTap?.()
+        expect(onConfirm).toHaveBeenCalledTimes(1)
+
+        accessibilityProps.onAccessibilityAction?.(activateEvent('activate'))
+        accessibilityProps.onAccessibilityAction?.(activateEvent('longpress'))
+        expect(onConfirm).toHaveBeenCalledTimes(2)
+    })
+
+    it.each(['isLoading', 'isDisabled', 'isConfirmed'] as const)(
+        'ignores a screen reader activation while %s',
+        flag => {
+            const { onConfirm, accessibilityProps } = renderIdleSlider({
+                [flag]: true,
+            })
+
+            accessibilityProps.onAccessibilityTap?.()
+            accessibilityProps.onAccessibilityAction?.(
+                activateEvent('activate'),
+            )
+
+            expect(onConfirm).not.toHaveBeenCalled()
+            expect(accessibilityProps['aria-disabled']).toBe(true)
+        },
+    )
 })
