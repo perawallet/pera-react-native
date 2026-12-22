@@ -20,6 +20,10 @@ import {
     toNativeByteArray,
 } from './nativeProviderRecord'
 import { notifyPasskeyChanged } from './passkeyChanges'
+import {
+    PASSKEY_NO_PRF_SCHEME,
+    type PasskeyPrfInputs,
+} from '../models/passkeyPrf'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import {
     toUrlSafeBase64,
@@ -29,6 +33,7 @@ import {
 import {
     getProvider,
     keystoreSubtle,
+    PASSKEY_MAIN_KEY_SCHEME,
     writePasskeyCredential,
 } from '@perawallet/wallet-extension-provider'
 
@@ -84,6 +89,12 @@ export type WriteNativePasskeyEntryParams = {
      */
     parentKeyId?: string
     /**
+     * The credential's recorded PRF inputs. `null` when its root is known to be
+     * lost; `undefined` when nothing says what it was, which leaves the record
+     * unstamped and its PRF secret on the account root.
+     */
+    prf?: Nullable<PasskeyPrfInputs>
+    /**
      * The derivation counter fed to `derivePasskeyCredential`, NOT the WebAuthn
      * signature counter above. Stored separately because the two diverge as
      * soon as the credential is used.
@@ -96,10 +107,32 @@ export type WriteNativePasskeyEntryParams = {
     createdAtMs?: number
 }
 
+/** The scheme to stamp, or none for a record that never stated one. */
+const prfSchemeOf = (
+    { prf, parentKeyId }: WriteNativePasskeyEntryParams,
+    userHandle: string,
+): Optional<string> => {
+    if (prf === undefined) return undefined
+    // The native providers feed the lowercased handle into the secret.
+    const isReproducible =
+        prf !== null &&
+        prf.userHandle.toLowerCase() === userHandle.toLowerCase() &&
+        (prf.scheme !== PASSKEY_MAIN_KEY_SCHEME || parentKeyId !== undefined)
+    return isReproducible ? prf.scheme : PASSKEY_NO_PRF_SCHEME
+}
+
 const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
     const isAndroid = getProvider().deviceInfo.getDevicePlatform() === 'android'
     // Android's provider decodes userId as URL-safe; iOS writes the standard alphabet.
     const userId = isAndroid ? toUrlSafeBase64(params.userId) : params.userId
+    // userHandle is platform-overloaded: Android's picker renders it as the
+    // label (assertion reads userId) so it must be user.name; iOS uses it as
+    // the assertion id (display reads userName).
+    const userHandle = isAndroid ? (params.userName ?? userId) : userId
+    const scheme = prfSchemeOf(params, userHandle)
+    // Android fails the whole sign-in when a named parent has another scheme.
+    const parentKeyId =
+        scheme === PASSKEY_NO_PRF_SCHEME ? undefined : params.parentKeyId
     return {
         id: params.credentialId,
         type: 'hd-derived-p256',
@@ -112,14 +145,11 @@ const buildKeystoreKeyData = (params: WriteNativePasskeyEntryParams) => {
         metadata: {
             origin: params.origin,
             ...(params.identity != null ? { identity: params.identity } : {}),
-            ...(params.parentKeyId != null
-                ? { parentKeyId: params.parentKeyId }
-                : {}),
+            ...(parentKeyId != null ? { parentKeyId } : {}),
+            ...(scheme != null ? { scheme } : {}),
+            ...(params.prf ? { prf: params.prf } : {}),
             ...(params.counter != null ? { counter: params.counter } : {}),
-            // userHandle is platform-overloaded: Android's picker renders it as the
-            // label (assertion reads userId) so it must be user.name; iOS uses it as
-            // the assertion id (display reads userName).
-            userHandle: isAndroid ? (params.userName ?? userId) : userId,
+            userHandle,
             userId,
             ...(params.userName != null ? { userName: params.userName } : {}),
             ...(params.displayName != null

@@ -18,12 +18,14 @@ import {
     logger,
     toError,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     deriveEnginePasskeyEntry,
     derivePasskeyCredential,
     derivePasskeyMainKey,
     enginePasskeyEntryExists,
+    ensureSeedMainKey,
     isStoreDisabledError,
     nativePasskeyEntryExists,
     p256PrivateKeyToSpkiDer,
@@ -129,6 +131,38 @@ export const useCloudBackupPasskeyImport = (
             }
         },
         [resolveSeedEntropy],
+    )
+
+    /** This device's passkey main key of the seed the PRF secret derives from,
+     *  or `undefined` when it can't have one. Minted when missing: a restore
+     *  gives only the first wallet saved a main key, which may be another one. */
+    const prfParentKeyId = useCallback(
+        async (
+            { prf, origin }: PasskeyBackupPayload,
+            seedIds: SeedIdCache,
+        ): Promise<Optional<string>> => {
+            const seedAddress = prf?.seedAddress
+            if (seedAddress === undefined) return undefined
+            try {
+                if (!seedIds.has(seedAddress)) {
+                    seedIds.set(
+                        seedAddress,
+                        await resolveBackupSeedKeyId(seedAddress, chainId),
+                    )
+                }
+                const seedKeyId = seedIds.get(seedAddress) ?? null
+                return seedKeyId === null
+                    ? undefined
+                    : await ensureSeedMainKey(seedKeyId)
+            } catch (error) {
+                logger.warn(
+                    'useCloudBackupPasskeyImport: passkey main key unavailable',
+                    { origin, error: toError(error).message },
+                )
+                return undefined
+            }
+        },
+        [chainId],
     )
 
     /** `null` once written. The backed-up private key is no use here: the
@@ -276,7 +310,14 @@ export const useCloudBackupPasskeyImport = (
                             // The derivation counter; the WebAuthn signature
                             // counter starts fresh on this device.
                             counter: payload.counter,
-                            parentKeyId: resolved.parentKeyId,
+                            parentKeyId: payload.prf
+                                ? await prfParentKeyId(payload, seedIds)
+                                : resolved.parentKeyId,
+                            // Only a main key re-derives, and an unstamped
+                            // record would take its secret from the account root.
+                            prf:
+                                payload.prf ??
+                                (secret === null ? null : undefined),
                             createdAtMs: payload.createdAt,
                         })
                         summary.imported += 1
@@ -313,7 +354,7 @@ export const useCloudBackupPasskeyImport = (
 
             return summary
         },
-        [keyFromSeed, importIntoEngine, autofill],
+        [keyFromSeed, importIntoEngine, prfParentKeyId, autofill],
     )
 
     return { importPasskeys }

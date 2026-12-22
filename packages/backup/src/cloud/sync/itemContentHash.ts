@@ -19,9 +19,10 @@ import { canonicalJson, contentHash } from './canonicalize'
 
 /** Fields of a passkey record that say how this device holds the credential,
  *  not what it is: a device that restored it from its key has no seed link,
- *  and its native record backfills `userId`. Hashing them would make two
- *  devices re-push the same credential at each other on every sync. */
-const PASSKEY_HOLDER_FIELDS = ['seedAddress', 'userId'] as const
+ *  its native record backfills `userId`, and an older build drops `prf`.
+ *  Hashing them would make two devices re-push the same credential at each
+ *  other on every sync. */
+const PASSKEY_HOLDER_FIELDS = ['seedAddress', 'userId', 'prf'] as const
 
 /** The same for one chain of an account record: when and how this device
  *  enabled it, and the Ledger connection it was paired over. */

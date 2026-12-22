@@ -32,6 +32,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         deviceInfo: { getDevicePlatform: () => platformMock.OS },
     }),
     keystoreSubtle: {},
+    PASSKEY_MAIN_KEY_SCHEME: 'pbkdf2-p256',
     writePasskeyCredential: writeSplitMock,
 }))
 
@@ -53,6 +54,7 @@ import {
     writeNativePasskeyEntry,
     type WriteNativePasskeyEntryParams,
 } from '../writeNativePasskeyEntry'
+import { PASSKEY_NO_PRF_SCHEME } from '../../models/passkeyPrf'
 import { subscribeToPasskeyChanges } from '../passkeyChanges'
 
 const OPAQUE_USER_ID = 'dXNlci1pZA' // WebAuthn user.id (base64, opaque)
@@ -203,6 +205,77 @@ describe('writeNativePasskeyEntry metadata mapping', () => {
         expect((record.metadata as Record<string, unknown>).userId).toBe(
             'a+b/cw==',
         )
+    })
+})
+
+describe('writeNativePasskeyEntry PRF parent', () => {
+    const PARENT_KEY_ID = 'seed-1-passkey-main'
+    const IOS_PRF = {
+        scheme: 'pbkdf2-p256',
+        userHandle: OPAQUE_USER_ID,
+        seedAddress: 'SEED',
+    }
+
+    const metadataFor = async (
+        overrides: Partial<WriteNativePasskeyEntryParams>,
+    ) => {
+        platformMock.OS = 'ios'
+        await writeNativePasskeyEntry(
+            { ...entryParams('cred-1'), ...overrides },
+            subtle,
+        )
+        return (await lastWrittenRecord()).metadata as Record<string, unknown>
+    }
+
+    it('stamps the recorded scheme and parent when this device can reproduce the output', async () => {
+        const metadata = await metadataFor({
+            prf: IOS_PRF,
+            parentKeyId: PARENT_KEY_ID,
+        })
+
+        expect(metadata).toMatchObject({
+            scheme: 'pbkdf2-p256',
+            parentKeyId: PARENT_KEY_ID,
+            prf: IOS_PRF,
+        })
+    })
+
+    it('keeps a credential pinned to the account root on that root', async () => {
+        const metadata = await metadataFor({
+            prf: { scheme: 'bip32-ed25519', userHandle: OPAQUE_USER_ID },
+        })
+
+        expect(metadata.scheme).toBe('bip32-ed25519')
+        expect(metadata).not.toHaveProperty('parentKeyId')
+    })
+
+    it.each([
+        [
+            'the other platform keyed it by another handle',
+            {
+                prf: { ...IOS_PRF, userHandle: HUMAN_USER_NAME },
+                parentKeyId: PARENT_KEY_ID,
+            },
+        ],
+        ['its main key is not on this device', { prf: IOS_PRF }],
+        [
+            'its root is known to be lost',
+            { prf: null, parentKeyId: PARENT_KEY_ID },
+        ],
+    ])(
+        'leaves the credential without a PRF root when %s',
+        async (_, params) => {
+            const metadata = await metadataFor(params)
+
+            expect(metadata.scheme).toBe(PASSKEY_NO_PRF_SCHEME)
+            expect(metadata).not.toHaveProperty('parentKeyId')
+        },
+    )
+
+    it('stamps nothing on a credential whose PRF root was never recorded', async () => {
+        const metadata = await metadataFor({})
+
+        expect(metadata).not.toHaveProperty('scheme')
     })
 })
 

@@ -30,6 +30,11 @@ import {
     p256PrivateKeyToSpkiDer,
     p256RawPublicKeyToSpkiDer,
 } from '../crypto/derivePasskeyCredential'
+import {
+    PASSKEY_NO_PRF_SCHEME,
+    readPasskeyPrfInputs,
+    type PasskeyPrfInputs,
+} from './passkeyPrf'
 import { isMigrationFlagged, isPasskeyKey, normalizeTimestamp } from './passkey'
 
 /** Suffix `passkeyMainKeyId` appends to a seed key id. Restated rather than
@@ -63,6 +68,9 @@ export type PasskeyBackupInputs = {
     userId?: string
     userName?: string
     displayName?: string
+    /** `seedKeyId` owns the PRF root on this device; a restored record names
+     *  the seed by `seedAddress` instead. Absent when the record states none. */
+    prf?: PasskeyPrfInputs & { seedKeyId?: string }
     /** Unix ms; 0 when the record never stored one. */
     createdAt: number
     /** Raw 32-byte P-256 scalar. The caller owns it and must zero it. */
@@ -180,6 +188,25 @@ const userIdOf = (metadata: Record<string, unknown>): Optional<string> => {
     }
 }
 
+/** What a restored record was given wins: its own `scheme` and `userHandle`
+ *  are this platform's. An unstamped record states nothing, since a restore
+ *  that lost the scheme looks the same as a credential that predates it. */
+const prfInputsOf = (
+    metadata: Record<string, unknown>,
+): PasskeyBackupInputs['prf'] => {
+    const restored = readPasskeyPrfInputs(metadata.prf)
+    if (restored) return restored
+    const recorded = readPasskeyPrfInputs({
+        scheme: metadata.scheme,
+        userHandle: metadata.userHandle,
+    })
+    if (!recorded || recorded.scheme === PASSKEY_NO_PRF_SCHEME) return undefined
+    const seedKeyId = seedKeyIdFromPasskeyMainKeyId(
+        readString(metadata, 'parentKeyId') ?? '',
+    )
+    return seedKeyId === null ? recorded : { ...recorded, seedKeyId }
+}
+
 /** Unix ms, or 0 when the record never stored one. Not the clock: `createdAt`
  *  is in the backup item's content hash, so a fresh value on every sweep would
  *  re-push the credential on every sync. */
@@ -240,6 +267,7 @@ export const storedPasskeyBackupInputs = (
         userId: userIdOf(metadata),
         userName: userNameOf(metadata),
         displayName: readString(metadata, 'displayName'),
+        prf: prfInputsOf(metadata),
         createdAt: createdAtOf(metadata),
         privateKey,
     }
@@ -349,6 +377,7 @@ export const passkeyBackupInputs = async (
                     userId: userIdOf(metadata),
                     userName: userNameOf(metadata),
                     displayName: readString(metadata, 'displayName'),
+                    prf: prfInputsOf(metadata),
                     createdAt: createdAtOf(metadata),
                     // A copy, so the derived buffer is zeroed on every path
                     // below and the caller owns exactly what it receives.

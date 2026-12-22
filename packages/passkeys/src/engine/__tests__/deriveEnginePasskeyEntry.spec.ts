@@ -44,6 +44,7 @@ import {
 import {
     deriveEnginePasskeyEntry,
     enginePasskeyEntryExists,
+    ensureSeedMainKey,
 } from '../deriveEnginePasskeyEntry'
 
 const SEED_ID = 'seed-1'
@@ -272,6 +273,33 @@ describe('deriveEnginePasskeyEntry', () => {
                 seedKeyId: 'unknown-seed',
             }),
         ).rejects.toThrow(/entropy/)
+    })
+})
+
+describe('ensureSeedMainKey', () => {
+    it('mints the main key of its own seed beside that of another', async () => {
+        const { store } = await startEngine()
+        const otherMainKey = {
+            id: 'seed-2-passkey-main',
+            type: 'hd-root-key',
+            algorithm: 'P256',
+            extractable: false,
+            metadata: {
+                scheme: 'pbkdf2-p256',
+                parentKeyId: 'seed-2-entropy',
+            },
+        } as Key
+        store.setState(state => ({
+            ...state,
+            keys: [...state.keys, otherMainKey],
+        }))
+
+        const id = await ensureSeedMainKey(SEED_ID)
+
+        expect(id).toBe(`${SEED_ID}-passkey-main`)
+        expect(store.state.keys.find(key => key.id === id)?.metadata).toEqual(
+            expect.objectContaining({ parentKeyId: ENTROPY_ID }),
+        )
     })
 })
 

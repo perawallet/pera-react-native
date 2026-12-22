@@ -166,6 +166,24 @@ const zeroPrivateKeys = (passkeys: readonly { privateKey: Uint8Array }[]) => {
     for (const passkey of passkeys) zeroBytes(passkey.privateKey)
 }
 
+/** Absent rather than a failure when the seed can't be named: signing in
+ *  needs only the key, and that must stay in the backup. */
+const prfForBackup = async (
+    prf: PasskeyBackupInputs['prf'],
+    chainId: ChainId,
+): Promise<BackupPasskey['prf']> => {
+    if (prf?.seedKeyId === undefined) return prf
+    const { seedKeyId, ...inputs } = prf
+    try {
+        return {
+            ...inputs,
+            seedAddress: await backupSeedReference(seedKeyId, chainId),
+        }
+    } catch {
+        return undefined
+    }
+}
+
 const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
     const keys = await collectCandidateKeys()
 
@@ -195,7 +213,7 @@ const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
     })
 
     const passkeys: LocalPasskey[] = []
-    for (const { seedKeyId, ...rest } of resolved) {
+    for (const { seedKeyId, prf: prfInputs, ...rest } of resolved) {
         try {
             // The same dedup key `useResolveHdSeedForBackup` derives, joining
             // to the seed's own `secrets/` backup item.
@@ -203,7 +221,8 @@ const sweepPasskeys = async (chainId: ChainId): Promise<LocalPasskey[]> => {
                 seedKeyId === undefined
                     ? undefined
                     : await backupSeedReference(seedKeyId, chainId)
-            passkeys.push({ ...rest, seedAddress })
+            const prf = await prfForBackup(prfInputs, chainId)
+            passkeys.push({ ...rest, seedAddress, ...(prf ? { prf } : {}) })
         } catch (error) {
             logSkippedPasskey(rest.credentialId, error)
             zeroBytes(rest.privateKey)

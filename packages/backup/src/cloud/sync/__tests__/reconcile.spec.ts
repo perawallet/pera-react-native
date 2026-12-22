@@ -99,6 +99,39 @@ describe('reconcile', () => {
         })
     })
 
+    it('uploads a passkey again once, when its PRF inputs are first known', () => {
+        const base = createEmptySyncState('b')
+        base.items['passkeys/A'] = {
+            type: BackupItemType.PASSKEY,
+            knownVer: 1,
+            baseVer: 1,
+            isDirty: false,
+            status: BackupItemStatus.ACTIVE,
+            lastRemoteHash: 'r',
+            localContentHash: 'h1',
+            localUpdatedAt: null,
+        }
+        const passkey: LocalItem = {
+            ...item('passkeys/A', 'h1'),
+            type: BackupItemType.PASSKEY,
+            payload: {
+                prf: { scheme: 'pbkdf2-p256', userHandle: 'alice' },
+            } as never,
+        }
+
+        const first = reconcile(base, snapshot([passkey]), NOW)
+        expect(first.items['passkeys/A'].isDirty).toBe(true)
+
+        const pushed = {
+            ...first,
+            items: {
+                'passkeys/A': { ...first.items['passkeys/A'], isDirty: false },
+            },
+        }
+        const second = reconcile(pushed, snapshot([passkey]), NOW)
+        expect(second.items['passkeys/A'].isDirty).toBe(false)
+    })
+
     it('leaves an ACTIVE account item alone when it is no longer local', () => {
         const base = createEmptySyncState('b')
         base.items['accounts/GONE'] = {

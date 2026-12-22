@@ -21,6 +21,8 @@ import {
     isContactRecordKey,
     isNewerAccountRecord,
     isNewerContactRecord,
+    isPasskeyItemKey,
+    type PasskeyBackupPayload,
     type SyncItemState,
     type SyncState,
 } from '../models'
@@ -29,6 +31,10 @@ import { itemContentHash } from './itemContentHash'
 import type { LocalItem, LocalSnapshot } from './types'
 
 type SyncItems = Record<string, SyncItemState>
+
+/** An older build drops the PRF inputs each time it syncs, so sending them back
+ *  at once would have the two devices upload at each other on every sync. */
+const PRF_RESEND_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     type: item.type,
@@ -40,6 +46,7 @@ const trackNewItem = (item: LocalItem, now: number): SyncItemState => ({
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
 
 const markChanged = (
@@ -53,6 +60,7 @@ const markChanged = (
     localContentHash: item.contentHash,
     localUpdatedAt: now,
     ...identifiersOf(item),
+    ...prfSent(item, now),
 })
 
 /** A record also caches every chain address and the content written, which
@@ -67,6 +75,24 @@ const identifiersOf = (item: LocalItem): Partial<SyncItemState> => ({
           }
         : {}),
 })
+
+const carriesPrf = (item: LocalItem): boolean =>
+    isPasskeyItemKey(item.key) &&
+    (item.payload as PasskeyBackupPayload).prf !== undefined
+
+const prfSent = (item: LocalItem, now: number): Partial<SyncItemState> =>
+    carriesPrf(item) ? { hasRemotePrf: true, prfSentAt: now } : {}
+
+const isPrfDue = (
+    tracked: SyncItemState,
+    item: LocalItem,
+    now: number,
+): boolean =>
+    carriesPrf(item) &&
+    tracked.hasRemotePrf !== true &&
+    // Either way round: a clock set back must not hold it for good.
+    (tracked.prfSentAt === undefined ||
+        Math.abs(now - tracked.prfSentAt) >= PRF_RESEND_INTERVAL_MS)
 
 /** A hash an older version stored can cover fields no longer hashed, so a
  *  mismatch counts only when the cached record differs too: a false edit gets a
@@ -162,7 +188,7 @@ export const reconcile = (
         if (!tracked) {
             if (!isDeletedBeforeRecords(state, item))
                 items[item.key] = trackNewItem(item, now)
-        } else if (hasChanged(tracked, item))
+        } else if (hasChanged(tracked, item) || isPrfDue(tracked, item, now))
             items[item.key] = markChanged(tracked, item, now)
         // The account is on the device again, so there is nothing left to
         // review — however it got here, Add or a plain re-import.

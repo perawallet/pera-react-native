@@ -31,6 +31,7 @@ const ENTROPY = new Uint8Array(32).fill(7)
 const writeEntry = vi.fn()
 const engine = vi.hoisted(() => ({ isEngine: false }))
 const deriveEngineEntry = vi.fn().mockResolvedValue('written')
+const ensureMainKey = vi.fn<(seedKeyId: string) => Promise<string>>()
 const engineEntryExists = vi.fn().mockReturnValue(false)
 const refreshIdentities = vi.fn().mockResolvedValue(undefined)
 const entryExists = vi.fn().mockReturnValue(false)
@@ -65,6 +66,7 @@ vi.mock('@perawallet/wallet-core-passkeys', async importOriginal => {
         storesPasskeysInEngine: () => engine.isEngine,
         deriveEnginePasskeyEntry: (...args: unknown[]) =>
             deriveEngineEntry(...args),
+        ensureSeedMainKey: (seedKeyId: string) => ensureMainKey(seedKeyId),
         enginePasskeyEntryExists: (...args: unknown[]) =>
             engineEntryExists(...args),
         usePasskeyAutofillService: () => ({
@@ -149,6 +151,9 @@ describe('useCloudBackupPasskeyImport', () => {
         deriveEngineEntry.mockReset().mockResolvedValue('written')
         engineEntryExists.mockReset().mockReturnValue(false)
         resolveSeedKeyId.mockClear()
+        ensureMainKey
+            .mockReset()
+            .mockImplementation(async seedKeyId => `${seedKeyId}-passkey-main`)
     })
 
     describe('with a backed-up private key', () => {
@@ -168,6 +173,86 @@ describe('useCloudBackupPasskeyImport', () => {
                     parentKeyId: undefined,
                     createdAtMs: pulled.payload.createdAt,
                 }),
+            )
+        })
+
+        describe('and recorded PRF inputs', () => {
+            const PRF = {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'dXNlcg==',
+                seedAddress: 'SEEDADDRESS',
+            }
+
+            const importWithPrf = async () => {
+                const pulled = await buildPulledWithSecret()
+                const { result } = renderHook(() =>
+                    useCloudBackupPasskeyImport('algorand', resolveEntropy),
+                )
+                return result.current.importPasskeys([
+                    { ...pulled, payload: { ...pulled.payload, prf: PRF } },
+                ])
+            }
+
+            it("points the credential at its own seed's main key, minted when missing", async () => {
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+                expect(ensureMainKey).toHaveBeenCalledExactlyOnceWith(
+                    'local-seed-id',
+                )
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: PRF,
+                        parentKeyId: 'local-seed-id-passkey-main',
+                    }),
+                )
+            })
+
+            it.each([
+                [
+                    'the seed is not here',
+                    () => resolveSeedKeyId.mockResolvedValueOnce(null),
+                ],
+                [
+                    'its main key cannot be minted',
+                    () =>
+                        ensureMainKey.mockRejectedValueOnce(
+                            new Error('locked'),
+                        ),
+                ],
+            ])('writes it without a parent when %s', async (_, arrange) => {
+                arrange()
+
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+                expect(writeEntry).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        prf: PRF,
+                        parentKeyId: undefined,
+                    }),
+                )
+            })
+
+            it('still writes the credential when the seed lookup fails', async () => {
+                resolveSeedKeyId.mockRejectedValueOnce(new Error('locked'))
+
+                const summary = await importWithPrf()
+
+                expect(summary.imported).toBe(1)
+            })
+        })
+
+        it('leaves the PRF root unset when the backup never recorded one', async () => {
+            const pulled = await buildPulledWithSecret()
+            const { result } = renderHook(() =>
+                useCloudBackupPasskeyImport('algorand', resolveEntropy),
+            )
+
+            await result.current.importPasskeys([pulled])
+
+            expect(writeEntry).toHaveBeenCalledWith(
+                expect.objectContaining({ prf: undefined }),
             )
         })
 
@@ -286,6 +371,7 @@ describe('useCloudBackupPasskeyImport', () => {
                     parentKeyId: 'local-seed-id-passkey-main',
                     counter: 3,
                     identity: 'alice',
+                    prf: null,
                 }),
             )
         })

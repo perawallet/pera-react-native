@@ -83,7 +83,7 @@ export const enginePasskeyEntryExists = (
 
 /** Matched on its parent rather than taken as the device's one main key: a
  *  credential only re-derives under the seed that minted it. */
-const ensureSeedMainKey = async (seedKeyId: string): Promise<string> => {
+export const ensureSeedMainKey = async (seedKeyId: string): Promise<string> => {
     const keys = getKeystoreStore().state.keys
     const entropyChildId = entropyChildIdOf(seedKeyId, keys)
     if (!entropyChildId) {

@@ -115,6 +115,53 @@ describe('useListPasskeysForBackup', () => {
         expect('seedKeyId' in passkey).toBe(false)
     })
 
+    it('names the seed of a PRF root by its first-derived address', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        inputsFor.mockResolvedValue({
+            ...derivedInputs(),
+            seedKeyId: undefined,
+            prf: {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'alice',
+                seedKeyId: 'seed-1',
+            },
+        })
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(passkey.prf).toEqual({
+            scheme: 'pbkdf2-p256',
+            userHandle: 'alice',
+            seedAddress: 'SEED-REF',
+        })
+        expect(passkey.seedAddress).toBeUndefined()
+    })
+
+    it('still backs up a credential when the seed of its PRF root is gone', async () => {
+        keystoreKeys.mockReturnValue([{ id: 'a' }])
+        backupSeedReferenceMock.mockRejectedValue(new Error('gone'))
+        inputsFor.mockResolvedValue({
+            ...derivedInputs(),
+            seedKeyId: undefined,
+            prf: {
+                scheme: 'pbkdf2-p256',
+                userHandle: 'alice',
+                seedKeyId: 'seed-1',
+            },
+        })
+
+        const { result } = renderHook(() =>
+            useListPasskeysForBackup('algorand'),
+        )
+        const [passkey] = await result.current()
+
+        expect(passkey.credentialId).toBe('a')
+        expect(passkey.prf).toBeUndefined()
+    })
+
     it('caches the result in the proven-passkeys store', async () => {
         keystoreKeys.mockReturnValue([{ id: 'a' }])
         inputsFor.mockResolvedValue(derivedInputs())

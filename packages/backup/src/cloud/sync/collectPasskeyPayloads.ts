@@ -111,6 +111,7 @@ export const collectPasskeyPayloads = ({
             ...adoptRemote(items[item.key] as SyncItemState, item, plaintext),
             address: payload.credentialId,
             label,
+            hasRemotePrf: payload.prf !== undefined,
         }
     }
 
