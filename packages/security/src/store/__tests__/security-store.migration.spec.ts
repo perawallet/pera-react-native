@@ -17,7 +17,9 @@ import { useSecurityStore } from '../store'
 import v1 from '../__fixtures__/security-store/v1.json'
 
 describe('security-store migration', () => {
-    it.each([{ fixture: v1, expected: v1.state }])(
+    it.each([
+        { fixture: v1, expected: { ...v1.state, legacyPinImport: null } },
+    ])(
         'hydrates the v$fixture.version fixture to its migrated state',
         async ({ fixture, expected }) => {
             await expectStoreFixture({

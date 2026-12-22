@@ -11,7 +11,11 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import type { BiometricsDisabledReason, SecurityState } from '../models'
+import type {
+    BiometricsDisabledReason,
+    LegacyPinImport,
+    SecurityState,
+} from '../models'
 import { parseAutoLockStart, type AutoLockStart } from '../autoLock'
 import type { LockoutDeadline } from '../lockout'
 import {
@@ -36,6 +40,7 @@ const initialState = {
     acknowledgedBiometricsDisabledReason: null,
     biometricUnwrapFailures: 0,
     isBiometricRearmPending: false,
+    legacyPinImport: null,
 }
 
 // A Record rather than a list so adding a reason without listing it here is a
@@ -56,6 +61,9 @@ const sanitizeDisabledReason = (
     Object.prototype.hasOwnProperty.call(DISABLED_REASONS, value)
         ? (value as BiometricsDisabledReason)
         : null
+
+const sanitizeLegacyPinImport = (value: unknown): Nullable<LegacyPinImport> =>
+    value === 'owed' || value === 'settled' ? value : null
 
 // A tampered count only moves the drop earlier or later; zero changes nothing.
 const sanitizeUnwrapFailures = (value: unknown): number =>
@@ -102,6 +110,13 @@ export const useSecurityStore: UseBoundStore<
                 set({ biometricUnwrapFailures: count }),
             setBiometricRearmPending: (pending: boolean) =>
                 set({ isBiometricRearmPending: pending }),
+            oweLegacyPinImport: () => set({ legacyPinImport: 'owed' }),
+            settleLegacyPinImport: () =>
+                set(state =>
+                    state.legacyPinImport === 'owed'
+                        ? { legacyPinImport: 'settled' }
+                        : {},
+                ),
             resetState: () => set(initialState),
         }),
         {
@@ -115,6 +130,7 @@ export const useSecurityStore: UseBoundStore<
                     state.acknowledgedBiometricsDisabledReason,
                 biometricUnwrapFailures: state.biometricUnwrapFailures,
                 isBiometricRearmPending: state.isBiometricRearmPending,
+                legacyPinImport: state.legacyPinImport,
             }),
             merge: (persisted, current) => {
                 const stored = persisted as Optional<Partial<SecurityState>>
@@ -137,6 +153,9 @@ export const useSecurityStore: UseBoundStore<
                     // re-arm biometrics for someone who already proved it.
                     isBiometricRearmPending:
                         stored?.isBiometricRearmPending === true,
+                    legacyPinImport: sanitizeLegacyPinImport(
+                        stored?.legacyPinImport,
+                    ),
                 }
             },
         },

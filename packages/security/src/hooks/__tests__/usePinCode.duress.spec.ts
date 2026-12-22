@@ -171,6 +171,7 @@ describe('usePinCode — duress slot', () => {
                     resetFailedAttempts: mockResetFailedAttempts,
                     setLockout: mockSetLockout,
                     setAutoLockStartedAt: mockSetAutoLockStartedAt,
+                    settleLegacyPinImport: vi.fn(),
                 }),
         )
     })
@@ -379,6 +380,7 @@ describe('usePinCode — duress slot', () => {
                     resetFailedAttempts: mockResetFailedAttempts,
                     setLockout: mockSetLockout,
                     setAutoLockStartedAt: mockSetAutoLockStartedAt,
+                    settleLegacyPinImport: vi.fn(),
                 }),
         )
 

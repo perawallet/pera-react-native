@@ -95,6 +95,9 @@ export const usePinCode = (): UsePinCodeResult => {
     )
     const lockout = useSecurityStore(state => state.lockout)
     const setLockoutInStore = useSecurityStore(state => state.setLockout)
+    const settleLegacyPinImport = useSecurityStore(
+        state => state.settleLegacyPinImport,
+    )
     const autoLockStartedAt = useSecurityStore(state => state.autoLockStartedAt)
     const setAutoLockStartedAt = useSecurityStore(
         state => state.setAutoLockStartedAt,
@@ -248,6 +251,7 @@ export const usePinCode = (): UsePinCodeResult => {
                     }
                     await writeRecord(record)
                 })
+                settleLegacyPinImport()
                 setFailedAttemptsInStore(0)
                 setLockoutInStore(null)
                 // Nothing to re-bind: the biometric blob holds a random token, not a copy of
@@ -280,6 +284,7 @@ export const usePinCode = (): UsePinCodeResult => {
             writeRecord,
             setFailedAttemptsInStore,
             setLockoutInStore,
+            settleLegacyPinImport,
             disableBiometrics,
         ],
     )

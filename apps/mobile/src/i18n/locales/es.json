@@ -3078,7 +3078,8 @@
             "pin_title": "Aumenta tu seguridad con un PIN",
             "pin_description": "Este PIN de 6 dígitos será necesario para usar Pera Wallet. Te recomendamos crear un PIN para aumentar la seguridad de tu wallet en caso de que te roben el teléfono.",
             "pin_setpin": "Establecer PIN",
-            "pin_notnow": "Ahora no"
+            "pin_notnow": "Ahora no",
+            "pin_required_title": "No se pudo recuperar tu PIN de Pera 6. Establece un PIN nuevo"
         }
     },
     "quantum": {

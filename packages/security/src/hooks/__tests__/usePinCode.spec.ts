@@ -171,6 +171,7 @@ describe('usePinCode', () => {
     const mockSetLockout = vi.fn()
     let clock: MemoryMonotonicClockService
     const mockSetAutoLockStartedAt = vi.fn()
+    const mockSettleLegacyPinImport = vi.fn()
 
     beforeEach(() => {
         vi.clearAllMocks()
@@ -213,6 +214,7 @@ describe('usePinCode', () => {
                     resetFailedAttempts: mockResetFailedAttempts,
                     setLockout: mockSetLockout,
                     setAutoLockStartedAt: mockSetAutoLockStartedAt,
+                    settleLegacyPinImport: mockSettleLegacyPinImport,
                     reset: vi.fn(),
                 }
                 return selector(fullState)
@@ -311,6 +313,18 @@ describe('usePinCode', () => {
         expect(mockSetFailedAttempts).toHaveBeenCalledWith(0)
         expect(mockSetLockout).toHaveBeenCalledWith(null)
     }, 30_000)
+
+    test('savePin settles an owed Pera 6 PIN only once the new one is stored', async () => {
+        setupMock({ failedAttempts: 0, lockoutEndTime: null })
+        const { result } = renderHook(() => usePinCode())
+
+        kmsMocks.commitSecret.mockRejectedValueOnce(new Error('disk full'))
+        await expect(result.current.savePin('123456')).rejects.toThrow()
+        expect(mockSettleLegacyPinImport).not.toHaveBeenCalled()
+
+        await act(() => result.current.savePin('123456'))
+        expect(mockSettleLegacyPinImport).toHaveBeenCalledOnce()
+    })
 
     test('leaves biometrics untouched when the PIN changes', async () => {
         setupMock({ failedAttempts: 0, lockoutEndTime: null })
