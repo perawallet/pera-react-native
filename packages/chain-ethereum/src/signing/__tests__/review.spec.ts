@@ -44,7 +44,8 @@ import {
     ethereumViewOf,
     type CallRecogniser,
 } from '../review'
-import { readEthereumNative } from '../transaction-view'
+import { ethereumReviewedAddresses } from '../reviewed-addresses'
+import { readEthereumNative, toEthereumNative } from '../transaction-view'
 import { PERMIT2_FUNCTIONS } from '../contract-actions'
 import { PERMIT2_ADDRESS } from '../known-contracts'
 import { spendApprovalSummary, swapSummary } from '../../transfer/summary'
@@ -1383,6 +1384,170 @@ describe("a dApp's standard token calls", () => {
             expect(reviewed.warnings).toEqual([
                 expect.objectContaining({ type: 'unknown-contract' }),
             ])
+        })
+    })
+
+    describe('with an approval in a non-standard encoding', () => {
+        const dirtyAddress = (data: Hex): Hex =>
+            `${data.slice(0, 10)}${'ff'.repeat(12)}${data.slice(34)}` as Hex
+        const INCREASE_DATA = encodeFunctionData({
+            abi: parseAbi([
+                'function increaseAllowance(address spender, uint256 addedValue)',
+            ]),
+            functionName: 'increaseAllowance',
+            args: [SPENDER, maxUint256],
+        })
+        const vectors: [string, Hex, 'spender' | 'operator'][] = (
+            [
+                ['approve', APPROVE_DATA, 'spender'],
+                ['increaseAllowance', INCREASE_DATA, 'spender'],
+                [
+                    'setApprovalForAll',
+                    SET_APPROVAL_FOR_ALL.data as Hex,
+                    'operator',
+                ],
+            ] as const
+        ).flatMap(([name, data, role]): [string, Hex, typeof role][] => [
+            [`${name} with a trailing byte`, `${data}00`, role],
+            [
+                `${name} with non-zero upper address bytes`,
+                dirtyAddress(data),
+                role,
+            ],
+        ])
+
+        it.each(vectors)(
+            'warns of %s and names who it lets in',
+            async (_, data, role) => {
+                const { reviewed, summary, view } = await reviewOne(
+                    unsigned({ ...APPROVE, data }),
+                    CONTEXT,
+                )
+
+                expect(summary).toMatchObject({
+                    kind: 'approval',
+                    counterparty: SPENDER,
+                })
+                expect(reviewed.warnings).toEqual([
+                    expect.objectContaining({
+                        type: 'token-approval',
+                        severity: 'danger',
+                    }),
+                ])
+                expect(
+                    ethereumReviewedAddresses(toEthereumNative(view)),
+                ).toEqual([
+                    { address: SPENDER, role },
+                    { address: TOKEN, role: 'target' },
+                ])
+            },
+        )
+
+        it.each(vectors)(
+            'reads %s in a batch call that is not priced yet',
+            (_, data, role) => {
+                const view = ethereumViewOf(
+                    {
+                        ...unsigned(APPROVE),
+                        payload: {
+                            from: SENDER,
+                            transaction: { ...APPROVE, data },
+                            isPreview: true,
+                        },
+                    },
+                    ETHEREUM,
+                )
+
+                expect(view).toMatchObject({
+                    isPreview: true,
+                    call: { [role]: SPENDER },
+                })
+                expect(
+                    ethereumReviewedAddresses(toEthereumNative(view!)),
+                ).toContainEqual({ address: SPENDER, role })
+            },
+        )
+
+        it.each([
+            ['a zero approve', TOKEN, `${REVOKE.data}00`],
+            ['a zero approve', TOKEN, dirtyAddress(REVOKE.data as Hex)],
+            [
+                'a collection approval withdrawn',
+                NFT_CONTRACT,
+                `${SET_APPROVAL_FOR_ALL_REVOKE.data}00`,
+            ],
+        ] as [string, Address, Hex][])(
+            'keeps %s an unknown call, its spender still named',
+            async (_, to, data) => {
+                const { reviewed, summary, view } = await reviewOne(
+                    unsigned({ ...APPROVE, to, data }),
+                    CONTEXT,
+                )
+
+                expect(summary.kind).toBe('contract-call')
+                expect(view).not.toHaveProperty('call')
+                expect(reviewed.warnings).toEqual([
+                    expect.objectContaining({ type: 'unknown-contract' }),
+                ])
+                expect(
+                    ethereumReviewedAddresses(toEthereumNative(view)).map(
+                        ({ address }) => address,
+                    ),
+                ).toEqual([SPENDER, to])
+            },
+        )
+
+        it('keeps an approve to the zero address an unknown call', async () => {
+            const data = encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'approve',
+                args: [zeroAddress, 7n],
+            })
+            const { reviewed, summary } = await reviewOne(
+                unsigned({ ...APPROVE, to: NFT_CONTRACT, data: `${data}00` }),
+                CONTEXT,
+            )
+
+            expect(summary.kind).toBe('contract-call')
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({ type: 'unknown-contract' }),
+            ])
+        })
+
+        it('keeps a token transfer an unknown call while contractDecoding is on, its recipient still named', async () => {
+            const { reviewed, summary, view } = await reviewOne(
+                unsigned({
+                    ...TOKEN_TRANSFER,
+                    data: `${TOKEN_TRANSFER.data as Hex}00`,
+                }),
+                DECODING,
+            )
+
+            expect(summary.kind).toBe('contract-call')
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({ type: 'unknown-contract' }),
+            ])
+            expect(
+                ethereumReviewedAddresses(toEthereumNative(view)),
+            ).toContainEqual({ address: RECIPIENT, role: 'token-recipient' })
+        })
+
+        it('keeps an approval that sends ether an unknown call, its spender still named', async () => {
+            const { reviewed, summary, view } = await reviewOne(
+                unsigned({ ...APPROVE, value: 1n }),
+                CONTEXT,
+            )
+
+            expect(summary).toMatchObject({
+                kind: 'contract-call',
+                amount: { value: new Decimal(1) },
+            })
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({ type: 'unknown-contract' }),
+            ])
+            expect(
+                ethereumReviewedAddresses(toEthereumNative(view)),
+            ).toContainEqual({ address: SPENDER, role: 'spender' })
         })
     })
 

@@ -79,6 +79,8 @@ import {
     approvalWarningOf,
     decodeEvmStandardCall,
     isEvmApprovalCall,
+    isEvmRevocationCall,
+    readEvmApprovalCall,
     standardCallSummary,
 } from './standard-calls'
 import {
@@ -435,6 +437,18 @@ const permit2RevocationOf = (call: Call): Optional<EvmStandardCall> => {
         : undefined
 }
 
+// A loose encoding proves nothing, so it may add a warning but never drop the
+// unknown-call one: a revocation, by either token standard's reading, stays
+// unknown, as does a call sending ether, which an approval's review doesn't show.
+const looseGrantOf = (call: Call): Optional<EvmStandardCall> => {
+    const approval = call.value === 0n ? readEvmApprovalCall(call) : undefined
+    return approval &&
+        !isEvmRevocationCall(approval) &&
+        !isEvmRevocationCall(approval, true)
+        ? approval
+        : undefined
+}
+
 // `eip155ChainId` is unset where the network is unknown: with no chain there is
 // no registry to look the target up in.
 const contractCallView = (
@@ -448,6 +462,7 @@ const contractCallView = (
             : undefined
     const standard =
         decodeEvmStandardCall(call) ??
+        (call.mined ? undefined : looseGrantOf(call)) ??
         (known?.kind === 'uniswap-permit2'
             ? permit2RevocationOf(call)
             : undefined)
