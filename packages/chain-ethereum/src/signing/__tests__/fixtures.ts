@@ -215,6 +215,54 @@ export const ERC721_PERMIT_TYPED_DATA = {
     },
 }
 
+// EIP-3009, as USDC verifies it: 5,000 USDC to PERMIT_SPENDER.
+export const TRANSFER_AUTHORIZATION_TYPED_DATA = {
+    domain: EIP2612_PERMIT_TYPED_DATA.domain,
+    types: {
+        TransferWithAuthorization: [
+            { name: 'from', type: 'address' },
+            { name: 'to', type: 'address' },
+            { name: 'value', type: 'uint256' },
+            { name: 'validAfter', type: 'uint256' },
+            { name: 'validBefore', type: 'uint256' },
+            { name: 'nonce', type: 'bytes32' },
+        ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message: {
+        from: SENDER,
+        to: PERMIT_SPENDER,
+        value: '5000000000',
+        validAfter: '0',
+        validBefore: PERMIT_DEADLINE_30D,
+        nonce: `0x${'11'.repeat(32)}`,
+    },
+}
+
+// Uniswap v4's position manager: every position to one operator.
+export const PERMIT_FOR_ALL_TYPED_DATA = {
+    domain: {
+        name: 'Uniswap v4 Positions NFT',
+        chainId: 1,
+        verifyingContract: PERMIT_POSITIONS,
+    },
+    types: {
+        PermitForAll: [
+            { name: 'operator', type: 'address' },
+            { name: 'approved', type: 'bool' },
+            { name: 'nonce', type: 'uint256' },
+            { name: 'deadline', type: 'uint256' },
+        ],
+    },
+    primaryType: 'PermitForAll',
+    message: {
+        operator: PERMIT_SPENDER,
+        approved: true,
+        nonce: '0',
+        deadline: PERMIT_DEADLINE_30D,
+    },
+}
+
 /** A Permit2 `PermitSingle` without its `sigDeadline`, so it reads as no known permit. */
 export const PERMIT2_SINGLE_NO_DEADLINE_TYPED_DATA = {
     ...PERMIT2_SINGLE_TYPED_DATA,

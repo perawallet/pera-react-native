@@ -18,7 +18,9 @@ import {
     ERC721_PERMIT_TYPED_DATA,
     MAIL_TYPED_DATA,
     PERMIT2_SINGLE_TYPED_DATA,
+    PERMIT_FOR_ALL_TYPED_DATA,
     SENDER,
+    TRANSFER_AUTHORIZATION_TYPED_DATA,
 } from '../../signing/__tests__/fixtures'
 import {
     MAX_MESSAGE_LENGTH,
@@ -271,6 +273,8 @@ describe('validateEthereumMessagePayload: typed-data chain', () => {
             },
         ],
         ['an ERC-721 permit', ERC721_PERMIT_TYPED_DATA],
+        ['a PermitForAll', PERMIT_FOR_ALL_TYPED_DATA],
+        ['a transfer authorization', TRANSFER_AUTHORIZATION_TYPED_DATA],
         [
             'an ERC-721 permit with a token id past uint256',
             {
@@ -296,6 +300,8 @@ describe('validateEthereumMessagePayload: typed-data chain', () => {
         ['an EIP-2612 permit', EIP2612_PERMIT_TYPED_DATA],
         ['a DAI-style permit', DAI_PERMIT_TYPED_DATA],
         ['an ERC-721 permit', ERC721_PERMIT_TYPED_DATA],
+        ['a PermitForAll', PERMIT_FOR_ALL_TYPED_DATA],
+        ['a transfer authorization', TRANSFER_AUTHORIZATION_TYPED_DATA],
     ])('accepts %s bound to the connected chain', (_name, permit) => {
         expect(validate('sign-typed-data', [SENDER, permit]).ok).toBe(true)
     })
@@ -327,6 +333,8 @@ describe('validateEthereumMessagePayload: typed-data chain', () => {
             ['a Permit2 permit', PERMIT2_SINGLE_TYPED_DATA],
             ['a DAI-style permit', DAI_PERMIT_TYPED_DATA],
             ['an ERC-721 permit', ERC721_PERMIT_TYPED_DATA],
+            ['a PermitForAll', PERMIT_FOR_ALL_TYPED_DATA],
+            ['a transfer authorization', TRANSFER_AUTHORIZATION_TYPED_DATA],
         ])('refuses %s whose type omits chainId', (_name, permit) => {
             const messages = new Map([
                 [
@@ -415,6 +423,8 @@ describe('validateEthereumMessagePayload: typed-data verifyingContract', () => {
         ['a Permit2 permit', PERMIT2_SINGLE_TYPED_DATA],
         ['a DAI-style permit', DAI_PERMIT_TYPED_DATA],
         ['an ERC-721 permit', ERC721_PERMIT_TYPED_DATA],
+        ['a PermitForAll', PERMIT_FOR_ALL_TYPED_DATA],
+        ['a transfer authorization', TRANSFER_AUTHORIZATION_TYPED_DATA],
     ])(
         'refuses %s whose signed domain binds no verifyingContract',
         (_name, permit) => {

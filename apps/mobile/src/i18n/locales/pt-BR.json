@@ -4069,7 +4069,11 @@
             "allow_title": "Permitir que {{spender}} use seus {{asset}}",
             "allow_title_assets": "Permitir que {{spender}} use seus ativos",
             "allow_title_unknown": "Permitir que outro endereço use seus {{asset}}",
-            "allow_title_unknown_assets": "Permitir que outro endereço use seus ativos"
+            "allow_title_unknown_assets": "Permitir que outro endereço use seus ativos",
+            "recipient_caption": "Destinatário: {{address}}",
+            "transfer_warning": "Esta assinatura permite que este valor seja enviado da sua conta uma vez, sem pedir sua confirmação de novo.",
+            "transfer_title": "Permitir uma transferência dos seus {{asset}}",
+            "transfer_title_assets": "Permitir uma transferência dos seus ativos"
         },
         "collection_approval": {
             "warning": "Isso permite que o operador transfira todos os itens que você tem nesta coleção, inclusive os que receber depois, até você revogar.",

@@ -55,8 +55,10 @@ import {
     MAIL_TYPED_DATA,
     PERMIT2_SINGLE_TYPED_DATA,
     PERMIT2_SINGLE_UNLIMITED_TYPED_DATA,
+    PERMIT_FOR_ALL_TYPED_DATA,
     SENDER,
     SIGNER_KEY_PAIR_ID,
+    TRANSFER_AUTHORIZATION_TYPED_DATA,
     VIEM_HELLO_WORLD,
     VIEM_MAIL,
     vectorSignature,
@@ -700,6 +702,53 @@ describe('Flow: an eip155 dApp asks for a message signature', () => {
         fireEvent.click(screen.getByTestId(REJECT_BUTTON))
         await answerOf(walletKit)
     })
+
+    it.each([
+        [
+            'a TransferWithAuthorization',
+            TRANSFER_AUTHORIZATION_TYPED_DATA,
+            'signing.spend_approval.transfer_title',
+            true,
+        ],
+        [
+            'a PermitForAll',
+            PERMIT_FOR_ALL_TYPED_DATA,
+            'signing.spend_approval.allow_title_unknown_assets',
+            false,
+        ],
+    ])(
+        'Given a connected session, when the dApp sends %s, then the review says what it moves and to whom instead of the generic warning',
+        async (_, typedData, title, hasAmount) => {
+            pinClockToPermitFixtures()
+            const walletKit = await connectSession()
+
+            send(walletKit, 'eth_signTypedData_v4', [
+                SENDER,
+                JSON.stringify(typedData),
+            ])
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId(SPEND_APPROVAL_WARNING),
+                    ).toBeTruthy(),
+                { timeout: 15_000 },
+            )
+
+            expect(screen.queryByTestId(TYPED_DATA_WARNING)).toBeNull()
+            expect(
+                screen.getByTestId('message-signing-spend-approval-title')
+                    .textContent,
+            ).toContain(title)
+            expect(
+                screen.getByTestId(SPEND_APPROVAL_SPENDER).textContent,
+            ).toContain('0x7099...79C8')
+            expect(!!screen.queryByTestId(SPEND_APPROVAL_AMOUNT)).toBe(
+                hasAmount,
+            )
+            fireEvent.click(screen.getByTestId(REJECT_BUTTON))
+            await answerOf(walletKit)
+        },
+    )
 
     it('Given a message awaiting review, when the user cancels, then the dApp is answered 4001 and nothing is signed', async () => {
         const walletKit = await connectSession()

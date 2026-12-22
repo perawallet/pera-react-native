@@ -39,13 +39,14 @@ export const SpendAllowanceRow = ({
 }: SpendAllowanceRowProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
+    const { nft, isEntireCollection } = allowance
     const { asset, value, isLoading } = useBaseUnitsAmount(
-        allowance.assetRef.assetId,
+        isEntireCollection ? '' : allowance.assetRef.assetId,
         allowance.amount,
         scope,
     )
-    const { nft } = allowance
-    const isUnlimited = !nft && allowance.amount === undefined
+    const isUnlimited =
+        !nft && !isEntireCollection && allowance.amount === undefined
     const symbol =
         asset?.unitName ??
         truncateAddressOn(scope.chainId, allowance.assetRef.assetId)
@@ -54,7 +55,11 @@ export const SpendAllowanceRow = ({
         <>
             <KeyValueRow
                 testID={`message-signing-spend-approval-asset-${index}`}
-                title={t('transactions.common.asset')}
+                title={t(
+                    isEntireCollection
+                        ? 'signing.collection_approval.collection_label'
+                        : 'transactions.common.asset',
+                )}
             >
                 <PWView style={styles.asset}>
                     {nft ? (
@@ -76,7 +81,7 @@ export const SpendAllowanceRow = ({
                     />
                 </PWView>
             </KeyValueRow>
-            {!nft && (
+            {!nft && !isEntireCollection && (
                 <KeyValueRow
                     testID={`message-signing-spend-approval-amount-${index}`}
                     title={t('transactions.common.amount')}

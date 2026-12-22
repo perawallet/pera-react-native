@@ -82,6 +82,19 @@ describe('useSpendApprovalTitle', () => {
         )
     })
 
+    it('titles a one-time transfer as a transfer of the token', () => {
+        const transfer = approval({ knownSpender: ROUTER, isTransfer: true })
+
+        expect(titleOf(transfer)).toBe(
+            'signing.spend_approval.transfer_title|{"asset":"TSLAx"}',
+        )
+
+        mockUseSingleAssetDetailsQuery.mockReturnValue({ data: undefined })
+        expect(titleOf(transfer)).toBe(
+            'signing.spend_approval.transfer_title_assets|{}',
+        )
+    })
+
     it('falls back to your assets for a batch, an NFT, or a token with no record yet', () => {
         const nft: SpendAllowance = {
             ...token('0xpositions/7'),

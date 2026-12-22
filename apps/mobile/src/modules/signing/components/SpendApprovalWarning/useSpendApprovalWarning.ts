@@ -51,6 +51,7 @@ export type SpendApprovalContext = {
 
 export type UseSpendApprovalWarningResult = {
     rows: SpendApprovalWarningRow[]
+    spenderLabelKey: I18nKey
     /** When the allowance lapses, or "Never". */
     deadlineText: string
     /** Set for a permit whose signature has its own deadline apart from the allowance's. */
@@ -125,6 +126,35 @@ const KNOWN_SPENDER_COPY: Partial<Record<SpendRowType, RowCopy>> = {
     },
 }
 
+type SpenderCopy = { label: I18nKey; caption: I18nKey; message?: I18nKey }
+
+const SPENDER_COPY: SpenderCopy = {
+    label: i18nKey('signing.spend_approval.spender_label'),
+    caption: i18nKey('signing.spend_approval.spender_caption'),
+}
+
+const TRANSFER_COPY: SpenderCopy = {
+    label: i18nKey('signing.address_safety.role.recipient'),
+    caption: i18nKey('signing.spend_approval.recipient_caption'),
+    message: i18nKey('signing.spend_approval.transfer_warning'),
+}
+
+const COLLECTION_COPY: SpenderCopy = {
+    label: i18nKey('signing.collection_approval.operator_label'),
+    caption: i18nKey('signing.collection_approval.operator_caption'),
+    message: i18nKey('signing.collection_approval.warning'),
+}
+
+const spenderCopyOf = ({
+    isTransfer,
+    allowances,
+}: SpendApproval): SpenderCopy => {
+    if (isTransfer) return TRANSFER_COPY
+    return allowances.some(allowance => allowance.isEntireCollection)
+        ? COLLECTION_COPY
+        : SPENDER_COPY
+}
+
 export const useSpendApprovalWarning = (
     approval: SpendApproval,
     { requestKind, source, verifiedOrigin }: SpendApprovalContext,
@@ -147,17 +177,26 @@ export const useSpendApprovalWarning = (
                   verifiedOrigin,
               )
             : undefined
+        const copy = spenderCopyOf(approval)
+        // The well-known contract copy is about a token it may only move when
+        // asked, which neither a payment nor a whole collection is.
         const isTrusted =
-            !!knownSpender && !mismatchedSite && !isFlaggedByVerify(source)
+            copy === SPENDER_COPY &&
+            !!knownSpender &&
+            !mismatchedSite &&
+            !isFlaggedByVerify(source)
         const isNftOnly = allowances.every(allowance => !!allowance.nft)
         const types: SpendRowType[] = ['spend']
         const isUnlimited = allowances.some(
-            allowance => allowance.amount === undefined,
+            allowance =>
+                allowance.amount === undefined && !allowance.isEntireCollection,
         )
         if (isUnlimited) {
             types.push('unlimited')
         }
-        if (isLongLived) {
+        if (isLongLived && approval.isTransfer) {
+            types.push('long-lived-signature')
+        } else if (isLongLived) {
             types.push(deadline === undefined ? 'no-expiry' : 'long-lived')
         }
         if (signature?.isLongLived) {
@@ -165,6 +204,7 @@ export const useSpendApprovalWarning = (
         }
 
         const spendMessage = (defaultMessage: I18nKey): I18nKey => {
+            if (copy.message) return copy.message
             if (isNftOnly) return NFT_SPEND_MESSAGE
             return requestKind === 'transaction'
                 ? TRANSACTION_SPEND_MESSAGE
@@ -180,7 +220,7 @@ export const useSpendApprovalWarning = (
                     message: t(known.message, { name: knownSpender.name }),
                     caption:
                         type === 'spend'
-                            ? t('signing.spend_approval.spender_caption', {
+                            ? t(copy.caption, {
                                   address: spender,
                               })
                             : undefined,
@@ -194,7 +234,7 @@ export const useSpendApprovalWarning = (
                 emphasis: emphasis ? t(emphasis) : undefined,
                 caption:
                     type === 'spend'
-                        ? t('signing.spend_approval.spender_caption', {
+                        ? t(copy.caption, {
                               address: spender,
                           })
                         : undefined,
@@ -227,6 +267,7 @@ export const useSpendApprovalWarning = (
 
         return {
             rows,
+            spenderLabelKey: copy.label,
             deadlineText: dateText(deadline),
             ...(signature && {
                 signatureDeadlineText: dateText(signature.deadline),

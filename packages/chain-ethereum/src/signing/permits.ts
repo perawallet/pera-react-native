@@ -52,6 +52,20 @@ const ERC721_PERMIT: readonly Field[] = [
     ['nonce', 'uint256'],
     ['deadline', 'uint256'],
 ]
+const PERMIT_FOR_ALL: readonly Field[] = [
+    ['operator', 'address'],
+    ['approved', 'bool'],
+    ['nonce', 'uint256'],
+    ['deadline', 'uint256'],
+]
+const TRANSFER_AUTHORIZATION: readonly Field[] = [
+    ['from', 'address'],
+    ['to', 'address'],
+    ['value', 'uint256'],
+    ['validAfter', 'uint256'],
+    ['validBefore', 'uint256'],
+    ['nonce', 'bytes32'],
+]
 const STRUCTS: Record<string, readonly Field[]> = {
     PermitDetails: [
         ['token', 'address'],
@@ -167,8 +181,16 @@ const toNftAllowance = (
     }
 }
 
+const toCollectionAllowance = (contract: unknown): Optional<TokenAllowance> => {
+    const assetId = toAddress(contract)
+    return assetId === undefined
+        ? undefined
+        : { assetId, isEntireCollection: true }
+}
+
 type Parsed = {
     spender: unknown
+    isTransfer?: true
     allowances: Optional<TokenAllowance>[]
     /** Unix seconds the allowance lapses; undefined when it can't be read. */
     expiry: Optional<bigint>
@@ -219,7 +241,39 @@ const parseErc721Permit = (
     signature: { deadline: toUint(message.deadline) },
 })
 
+// Uniswap v4's position manager: approves the operator for every position.
+const parsePermitForAll = (
+    message: Record<string, unknown>,
+    contract: unknown,
+): Parsed => ({
+    spender: message.operator,
+    allowances:
+        message.approved === true ? [toCollectionAllowance(contract)] : [],
+    ...LASTING,
+    signature: { deadline: toUint(message.deadline) },
+})
+
+// EIP-3009: the exact amount moves once, so no amount reads as unlimited.
+const parseTransferAuthorization = (
+    message: Record<string, unknown>,
+    token: unknown,
+): Parsed => {
+    const assetId = toAddress(token)
+    const value = toUint(message.value)
+    return {
+        spender: message.to,
+        isTransfer: true,
+        allowances: [
+            assetId === undefined || value === undefined
+                ? undefined
+                : { assetId, amount: new Decimal(value.toString()) },
+        ],
+        expiry: toUint(message.validBefore),
+    }
+}
+
 type PermitShape = {
+    primaryType: string
     fields: readonly Field[]
     parse: (
         message: Record<string, unknown>,
@@ -228,9 +282,24 @@ type PermitShape = {
 }
 
 const PERMIT_SHAPES: readonly PermitShape[] = [
-    { fields: EIP2612_PERMIT, parse: parsePermit },
-    { fields: DAI_PERMIT, parse: parseDaiPermit },
-    { fields: ERC721_PERMIT, parse: parseErc721Permit },
+    { primaryType: 'Permit', fields: EIP2612_PERMIT, parse: parsePermit },
+    { primaryType: 'Permit', fields: DAI_PERMIT, parse: parseDaiPermit },
+    { primaryType: 'Permit', fields: ERC721_PERMIT, parse: parseErc721Permit },
+    {
+        primaryType: 'PermitForAll',
+        fields: PERMIT_FOR_ALL,
+        parse: parsePermitForAll,
+    },
+    {
+        primaryType: 'TransferWithAuthorization',
+        fields: TRANSFER_AUTHORIZATION,
+        parse: parseTransferAuthorization,
+    },
+    {
+        primaryType: 'ReceiveWithAuthorization',
+        fields: TRANSFER_AUTHORIZATION,
+        parse: parseTransferAuthorization,
+    },
 ]
 
 const parsePermit2 = (
@@ -301,11 +370,12 @@ const recogniseTypedData = (
         types.EIP712Domain,
     )
 
-    if (primaryType === 'Permit') {
-        const permit = PERMIT_SHAPES.find(({ fields }) =>
-            matches(types.Permit, fields),
-        )
-        if (!permit) return undefined
+    const permit = PERMIT_SHAPES.find(
+        candidate =>
+            candidate.primaryType === primaryType &&
+            matches(types[primaryType], candidate.fields),
+    )
+    if (permit) {
         // The token is the contract that verifies the signature.
         return verifyingContract === undefined
             ? { isBound: false }
@@ -337,7 +407,7 @@ const recogniseTypedData = (
         : undefined
 }
 
-/** EIP-2612, DAI-style or ERC-721 `Permit`, or Permit2 typed data, complete or not, bound to a token or not. Never throws. */
+/** EIP-2612, DAI-style or ERC-721 `Permit`, `PermitForAll`, EIP-3009 transfer authorization or Permit2 typed data, complete or not, bound to a token or not. Never throws. */
 export const isPermitTypedData = (typedData: unknown): boolean => {
     try {
         return (
@@ -361,8 +431,9 @@ export const isUnboundPermitTypedData = (typedData: unknown): boolean => {
 }
 
 /**
- * Recognises EIP-2612, DAI-style or ERC-721 `Permit`, or Permit2 typed data that
- * lets `spender` move the signer's tokens or NFT. `now` is Unix ms. Never throws;
+ * Recognises EIP-2612, DAI-style or ERC-721 `Permit`, `PermitForAll`, EIP-3009
+ * transfer authorization or Permit2 typed data that lets `spender` move, or be
+ * paid, the signer's tokens or NFTs. `now` is Unix ms. Never throws;
  * anything it doesn't match exactly yields `undefined`.
  */
 export const spendApprovalOf = (
@@ -401,6 +472,7 @@ export const spendApprovalOf = (
         return {
             spender,
             ...(knownSpender && { knownSpender }),
+            ...(parsed.isTransfer && { isTransfer: true }),
             allowances: (parsed.allowances as TokenAllowance[]).map(
                 ({ assetId, ...allowance }) => ({
                     ...allowance,

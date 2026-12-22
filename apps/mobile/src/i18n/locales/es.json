@@ -4053,7 +4053,11 @@
             "allow_title": "Permitir que {{spender}} use tus {{asset}}",
             "allow_title_assets": "Permitir que {{spender}} use tus activos",
             "allow_title_unknown": "Permitir que otra dirección use tus {{asset}}",
-            "allow_title_unknown_assets": "Permitir que otra dirección use tus activos"
+            "allow_title_unknown_assets": "Permitir que otra dirección use tus activos",
+            "recipient_caption": "Destinatario: {{address}}",
+            "transfer_warning": "Esta firma permite enviar esta cantidad desde tu cuenta una vez, sin volver a preguntarte.",
+            "transfer_title": "Permitir una transferencia de tus {{asset}}",
+            "transfer_title_assets": "Permitir una transferencia de tus activos"
         },
         "collection_approval": {
             "warning": "Esto permite al operador transferir todos los artículos que tienes en esta colección, incluidos los que recibas después, hasta que lo revoques.",

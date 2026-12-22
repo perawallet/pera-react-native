@@ -4053,7 +4053,11 @@
             "allow_title": "Allow {{spender}} to use your {{asset}}",
             "allow_title_assets": "Allow {{spender}} to use your assets",
             "allow_title_unknown": "Allow another address to use your {{asset}}",
-            "allow_title_unknown_assets": "Allow another address to use your assets"
+            "allow_title_unknown_assets": "Allow another address to use your assets",
+            "recipient_caption": "Recipient: {{address}}",
+            "transfer_warning": "This signature lets this amount be sent out of your account once, without asking you again.",
+            "transfer_title": "Allow a transfer of your {{asset}}",
+            "transfer_title_assets": "Allow a transfer of your assets"
         },
         "collection_approval": {
             "warning": "This lets the operator transfer every item you hold in this collection, including ones you get later, until you revoke it.",

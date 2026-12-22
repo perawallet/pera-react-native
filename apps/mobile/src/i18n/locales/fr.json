@@ -4053,7 +4053,11 @@
             "allow_title": "Autoriser {{spender}} à utiliser vos {{asset}}",
             "allow_title_assets": "Autoriser {{spender}} à utiliser vos actifs",
             "allow_title_unknown": "Autoriser une autre adresse à utiliser vos {{asset}}",
-            "allow_title_unknown_assets": "Autoriser une autre adresse à utiliser vos actifs"
+            "allow_title_unknown_assets": "Autoriser une autre adresse à utiliser vos actifs",
+            "recipient_caption": "Destinataire : {{address}}",
+            "transfer_warning": "Cette signature permet d’envoyer ce montant depuis votre compte une seule fois, sans vous redemander votre accord.",
+            "transfer_title": "Autoriser un transfert de vos {{asset}}",
+            "transfer_title_assets": "Autoriser un transfert de vos actifs"
         },
         "collection_approval": {
             "warning": "Cela permet à l'opérateur de transférer tous les éléments que vous détenez dans cette collection, y compris ceux que vous recevrez plus tard, jusqu'à ce que vous révoquiez cette autorisation.",
