@@ -42,16 +42,18 @@ describe('useHoldingsRefreshStore', () => {
         expect(useHoldingsRefreshStore.getState()).toBe(before)
     })
 
-    it('clears both maps on reset', () => {
+    it('clears every map on reset', () => {
         const store = useHoldingsRefreshStore.getState()
         store.setHoldingsRefreshFailed(BASE, '0xA', true)
         store.setCollectiblesRefreshFailed(BASE, '0xA', true)
+        store.setFirstReadFailed(BASE, '0xA', true)
 
         store.resetState()
 
         expect(useHoldingsRefreshStore.getState()).toMatchObject({
             failed: {},
             collectiblesFailed: {},
+            firstReadFailed: {},
         })
     })
 })

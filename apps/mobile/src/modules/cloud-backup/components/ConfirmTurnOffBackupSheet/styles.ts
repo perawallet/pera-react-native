@@ -22,6 +22,11 @@ export const useStyles = makeStyles(theme => ({
         textAlign: 'center',
         marginBottom: theme.spacing.lg,
     },
+    partialNotice: {
+        textAlign: 'center',
+        color: theme.colors.textGray,
+        marginBottom: theme.spacing.lg,
+    },
     accounts: {
         gap: theme.spacing.md,
     },
