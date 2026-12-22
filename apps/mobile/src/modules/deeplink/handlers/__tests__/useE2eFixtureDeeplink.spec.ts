@@ -215,6 +215,8 @@ describe('useE2eFixtureDeeplink', () => {
     })
 
     it('changes nothing while navigation is not mounted yet', () => {
+        // The retry timer would otherwise outlive this test and reset navigation in a later one.
+        vi.useFakeTimers()
         mockIsReady.mockReturnValue(false)
         const { result } = renderHook(() => useE2eFixtureDeeplink())
 
@@ -222,6 +224,7 @@ describe('useE2eFixtureDeeplink', () => {
 
         expect(mockReplaceAllContacts).not.toHaveBeenCalled()
         expect(mockReset).not.toHaveBeenCalled()
+        vi.useRealTimers()
     })
 
     it('switches to the test networks before a wallet exists, staying on the screen', () => {
