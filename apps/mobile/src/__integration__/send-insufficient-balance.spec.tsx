@@ -205,4 +205,28 @@ describe('Flow: Send an ASA without enough ALGO to fund the receiver inbox', () 
         })
         expect(screen.queryByTestId('send_insufficient_balance')).toBeNull()
     })
+
+    it('Given the ARC-59 summary request fails, when the user retries it, then the error gives way to the summary', async () => {
+        server.use(
+            mockSenderAlgo(5_000_000),
+            http.get(
+                `*/v1/asa-inboxes/summary/send-flow/${EXTERNAL_RECEIVER}/${USDC_TEST_ASSET_ID}/`,
+                () => new HttpResponse(null, { status: 400 }),
+                { once: true },
+            ),
+        )
+
+        await sendAsaToExternalReceiver()
+
+        fireEvent.click(
+            await screen.findByText('common.retry.label', undefined, {
+                timeout: 5000,
+            }),
+        )
+
+        await findEnabledByTestId('asset_inbox_send_confirm_slide', {
+            timeout: 5000,
+        })
+        expect(screen.queryByText('common.retry.label')).toBeNull()
+    })
 })
