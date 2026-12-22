@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "Está tardando demasiado",
-                "body": "Pera está tardando más de lo habitual en iniciarse. Toca «Reintentar» para reiniciarla. Si no funciona, cierra la app por completo y vuelve a abrirla.\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse."
+                "body": "Pera está tardando más de lo habitual en iniciarse. Toca «Reintentar» para reiniciarla. Si no funciona, cierra la app por completo y vuelve a abrirla.\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse.",
+                "keep_waiting": "Seguir esperando"
             }
         }
     },

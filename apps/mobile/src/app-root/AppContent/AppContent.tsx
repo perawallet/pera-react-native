@@ -42,6 +42,7 @@ export const AppContent = () => {
         initError,
         isUpdatingData,
         retryBootstrap,
+        keepWaiting,
     } = useAppBootstrap()
 
     useSystemBarsAppearance(isDarkMode)
@@ -57,6 +58,7 @@ export const AppContent = () => {
                     <LaunchErrorScreen
                         initError={initError}
                         onRetry={retryBootstrap}
+                        onKeepWaiting={keepWaiting}
                     />
                 </SafeAreaProvider>
             </ThemeProvider>

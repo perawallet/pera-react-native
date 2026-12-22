@@ -95,6 +95,8 @@ export type UseAppBootstrapResult = {
     /** An app update is migrating the local database, which can take a while. */
     isUpdatingData: boolean
     retryBootstrap: () => void
+    /** Dismisses 'stalled' until the running step passes the limit again. */
+    keepWaiting: () => void
 }
 
 // Ceiling on how long the splash may stay up once bootstrap has finished, for
@@ -171,11 +173,13 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     const [initError, setInitError] = useState<Nullable<AppInitError>>(null)
     const [isUpdatingData, setIsUpdatingData] = useState(false)
     const [retryNonce, setRetryNonce] = useState(0)
+    const [waitNonce, setWaitNonce] = useState(0)
     const provider = usePeraProvider()
 
     // A database upgrade can take minutes, and restarting would interrupt it.
     const hasStalled = useHasStalled(
         !bootstrapped && initError === null && !isUpdatingData,
+        waitNonce,
     )
 
     const retryBootstrap = () => {
@@ -186,6 +190,8 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         setInitError(null)
         setRetryNonce(nonce => nonce + 1)
     }
+
+    const keepWaiting = () => setWaitNonce(nonce => nonce + 1)
 
     useEffect(() => {
         if (bootstrapped) {
@@ -362,5 +368,6 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         initError: initError ?? (hasStalled ? 'stalled' : null),
         isUpdatingData,
         retryBootstrap,
+        keepWaiting,
     }
 }

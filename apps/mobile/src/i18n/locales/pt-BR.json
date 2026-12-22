@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "Está demorando demais",
-                "body": "A Pera está demorando mais do que o normal para iniciar. Toque em “Tentar novamente” para reiniciá-la. Se não resolver, feche o app completamente e abra-o de novo.\n\nNão exclua nem reinstale o app e não limpe os dados dele: as chaves das suas wallets ficam armazenadas neste dispositivo e poderiam ser perdidas."
+                "body": "A Pera está demorando mais do que o normal para iniciar. Toque em “Tentar novamente” para reiniciá-la. Se não resolver, feche o app completamente e abra-o de novo.\n\nNão exclua nem reinstale o app e não limpe os dados dele: as chaves das suas wallets ficam armazenadas neste dispositivo e poderiam ser perdidas.",
+                "keep_waiting": "Continuar esperando"
             }
         }
     },

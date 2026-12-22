@@ -661,6 +661,22 @@ describe('useAppBootstrap', () => {
             expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(1)
         })
 
+        it('goes back to loading for another full limit when asked to keep waiting', async () => {
+            mocks.runKeystoreMaintenance.mockReturnValue(new Promise(() => {}))
+            const { result } = renderHook(() => useAppBootstrap())
+            await advance(STALL_LIMIT_MS)
+
+            act(() => result.current.keepWaiting())
+
+            expect(result.current.initError).toBeNull()
+            await advance(STALL_LIMIT_MS - 1)
+            expect(result.current.initError).toBeNull()
+            await advance(1)
+            expect(result.current.initError).toBe('stalled')
+            expect(mocks.restartApp).not.toHaveBeenCalled()
+            expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(1)
+        })
+
         it('opens the app when the slow step finishes after the limit', async () => {
             let finish: (value: typeof maintenanceResult) => void = () => {}
             mocks.runKeystoreMaintenance.mockReturnValue(

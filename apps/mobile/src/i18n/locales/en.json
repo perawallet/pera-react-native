@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "Taking Too Long",
-                "body": "Pera is taking longer than usual to start. Tap “Try again” to restart it. If that doesn't help, close the app completely and open it again.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost."
+                "body": "Pera is taking longer than usual to start. Tap “Try again” to restart it. If that doesn't help, close the app completely and open it again.\n\nDo not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost.",
+                "keep_waiting": "Keep waiting"
             }
         }
     },

@@ -262,10 +262,11 @@ describe('Flow: balance-impact summary in the review sheet', () => {
                 expect(
                     screen.queryByTestId('review_preview_unavailable'),
                 ).toBeNull()
+                // The payments show the card before the simulations finish.
+                expect(simulatedGroupSizes.length).toBeGreaterThanOrEqual(2)
             },
             { timeout: 10_000 },
         )
-        expect(simulatedGroupSizes.length).toBeGreaterThanOrEqual(2)
         expect(simulatedGroupSizes.every(sizes => sizes.length === 1)).toBe(
             true,
         )

@@ -169,7 +169,8 @@
             },
             "stalled": {
                 "title": "Çok uzun sürüyor",
-                "body": "Pera’nın başlatılması normalden uzun sürüyor. Yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç.\n\nUygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir."
+                "body": "Pera’nın başlatılması normalden uzun sürüyor. Yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç.\n\nUygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir.",
+                "keep_waiting": "Beklemeye devam et"
             }
         }
     },
