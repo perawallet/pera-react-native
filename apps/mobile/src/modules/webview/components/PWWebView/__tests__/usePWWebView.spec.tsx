@@ -176,6 +176,16 @@ describe('usePWWebView', () => {
         )
     })
 
+    it('keeps geolocation off even when the caller asks for it', () => {
+        const { result } = renderHook(() =>
+            usePWWebView({ ...baseProps, geolocationEnabled: true }),
+        )
+
+        expect(result.current.renderWebView().props).toEqual(
+            expect.objectContaining({ geolocationEnabled: false }),
+        )
+    })
+
     it.each([
         [
             'v1',

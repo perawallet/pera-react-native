@@ -369,9 +369,12 @@ patchedDependencies:
   #   (Android). The held offset is used only until the list resets.
   # Drop once upstream ships a release with both.
   "react-native-draggable-flatlist@4.0.3": patches/react-native-draggable-flatlist@4.0.3.patch
-  # Type-only: 14.0.1 defaults the class's extra-props generic to `undefined`,
+  # Types: 14.0.1 defaults the class's extra-props generic to `undefined`,
   # so `WebViewProps & undefined` is `never` and every JSX prop fails to
   # type-check. 13.x defaulted it to `{}`. Drop once upstream restores it.
+  # Android: a page asking for the camera, microphone or location is refused,
+  # because upstream has no per-site prompt as iOS does. Keep this part when the
+  # type fix above is dropped.
   "react-native-webview@14.0.1": patches/react-native-webview@14.0.1.patch
   # The popup lays out under `html { zoom: 0.85 }`, which `Dimensions` doesn't see:
   # it divides window size by the root's computed zoom (a no-op at 1), in both
