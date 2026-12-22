@@ -713,6 +713,27 @@ describe('ethereumMessageSignerAdapter.plan with a declared EIP712Domain', () =>
         expect(() => adapter.plan(request, context)).toThrow(/binds no chain/)
     })
 
+    it.each([
+        ['refuses', 'Order Id'],
+        ['plans', 'Order:Id'],
+    ])('%s typed data whose primary type is %j', (outcome, primaryType) => {
+        const request = typedDataMessageRequest(MAINNET, SENDER, {
+            domain: { name: 'Fixture', chainId: 1 },
+            types: { [primaryType]: [{ name: 'id', type: 'uint256' }] },
+            primaryType,
+            message: { id: '1' },
+        })
+        const plan = () => adapter.plan(request, context)
+
+        if (outcome === 'refuses') {
+            expect(plan).toThrow('The typed-data message payload is malformed')
+            expect(adapter.describe(request).kind).toBe('raw')
+        } else {
+            expect(plan()).toHaveLength(1)
+            expect(adapter.describe(request).kind).toBe('typed-data')
+        }
+    })
+
     it('refuses a domain-only signature, which binds no message', () => {
         const request = typedDataMessageRequest(MAINNET, SENDER, {
             ...MAIL_TYPED_DATA,

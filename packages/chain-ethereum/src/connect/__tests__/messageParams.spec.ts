@@ -467,6 +467,27 @@ describe('validateEthereumMessagePayload: typed-data values', () => {
     })
 })
 
+describe('validateEthereumMessagePayload: typed-data names', () => {
+    it.each([
+        ['Order Id', false],
+        ['Order:Id', true],
+    ])('given a primary type of %j answers ok: %s', (primaryType, ok) => {
+        const typedData = {
+            domain: MAIL_TYPED_DATA.domain,
+            types: { [primaryType]: [{ name: 'id', type: 'uint256' }] },
+            primaryType,
+            message: { id: '1' },
+        }
+
+        const result = validate('sign-typed-data', [
+            SENDER,
+            JSON.stringify(typedData),
+        ])
+
+        expect(result.ok).toBe(ok)
+    })
+})
+
 describe('validateEthereumMessagePayload: session accounts', () => {
     it.each([
         ['sign-message', ['0x68656c6c6f', SENDER]],
