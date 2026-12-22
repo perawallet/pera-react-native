@@ -857,6 +857,38 @@ describe('useAccountOptions', () => {
                 },
             }
 
+            it.each([
+                ['mainnet', undefined],
+                [
+                    'testnet, while mainnet is selected',
+                    { chainId: 'algorand', networkId: 'testnet' },
+                ],
+            ] as const)(
+                'refuses removal while another account is rekeyed to its Algorand address on %s',
+                (_network, scope) => {
+                    seedAuthority('SOMEOTHERADDRESS', 'HDALGOADDRESS', scope)
+                    mockAllAccounts.mockReturnValue([
+                        evmFirstAccount,
+                        {
+                            ...algo25Account,
+                            id: 'acc-rekeyed',
+                            chains: {
+                                algorand: { address: 'SOMEOTHERADDRESS' },
+                            },
+                        },
+                    ])
+                    const { result } = render(evmFirstAccount)
+
+                    act(() => result.current.handleConfirmRemove())
+
+                    expect(mockRemoveAccount).not.toHaveBeenCalled()
+                    expect(mockErrorToast).toHaveBeenCalledWith(
+                        'account_options.remove_rekey_error_title',
+                        'account_options.remove_rekey_error_message',
+                    )
+                },
+            )
+
             it('keeps view-passphrase on the chain that backs the phrase up', () => {
                 const { result } = render(evmFirstAccount)
 
