@@ -1614,6 +1614,12 @@
                 "body": "We couldn't confirm whether your transaction went through. Wait a moment and check your transaction history before trying again."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Request status unknown",
+                "body": "We couldn't confirm whether your signing request was created. Wait a moment and check your inbox before trying again."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Invalid Link",
             "invalid_url_body": "The detected link does not appear to be valid. Please check the link and try again.",

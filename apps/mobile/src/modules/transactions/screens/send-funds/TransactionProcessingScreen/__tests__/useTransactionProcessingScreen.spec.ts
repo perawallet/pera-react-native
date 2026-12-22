@@ -28,7 +28,10 @@ import {
 } from '@perawallet/wallet-core-signing'
 import { EvmError, EvmErrorCode } from '@perawallet/wallet-core-chain-ethereum'
 import { algorandBroadcasterAdapter } from '@perawallet/wallet-core-chain-algorand/signing'
-import { navigateToAccountHistory } from '@modules/deeplink/core'
+import {
+    navigateToAccountHistory,
+    navigateToInbox,
+} from '@modules/deeplink/core'
 import {
     useAccountChainStateStore,
     useAllAccounts,
@@ -36,6 +39,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
 import { assetKindOf } from '@perawallet/wallet-core-swaps'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import { BackHandler } from 'react-native'
 
 const mockGoBack = vi.fn()
@@ -108,6 +112,7 @@ vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
 
 vi.mock('@modules/deeplink/core', () => ({
     navigateToAccountHistory: vi.fn(),
+    navigateToInbox: vi.fn(),
 }))
 
 vi.mock('@utils/tabResumeIntent', () => ({
@@ -377,6 +382,17 @@ describe('useTransactionProcessingScreen', () => {
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockOnFinished).toHaveBeenCalled()
         expect(navigateToAccountHistory).toHaveBeenCalled()
+    })
+
+    it('closes the send and opens the inbox when a shared-account request may already exist', async () => {
+        mockExecute.mockRejectedValueOnce(new ProposalOutcomeUnknownError())
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
+        expect(mockGoBack).not.toHaveBeenCalled()
+        expect(mockOnFinished).toHaveBeenCalled()
+        expect(navigateToInbox).toHaveBeenCalled()
     })
 
     it('returns to Confirm when the outcome is unknown but a node did answer', async () => {

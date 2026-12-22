@@ -1614,6 +1614,12 @@
                 "body": "Não foi possível confirmar se sua transação foi concluída. Aguarde um momento e verifique seu histórico de transações antes de tentar novamente."
             }
         },
+        "multisig": {
+            "proposal_unknown": {
+                "title": "Status da solicitação desconhecido",
+                "body": "Não foi possível confirmar se sua solicitação de assinatura foi criada. Aguarde um momento e verifique sua caixa de entrada antes de tentar novamente."
+            }
+        },
         "deeplink": {
             "invalid_url_title": "Link inválido",
             "invalid_url_body": "O link detectado não parece ser válido. Verifique o link e tente novamente.",

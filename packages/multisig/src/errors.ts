@@ -18,6 +18,27 @@ import {
 } from '@perawallet/wallet-core-shared'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 
+/**
+ * The request may already be stored, so a rebuilt one could be signed, and
+ * paid, a second time.
+ */
+export class ProposalOutcomeUnknownError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The sign request may have been created, but its reply was lost',
+            {
+                severity: ErrorSeverity.MEDIUM,
+                category: ErrorCategory.TRANSACTIONS,
+                // The same bytes can land once only, however often they are proposed.
+                retryable: true,
+                titleKey: i18nKey('errors.multisig.proposal_unknown.title'),
+                messageKey: i18nKey('errors.multisig.proposal_unknown.body'),
+            },
+            originalError,
+        )
+    }
+}
+
 export type MultisigValidationCode =
     | 'participant_is_multisig'
     | 'participant_is_watch'

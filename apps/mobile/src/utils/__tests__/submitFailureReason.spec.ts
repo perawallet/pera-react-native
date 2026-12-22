@@ -10,6 +10,7 @@
  limitations under the License
  */
 import { describe, expect, it } from 'vitest'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import {
     SubmissionError,
     UserRejectedSigningError,
@@ -31,6 +32,7 @@ describe('submitFailureReasonOf', () => {
                 nodeError('evm.timeout'),
             ),
         ],
+        ['unconfirmed', new ProposalOutcomeUnknownError()],
         [
             'rejected',
             new SubmissionError(['TX1'], 'rejected-by-node', nodeError()),

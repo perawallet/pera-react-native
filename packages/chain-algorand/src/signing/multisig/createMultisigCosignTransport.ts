@@ -12,6 +12,7 @@
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { assertScopeUnchanged } from '@perawallet/wallet-core-chain-shared'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import { toError } from '@perawallet/wallet-core-shared'
 import {
     TransportError,
@@ -64,6 +65,7 @@ export const createMultisigCosignTransport = (
                     status: response.status,
                 }
             } catch (error) {
+                if (error instanceof ProposalOutcomeUnknownError) throw error
                 const err = toError(error)
                 throw new TransportError(err.message, err)
             }

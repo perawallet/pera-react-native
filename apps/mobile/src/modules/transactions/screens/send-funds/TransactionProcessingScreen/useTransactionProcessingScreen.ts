@@ -38,13 +38,17 @@ import {
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 import { assetKindOf } from '@perawallet/wallet-core-swaps'
+import { ProposalOutcomeUnknownError } from '@perawallet/wallet-core-multisig'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ledgerAppNameFor } from '@perawallet/wallet-core-hardware-wallet'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { bottomSheetNotifier } from '@components/core'
-import { navigateToAccountHistory } from '@modules/deeplink/core'
+import {
+    navigateToAccountHistory,
+    navigateToInbox,
+} from '@modules/deeplink/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -226,6 +230,13 @@ export const useTransactionProcessingScreen =
                         showError(error)
                         onFinishedRef.current?.()
                         navigateToAccountHistory()
+                        return
+                    }
+                    // Confirm would rebuild it as a second request to sign.
+                    if (error instanceof ProposalOutcomeUnknownError) {
+                        showError(error)
+                        onFinishedRef.current?.()
+                        navigateToInbox()
                         return
                     }
                     showError(error, undefined, {
