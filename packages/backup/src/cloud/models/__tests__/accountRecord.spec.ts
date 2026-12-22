@@ -132,6 +132,55 @@ describe('accountRecordEntries', () => {
         expect(read?.payload).toMatchObject({ type, address: entry.address })
     })
 
+    describe('on a watch entry left with the fields of the account it replaced', () => {
+        const damaged = {
+            hardware: {
+                deviceId: 'd',
+                deviceName: 'n',
+                accountIndex: 2,
+                manufacturer: 'ledger',
+                transportType: 'ble',
+            },
+            multisig: {
+                participantAddresses: ['A', 'B'],
+                threshold: 1,
+                version: 1,
+            },
+        }
+        const watched = { chain: 'algorand', type: 'watch', address: 'L' }
+
+        it.each(Object.entries(damaged))(
+            'reads it as the %s account it was',
+            (type, fields) => {
+                const record = recordOf([{ ...watched, ...fields }])
+
+                const [read] = accountRecordEntries(record, readAll)
+
+                expect(read?.payload).toEqual({
+                    ...fields,
+                    type,
+                    address: 'L',
+                    customName: 'Name',
+                    updatedAt: 7,
+                })
+                expect(accountRecordType(record)).toBe(type)
+            },
+        )
+
+        it.each([
+            ['transportType', damaged.hardware],
+            ['version', damaged.multisig],
+        ])('leaves it a watch entry when %s is missing', (field, fields) => {
+            const partial = { ...fields, [field]: undefined }
+            const [read] = accountRecordEntries(
+                recordOf([{ ...watched, ...partial }]),
+                readAll,
+            )
+
+            expect(read?.payload.type).toBe('watch')
+        })
+    })
+
     it('skips an entry the caller cannot restore, and keeps the rest', () => {
         const canRead = ({ chain }: AccountRecordEntry) => chain !== 'ethereum'
 
@@ -326,5 +375,96 @@ describe('mergeAccountRecord', () => {
             'algorand',
             'ethereum',
         ])
+    })
+
+    describe('with a watch account at the address of an account the backup holds', () => {
+        const watching = (
+            chains: { chain: string; address: string }[],
+        ): AccountRecordPayload =>
+            recordOf(chains.map(entry => ({ ...entry, type: 'watch' })))
+
+        it.each([
+            ['algo25', { chain: 'algorand', type: 'algo25', address: 'A' }],
+            ['quantum', { chain: 'algorand', type: 'quantum', address: 'A' }],
+            [
+                'standaloneKey',
+                { chain: 'ethereum', type: 'standaloneKey', address: '0xk' },
+            ],
+            [
+                'hardware',
+                {
+                    chain: 'algorand',
+                    type: 'hardware',
+                    address: 'L',
+                    deviceId: 'd',
+                    deviceName: 'n',
+                    accountIndex: 2,
+                    manufacturer: 'ledger',
+                    transportType: 'ble',
+                },
+            ],
+            [
+                'multisig',
+                {
+                    chain: 'algorand',
+                    type: 'multisig',
+                    address: 'M',
+                    participantAddresses: ['A', 'B'],
+                    threshold: 1,
+                    version: 1,
+                },
+            ],
+        ])('keeps the %s entry as it was', (_type, entry) => {
+            const merged = mergeAccountRecord(
+                recordOf([entry]),
+                watching([{ chain: entry.chain, address: entry.address }]),
+            )
+
+            expect(merged.chains).toEqual([entry])
+        })
+
+        it('adds no watch entry for the same address on another chain', () => {
+            const key = {
+                chain: 'ethereum',
+                type: 'standaloneKey',
+                address: '0xk',
+            }
+
+            const merged = mergeAccountRecord(
+                recordOf([key]),
+                watching([
+                    { chain: 'base', address: '0xk' },
+                    { chain: 'ethereum', address: '0xk' },
+                ]),
+            )
+
+            expect(merged.chains).toEqual([key])
+        })
+
+        it('still adds an address of its own that the backup lacks', () => {
+            const key = { chain: 'algorand', type: 'algo25', address: 'A' }
+
+            const merged = mergeAccountRecord(
+                recordOf([key]),
+                watching([
+                    { chain: 'algorand', address: 'A' },
+                    { chain: 'ethereum', address: '0xw' },
+                ]),
+            )
+
+            expect(merged.chains).toEqual([
+                key,
+                { chain: 'ethereum', type: 'watch', address: '0xw' },
+            ])
+        })
+    })
+
+    it('lets a key account take over a watch entry', () => {
+        const merged = mergeAccountRecord(
+            recordOf([{ chain: 'algorand', type: 'watch', address: 'A' }]),
+            recordOf([{ chain: 'algorand', type: 'algo25', address: 'A' }]),
+        )
+
+        expect(merged.chains[0]?.type).toBe('algo25')
     })
 })
