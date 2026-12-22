@@ -147,7 +147,8 @@ export const applyDeltas = async ({
             !isSettingsItemKey(d.key) &&
             d.status === BackupItemStatus.ACTIVE &&
             (existing?.pendingImport === true ||
-                existing?.status === BackupItemStatus.IGNORED)
+                existing?.status === BackupItemStatus.IGNORED ||
+                existing?.pendingDelete === true)
 
         items[d.key] = {
             ...(existing ?? {

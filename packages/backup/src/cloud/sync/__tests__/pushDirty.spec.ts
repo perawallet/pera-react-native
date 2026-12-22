@@ -245,6 +245,148 @@ describe('pushDirty', () => {
         })
     })
 
+    const queuedWatchDelete = (accountType: string) => ({
+        type: BackupItemType.ACCOUNT,
+        knownVer: 2,
+        baseVer: 2,
+        isDirty: false,
+        pendingDelete: true,
+        pendingDeleteKinds: ['watch'],
+        status: BackupItemStatus.ACTIVE,
+        lastRemoteHash: 'r',
+        localContentHash: 'h',
+        localUpdatedAt: 1,
+        address: 'X',
+        addresses: ['X'],
+        record: {
+            formatVersion: 2,
+            customName: null,
+            chains: [{ chain: 'algorand', type: accountType, address: 'X' }],
+        },
+    })
+
+    it('sends a queued delete of a record that is still only watched', async () => {
+        const deps = baseDeps()
+        const state = createEmptySyncState('b')
+        state.items['account-records/X'] = queuedWatchDelete('watch')
+
+        await pushDirty({ state, localItems: [], deps })
+
+        expect(deps.deleteItem).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        ['the record now signs', 'algo25', false],
+        ['a secret arrived beside it', 'watch', true],
+    ])(
+        'holds a queued delete for review once %s',
+        async (_name, accountType, hasSecret) => {
+            const deps = baseDeps()
+            const state = createEmptySyncState('b')
+            state.items['account-records/X'] = queuedWatchDelete(accountType)
+            if (hasSecret) {
+                state.items['secrets/X'] = {
+                    ...queuedWatchDelete('watch'),
+                    pendingDelete: false,
+                }
+            }
+
+            const next = await pushDirty({ state, localItems: [], deps })
+
+            expect(deps.deleteItem).not.toHaveBeenCalled()
+            expect(next.items['account-records/X']).toMatchObject({
+                status: BackupItemStatus.ACTIVE,
+                pendingDelete: false,
+                pendingImport: true,
+            })
+        },
+    )
+
+    it.each([
+        ['sends', 'hdSeed', 'X', BackupItemStatus.ACTIVE, 1],
+        ['holds, its kind unknown,', null, 'X', BackupItemStatus.ACTIVE, 0],
+        ['holds, the HD record gone,', 'hdSeed', 'X', 'IGNORED', 0],
+        ['holds, only a sibling left,', 'hdSeed', 'Y', 'ACTIVE', 0],
+    ] as const)(
+        '%s a queued watch delete beside a seed filed under its address',
+        async (_name, secretKind, hdAddress, hdStatus, deletes) => {
+            const deps = baseDeps()
+            const state = createEmptySyncState('b')
+            const watched = queuedWatchDelete('watch')
+            state.items['account-records/X'] = watched
+            state.items['account-records/HD'] = {
+                ...watched,
+                pendingDelete: false,
+                status: hdStatus,
+                address: hdAddress,
+                addresses: [hdAddress],
+                record: {
+                    formatVersion: 2,
+                    customName: null,
+                    chains: [
+                        {
+                            chain: 'algorand',
+                            type: 'hdWallet',
+                            address: hdAddress,
+                            seedFirstDerivedAddress: 'X',
+                            publicKey: 'pk',
+                            account: 0,
+                            change: 0,
+                            keyIndex: 0,
+                            derivationType: 0,
+                        },
+                    ],
+                },
+            }
+            state.items['secrets/X'] = {
+                ...watched,
+                pendingDelete: false,
+                record: null,
+                accountType: secretKind,
+            }
+
+            const next = await pushDirty({ state, localItems: [], deps })
+
+            expect(deps.deleteItem).toHaveBeenCalledTimes(deletes)
+            expect(next.items['secrets/X'].status).toBe(BackupItemStatus.ACTIVE)
+        },
+    )
+
+    it('uploads an account added back with a key before its queued delete ran', async () => {
+        const deps = baseDeps()
+        const key = 'account-records/X'
+        deps.batchUpsertItems.mockResolvedValue({ results: [] })
+        const state = createEmptySyncState('b')
+        const queued = queuedWatchDelete('hardware')
+        state.items[key] = { ...queued, isDirty: true }
+
+        const next = await pushDirty({
+            state,
+            localItems: [
+                {
+                    key,
+                    type: BackupItemType.ACCOUNT,
+                    address: 'X',
+                    addresses: ['X'],
+                    accountType: 'hardware',
+                    payload: queued.record,
+                    contentHash: 'h',
+                },
+            ],
+            deps,
+        })
+
+        expect(deps.deleteItem).not.toHaveBeenCalled()
+        expect(deps.batchUpsertItems).toHaveBeenCalledWith(
+            'b',
+            'dev',
+            expect.objectContaining({
+                items: [expect.objectContaining({ key })],
+            }),
+        )
+        expect(next.items[key].pendingImport).toBe(false)
+    })
+
     it('tombstones a pending delete the server no longer holds', async () => {
         const deps = {
             ...baseDeps(),

@@ -48,6 +48,9 @@ export type SyncItemState = {
     /** SHA-256 of canonical PLAINTEXT (sans updatedAt); detects LOCAL changes. */
     localContentHash?: Nullable<string>
     pendingDelete?: boolean
+    /** Set when an account that holds no key queued the delete: the only kinds
+     *  it may delete, checked again when the retry runs. */
+    pendingDeleteKinds?: string[]
     /** Live in the backup but deliberately absent here: this device deleted the
      *  account, then another device backed it up again. Held for the user to
      *  Add or delete rather than silently re-imported. */

@@ -89,7 +89,8 @@ const { mockToggleAccountNotification, mockIsTogglePending } = vi.hoisted(
         mockIsTogglePending: vi.fn(() => false),
     }),
 )
-const { mockIsInBackup } = vi.hoisted(() => ({
+const { mockIsInBackup, mockIsBackupOfAnotherHolder } = vi.hoisted(() => ({
+    mockIsBackupOfAnotherHolder: vi.fn(() => false),
     mockIsInBackup: vi.fn((_address: string) => true),
 }))
 const { mockIsCoveredByCloudBackup, mockRequiresMnemonicBackup } = vi.hoisted(
@@ -188,6 +189,7 @@ vi.mock('@perawallet/wallet-core-messages', async importOriginal => ({
 
 vi.mock('@modules/cloud-backup', () => ({
     useIsAccountInBackup: (address: string) => mockIsInBackup(address),
+    useIsBackupOfAnotherHolder: mockIsBackupOfAnotherHolder,
     DeleteFromBackupSheet: () => null,
 }))
 
@@ -329,6 +331,7 @@ describe('useAccountOptions', () => {
         useRemoteConfigStore.getState().resetState()
         mockIsAccountEnabled.mockReturnValue(true)
         mockIsInBackup.mockReturnValue(false)
+        mockIsBackupOfAnotherHolder.mockReturnValue(false)
         mockIsCloudBackupEnabled.mockReturnValue(true)
         mockIsCoveredByCloudBackup.mockReturnValue(false)
         mockHasBackupChains.mockReturnValue(true)
@@ -768,6 +771,7 @@ describe('useAccountOptions', () => {
             expect(mockIsInBackup).toHaveBeenCalledWith(ETH_ADDRESS)
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 ETH_ADDRESS,
+                { accountId: ethWatchAccount.id },
             )
         })
 
@@ -1448,6 +1452,27 @@ describe('useAccountOptions', () => {
             expect(mockRemoveAccount).not.toHaveBeenCalled()
         })
 
+        it('keeps the backup without asking when it belongs to the account that signs', async () => {
+            mockIsInBackup.mockReturnValue(true)
+            mockIsBackupOfAnotherHolder.mockReturnValue(true)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: watchAccount,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            await driveFullRemoval(result)
+
+            expect(result.current.removeConfirmView).toBe('none')
+            expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
+                expect.any(String),
+                { accountId: watchAccount.id },
+            )
+            expect(mockRemoveAccount).toHaveBeenCalledWith(watchAccount.id)
+        })
+
         it('removes without asking when cloud backup is off', async () => {
             mockIsCloudBackupEnabled.mockReturnValue(false)
             const { result } = renderHook(() =>
@@ -1480,6 +1505,7 @@ describe('useAccountOptions', () => {
 
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 'ALGO25ADDRESS',
+                { accountId: 'acc-1' },
             )
             expect(mockRemoveAccount).toHaveBeenCalledWith('acc-1')
         })

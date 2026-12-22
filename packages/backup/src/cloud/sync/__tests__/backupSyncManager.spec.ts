@@ -166,7 +166,10 @@ vi.mock('../../store', () => ({
 
 // Empty stubs keep the real store packages out of the module graph; the
 // manager reaches their state only through the injected sources.
-vi.mock('@perawallet/wallet-core-accounts', () => ({}))
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    hasCustody: (account: WalletAccount, kind: string) =>
+        account.custody.kind === kind,
+}))
 // The contact record builder lists a contact's addresses in family order.
 vi.mock('@perawallet/wallet-core-contacts', () => ({
     contactAddressEntries: (addresses: Record<string, string | undefined>) =>
@@ -1360,9 +1363,31 @@ describe('BackupSyncManager', () => {
         })
     })
 
+    it('deletes for the account it is given, not another at the same address', async () => {
+        const holder = (id: string, kind: string) => ({
+            id,
+            custody: { kind },
+            chains: { algorand: { address: 'SHARED' } },
+        })
+        accountsState.current = [
+            holder('signs', 'local'),
+            holder('sees', 'watch'),
+        ]
+        const mgr = new BackupSyncManager(makeDeps())
+        const lastKinds = () => mockDeleteFromBackup.mock.lastCall?.[0].ownKinds
+
+        await mgr.deleteAccountFromBackup('SHARED', { accountId: 'sees' })
+        expect(lastKinds()).toEqual(new Set(['watch']))
+
+        await mgr.deleteAccountFromBackup('SHARED', { accountId: 'signs' })
+        expect(lastKinds()).toBeNull()
+        mgr.stop()
+    })
+
     describe('an account held on two chains', () => {
         const heldOnTwoChains = {
             address: 'ALGO',
+            custody: { kind: 'local', seed: null },
             chains: {
                 algorand: { address: 'ALGO' },
                 ethereum: { address: '0xeth' },

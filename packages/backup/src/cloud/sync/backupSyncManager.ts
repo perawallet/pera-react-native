@@ -27,9 +27,13 @@ import {
     isContactBackedUp,
     isPasskeyBackedUp,
     type BackupItemKey,
+    type BackupItemKind,
     type SyncState,
 } from '../models'
-import { accountAddressesOf } from './serializeAccountItems'
+import {
+    accountAddressesOf,
+    keylessBackupKindsOf,
+} from './serializeAccountItems'
 import { buildBackupWebSocketToken } from '../crypto/buildBackupWebSocketToken'
 import { withItemKeyHasher } from '../crypto/itemKeyHash'
 import {
@@ -453,17 +457,41 @@ export class BackupSyncManager {
             : 'queued'
     }
 
-    deleteAccountFromBackup(address: string): Promise<BackupActionOutcome> {
+    /** `accountId` names the local account being removed, since another one
+     *  can hold the same address. Without one the backup's copy goes whole:
+     *  review only offers that for an account that is not on this device. */
+    deleteAccountFromBackup(
+        address: string,
+        {
+            accountId,
+            reviewedKind,
+        }: {
+            /** The account being removed, as two can share an address. */
+            accountId?: string
+            /** The kind on the review row being deleted. */
+            reviewedKind?: Nullable<BackupItemKind>
+        } = {},
+    ): Promise<BackupActionOutcome> {
         return this.trackAction('account', address, 'delete', () =>
             this.runDelete(async (state, deps) => {
+                const accounts = this.deps.sources.listAccounts()
+                const account =
+                    accounts.find(({ id }) => id === accountId) ??
+                    accounts.find(each =>
+                        accountAddressesOf(each).includes(address),
+                    )
                 // One address at a time, so the seed outlives every sibling
                 // that still derives from it and goes with the last.
                 let current = state
                 const keys: BackupItemKey[] = []
-                for (const each of this.addressesOf(address)) {
+                for (const each of account
+                    ? accountAddressesOf(account)
+                    : [address]) {
                     const result = await deleteFromBackup({
                         state: current,
                         address: each,
+                        ownKinds: account && keylessBackupKindsOf(account),
+                        reviewedKind,
                         deps: reviewActionDeps(deps),
                     })
                     current = result.state

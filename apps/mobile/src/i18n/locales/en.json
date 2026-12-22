@@ -1149,7 +1149,7 @@
             "add_success": "Account added",
             "add_error": "Couldn’t add this account. Please try again.",
             "delete_sheet_title": "Delete from Cloud Backup?",
-            "delete_sheet_body": "This will permanently remove the backup of this account from the cloud. You can re-backup from your local device at any time.",
+            "delete_sheet_body": "This will permanently remove the backup of this account from the cloud. Any recovery passphrase or private key saved with it is deleted too. Make sure you have your own copy.",
             "delete_sheet_confirm": "Delete",
             "delete_sheet_cancel": "Cancel",
             "keep_action": "Keep it",

@@ -29,7 +29,7 @@ type AvailableFromBackupRowProps = {
     needsUpdate: boolean
     isBusy: boolean
     onAdd: (address: string) => void
-    onDelete: (address: string) => Promise<void>
+    onDelete: (address: string, type: Nullable<BackupItemKind>) => Promise<void>
 }
 
 const AvailableFromBackupRowComponent = ({
@@ -46,8 +46,8 @@ const AvailableFromBackupRowComponent = ({
 
     const handleAdd = useCallback(() => onAdd(address), [onAdd, address])
     const handleDelete = useCallback(
-        () => void onDelete(address),
-        [onDelete, address],
+        () => void onDelete(address, type),
+        [onDelete, address, type],
     )
 
     return (

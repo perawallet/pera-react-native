@@ -1149,7 +1149,7 @@
             "add_success": "Conta adicionada",
             "add_error": "Não foi possível adicionar esta conta. Tente novamente.",
             "delete_sheet_title": "Excluir do Cloud Backup?",
-            "delete_sheet_body": "Isso vai remover permanentemente o backup desta conta da nuvem. Você pode fazer o backup novamente pelo seu dispositivo quando quiser.",
+            "delete_sheet_body": "Isso vai remover permanentemente o backup desta conta da nuvem. Qualquer passphrase ou chave privada salva com ela também será excluída. Confira se você tem sua própria cópia.",
             "delete_sheet_confirm": "Excluir",
             "delete_sheet_cancel": "Cancelar",
             "keep_action": "Manter",

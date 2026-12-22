@@ -357,6 +357,52 @@ describe('applyDeltas', () => {
         })
     })
 
+    it('holds an account that now signs instead of importing it over a queued watch delete', async () => {
+        const deps = baseDeps()
+        deps.readItems.mockResolvedValue([
+            { key: 'accounts/X', ver: 4, hash: 'rh', payload: 'enc' },
+        ])
+        deps.decrypt.mockReturnValue(
+            JSON.stringify({ type: 'algo25', address: 'X', customName: null }),
+        )
+        const state = createEmptySyncState('b')
+        state.items['accounts/X'] = {
+            type: BackupItemType.ACCOUNT,
+            knownVer: 3,
+            baseVer: 3,
+            isDirty: false,
+            pendingDelete: true,
+            pendingDeleteKinds: ['watch'],
+            status: BackupItemStatus.ACTIVE,
+            lastRemoteHash: 'old',
+            localContentHash: 'h',
+            address: 'X',
+            accountType: 'watch',
+        }
+
+        const next = await applyDeltas({
+            state,
+            deltas: [
+                {
+                    seq: 9,
+                    key: 'accounts/X',
+                    type: BackupItemType.ACCOUNT,
+                    ver: 4,
+                    status: BackupItemStatus.ACTIVE,
+                    op: DeltaOperation.UPSERT,
+                    hash: 'rh',
+                },
+            ],
+            deps,
+        })
+
+        expect(deps.importAccounts).not.toHaveBeenCalled()
+        expect(next.items['accounts/X']).toMatchObject({
+            pendingImport: true,
+            accountType: 'algo25',
+        })
+    })
+
     // The address record is safe to read; the secret is not.
     it('leaves a held account secrets record undownloaded', async () => {
         const deps = baseDeps()

@@ -16,6 +16,7 @@ export {
     accountBackupAddresses,
     buildAccountRecord,
     hasBackupChains,
+    keylessBackupKindsOf,
 } from './serializeAccountItems'
 export { buildLocalItems } from './buildLocalItems'
 export { buildLocalContactItems } from './buildLocalContactItems'
@@ -28,6 +29,7 @@ export {
     importFromBackup,
     deleteFromBackup,
     holdAccountsInBackup,
+    isBackupOfAnotherHolder,
     keepAccountInBackup,
     markContactForBackup,
     importContactFromBackup,

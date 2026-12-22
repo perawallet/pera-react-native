@@ -278,6 +278,27 @@ describe('Flow: Cloud backup → Sync (push round-trip)', () => {
         expect(getItem(secretsKey(addressOf(account)))).toBeUndefined()
     })
 
+    it('never deletes the key of an account this device only watches', async () => {
+        const account = await seedAlgo25Account()
+        const { manager, getItem, recordKey, secretsKey } =
+            await setupSyncedBackup()
+        await manager.syncNow()
+        const address = addressOf(account)
+        const watching = {
+            ...account,
+            id: 'watch-1',
+            custody: { kind: 'watch' as const },
+        }
+        useAccountsStore.getState().setAccounts([watching])
+
+        await manager.deleteAccountFromBackup(address, {
+            accountId: watching.id,
+        })
+
+        expect(getItem(recordKey(address))).toBeDefined()
+        expect(getItem(secretsKey(address))).toBeDefined()
+    })
+
     it('leaves the server copy alone when the user chooses Keep it', async () => {
         const account = await seedAlgo25Account()
         const { manager, getItem, recordKey, secretsKey } =

@@ -68,7 +68,10 @@ import {
     useRevealPrivateKeyFlow,
     useViewPassphraseFlow,
 } from '@modules/view-passphrase'
-import { useIsAccountInBackup } from '@modules/cloud-backup'
+import {
+    useIsAccountInBackup,
+    useIsBackupOfAnotherHolder,
+} from '@modules/cloud-backup'
 import {
     useIsCloudBackupAvailable,
     useIsCloudBackupAvailableFor,
@@ -155,6 +158,7 @@ export const useAccountOptions = ({
     const sheetTitle = getAccountDisplayName(account, accountChainId)
     const address = addressOn(account, scope) ?? ''
     const isInBackup = useIsAccountInBackup(address)
+    const isBackupOfAnotherHolder = useIsBackupOfAnotherHolder(account, address)
     const isCoveredByCloudBackup = useIsAccountCoveredByCloudBackup(account)
     const requiresMnemonicBackup = useRequiresMnemonicBackup(account)
     const launchBackupFlow = useBackupFlowLauncher()
@@ -387,25 +391,6 @@ export const useAccountOptions = ({
         performRemoveAccount()
     }, [onClose, performRemoveAccount])
 
-    const handleConfirmRemove = useCallback(() => {
-        if (blockedByRekeyedDependents()) {
-            setRemoveConfirmView('none')
-            onClose()
-            return
-        }
-        if (isCloudBackupAvailable && isInBackup) {
-            setRemoveConfirmView('cloud-backup-delete')
-            return
-        }
-        finishRemove()
-    }, [
-        blockedByRekeyedDependents,
-        isCloudBackupAvailable,
-        isInBackup,
-        onClose,
-        finishRemove,
-    ])
-
     const { pendingKey: pendingBackupChoice, run: runBackupChoice } =
         useSingleFlight<BackupChoice>()
 
@@ -438,16 +423,53 @@ export const useAccountOptions = ({
         [runBackupChoice, errorToast, t, finishRemove, address],
     )
 
+    const deleteFromBackup = useCallback(
+        async () =>
+            (await getBackupSyncManager().deleteAccountFromBackup(address, {
+                accountId: account.id,
+            })) !== 'refused',
+        [address, account.id],
+    )
+
     const handleDeleteFromBackup = useCallback(() => {
         return finishRemoveWithBackupChoice(
             'delete',
-            async () =>
-                (await getBackupSyncManager().deleteAccountFromBackup(
-                    address,
-                )) !== 'refused',
+            deleteFromBackup,
             i18nKey('cloud_backup.accounts.delete_error'),
         )
-    }, [finishRemoveWithBackupChoice, address])
+    }, [finishRemoveWithBackupChoice, deleteFromBackup])
+
+    const handleConfirmRemove = useCallback(() => {
+        if (blockedByRekeyedDependents()) {
+            setRemoveConfirmView('none')
+            onClose()
+            return
+        }
+        if (isCloudBackupAvailable && isInBackup) {
+            // The copy is another account's, so there is no choice: only what
+            // this account wrote itself goes.
+            if (isBackupOfAnotherHolder) {
+                void finishRemoveWithBackupChoice(
+                    'keep',
+                    deleteFromBackup,
+                    i18nKey('cloud_backup.accounts.keep_error'),
+                )
+                return
+            }
+            setRemoveConfirmView('cloud-backup-delete')
+            return
+        }
+        finishRemove()
+    }, [
+        blockedByRekeyedDependents,
+        isCloudBackupAvailable,
+        isInBackup,
+        isBackupOfAnotherHolder,
+        finishRemoveWithBackupChoice,
+        deleteFromBackup,
+        onClose,
+        finishRemove,
+    ])
 
     const handleKeepInBackup = useCallback(() => {
         return finishRemoveWithBackupChoice(

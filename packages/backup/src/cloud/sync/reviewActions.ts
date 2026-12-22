@@ -36,6 +36,7 @@ import {
     isContactRecordKey,
     trackedContactId,
     isAccountRecordReadable,
+    isItemOfKinds,
     isAccountItemKey,
     isAccountKey,
     isAccountRecordKey,
@@ -52,6 +53,7 @@ import {
     type AddressBackupPayload,
     type BackupId,
     type BackupItemKey,
+    type BackupItemKind,
     type ContactBackupPayload,
     type ContactRecordPayload,
     type DeviceId,
@@ -516,17 +518,23 @@ const seedKeyToDelete = async (
 const deleteKeysFromBackup = async ({
     state,
     keys,
+    onlyKinds,
     deps,
 }: {
     state: SyncState
     keys: BackupItemKey[]
+    onlyKinds?: ReadonlySet<string>
     deps: ReviewActionDeps
 }): Promise<SyncState> => {
     const items = { ...state.items }
     for (const key of keys) {
         // Marked before the request, so a failure leaves a retry pushDirty can
         // finish rather than a delete the user asked for and never got.
-        items[key] = { ...(items[key] as SyncItemState), pendingDelete: true }
+        items[key] = {
+            ...(items[key] as SyncItemState),
+            pendingDelete: true,
+            pendingDeleteKinds: onlyKinds && [...onlyKinds],
+        }
         try {
             await deleteItemIfPresent(deps, key)
         } catch (error) {
@@ -556,15 +564,107 @@ export type BackupDeleteResult = {
     keys: BackupItemKey[]
 }
 
+/** The live keys of `address` an account that holds no key here must leave
+ *  alone: they belong to whoever signs for it. `ownKinds` are the kinds of
+ *  item the account itself writes; an item that can't be read is not one. */
+const keysOfAnotherHolder = (
+    state: SyncState,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+    isSecretLive: (address: string) => boolean,
+): BackupItemKey[] => {
+    const live = liveKeysFor(state, address)
+    // An older client's watch account may have replaced the record's kind, so
+    // a secret outweighs what the record says.
+    if (accountAddressesIn(state, address).some(isSecretLive)) return live
+    return live.filter(key => !isItemOfKinds(state.items[key], ownKinds))
+}
+
+/** Whether the backup's copy of `address` is another holder's, so deleting it
+ *  is not this account's to offer. */
+export const isBackupOfAnotherHolder = (
+    state: Nullable<SyncState>,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+): boolean =>
+    state !== null &&
+    keysOfAnotherHolder(
+        state,
+        address,
+        ownKinds,
+        each => liveKeyUnder(state, each, BACKUP_SECRETS_KEY_PREFIX) !== null,
+    ).length > 0
+
+const deleteOwnKindsFromBackup = async (
+    state: SyncState,
+    address: string,
+    ownKinds: ReadonlySet<string>,
+    deps: ReviewActionDeps,
+): Promise<BackupDeleteResult> => {
+    const kept = new Set(
+        // Hashed, not matched: a secret this device never decrypted has no
+        // cached address.
+        keysOfAnotherHolder(state, address, ownKinds, each =>
+            isLiveIn(state)(secretsItemKey(deps.hashAddress(each))),
+        ),
+    )
+    const keys = liveKeysFor(state, address).filter(key => !kept.has(key))
+    return {
+        state: await deleteKeysFromBackup({
+            state: kept.size > 0 ? keepAccountInBackup(state, address) : state,
+            keys,
+            onlyKinds: ownKinds,
+            deps,
+        }),
+        keys,
+    }
+}
+
+const WATCH_KINDS: ReadonlySet<string> = new Set([BackupAccountType.watch])
+
+/** The watched records of `address` when another account's record shares it,
+ *  which a review row for the watched one must not reach. */
+const watchKeysBesideOthers = (
+    state: SyncState,
+    address: string,
+): BackupItemKey[] => {
+    const own = liveKeysFor(state, address).filter(isAccountKey)
+    const watched = own.filter(key =>
+        isItemOfKinds(state.items[key], WATCH_KINDS),
+    )
+    return watched.length < own.length ? watched : []
+}
+
+/** `ownKinds` is set when the account being removed holds no key: it deletes
+ *  only items of those kinds and keeps the rest for review. `reviewedKind` is
+ *  the kind shown on the review row being deleted. */
 export const deleteFromBackup = async ({
     state,
     address,
+    ownKinds,
+    reviewedKind,
     deps,
 }: {
     state: SyncState
     address: string
+    ownKinds?: Nullable<ReadonlySet<string>>
+    reviewedKind?: Nullable<BackupItemKind>
     deps: ReviewActionDeps
 }): Promise<BackupDeleteResult> => {
+    if (ownKinds)
+        return deleteOwnKindsFromBackup(state, address, ownKinds, deps)
+    if (reviewedKind === BackupAccountType.watch) {
+        const keys = watchKeysBesideOthers(state, address)
+        if (keys.length > 0) {
+            const next = await deleteKeysFromBackup({
+                state,
+                keys,
+                onlyKinds: WATCH_KINDS,
+                deps,
+            })
+            return { state: next, keys }
+        }
+    }
     const recordKey = recordKeyFor(state, address)
     const keys =
         recordKey && isLiveIn(state)(recordKey)

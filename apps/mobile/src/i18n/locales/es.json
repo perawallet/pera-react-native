@@ -1149,7 +1149,7 @@
             "add_success": "Cuenta añadida",
             "add_error": "No se pudo añadir esta cuenta. Inténtalo de nuevo.",
             "delete_sheet_title": "¿Eliminar del Cloud Backup?",
-            "delete_sheet_body": "Esto eliminará de forma permanente la copia de seguridad de esta cuenta en la nube. Puedes volver a respaldarla desde tu dispositivo cuando quieras.",
+            "delete_sheet_body": "Esto eliminará de forma permanente la copia de seguridad de esta cuenta en la nube. También se eliminará cualquier passphrase o clave privada guardada con ella. Asegúrate de tener tu propia copia.",
             "delete_sheet_confirm": "Eliminar",
             "delete_sheet_cancel": "Cancelar",
             "keep_action": "Conservar",

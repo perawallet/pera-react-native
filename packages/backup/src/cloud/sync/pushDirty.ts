@@ -26,10 +26,14 @@ import {
 } from '../api'
 import { encryptItemPayload } from '../crypto/itemPayload'
 import {
+    cachedRecordSeedReference,
     isAccountKey,
     isContactKey,
+    isItemOfKinds,
     isPasskeyItemKey,
     isSettingsItemKey,
+    BACKUP_SECRETS_KEY_PREFIX,
+    BackupAccountType,
     BackupItemStatus,
     type BackupId,
     type BackupItemKey,
@@ -122,6 +126,44 @@ const plaintextFor = (
     return local ? withUpdatedAt(local, tracked.localUpdatedAt) : null
 }
 
+/** Whether the seed filed under `item`'s address belongs to a separate HD
+ *  record at that address, so it says nothing about who `item` is. */
+const isSeedOfOtherRecord = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+    secret: SyncItemState,
+): boolean => {
+    if (secret.accountType !== BackupAccountType.hdSeed) return false
+    return Object.entries(items).some(([otherKey, other]) => {
+        if (otherKey === key || other.status !== BackupItemStatus.ACTIVE)
+            return false
+        const seedReference = cachedRecordSeedReference(other.record)
+        return (
+            seedReference !== null &&
+            seedReference === item.address &&
+            other.addresses?.includes(seedReference) === true
+        )
+    })
+}
+
+/** Whether a delete queued by an account that holds no key now names a record
+ *  another device has since filed under the same key for one that does. */
+const isNoLongerOwnDelete = (
+    items: Record<string, SyncItemState>,
+    key: BackupItemKey,
+    item: SyncItemState,
+): boolean => {
+    if (!item.pendingDeleteKinds) return false
+    const secretKey = `${BACKUP_SECRETS_KEY_PREFIX}${key.slice(key.indexOf('/') + 1)}`
+    const secret = items[secretKey]
+    return (
+        (secret?.status === BackupItemStatus.ACTIVE &&
+            !isSeedOfOtherRecord(items, key, item, secret)) ||
+        !isItemOfKinds(item, new Set(item.pendingDeleteKinds))
+    )
+}
+
 export const pushDirty = async ({
     state,
     localItems,
@@ -143,6 +185,18 @@ export const pushDirty = async ({
     // 1. Process pending-delete keys first.
     for (const [key, item] of Object.entries(items)) {
         if (!item.pendingDelete) continue
+        if (isNoLongerOwnDelete(items, key, item)) {
+            // Added back here before the retry ran: its record is this
+            // device's to upload, with nothing left to review.
+            const isHere = localByKey.has(key)
+            items[key] = {
+                ...item,
+                isDirty: isHere && item.isDirty,
+                pendingDelete: false,
+                pendingImport: !isHere,
+            }
+            continue
+        }
         if (deps.isAborted()) throw new BackupSyncAbortedError()
         try {
             const res = await deleteItemIfPresent(deps, key)
