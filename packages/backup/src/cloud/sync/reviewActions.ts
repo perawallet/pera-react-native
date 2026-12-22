@@ -895,16 +895,21 @@ const passkeyKeysFor = (
         },
     )
 
-/** Mirror of `markContactForBackup`: dropping the tombstone rather than
- *  reviving it is what makes the re-upload correct, since the server deleted
- *  the key and it has to go back at version 0. */
+/** Mirror of `markContactForBackup`: a dead item's tombstone is dropped so it
+ *  goes back at version 0, and one the server still holds keeps its version,
+ *  or every push would conflict. */
 export const markPasskeyForBackup = (
     state: SyncState,
     credentialId: string,
 ): SyncState => {
     const items = { ...state.items }
     for (const key of passkeyKeysFor(state, credentialId)) {
-        delete items[key]
+        const item = items[key] as SyncItemState
+        if (item.status === BackupItemStatus.ACTIVE && item.knownVer > 0) {
+            items[key] = { ...item, pendingDelete: false, pendingImport: false }
+        } else {
+            delete items[key]
+        }
     }
     return { ...state, items }
 }

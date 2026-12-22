@@ -28,6 +28,7 @@ const {
     mockDeleteBackupKeys,
     mockConnect,
     mockDisconnect,
+    socketParams,
     mockSetSyncState,
     mockSetIsSyncing,
     mockSetBusyItems,
@@ -66,6 +67,9 @@ const {
     mockDeleteBackupKeys: vi.fn(async () => undefined),
     mockConnect: vi.fn(async () => undefined),
     mockDisconnect: vi.fn(),
+    socketParams: {
+        current: null as { onEvent: (event: unknown) => void } | null,
+    },
     mockSetSyncState: vi.fn(),
     mockSetIsSyncing: vi.fn(),
     mockSetBusyItems: vi.fn(),
@@ -119,6 +123,9 @@ vi.mock('../webSocketClient', () => ({
     BackupWebSocketClient: class MockBackupWebSocketClient {
         connect = mockConnect
         disconnect = mockDisconnect
+        constructor(params: { onEvent: (event: unknown) => void }) {
+            socketParams.current = params
+        }
     },
 }))
 
@@ -524,6 +531,37 @@ describe('BackupSyncManager', () => {
         )
     })
 
+    describe('a sync that ends after it stamped the local edits', () => {
+        const stamped = {
+            backupId: 'backup-123',
+            items: { 'accounts/A': { isDirty: true, localUpdatedAt: 10 } },
+        }
+        const failAfterStamping = (error: Error) =>
+            mockSyncBackup.mockImplementationOnce(async deps => {
+                deps.onEditsStamped(stamped)
+                throw error
+            })
+
+        it('keeps the stamps when it fails', async () => {
+            failAfterStamping(new Error('offline'))
+
+            await new BackupSyncManager(makeDeps()).syncNow()
+
+            expect(mockSetSyncState).toHaveBeenLastCalledWith({
+                ...stamped,
+                lastSyncResult: 'FAILED',
+            })
+        })
+
+        it('keeps the stamps, and no failure, when it was stopped', async () => {
+            failAfterStamping(new BackupSyncAbortedError())
+
+            await new BackupSyncManager(makeDeps()).syncNow()
+
+            expect(mockSetSyncState).toHaveBeenLastCalledWith(stamped)
+        })
+    })
+
     it('keeps what a part-way push landed when a later batch fails', async () => {
         const landed = {
             backupId: 'backup-123',
@@ -887,6 +925,84 @@ describe('BackupSyncManager', () => {
             expect(port.reset).toHaveBeenCalledTimes(1)
             expect(mockDeleteBackupKeys).toHaveBeenCalledTimes(1)
             expect(onBackupDeleted).toHaveBeenCalledTimes(1)
+        })
+
+        it.each([
+            ['succeeds', async (stamped: SyncState) => stamped],
+            [
+                'is stopped',
+                async () => {
+                    throw new BackupSyncAbortedError()
+                },
+            ],
+            [
+                'loses its connection',
+                async () => {
+                    throw new Error('offline')
+                },
+            ],
+            [
+                'has pushed only a part',
+                async (stamped: SyncState) => {
+                    throw new BackupPushIncompleteError(
+                        stamped,
+                        new Error('offline'),
+                    )
+                },
+            ],
+        ])(
+            'stores nothing of a run that %s after its backup was replaced',
+            async (_outcome, end) => {
+                const { port, replaceBackup } = resettablePort()
+                const stamped = { backupId: 'backup-123', items: {} }
+                mockSyncBackup.mockImplementationOnce(async deps => {
+                    deps.onEditsStamped(stamped)
+                    replaceBackup('newer-backup')
+                    return end(stamped as unknown as SyncState)
+                })
+
+                await new BackupSyncManager({
+                    ...makeDeps(),
+                    state: port,
+                }).syncNow()
+
+                expect(port.setSyncState).not.toHaveBeenCalled()
+            },
+        )
+
+        it('stores nothing of a pull that ends after its backup was replaced', async () => {
+            const { port, replaceBackup } = resettablePort()
+            mockPullBackupDeltas.mockImplementationOnce(async () => {
+                replaceBackup('newer-backup')
+                return { backupId: 'backup-123', items: {} }
+            })
+
+            await new BackupSyncManager({
+                ...makeDeps(),
+                state: port,
+            }).handleSocketEvent({ kind: 'itemsUpdated' } as never)
+
+            expect(mockPullBackupDeltas).toHaveBeenCalled()
+            expect(port.setSyncState).not.toHaveBeenCalled()
+        })
+
+        it('leaves a newer backup alone when the socket of the old one reports it', async () => {
+            const onBackupDeleted = vi.fn()
+            const { port, replaceBackup } = resettablePort()
+            const mgr = new BackupSyncManager({
+                ...makeDeps(),
+                onBackupDeleted,
+                state: port,
+            })
+            await mgr.start()
+
+            replaceBackup('newer-backup')
+            socketParams.current?.onEvent({ kind: 'backupDeleted' })
+            await vi.advanceTimersByTimeAsync(0)
+
+            expect(port.reset).not.toHaveBeenCalled()
+            expect(onBackupDeleted).not.toHaveBeenCalled()
+            mgr.stop()
         })
 
         it('leaves a newer backup alone when the answer was about the old one', async () => {

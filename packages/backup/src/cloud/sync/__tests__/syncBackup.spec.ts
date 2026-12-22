@@ -140,6 +140,53 @@ describe('syncBackup', () => {
         registerFakeBackupAdapter()
     })
 
+    it('hands over an offline edit stamped, and leaves out an item the backup never took', async () => {
+        fetchManifest.mockRejectedValue(new Error('offline'))
+        const known = {
+            ...withSyncedSettings(createEmptySyncState('b')),
+            items: {
+                [recordKey('W')]: {
+                    type: BackupItemType.ACCOUNT,
+                    knownVer: 3,
+                    baseVer: 3,
+                    isDirty: false,
+                    status: BackupItemStatus.ACTIVE,
+                    lastRemoteHash: 'r',
+                    localContentHash: 'before the edit',
+                },
+            },
+        }
+        const added = {
+            ...watch,
+            id: '2',
+            chains: { algorand: { address: 'NEW' } },
+        }
+        const run = async (state: SyncState, now: number) => {
+            const onEditsStamped = vi.fn()
+            await expect(
+                syncBackup(
+                    {
+                        ...deps(),
+                        listAccounts: () => [watch, added],
+                        onEditsStamped,
+                    },
+                    state,
+                    now,
+                ),
+            ).rejects.toThrow('offline')
+            return onEditsStamped.mock.calls[0][0] as SyncState
+        }
+
+        const first = await run(known, 10)
+        const second = await run(first, 12)
+
+        expect(second.items[recordKey('W')]).toMatchObject({
+            isDirty: true,
+            localUpdatedAt: 10,
+        })
+        expect(second.items[recordKey('NEW')]).toBeUndefined()
+    })
+
     it('short-circuits to UpToDate when remote hash matches and nothing is dirty', async () => {
         fetchManifest.mockResolvedValue({
             backupGlobalHash: 'g',

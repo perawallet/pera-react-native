@@ -300,6 +300,9 @@ export type SyncEngineDeps = {
     importPasskeys: PasskeyImportFn
     getSettings: () => BackupSettings
     importSettings: SettingsImportFn
+    /** Called before the first request with the local edits stamped, so a run
+     *  that then fails can keep when each was first seen. */
+    onEditsStamped?: (state: SyncState) => void
 }
 
 /** The wallet state the sync manager reads and watches but does not own. */
