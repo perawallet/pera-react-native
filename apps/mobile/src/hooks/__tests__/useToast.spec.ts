@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { useMemo } from 'react'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useToast } from '../useToast'
@@ -21,8 +22,8 @@ vi.mock('react-native-notifier', () => ({
     },
 }))
 
-vi.mock('@rneui/themed', () => ({
-    makeStyles: () => () => ({
+const { toastStyles } = vi.hoisted(() => ({
+    toastStyles: {
         notifierContainer: { zIndex: 10_000 },
         baseStyle: { zIndex: 1000 },
         successStyle: { backgroundColor: 'green' },
@@ -33,7 +34,13 @@ vi.mock('@rneui/themed', () => ({
         infoStyleText: { color: 'white' },
         warningStyle: { backgroundColor: 'yellow' },
         warningStyleText: { color: 'black' },
-    }),
+    },
+}))
+
+// Rebuilds the styles whenever the props identity changes, as the real makeStyles does.
+vi.mock('@rneui/themed', () => ({
+    makeStyles: () => (props: unknown) =>
+        useMemo(() => ({ ...toastStyles, props }), [props]),
 }))
 
 vi.mock('@constants/ui', () => ({
@@ -49,6 +56,15 @@ describe('useToast', () => {
 
     afterEach(() => {
         vi.useRealTimers()
+    })
+
+    it('keeps the same showToast across renders', () => {
+        const { result, rerender } = renderHook(() => useToast())
+        const { showToast } = result.current
+
+        rerender()
+
+        expect(result.current.showToast).toBe(showToast)
     })
 
     it('should show success toast', () => {
