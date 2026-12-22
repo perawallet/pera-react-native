@@ -135,7 +135,7 @@ type CompleteCloudBackupRestoreParams = {
     selection: RestoreAccountSelection
     /** An account left unchosen but already on this device is not held: it
      *  syncs from here like any account the device holds. */
-    isOnDevice?: (address: string) => boolean
+    isOnDevice?: (account: PulledAccount) => boolean
     /** Decrypted remote accounts → wallet. Hook-bound (needs KMS), so the app
      *  layer injects it. */
     importAccounts: SyncImportFn
@@ -327,7 +327,7 @@ const syncStateFromPull = (
     passkeySummary: PasskeyImportSummary,
     imported: readonly PulledAccount[],
     failed: ImportSummary['failed'],
-    isOnDevice: (address: string) => boolean,
+    isOnDevice: (account: PulledAccount) => boolean,
 ): SyncState => {
     const items = trackedItemsFromPull(pull)
     recordImportResults(items, Object.keys(items), failed)
@@ -335,7 +335,11 @@ const syncStateFromPull = (
     const restored = new Set(imported)
     const [kept, held] = partition(
         pull.accounts,
-        account => restored.has(account) || isOnDevice(account.address),
+        account => restored.has(account) || isOnDevice(account),
+    )
+    const [keptWatched, keptSigning] = partition(
+        kept,
+        ({ addressPayload }) => addressPayload.type === BackupAccountType.watch,
     )
     return holdAccountsInBackup(
         {
@@ -350,7 +354,8 @@ const syncStateFromPull = (
             items: withPulledSettings(items, pull.settings),
         },
         held.map(({ address }) => address),
-        kept.map(({ address }) => address),
+        keptSigning.map(({ address }) => address),
+        keptWatched.map(({ address }) => address),
     )
 }
 

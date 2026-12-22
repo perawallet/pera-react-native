@@ -59,16 +59,37 @@ const isAccountFamilyKey = (key: BackupItemKey): boolean =>
 const isPasskeyFamilyKey = (key: BackupItemKey): boolean =>
     isPasskeyItemKey(key) || isPasskeySecretsItemKey(key)
 
+/** An account's secrets are found by the cached address: they are filed under
+ *  another hash than its record. One held for review stays unread. */
+const partnerKeysOf = (
+    key: BackupItemKey,
+    items: Record<string, SyncItemState>,
+): BackupItemKey[] => {
+    if (!isAccountKey(key)) {
+        const partner = passkeyPartnerKey(key)
+        return partner === null ? [] : [partner]
+    }
+    const account = items[key]
+    if (!account || account.pendingImport === true) return []
+    const addresses = account.addresses ?? [account.address]
+    return Object.entries(items)
+        .filter(
+            ([candidate, { address }]) =>
+                isSecretsItemKey(candidate) &&
+                address != null &&
+                addresses.includes(address),
+        )
+        .map(([candidate]) => candidate)
+}
+
 /** A delta batch can carry one half of a pair; the other is re-read so the
  *  import never sees a record without the key the backup already holds. */
-const withPasskeyPartners = (
+const withPartners = (
     keys: BackupItemKey[],
     items: Record<string, SyncItemState>,
 ): BackupItemKey[] => {
     const wanted = new Set(keys)
-    for (const key of keys) {
-        const partner = passkeyPartnerKey(key)
-        if (partner === null || wanted.has(partner)) continue
+    for (const partner of keys.flatMap(key => partnerKeysOf(key, items))) {
         const tracked = items[partner]
         if (
             tracked?.status === BackupItemStatus.ACTIVE &&
@@ -195,7 +216,7 @@ export const applyDeltas = async ({
     const fetched = await deps.readItems(
         deps.backupId,
         deps.deviceId,
-        withPasskeyPartners(downloadKeys, items),
+        withPartners(downloadKeys, items),
     )
 
     const accounts = collectAccountPayloads({

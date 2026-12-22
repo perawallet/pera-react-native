@@ -181,15 +181,21 @@ describe('useCompleteCloudBackupRestoreMutation', () => {
         )
     })
 
-    test('tells the restore which addresses this device already holds', async () => {
+    test('tells the restore which accounts this device already holds', async () => {
         useAccountsStore.getState().setAccounts([
             {
-                id: 'on-device',
-                name: 'Here',
+                id: 'signs',
+                name: 'Signs',
+                custody: { kind: 'local', seed: null },
+                chains: { algorand: { address: 'SIGNS' } },
+            },
+            {
+                id: 'watches',
+                name: 'Watches',
                 custody: { kind: 'watch' },
-                chains: { algorand: { address: 'HERE' } },
-            } as unknown as WalletAccount,
-        ])
+                chains: { algorand: { address: 'WATCHES' } },
+            },
+        ] as unknown as WalletAccount[])
         const onSuccess = vi.fn()
         const { result } = renderComplete({ onSuccess })
 
@@ -197,8 +203,13 @@ describe('useCompleteCloudBackupRestoreMutation', () => {
 
         await waitFor(() => expect(onSuccess).toHaveBeenCalled())
         const { isOnDevice } = completeMock.mock.calls[0][0]
-        expect(isOnDevice('HERE')).toBe(true)
-        expect(isOnDevice('ELSEWHERE')).toBe(false)
+        const holds = (address: string, type: string) =>
+            isOnDevice({ address, addressPayload: { type, address } })
+        expect(holds('SIGNS', 'standaloneKey')).toBe(true)
+        expect(holds('WATCHES', 'watch')).toBe(true)
+        // Its key was left out, so it stays held.
+        expect(holds('WATCHES', 'standaloneKey')).toBe(false)
+        expect(holds('ELSEWHERE', 'watch')).toBe(false)
         useAccountsStore.getState().setAccounts([])
     })
 

@@ -165,8 +165,18 @@ const accountAddressesIn = (state: SyncState, address: string): string[] => {
     return (key && state.items[key]?.addresses) || [address]
 }
 
-const recordSeedReference = (item: Optional<SyncItemState>): Nullable<string> =>
-    cachedRecordSeedReference(item?.record)
+/** Read from every record: one address can have a watched record beside the
+ *  one that derives from a seed. */
+const seedReferencesIn = (
+    state: SyncState,
+    keys: readonly BackupItemKey[],
+): string[] => [
+    ...new Set(
+        keys.flatMap(
+            key => cachedRecordSeedReference(state.items[key]?.record) ?? [],
+        ),
+    ),
+]
 
 const isSeedSecret = (state: SyncState, key: BackupItemKey): boolean =>
     state.items[key]?.accountType === BackupAccountType.hdSeed
@@ -195,15 +205,13 @@ const liveKeysFor = (state: SyncState, address: string): BackupItemKey[] =>
     keysFor(state, address).filter(isLiveIn(state))
 
 /** The seed secrets the account `address` derives from. */
-const seedKeysFor = (state: SyncState, address: string): BackupItemKey[] => {
-    const recordKey = recordKeyFor(state, address)
-    const seedReference = recordKey
-        ? recordSeedReference(state.items[recordKey])
-        : null
-    return seedReference
-        ? trackedKeysUnder(state, seedReference, BACKUP_SECRETS_KEY_PREFIX)
-        : []
-}
+const seedKeysFor = (state: SyncState, address: string): BackupItemKey[] =>
+    seedReferencesIn(
+        state,
+        trackedKeysUnder(state, address, BACKUP_ACCOUNT_RECORDS_KEY_PREFIX),
+    ).flatMap(seedReference =>
+        trackedKeysUnder(state, seedReference, BACKUP_SECRETS_KEY_PREFIX),
+    )
 
 /**
  * Forgets what the backup knew about an address so the next reconcile treats
@@ -259,19 +267,26 @@ export const keepAccountInBackup = (
  * Holds the accounts a restore left off this device, as {@link
  * keepAccountInBackup} does for a removed one, so sync never imports them and
  * review offers them back. A seed one of the `kept` accounts derives from
- * stays live, whichever account's address it is filed under.
+ * stays live, whichever account's address it is filed under. Watching an
+ * address in `keptWatched` keeps only its watched items: an account left out
+ * at the same address is still held.
  */
 export const holdAccountsInBackup = (
     state: SyncState,
     held: readonly string[],
     kept: readonly string[],
+    keptWatched: readonly string[] = [],
 ): SyncState => {
-    const keptKeys = new Set(
-        kept.flatMap(address => [
+    const watchKinds = new Set([BackupAccountType.watch])
+    const keptKeys = new Set([
+        ...kept.flatMap(address => [
             ...keysFor(state, address),
             ...seedKeysFor(state, address),
         ]),
-    )
+        ...keptWatched
+            .flatMap(address => keysFor(state, address))
+            .filter(key => isItemOfKinds(state.items[key], watchKinds)),
+    ])
     const items = { ...state.items }
     for (const address of held) {
         for (const key of [
@@ -668,7 +683,7 @@ export const deleteFromBackup = async ({
     const recordKey = recordKeyFor(state, address)
     const keys =
         recordKey && isLiveIn(state)(recordKey)
-            ? await recordKeysToDelete(state, recordKey, address, deps)
+            ? await recordKeysToDelete(state, address, deps)
             : await legacyKeysToDelete(state, address, deps)
     return { state: await deleteKeysFromBackup({ state, keys, deps }), keys }
 }
@@ -677,24 +692,21 @@ export const deleteFromBackup = async ({
  *  bring the account back from those. */
 const recordKeysToDelete = async (
     state: SyncState,
-    recordKey: BackupItemKey,
     address: string,
     deps: ReviewActionDeps,
 ): Promise<BackupItemKey[]> => {
     const own = liveKeysFor(state, address)
-    const seedReference = recordSeedReference(state.items[recordKey])
-    const seedKey = seedReference
-        ? await seedKeyToDelete(
-              state,
-              own.filter(isAccountKey),
-              seedReference,
-              deps,
-          )
-        : null
-    return [
-        ...own.filter(key => !isSeedSecret(state, key)),
-        ...(seedKey ? [seedKey] : []),
-    ]
+    const keys = own.filter(key => !isSeedSecret(state, key))
+    for (const seedReference of seedReferencesIn(state, own)) {
+        const seedKey = await seedKeyToDelete(
+            state,
+            own.filter(isAccountKey),
+            seedReference,
+            deps,
+        )
+        if (seedKey) keys.push(seedKey)
+    }
+    return keys
 }
 
 const legacyKeysToDelete = async (

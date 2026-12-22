@@ -1532,7 +1532,44 @@ describe('an account record on two chains', () => {
         }),
     })
 
+    const watchKey = accountRecordItemKey(hashAddress('CHILD'))
+    const watchRecord = {
+        formatVersion: 2,
+        customName: null,
+        updatedAt: 1,
+        chains: [{ chain: 'algorand', type: 'watch', address: 'CHILD' }],
+    }
+    /** The watched record first, as the backup lists it when it was there
+     *  before the account that signs. */
+    const withWatchRecordFirst = (
+        overrides: Partial<SyncItemState> = {},
+    ): SyncState => {
+        const state = createEmptySyncState('b')
+        state.items[watchKey] = tracked('CHILD', {
+            addresses: ['CHILD'],
+            accountType: 'watch',
+            record: watchRecord,
+            ...overrides,
+        })
+        return withSeed(withRecord(state, CHILD, overrides), overrides)
+    }
+
     describe('holdAccountsInBackup', () => {
+        it('holds a left-out account whose address stays watched', () => {
+            const state = withWatchRecordFirst()
+
+            const next = holdAccountsInBackup(
+                state,
+                ['CHILD', '0xeth'],
+                [],
+                ['CHILD'],
+            )
+
+            expect(next.items[recordKey(0)].pendingImport).toBe(true)
+            expect(next.items[secretsKey(SEED)].pendingImport).toBe(true)
+            expect(next.items[watchKey].pendingImport).toBeUndefined()
+        })
+
         it('holds a left-out account and the seed no restored account derives from', () => {
             const state = withSeed(withRecord(createEmptySyncState('b'), CHILD))
 
@@ -1627,6 +1664,16 @@ describe('an account record on two chains', () => {
             expect(keys).toEqual([recordKey(0)])
         })
 
+        it('deletes the seed when a watched record of the address is listed first', async () => {
+            const { keys } = await deleteFromBackup({
+                state: withWatchRecordFirst(),
+                address: 'CHILD',
+                deps: servingRecords(),
+            })
+
+            expect(keys).toEqual([watchKey, recordKey(0), secretsKey(SEED)])
+        })
+
         it('deletes a legacy item the record covers', async () => {
             const state = withRecord(createEmptySyncState('b'), CHILD)
             state.items[accountKey('CHILD')] = tracked('CHILD')
@@ -1705,6 +1752,15 @@ describe('an account record on two chains', () => {
                 knownVer: 2,
                 pendingDelete: false,
             })
+        })
+
+        it('forgets a tombstoned seed when a watched record of the address is listed first', () => {
+            const next = markAccountForBackup(
+                withWatchRecordFirst({ status: BackupItemStatus.IGNORED }),
+                'CHILD',
+            )
+
+            expect(next.items).toEqual({})
         })
 
         it('forgets a tombstoned record and its tombstoned seed', () => {

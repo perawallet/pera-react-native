@@ -148,6 +148,28 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
                     account.chains[scope.chainId as 'algorand']?.address ===
                     address,
             ),
+        withWatchReplaced: (
+            accounts: WalletAccount[],
+            account: WalletAccount,
+        ) => {
+            const place = accounts.find(
+                held =>
+                    held.id === account.id ||
+                    (held.custody.kind === 'watch' &&
+                        Object.entries(account.chains).some(
+                            ([chainId, entry]) =>
+                                held.chains[chainId as 'algorand']?.address ===
+                                entry?.address,
+                        )),
+            )
+            const written = { ...account, id: place?.id ?? account.id }
+            return {
+                accounts: place
+                    ? accounts.map(held => (held === place ? written : held))
+                    : [...accounts, written],
+                written,
+            }
+        },
         useAccountsStore,
         useImportAccount: (scope: unknown) => {
             importScopes.push(scope)
@@ -360,6 +382,7 @@ describe('useCloudBackupImport', () => {
         expect(importAccountMock).toHaveBeenCalledWith({
             mnemonicIndices: expect.any(Uint16Array),
             seed: null,
+            replacesWatch: true,
         })
         expect(updateAccountMock).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'My Algo25' }),
@@ -405,6 +428,7 @@ describe('useCloudBackupImport', () => {
         expect(importAccountMock).toHaveBeenCalledWith({
             mnemonicIndices: expect.any(Uint16Array),
             seed: 'quantum',
+            replacesWatch: true,
         })
         // The name belongs to the backed-up address, not to the sibling
         // derivation the probe happened to adopt alongside it.
@@ -1247,7 +1271,7 @@ describe('useCloudBackupImport on another chain', () => {
         )
     })
 
-    test('keeps the name of a watch account when the account that signs is pulled', async () => {
+    test('gives a watch account the custody and name of the account that signs when it is pulled', async () => {
         storeState.accounts = [
             {
                 id: 'watching',
@@ -1266,8 +1290,8 @@ describe('useCloudBackupImport on another chain', () => {
             } as PulledAccount,
         ])
 
-        expect(storeState.accounts.map(({ name }) => name)).toEqual([
-            'Cold wallet',
+        expect(storeState.accounts).toMatchObject([
+            { id: 'watching', name: 'Main', custody: { kind: 'hardware' } },
         ])
     })
 
@@ -1321,12 +1345,19 @@ describe('useCloudBackupImport on another chain', () => {
                 'Eth One',
                 '0xeth',
                 'created',
+                undefined,
+                true,
             )
             expect(summary).toMatchObject({ imported: 1, failed: [] })
         })
 
         test('counts nothing when the call only added the chain to an account already held', async () => {
-            const existing = { id: 'held', address: 'ALGO', chains: {} }
+            const existing = {
+                id: 'held',
+                address: 'ALGO',
+                custody: { kind: 'local', seed: 'bip39' },
+                chains: {},
+            }
             storeState.accounts = [existing]
             addChainAccountMock.mockImplementation(async () => ({
                 ...existing,
@@ -1357,6 +1388,8 @@ describe('useCloudBackupImport on another chain', () => {
                 'Eth One',
                 '0xeth',
                 'created',
+                undefined,
+                true,
             )
             expect(summary).toMatchObject({ imported: 1, failed: [] })
         })
@@ -1398,6 +1431,8 @@ describe('useCloudBackupImport on another chain', () => {
                 expect.anything(),
                 expect.anything(),
                 'created',
+                undefined,
+                true,
             )
         })
 
@@ -1542,6 +1577,7 @@ describe('useCloudBackupImport on another chain', () => {
         const importedKey = () => ({
             id: 'imp',
             address: '0xkey',
+            custody: { kind: 'local', seed: null },
             chains: { ethereum: { address: '0xkey' } },
         })
 
@@ -1565,7 +1601,11 @@ describe('useCloudBackupImport on another chain', () => {
                 expect.any(Uint8Array),
                 'Imported',
                 '0xkey',
-                { enabledBy: 'created', shouldDiscover: false },
+                {
+                    enabledBy: 'created',
+                    shouldDiscover: false,
+                    replacesWatch: true,
+                },
             )
             expect(atCall).toEqual(
                 Array.from({ length: 32 }, (_, index) => index + 1),
@@ -1627,7 +1667,7 @@ describe('useCloudBackupImport on another chain', () => {
                 'imp',
                 'base',
                 'created',
-                { expectedAddress: '0xkey' },
+                { expectedAddress: '0xkey', replacesWatch: true },
             )
             expect(storeState.accounts).toHaveLength(1)
             expect(summary).toMatchObject({ imported: 1, failed: [] })
@@ -1655,7 +1695,7 @@ describe('useCloudBackupImport on another chain', () => {
                 'imp',
                 'base',
                 'created',
-                { expectedAddress: '0xkey' },
+                { expectedAddress: '0xkey', replacesWatch: true },
             )
             expect(summary.failed).toEqual([
                 { address: '0xkey', reason: 'address mismatch' },

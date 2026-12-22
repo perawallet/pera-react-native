@@ -268,6 +268,8 @@ describe('chain accounts through serialize and restore', () => {
             'Child',
             ETH_HD_ADDRESS,
             'created',
+            undefined,
+            true,
         )
         const restored = store().accounts
         const restoredImported = restored.find(a => a.name === 'Imported')
@@ -347,6 +349,131 @@ describe('chain accounts through serialize and restore', () => {
         ).toEqual(signatureBefore)
     })
 
+    describe('onto a device that watches the address', () => {
+        const watching = (chains: Record<string, { address: string }>) =>
+            ({
+                id: 'watching',
+                name: 'Watched',
+                custody: { kind: 'watch' },
+                chains,
+            }) as unknown as WalletAccount
+        const restoreOver = async (
+            pulled: Awaited<ReturnType<typeof throughTheWire>>,
+            held: WalletAccount,
+        ) => {
+            store().resetState()
+            testKeystore.store = createSecp256k1TestKeyStore()
+            store().setAccounts([held])
+            const seenCounts: number[] = []
+            const unsubscribe = useAccountsStore.subscribe(({ accounts }) =>
+                seenCounts.push(accounts.length),
+            )
+            const { result } = renderHook(() =>
+                useCloudBackupImport({
+                    chainId: 'algorand',
+                    networkId: 'mainnet',
+                }),
+            )
+            const summary = await result.current.importAccounts(pulled)
+            unsubscribe()
+            // An empty list, even for a moment, sends the app to onboarding.
+            expect(Math.min(...seenCounts)).toBeGreaterThan(0)
+            return summary
+        }
+
+        test('an imported key takes the place of the watch account and signs', async () => {
+            const imported = await store().importAccountFromPrivateKey(
+                'ethereum',
+                hexToBytes(HARDHAT_0_KEY_HEX),
+                'Imported',
+            )
+            const { address } = imported.chains.ethereum!
+            const pulled = await throughTheWire([imported], 'FIRST')
+
+            const summary = await restoreOver(
+                pulled,
+                watching({ ethereum: { address } }),
+            )
+
+            expect(summary).toEqual({
+                imported: 1,
+                skippedDuplicate: 0,
+                failed: [],
+            })
+            expect(store().accounts).toEqual([
+                expect.objectContaining({
+                    id: 'watching',
+                    name: 'Imported',
+                    custody: { kind: 'local', seed: null },
+                }),
+            ])
+            expect(store().selectedAccountId).toBe('watching')
+            expect(
+                await kmsCore.sign(
+                    store().accounts[0]!.chains.ethereum!.keyPairId!,
+                    DIGEST,
+                    SIGNING_ACCESS_DOMAIN,
+                ),
+            ).toHaveLength(65)
+        })
+
+        test('a Ledger account takes the place of the watch account on both its chains', async () => {
+            registerAlgorandCodec()
+            const chains = {
+                algorand: { address: 'LEDGER-ALGO' },
+                ethereum: { address: LEDGER_ETH_ADDRESS },
+            }
+            const pulled = await throughTheWire(
+                [
+                    {
+                        id: 'ledger',
+                        name: 'Ledger 1',
+                        custody: LEDGER_CUSTODY,
+                        chains,
+                    } as unknown as WalletAccount,
+                ],
+                'FIRST',
+            )
+
+            const summary = await restoreOver(pulled, watching(chains))
+
+            expect(summary).toEqual({
+                imported: 1,
+                skippedDuplicate: 0,
+                failed: [],
+            })
+            expect(store().accounts).toHaveLength(1)
+            expect(store().accounts[0]).toMatchObject({
+                id: 'watching',
+                name: 'Ledger 1',
+                custody: LEDGER_CUSTODY,
+                chains,
+            })
+        })
+
+        test('a key that cannot be read leaves the watch account and is reported as failed', async () => {
+            const imported = await store().importAccountFromPrivateKey(
+                'ethereum',
+                hexToBytes(HARDHAT_0_KEY_HEX),
+                'Imported',
+            )
+            const { address } = imported.chains.ethereum!
+            const pulled = await throughTheWire([imported], 'FIRST')
+
+            const summary = await restoreOver(
+                pulled.map(entry => ({ ...entry, secretsPayload: null })),
+                watching({ ethereum: { address } }),
+            )
+
+            expect(summary.failed).toEqual([
+                { address, reason: expect.any(String) },
+            ])
+            expect(store().accounts).toMatchObject([
+                { id: 'watching', name: 'Watched', custody: { kind: 'watch' } },
+            ])
+        })
+    })
+
     test('a Ledger account on Algorand and Ethereum comes back as one account with both entries', async () => {
         const ledger = {
             id: 'ledger',
@@ -424,7 +551,7 @@ describe('chain accounts through serialize and restore', () => {
             hexToBytes(HARDHAT_0_KEY_HEX),
             'Imported',
             undefined,
-            { shouldDiscover: false },
+            { shouldDiscover: false, replacesWatch: true },
         )
         const importedOnBoth = await store().enableChain(
             imported.id,

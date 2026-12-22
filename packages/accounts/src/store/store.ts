@@ -29,6 +29,7 @@ import {
 } from '../models'
 import {
     gateWritesOnHydration,
+    generateOrderedUniqueId,
     guardedPersist,
     logger,
     registerStore,
@@ -541,6 +542,85 @@ const resolveDuplicateAccounts = (
     }
 
     return resolved
+}
+
+/**
+ * `accounts` with `account` written over each watch account that holds one of
+ * its addresses. A new account takes the first one's place and id, and its name
+ * when it has none, so a selection, order or launch pin naming the watch
+ * account still points at the address. Chains `account` isn't on stay watched.
+ */
+export const withWatchReplaced = (
+    accounts: readonly WalletAccount[],
+    account: WalletAccount,
+): { accounts: WalletAccount[]; written: WalletAccount } => {
+    const isTakenFrom = (held: WalletAccount, chainId: ChainId): boolean => {
+        const theirs = chainAccountOf(held, chainId)?.address
+        const own = chainAccountOf(account, chainId)?.address
+        return (
+            theirs !== undefined &&
+            own !== undefined &&
+            isSameAddress(chainId, theirs, own)
+        )
+    }
+    const isReplaced = (held: WalletAccount): boolean =>
+        held.id !== account.id &&
+        isWatchAccount(held) &&
+        (Object.keys(held.chains) as ChainId[]).some(chainId =>
+            isTakenFrom(held, chainId),
+        )
+    const place = accounts.some(({ id }) => id === account.id)
+        ? undefined
+        : accounts.find(isReplaced)
+    const written = place
+        ? {
+              ...account,
+              id: place.id,
+              name: isUnnamed(account) ? place.name : account.name,
+          }
+        : account
+    const stillWatched = (held: WalletAccount): WalletAccount[] => {
+        const chains = Object.fromEntries(
+            Object.entries(held.chains).filter(
+                ([chainId]) => !isTakenFrom(held, chainId as ChainId),
+            ),
+        )
+        if (Object.keys(chains).length === 0) return []
+        const id = held === place ? generateOrderedUniqueId() : held.id
+        return [{ ...held, id, chains }]
+    }
+    const next = accounts.flatMap(held => {
+        if (held === place) return [written, ...stillWatched(held)]
+        if (held.id === account.id) return [account]
+        return isReplaced(held) ? stillWatched(held) : [held]
+    })
+    return {
+        accounts: next.includes(written) ? next : [...next, written],
+        written,
+    }
+}
+
+/** The account that keeps `address` from being added; a watch account doesn't
+ *  when the caller replaces it. */
+export const blockingHolder = (
+    accounts: readonly WalletAccount[],
+    scope: ChainScope,
+    address: string,
+    replacesWatch: Optional<boolean>,
+): Optional<WalletAccount> => {
+    const holder = findAddressHolder(accounts, scope, address)
+    return holder && replacesWatch && isWatchAccount(holder)
+        ? undefined
+        : holder
+}
+
+const writeOverWatch = (
+    get: StoreApi<AccountsState>['getState'],
+    account: WalletAccount,
+): WalletAccount => {
+    const { accounts, written } = withWatchReplaced(get().accounts, account)
+    get().setAccounts(accounts)
+    return findAccountById(get().accounts, written.id)
 }
 
 const withoutLocalKey = ({
@@ -1192,7 +1272,11 @@ export const useAccountsStore: UseBoundStore<
                 expectedAddress?: string,
                 options = {},
             ) => {
-                const { enabledBy, shouldDiscover = true } = options
+                const {
+                    enabledBy,
+                    shouldDiscover = true,
+                    replacesWatch,
+                } = options
                 try {
                     const scheme = canImportRawKey(chainId)
                         ? getChainDescriptor(chainId).signing.rawKeySchemes[0]
@@ -1211,10 +1295,11 @@ export const useAccountsStore: UseBoundStore<
                     try {
                         assertExpectedAddress(chainId, address, expectedAddress)
                         const { accounts } = get()
-                        const holder = findAddressHolder(
+                        const holder = blockingHolder(
                             accounts,
                             { chainId, networkId },
                             address,
+                            replacesWatch,
                         )
                         if (holder)
                             throw new DuplicateAccountError(address, holder)
@@ -1229,6 +1314,7 @@ export const useAccountsStore: UseBoundStore<
                                 keyHolder.id,
                                 chainId,
                                 enabledBy ?? 'user',
+                                { replacesWatch },
                             )
                         }
                         const draft = buildAccount({
@@ -1245,7 +1331,9 @@ export const useAccountsStore: UseBoundStore<
                                   chainId,
                               )
                             : { account: draft, unusedKeys: [] }
-                        const stored = get().addAccount(account)
+                        const stored = replacesWatch
+                            ? writeOverWatch(get, account)
+                            : get().addAccount(account)
                         await removeUnreferencedKeys(get().accounts, unusedKeys)
                         return stored
                     } catch (error) {
@@ -1317,10 +1405,11 @@ export const useAccountsStore: UseBoundStore<
                         const { accounts } = get()
                         const current = findAccountById(accounts, accountId)
                         if (chainAccountOf(current, chainId)) return current
-                        const holder = findAddressHolder(
+                        const holder = blockingHolder(
                             accounts,
                             scopeOn(chainId),
                             entry.address,
+                            options?.replacesWatch,
                         )
                         if (holder) {
                             throw new DuplicateAccountError(
@@ -1328,11 +1417,13 @@ export const useAccountsStore: UseBoundStore<
                                 holder,
                             )
                         }
-                        const next = withChainEntry(accounts, accountId, {
-                            [chainId]: withEnablement(entry, enabledBy),
+                        return writeOverWatch(get, {
+                            ...current,
+                            chains: {
+                                ...current.chains,
+                                [chainId]: withEnablement(entry, enabledBy),
+                            },
                         })
-                        get().setAccounts(next)
-                        return findAccountById(next, accountId)
                     } catch (error) {
                         if (entry.keyPairId !== undefined) {
                             await removeUnreferencedKey(
@@ -1613,6 +1704,7 @@ export const useAccountsStore: UseBoundStore<
                 expectedAddress,
                 enabledBy = 'created',
                 claimOwner,
+                replacesWatch,
             ) => {
                 const scheme = seedMintableScheme(chainId)
                 if (
@@ -1637,10 +1729,11 @@ export const useAccountsStore: UseBoundStore<
 
                 // Read after the derivation: the store can change across the await.
                 const { accounts } = get()
-                const addressHolder = findAddressHolder(
+                const addressHolder = blockingHolder(
                     accounts,
                     { chainId, networkId },
                     address,
+                    replacesWatch,
                 )
                 if (addressHolder) {
                     throw new DuplicateAccountError(address, addressHolder)
@@ -1662,20 +1755,18 @@ export const useAccountsStore: UseBoundStore<
                         chainId,
                         chains: { [chainId]: entry },
                     })
-                    return get().addAccount(account)
+                    return replacesWatch
+                        ? writeOverWatch(get, account)
+                        : get().addAccount(account)
                 }
                 const existing = chainAccountOf(holder, chainId)
                 if (existing) {
                     throw new DuplicateAccountError(existing.address, holder)
                 }
-                const updated = {
+                return writeOverWatch(get, {
                     ...holder,
                     chains: { ...holder.chains, [chainId]: entry },
-                }
-                get().setAccounts(
-                    accounts.map(a => (a.id === holder.id ? updated : a)),
-                )
-                return updated
+                })
             },
             addHardwareChainAccount: (
                 details,

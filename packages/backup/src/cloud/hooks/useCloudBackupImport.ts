@@ -31,6 +31,7 @@ import {
     type WatchAccount,
     withEnablement,
     withMultisigParameters,
+    withWatchReplaced,
     type ChainEnabledBy,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -260,7 +261,11 @@ const importFromMnemonic = async (
     }
     let result
     try {
-        result = await importAccount({ mnemonicIndices, seed })
+        result = await importAccount({
+            mnemonicIndices,
+            seed,
+            replacesWatch: true,
+        })
     } finally {
         zeroBytes(mnemonicIndices)
     }
@@ -272,7 +277,12 @@ const importFromMnemonic = async (
     }
     const imported = returned as WalletAccount[]
     if (addressPayload.customName) {
-        const match = findAddressHolder(imported, scope, addressPayload.address)
+        // From the store: an account that replaced a watch one took its id.
+        const match = findAddressHolder(
+            useAccountsStore.getState().accounts,
+            scope,
+            addressPayload.address,
+        )
         if (match) {
             updateAccount({ ...match, name: addressPayload.customName })
         }
@@ -436,6 +446,13 @@ const importHdWalletAccount = async (
     })
 }
 
+/** Not the length of the list, which stays the same when a new account takes a
+ *  watch account's place. */
+const signingAccountCount = (): number =>
+    useAccountsStore
+        .getState()
+        .accounts.filter(account => !hasCustody(account, 'watch')).length
+
 /** Returns 1 when the call created the account, 0 when it added this chain's
  *  entry to the account already at that position. */
 const importHdChainAccount = async (
@@ -451,17 +468,20 @@ const importHdChainAccount = async (
             `No parent seed for hdChain (seedFirstDerivedAddress=${payload.seedFirstDerivedAddress})`,
         )
     }
-    const store = useAccountsStore.getState()
-    const before = store.accounts.length
-    await store.addChainAccount(
-        seedKeyId,
-        chainId,
-        { account: payload.account, keyIndex: payload.keyIndex },
-        payload.customName || undefined,
-        payload.address,
-        restoreStampOf(payload),
-    )
-    return useAccountsStore.getState().accounts.length > before ? 1 : 0
+    const before = signingAccountCount()
+    await useAccountsStore
+        .getState()
+        .addChainAccount(
+            seedKeyId,
+            chainId,
+            { account: payload.account, keyIndex: payload.keyIndex },
+            payload.customName || undefined,
+            payload.address,
+            restoreStampOf(payload),
+            undefined,
+            true,
+        )
+    return signingAccountCount() > before ? 1 : 0
 }
 
 /** The key is hex only until it is decoded here, and the bytes are zeroed
@@ -484,6 +504,7 @@ const importStandaloneKeyAccount = async (
             .getState()
             .enableChain(groupHolder.id, chainId, restoreStampOf(payload), {
                 expectedAddress: payload.address,
+                replacesWatch: true,
             })
         return 0
     }
@@ -491,7 +512,7 @@ const importStandaloneKeyAccount = async (
         throw new Error('standaloneKey account missing private key secret')
     }
     const privateKey = hexToBytes(secretsPayload.privateKey)
-    const before = useAccountsStore.getState().accounts.length
+    const before = signingAccountCount()
     try {
         await useAccountsStore
             .getState()
@@ -500,12 +521,16 @@ const importStandaloneKeyAccount = async (
                 privateKey,
                 payload.customName || undefined,
                 payload.address,
-                { enabledBy: restoreStampOf(payload), shouldDiscover: false },
+                {
+                    enabledBy: restoreStampOf(payload),
+                    shouldDiscover: false,
+                    replacesWatch: true,
+                },
             )
     } finally {
         zeroBytes(privateKey)
     }
-    return useAccountsStore.getState().accounts.length > before ? 1 : 0
+    return signingAccountCount() > before ? 1 : 0
 }
 
 /** A watch account on several chains comes as one entry per chain; the first
@@ -600,10 +625,20 @@ const adoptBackupName = (
     context.replaceAccount({ ...holder, name })
 }
 
+/** Watching an address must not keep the backup's key for it off the device. */
+const givesWayTo = (
+    holder: WalletAccount,
+    { addressPayload }: PulledAccount,
+): boolean =>
+    hasCustody(holder, 'watch') &&
+    addressPayload.type !== BackupAccountType.watch &&
+    addressPayload.type !== BackupAccountType.hdSeed
+
 /**
  * Returns how many accounts the wallet gained — possibly several for one
  * recovery phrase, none for an hdSeed address entry. Throws `DuplicateAccountError` for an address the
- * wallet already holds, which the caller counts apart from a real failure.
+ * wallet already holds, which the caller counts apart from a real failure. An
+ * account that signs takes the place of a watch account at its address.
  */
 const importOneAccount = async (
     context: ImportContext,
@@ -614,7 +649,7 @@ const importOneAccount = async (
     const { address, addressPayload, secretsPayload } = account
     const chainId = chainOf(context, account)
     const holder = holderOf(context, account)
-    if (holder) {
+    if (holder && !givesWayTo(holder, account)) {
         adoptBackupName(context, holder, account)
         throw new DuplicateAccountError(address)
     }
@@ -852,9 +887,13 @@ const importBatch = async (
         // Any entry the wallet already holds names the account, wherever the
         // record lists it. Kept by id: each entry can rename or extend the
         // account, and a join spreads the copy it is handed.
-        let groupHolderId = entries
+        const holders = entries
             .map(account => holderOf(context, account))
-            .find(canJoin)?.id
+            .filter(canJoin)
+        let groupHolderId = (
+            holders.find(held => held && !hasCustody(held, 'watch')) ??
+            holders[0]
+        )?.id
         const restoredChains: ChainId[] = []
         let hasRestoredEntry = false
         for (const account of entries) {
@@ -884,7 +923,13 @@ const importBatch = async (
                     summary.failed.push({ address: account.address, reason })
                 }
             }
-            groupHolderId ??= [holderOf(context, account)].find(canJoin)?.id
+            // An account already here can replace the watch account named above.
+            const isHolderHeld = useAccountsStore
+                .getState()
+                .accounts.some(held => held.id === groupHolderId)
+            if (!isHolderHeld) {
+                groupHolderId = [holderOf(context, account)].find(canJoin)?.id
+            }
         }
         // An account already on the device restored nothing, so it is left
         // to the probes it had when it was added.
@@ -929,17 +974,18 @@ const useImportContext = (
             importAccount,
             updateAccount,
             appendAccount: newAccount =>
-                setAccounts([
-                    ...useAccountsStore.getState().accounts,
-                    newAccount,
-                ]),
+                setAccounts(
+                    withWatchReplaced(
+                        useAccountsStore.getState().accounts,
+                        newAccount,
+                    ).accounts,
+                ),
             replaceAccount: updated =>
                 setAccounts(
-                    useAccountsStore
-                        .getState()
-                        .accounts.map(account =>
-                            account.id === updated.id ? updated : account,
-                        ),
+                    withWatchReplaced(
+                        useAccountsStore.getState().accounts,
+                        updated,
+                    ).accounts,
                 ),
         }),
         [
