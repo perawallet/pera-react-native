@@ -673,7 +673,10 @@
             "sort_title_desc": "Name (Z-A)",
             "sort_newest_first": "Neueste zuerst",
             "sort_oldest_first": "Älteste zuerst",
-            "sort_recently_added": "Zuletzt hinzugefügt"
+            "sort_recently_added": "Zuletzt hinzugefügt",
+            "grid_view": "Rasteransicht",
+            "list_view": "Listenansicht",
+            "add": "NFT hinzufügen"
         },
         "button_panel": {
             "swap": "Tauschen",
@@ -1438,6 +1441,45 @@
         },
         "add_account": {
             "label": "Konto hinzufügen"
+        },
+        "clear": {
+            "label": "Eingabe löschen"
+        },
+        "forward": {
+            "label": "Vorwärts"
+        },
+        "full_screen": {
+            "label": "Vollbild anzeigen"
+        },
+        "hide": {
+            "label": "Ausblenden"
+        },
+        "more_info": {
+            "label": "Weitere Informationen"
+        },
+        "more_options": {
+            "label": "Weitere Optionen"
+        },
+        "next": {
+            "label": "Nächstes"
+        },
+        "pause": {
+            "label": "Pausieren"
+        },
+        "play": {
+            "label": "Abspielen"
+        },
+        "previous": {
+            "label": "Vorheriges"
+        },
+        "reorder": {
+            "label": "Neu anordnen"
+        },
+        "share": {
+            "label": "Teilen"
+        },
+        "show": {
+            "label": "Anzeigen"
         }
     },
     "contacts": {
@@ -2533,7 +2575,9 @@
             "description": "Du musst die Mindestanzahl an Konten festlegen, die zur Bestätigung einer Transaktion erforderlich sind.",
             "number_of_accounts": "Anzahl der Konten",
             "required_signatures": "Schwellenwert",
-            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}})."
+            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}}).",
+            "increase": "Schwellenwert erhöhen",
+            "decrease": "Schwellenwert verringern"
         },
         "before_you_create": {
             "title": "Bevor du ein Gemeinschafts\u00ADkonto erstellst",
@@ -3729,7 +3773,9 @@
         },
         "rating": {
             "title": "Bewerte deine Erfahrung",
-            "body": "Erzähl uns von deiner Erfahrung"
+            "body": "Erzähl uns von deiner Erfahrung",
+            "like": "Gefällt mir",
+            "dislike": "Gefällt mir nicht"
         },
         "developer": {
             "node_settings_title": "Entwicklermodus",

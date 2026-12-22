@@ -55,6 +55,7 @@ export const ViewTextDetailsContent = ({
                                 name='copy'
                                 variant='secondary'
                                 onPress={copyText}
+                                accessibilityLabel={t('common.copy')}
                             />
                         }
                     />

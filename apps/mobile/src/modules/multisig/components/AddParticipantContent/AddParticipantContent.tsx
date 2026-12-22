@@ -40,6 +40,7 @@ export const AddParticipantContent = ({
                         variant='primary'
                         size='md'
                         onPress={dismiss}
+                        accessibilityLabel={t('common.close.label')}
                     />
                 }
                 center={

@@ -27,6 +27,7 @@ export const ImportInfoScreen = () => {
                 name='info'
                 onPress={handleInfoPress}
                 testID='info-button'
+                accessibilityLabel={t('common.more_info.label')}
             />
         ),
     })

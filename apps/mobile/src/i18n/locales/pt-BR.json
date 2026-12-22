@@ -673,7 +673,10 @@
             "sort_title_desc": "Nome (Z-A)",
             "sort_newest_first": "Mais recentes primeiro",
             "sort_oldest_first": "Mais antigos primeiro",
-            "sort_recently_added": "Adicionados recentemente"
+            "sort_recently_added": "Adicionados recentemente",
+            "grid_view": "Visualização em grade",
+            "list_view": "Visualização em lista",
+            "add": "Adicionar NFT"
         },
         "button_panel": {
             "swap": "Converter",
@@ -1446,6 +1449,45 @@
         },
         "add_account": {
             "label": "Adicionar conta"
+        },
+        "clear": {
+            "label": "Limpar"
+        },
+        "forward": {
+            "label": "Avançar"
+        },
+        "full_screen": {
+            "label": "Ver em tela cheia"
+        },
+        "hide": {
+            "label": "Ocultar"
+        },
+        "more_info": {
+            "label": "Mais informações"
+        },
+        "more_options": {
+            "label": "Mais opções"
+        },
+        "next": {
+            "label": "Próximo"
+        },
+        "pause": {
+            "label": "Pausar"
+        },
+        "play": {
+            "label": "Reproduzir"
+        },
+        "previous": {
+            "label": "Anterior"
+        },
+        "reorder": {
+            "label": "Reordenar"
+        },
+        "share": {
+            "label": "Compartilhar"
+        },
+        "show": {
+            "label": "Mostrar"
         }
     },
     "contacts": {
@@ -2544,7 +2586,9 @@
             "description": "Você precisa definir o número mínimo de contas necessárias para confirmar uma transação.",
             "number_of_accounts": "Número de contas",
             "required_signatures": "Limiar",
-            "exceeds_participants": "O limiar ({{threshold}}) não pode ser maior que o número de participantes ({{participantCount}})."
+            "exceeds_participants": "O limiar ({{threshold}}) não pode ser maior que o número de participantes ({{participantCount}}).",
+            "increase": "Aumentar limiar",
+            "decrease": "Diminuir limiar"
         },
         "before_you_create": {
             "title": "Antes de criar uma conta compartilhada",
@@ -3753,7 +3797,9 @@
         },
         "rating": {
             "title": "Avalie sua experiência",
-            "body": "Como foi sua experiência?"
+            "body": "Como foi sua experiência?",
+            "like": "Gostei",
+            "dislike": "Não gostei"
         },
         "developer": {
             "node_settings_title": "Modo desenvolvedor",

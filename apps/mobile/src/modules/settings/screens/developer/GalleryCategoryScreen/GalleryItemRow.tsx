@@ -71,6 +71,7 @@ export const GalleryItemRow = ({ item, onPress }: GalleryItemRowProps) => {
                         value={isGood}
                         onValueChange={value => setGood(item.id, value)}
                         testID={`gallery_item_${item.id}_status`}
+                        accessibilityLabel={item.label}
                     />
                 </PWView>
             )}

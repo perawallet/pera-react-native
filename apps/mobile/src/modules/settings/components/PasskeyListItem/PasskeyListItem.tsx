@@ -87,6 +87,7 @@ export const PasskeyListItem = ({
                         variant='secondary'
                         onPress={() => onRemovePress(passkey)}
                         testID={testID ? `${testID}_remove` : undefined}
+                        accessibilityLabel={t('settings.passkeys.remove_title')}
                     />
                 )}
             </PWView>

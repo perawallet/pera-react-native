@@ -159,6 +159,7 @@ export const SignRequestView = ({ request }: SignRequestViewProps) => {
                             onPress={handleClose}
                             containerStyle={styles.closeButton}
                             testID='multisig_cosign_close_button'
+                            accessibilityLabel={t('common.close.label')}
                         />
                     )}
                 </SiteSafetyGate>

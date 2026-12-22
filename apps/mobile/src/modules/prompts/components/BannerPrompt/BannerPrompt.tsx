@@ -17,6 +17,7 @@ import { PWIcon, PWTouchableOpacity, PWView } from '@components/core'
 // surface genuinely renders banners, so it takes the carousel knowingly.
 import { BannerCarousel } from '@modules/banners/carousel'
 import type { PromptViewProps } from '@modules/prompts/models'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { useBannerPrompt, BANNER_PROMPT_ID } from './useBannerPrompt'
 
@@ -29,6 +30,7 @@ export { BANNER_PROMPT_ID }
  * what it is.
  */
 export const BannerPrompt = ({ onHide }: PromptViewProps) => {
+    const { t } = useLanguage()
     const insets = useSafeAreaInsets()
     const styles = useStyles(insets)
 
@@ -56,6 +58,8 @@ export const BannerPrompt = ({ onHide }: PromptViewProps) => {
                     style={styles.closeButton}
                     onPress={finish}
                     testID='banner_prompt_close'
+                    accessibilityRole='button'
+                    accessibilityLabel={t('common.close.label')}
                 >
                     <PWIcon
                         name='cross'

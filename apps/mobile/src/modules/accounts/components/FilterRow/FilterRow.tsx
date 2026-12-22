@@ -38,6 +38,8 @@ export const FilterRow = ({
             onPress={onToggle}
             disabled={disabled}
             testID={testID}
+            accessibilityRole='switch'
+            accessibilityState={{ checked: value, disabled }}
         >
             <PWView style={styles.filterTextColumn}>
                 <PWText variant='body'>{label}</PWText>
@@ -48,11 +50,16 @@ export const FilterRow = ({
                     {description}
                 </PWText>
             </PWView>
-            <PWView pointerEvents='none'>
+            <PWView
+                pointerEvents='none'
+                accessibilityElementsHidden
+                importantForAccessibility='no-hide-descendants'
+            >
                 <PWSwitch
                     value={value}
                     onValueChange={onToggle}
                     disabled={disabled}
+                    accessibilityLabel={label}
                 />
             </PWView>
         </PWTouchableOpacity>

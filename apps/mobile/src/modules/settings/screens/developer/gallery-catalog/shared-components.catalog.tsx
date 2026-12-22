@@ -679,6 +679,7 @@ registerPreview({
                     label: 'no title',
                     node: (
                         <RoundButton
+                            accessibilityLabel='Send'
                             icon='transactions/send'
                             onPress={() => undefined}
                         />

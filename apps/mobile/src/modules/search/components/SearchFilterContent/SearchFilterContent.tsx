@@ -92,6 +92,7 @@ export const SearchFilterContent = ({
                             value={activeScopes.includes(scope)}
                             onValueChange={() => handleToggle(scope)}
                             testID={`search_filter_toggle_${scope}`}
+                            accessibilityLabel={t(SCOPE_LABEL_KEYS[scope])}
                         />
                     </PWView>
                 ))}

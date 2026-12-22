@@ -67,6 +67,9 @@ export const SettingsAdvancedScreen = () => {
                             value={isHapticFeedbackEnabled}
                             onValueChange={handleHapticFeedbackToggle}
                             testID='settings_advanced_haptics_toggle'
+                            accessibilityLabel={t(
+                                'settings.advanced.haptics_label',
+                            )}
                         />
                     </PWView>
                 )}
@@ -82,6 +85,9 @@ export const SettingsAdvancedScreen = () => {
                         value={isAnalyticsEnabled}
                         onValueChange={handleAnalyticsToggle}
                         testID='settings_advanced_analytics_toggle'
+                        accessibilityLabel={t(
+                            'analytics_consent.settings_label',
+                        )}
                     />
                 </PWView>
             </PWView>

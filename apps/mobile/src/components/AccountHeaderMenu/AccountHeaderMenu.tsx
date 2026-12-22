@@ -16,6 +16,7 @@ import {
     PWView,
     type PWDropdownItem,
 } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
 import { useAccountHeaderMenu } from './useAccountHeaderMenu'
 
 export type AccountHeaderMenuProps = {
@@ -31,11 +32,15 @@ export const AccountHeaderMenu = ({
     showChartToggle = true,
     leadingItems,
 }: AccountHeaderMenuProps) => {
+    const { t } = useLanguage()
     const { items } = useAccountHeaderMenu({ showChartToggle, leadingItems })
 
     return (
         <PWView testID={testID}>
-            <PWDropdown items={items}>
+            <PWDropdown
+                items={items}
+                accessibilityLabel={t('common.more_options.label')}
+            >
                 <PWIcon name='ellipsis' />
             </PWDropdown>
         </PWView>

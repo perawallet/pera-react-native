@@ -55,6 +55,8 @@ export const StakingScreen = () => {
             <PWTouchableOpacity
                 onPress={handleHelpOpen}
                 testID='staking-help-button'
+                accessibilityRole='button'
+                accessibilityLabel={t('staking.help.title')}
             >
                 <PWIcon name='question-mark' />
             </PWTouchableOpacity>

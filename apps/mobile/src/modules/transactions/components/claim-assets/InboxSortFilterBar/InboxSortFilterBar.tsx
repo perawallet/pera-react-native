@@ -77,6 +77,7 @@ export const InboxSortFilterBar = ({
                     value={isValuedOnly}
                     onValueChange={onValuedOnlyChange}
                     testID='asset_inbox_valued_only'
+                    accessibilityLabel={t('asset_inbox.requests.valued_only')}
                 />
             </PWView>
         </PWView>

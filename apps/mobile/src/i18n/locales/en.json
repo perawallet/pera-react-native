@@ -673,7 +673,10 @@
             "sort_title_desc": "Name (Z-A)",
             "sort_newest_first": "Newest to Oldest",
             "sort_oldest_first": "Oldest to Newest",
-            "sort_recently_added": "Recently Added"
+            "sort_recently_added": "Recently Added",
+            "grid_view": "Grid view",
+            "list_view": "List view",
+            "add": "Add NFT"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1446,6 +1449,45 @@
         },
         "add_account": {
             "label": "Add Account"
+        },
+        "clear": {
+            "label": "Clear"
+        },
+        "forward": {
+            "label": "Forward"
+        },
+        "full_screen": {
+            "label": "View full screen"
+        },
+        "hide": {
+            "label": "Hide"
+        },
+        "more_info": {
+            "label": "More information"
+        },
+        "more_options": {
+            "label": "More options"
+        },
+        "next": {
+            "label": "Next"
+        },
+        "pause": {
+            "label": "Pause"
+        },
+        "play": {
+            "label": "Play"
+        },
+        "previous": {
+            "label": "Previous"
+        },
+        "reorder": {
+            "label": "Reorder"
+        },
+        "share": {
+            "label": "Share"
+        },
+        "show": {
+            "label": "Show"
         }
     },
     "contacts": {
@@ -2541,7 +2583,9 @@
             "description": "You need to set the minimum number of accounts required to confirm a transaction.",
             "number_of_accounts": "Number of accounts",
             "required_signatures": "Threshold",
-            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}})."
+            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}}).",
+            "increase": "Increase threshold",
+            "decrease": "Decrease threshold"
         },
         "before_you_create": {
             "title": "Before You Create a Shared Account",
@@ -3737,7 +3781,9 @@
         },
         "rating": {
             "title": "Rate your experience",
-            "body": "Tell us how your experience has been?"
+            "body": "Tell us how your experience has been?",
+            "like": "I like it",
+            "dislike": "I don't like it"
         },
         "developer": {
             "node_settings_title": "Developer Mode",

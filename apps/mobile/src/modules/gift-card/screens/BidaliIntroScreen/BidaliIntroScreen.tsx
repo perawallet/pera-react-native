@@ -54,6 +54,7 @@ export const BidaliIntroScreen = () => {
                             name='cross'
                             variant='primary'
                             onPress={handleClose}
+                            accessibilityLabel={t('common.close.label')}
                         />
                     }
                     center={

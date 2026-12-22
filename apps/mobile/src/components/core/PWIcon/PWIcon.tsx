@@ -12,17 +12,30 @@
 
 import type { SvgProps } from 'react-native-svg'
 import { useTheme } from '@rneui/themed'
-import { useCallback, useMemo } from 'react'
-import { Keyboard, type GestureResponderEvent } from 'react-native'
+import { useMemo } from 'react'
 import { ICON_LIBRARY, type IconName } from './constants'
+import { PWTouchableOpacity } from '../PWTouchableOpacity'
 import { getIconPixelSize, type PWIconSize, type PWIconVariant } from './types'
 
-export type PWIconProps = {
+export type PWIconBaseProps = {
     name: IconName
     size?: PWIconSize
     variant?: PWIconVariant
     dismissKeyboardOnPress?: boolean
-} & Omit<SvgProps, 'color' | 'width' | 'height'>
+} & Omit<
+    SvgProps,
+    'color' | 'width' | 'height' | 'onPress' | 'accessibilityLabel'
+>
+
+export type PWIconProps = PWIconBaseProps &
+    (
+        | { onPress?: undefined; accessibilityLabel?: string }
+        // A pressable icon has no text to read out, so it must be named.
+        | {
+              onPress: NonNullable<SvgProps['onPress']>
+              accessibilityLabel: string
+          }
+    )
 
 export const PWIcon = ({
     name,
@@ -31,21 +44,13 @@ export const PWIcon = ({
     onPress,
     disabled,
     dismissKeyboardOnPress = true,
+    accessibilityLabel,
+    testID,
+    hitSlop,
     ...rest
 }: PWIconProps) => {
     const { theme } = useTheme()
     const IconComponent = ICON_LIBRARY[name]
-
-    // onPress before Keyboard.dismiss — bottom-sheet open races if reversed.
-    const handlePress = useCallback(
-        (event: GestureResponderEvent) => {
-            onPress?.(event)
-            if (dismissKeyboardOnPress) {
-                Keyboard.dismiss()
-            }
-        },
-        [onPress, dismissKeyboardOnPress],
-    )
 
     const variantColors: Record<PWIconVariant, string> = useMemo(
         () => ({
@@ -104,7 +109,6 @@ export const PWIcon = ({
         height: resolvedSize,
         flexShrink: 0,
     }
-    const resolvedStyle = [rigidSizeStyle, style]
 
     // Every icon is a react-native-svg subtree of real Android Views, and
     // TalkBack's node walk is quadratic over such a subtree with a node-info
@@ -113,27 +117,46 @@ export const PWIcon = ({
     // app's top ANR. A decorative icon offers a screen reader nothing — the
     // name belongs on the control wrapping it — so keep it out of the tree:
     // 'no-hide-descendants' is the exact flag isSpeakingNode bails on.
-    const isDecorative =
-        rest.accessibilityLabel === undefined && onPress === undefined
+    const isDecorative = !!onPress || accessibilityLabel === undefined
     const decorativeAccessibilityProps = isDecorative
         ? ({
               accessibilityElementsHidden: true,
               importantForAccessibility: 'no-hide-descendants',
           } as const)
-        : undefined
+        : { accessibilityLabel }
 
-    return (
+    const icon = (
         <IconComponent
             width={resolvedSize}
             height={resolvedSize}
             color={resolvedColor}
-            onPress={onPress ? handlePress : undefined}
-            // Any non-null `disabled` makes react-native-svg a touch responder,
-            // which takes the tap from a pressable wrapping a plain icon.
-            {...(onPress ? { disabled } : undefined)}
+            // `disabled` is never forwarded: any non-null value makes
+            // react-native-svg a touch responder, which takes the tap from a
+            // pressable wrapping the icon.
             {...decorativeAccessibilityProps}
+            {...(onPress ? undefined : { testID, hitSlop })}
             {...restProps}
-            style={resolvedStyle}
+            style={onPress ? rigidSizeStyle : [rigidSizeStyle, style]}
         />
+    )
+
+    if (!onPress) return icon
+
+    // An svg is not a control to a screen reader, so the press goes on a
+    // touchable around it, with everything that places it on the screen.
+    return (
+        <PWTouchableOpacity
+            onPress={onPress}
+            disabled={disabled}
+            dismissKeyboardOnPress={dismissKeyboardOnPress}
+            allowRapidPress
+            hitSlop={hitSlop}
+            style={style}
+            testID={testID}
+            accessibilityRole='button'
+            accessibilityLabel={accessibilityLabel}
+        >
+            {icon}
+        </PWTouchableOpacity>
     )
 }

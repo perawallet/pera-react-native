@@ -51,12 +51,14 @@ export const MessagesScreen = () => {
                 <PWTouchableIcon
                     name='sliders'
                     onPress={openSettingsModal}
+                    accessibilityLabel={t('screens.settings')}
                 />
             ) : (
                 <PWTouchableIcon
                     name='info'
                     onPress={openInboxInfo}
                     testID='inbox_info_button'
+                    accessibilityLabel={t('common.more_info.label')}
                 />
             ),
     })

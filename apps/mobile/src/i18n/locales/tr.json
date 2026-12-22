@@ -673,7 +673,10 @@
             "sort_title_desc": "Ad (Z-A)",
             "sort_newest_first": "Yeniden eskiye",
             "sort_oldest_first": "Eskiden yeniye",
-            "sort_recently_added": "Son eklenenler"
+            "sort_recently_added": "Son eklenenler",
+            "grid_view": "Izgara görünümü",
+            "list_view": "Liste görünümü",
+            "add": "NFT ekle"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1446,6 +1449,45 @@
         },
         "add_account": {
             "label": "Hesap ekle"
+        },
+        "clear": {
+            "label": "Temizle"
+        },
+        "forward": {
+            "label": "İleri"
+        },
+        "full_screen": {
+            "label": "Tam ekran görüntüle"
+        },
+        "hide": {
+            "label": "Gizle"
+        },
+        "more_info": {
+            "label": "Daha fazla bilgi"
+        },
+        "more_options": {
+            "label": "Diğer seçenekler"
+        },
+        "next": {
+            "label": "Sonraki"
+        },
+        "pause": {
+            "label": "Duraklat"
+        },
+        "play": {
+            "label": "Oynat"
+        },
+        "previous": {
+            "label": "Önceki"
+        },
+        "reorder": {
+            "label": "Yeniden sırala"
+        },
+        "share": {
+            "label": "Paylaş"
+        },
+        "show": {
+            "label": "Göster"
         }
     },
     "contacts": {
@@ -2541,7 +2583,9 @@
             "description": "Bir işlemi onaylamak için gereken minimum hesap sayısını belirlemen gerekiyor.",
             "number_of_accounts": "Hesap sayısı",
             "required_signatures": "Eşik",
-            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz."
+            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz.",
+            "increase": "Eşiği artır",
+            "decrease": "Eşiği azalt"
         },
         "before_you_create": {
             "title": "Paylaşılan hesap oluşturmadan önce",
@@ -3737,7 +3781,9 @@
         },
         "rating": {
             "title": "Deneyimini değerlendir",
-            "body": "Deneyimin nasıldı, bize anlat."
+            "body": "Deneyimin nasıldı, bize anlat.",
+            "like": "Beğendim",
+            "dislike": "Beğenmedim"
         },
         "developer": {
             "node_settings_title": "Geliştirici modu",

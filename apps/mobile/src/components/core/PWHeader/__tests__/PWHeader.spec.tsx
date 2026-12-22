@@ -27,10 +27,11 @@ describe('PWHeader', () => {
             <PWHeader
                 leftIcon='chevron-left'
                 onLeftPress={onLeftPress}
+                leftLabel='Close'
             />,
         )
 
-        fireEvent.click(screen.getByTestId('icon-chevron-left'))
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
         expect(onLeftPress).toHaveBeenCalledTimes(1)
     })
 
@@ -40,10 +41,11 @@ describe('PWHeader', () => {
             <PWHeader
                 rightIcon='plus'
                 onRightPress={onRightPress}
+                rightLabel='Add'
             />,
         )
 
-        fireEvent.click(screen.getByTestId('icon-plus'))
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }))
         expect(onRightPress).toHaveBeenCalledTimes(1)
     })
 })

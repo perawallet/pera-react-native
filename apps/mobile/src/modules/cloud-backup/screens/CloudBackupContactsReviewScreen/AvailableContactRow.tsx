@@ -63,6 +63,7 @@ const AvailableContactRowComponent = ({
                     paddingStyle='dense'
                     onPress={handleDelete}
                     testID='delete_contact_from_backup_button'
+                    accessibilityLabel={t('common.delete.label')}
                 />
             }
             testID={`backup_review_available_contact_${address}`}

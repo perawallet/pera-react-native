@@ -14,6 +14,7 @@ import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
 import React, { type PropsWithChildren, useState } from 'react'
 import type { StyleProp, ViewStyle, GestureResponderEvent } from 'react-native'
 import Animated, { withTiming, useAnimatedStyle } from 'react-native-reanimated'
+import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 import { EXPANDABLE_PANEL_ANIMATION_DURATION } from '@constants/ui'
 import { ExpandablePanel } from './ExpandablePanel'
@@ -42,6 +43,7 @@ export const TitledExpandablePanel = ({
     children,
     iconPressed,
 }: TitledExpandablePanelProps) => {
+    const { t } = useLanguage()
     const [expanded, setExpanded] = useState(startExpanded)
     const styles = useStyles()
     const onPress = () => {
@@ -88,6 +90,10 @@ export const TitledExpandablePanel = ({
                 <PWTouchableOpacity
                     onPress={handleIconPress}
                     style={styles.chevronContainer}
+                    accessibilityRole='button'
+                    accessibilityLabel={t(
+                        expanded ? 'common.show_less' : 'common.show_more',
+                    )}
                 >
                     <Animated.View style={iconStyle}>
                         <PWIcon

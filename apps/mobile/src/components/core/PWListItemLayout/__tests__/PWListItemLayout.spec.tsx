@@ -20,7 +20,7 @@ import {
     getTestTheme,
 } from '@test-utils/render'
 import { describe, it, expect, vi } from 'vitest'
-import { Text } from 'react-native'
+import { Text, TouchableOpacity } from 'react-native'
 import { PWListItemLayout } from '../PWListItemLayout'
 import { useStyles } from '../styles'
 
@@ -117,6 +117,26 @@ describe('PWListItemLayout', () => {
             fireEvent.contextMenu(item!)
 
             expect(onLongPress).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    it('hands screen reader actions to the pressable row', () => {
+        const actions = [{ name: 'showQR', label: 'Show QR' }]
+        const onAccessibilityAction = vi.fn()
+
+        render(
+            <PWListItemLayout
+                onPress={vi.fn()}
+                accessibilityActions={actions}
+                onAccessibilityAction={onAccessibilityAction}
+            >
+                <Text>center-slot</Text>
+            </PWListItemLayout>,
+        )
+
+        expect(vi.mocked(TouchableOpacity).mock.lastCall?.[0]).toMatchObject({
+            accessibilityActions: actions,
+            onAccessibilityAction,
         })
     })
 

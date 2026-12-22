@@ -673,7 +673,10 @@
             "sort_title_desc": "Nombre (Z-A)",
             "sort_newest_first": "Del más nuevo al más antiguo",
             "sort_oldest_first": "Del más antiguo al más nuevo",
-            "sort_recently_added": "Añadidos recientemente"
+            "sort_recently_added": "Añadidos recientemente",
+            "grid_view": "Vista de cuadrícula",
+            "list_view": "Vista de lista",
+            "add": "Añadir NFT"
         },
         "button_panel": {
             "swap": "Swap",
@@ -1446,6 +1449,45 @@
         },
         "add_account": {
             "label": "Añadir cuenta"
+        },
+        "clear": {
+            "label": "Borrar"
+        },
+        "forward": {
+            "label": "Adelante"
+        },
+        "full_screen": {
+            "label": "Ver en pantalla completa"
+        },
+        "hide": {
+            "label": "Ocultar"
+        },
+        "more_info": {
+            "label": "Más información"
+        },
+        "more_options": {
+            "label": "Más opciones"
+        },
+        "next": {
+            "label": "Siguiente"
+        },
+        "pause": {
+            "label": "Pausar"
+        },
+        "play": {
+            "label": "Reproducir"
+        },
+        "previous": {
+            "label": "Anterior"
+        },
+        "reorder": {
+            "label": "Reordenar"
+        },
+        "share": {
+            "label": "Compartir"
+        },
+        "show": {
+            "label": "Mostrar"
         }
     },
     "contacts": {
@@ -2541,7 +2583,9 @@
             "description": "Debes definir el número mínimo de cuentas necesarias para confirmar una transacción.",
             "number_of_accounts": "Número de cuentas",
             "required_signatures": "Umbral",
-            "exceeds_participants": "El umbral ({{threshold}}) no puede ser mayor que el número de participantes ({{participantCount}})."
+            "exceeds_participants": "El umbral ({{threshold}}) no puede ser mayor que el número de participantes ({{participantCount}}).",
+            "increase": "Aumentar umbral",
+            "decrease": "Reducir umbral"
         },
         "before_you_create": {
             "title": "Antes de crear una cuenta compartida",
@@ -3737,7 +3781,9 @@
         },
         "rating": {
             "title": "Valora tu experiencia",
-            "body": "¿Cómo ha sido tu experiencia?"
+            "body": "¿Cómo ha sido tu experiencia?",
+            "like": "Me gusta",
+            "dislike": "No me gusta"
         },
         "developer": {
             "node_settings_title": "Modo desarrollador",
