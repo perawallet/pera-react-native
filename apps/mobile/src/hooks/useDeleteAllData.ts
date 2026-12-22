@@ -52,6 +52,7 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
+import { clearWebViewData } from './clearWebViewData'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 import { withDevicesHeld } from './withDevicesHeld'
@@ -62,6 +63,7 @@ const BACKUP_SYNC_WAIT_MS = 3000
 
 const REACT_QUERY_PERSIST_KEY = 'reactQuery'
 const DISCONNECT_WAIT_MS = 3000
+const WEB_VIEW_CLEAR_PENDING_KEY = 'web-view-clear-pending'
 
 /** What a wipe was for: a duress wipe ends on a decoy wallet, not onboarding. */
 export type WipeKind = 'delete-all' | 'duress'
@@ -86,6 +88,22 @@ export const clearPendingWipe = (): void => {
         storage.trim?.()
     } catch (error) {
         logger.warn('Unable to compact storage after the wipe', { error })
+    }
+}
+
+/**
+ * Clears the in-app browser data a wipe could not, at the next launch. Tries
+ * once: a platform that always fails must not clear a later wallet's sites at
+ * every launch.
+ */
+export const retryWebViewDataClear = async (): Promise<void> => {
+    try {
+        const storage = getProvider().keyValueStorage
+        if (storage.getItem(WEB_VIEW_CLEAR_PENDING_KEY) === null) return
+        storage.removeItem(WEB_VIEW_CLEAR_PENDING_KEY)
+        await clearWebViewData()
+    } catch (error) {
+        logger.error('Failed to clear the in-app browser data again', { error })
     }
 }
 
@@ -306,7 +324,27 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             })
         }
 
-        // 12. Extension only: destroy the password vault so the next wallet
+        // 12. Sites remember their visitor, and what they were connected to. After
+        // the stores, which close the in-app browser.
+        try {
+            await clearWebViewData()
+        } catch (e) {
+            logger.error('Failed to clear the in-app browser data', {
+                error: e,
+            })
+            try {
+                getProvider().keyValueStorage.setItem(
+                    WEB_VIEW_CLEAR_PENDING_KEY,
+                    'true',
+                )
+            } catch (error) {
+                logger.warn('Unable to schedule another browser data clear', {
+                    error,
+                })
+            }
+        }
+
+        // 13. Extension only: destroy the password vault so the next wallet
         // gets a fresh master key. Last, because earlier steps may still open
         // sealed material; the shell then routes to CreatePasswordScreen.
         try {
@@ -316,7 +354,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to destroy the vault', { error: e })
         }
 
-        // 13. A device secret committed after step 3. One that is left can't
+        // 14. A device secret committed after step 3. One that is left can't
         // reopen the wallet, and the next one uses or replaces it.
         try {
             await removeLeftoverDeviceSecrets()

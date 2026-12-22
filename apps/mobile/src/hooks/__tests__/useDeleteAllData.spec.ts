@@ -17,6 +17,7 @@ import {
     clearAccountsStore,
     clearPendingWipe,
     readPendingWipe,
+    retryWebViewDataClear,
 } from '@hooks/useDeleteAllData'
 import { useWipeRecoveryStore } from '@hooks/useWipeRecoveryStore'
 import { useKMS } from '@perawallet/wallet-core-kms'
@@ -138,6 +139,11 @@ vi.mock('@perawallet/wallet-core-walletconnect', () => ({
 const mockDestroyVault = vi.fn().mockResolvedValue(undefined)
 vi.mock('../destroyVault', () => ({
     destroyVault: (...args: unknown[]) => mockDestroyVault(...args),
+}))
+
+const mockClearWebViewData = vi.fn().mockResolvedValue(undefined)
+vi.mock('../clearWebViewData', () => ({
+    clearWebViewData: () => mockClearWebViewData(),
 }))
 
 const { mockDenyAnalyticsConsent } = vi.hoisted(() => ({
@@ -375,6 +381,61 @@ describe('useDeleteAllData', () => {
         expect(mockRemoveItem.mock.invocationCallOrder[0]).toBeLessThan(
             mockSetItem.mock.invocationCallOrder[0],
         )
+    })
+
+    it('clears the in-app browser data after the stores that close it, and finishes the wipe if that fails', async () => {
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockClearWebViewData).toHaveBeenCalledTimes(1)
+        expect(
+            mockClearWebViewData.mock.invocationCallOrder[0],
+        ).toBeGreaterThan((clearAllStores as Mock).mock.invocationCallOrder[0])
+        expect(mockDestroyVault).toHaveBeenCalledTimes(1)
+        expect(readPendingWipe()).toBeNull()
+    })
+
+    it('finishes the wipe when the browser data clear fails and no retry can be saved', async () => {
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+        mockSetItem.mockImplementationOnce(mockSetItem.getMockImplementation()!)
+        mockSetItem.mockImplementationOnce(() => {
+            throw new Error('disk full')
+        })
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockSetItem).toHaveBeenCalledTimes(2)
+        expect(mockDestroyVault).toHaveBeenCalledTimes(1)
+        expect(readPendingWipe()).toBeNull()
+    })
+
+    it('clears the in-app browser data once more at the next launch, and only after a failure', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+        mockClearWebViewData.mockClear()
+
+        await retryWebViewDataClear()
+        expect(mockClearWebViewData).not.toHaveBeenCalled()
+
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+        mockClearWebViewData.mockClear()
+        mockClearWebViewData.mockRejectedValueOnce(new Error('no web view'))
+
+        await retryWebViewDataClear()
+        await retryWebViewDataClear()
+        expect(mockClearWebViewData).toHaveBeenCalledTimes(1)
     })
 
     it('marks the wipe pending before destroying anything and clears the mark once it ends', async () => {

@@ -12,6 +12,11 @@
 
 package com.algorand.perarn.perakeyvalueintegrity
 
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -33,6 +38,34 @@ class PeraKeyValueIntegrityModule : Module() {
 
     Function("discardPreserved") { id: String ->
       discardPreserved(id)
+    }
+
+    AsyncFunction("clearWebViewData") { promise: Promise ->
+      clearWebViewData { isCacheCleared ->
+        if (isCacheCleared) {
+          promise.resolve(null)
+        } else {
+          promise.reject("ERR_WEB_VIEW_CACHE", CACHE_NOT_CLEARED, null)
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
+  }
+
+  private fun clearWebViewData(onCleared: (isCacheCleared: Boolean) -> Unit) {
+    WebStorage.getInstance().deleteAllData()
+    // The cache is shared by every WebView, but only an instance can clear it.
+    val isCacheCleared = appContext.reactContext?.let { context ->
+      runCatching {
+        WebView(context).apply {
+          clearCache(true)
+          destroy()
+        }
+      }.isSuccess
+    } ?: false
+    val cookies = CookieManager.getInstance()
+    cookies.removeAllCookies {
+      cookies.flush()
+      onCleared(isCacheCleared)
     }
   }
 
@@ -114,5 +147,6 @@ class PeraKeyValueIntegrityModule : Module() {
     const val FILE_UNREADABLE = "The MMKV file could not be read"
     const val COPY_FAILED = "The damaged MMKV file could not be copied aside"
     const val DISCARD_FAILED = "The preserved MMKV copy could not be deleted"
+    const val CACHE_NOT_CLEARED = "The WebView cache could not be cleared"
   }
 }

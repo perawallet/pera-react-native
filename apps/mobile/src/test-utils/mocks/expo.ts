@@ -15,6 +15,7 @@ import { vi } from 'vitest'
 // Mock expo-splash-screen
 vi.mock('expo', () => ({
     reloadAppAsync: vi.fn().mockResolvedValue(undefined),
+    requireOptionalNativeModule: vi.fn(() => null),
 }))
 
 vi.mock('expo-splash-screen', () => ({
