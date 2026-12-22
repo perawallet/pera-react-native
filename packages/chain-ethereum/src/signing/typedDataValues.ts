@@ -36,6 +36,32 @@ export const readTypedDataInteger = (value: unknown): Optional<bigint> => {
     }
 }
 
+// Names are joined unescaped into the hashed type string. Not limited to Solidity
+// identifiers: real dApps use names such as `HyperliquidTransaction:UsdSend`.
+const TYPE_STRING_SEPARATOR = /[\s\p{Cc}()[\],]/u
+// Anchored at the start: matching only the suffix takes quadratic time on a long
+// run of brackets.
+const FIELD_TYPE = /^[^\s\p{Cc}()[\],]*(?:\[\d*\])*$/u
+
+const isUnsafeName = (name: unknown): boolean =>
+    typeof name !== 'string' || TYPE_STRING_SEPARATOR.test(name)
+
+// Covers every declared struct, not only those the value walk reaches: one used
+// only by an empty array is still part of the hashed type string.
+const hasUnsafeName = (types: Types): boolean =>
+    Object.entries(types).some(
+        ([structName, struct]) =>
+            isUnsafeName(structName) ||
+            (Array.isArray(struct) &&
+                struct.some(
+                    field =>
+                        !isRecord(field) ||
+                        typeof field.type !== 'string' ||
+                        isUnsafeName(field.name) ||
+                        !FIELD_TYPE.test(field.type),
+                )),
+    )
+
 // Mirrors viem's `encodeField`: struct, then any type ending in `]` as an array,
 // then atomic, where any `uint*`/`int*` name is hashed as an integer. A type name
 // the readers (tree, address screening) resolve differently is refused too.
@@ -77,7 +103,8 @@ const isUnreadable = (types: Types, type: string, value: unknown): boolean => {
  * array, in a JS shape other than its declared type takes. Judged against the
  * declared schema only; `string` and `bytes` leaves are not looked at. Never
  * throws: a document that throws while being read counts as unreadable, and so
- * does a field entry without a string name and type, or a non-standard type name.
+ * does a field entry without a string name and type, a non-standard type name,
+ * or any declared name that could change the hashed type string.
  */
 export const hasUnreadableTypedDataValue = (typedData: unknown): boolean => {
     try {
@@ -95,6 +122,7 @@ export const hasUnreadableTypedDataValue = (typedData: unknown): boolean => {
             ...(typedData.types as Types),
         }
         return (
+            hasUnsafeName(types) ||
             isUnreadable(types, 'EIP712Domain', domain) ||
             isUnreadable(types, typedData.primaryType, typedData.message)
         )

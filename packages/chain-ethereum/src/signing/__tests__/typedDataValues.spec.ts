@@ -231,6 +231,122 @@ describe('hasUnreadableTypedDataValue', () => {
         expect(hasUnreadableTypedDataValue(typed)).toBe(true)
     })
 
+    const SEPARATORS = [
+        '(',
+        ')',
+        ',',
+        '[',
+        ']',
+        ' ',
+        '\t',
+        '\n',
+        '\u0000',
+        '\u007F',
+        '\u00A0',
+        '\u2028',
+        '\uFEFF',
+    ]
+
+    it.each(SEPARATORS)('flags a name or type holding %j', separator => {
+        const odd = `a${separator}b`
+        const documents = [
+            {
+                types: { [odd]: [{ name: 'id', type: 'uint256' }] },
+                primaryType: odd,
+                message: { id: '1' },
+            },
+            {
+                types: { Order: [{ name: odd, type: 'uint256' }] },
+                primaryType: 'Order',
+                message: { [odd]: '1' },
+            },
+            {
+                types: { Order: [{ name: 'id', type: odd }] },
+                primaryType: 'Order',
+                message: { id: '1' },
+            },
+        ]
+
+        expect(documents.map(hasUnreadableTypedDataValue)).toEqual([
+            true,
+            true,
+            true,
+        ])
+    })
+
+    it.each([
+        ['a separator', 'a b'],
+        ['a non-string', ['a', 'b']],
+    ])(
+        'flags a field name with %s in a struct only an empty array refers to',
+        (_name, fieldName) => {
+            const typed = {
+                types: {
+                    Order: [{ name: 'legs', type: 'Leg[]' }],
+                    Leg: [{ name: fieldName, type: 'uint256' }],
+                },
+                primaryType: 'Order',
+                message: { legs: [] },
+            }
+
+            expect(hasUnreadableTypedDataValue(typed)).toBe(true)
+        },
+    )
+
+    it.each([
+        [
+            'a colon in the primary type',
+            {
+                types: {
+                    'HyperliquidTransaction:UsdSend': [
+                        { name: 'destination', type: 'string' },
+                        { name: 'time', type: 'uint64' },
+                    ],
+                },
+                primaryType: 'HyperliquidTransaction:UsdSend',
+                message: { destination: PERMIT_SPENDER, time: 1 },
+            },
+        ],
+        [
+            'nested arrays and structs',
+            {
+                types: {
+                    BulkOrder: [{ name: 'tree', type: 'Order[2][]' }],
+                    Order: [
+                        { name: 'offer', type: 'Item[]' },
+                        { name: 'salt', type: 'uint256' },
+                    ],
+                    Item: [{ name: 'amounts', type: 'uint256[1]' }],
+                },
+                primaryType: 'BulkOrder',
+                message: {
+                    tree: [
+                        [
+                            { offer: [{ amounts: ['1'] }], salt: '1' },
+                            { offer: [], salt: '2' },
+                        ],
+                    ],
+                },
+            },
+        ],
+    ])('accepts %s', (_name, typed) => {
+        expect(hasUnreadableTypedDataValue(typed)).toBe(false)
+    })
+
+    it('refuses a long run of array suffixes quickly', () => {
+        const typed = {
+            types: {
+                Order: [{ name: 'id', type: `a${'[]'.repeat(30_000)}b` }],
+            },
+            primaryType: 'Order',
+            message: { id: '1' },
+        }
+        const startedAt = performance.now()
+
+        expect(hasUnreadableTypedDataValue(typed)).toBe(true)
+        expect(performance.now() - startedAt).toBeLessThan(500)
+    })
+
     it('does not judge a string field holding a number', () => {
         const typed = edit(MAIL_TYPED_DATA, copy => {
             copy.message.contents = 5
