@@ -11,8 +11,9 @@ migration events. What the native readers send is in the
 `legacy-wipe/store`; every outcome of the orphan path (no store file, Keychain keys left) uses
 `legacy-wipe/orphaned-secrets`. Each exit emits one `run` event. The deletes go through `deleteVerified`,
 whose own `delete` event carries the gate's result, and a refusal that retrying cannot change calls
-`setLegacyWipeBlock`, so the next launch is `still-blocked`. Read faults are not remembered: the next
-launch reads again.
+`setLegacyWipeBlock`, so the next launch is `still-blocked`. A `store-unread` counts as one only when every
+failed read is `corrupt` or `undecryptable` or rows were skipped. Any other read fault is not remembered:
+the next launch reads again.
 
 | `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
 | ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |

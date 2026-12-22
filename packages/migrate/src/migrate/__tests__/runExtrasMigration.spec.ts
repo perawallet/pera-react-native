@@ -77,6 +77,7 @@ import {
     readAbsent,
     readFailed,
     readValue,
+    type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
 import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
 import {
@@ -435,6 +436,7 @@ describe('runExtrasMigration > source reads', () => {
             | 'passkeys'
             | 'walletConnectV1'
             | 'walletConnectHistory',
+        reason: ReadFailureReason = 'locked',
     ) =>
         ({
             reads: {
@@ -442,7 +444,7 @@ describe('runExtrasMigration > source reads', () => {
                 passkeys: readValue(0),
                 walletConnectV1: readValue(0),
                 walletConnectHistory: readValue(0),
-                [key]: readFailed('locked'),
+                [key]: readFailed(reason),
             },
         }) as unknown as Partial<LegacyMigrationData>
 
@@ -488,6 +490,24 @@ describe('runExtrasMigration > source reads', () => {
             expect(result.failed.map(failure => failure.unread)).toEqual(failed)
             expect(migrateNotificationMutes).toHaveBeenCalledTimes(runs)
             expect(loggerMock.error).toHaveBeenCalled()
+        },
+    )
+
+    it.each([
+        ['contacts', 'contacts', 'corrupt'],
+        ['passkeys', 'passkeys', 'undecryptable'],
+        ['walletConnectV1', 'walletConnect', 'corrupt'],
+        ['walletConnectHistory', 'stashed', 'corrupt'],
+    ] as const)(
+        'finishes the %s-backed step when its source can never be read, and names it',
+        async (key, step, reason) => {
+            const result = await runExtrasMigration(
+                buildData(failedReads(key, reason)),
+                OPTIONS,
+            )
+
+            expect(result.failed).toEqual([])
+            expect(result.unrecoverable).toEqual([{ step, reason }])
         },
     )
 

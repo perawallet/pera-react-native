@@ -28,6 +28,7 @@ import {
     type MigrationCounts,
     type MigrationOutcomeResult,
     type Nullable,
+    type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import {
     LegacyStoreReadError,
@@ -48,6 +49,7 @@ import {
     scrubLegacySecretInventory,
     type LegacySecretPlan,
 } from './legacySecretPlan'
+import { isRetryableRead } from './retryableRead'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
     ALL_MIGRATION_STEPS,
@@ -101,20 +103,38 @@ type PayloadBlock = {
     /** Accounts blocking only because their import is not proven; their secrets were never read. */
     unprovenAddresses: string[]
     refused: number
+    /** The next read would find the same, so it is not worth making. */
+    isLasting: boolean
 }
 
-// Whether any part of the store that may hold an account could not be read.
+const skippedAccountRowCount = ({ reads }: LegacyMigrationData): number => {
+    const skipped = reads?.android?.skippedAccountRows
+    return skipped === undefined
+        ? 0
+        : skipped.addressDatabase + skipped.hdSeeds + skipped.preSixxBlob
+}
+
+// Whether any part of the store the import copies from could not be read.
 const storeReadFault = (data: LegacyMigrationData): boolean => {
     const { reads } = data
     if (reads === null) return true
     if (reads.storeCandidates.some(c => isFailed(c.accountCount))) return true
+    if (
+        [
+            reads.contacts,
+            reads.passkeys,
+            reads.walletConnectV1,
+            reads.walletConnectHistory,
+        ].some(isFailed)
+    ) {
+        return true
+    }
     const { android } = reads
     if (android !== null) {
-        const skipped = android.skippedAccountRows
         if (
             android.databases.some(db => isFailed(db.schemaVersion)) ||
             isFailed(android.preSixxAccounts) ||
-            skipped.addressDatabase + skipped.hdSeeds + skipped.preSixxBlob > 0
+            skippedAccountRowCount(data) > 0
         ) {
             return true
         }
@@ -124,6 +144,28 @@ const storeReadFault = (data: LegacyMigrationData): boolean => {
         data.accounts.length + data.undecodableAccounts.length === 0 &&
         reads.accounts.status !== 'absent'
     )
+}
+
+// One retryable read makes all of it retryable: a key that reads `locked` can also make the pre-6 copy count as skipped.
+const isStoreReadFaultLasting = (data: LegacyMigrationData): boolean => {
+    const { reads } = data
+    if (reads === null) return false
+    const { android } = reads
+    const allReads: ReadResult<unknown>[] = [
+        ...reads.storeCandidates.map(c => c.accountCount),
+        reads.accounts,
+        reads.contacts,
+        reads.passkeys,
+        reads.walletConnectV1,
+        reads.walletConnectHistory,
+        ...(android?.databases.map(db => db.schemaVersion) ?? []),
+        ...(android ? [android.preSixxAccounts] : []),
+        ...data.accounts.map(account => account.secretKey),
+        ...data.hdSeeds.map(wallet => wallet.entropy),
+    ]
+    const failures = allReads.filter(isFailed)
+    if (failures.some(({ reason }) => isRetryableRead(reason))) return false
+    return failures.length > 0 || skippedAccountRowCount(data) > 0
 }
 
 const hasHdAccountWithoutKeys = (data: LegacyMigrationData): boolean =>
@@ -141,7 +183,12 @@ const findPayloadBlock = (
     data: LegacyMigrationData,
 ): Nullable<PayloadBlock> => {
     if (storeReadFault(data)) {
-        return { reason: 'store-unread', unprovenAddresses: [], refused: 0 }
+        return {
+            reason: 'store-unread',
+            unprovenAddresses: [],
+            refused: 0,
+            isLasting: isStoreReadFaultLasting(data),
+        }
     }
     // A future decoder fix can only recover these from the legacy store.
     if (data.undecodableAccounts.length > 0) {
@@ -149,10 +196,16 @@ const findPayloadBlock = (
             reason: 'undecodable-accounts',
             unprovenAddresses: [],
             refused: data.undecodableAccounts.length,
+            isLasting: true,
         }
     }
     if (hasHdAccountWithoutKeys(data)) {
-        return { reason: 'keys-unread', unprovenAddresses: [], refused: 0 }
+        return {
+            reason: 'keys-unread',
+            unprovenAddresses: [],
+            refused: 0,
+            isLasting: false,
+        }
     }
     const { legacyImportResults, removedKeyAddresses } =
         useMigrationGateStore.getState()
@@ -168,6 +221,7 @@ const findPayloadBlock = (
         reason: 'import-not-proven',
         unprovenAddresses: unproven,
         refused: unproven.length,
+        isLasting: true,
     }
 }
 
@@ -293,7 +347,7 @@ const accountsHydrated = (): Promise<boolean> =>
         })
     })
 
-// A refusal whose cause lives in the accounts store or the keystore, so the next launch need not read the secrets again. Read faults are not here: they retry from scratch.
+// A refusal whose cause lives in the accounts store or the keystore, so the next launch need not read the secrets again. A key that could not be read is not here: it is read again.
 const REMEMBERED_REASONS: ReadonlySet<string> = new Set([
     'import-not-proven',
     'keys-held-as-watch',
@@ -411,12 +465,7 @@ const rememberPayloadBlock = (
     block: PayloadBlock,
     completed: MigrationStepVersions,
 ): void => {
-    if (
-        block.reason !== 'undecodable-accounts' &&
-        block.reason !== 'import-not-proven'
-    ) {
-        return
-    }
+    if (!block.isLasting) return
     useMigrationGateStore.getState().setLegacyWipeBlock({
         versions: completed,
         addresses: [],

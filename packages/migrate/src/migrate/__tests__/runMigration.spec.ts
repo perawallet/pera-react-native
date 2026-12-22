@@ -1299,6 +1299,26 @@ describe('step-version health logging', () => {
             ).toMatchObject({ outcome: 'deferred', reason: 'locked' })
         })
 
+        it('finishes the import and reports a source that can never be read', async () => {
+            mockedRunExtrasMigration.mockResolvedValue({
+                ...successfulExtrasResult,
+                unrecoverable: [{ step: 'walletConnect', reason: 'corrupt' }],
+            })
+            const migration = buildMigrationService()
+
+            const result = await runMigration(migration, buildDeps())
+
+            expect(result.completed).toBe(true)
+            expect(migration.setCompletedStepVersions).toHaveBeenCalledWith(
+                expect.objectContaining({ walletConnect: expect.any(Number) }),
+            )
+            expect(
+                extrasEvents().find(
+                    event => event.migrationId === stepId('walletConnect'),
+                ),
+            ).toMatchObject({ outcome: 'deferred', reason: 'corrupt' })
+        })
+
         it('reports a deferral when hasLegacyData throws', async () => {
             const migration = buildMigrationService({
                 hasLegacyData: vi.fn().mockRejectedValue(new Error('boom')),

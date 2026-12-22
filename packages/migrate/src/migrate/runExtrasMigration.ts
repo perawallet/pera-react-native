@@ -58,6 +58,11 @@ export type ExtrasMigrationResult = {
     passkeys: PasskeysMigrationResult
     stashed: StashedMigrationResult
     failed: ExtrasMigrationStepFailure[]
+    /** Steps finished without their data, because no retry can read it. */
+    unrecoverable?: {
+        step: ExtrasMigrationStepName
+        reason: ReadFailureReason
+    }[]
 }
 
 export type ExtrasMigrationStepFailure = {
@@ -237,7 +242,8 @@ export const runExtrasMigration = async (
 
 /**
  * A collection whose read failed arrives empty, which a step would record as
- * done. Fails the step instead, so it runs again next launch.
+ * done. Fails the step instead, so it runs again next launch, unless no retry
+ * can read it: that would keep the whole import pending for good.
  */
 const failStepIfSourceUnread = (
     result: ExtrasMigrationResult,
@@ -245,6 +251,17 @@ const failStepIfSourceUnread = (
     read: Optional<ReadResult<number>>,
 ): boolean => {
     if (read === undefined || !isFailed(read)) return false
+    if (!isRetryableRead(read.reason)) {
+        logger.error('Pera 6 source can never be read', {
+            step,
+            reason: read.reason,
+        })
+        result.unrecoverable = [
+            ...(result.unrecoverable ?? []),
+            { step, reason: read.reason },
+        ]
+        return true
+    }
     captureFailure(
         result,
         step,

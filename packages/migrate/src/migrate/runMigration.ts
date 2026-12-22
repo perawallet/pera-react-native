@@ -136,6 +136,9 @@ const reportExtrasResult = (
     const failures = new Map(
         extras.failed.map(failure => [failure.step, failure]),
     )
+    const unrecoverable = new Map(
+        extras.unrecoverable?.map(({ step, reason }) => [step, reason]),
+    )
     const changes = extrasStepChanges(extras)
     for (const step of steps) {
         const failure = failures.get(step)
@@ -147,6 +150,11 @@ const reportExtrasResult = (
                     ? { outcome: 'failed', reason: 'threw' }
                     : { outcome: 'deferred', reason: failure.unread },
             )
+            continue
+        }
+        const lostReason = unrecoverable.get(step)
+        if (lostReason !== undefined) {
+            reportImportStep(step, { outcome: 'deferred', reason: lostReason })
             continue
         }
         const changed = changes[step]

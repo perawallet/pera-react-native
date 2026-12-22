@@ -614,7 +614,17 @@ describe('wipeMigratedLegacyData', () => {
         })
 
         it.each([
-            ['no read report', { reads: null }],
+            ['no read report', { reads: null }, false],
+            [
+                'passkeys that could not be read',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        passkeys: readFailed('corrupt'),
+                    },
+                },
+                true,
+            ],
             [
                 'a store that could not be read',
                 {
@@ -628,6 +638,7 @@ describe('wipeMigratedLegacyData', () => {
                         ],
                     },
                 },
+                false,
             ],
             [
                 'an Android database that could not be read',
@@ -651,6 +662,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'an Android pre-6 blob that could not be read',
@@ -669,6 +681,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'Android rows the reader skipped',
@@ -687,6 +700,7 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
             ],
             [
                 'a pre-6 key the import left out',
@@ -705,10 +719,56 @@ describe('wipeMigratedLegacyData', () => {
                         },
                     },
                 },
+                true,
+            ],
+            [
+                'a source that never reads next to one that may later',
+                {
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        contacts: readFailed('corrupt'),
+                        walletConnectV1: readFailed('locked'),
+                    },
+                },
+                false,
+            ],
+            [
+                'a pre-6 key left out while the current one reads locked',
+                {
+                    accounts: [
+                        legacyAccount({ secretKey: readFailed('locked') }),
+                    ],
+                    reads: {
+                        ...createLegacyReadReport('android', readValue(1)),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: readValue(1),
+                            notificationFilters: readValue(0),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 1,
+                            },
+                        },
+                    },
+                },
+                false,
+            ],
+            [
+                'an account list that came back empty',
+                {
+                    accounts: [],
+                    reads: createLegacyReadReport('ios', readValue(0)),
+                },
+                false,
             ],
         ])(
-            'wipes nothing for %s',
-            async (_label, overrides: Partial<LegacyMigrationData>) => {
+            'wipes nothing for %s, and remembers it only when no retry can read it',
+            async (
+                _label,
+                overrides: Partial<LegacyMigrationData>,
+                isRemembered,
+            ) => {
                 const { service } = buildService({
                     data: legacyData(overrides),
                 })
@@ -717,9 +777,41 @@ describe('wipeMigratedLegacyData', () => {
                     'store-unread',
                 )
                 expect(service.wipeLegacyData).not.toHaveBeenCalled()
-                expect(gateMock.setLegacyWipeBlock).not.toHaveBeenCalled()
+                expect(gateMock.setLegacyWipeBlock.mock.calls).toEqual(
+                    isRemembered
+                        ? [
+                              [
+                                  {
+                                      versions: MIGRATION_STEP_TARGET_VERSIONS,
+                                      addresses: [],
+                                      unprovenAddresses: [],
+                                  },
+                              ],
+                          ]
+                        : [],
+                )
             },
         )
+
+        it('does not read the secrets a second time for a source no retry can read', async () => {
+            gateMock.setLegacyWipeBlock.mockImplementationOnce(block => {
+                gateMock.legacyWipeBlock = block
+            })
+            const { service } = buildService({
+                data: legacyData({
+                    reads: {
+                        ...createLegacyReadReport('ios', readValue(1)),
+                        contacts: readFailed('corrupt'),
+                    },
+                }),
+            })
+            await wipeMigratedLegacyData(service, 'algorand')
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'still-blocked',
+            )
+            expect(service.getLegacyData).toHaveBeenCalledOnce()
+        })
 
         it('keeps and remembers the refusal while an account could not be decoded', async () => {
             const { service, data } = buildService({
