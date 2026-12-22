@@ -1,3 +1,46 @@
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+index 1b5c4c9f83159f15f710851e52558944b592d113..03fd062dc0227b64c32cf57be133bccb689b27f8 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+@@ -142,6 +142,15 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+     @Override
+     public void onPermissionRequest(final PermissionRequest request) {
+ 
++        // The app holding CAMERA for its own scanner is not the user allowing this page to record.
++        for (String requestedResource : request.getResources()) {
++            if (requestedResource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
++                    || requestedResource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
++                request.deny();
++                return;
++            }
++        }
++
+         grantedPermissions = new ArrayList<>();
+ 
+         ArrayList<String> requestedAndroidPermissions = new ArrayList<>();
+@@ -192,21 +201,7 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+ 
+     @Override
+     public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+-
+-        if (ContextCompat.checkSelfPermission(this.mWebView.getThemedReactContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+-                != PackageManager.PERMISSION_GRANTED) {
+-
+-            /*
+-             * Keep the trace of callback and origin for the async permission request
+-             */
+-            geolocationPermissionCallback = callback;
+-            geolocationPermissionOrigin = origin;
+-
+-            requestPermissions(Collections.singletonList(Manifest.permission.ACCESS_FINE_LOCATION));
+-
+-        } else {
+-            callback.invoke(origin, true, false);
+-        }
++        callback.invoke(origin, false, false);
+     }
+ 
+     private PermissionAwareActivity getPermissionAwareActivity() {
 diff --git a/index.d.ts b/index.d.ts
 index 10b9c14..193e4a7 100644
 --- a/index.d.ts
