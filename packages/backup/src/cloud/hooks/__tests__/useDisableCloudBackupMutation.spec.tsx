@@ -21,15 +21,23 @@ const {
     resetCloudBackupMock,
     resetSyncStateMock,
     resetSyncActivityMock,
+    suspendMock,
+    resumeMock,
 } = vi.hoisted(() => ({
     deleteBackupKeysMock: vi.fn(),
     resetCloudBackupMock: vi.fn(),
     resetSyncStateMock: vi.fn(),
     resetSyncActivityMock: vi.fn(),
+    suspendMock: vi.fn(),
+    resumeMock: vi.fn(),
 }))
 
 vi.mock('../../credentials/keyStorage', () => ({
     deleteBackupKeys: deleteBackupKeysMock,
+}))
+
+vi.mock('../../sync/backupSyncManager', () => ({
+    getBackupSyncManager: () => ({ suspend: suspendMock }),
 }))
 
 vi.mock('../../store/store', () => ({
@@ -65,6 +73,8 @@ const createWrapper = () => {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    resumeMock.mockResolvedValue(undefined)
+    suspendMock.mockResolvedValue(resumeMock)
 })
 
 describe('useDisableCloudBackupMutation', () => {
@@ -83,7 +93,28 @@ describe('useDisableCloudBackupMutation', () => {
         expect(resetSyncActivityMock).toHaveBeenCalled()
     })
 
-    test('keeps local state when key removal fails', async () => {
+    test('waits out the sync under way before removing anything', async () => {
+        let finishSync: () => void = () => {}
+        suspendMock.mockReturnValue(
+            new Promise(resolve => {
+                finishSync = () => resolve(resumeMock)
+            }),
+        )
+        deleteBackupKeysMock.mockResolvedValue(undefined)
+        const { result } = renderHook(() => useDisableCloudBackupMutation(), {
+            wrapper: createWrapper(),
+        })
+
+        act(() => result.current.mutate())
+        await waitFor(() => expect(suspendMock).toHaveBeenCalled())
+        expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+
+        finishSync()
+        await waitFor(() => expect(resetSyncStateMock).toHaveBeenCalled())
+        expect(resumeMock).not.toHaveBeenCalled()
+    })
+
+    test('keeps local state and syncing when key removal fails', async () => {
         deleteBackupKeysMock.mockRejectedValue(new Error('keystore down'))
         const onError = vi.fn()
 
@@ -98,5 +129,6 @@ describe('useDisableCloudBackupMutation', () => {
         expect(resetCloudBackupMock).not.toHaveBeenCalled()
         expect(resetSyncStateMock).not.toHaveBeenCalled()
         expect(resetSyncActivityMock).not.toHaveBeenCalled()
+        expect(resumeMock).toHaveBeenCalledTimes(1)
     })
 })
