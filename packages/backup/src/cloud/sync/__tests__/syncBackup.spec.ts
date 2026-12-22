@@ -1178,6 +1178,82 @@ describe('syncBackup writing an account record', () => {
         ])
     })
 
+    describe('when another device enabled the same chain at another time', () => {
+        const remote = {
+            formatVersion: 2,
+            customName: 'Watcher',
+            updatedAt: 1,
+            chains: [
+                {
+                    chain: 'algorand',
+                    type: 'watch',
+                    address: 'W',
+                    enabledAt: 10,
+                    enabledBy: 'created',
+                },
+            ],
+        }
+        const restoredHere = {
+            ...watch,
+            chains: {
+                algorand: {
+                    address: 'W',
+                    enabledAt: 20,
+                    enabledBy: 'restore',
+                },
+            },
+        } as WalletAccount
+        const here = () => ({ ...deps(), listAccounts: () => [restoredHere] })
+
+        it('has nothing to push after adopting its record', async () => {
+            fetchDelta.mockResolvedValueOnce([
+                {
+                    seq: 5,
+                    key: KEY,
+                    type: BackupItemType.ACCOUNT,
+                    ver: 3,
+                    status: BackupItemStatus.ACTIVE,
+                    op: DeltaOperation.UPSERT,
+                    hash: 'r2',
+                },
+            ])
+            readItems.mockResolvedValueOnce([
+                { ...encrypted(KEY, remote), ver: 3, hash: 'r2' },
+            ])
+
+            const adopted = await syncBackup(here(), stateHolding(remote))
+            const next = await syncBackup(here(), adopted)
+
+            expect(batchUpsertItems).not.toHaveBeenCalled()
+            expect(next.items[KEY]?.isDirty).toBe(false)
+        })
+
+        it('has nothing to push over a baseline an older version hashed', async () => {
+            const state = stateHolding(remote)
+            state.items[KEY] = {
+                ...state.items[KEY]!,
+                localContentHash: 'hash-from-an-older-version',
+            }
+
+            const next = await syncBackup(here(), state)
+
+            expect(batchUpsertItems).not.toHaveBeenCalled()
+            expect(next.items[KEY]?.isDirty).toBe(false)
+        })
+
+        it('still pushes a rename made here', async () => {
+            await syncBackup(
+                {
+                    ...here(),
+                    listAccounts: () => [{ ...restoredHere, name: 'Mine' }],
+                },
+                stateHolding(remote),
+            )
+
+            expect(pushed()).toMatchObject({ customName: 'Mine' })
+        })
+    })
+
     describe('when it watches the address of a key account in the backup', () => {
         const keyRecord = {
             formatVersion: 2,
