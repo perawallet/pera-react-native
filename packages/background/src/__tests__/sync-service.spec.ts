@@ -222,6 +222,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
         has: (chainId: string) => mockAssetsChains.has(chainId),
     },
     invalidateAssetQueries: vi.fn(),
+    invalidateAssetQueriesForScope: vi.fn(),
     fetchAndPersistAssets: vi.fn(() => Promise.resolve()),
     fetchAndPersistPrices: vi.fn(() => Promise.resolve()),
 }))
@@ -1722,6 +1723,35 @@ describe('SyncService', () => {
         expect(invalidateAccountQueries).not.toHaveBeenCalled()
     })
 
+    it("reloads only the synced network's asset queries, and its backend reads every five minutes", async () => {
+        const { invalidateAssetQueries, invalidateAssetQueriesForScope } =
+            await import('@perawallet/wallet-core-assets')
+
+        service.start()
+        await vi.advanceTimersByTimeAsync(4 * 60_000)
+        const passes = vi
+            .mocked(invalidateAssetQueriesForScope)
+            .mock.calls.slice()
+        expect(passes.length).toBeGreaterThan(1)
+        for (const pass of passes) {
+            expect(pass).toEqual([
+                queryClient,
+                MAINNET,
+                { includeNetworkReads: false },
+            ])
+        }
+
+        await vi.advanceTimersByTimeAsync(60_000 + POLL_INTERVAL + 50)
+        service.stop()
+
+        expect(invalidateAssetQueriesForScope).toHaveBeenCalledWith(
+            queryClient,
+            MAINNET,
+            { includeNetworkReads: true },
+        )
+        expect(invalidateAssetQueries).not.toHaveBeenCalled()
+    })
+
     it("reloads a network's charts with its prices once five minutes have passed", async () => {
         const { invalidateAccountQueriesForScope } =
             await import('@perawallet/wallet-core-accounts')
@@ -1744,7 +1774,7 @@ describe('SyncService', () => {
     })
 
     it('does not invalidate asset queries when every asset and price batch fails', async () => {
-        const { fetchAndPersistAssets, invalidateAssetQueries } =
+        const { fetchAndPersistAssets, invalidateAssetQueriesForScope } =
             await import('@perawallet/wallet-core-assets')
         const { fetchAndPersistPrices } =
             await import('@perawallet/wallet-core-assets')
@@ -1762,7 +1792,7 @@ describe('SyncService', () => {
 
         // When every batch in the assets phase rejects, invalidation would
         // force a re-read from DB with no new data — so we skip it.
-        expect(invalidateAssetQueries).not.toHaveBeenCalled()
+        expect(invalidateAssetQueriesForScope).not.toHaveBeenCalled()
 
         vi.mocked(fetchAndPersistAssets).mockImplementation(() =>
             Promise.resolve(),

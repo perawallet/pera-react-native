@@ -180,7 +180,7 @@ describe('backfillMissingCloseAmounts', () => {
                 accountAddress: 'ACCT1',
                 fetchCloseAmount,
             }),
-        ).resolves.toBeUndefined()
+        ).resolves.toBe(false)
 
         const [row] = await getTransactionHistory({
             db,
@@ -212,7 +212,7 @@ describe('backfillMissingCloseAmounts', () => {
         })
         const fetchCloseAmount = vi.fn()
 
-        await backfillMissingCloseAmounts({
+        const isSettled = await backfillMissingCloseAmounts({
             db,
             scope: {
                 chainId: ALGORAND_CHAIN_ID,
@@ -222,6 +222,7 @@ describe('backfillMissingCloseAmounts', () => {
             fetchCloseAmount,
         })
 
+        expect(isSettled).toBe(true)
         expect(fetchCloseAmount).not.toHaveBeenCalled()
     })
 

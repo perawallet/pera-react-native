@@ -164,6 +164,20 @@ const isStoredUnchanged = (
     stored.balanceImpactsJson === row.balanceImpactsJson &&
     stored.chainData === row.chainData
 
+const historyWrites = new Map<string, number>()
+
+const historyWritesKey = (accountAddress: string, scope: ChainScope) =>
+    `${toScopeKey(scope)}:${accountAddress}`
+
+/** Rows stored or changed for the account since launch; an unchanged row isn't counted. */
+export const getHistoryWriteCount = ({
+    accountAddress,
+    scope,
+}: {
+    accountAddress: string
+    scope: ChainScope
+}): number => historyWrites.get(historyWritesKey(accountAddress, scope)) ?? 0
+
 export async function upsertTransactions({
     db = getDatabase(),
     items,
@@ -249,6 +263,10 @@ export async function upsertTransactions({
                 set: { roundTime: item.roundTime },
             })
             .run()
+        historyWrites.set(
+            historyWritesKey(accountAddress, scope),
+            getHistoryWriteCount({ accountAddress, scope }) + 1,
+        )
     }
 }
 

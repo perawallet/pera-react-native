@@ -15,6 +15,7 @@ export {
     upsertTransactions,
     getTransactionHistory,
     getAddressesWithHistory,
+    getHistoryWriteCount,
     getLatestTransactionRoundTime,
     clearTransactionRoundTimes,
     getRowsByChainData,
