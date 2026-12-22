@@ -1508,6 +1508,10 @@
                 "title": "Unzureichendes ALGO",
                 "body": "Dieses Konto verfügt nicht über genügend ALGO, um die Transaktion zu decken und sein Mindestguthaben zu halten. Füge mehr ALGO hinzu und versuche es erneut."
             },
+            "asset_overspend": {
+                "title": "Unzureichendes Asset-Guthaben",
+                "body": "Dieses Konto hält nicht genug von diesem Asset, um die Transaktion zu decken. Das Guthaben hat sich möglicherweise geändert. Prüfe den Betrag und versuche es erneut."
+            },
             "below_min_balance": {
                 "title": "Unter dem Mindestguthaben",
                 "body": "Diese Transaktion würde das Konto unter das erforderliche Mindestguthaben von {{required}} microALGO bringen."

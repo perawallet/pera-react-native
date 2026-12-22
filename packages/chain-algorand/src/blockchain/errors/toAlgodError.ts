@@ -117,7 +117,11 @@ const fromApiError = (err: ApiErrorLike, cause: Error): AlgodError => {
         )
     }
 
-    return new AlgodError('unknown_node_error', { raw: bodyMessage }, cause)
+    return new AlgodError(
+        'unknown_node_error',
+        { raw: bodyMessage, status: err.status },
+        cause,
+    )
 }
 
 // algod bodies arrive as the raw decoded text, usually `{"message":"..."}` —

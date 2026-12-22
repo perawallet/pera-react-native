@@ -62,6 +62,7 @@ export const isAlgodError = <C extends AlgodErrorCode>(
 
 const SEVERITY: Record<AlgodErrorCode, ErrorSeverity> = {
     overspend: ErrorSeverity.MEDIUM,
+    asset_overspend: ErrorSeverity.MEDIUM,
     below_min_balance: ErrorSeverity.MEDIUM,
     missing_opt_in: ErrorSeverity.MEDIUM,
     asset_frozen: ErrorSeverity.MEDIUM,
@@ -79,6 +80,7 @@ const SEVERITY: Record<AlgodErrorCode, ErrorSeverity> = {
 
 const RETRYABLE: Record<AlgodErrorCode, boolean> = {
     overspend: false,
+    asset_overspend: false,
     below_min_balance: false,
     missing_opt_in: false,
     asset_frozen: false,
