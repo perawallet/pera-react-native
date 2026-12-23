@@ -336,7 +336,10 @@ export type BalanceImpact = {
      * omitted. Order follows first-seen; the view layer sorts for display.
      */
     deltas: BalanceImpactDelta[]
-    /** Total fees the user's accounts pay across the group, in base units of the native asset. */
+    /**
+     * Total fees the user's accounts pay across the group, in base units of the
+     * native asset.
+     */
     totalFeeBaseUnits: bigint
     /**
      * A close-remainder that sweeps a user account's remaining balance is
