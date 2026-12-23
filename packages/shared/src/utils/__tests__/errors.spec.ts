@@ -147,11 +147,11 @@ describe('describeError', () => {
     test('masks every address in a percent-encoded list', () => {
         const query = new URLSearchParams({
             accounts:
-                'eip155:1:0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045,algorand:x:HTJGYF56HKP5YLV6MLBOWROMYPZUONKBFLY2P2LNS3AHG5FFLHUKY7DCDY',
+                'eip155:1:0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045,algorand:x:HTJGYF56HKP5YLV6MLBOWROMYPZUONKBFLY2P2LNS3AHG5FFLHUKY7DCDY,solana:x:7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV,bip122:x:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq',
         })
 
         expect(notFound(`https://api.example/v1/history?${query}`)).toBe(
-            'HTTPError 404 https://api.example/v1/history?accounts=eip155%3A1%3A<address>%2Calgorand%3Ax%3A<address>',
+            'HTTPError 404 https://api.example/v1/history?accounts=eip155%3A1%3A<address>%2Calgorand%3Ax%3A<address>%2Csolana%3Ax%3A<address>%2Cbip122%3Ax%3A<address>',
         )
     })
 
