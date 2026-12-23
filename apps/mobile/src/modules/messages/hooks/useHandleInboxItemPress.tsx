@@ -28,6 +28,7 @@ import {
     MultisigInvitationDetailContent,
     type MultisigInvitationDetailContentResult,
 } from '@modules/messages/components/MultisigInvitationDetailContent'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { MultisigInvitationParam } from '../routes/types'
 import type { AccountAssetsInboxItem } from './useAccountAssetInboxes'
 
@@ -87,6 +88,7 @@ export const useHandleInboxItemPress = (
                 )
 
             if (result === 'accept') {
+                accountFunnel.started('import_shared')
                 pushScreen('Messages', {
                     screen: 'MultisigInvitationName',
                     params: { invitation },

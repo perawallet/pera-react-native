@@ -57,6 +57,15 @@ vi.mock('@react-navigation/native', async () => {
     }
 })
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
         '@perawallet/wallet-core-accounts',
@@ -382,6 +391,11 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockSuccessToast).toHaveBeenCalled()
         expect(mockPopToTop).toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'import_shared',
+            'algorand',
+            expect.any(Array),
+        )
     })
 
     it('handleFinish refuses to persist (and does not consume the invitation) when the re-derived address does not match the claimed address', async () => {
@@ -403,6 +417,11 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'multisig.import.address_mismatch_title',
             'multisig.import.address_mismatch_body',
+        )
+        expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+            'import_shared',
+            null,
+            'invalid',
         )
         expect(mockMutateAsync).not.toHaveBeenCalled()
         expect(mockSetAccounts).not.toHaveBeenCalled()

@@ -24,6 +24,7 @@ import { navigationRef } from '@routes/navigationRef'
 import { useLanguage } from '@hooks/useLanguage'
 import { useErrorToast } from '@hooks/useErrorToast'
 import type { PostCreateReturnTarget } from '@modules/onboarding'
+import { accountFunnel } from '@utils/accountFunnel'
 
 // Push (not navigate) a fresh AddAccount stack, one frame out so the sheet
 // teardown commits first. navigate('AddAccount') would jump back to an
@@ -81,6 +82,7 @@ export const useCardAddAccount = (): UseCardAddAccountResult => {
                     })
                     return
                 }
+                accountFunnel.started('create')
                 // One HD wallet → next account; none → first universal account.
                 const account = hasHDWallet
                     ? await buildNextHDAccount()
@@ -102,6 +104,7 @@ export const useCardAddAccount = (): UseCardAddAccountResult => {
                     params: { account, returnTo: CARD_SETUP_RETURN_TARGET },
                 })
             } catch (error) {
+                accountFunnel.failed('create', error)
                 logger.warn('[card] create account failed', {
                     error: `${error}`,
                 })

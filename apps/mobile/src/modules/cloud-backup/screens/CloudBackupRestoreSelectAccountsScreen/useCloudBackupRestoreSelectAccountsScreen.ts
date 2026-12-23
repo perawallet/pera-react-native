@@ -12,19 +12,25 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    getAllAccounts,
+    type WalletAccount,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import {
     useCloudBackupRestoreDraftStore,
     useCloudBackupRestoreSessionStore,
     useCompleteCloudBackupRestoreMutation,
     useDiscardCloudBackupRestore,
     type BackupAccountOption,
+    type RestoreCloudBackupResult,
 } from '@perawallet/wallet-core-backup'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useNavigationLock } from '@hooks/useNavigationLock'
+import { accountFunnel } from '@utils/accountFunnel'
 import {
     useCloudBackupRestoreProgress,
     type UseCloudBackupRestoreProgressResult,
@@ -118,22 +124,40 @@ export const useCloudBackupRestoreSelectAccountsScreen = ({
         allowProgrammaticNavigation()
         onDone()
     }, [allowProgrammaticNavigation, onDone])
-    const { onSuccess, onError: showFailure } = useRestoreOutcome({
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const beforeRef = useRef<WalletAccount[]>([])
+    const { onSuccess: showResult, onError: showFailure } = useRestoreOutcome({
         clearDraft,
         onDone: exit,
     })
     // A failed restore removed the stored keys, so the user starts over.
     const onError = useCallback(
         (error: unknown) => {
+            accountFunnel.added(
+                'cloud_restore',
+                scope.chainId,
+                beforeRef.current,
+            )
+            accountFunnel.failed('cloud_restore', error)
             showFailure(error)
             allowProgrammaticNavigation()
             isStartedRef.current = false
             setIsLocked(false)
             navigation.goBack()
         },
-        [showFailure, allowProgrammaticNavigation, navigation],
+        [showFailure, allowProgrammaticNavigation, navigation, scope.chainId],
     )
-    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+    const onSuccess = useCallback(
+        (result: RestoreCloudBackupResult) => {
+            accountFunnel.added(
+                'cloud_restore',
+                scope.chainId,
+                beforeRef.current,
+            )
+            showResult(result)
+        },
+        [showResult, scope.chainId],
+    )
     const { mutate: complete, isPending: isRestoring } =
         useCompleteCloudBackupRestoreMutation(scope, { onSuccess, onError })
     const restoreProgress = useCloudBackupRestoreProgress()
@@ -155,6 +179,7 @@ export const useCloudBackupRestoreSelectAccountsScreen = ({
         if (isStartedRef.current) return
         isStartedRef.current = true
         setIsLocked(true)
+        beforeRef.current = getAllAccounts()
         complete(mode === 'all' ? 'all' : selected)
     }, [complete, mode, selected])
 

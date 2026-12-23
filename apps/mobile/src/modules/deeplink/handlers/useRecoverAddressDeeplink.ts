@@ -18,6 +18,7 @@ import {
     type DetectedImportKind,
 } from '@perawallet/wallet-core-accounts'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { accountFunnel } from '@utils/accountFunnel'
 import { navigateToScreen } from '../navigateToScreen'
 import { useDeeplinkErrorHandler } from './useDeeplinkErrorHandler'
 import type { LinkSource } from '@perawallet/wallet-core-deeplinks'
@@ -78,6 +79,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
                 return Promise.resolve(false)
             }
 
+            accountFunnel.started('import_phrase')
             // Hand the mnemonic to the Import screen via an in-memory store
             // rather than a navigation route param, so the secret never enters
             // the navigation state tree.

@@ -17,6 +17,8 @@ import {
     buildBackupCredentialsFile,
 } from '@perawallet/wallet-core-backup'
 
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: { failed: vi.fn() } }))
+
 const prepare = vi.fn()
 const navigate = vi.fn()
 const requirePinVerification = vi.fn()

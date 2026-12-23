@@ -29,6 +29,7 @@ import {
 } from '@modules/onboarding/hooks'
 
 import type { PWInputRef } from '@components/core'
+import { accountFunnel } from '@utils/accountFunnel'
 
 type UseAsbImportKeyScreenResult = {
     words: string[]
@@ -132,6 +133,7 @@ export const useAsbImportKeyScreen = (): UseAsbImportKeyScreenResult => {
             // screen.
             navigation.replace('AsbImportSelectAccounts')
         } catch (e) {
+            accountFunnel.failed('import_backup', e, 'invalid')
             const reason =
                 e instanceof SecureBackupImportError
                     ? e.reason

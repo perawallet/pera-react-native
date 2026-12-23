@@ -18,6 +18,7 @@ import {
     type RestoreCloudBackupVariables,
 } from '@perawallet/wallet-core-backup'
 import { useNavigationLock } from '@hooks/useNavigationLock'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { CloudBackupStackParamList } from '../routes/types'
 import { useRestoreFailureToast } from './useRestoreOutcome'
 
@@ -33,7 +34,14 @@ export const usePrepareCloudBackupRestore =
             useNavigation<
                 NativeStackNavigationProp<CloudBackupStackParamList>
             >()
-        const onError = useRestoreFailureToast()
+        const showFailure = useRestoreFailureToast()
+        const onError = useCallback(
+            (error: unknown) => {
+                accountFunnel.failed('cloud_restore', error)
+                showFailure(error)
+            },
+            [showFailure],
+        )
         // Leaving mid-prepare would strand the keys it stores, with no account
         // choice mounted to discard them. Set on the call, not from the
         // mutation, so no render passes unlocked.

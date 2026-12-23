@@ -18,6 +18,8 @@ import {
     CloudBackupRestoreError,
 } from '@perawallet/wallet-core-backup'
 
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: { failed: vi.fn() } }))
+
 const {
     parseMock,
     requestSheetMock,

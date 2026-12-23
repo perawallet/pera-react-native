@@ -15,6 +15,15 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useRunCreateAccount } from '../useRunCreateAccount'
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 const mockPush = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ push: mockPush }),
@@ -68,6 +77,7 @@ describe('useRunCreateAccount', () => {
         })
 
         expect(create).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).toHaveBeenCalledWith('create', error)
         expect(mockShowError).toHaveBeenCalledWith(error, expect.any(String))
         expect(mockPush).not.toHaveBeenCalled()
         expect(result.current.isCreatingAccount).toBe(false)
@@ -120,6 +130,7 @@ describe('useRunCreateAccount', () => {
         })
 
         expect(create).toHaveBeenCalledTimes(1)
+        expect(mockFunnel.started).toHaveBeenCalledTimes(1)
 
         await act(async () => {
             resolveCreate(ACCOUNT)

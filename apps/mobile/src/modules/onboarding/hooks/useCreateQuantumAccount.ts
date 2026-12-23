@@ -20,7 +20,6 @@ import type { ChainId, I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useCapability } from '@hooks/useCapability'
 import type { PostCreateReturnTarget } from '../routes/types'
-import { trackChainOnboardingEvent } from '../utils'
 import { useRunCreateAccount } from './useRunCreateAccount'
 
 export type UseCreateQuantumAccountParams = {
@@ -60,11 +59,15 @@ export const useCreateQuantumAccount = ({
     const createQuantumAccount = useCallback(() => {
         if (!canCreateQuantumAccount || !kind || !create) return
         if (isCreatingAccount) return
-        trackChainOnboardingEvent(create.analyticsEvent, chainId)
         runCreateAccount(
             () => buildSingleKeyAccount({ seed: kind.seed }),
             create.progressTitleKey,
-            { returnTo, chainId, shouldOpenAddAccount: true },
+            {
+                method: 'create_quantum',
+                returnTo,
+                chainId,
+                shouldOpenAddAccount: true,
+            },
         )
     }, [
         canCreateQuantumAccount,

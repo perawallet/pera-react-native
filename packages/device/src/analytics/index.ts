@@ -13,6 +13,7 @@
 export { logEvent, createBaseLogger, type LogEventFn } from './log'
 export { track } from './track'
 export { usdBucket } from './buckets'
+export { failureReasonOf, type FailureReason } from './failure-reason'
 export {
     clearEntryPoint,
     setEntryPoint,

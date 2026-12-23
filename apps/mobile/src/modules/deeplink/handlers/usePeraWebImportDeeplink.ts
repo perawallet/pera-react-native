@@ -12,6 +12,7 @@
 
 import { useCallback } from 'react'
 import { usePeraWebImportFlowStore } from '@modules/onboarding'
+import { accountFunnel } from '@utils/accountFunnel'
 import { navigateToScreen } from '../navigateToScreen'
 import type {
     LinkSource,
@@ -36,6 +37,7 @@ export type PeraWebImportDeeplinkHandler = (params: {
 export const usePeraWebImportDeeplink = (): PeraWebImportDeeplinkHandler => {
     return useCallback(({ data, source, replaceCurrentScreen }) => {
         if (source !== 'qr') return false
+        accountFunnel.started('import_web')
         usePeraWebImportFlowStore.getState().setQr({
             backupId: data.backupId,
             encryptionKey: data.encryptionKey,

@@ -44,7 +44,6 @@ const HD_OPTIONS: LocalKeyKindOptions = {
             descriptionKey: i18nKey('fake.recover.description'),
             isSuggested: true,
             order: 0,
-            analyticsEvent: 'fake_recover',
         },
         {
             id: 'fake_hd_short',

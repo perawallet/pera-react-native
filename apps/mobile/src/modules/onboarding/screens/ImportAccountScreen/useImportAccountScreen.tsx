@@ -19,6 +19,7 @@ import {
     isPostQuantumScheme,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    getAllAccounts,
     consumePendingImportMnemonic,
     DuplicateAccountError,
     localKeyKindOf,
@@ -36,6 +37,7 @@ import { config } from '@perawallet/wallet-core-config'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 
+import { accountFunnel } from '@utils/accountFunnel'
 import type { OnboardingStackParamList } from '../../routes/types'
 import type { UseImportAccountScreenResult } from './types'
 import { useToast } from '@hooks/useToast'
@@ -228,7 +230,10 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                 const seed = await resolveImportType(mnemonicIndices)
                 if (seed === undefined) return
 
+                const before = getAllAccounts()
                 const result = await importAccount({ mnemonicIndices, seed })
+                // A multichain phrase saves nothing yet; choosing its accounts does.
+                accountFunnel.added('import_phrase', scope.chainId, before)
 
                 if (Array.isArray(result)) {
                     // Quantum import: one 25-word phrase backs up every
@@ -249,6 +254,7 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                     navigation.replace('SearchAccounts', { account: result })
                 }
             } catch (e) {
+                accountFunnel.failed('import_phrase', e)
                 const isDuplicate = e instanceof DuplicateAccountError
                 // Not showError: it would show the generic account copy, not the duplicate-specific strings.
                 if (!isDuplicate && isMasterKeyReadError(e)) {
@@ -279,6 +285,7 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
         })
     }, [
         importAccount,
+        scope.chainId,
         resolveImportType,
         markBackupComplete,
         getMnemonicIndices,

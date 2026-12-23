@@ -33,11 +33,6 @@ vi.mock('@hooks/useCapability', async () =>
     (await import('@test-utils/capability-mock')).capabilityHookMock(),
 )
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
-
 const mockRunCreateAccount = vi.fn()
 
 const render = (isCreatingAccount = false) =>
@@ -95,6 +90,7 @@ describe('useLocalKeyCreateOptions', () => {
         expect(mockRunCreateAccount).toHaveBeenCalledWith(
             expect.any(Function),
             'onboarding.add_account.quantum_creating_title',
+            { method: 'create_quantum' },
         )
     })
 
