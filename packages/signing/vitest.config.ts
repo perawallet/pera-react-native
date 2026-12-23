@@ -43,6 +43,11 @@ export default defineConfig({
                 __dirname,
                 '../chain-algorand/src/descriptor/index.ts',
             ),
+            // Test-only: Algorand's device adapter and key helpers.
+            '@perawallet/wallet-core-chain-algorand/testing': path.resolve(
+                __dirname,
+                '../chain-algorand/src/__tests__/testing.ts',
+            ),
             // Test-only: Ethereum's planner and known-answer vectors, so a spec
             // runs Ethereum signing through the machine.
             '@perawallet/wallet-core-chain-ethereum/testing': path.resolve(

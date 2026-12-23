@@ -95,4 +95,27 @@ describe('createEvmDeviceAdapter', () => {
     it('stays off the v3 devices API, which names no chain', () => {
         expect(createEvmDeviceAdapter(ETHEREUM).isOnV3DevicesApi).toBeFalsy()
     })
+
+    it('proves in lowercase, and never names the deployment', () => {
+        const { proof } = createEvmDeviceAdapter(BASE)
+
+        expect(proof?.chain).toBe('evm')
+        expect(proof?.namesDeployment).toBeUndefined()
+        expect(proof?.addressOf('0xAbC')).toBe('0xabc')
+    })
+
+    it('encodes v as 27 or 28 and refuses a malformed signature', () => {
+        const { proof } = createEvmDeviceAdapter(ETHEREUM)
+        const signature = new Uint8Array(65).fill(1)
+        const words = '01'.repeat(64)
+
+        expect(proof?.encodeSignature(signature)).toBe(`0x${words}1c`)
+        signature[64] = 0
+        expect(proof?.encodeSignature(signature)).toBe(`0x${words}1b`)
+        signature[64] = 27
+        expect(() => proof?.encodeSignature(signature)).toThrow('malformed')
+        expect(() => proof?.encodeSignature(new Uint8Array(64))).toThrow(
+            'malformed',
+        )
+    })
 })

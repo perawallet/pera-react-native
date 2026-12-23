@@ -15,7 +15,8 @@
 // `@perawallet/wallet-core-chain-ethereum/testing` by consumers, never built.
 import { vi } from 'vitest'
 import { createEvmAddressCodec } from '../accounts/address-codec'
-import { evmChainOf } from '../chains/table'
+import { EVM_CHAINS, evmChainOf } from '../chains/table'
+import { createEvmDeviceAdapter } from '../device/adapter'
 import { createEvmPlannerAdapter } from '../signing/adapter'
 import { createEvmMessageSignerAdapter } from '../signing/messages'
 import { createEthereumReviewer } from '../signing/review'
@@ -31,6 +32,12 @@ export const ethereumReviewerAdapter = createEthereumReviewer({
 })
 export const ethereumMessageSignerAdapter =
     createEvmMessageSignerAdapter(ethereum)
+
+/** Every EVM chain the app ships, with its device adapter. */
+export const evmDeviceChains = EVM_CHAINS.map(chain => ({
+    descriptor: chain.descriptor,
+    device: createEvmDeviceAdapter(chain),
+}))
 
 export { ethereumLocalKeyKinds } from '../accounts/local-key-kinds'
 export { createVectorLedgerTransport } from '../ledger/__tests__/vectorLedgerTransport'
@@ -70,4 +77,9 @@ export const pinClockToPermitFixtures = () => {
 
 // Re-exported so a suite outside this package verifies with viem itself
 // without declaring it.
-export { recoverTransactionAddress, verifyMessage, verifyTypedData } from 'viem'
+export {
+    checksumAddress,
+    recoverTransactionAddress,
+    verifyMessage,
+    verifyTypedData,
+} from 'viem'

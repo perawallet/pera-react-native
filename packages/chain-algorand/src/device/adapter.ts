@@ -12,6 +12,7 @@
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { DeviceChainAdapter } from '@perawallet/wallet-core-device'
+import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { accountType, type AccountType } from '../accounts/vocabulary'
 import { algorandDuplicateRank } from '../accounts/local-key-kinds'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
@@ -51,4 +52,11 @@ export const algorandDeviceAdapter: DeviceChainAdapter = {
     isOnV3DevicesApi: true,
     // `muted_chains` refuses `algorand:` ids, so a mute rides each item's flag.
     muteChannel: 'accountItems',
+    proof: {
+        chain: 'algorand',
+        namesDeployment: true,
+        addressOf: address => address,
+        payloadOf: message => message,
+        encodeSignature: encodeToBase64,
+    },
 }

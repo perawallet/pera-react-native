@@ -78,6 +78,14 @@ describe('algorandDeviceAdapter', () => {
         ).toBe('algo25')
     })
 
+    it('names the deployment in every proof and signs the message as it is', () => {
+        const { proof } = algorandDeviceAdapter
+        const message = new Uint8Array([1, 2, 3])
+
+        expect(proof?.namesDeployment).toBe(true)
+        expect(proof?.payloadOf(message)).toEqual(message)
+    })
+
     describe('registration', () => {
         beforeEach(() => {
             deviceChainAdapters.reset()

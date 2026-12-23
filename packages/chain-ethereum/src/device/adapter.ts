@@ -10,11 +10,16 @@
  limitations under the License
  */
 
+import { keccak256, serializeSignature } from 'viem'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { DeviceChainAdapter } from '@perawallet/wallet-core-device'
+import type {
+    DeviceChainAdapter,
+    DeviceProofAdapter,
+} from '@perawallet/wallet-core-device'
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../chains/types'
+import { toViemSignature } from '../signing/sign'
 
 /**
  * The only `account_type` values the v4 devices API accepts on an `eip155`
@@ -41,6 +46,15 @@ const evmDeviceAccountType = ({ custody }: WalletAccount): Nullable<string> => {
     return null
 }
 
+const evmDeviceProof: DeviceProofAdapter = {
+    chain: 'evm',
+    addressOf: address => address.toLowerCase(),
+    // No personal_sign prefix: a dApp can never ask for a signature like this one.
+    payloadOf: message => keccak256(message, 'bytes'),
+    encodeSignature: signature =>
+        serializeSignature(toViemSignature(signature, 'eip191-message')),
+}
+
 // Rank 0 for every kind: the accounts store doesn't rank EVM duplicates either.
 export const createEvmDeviceAdapter = (
     chain: EvmChain,
@@ -49,4 +63,5 @@ export const createEvmDeviceAdapter = (
     accountTypeOf: (account: WalletAccount) => evmDeviceAccountType(account),
     rankOf: () => 0,
     muteChannel: 'mutedChains',
+    proof: evmDeviceProof,
 })
