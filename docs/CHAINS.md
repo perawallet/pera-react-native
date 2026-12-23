@@ -167,7 +167,7 @@ The build bakes these into `packages/config/src/generated-env.ts` through
 
 | Knob                          | Effect                                                                                                          | Fails when                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id (`packages/config/src/main.ts` parses it at import).             |
+| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id, or a list without the [home chain](#home-chain), at import.     |
 | `CHAIN_<ID>_CAPABILITIES`     | Comma list replacing the chain's build layer: exactly these capabilities are on, every other one is off.        | An unknown capability name, or at startup one the chain doesn't support.       |
 | `<CHAIN>_<NET>_RPC_URL`       | Comma list of an EVM network's JSON-RPC URLs: the main node, then at most one public fallback. No default.      | `CHAINS` lists the chain and any of its networks has no URL, or more than two. |
 | `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service outside `EVM_PERA_SERVICES`.                                         |

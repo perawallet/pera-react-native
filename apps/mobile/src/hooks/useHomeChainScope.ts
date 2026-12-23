@@ -19,7 +19,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
  * chain currency and totals are read on.
  *
  * Shared code asks for this scope rather than naming a chain of its own, so a
- * build that ships another chain's UI reads that chain instead. A feature that
+ * build whose `homeChainId` is another chain reads that one. A feature that
  * knows which chain the user is on passes its own scope down instead.
  */
 export const useHomeChainScope = (): ChainScope =>
