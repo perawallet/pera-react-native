@@ -2,6 +2,8 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
     CHAIN_FAMILIES,
@@ -13,6 +15,7 @@ import {
     NOT_CHAIN_NAMES,
     isNotChainName,
 } from '../shared/chain-ids.js'
+import { COMMENTS, REPO_ROOT } from './helpers.js'
 
 describe('lanekeep chain ids', () => {
     it('bans every ChainId', () => {
@@ -26,6 +29,17 @@ describe('lanekeep chain ids', () => {
     it('gives every look-alike a reason', () => {
         expect(
             NOT_CHAIN_NAMES.filter(entry => entry.reason.trim().length === 0),
+        ).toEqual([])
+    })
+
+    it('excuses only look-alikes the file still holds', () => {
+        expect(
+            NOT_CHAIN_NAMES.filter(({ file, word }) => {
+                const source = readFileSync(resolve(REPO_ROOT, file), 'utf8')
+                return !new RegExp(`(['"])${word}\\1`).test(
+                    source.replace(COMMENTS, ''),
+                )
+            }),
         ).toEqual([])
     })
 

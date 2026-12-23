@@ -13,13 +13,11 @@ import {
     CONTRACT_TRAITS,
     chainTermsIn,
 } from '../shared/chain-terms.js'
-import { REPO_ROOT } from './helpers.js'
+import { COMMENTS, REPO_ROOT } from './helpers.js'
 
 const exceptedWords = CHAIN_TERM_EXCEPTIONS.flatMap(({ file, words }) =>
     words.map(word => ({ file, word })),
 )
-
-const COMMENTS = /\/\*[\s\S]*?\*\/|(?<![:\\])\/\/.*$/gm
 
 // Only what the rule would report keeps an exception alive: not a contract
 // trait's name, nor a comment outside the prose-checked packages.
