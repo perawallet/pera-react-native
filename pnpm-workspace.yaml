@@ -33,7 +33,7 @@ catalog:
   "@ledgerhq/errors": ^6.35.0
   # Exact: each release pins its own axios and @ledgerhq/* dependencies exactly,
   # so a range would drift the Ledger transport copies out from under it.
-  "@ledgerhq/hw-app-eth": 7.12.1
+  "@ledgerhq/hw-app-eth": 7.14.0
   "@ledgerhq/hw-transport-web-ble": ^6.35.0
   "@ledgerhq/hw-transport-webhid": ^6.36.0
   "@ledgerhq/react-native-hid": 6.39.5
@@ -509,6 +509,15 @@ overrides:
   # patched code path never runs; pinned to the lowest patched version rather
   # than latest.
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
+  # Six denial-of-service advisories, all patched in 4.1.0. css-select 5 asks for
+  # ^3 but only loads domutils as its default adapter, and both consumers
+  # (react-native-svg and svgo) pass their own, so none of its functions run.
+  # Drop once both move to css-select 7 and htmlparser2 floors 4.1.0.
+  domutils@<4.1.0: 4.1.0
+  # GHSA-mc5p-3gj7-h877 (code injection through compat `template` options).
+  # @walletconnect/core pins 1.45.1 exactly, its latest included, and imports
+  # only `isEqual`. Drop once it pins 1.53.1 or later.
+  es-toolkit@<1.53.1: 1.53.1
   esbuild@<0.25.0: ">=0.25.0"
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read via the dev server on Windows).
   esbuild@>=0.27.3 <0.28.1: ">=0.28.1"
