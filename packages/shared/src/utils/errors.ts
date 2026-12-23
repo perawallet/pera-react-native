@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { maskAddresses } from './redaction'
 import type { Maybe, Optional } from './types'
 
 /**
@@ -36,16 +37,13 @@ export const getHttpStatus = (error: unknown): Optional<number> => {
 export const toError = (e: unknown): Error =>
     e instanceof Error ? e : new Error(String(e))
 
-// Base32 Algorand address, as it appears in account-scoped API paths.
-const ALGORAND_ADDRESS = /[A-Z2-7]{58}/g
-
 /**
  * One-line summary for a log context or an error reply: `name status url` for
  * an HTTP-shaped error (ky's `response`/`request`), just the name otherwise.
- * Deliberately omits the error message and masks address-shaped path
- * segments: log lines reach the dev log and crash-reporter breadcrumbs, and
- * backend messages can carry addresses or user data. The error object itself
- * belongs in the log context, which is classified centrally.
+ * Deliberately omits the error message and masks addresses of any chain
+ * anywhere in the URL: log lines reach the dev log and crash-reporter
+ * breadcrumbs, and backend messages can carry addresses or user data. The error
+ * object itself belongs in the log context, which is classified centrally.
  */
 export const describeError = (error: unknown): string => {
     const shaped = error as {
@@ -57,7 +55,7 @@ export const describeError = (error: unknown): string => {
     return [
         shaped?.name ?? 'Error',
         shaped?.response?.status,
-        url?.replace(ALGORAND_ADDRESS, '<address>'),
+        url == null ? undefined : maskAddresses(url),
     ]
         .filter(part => part !== undefined)
         .join(' ')

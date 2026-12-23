@@ -124,6 +124,57 @@ describe('describeError', () => {
         ).toBe('HTTPError 404 https://api.example/v1/accounts/<address>/assets')
     })
 
+    const notFound = (url: string) =>
+        describeError({ name: 'HTTPError', response: { status: 404, url } })
+
+    test.each([
+        '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
+        '0xd8da6bf26964af9d7eed9e03e53415d37aa96045',
+        '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV',
+        '11111111111111111111111111111111',
+        '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+        '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy',
+        'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq',
+        'BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ',
+        'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr',
+        'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx',
+    ])('masks %s in a path segment', address => {
+        expect(
+            notFound(`https://api.example/v1/accounts/${address}/assets`),
+        ).toBe('HTTPError 404 https://api.example/v1/accounts/<address>/assets')
+    })
+
+    test('masks every address in a percent-encoded list', () => {
+        const query = new URLSearchParams({
+            accounts:
+                'eip155:1:0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045,algorand:x:HTJGYF56HKP5YLV6MLBOWROMYPZUONKBFLY2P2LNS3AHG5FFLHUKY7DCDY',
+        })
+
+        expect(notFound(`https://api.example/v1/history?${query}`)).toBe(
+            'HTTPError 404 https://api.example/v1/history?accounts=eip155%3A1%3A<address>%2Calgorand%3Ax%3A<address>',
+        )
+    })
+
+    test('leaves transaction hashes and ids readable', () => {
+        const url = [
+            'https://api.example/v1',
+            '0x88df016429689c079f3b2f6ad39fa052532c56795b733da78a91ebe6a713944b',
+            'NTRZR6HGMMZGYMJKUNVNLKLA427ACAVIPFNC6JHA5XNBQQHW7MWA',
+            '6f1c2a9e-3b4d-4c8a-9f0e-1d2c3b4a5e6f',
+        ].join('/')
+
+        expect(notFound(url)).toBe(`HTTPError 404 ${url}`)
+    })
+
+    test('masks a base32 run longer than an address', () => {
+        const address =
+            'HTJGYF56HKP5YLV6MLBOWROMYPZUONKBFLY2P2LNS3AHG5FFLHUKY7DCDY'
+
+        expect(notFound(`https://api.example/v1/${address}ABCD/assets`)).toBe(
+            'HTTPError 404 https://api.example/v1/<address>/assets',
+        )
+    })
+
     test('degrades to a bare name for non-errors', () => {
         expect(describeError(undefined)).toBe('Error')
         expect(describeError({ name: 'Weird' })).toBe('Weird')
