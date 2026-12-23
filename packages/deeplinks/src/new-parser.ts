@@ -65,10 +65,7 @@ export function parsePerawalletAppUri(
 ): Nullable<AnyParsedDeeplink> {
     const normalizedUrl = normalizeUrl(url)
 
-    if (
-        !normalizedUrl.includes('/app/') &&
-        !normalizedUrl.startsWith(`${PERAWALLET_SCHEME}://app`)
-    ) {
+    if (!normalizedUrl.startsWith(`${PERAWALLET_SCHEME}://app`)) {
         return null
     }
 

@@ -48,7 +48,11 @@ export const parseQueryParams = (url: string): Record<string, string> => {
             url.replace(/^([a-z-]+):\/\/(?!\/)/, '$1://placeholder/'),
         )
         urlObj.searchParams.forEach((value, key) => {
-            params[key] = decodeParam(value)
+            // Already decoded once: only a url that was encoded whole a second
+            // time still needs decoding.
+            params[key] = /^(https?|wc)%3a/i.test(value.trim())
+                ? decodeParam(value)
+                : value.trim()
         })
     } catch {
         // Fallback for malformed URLs
