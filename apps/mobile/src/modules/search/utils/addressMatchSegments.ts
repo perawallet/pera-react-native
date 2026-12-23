@@ -18,20 +18,21 @@ type Range = [start: number, end: number]
 const ELLIPSIS = '...'
 
 /**
- * Splits the short form of `address` into runs, marking where `query` matched.
- * A match in the middle the short form hides is spliced in between head and
- * tail, so the highlighted part is always visible.
+ * Splits the short form of `address` into runs, marking the `matchLength`
+ * characters at `matchStart` in `address` (-1 for no match). A match in the
+ * middle the short form hides is spliced in between head and tail, so the
+ * highlighted part is always visible.
  */
 export const addressMatchSegments = (
     address: string,
     truncated: string,
-    query: string,
+    matchStart: number,
+    matchLength: number,
 ): AddressSegment[] => {
-    const matchStart = address.toLowerCase().indexOf(query.toLowerCase())
-    if (matchStart === -1 || query.length === 0) {
+    if (matchStart === -1 || matchLength === 0) {
         return [{ text: truncated, isMatch: false }]
     }
-    const match: Range = [matchStart, matchStart + query.length]
+    const match: Range = [matchStart, matchStart + matchLength]
 
     const ellipsisAt = truncated.indexOf(ELLIPSIS)
     const visible: Range[] =

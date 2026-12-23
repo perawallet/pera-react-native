@@ -9,7 +9,15 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import {
+    describe,
+    test,
+    expect,
+    vi,
+    beforeEach,
+    afterAll,
+    beforeAll,
+} from 'vitest'
 import React from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
@@ -20,9 +28,11 @@ import type {
 } from '@perawallet/wallet-core-accounts'
 import type { Contact } from '@perawallet/wallet-core-contacts'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
-import type {
-    ChainId,
-    ChainScope,
+import {
+    addressCodecs,
+    type AddressCodec,
+    type ChainId,
+    type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { useGlobalSearch } from '../useGlobalSearch'
 
@@ -35,6 +45,38 @@ const FAMILIES: Record<string, string> = {
     algorand: 'algorand',
     ethereum: 'evm',
     base: 'evm',
+}
+
+// Stand-ins for the chain packages' codecs: EVM and Algorand read any letter
+// case as one address, base58 does not.
+const codecOf = (
+    chainId: string,
+    shape: RegExp,
+    normalize: (address: string) => string,
+) =>
+    ({
+        chainId: chainId as ChainId,
+        isValid: (address: string) => shape.test(address),
+        normalize: (address: string) =>
+            shape.test(address) ? normalize(address) : address,
+    }) as AddressCodec
+
+const registerCodecs = () => {
+    addressCodecs.register(
+        codecOf('algorand', /^[a-z2-7]{58}$/i, address =>
+            address.toUpperCase(),
+        ),
+    )
+    for (const chainId of ['ethereum', 'base']) {
+        addressCodecs.register(
+            codecOf(chainId, /^0x[0-9a-f]+$/i, address =>
+                address.toLowerCase(),
+            ),
+        )
+    }
+    addressCodecs.register(
+        codecOf('fake-base58', /^[1-9A-HJ-NP-Za-km-z]{26,44}$/, a => a),
+    )
 }
 
 const makeWrapper = () => {
@@ -148,6 +190,9 @@ const search = async (
 }
 
 describe('useGlobalSearch', () => {
+    beforeAll(registerCodecs)
+    afterAll(() => addressCodecs.reset())
+
     beforeEach(() => {
         vi.clearAllMocks()
         mockAllAccounts.mockReturnValue([])
@@ -240,6 +285,25 @@ describe('useGlobalSearch', () => {
             ]),
         )
         expect(result.current.query).toBe('0xc3')
+    })
+
+    test('an address typed in uppercase still finds the account', async () => {
+        const algorandAddress = `G5EAWABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDE${'A'.repeat(11)}2WVGE`
+        const account = makeAccount(algorandAddress, 'Universal', {
+            ethereum: {
+                address: '0xC3D7aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5300',
+                keyPairId: '',
+            },
+        })
+        mockAllAccounts.mockReturnValue([account])
+
+        const { result } = await search({}, 'C3D7AAAA')
+
+        await waitFor(() =>
+            expect(result.current.results.accounts).toEqual([
+                { account, chainId: 'ethereum' },
+            ]),
+        )
     })
 
     test('a network name lists no account', async () => {
