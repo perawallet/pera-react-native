@@ -12,6 +12,7 @@
 
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { Decimal } from 'decimal.js'
 import {
     SubmissionError,
@@ -209,10 +210,20 @@ describe('useCardAddFundsScreen', () => {
         expect(mockExecuteSwap).not.toHaveBeenCalled()
         const usdc = new Decimal(5)
         expect(mockFunnel.depositStarted.mock.calls).toEqual([['direct', usdc]])
-        expect(mockFunnel.depositCompleted.mock.calls).toEqual([
-            ['direct', usdc],
-        ])
+        expect(mockFunnel.depositCompleted.mock.calls).toEqual([['direct']])
         expect(mockFunnel.depositFailed).not.toHaveBeenCalled()
+    })
+
+    it('reports no result for a deposit that outlived the consent it began under', async () => {
+        mockDeposit.mockImplementationOnce(async () =>
+            setLateResultsAllowed(false),
+        )
+        const { result } = renderHook(() => useCardAddFundsScreen())
+        type(result, ['5'])
+        act(() => result.current.handleDeposit())
+
+        await waitFor(() => expect(mockSuccessToast).toHaveBeenCalled())
+        expect(mockFunnel.depositCompleted).not.toHaveBeenCalled()
     })
 
     it('surfaces a failed deposit and stays on the screen', async () => {

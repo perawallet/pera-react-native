@@ -25,6 +25,7 @@ import {
 } from '../useBidaliTransport'
 
 const mockAddSignRequest = vi.fn()
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
 // Mutable so the "fallback network" providerJS test below can switch away
 // from mainnet without a new vi.mock factory.
 let mockNetwork = 'mainnet'
@@ -93,6 +94,18 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
         if (key !== 'USDC') return null
         return { mainnet: '31566704', testnet: '10458941' }[network] ?? null
     },
+}))
+
+const { mockHasConsentHeld } = vi.hoisted(() => ({
+    mockHasConsentHeld: vi.fn(() => true),
+}))
+vi.mock('@perawallet/wallet-core-device', () => ({
+    track: mockTrack,
+    watchConsent: () => mockHasConsentHeld,
+}))
+
+vi.mock('@utils/submitFailureReason', () => ({
+    submitFailureReasonOf: () => 'network',
 }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
@@ -708,6 +721,71 @@ describe('useBidaliTransport', () => {
             expect(mockBuildTransferTxs).toHaveBeenCalledWith(
                 expect.objectContaining({ note: undefined }),
             )
+        })
+
+        const requestPayment = async (
+            handleMessage: ReturnType<
+                typeof useBidaliTransport
+            >['handleMessage'],
+            amount = '1.5',
+        ) =>
+            act(async () =>
+                handleMessage(
+                    bidaliRPC('bidaliPaymentRequest', {
+                        address: VALID_ADDRESS,
+                        amount,
+                        protocol: 'algorand',
+                    }),
+                    FROM_BIDALI,
+                ),
+            )
+
+        it('reports a payment once its review is queued', async () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            await requestPayment(result.current.handleMessage)
+
+            expect(mockTrack.mock.calls).toEqual([
+                ['gift_card_confirm', { chain_id: 'algorand' }],
+            ])
+        })
+
+        it('reports no payment the wallet refused to queue', async () => {
+            mockAddSignRequest.mockImplementationOnce(() => {
+                throw new Error('too many')
+            })
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            await requestPayment(result.current.handleMessage)
+
+            expect(mockTrack.mock.calls).toEqual([
+                ['gift_card_fail', { reason: 'network' }],
+            ])
+        })
+
+        it('reports nothing when consent ended while the payment was built', async () => {
+            mockHasConsentHeld.mockReturnValue(false)
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            await requestPayment(result.current.handleMessage)
+
+            expect(mockAddSignRequest).toHaveBeenCalledTimes(1)
+            expect(mockTrack).not.toHaveBeenCalled()
+        })
+
+        it('reports a page repeating a bad request once', async () => {
+            const { result } = renderHook(() =>
+                useBidaliTransport(mockAccount, emptyBalances),
+            )
+            await requestPayment(result.current.handleMessage, '-1')
+            await requestPayment(result.current.handleMessage, '-1')
+
+            expect(mockTrack.mock.calls).toEqual([
+                ['gift_card_fail', { reason: 'invalid' }],
+            ])
         })
 
         it('sends paymentCancelled when transaction build fails', async () => {

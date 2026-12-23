@@ -36,6 +36,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => ({
 
 import { CloudBackupRestoreError } from '@perawallet/wallet-core-backup'
 import { InvalidMnemonicError } from '@perawallet/wallet-core-kms'
+import { registerAlgorandAccountsAdapter } from '@test-utils/algorandAccountsAdapter'
 import { accountFunnel, createMethodOf } from '../accountFunnel'
 
 const accountOf = (
@@ -164,15 +165,20 @@ describe('accountFunnel', () => {
     })
 
     it('tells a quantum account from a standard one', () => {
+        registerAlgorandAccountsAdapter()
+        const standard = {
+            ...local,
+            custody: { kind: 'local', seed: null },
+        } as unknown as WalletAccount
         const quantum = {
             ...local,
             custody: { kind: 'local', seed: 'quantum' },
         } as WalletAccount
 
-        expect([createMethodOf(local), createMethodOf(quantum)]).toEqual([
-            'create',
-            'create_quantum',
-        ])
+        expect([
+            createMethodOf(standard, 'algorand'),
+            createMethodOf(quantum, 'algorand'),
+        ]).toEqual(['create', 'create_quantum'])
     })
 
     it('forgets the wallet when consent is withdrawn, as a wipe does', () => {

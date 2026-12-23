@@ -352,7 +352,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         pushRecent({ kind: 'url', url: typedUrl })
         trackEvent(DiscoverEvent.SearchResultTap, dappEventPayload(dapp, null))
         // The in-app browser star toggles the typed-URL favorite.
-        openDappPage(dapp, null)
+        openDappPage(dapp, null, 'typed')
     }, [typedUrl, pushRecent, openDappPage])
 
     const openWebSearch = useCallback(() => {
@@ -369,7 +369,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
                 DiscoverEvent.SearchResultTap,
                 dappEventPayload(dapp, null),
             )
-            openDappPage(dapp, null)
+            openDappPage(dapp, null, 'search')
         },
         [pushRecent, openDappPage],
     )
@@ -422,7 +422,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
                         )
                     }
                     if (dapp === null) openWebPage(recent.url)
-                    else openDappPage(dapp, null)
+                    else openDappPage(dapp, null, 'typed')
                     return
                 }
                 case 'dapp': {
@@ -430,7 +430,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
                         DiscoverEvent.SearchResultTap,
                         dappEventPayload(recent.dapp, null),
                     )
-                    openDappPage(recent.dapp, null)
+                    openDappPage(recent.dapp, null, 'search')
                     return
                 }
                 case 'asset': {

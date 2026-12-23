@@ -19,7 +19,6 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCountdown } from '@hooks/useCountdown'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
-import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import { CARD_VERIFICATION_CODE_LENGTH } from '../cardVerificationConstants'
 
@@ -111,7 +110,6 @@ export const useCardOnboardingEmailVerifyScreen =
             (submittedCode?: string) => {
                 const value = (submittedCode ?? code).trim()
                 if (value.length !== CARD_VERIFICATION_CODE_LENGTH) return
-                cardFunnel.step('email_verify')
                 setVerificationCode(value)
                 navigation.navigate('CardOnboardingPassword')
             },

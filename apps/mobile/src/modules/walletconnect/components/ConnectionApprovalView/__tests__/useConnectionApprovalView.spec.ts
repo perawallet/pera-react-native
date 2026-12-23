@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { accountValueKey } from '@perawallet/wallet-core-accounts'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { WalletConnectEvent, AnalyticsMetadataKey } from '@analytics'
 import { AppError } from '@perawallet/wallet-core-shared'
 import { useSiteSafetyQuery } from '@perawallet/wallet-core-site-safety'
 import {
@@ -23,7 +22,7 @@ import {
 } from '../useConnectionApprovalView'
 
 const {
-    trackEvent,
+    track,
     confirmQuantumDappUsage,
     errorToast,
     showError,
@@ -31,7 +30,7 @@ const {
     firstUnreachableChainsNote,
     enableChainOnAccounts,
 } = vi.hoisted(() => ({
-    trackEvent: vi.fn(),
+    track: vi.fn(),
     confirmQuantumDappUsage: vi.fn(
         async (_accounts: string[]): Promise<'continue' | 'cancel'> =>
             'continue',
@@ -43,9 +42,11 @@ const {
     enableChainOnAccounts: vi.fn(),
 }))
 
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent,
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
+    track,
 }))
 
 vi.mock('@hooks/useQuantumDappWarning', () => ({
@@ -286,7 +287,7 @@ describe('useConnectionApprovalView', () => {
     })
 
     afterEach(() => {
-        trackEvent.mockClear()
+        track.mockClear()
         errorToast.mockClear()
         showError.mockClear()
         pushWebView.mockClear()
@@ -887,29 +888,6 @@ describe('useConnectionApprovalView', () => {
         expect(proposal.approve).toHaveBeenCalledWith(['BBBB'])
     })
 
-    it('counts selected accounts, not addresses, in the approval event', async () => {
-        const proposal = makeProposal({
-            requested: {
-                networks: ['mainnet'],
-                chains: ['algorand', 'ethereum'],
-                methods: [],
-            },
-        })
-        const { result } = renderHook(() =>
-            useConnectionApprovalView(proposal as never),
-        )
-
-        act(() => result.current.handleAccountPress('acct-both'))
-        await act(() => result.current.handleConnect())
-
-        expect(trackEvent).toHaveBeenCalledWith(
-            WalletConnectEvent.SessionApproved,
-            expect.objectContaining({
-                [AnalyticsMetadataKey.TotalAccount]: 1,
-            }),
-        )
-    })
-
     it('toggles account selection', () => {
         const { result } = renderHook(() =>
             useConnectionApprovalView(makeProposal() as never),
@@ -968,6 +946,9 @@ describe('useConnectionApprovalView', () => {
 
         expect(errorToast).toHaveBeenCalled()
         expect(proposal.reject).not.toHaveBeenCalled()
+        expect(track.mock.calls).toEqual([
+            ['dapp_connect', { result: 'failed', chain_id: 'algorand' }],
+        ])
     })
 
     it('gates approval behind the quantum-dApp warning, before approve runs', async () => {
@@ -1000,28 +981,7 @@ describe('useConnectionApprovalView', () => {
         expect(proposal.reject).toHaveBeenCalled()
     })
 
-    it('tracks a SessionApproved event on approval', async () => {
-        const proposal = makeProposal()
-        const { result } = renderHook(() =>
-            useConnectionApprovalView(proposal as never),
-        )
-
-        act(() => result.current.handleAccountPress('acct-algo'))
-        await act(() => result.current.handleConnect())
-
-        expect(trackEvent).toHaveBeenCalledWith(
-            WalletConnectEvent.SessionApproved,
-            expect.objectContaining({
-                [AnalyticsMetadataKey.DappName]: 'Tinyman',
-                [AnalyticsMetadataKey.DappUrl]: 'https://tinyman.org',
-                [AnalyticsMetadataKey.AccountAddress]: 'AAAA',
-                [AnalyticsMetadataKey.TotalAccount]: 1,
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            }),
-        )
-    })
-
-    it('tracks SessionApproved once per distinct requested chain', async () => {
+    it('reports one approval for a proposal, with its first chain and nothing about the dApp', async () => {
         const proposal = makeProposal({
             requested: {
                 networks: ['mainnet'],
@@ -1036,40 +996,12 @@ describe('useConnectionApprovalView', () => {
         act(() => result.current.handleAccountPress('acct-both'))
         await act(() => result.current.handleConnect())
 
-        const approved = trackEvent.mock.calls
-            .filter(([event]) => event === WalletConnectEvent.SessionApproved)
-            .map(([, props]) => [
-                props?.[AnalyticsMetadataKey.ChainId],
-                props?.[AnalyticsMetadataKey.AccountAddress],
-            ])
-        expect(approved).toEqual([
-            ['algorand', 'BBBB'],
-            ['ethereum', '0xBBBB'],
+        expect(track.mock.calls).toEqual([
+            ['dapp_connect', { result: 'approved', chain_id: 'algorand' }],
         ])
     })
 
-    it('tracks SessionApproved only for the requested chains a granted account holds', async () => {
-        const proposal = makeProposal({
-            requested: {
-                networks: ['mainnet'],
-                chains: ['algorand', 'base'],
-                methods: [],
-            },
-        })
-        const { result } = renderHook(() =>
-            useConnectionApprovalView(proposal as never),
-        )
-
-        act(() => result.current.handleAccountPress('acct-algo'))
-        await act(() => result.current.handleConnect())
-
-        const approvedChains = trackEvent.mock.calls
-            .filter(([event]) => event === WalletConnectEvent.SessionApproved)
-            .map(([, props]) => props?.[AnalyticsMetadataKey.ChainId])
-        expect(approvedChains).toEqual(['algorand'])
-    })
-
-    it('still tracks SessionApproved and SessionRejected once when the proposal names no chain', async () => {
+    it('reports a rejection when the proposal names no chain', async () => {
         const proposal = makeProposal({
             requested: { networks: ['mainnet'], chains: [], methods: [] },
         })
@@ -1077,64 +1009,11 @@ describe('useConnectionApprovalView', () => {
             useConnectionApprovalView(proposal as never),
         )
 
-        act(() => result.current.handleAccountPress('acct-algo'))
-        await act(() => result.current.handleConnect())
         await act(() => result.current.handleCancel())
 
-        const chainsOf = (event: string) =>
-            trackEvent.mock.calls
-                .filter(([name]) => name === event)
-                .map(([, props]) => props?.[AnalyticsMetadataKey.ChainId])
-        expect(chainsOf(WalletConnectEvent.SessionApproved)).toEqual([
-            'algorand',
+        expect(track.mock.calls).toEqual([
+            ['dapp_connect', { result: 'rejected', chain_id: 'algorand' }],
         ])
-        expect(chainsOf(WalletConnectEvent.SessionRejected)).toEqual([
-            'algorand',
-        ])
-    })
-
-    it('tracks SessionApproved once for a chain requested on two networks', async () => {
-        const proposal = makeProposal({
-            requested: {
-                networks: ['mainnet', 'testnet'],
-                chains: ['algorand', 'algorand'],
-                methods: [],
-            },
-        })
-        const { result } = renderHook(() =>
-            useConnectionApprovalView(proposal as never),
-        )
-
-        act(() => result.current.handleAccountPress('acct-algo'))
-        await act(() => result.current.handleConnect())
-
-        const approvedCalls = trackEvent.mock.calls.filter(
-            ([event]) => event === WalletConnectEvent.SessionApproved,
-        )
-        expect(approvedCalls).toHaveLength(1)
-        expect(approvedCalls[0][1]).toEqual(
-            expect.objectContaining({
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            }),
-        )
-    })
-
-    it('tracks a SessionRejected event on cancel', async () => {
-        const proposal = makeProposal()
-        const { result } = renderHook(() =>
-            useConnectionApprovalView(proposal as never),
-        )
-
-        await act(() => result.current.handleCancel())
-
-        expect(trackEvent).toHaveBeenCalledWith(
-            WalletConnectEvent.SessionRejected,
-            expect.objectContaining({
-                [AnalyticsMetadataKey.DappName]: 'Tinyman',
-                [AnalyticsMetadataKey.DappUrl]: 'https://tinyman.org',
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            }),
-        )
     })
 
     it('shows a retry toast and keeps the proposal unsettled when approve delivery fails', async () => {

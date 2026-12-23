@@ -43,6 +43,15 @@ describe('useReportCardOpen', () => {
         ])
     })
 
+    it('drops an entry point recorded while the card already had focus', () => {
+        const { unmount } = renderHook(() => useReportCardOpen())
+        setEntryPoint('card', 'account_switcher')
+        unmount()
+        renderHook(() => useReportCardOpen())
+
+        expect(track).not.toHaveBeenCalled()
+    })
+
     it('stays silent when nothing recorded an entry point', () => {
         renderHook(() => useReportCardOpen())
 

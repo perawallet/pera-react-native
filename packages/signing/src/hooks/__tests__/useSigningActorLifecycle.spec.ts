@@ -963,6 +963,31 @@ describe('useSigningActorLifecycle', () => {
         expect(result.current.getActorRef('tx-stop')).toBeUndefined()
     })
 
+    test('publishes the failure a dismissed request had', async () => {
+        const actor = makeMockActor('tx-dismissed')
+        vi.mocked(createSigningMachine).mockReturnValue(actor as never)
+        const onEvent = vi.fn()
+        const unsubscribe = signingEventBus.subscribe(onEvent)
+
+        renderHook(() => useSigningActorLifecycle())
+        const request = makeTxRequest({ id: 'tx-dismissed' })
+        act(() => {
+            useSigningStore.getState().addSignRequest(request)
+        })
+        await flushQueue()
+        const error = new Error('device locked')
+        act(() => {
+            actor.emit({ value: 'rejected', status: 'done', request, error })
+        })
+
+        expect(onEvent).toHaveBeenCalledWith({
+            type: 'rejected',
+            request,
+            error,
+        })
+        unsubscribe()
+    })
+
     test('publishes a `started` bus event when the actor enters `validating`', async () => {
         const actor = makeMockActor('tx-validating')
         vi.mocked(createSigningMachine).mockReturnValue(actor as never)

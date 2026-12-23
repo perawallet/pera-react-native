@@ -56,6 +56,14 @@ const ALLOWED: readonly Allowed[] = [
         file: 'packages/backup/src/cloud/crypto/wireFormat.ts',
         reason: 'Frozen backend wire formats: the backend verifies the register proof as an Algorand signBytes message and decodes the backup id as an Algorand address, whatever chains the backup holds.',
     },
+    {
+        file: 'packages/device/src/analytics/screens.ts',
+        reason: "Repeats the app's route names, the only values a screen view may carry.",
+    },
+    {
+        file: 'packages/device/src/analytics/catalog.ts',
+        reason: 'Names the import methods as the reports do.',
+    },
 ]
 
 export default defineRule({

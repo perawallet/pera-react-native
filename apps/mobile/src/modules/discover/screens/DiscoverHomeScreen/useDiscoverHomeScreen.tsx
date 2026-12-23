@@ -119,7 +119,7 @@ export const useDiscoverHomeScreen = (): UseDiscoverHomeScreenResult => {
     )
     const openDapp = useCallback(
         (dapp: DiscoverDapp) => {
-            openDappPage(dapp, selectedChainId)
+            openDappPage(dapp, selectedChainId, 'featured')
         },
         [openDappPage, selectedChainId],
     )

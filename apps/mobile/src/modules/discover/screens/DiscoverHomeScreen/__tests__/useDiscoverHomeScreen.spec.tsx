@@ -222,7 +222,11 @@ describe('useDiscoverHomeScreen', () => {
         it('openDapp opens the dApp with the selected chain', () => {
             const { result } = setup()
             act(() => result.current.openDapp(uniswap))
-            expect(openDapp).toHaveBeenCalledWith(uniswap, 'algorand')
+            expect(openDapp).toHaveBeenCalledWith(
+                uniswap,
+                'algorand',
+                'featured',
+            )
         })
     })
 

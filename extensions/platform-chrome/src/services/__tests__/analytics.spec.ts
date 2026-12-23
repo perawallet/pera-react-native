@@ -240,7 +240,10 @@ describe('ChromeAnalyticsService', () => {
         await settle()
 
         expect(timeout).toHaveBeenCalledWith(10_000)
-        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ signal })
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+            signal,
+            keepalive: true,
+        })
         timeout.mockRestore()
     })
 

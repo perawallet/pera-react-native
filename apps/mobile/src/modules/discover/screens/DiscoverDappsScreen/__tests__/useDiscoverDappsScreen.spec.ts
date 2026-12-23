@@ -300,7 +300,7 @@ describe('useDiscoverDappsScreen', () => {
         act(() => result.current.selectChain('ethereum'))
         const dapp = result.current.items[0]!.dapp
         act(() => result.current.openDapp(dapp))
-        expect(openDapp).toHaveBeenCalledWith(dapp, 'ethereum')
+        expect(openDapp).toHaveBeenCalledWith(dapp, 'ethereum', 'featured')
     })
 
     it('retry refetches the directory', () => {

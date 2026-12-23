@@ -34,6 +34,7 @@ import {
     isCardOutcomeUnknown,
     useCardUsdcCreditQuery,
 } from '@perawallet/wallet-core-card'
+import { watchConsent } from '@perawallet/wallet-core-device'
 import {
     i18nKey,
     type ChainId,
@@ -299,6 +300,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         [quote],
     )
 
+    // Whether the deposit under way still has the consent it began with.
+    const hasConsentHeldRef = useRef(watchConsent())
     // Moves the swapped USDC onto the card. The swap pays the linked account,
     // so wait for the credit to show on chain and deposit exactly that.
     const depositCredit = useCallback(async () => {
@@ -317,7 +320,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             creditedRef.current = credited
             const amount = baseUnitsToDisplayUnits(credited, usdcDecimals)
             await deposit({ account, amount })
-            cardFunnel.depositCompleted('swap', amount)
+            if (hasConsentHeldRef.current()) cardFunnel.depositCompleted('swap')
             playSuccess()
             successToast(
                 t('peraCard.add_funds.deposit_success_title'),
@@ -331,7 +334,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             // funds are on the card now, so land the user back there.
             navigation.pop(2)
         } catch (error) {
-            cardFunnel.depositFailed('swap', error)
+            if (hasConsentHeldRef.current())
+                cardFunnel.depositFailed('swap', error)
             // The swap already went through: leave the user on a screen that
             // says so and offers the deposit alone. A declined signing review
             // is a normal action and gets no toast.
@@ -361,6 +365,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     ])
 
     const handleRetryDeposit = useCallback(() => {
+        hasConsentHeldRef.current = watchConsent()
         void depositCredit()
     }, [depositCredit])
 
@@ -371,6 +376,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             }
             creditedRef.current = null
             setStep('swapping')
+            hasConsentHeldRef.current = watchConsent()
             const outcome = await executeSwap()
             if (outcome.kind === 'success') {
                 await depositCredit()

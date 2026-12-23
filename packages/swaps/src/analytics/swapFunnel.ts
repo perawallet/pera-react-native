@@ -97,16 +97,18 @@ const reportAbandon = (visit: SwapVisit): void => {
 
 const STABLECOIN_GROUPS: ReadonlySet<string> = new Set(['usdc', 'usdt'])
 
-const isNative = ({ ref }: SwapAsset): boolean => {
+type KindOfAsset = Pick<SwapAsset, 'ref' | 'crossChainAssetGroup'>
+
+const isNative = ({ ref }: KindOfAsset): boolean => {
     try {
         return nativeAssetFor(ref.chainId).assetId === ref.assetId
     } catch {
-        // Throws for a chain with no assets adapter; reporting must not stop a swap.
+        // Throws for a chain with no assets adapter; reporting must not stop a flow.
         return false
     }
 }
 
-const assetKindOf = (asset: SwapAsset): AssetKind => {
+export const assetKindOf = (asset: KindOfAsset): AssetKind => {
     if (isNative(asset)) return 'native'
     const group = asset.crossChainAssetGroup?.id
     return group && STABLECOIN_GROUPS.has(group) ? 'stablecoin' : 'other'

@@ -26,11 +26,15 @@ import {
     getAllAccounts,
     isMultisigAccount,
     isWatchAccount,
+    localKeyKindOf,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { CloudBackupRestoreError } from '@perawallet/wallet-core-backup'
 import { InvalidMnemonicError } from '@perawallet/wallet-core-kms'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    isPostQuantumScheme,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 
 export type AccountMethod = EventValue<'account_add', 'method'>
 
@@ -47,10 +51,16 @@ const KEYLESS_METHODS: ReadonlySet<AccountMethod> = new Set([
 const isKeyless = (account: WalletAccount): boolean =>
     isWatchAccount(account) || isMultisigAccount(account)
 
-export const createMethodOf = ({ custody }: WalletAccount): AccountMethod =>
-    custody.kind === 'local' && custody.seed === 'quantum'
-        ? 'create_quantum'
-        : 'create'
+export const createMethodOf = (
+    { custody }: WalletAccount,
+    chainId: ChainId,
+): AccountMethod => {
+    const scheme =
+        custody.kind === 'local'
+            ? localKeyKindOf(chainId, custody.seed)?.signingScheme
+            : undefined
+    return scheme && isPostQuantumScheme(scheme) ? 'create_quantum' : 'create'
+}
 
 const reasonOf = (error: unknown): FailureReason => {
     if (error instanceof DuplicateAccountError) return 'duplicate'

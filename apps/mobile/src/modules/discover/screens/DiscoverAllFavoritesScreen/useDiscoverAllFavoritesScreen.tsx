@@ -55,7 +55,7 @@ export const useDiscoverAllFavoritesScreen =
             [verifiedUrls],
         )
         const openDapp = useCallback(
-            (dapp: DiscoverFavorite) => open(dapp, null),
+            (dapp: DiscoverFavorite) => open(dapp, null, 'favorite'),
             [open],
         )
 

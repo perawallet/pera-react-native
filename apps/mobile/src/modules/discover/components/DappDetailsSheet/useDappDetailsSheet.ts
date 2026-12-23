@@ -55,7 +55,7 @@ export const useDappDetailsSheet = ({
     // The dApp browser opens over the stack; the sheet would sit on top of it.
     const open = useCallback(() => {
         resolve('open')
-        openDapp(item.dapp, chainId)
+        openDapp(item.dapp, chainId, 'featured')
     }, [resolve, openDapp, item.dapp, chainId])
 
     return {

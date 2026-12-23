@@ -33,6 +33,7 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedChainMode } from '@perawallet/wallet-core-chain-shared'
+import { track, watchConsent } from '@perawallet/wallet-core-device'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
 import { sendFlowChainAdapters } from '@perawallet/wallet-core-transactions'
 import {
@@ -43,6 +44,7 @@ import {
     displayUnitsToBaseUnits,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
+import { submitFailureReasonOf } from '@utils/submitFailureReason'
 import type WebView from 'react-native-webview'
 import { Decimal } from 'decimal.js'
 import {
@@ -227,6 +229,14 @@ export const useBidaliTransport = (
         )
     }, [chainMode, account, balances, scope, trustedOrigins, bridgeToken])
 
+    // Once per visit: the page can repeat a bad request without limit.
+    const hasReportedInvalidRef = useRef(false)
+    const reportInvalid = useCallback(() => {
+        if (hasReportedInvalidRef.current) return
+        hasReportedInvalidRef.current = true
+        track('gift_card_fail', { reason: 'invalid' })
+    }, [])
+
     const handlePaymentRequest = useCallback(
         async (params: Record<string, unknown>) => {
             const { address, amount, protocol, extraId } = params
@@ -250,6 +260,7 @@ export const useBidaliTransport = (
                     protocol,
                     address,
                 })
+                reportInvalid()
                 return
             }
             let numericAmount: Decimal
@@ -257,6 +268,7 @@ export const useBidaliTransport = (
                 numericAmount = new Decimal(amount)
             } catch {
                 logger.warn('Bidali: invalid amount', { amount })
+                reportInvalid()
                 return
             }
             if (
@@ -265,12 +277,14 @@ export const useBidaliTransport = (
                 numericAmount.isZero()
             ) {
                 logger.warn('Bidali: invalid amount', { amount })
+                reportInvalid()
                 return
             }
 
             const currencyInfo = getCurrencyInfo(protocol, scope, nativeAsset)
             if (!currencyInfo) {
                 logger.warn('Bidali: unsupported protocol', { protocol })
+                reportInvalid()
                 return
             }
 
@@ -285,6 +299,7 @@ export const useBidaliTransport = (
                 ),
             )
 
+            const hasConsentHeld = watchConsent()
             try {
                 const txs = await sendFlowChainAdapters
                     .get(scope.chainId)
@@ -319,14 +334,22 @@ export const useBidaliTransport = (
                         sendBidaliEvent(webviewRef, 'paymentCancelled')
                     },
                 })
+                if (hasConsentHeld()) {
+                    track('gift_card_confirm', { chain_id: scope.chainId })
+                }
             } catch (e) {
+                if (hasConsentHeld()) {
+                    track('gift_card_fail', {
+                        reason: submitFailureReasonOf(e),
+                    })
+                }
                 logger.error('Bidali: failed to build transaction', {
                     error: e,
                 })
                 sendBidaliEvent(webviewRef, 'paymentCancelled')
             }
         },
-        [account, nativeAsset, addSignRequest, t, scope],
+        [account, nativeAsset, addSignRequest, t, scope, reportInvalid],
     )
 
     const handleOpenUrl = useCallback((params: Record<string, unknown>) => {

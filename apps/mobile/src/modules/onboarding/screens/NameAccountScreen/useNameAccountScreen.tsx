@@ -251,7 +251,7 @@ export const useNameAccountScreen = () => {
                     }
                 }
             } else {
-                method = createMethodOf(targetAccount)
+                method = createMethodOf(targetAccount, chainId)
                 const before = getAllAccounts()
                 await saveAccount({ ...targetAccount, name: trimmedName })
                 accountFunnel.added(method, chainId, before)

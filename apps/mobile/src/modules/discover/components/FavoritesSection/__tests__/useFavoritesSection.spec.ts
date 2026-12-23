@@ -126,6 +126,7 @@ describe('useFavoritesSection', () => {
         expect(openDapp).toHaveBeenCalledWith(
             expect.objectContaining({ url: 'https://d1.io' }),
             null,
+            'favorite',
         )
     })
 
@@ -178,7 +179,7 @@ describe('useFavoritesSection', () => {
         result.current.openDapp(suggestion)
 
         expect(toggleFavorite).toHaveBeenCalledWith(suggestion, null)
-        expect(openDapp).toHaveBeenCalledWith(suggestion, null)
+        expect(openDapp).toHaveBeenCalledWith(suggestion, null, 'featured')
     })
 
     it('offers Rearrange, where a favorite is removed', () => {

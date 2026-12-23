@@ -14,6 +14,7 @@ import { act, renderHook, waitFor } from '@test-utils/render'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
 import { registerEthereumAccountsAdapter } from '@test-utils/ethereumAccountsAdapter'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { Decimal } from 'decimal.js'
 import {
     registerAlgorandAccountsAdapter,
@@ -34,9 +35,8 @@ import {
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
-import { AppError } from '@perawallet/wallet-core-shared'
+import { assetKindOf } from '@perawallet/wallet-core-swaps'
 import { BackHandler } from 'react-native'
-import { AnalyticsMetadataKey, TransactionsEvent } from '@analytics'
 
 const mockGoBack = vi.fn()
 const mockReplace = vi.fn()
@@ -73,7 +73,7 @@ const {
     mockRegisterTabResume,
     mockClearTabResume,
     mockCompleteTabResume,
-    mockTrackEvent,
+    mockTrack,
     sendFundsState,
     sendScope,
 } = vi.hoisted(() => ({
@@ -82,7 +82,7 @@ const {
     mockRegisterTabResume: vi.fn(),
     mockClearTabResume: vi.fn(),
     mockCompleteTabResume: vi.fn(),
-    mockTrackEvent: vi.fn(),
+    mockTrack: vi.fn(),
     sendFundsState: {
         selectedAssetId: '0' as string | undefined,
         amount: undefined as unknown,
@@ -96,9 +96,14 @@ const {
     sendScope: { chainId: 'algorand', networkId: 'mainnet' },
 }))
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
+vi.mock('@perawallet/wallet-core-swaps', () => ({
+    assetKindOf: vi.fn(() => 'stablecoin'),
+}))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
+    track: mockTrack,
 }))
 
 vi.mock('@modules/deeplink/core', () => ({
@@ -154,7 +159,6 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
             custody: { kind: 'local', seed: null },
         })),
         useAllAccounts: vi.fn(() => []),
-        accountKindIdOf: vi.fn(() => 'standalone'),
         useAccountBalancesInvalidator: vi.fn(() => ({ invalidate: vi.fn() })),
         useAccountAssetBalanceQuery: vi.fn(() => ({ data: null })),
     }
@@ -208,6 +212,7 @@ const testAsset = { id: '123', name: 'Test Asset' }
 
 describe('useTransactionProcessingScreen', () => {
     beforeEach(() => {
+        setLateResultsAllowed(true)
         registerEthereumChain()
         registerAlgorandAccountsAdapter()
         useAccountChainStateStore.getState().resetState()
@@ -355,13 +360,10 @@ describe('useTransactionProcessingScreen', () => {
             expect.objectContaining({ type: 'error' }),
             undefined,
         )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            TransactionsEvent.Failed,
-            expect.objectContaining({
-                [AnalyticsMetadataKey.ErrorCode]: 'evm.timeout',
-                [AnalyticsMetadataKey.IsRetryable]: true,
-            }),
-        )
+        expect(mockTrack).toHaveBeenCalledWith('send_fail', {
+            chain_id: 'ethereum',
+            reason: 'unconfirmed',
+        })
     })
 
     it('closes the send and opens History when an Algorand submit hits the signing ceiling', async () => {
@@ -409,48 +411,50 @@ describe('useTransactionProcessingScreen', () => {
         expect(mockOnFinished).not.toHaveBeenCalled()
     })
 
-    it('records a failed send with its chain, declared code and retryability', async () => {
+    it('reports a failed send with a listed reason, never the message', async () => {
         sendScope.chainId = 'ethereum'
-        mockExecute.mockRejectedValueOnce(
-            new AppError('refused', {
-                reportCode: 'test.refused',
-                retryable: true,
-            }),
-        )
+        mockExecute.mockRejectedValueOnce(new Error('boom 0xSECRET'))
 
         renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
-        expect(mockTrackEvent).toHaveBeenCalledWith(TransactionsEvent.Failed, {
-            [AnalyticsMetadataKey.ChainId]: 'ethereum',
-            [AnalyticsMetadataKey.ErrorCode]: 'test.refused',
-            [AnalyticsMetadataKey.IsRetryable]: true,
-        })
+        expect(mockTrack.mock.calls).toEqual([
+            ['send_fail', { chain_id: 'ethereum', reason: 'unknown' }],
+        ])
     })
 
-    it('records an error with no declared code as unclassified and not retryable', async () => {
-        mockExecute.mockRejectedValueOnce(new Error('boom'))
+    it.each([
+        ['completed', () => 'TX1'],
+        [
+            'failed',
+            () => {
+                throw new Error('x')
+            },
+        ],
+    ])(
+        'reports nothing for a send that %s after consent ended',
+        async (_outcome, finish) => {
+            mockExecute.mockImplementationOnce(async () => {
+                setLateResultsAllowed(false)
+                return finish()
+            })
 
-        renderHook(() => useTransactionProcessingScreen())
+            renderHook(() => useTransactionProcessingScreen())
 
-        await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
-        expect(mockTrackEvent).toHaveBeenCalledWith(TransactionsEvent.Failed, {
-            [AnalyticsMetadataKey.ChainId]: 'algorand',
-            [AnalyticsMetadataKey.ErrorCode]: 'unclassified',
-            [AnalyticsMetadataKey.IsRetryable]: false,
-        })
-    })
+            await waitFor(() => expect(mockClearTabResume).toHaveBeenCalled())
+            expect(mockTrack).not.toHaveBeenCalled()
+        },
+    )
 
-    it('does not record a cancelled signing as a failed send', async () => {
+    it('reports a cancelled signing as cancelled', async () => {
         mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
 
         renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
-        expect(mockTrackEvent).not.toHaveBeenCalledWith(
-            TransactionsEvent.Failed,
-            expect.anything(),
-        )
+        expect(mockTrack.mock.calls).toEqual([
+            ['send_fail', { chain_id: 'algorand', reason: 'cancelled' }],
+        ])
     })
 
     it('closes the send without an error once the request goes to co-signers', async () => {
@@ -461,10 +465,7 @@ describe('useTransactionProcessingScreen', () => {
         await waitFor(() => expect(mockOnFinished).toHaveBeenCalledTimes(1))
         expect(mockGoBack).not.toHaveBeenCalled()
         expect(mockReplace).not.toHaveBeenCalled()
-        expect(mockTrackEvent).not.toHaveBeenCalledWith(
-            TransactionsEvent.Failed,
-            expect.anything(),
-        )
+        expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('derives hardware copy from the auth account for a rekeyed-to-Ledger sender', () => {
@@ -600,26 +601,41 @@ describe('useTransactionProcessingScreen', () => {
         })
     })
 
-    it("reports the sender's account kind with the completed send", async () => {
+    it('reports a completed send by the kind of its asset, with no amount or id', async () => {
+        const group = { id: 'usdc' }
         Object.assign(sendFundsState, {
             selectedAssetId: '123',
             amount: new Decimal(5),
         })
+        vi.mocked(useAssetsQuery).mockReturnValue({
+            data: new Map([
+                [
+                    '123',
+                    {
+                        assetId: '123',
+                        peraMetadata: { crossChainAssetGroup: group },
+                    },
+                ],
+            ]),
+        } as never)
 
         renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() =>
-            expect(mockTrackEvent).toHaveBeenCalledWith(
-                TransactionsEvent.Complete,
-                {
-                    [AnalyticsMetadataKey.AssetId]: '123',
-                    [AnalyticsMetadataKey.Amount]: 5,
-                    [AnalyticsMetadataKey.TransactionId]: 'TXID',
-                    [AnalyticsMetadataKey.AccountType]: 'standalone',
-                    [AnalyticsMetadataKey.ChainId]: 'algorand',
-                },
-            ),
+            expect(mockTrack.mock.calls).toEqual([
+                [
+                    'send_complete',
+                    { chain_id: 'algorand', asset_in_kind: 'stablecoin' },
+                ],
+            ]),
         )
+        expect(assetKindOf).toHaveBeenCalledWith({
+            ref: expect.objectContaining({
+                chainId: 'algorand',
+                assetId: '123',
+            }),
+            crossChainAssetGroup: group,
+        })
     })
 
     it('reports a non-Algorand send scope chain with the completed send', async () => {
@@ -632,10 +648,10 @@ describe('useTransactionProcessingScreen', () => {
         renderHook(() => useTransactionProcessingScreen())
 
         await waitFor(() =>
-            expect(mockTrackEvent).toHaveBeenCalledWith(
-                TransactionsEvent.Complete,
+            expect(mockTrack).toHaveBeenCalledWith(
+                'send_complete',
                 expect.objectContaining({
-                    [AnalyticsMetadataKey.ChainId]: 'ethereum',
+                    chain_id: 'ethereum',
                 }),
             ),
         )

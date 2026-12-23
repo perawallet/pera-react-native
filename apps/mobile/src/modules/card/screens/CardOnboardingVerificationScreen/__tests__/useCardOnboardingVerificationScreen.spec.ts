@@ -13,6 +13,7 @@
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { AppState, Linking } from 'react-native'
 import { config } from '@perawallet/wallet-core-config'
 import {
@@ -202,6 +203,19 @@ describe('useCardOnboardingVerificationScreen', () => {
             onPending: expect.any(Function),
         })
         expect(mockFunnel.kycStarted).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts no awaited result once consent ended while the session was fetched', async () => {
+        mockStartMutateAsync.mockImplementationOnce(async () => {
+            setLateResultsAllowed(false)
+            return { sessionUrl: SESSION_URL }
+        })
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+        await startVerification(result)
+
+        expect(mockFunnel.kycStarted).not.toHaveBeenCalled()
     })
 
     it('routes back to email verification when the onboarding id is missing', () => {

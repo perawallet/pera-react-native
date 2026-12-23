@@ -117,6 +117,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         recoverable: boolean
         retryable: boolean
         expected?: boolean
+        reportCode?: string
     }
 
     type ErrorMessageKeys = { titleKey: I18nKey; bodyKey: I18nKey }
@@ -388,6 +389,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         }
     }
 
+    const reportCodeOf = (error: unknown): string | undefined =>
+        error instanceof AppError
+            ? (error.metadata.reportCode ?? reportCodeOf(error.originalError))
+            : undefined
+
     const isPeraServiceUnavailableError = (
         error: unknown,
     ): error is PeraServiceUnavailableError =>
@@ -651,6 +657,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isIntegrityRequiredError,
         PeraServiceUnavailableError,
         isPeraServiceUnavailableError,
+        reportCodeOf,
         isConnectivityError,
         getNetworkErrorMessageKeys,
         ErrorSeverity: {

@@ -245,7 +245,7 @@ export const useDiscoverDappsScreen = (): UseDiscoverDappsScreenResult => {
         [toggle, selectedChainId],
     )
     const openDapp = useCallback(
-        (dapp: DiscoverDapp) => openDappPage(dapp, selectedChainId),
+        (dapp: DiscoverDapp) => openDappPage(dapp, selectedChainId, 'featured'),
         [openDappPage, selectedChainId],
     )
     const openDetails = useCallback(

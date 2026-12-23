@@ -134,6 +134,8 @@ export class ChromeAnalyticsService implements AnalyticsService {
         // oxlint-disable-next-line no-restricted-globals -- GA4's Measurement Protocol is a third-party host, and the extension has no analytics client
         void fetch(url, {
             method: 'POST',
+            // An approval window closes right after its last event.
+            keepalive: true,
             body: JSON.stringify({
                 client_id: clientId,
                 events: [

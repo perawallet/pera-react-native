@@ -14,10 +14,22 @@ import {
     isConnectivityError,
     isPeraNetworkError,
     isPeraServiceUnavailableError,
+    reportCodeOf,
 } from '@perawallet/wallet-core-shared'
 import type { EventValue } from './catalog'
 
 export type FailureReason = EventValue<'onboarding_fail', 'reason'>
+
+// The part of a chain error's report code after its family ('evm.timeout').
+const REASON_BY_CHAIN_CODE: Readonly<Record<string, FailureReason>> = {
+    insufficient_funds: 'insufficient_balance',
+    network_unreachable: 'network',
+    timeout: 'network',
+    rate_limited: 'server',
+}
+
+const chainReasonOf = (error: unknown): FailureReason =>
+    REASON_BY_CHAIN_CODE[reportCodeOf(error)?.split('.')[1] ?? ''] ?? 'unknown'
 
 export const failureReasonOf = (error: unknown): FailureReason => {
     if (
@@ -28,5 +40,5 @@ export const failureReasonOf = (error: unknown): FailureReason => {
     }
     return isPeraNetworkError(error) || isPeraServiceUnavailableError(error)
         ? 'server'
-        : 'unknown'
+        : chainReasonOf(error)
 }

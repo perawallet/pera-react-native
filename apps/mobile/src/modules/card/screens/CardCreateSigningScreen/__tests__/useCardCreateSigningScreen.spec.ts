@@ -13,6 +13,7 @@
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import {
     CardAccountLinkedElsewhereError,
     FundingType,
@@ -201,6 +202,18 @@ describe('useCardCreateSigningScreen', () => {
         // The second tap only navigates: no re-sign, no second card.
         expect(mockSignOwnership).toHaveBeenCalledTimes(1)
         expect(mockCreateAndApprove).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports no card created after consent ended', async () => {
+        mockCreateAndApprove.mockImplementationOnce(async () => {
+            setLateResultsAllowed(false)
+            return { cardAddress: 'CARD1' }
+        })
+        const { result } = renderHook(() => useCardCreateSigningScreen())
+        await proceed(result)
+
+        expect(result.current.isComplete).toBe(true)
+        expect(mockFunnel.created).not.toHaveBeenCalled()
     })
 
     it('goes back without signing when the PIN is declined', async () => {

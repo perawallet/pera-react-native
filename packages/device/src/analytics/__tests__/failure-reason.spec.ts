@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+    AppError,
     NoConnectionError,
     PeraServiceUnavailableError,
 } from '@perawallet/wallet-core-shared'
@@ -33,5 +34,19 @@ describe('failureReasonOf', () => {
                 Object.create(PeraServiceUnavailableError.prototype),
             ),
         ).toBe('server')
+    })
+
+    it.each([
+        ['evm.network_unreachable', 'network'],
+        ['evm.timeout', 'network'],
+        ['evm.rate_limited', 'server'],
+        ['evm.insufficient_funds', 'insufficient_balance'],
+        ['evm.reverted', 'unknown'],
+    ])('reads the chain code %s as %s', (reportCode, reason) => {
+        const chainError = new AppError('0xabc has no funds', { reportCode })
+
+        expect(failureReasonOf(new AppError('wrapped', {}, chainError))).toBe(
+            reason,
+        )
     })
 })

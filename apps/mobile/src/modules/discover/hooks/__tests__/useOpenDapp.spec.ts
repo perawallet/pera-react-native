@@ -18,6 +18,13 @@ import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore
 import type { DiscoverDapp } from '../../types'
 import { useOpenDapp } from '../useOpenDapp'
 
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
+    track: mockTrack,
+}))
 vi.mock('@analytics', async () => ({
     ...(await vi.importActual<object>('@analytics')),
     trackEvent: vi.fn(),
@@ -46,6 +53,7 @@ describe('useOpenDapp', () => {
         })
         pushWebView.mockClear()
         vi.mocked(trackEvent).mockClear()
+        mockTrack.mockClear()
         vi.mocked(useWebView).mockReturnValue({
             pushWebView,
             removeWebView: vi.fn(),
@@ -54,7 +62,7 @@ describe('useOpenDapp', () => {
 
     it('opens a dapp with the favorite hook and tracks the open', () => {
         const { result } = renderHook(() => useOpenDapp())
-        result.current.openDapp(dapp('https://a.io'), 'algorand')
+        result.current.openDapp(dapp('https://a.io'), 'algorand', 'featured')
         expect(pushWebView).toHaveBeenCalledWith({
             url: 'https://a.io',
             enablePeraConnect: true,
@@ -63,19 +71,17 @@ describe('useOpenDapp', () => {
                 onToggle: expect.any(Function),
             },
         })
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.DappOpenTap, {
-            dapp_name: 'A',
-            dapp_url: 'https://a.io',
-            chain_id: 'algorand',
-        })
+        expect(mockTrack.mock.calls).toEqual([
+            ['dapp_open', { opened_from: 'featured' }],
+        ])
     })
 
     it('counts an open of a favorite for Most visited', () => {
         useDiscoverFavoritesStore.getState().addFavorite(dapp('https://a.io'))
         const { result } = renderHook(() => useOpenDapp())
 
-        result.current.openDapp(dapp('https://a.io'), null)
-        result.current.openDapp(dapp('https://other.io'), null)
+        result.current.openDapp(dapp('https://a.io'), null, 'favorite')
+        result.current.openDapp(dapp('https://other.io'), null, 'search')
 
         expect(useDiscoverFavoritesStore.getState().visits).toEqual({
             'https://a.io': 1,
@@ -93,7 +99,7 @@ describe('useOpenDapp', () => {
 
     it('the pushed onToggle favorites the url and tracks it', () => {
         const { result } = renderHook(() => useOpenDapp())
-        result.current.openDapp(dapp('https://a.io'), null)
+        result.current.openDapp(dapp('https://a.io'), null, 'featured')
         pushWebView.mock.calls[0]?.[0].favorite.onToggle()
         expect(
             useDiscoverFavoritesStore.getState().isFavorite('https://a.io'),
@@ -107,7 +113,7 @@ describe('useOpenDapp', () => {
     it('reports an existing favorite as initialIsFavorite', () => {
         useDiscoverFavoritesStore.getState().addFavorite(dapp('https://a.io'))
         const { result } = renderHook(() => useOpenDapp())
-        result.current.openDapp(dapp('https://a.io/'), null)
+        result.current.openDapp(dapp('https://a.io/'), null, 'favorite')
         expect(pushWebView.mock.calls[0]?.[0].favorite.initialIsFavorite).toBe(
             true,
         )
@@ -118,11 +124,11 @@ describe('useOpenDapp', () => {
         result.current.openDapp(
             dapp('https://uniswap.org/swap?token=secret#frag'),
             null,
+            'typed',
         )
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.DappOpenTap, {
-            dapp_name: 'A',
-            dapp_url: 'https://uniswap.org/swap',
-        })
+        expect(mockTrack.mock.calls).toEqual([
+            ['dapp_open', { opened_from: 'typed' }],
+        ])
         pushWebView.mock.calls[0]?.[0].favorite.onToggle()
         expect(trackEvent).toHaveBeenLastCalledWith(
             DiscoverEvent.DappFavoriteTap,
@@ -132,19 +138,21 @@ describe('useOpenDapp', () => {
 
     it('pushes nothing for an invalid dapp url', () => {
         const { result } = renderHook(() => useOpenDapp())
-        result.current.openDapp(dapp('http://x.io'), null)
+        result.current.openDapp(dapp('http://x.io'), null, 'search')
         expect(pushWebView).not.toHaveBeenCalled()
-        expect(trackEvent).not.toHaveBeenCalled()
+        expect(mockTrack).not.toHaveBeenCalled()
     })
 
-    it('openWebPage pushes without favorite or event', () => {
+    it('openWebPage pushes without favorite and reports only a web page', () => {
         const { result } = renderHook(() => useOpenDapp())
         result.current.openWebPage('https://duckduckgo.com/?q=a')
         expect(pushWebView).toHaveBeenCalledWith({
             url: 'https://duckduckgo.com/?q=a',
             enablePeraConnect: true,
         })
-        expect(trackEvent).not.toHaveBeenCalled()
+        expect(mockTrack.mock.calls).toEqual([
+            ['dapp_open', { opened_from: 'web_page' }],
+        ])
     })
 
     it('openWebPage refuses javascript: urls', () => {

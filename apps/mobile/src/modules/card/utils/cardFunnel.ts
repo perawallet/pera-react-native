@@ -63,9 +63,17 @@ const reasonOf = (error: unknown, apiError?: CardApiError): FailureReason => {
     return failure.status === undefined ? failureReasonOf(error) : 'server'
 }
 
-const reportVerdict = (result: 'verified' | 'rejected'): void => {
+const reportVerified = (): void => {
     takeLateResult(KYC_SUBMITTED_ID)
-    if (takeLateResult(KYC_VERDICT_ID)) track('card_kyc_result', { result })
+    if (takeLateResult(KYC_VERDICT_ID)) {
+        track('card_kyc_result', { result: 'verified' })
+    }
+}
+
+// A failed identity check says something about the person, so it is never sent.
+const forgetKyc = (): void => {
+    takeLateResult(KYC_SUBMITTED_ID)
+    takeLateResult(KYC_VERDICT_ID)
 }
 
 /** Reports a card application from the first form to an active card, and its deposits. */
@@ -85,8 +93,8 @@ export const cardFunnel = {
     },
     /** Safe to call on every read: each result is reported once per check. */
     kycStateRead: (state: Nullable<VerificationState>): void => {
-        if (state === VerificationState.Verified) reportVerdict('verified')
-        if (state === VerificationState.Rejected) reportVerdict('rejected')
+        if (state === VerificationState.Verified) reportVerified()
+        if (state === VerificationState.Rejected) forgetKyc()
         if (
             state === VerificationState.Pending &&
             takeLateResult(KYC_SUBMITTED_ID)
@@ -103,7 +111,7 @@ export const cardFunnel = {
     /** Safe to call on every read, like `kycStateRead`. */
     issuanceRead: (state: CardIssuanceState): void => {
         if (state === CardIssuanceState.VerificationRejected) {
-            reportVerdict('rejected')
+            forgetKyc()
             return
         }
         if (
@@ -113,7 +121,7 @@ export const cardFunnel = {
             return
         }
         // Baanx takes an order only once the identity check has passed.
-        reportVerdict('verified')
+        reportVerified()
         if (state !== CardIssuanceState.Ready) return
         const created = takeLateResult(ACTIVE_ID)
         if (!created) return
@@ -125,11 +133,14 @@ export const cardFunnel = {
     /** `usdc` is in display units. */
     depositStarted: (method: DepositMethod, usdc: Nullable<Decimal>): void =>
         track('card_deposit_start', { method, value_bucket: usdBucket(usdc) }),
-    depositCompleted: (method: DepositMethod, usdc: Decimal): void =>
-        track('card_deposit_complete', {
-            method,
-            value_bucket: usdBucket(usdc),
-        }),
+    // No size: with the time of the event it could point at one transfer.
+    depositCompleted: (method: DepositMethod): void =>
+        track('card_deposit_complete', { method }),
     depositFailed: (method: DepositMethod, error: unknown): void =>
         track('card_deposit_fail', { method, reason: reasonOf(error) }),
+    /** For a card sign-out: the next session must not report this one's results. */
+    forget: (): void => {
+        forgetKyc()
+        takeLateResult(ACTIVE_ID)
+    },
 }

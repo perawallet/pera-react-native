@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import { FundingType, useCardStore } from '@perawallet/wallet-core-card'
+import { watchConsent } from '@perawallet/wallet-core-device'
 import {
     useAllAccounts,
     type WalletAccount,
@@ -110,14 +111,14 @@ export const useCardCreateSigningScreen =
         )
 
         const runSignCreateStep = useCallback(
-            async (account: WalletAccount) => {
+            async (account: WalletAccount, hasConsentHeld: () => boolean) => {
                 if (!(await requirePinVerification())) {
                     navigation.goBack()
                     return
                 }
                 const proof = await signOwnership(account)
                 await createAndApprove(account, proof)
-                cardFunnel.created(fundingType)
+                if (hasConsentHeld()) cardFunnel.created(fundingType)
                 // The card exists once this resolves, so the step only ever
                 // completes as a whole: a failure leaves it active to retry.
                 if (isAutoFunding) {
@@ -150,11 +151,12 @@ export const useCardCreateSigningScreen =
             }
 
             const run = async () => {
+                const hasConsentHeld = watchConsent()
                 setIsProceeding(true)
                 try {
-                    await runSignCreateStep(connectedAccount)
+                    await runSignCreateStep(connectedAccount, hasConsentHeld)
                 } catch (error) {
-                    cardFunnel.failed('signing', error)
+                    if (hasConsentHeld()) cardFunnel.failed('signing', error)
                     await showError(error)
                 } finally {
                     setIsProceeding(false)

@@ -12,6 +12,7 @@
 
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { Decimal } from 'decimal.js'
 import { CardEarlierTransactionPendingError } from '@perawallet/wallet-core-card'
 import {
@@ -238,6 +239,20 @@ describe('useCardConfirmSwapScreen', () => {
         expect(result.current.isConfirmDisabled).toBe(true)
     })
 
+    it('reports no deposit when consent ended during the swap before it', async () => {
+        mockSwap.quote = QUOTE
+        mockReadBalance.mockImplementationOnce(async () => 1_000_000n)
+        mockWaitCredit.mockImplementationOnce(async () => {
+            setLateResultsAllowed(false)
+            return 60_000_000n
+        })
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+        act(() => result.current.handleConfirm())
+
+        await waitFor(() => expect(mockPop).toHaveBeenCalledWith(2))
+        expect(mockFunnel.depositCompleted).not.toHaveBeenCalled()
+    })
+
     it('swaps, waits for the USDC to land, deposits exactly that, and goes back', async () => {
         mockSwap.quote = QUOTE
         const { result } = renderHook(() => useCardConfirmSwapScreen())
@@ -266,9 +281,7 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockPlaySuccess).toHaveBeenCalledTimes(1)
         expect(mockInvalidate).toHaveBeenCalled()
         expect(result.current.step).toBe('idle')
-        expect(mockFunnel.depositCompleted.mock.calls).toEqual([
-            ['swap', new Decimal(60)],
-        ])
+        expect(mockFunnel.depositCompleted.mock.calls).toEqual([['swap']])
         expect(mockFunnel.depositFailed).not.toHaveBeenCalled()
     })
 

@@ -233,7 +233,8 @@ describe('useCardOnboardingPasswordScreen', () => {
             expect(mockFunnel.failed.mock.calls).toEqual([
                 ['password', null, undefined, 'duplicate'],
             ])
-            expect(mockFunnel.step).not.toHaveBeenCalled()
+            // The server had to accept the emailed code to say so.
+            expect(mockFunnel.step.mock.calls).toEqual([['email_verify']])
             expect(mockNavigate).not.toHaveBeenCalledWith('CardOnboardingPhone')
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
@@ -272,6 +273,7 @@ describe('useCardOnboardingPasswordScreen', () => {
                 expect.anything(),
                 expect.objectContaining({ status: 400 }),
             )
+            expect(mockFunnel.step).not.toHaveBeenCalled()
         })
 
         it("surfaces Baanx's own error message on a non-input failure", async () => {

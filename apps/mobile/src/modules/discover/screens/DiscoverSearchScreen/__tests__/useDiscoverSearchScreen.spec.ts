@@ -229,6 +229,7 @@ describe('useDiscoverSearchScreen', () => {
             expect(openDapp).toHaveBeenCalledWith(
                 dappFromUrl('https://uniswap.org'),
                 null,
+                'typed',
             )
             expect(recents()[0]).toEqual({
                 kind: 'url',
@@ -772,7 +773,7 @@ describe('useDiscoverSearchScreen', () => {
             typeQuery(result, 'uni')
             const dapp = result.current.dappResults[0]!
             act(() => result.current.openDapp(dapp))
-            expect(openDapp).toHaveBeenCalledWith(dapp, null)
+            expect(openDapp).toHaveBeenCalledWith(dapp, null, 'search')
             expect(recents()[0]).toEqual({ kind: 'dapp', dapp })
             expect(trackEvent).toHaveBeenCalledWith(
                 DiscoverEvent.SearchResultTap,
@@ -821,6 +822,7 @@ describe('useDiscoverSearchScreen', () => {
             expect(openDapp).toHaveBeenCalledWith(
                 dappFromUrl('https://uniswap.org'),
                 null,
+                'typed',
             )
             expect(openWebPage).not.toHaveBeenCalled()
             act(() =>
@@ -871,7 +873,7 @@ describe('useDiscoverSearchScreen', () => {
             )
             const dapp = dappFromUrl('https://a.io')!
             act(() => result.current.openRecent({ kind: 'dapp', dapp }))
-            expect(openDapp).toHaveBeenCalledWith(dapp, null)
+            expect(openDapp).toHaveBeenCalledWith(dapp, null, 'search')
             act(() =>
                 result.current.openRecent({
                     kind: 'asset',

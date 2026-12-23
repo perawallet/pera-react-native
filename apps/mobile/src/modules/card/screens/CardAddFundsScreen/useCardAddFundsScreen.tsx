@@ -30,6 +30,7 @@ import {
     getCardSettlementAssetId,
     isCardOutcomeUnknown,
 } from '@perawallet/wallet-core-card'
+import { watchConsent } from '@perawallet/wallet-core-device'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useTranslation } from 'react-i18next'
@@ -189,10 +190,11 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
         if (isUsdc) {
             if (!fundingAccount) return
 
+            const hasConsentHeld = watchConsent()
             cardFunnel.depositStarted('direct', amountDecimal)
             void deposit({ account: fundingAccount, amount: amountDecimal })
                 .then(() => {
-                    cardFunnel.depositCompleted('direct', amountDecimal)
+                    if (hasConsentHeld()) cardFunnel.depositCompleted('direct')
                     successToast(
                         t('peraCard.add_funds.deposit_success_title'),
                         t('peraCard.add_funds.deposit_success_body'),
@@ -200,7 +202,8 @@ export const useCardAddFundsScreen = (): UseCardAddFundsScreenResult => {
                     navigation.goBack()
                 })
                 .catch(async error => {
-                    cardFunnel.depositFailed('direct', error)
+                    if (hasConsentHeld())
+                        cardFunnel.depositFailed('direct', error)
                     // Backing out of the signing review is a normal action, not
                     // a failure worth logging or toasting.
                     if (error instanceof UserRejectedSigningError) return

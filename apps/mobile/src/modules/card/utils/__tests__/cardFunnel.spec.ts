@@ -89,7 +89,7 @@ describe('cardFunnel', () => {
         expect(calls()).toEqual([])
     })
 
-    it('reports each identity result once per check', () => {
+    it('reports each identity result once per check, but never a rejection', () => {
         cardFunnel.kycStarted()
         track.mockClear()
 
@@ -98,10 +98,7 @@ describe('cardFunnel', () => {
         cardFunnel.kycStateRead(VerificationState.Pending)
         cardFunnel.kycStateRead(VerificationState.Rejected)
         cardFunnel.kycStateRead(VerificationState.Rejected)
-        expect(calls()).toEqual([
-            ['card_kyc_result', { result: 'pending' }],
-            ['card_kyc_result', { result: 'rejected' }],
-        ])
+        expect(calls()).toEqual([['card_kyc_result', { result: 'pending' }]])
 
         track.mockClear()
         cardFunnel.kycStarted()
@@ -113,7 +110,7 @@ describe('cardFunnel', () => {
         ])
     })
 
-    it('reports the card as active once, and whether it was late', () => {
+    it('reports the card as active once, and whether it was learned late', () => {
         vi.useFakeTimers()
         cardFunnel.created(FundingType.Auto)
         cardFunnel.issuanceRead(CardIssuanceState.Loading)
@@ -138,9 +135,29 @@ describe('cardFunnel', () => {
         expect(calls()).toEqual([])
     })
 
+    it('forgets a rejected check, so a later verified state is not credited to it', () => {
+        cardFunnel.kycStarted()
+        cardFunnel.kycStateRead(VerificationState.Rejected)
+        track.mockClear()
+
+        cardFunnel.kycStateRead(VerificationState.Verified)
+        expect(calls()).toEqual([])
+    })
+
+    it('forgets every awaited result on a card sign-out', () => {
+        cardFunnel.kycStarted()
+        cardFunnel.created(FundingType.Auto)
+        cardFunnel.forget()
+        track.mockClear()
+
+        cardFunnel.kycStateRead(VerificationState.Verified)
+        cardFunnel.issuanceRead(CardIssuanceState.Ready)
+        expect(calls()).toEqual([])
+    })
+
     it('sends a deposit as a size range, never the amount', () => {
         cardFunnel.depositStarted('direct', new Decimal('60.1234'))
-        cardFunnel.depositCompleted('direct', new Decimal('60.1234'))
+        cardFunnel.depositCompleted('direct')
         cardFunnel.depositFailed('swap', new UserRejectedSigningError())
 
         expect(JSON.stringify(calls())).not.toContain('60.1')
@@ -149,6 +166,7 @@ describe('cardFunnel', () => {
             'card_deposit_complete',
             'card_deposit_fail',
         ])
+        expect(calls()[1][1]).toEqual({ method: 'direct' })
         expect(calls()[2][1]).toEqual({ method: 'swap', reason: 'cancelled' })
     })
 })

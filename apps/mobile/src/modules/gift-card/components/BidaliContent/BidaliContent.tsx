@@ -16,13 +16,13 @@ import {
 } from '@react-navigation/native'
 
 import { PWView } from '@components/core'
-import { useNavigationDocumentTitle } from '@hooks/useNavigationDocumentTitle'
 import { BidaliRoutes } from '../../routes/BidaliRoutes'
+import { useBidaliContent } from './useBidaliContent'
 import { useStyles } from './styles'
 
 export const BidaliContent = () => {
     const styles = useStyles()
-    const documentTitle = useNavigationDocumentTitle()
+    const { documentTitle } = useBidaliContent()
 
     return (
         <PWView style={styles.container}>

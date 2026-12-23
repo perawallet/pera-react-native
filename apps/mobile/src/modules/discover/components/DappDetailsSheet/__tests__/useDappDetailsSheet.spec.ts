@@ -96,6 +96,6 @@ describe('useDappDetailsSheet', () => {
         const { result } = setup()
         act(() => result.current.open())
         expect(calls).toEqual(['resolve:open', 'open'])
-        expect(openDapp).toHaveBeenCalledWith(item.dapp, 'algorand')
+        expect(openDapp).toHaveBeenCalledWith(item.dapp, 'algorand', 'featured')
     })
 })

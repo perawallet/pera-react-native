@@ -146,6 +146,8 @@ export const useCardOnboardingPasswordScreen =
                         allowMarketing: allowMarketing ?? false,
                         allowSms,
                     })
+                // The server checks the emailed code only with this call.
+                cardFunnel.step('email_verify')
                 // Baanx answers 200 with `hasAccount: true` (and no onboardingId)
                 // when the email is already registered — send the user to sign
                 // in rather than showing a generic failure.

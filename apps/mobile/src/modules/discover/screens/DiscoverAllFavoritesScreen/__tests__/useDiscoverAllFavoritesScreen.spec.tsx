@@ -113,6 +113,7 @@ describe('useDiscoverAllFavoritesScreen', () => {
         expect(openDapp).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'Vestige' }),
             null,
+            'favorite',
         )
     })
 

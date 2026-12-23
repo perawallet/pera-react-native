@@ -23,6 +23,11 @@ export const useReportCardOpen = (): void => {
         useCallback(() => {
             const entryPoint = takeEntryPoint('card')
             if (entryPoint) track('card_open', { entry_point: entryPoint })
+            // One recorded while the card already had focus is not what
+            // brings the user back later.
+            return () => {
+                takeEntryPoint('card')
+            }
         }, []),
     )
 }

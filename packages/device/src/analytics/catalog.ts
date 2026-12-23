@@ -350,17 +350,14 @@ export const EVENTS = {
     card_open: { entry_point: ENTRY_POINTS },
     card_step: { step: CARD_STEPS },
     card_onboarding_fail: { step: CARD_STEPS, reason: FAILURE_REASONS },
-    card_kyc_result: { result: ['verified', 'rejected', 'pending'] },
+    card_kyc_result: { result: ['verified', 'pending'] },
     card_created: { funding_type: ['auto', 'manual'] },
     card_active: { is_delayed: 'boolean' },
     card_deposit_start: {
         method: DEPOSIT_METHODS,
         value_bucket: VALUE_BUCKETS,
     },
-    card_deposit_complete: {
-        method: DEPOSIT_METHODS,
-        value_bucket: VALUE_BUCKETS,
-    },
+    card_deposit_complete: { method: DEPOSIT_METHODS },
     card_deposit_fail: { method: DEPOSIT_METHODS, reason: FAILURE_REASONS },
 
     gift_card_open: { entry_point: ENTRY_POINTS },

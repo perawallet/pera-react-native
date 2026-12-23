@@ -10,4 +10,9 @@
  limitations under the License
  */
 
-export { swapFunnel, type SwapRun, type SwapStopReason } from './swapFunnel'
+export {
+    assetKindOf,
+    swapFunnel,
+    type SwapRun,
+    type SwapStopReason,
+} from './swapFunnel'
