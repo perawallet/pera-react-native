@@ -255,6 +255,23 @@ describe('useVaultPasswordPrompt', () => {
         expect(result.current.hasPasskeyError).toBe(false)
     })
 
+    it('shows the countdown right after the wrong password that starts a lockout', async () => {
+        mocks.isPasskeyUnlockEnabled.mockResolvedValue(false)
+        mocks.verifyVaultPassword.mockResolvedValue(false)
+        const { result } = renderHook(() =>
+            useVaultPasswordPrompt({ onVerified: vi.fn() }),
+        )
+        await act(async () => {})
+        mocks.getLockoutRemainingSeconds.mockResolvedValue(30)
+        act(() => result.current.setPassword('wrong'))
+
+        await act(async () => result.current.handleSubmit())
+
+        expect(result.current.hasError).toBe(true)
+        expect(result.current.lockoutSeconds).toBe(30)
+        expect(result.current.canSubmit).toBe(false)
+    })
+
     it('seeds the countdown when the passkey reports a lockout', async () => {
         const { VaultLockedOutError } =
             await import('@perawallet/wallet-extension-vault-chrome')

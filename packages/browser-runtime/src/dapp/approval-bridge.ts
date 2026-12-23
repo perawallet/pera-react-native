@@ -148,6 +148,13 @@ export const APPROVAL_KEEPALIVE_INTERVAL_MS = 25_000
 export const APPROVAL_KEEPALIVE_MAX_MS = 15 * 60_000
 
 /**
+ * A page can withdraw its own passkey approval, so one that opens and aborts in
+ * a loop would never reach the pending cap; a withdrawn one keeps counting for
+ * this long.
+ */
+export const WITHDRAWN_PASSKEY_HOLD_MS = 30_000
+
+/**
  * Name prefix, followed by the request id, of the port a toolbar popup holds
  * open while it shows a claimed approval. The popup's `pagehide` reject is
  * often lost as it closes, and the popup emits no windows.onRemoved, so the
@@ -242,6 +249,7 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
             unclaimedTimer?: ReturnType<typeof setTimeout>
         }
     >()
+    private readonly withdrawnPasskeys = new Set<PendingApproval>()
     private readonly windowToRequest = new Map<number, string>()
     // Ids we are about to close ourselves via finish() -> windows.remove().
     // The resulting onRemoved must be ignored, not mistaken for a user close.
@@ -363,6 +371,19 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
         return decision
     }
 
+    // A toolbar popup stays up, so the approval page also checks that the
+    // request is still pending before it mints or signs.
+    withdrawPasskey(requestId: string): void {
+        const approval = this.pending.get(requestId)?.approval
+        if (!approval) return
+        this.withdrawnPasskeys.add(approval)
+        setTimeout(
+            () => this.withdrawnPasskeys.delete(approval),
+            WITHDRAWN_PASSKEY_HOLD_MS,
+        )
+        this.finish(requestId, null)
+    }
+
     // `finish()` is only ever called for a requestId from the handleMessage case
     // (or window-close path) matching its kind, with the exact `T | null` the
     // caller declares, so the cast back is safe.
@@ -416,9 +437,10 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
     // by force-quitting the browser.
     private assertCapacity(key: string): void {
         const breach = pendingCapacityBreach(
-            [...this.pending.values()].map(entry =>
-                capacityKeyFor(entry.approval),
-            ),
+            [
+                ...[...this.pending.values()].map(entry => entry.approval),
+                ...this.withdrawnPasskeys,
+            ].map(capacityKeyFor),
             key,
         )
         if (breach === 'total') {
@@ -489,7 +511,9 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
     // windowToRequest. A pre-registration stash would be unsafe: Chrome reuses ids.
     private async openApprovalWindow(requestId: string): Promise<void> {
         const before = this.pending.get(requestId)
-        if (before) before.surface = 'window'
+        // Settled while the popup attempt was still running.
+        if (!before) return
+        before.surface = 'window'
         const options: chrome.windows.CreateData = {
             url: this.chromeLike.runtime.getURL(
                 `approval.html?requestId=${encodeURIComponent(requestId)}`,
@@ -501,11 +525,10 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
         }
         let win: Optional<chrome.windows.Window>
         try {
+            const position = await this.approvalWindowPosition()
+            if (this.pending.get(requestId) !== before) return
             win = await this.chromeLike.windows
-                .create({
-                    ...options,
-                    ...(await this.approvalWindowPosition()),
-                })
+                .create({ ...options, ...position })
                 // Chrome refuses a position mostly off-screen, which a moved or
                 // resized anchor window produces; its own cascade always fits.
                 .catch(() => this.chromeLike.windows.create(options))
@@ -515,11 +538,15 @@ export class ApprovalWindowBridge implements PasskeyApprovalOpener {
             this.finish(requestId, null)
             throw error
         }
+        if (typeof win?.id !== 'number') return
         const entry = this.pending.get(requestId)
-        if (entry && typeof win?.id === 'number') {
-            entry.windowId = win.id
-            this.windowToRequest.set(win.id, requestId)
+        if (!entry) {
+            // Settled while Chrome was opening the window.
+            void this.chromeLike.windows.remove?.(win.id).catch(() => {})
+            return
         }
+        entry.windowId = win.id
+        this.windowToRequest.set(win.id, requestId)
     }
 
     // Top-right of the focused browser window, next to the toolbar icon the

@@ -52,4 +52,6 @@ export interface PasskeyApprovalOpener {
         ctx: PasskeyCreateApprovalContext,
     ): Promise<PasskeyDecision>
     openPasskeyGet(ctx: PasskeyGetApprovalContext): Promise<PasskeyDecision>
+    /** Settles a pending approval as `null` because the page no longer waits for it. */
+    withdrawPasskey(requestId: string): void
 }

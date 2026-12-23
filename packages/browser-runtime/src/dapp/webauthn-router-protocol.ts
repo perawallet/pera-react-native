@@ -24,6 +24,20 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 
 export const WEBAUTHN_RELAY_SCOPE = 'pera-webauthn-relay' as const
 
+/**
+ * Name prefix, followed by the ceremony id, of the port the relay holds open
+ * while a ceremony is unanswered. Its drop is the one dependable signal that
+ * the page was reloaded, left or closed.
+ */
+export const WEBAUTHN_CEREMONY_PORT_PREFIX = 'pera-webauthn-ceremony:'
+
+/**
+ * The wallet withdraws an unanswered approval after this long. Must stay below
+ * webauthn-main.ts's RELAY_TIMEOUT_MS: once the page has moved on to the
+ * browser's own prompt, nothing may still be approvable here.
+ */
+export const WEBAUTHN_APPROVAL_TTL_MS = 110_000
+
 export type WebauthnCeremonyRequest =
     | { kind: 'create'; origin: string; options: SerializedCreateOptions }
     | { kind: 'get'; origin: string; options: SerializedGetOptions }
@@ -34,9 +48,16 @@ export type WebauthnCeremonyRequest =
 // passkey-router.ts) authenticates every ceremony off
 // `chrome.runtime.MessageSender.origin` instead, and ignores this field for
 // that purpose.
+export type WebauthnRelayRequest =
+    | WebauthnCeremonyRequest
+    // The page stopped waiting for the ceremony with the same `ceremonyId`.
+    | { kind: 'cancel' }
+
 export type WebauthnRelayMessage = {
     scope: typeof WEBAUTHN_RELAY_SCOPE
-    request: WebauthnCeremonyRequest
+    /** Unique within one page load only. */
+    ceremonyId: string
+    request: WebauthnRelayRequest
 }
 
 export const isWebauthnRelayMessage = (
@@ -45,9 +66,14 @@ export const isWebauthnRelayMessage = (
     if (typeof value !== 'object' || value === null) return false
     const v = value as Record<string, unknown>
     if (v.scope !== WEBAUTHN_RELAY_SCOPE) return false
+    if (typeof v.ceremonyId !== 'string') return false
     const request = v.request as Optional<Record<string, unknown>>
     if (typeof request !== 'object' || request === null) return false
-    return request.kind === 'create' || request.kind === 'get'
+    return (
+        request.kind === 'create' ||
+        request.kind === 'get' ||
+        request.kind === 'cancel'
+    )
 }
 
 // The three terminal shapes webauthn-main.ts ever sees: a minted credential, a

@@ -47,8 +47,9 @@ import {
 import type {
     WebauthnCeremonyRequest,
     WebauthnCeremonyResponse,
+    WebauthnRelayRequest,
 } from '@perawallet/wallet-core-browser-runtime'
-import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
+import type { Maybe, Optional, Nullable } from '@perawallet/wallet-core-shared'
 
 // Must be captured BEFORE anything assigns to navigator.credentials — running
 // after installProvider() would stash our own wrapper as "the original" and
@@ -63,7 +64,8 @@ const requestEventName = `__pera_webauthn_req_${rand()}__`
 const responseEventName = `__pera_webauthn_res_${rand()}__`
 
 // Backstop so a torn-down SW, or a relay that never answers, can't leave the
-// page's promise pending forever.
+// page's promise pending forever. Longer than the wallet's own
+// WEBAUTHN_APPROVAL_TTL_MS, so a live wallet always answers first.
 const RELAY_TIMEOUT_MS = 120_000
 
 let channelSeq = 0
@@ -220,25 +222,41 @@ const reconstructCredential = (
     } as unknown as Credential
 }
 
-// `null` on timeout; callers treat that and `{decline:true}` identically.
+const sendToRelay = (id: string, request: WebauthnRelayRequest): void => {
+    window.dispatchEvent(
+        new CustomEvent(requestEventName, {
+            detail: { id, request } satisfies BridgeRequestEnvelope,
+        }),
+    )
+}
+
+// `null` on timeout or abort; callers treat that and `{decline:true}`
+// identically (the native call rejects an aborted signal by itself).
 const callRelay = (
     request: WebauthnCeremonyRequest,
+    signal: Maybe<AbortSignal>,
 ): Promise<Nullable<WebauthnCeremonyResponse>> =>
     new Promise(resolve => {
-        const id = `${channelSeq++}`
-        const timer = setTimeout(() => {
-            if (!pending.delete(id)) return
+        if (signal?.aborted) {
             resolve(null)
-        }, RELAY_TIMEOUT_MS)
+            return
+        }
+        const id = `${channelSeq++}`
+        const giveUp = (): void => {
+            if (!pending.delete(id)) return
+            clearTimeout(timer)
+            signal?.removeEventListener('abort', giveUp)
+            sendToRelay(id, { kind: 'cancel' })
+            resolve(null)
+        }
+        signal?.addEventListener('abort', giveUp)
+        const timer = setTimeout(giveUp, RELAY_TIMEOUT_MS)
         pending.set(id, response => {
             clearTimeout(timer)
+            signal?.removeEventListener('abort', giveUp)
             resolve(response)
         })
-        window.dispatchEvent(
-            new CustomEvent(requestEventName, {
-                detail: { id, request } satisfies BridgeRequestEnvelope,
-            }),
-        )
+        sendToRelay(id, request)
     })
 
 const fallThrough = <T>(
@@ -271,11 +289,14 @@ const wrappedCreate = async (
 
     let response: Nullable<WebauthnCeremonyResponse>
     try {
-        response = await callRelay({
-            kind: 'create',
-            origin: location.origin,
-            options: serializeCreateOptions(options.publicKey),
-        })
+        response = await callRelay(
+            {
+                kind: 'create',
+                origin: location.origin,
+                options: serializeCreateOptions(options.publicKey),
+            },
+            options.signal,
+        )
     } catch {
         // Serialization threw on malformed page input, before the relay was
         // reached. Never surface a Pera-internal error — let native decide.
@@ -308,11 +329,14 @@ const wrappedGet = async (
 
     let response: Nullable<WebauthnCeremonyResponse>
     try {
-        response = await callRelay({
-            kind: 'get',
-            origin: location.origin,
-            options: serializeGetOptions(options.publicKey),
-        })
+        response = await callRelay(
+            {
+                kind: 'get',
+                origin: location.origin,
+                options: serializeGetOptions(options.publicKey),
+            },
+            options.signal,
+        )
     } catch {
         return fallThrough(origGet, options)
     }

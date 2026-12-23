@@ -5454,6 +5454,7 @@
             "error_invalid_password": "Incorrect password. Please try again.",
             "corrupted_error": "Your vault data is corrupted and cannot be unlocked. You may need to reset the extension and restore from your backup.",
             "passkey_error": "Passkey unlock failed. Use your password instead.",
+            "error_unexpected": "Something went wrong unlocking your wallet. Please try again.",
             "lockout_countdown": "Too many attempts. Try again in {{time}}",
             "forgot_password": "Forgot password?"
         },

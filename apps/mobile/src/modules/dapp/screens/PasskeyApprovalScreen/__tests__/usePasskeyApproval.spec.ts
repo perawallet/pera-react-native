@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => {
         createKeystoreSigner: vi.fn(),
         getKeystore: vi.fn(),
         getKeystoreStore: vi.fn(),
+        getPendingApproval: vi.fn(),
         resolvePasskey: vi.fn(),
         rejectPasskey: vi.fn(),
         requireVaultPassword: vi.fn(),
@@ -66,6 +67,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-browser-runtime', () => ({
+    getPendingApproval: mocks.getPendingApproval,
     resolvePasskey: mocks.resolvePasskey,
     rejectPasskey: mocks.rejectPasskey,
 }))
@@ -130,6 +132,7 @@ describe('usePasskeyApproval', () => {
         mocks.deserializeGetOptions.mockReturnValue(DESERIALIZED_GET)
         mocks.createCredential.mockResolvedValue(SERIALIZED_CREDENTIAL)
         mocks.assertCredential.mockResolvedValue(SERIALIZED_CREDENTIAL)
+        mocks.getPendingApproval.mockResolvedValue(CREATE_APPROVAL)
         mocks.resolvePasskey.mockResolvedValue(undefined)
         mocks.rejectPasskey.mockResolvedValue(undefined)
     })
@@ -304,6 +307,61 @@ describe('usePasskeyApproval', () => {
         expect(mocks.rejectPasskey).toHaveBeenCalledWith('pk1', 'SecurityError')
         expect(mocks.resolvePasskey).not.toHaveBeenCalled()
         expect(result.current.error).toBeTruthy()
+        expect(result.current.canApprove).toBe(false)
+    })
+
+    it.each([
+        ['is gone', () => Promise.resolve(null)],
+        ['cannot be checked', () => Promise.reject(new Error('no worker'))],
+    ])(
+        'approve() creates nothing when the request %s',
+        async (_, pendingApproval) => {
+            mocks.useDappRequest.mockReturnValue({
+                requestId: 'pk1',
+                approval: CREATE_APPROVAL,
+                isLoading: false,
+            })
+            mocks.getPendingApproval.mockImplementation(pendingApproval)
+            const { result } = renderHook(() => usePasskeyApproval())
+
+            await act(async () => result.current.approve())
+
+            expect(mocks.createCredential).not.toHaveBeenCalled()
+            expect(mocks.resolvePasskey).not.toHaveBeenCalled()
+            expect(result.current.error).toBeTruthy()
+            expect(result.current.isBusy).toBe(false)
+            expect(window.close).not.toHaveBeenCalled()
+        },
+    )
+
+    it('closes on decline even when the refusal cannot be delivered', async () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: CREATE_APPROVAL,
+            isLoading: false,
+        })
+        mocks.rejectPasskey.mockRejectedValue(new Error('unknown request'))
+        const { result } = renderHook(() => usePasskeyApproval())
+
+        await act(async () => result.current.decline())
+
+        expect(window.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the error when neither the credential nor the refusal can be delivered', async () => {
+        mocks.useDappRequest.mockReturnValue({
+            requestId: 'pk1',
+            approval: CREATE_APPROVAL,
+            isLoading: false,
+        })
+        mocks.resolvePasskey.mockRejectedValue(new Error('unknown request'))
+        mocks.rejectPasskey.mockRejectedValue(new Error('unknown request'))
+        const { result } = renderHook(() => usePasskeyApproval())
+
+        await act(async () => result.current.approve())
+
+        expect(result.current.error).toBeTruthy()
+        expect(result.current.canApprove).toBe(false)
     })
 
     it('approve() is a no-op while the approval has not loaded yet', async () => {
@@ -418,6 +476,16 @@ describe('usePasskeyApproval', () => {
                 'NotAllowedError',
             )
         })
+
+        it('closes after a dismissed re-authentication even when the refusal cannot be delivered', async () => {
+            mocks.requireVaultPassword.mockResolvedValue(false)
+            mocks.rejectPasskey.mockRejectedValue(new Error('unknown request'))
+            const { result } = renderHook(() => usePasskeyApproval())
+
+            await act(async () => result.current.approve())
+
+            expect(window.close).toHaveBeenCalledTimes(1)
+        })
     })
 
     // 'preferred' is the RP stating it will accept an unverified assertion, so
@@ -484,6 +552,14 @@ describe('usePasskeyApproval', () => {
         // an explicit `null` as "the user said no".
         it('maps a dismissed sheet to null', async () => {
             expect(await runSelector(undefined)).toBeNull()
+        })
+
+        it('signs with nothing when the request went away while choosing', async () => {
+            mocks.getPendingApproval
+                .mockResolvedValueOnce(GET_APPROVAL)
+                .mockResolvedValue(null)
+
+            expect(await runSelector('key-b')).toBeNull()
         })
     })
 })
