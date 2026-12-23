@@ -43,6 +43,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             '@packages/shared/src/utils/urls',
         )
 
+    // date-time-formatter.ts imports nothing, so the real dates are safe.
+    const { getDateTimeFormatter } = await vi.importActual<
+        typeof import('@packages/shared/src/utils/date-time-formatter')
+    >('@packages/shared/src/utils/date-time-formatter')
+
     // errors.ts only loads the side-effect-free redaction module, so the real
     // one-line summary is safe to use.
     const { describeError } = await vi.importActual<
@@ -499,6 +504,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             return index >= 0 ? url.substring(index + 2) : url
         }),
         originOf,
+        getDateTimeFormatter,
         isSameOrigin,
         isUrlFromApprovedSource,
         // Real implementations — serialized route params round-trip through

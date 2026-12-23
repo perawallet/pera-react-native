@@ -34,7 +34,7 @@ const {
 })
 
 vi.mock('@modules/bottom-sheet', () => ({
-    useBottomSheetStore: () => ({ requestByType: mockRequestByType }),
+    useBottomSheet: () => ({ requestByType: mockRequestByType }),
 }))
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     useAssetOptInMutation: () => ({ optIn: mockOptIn }),

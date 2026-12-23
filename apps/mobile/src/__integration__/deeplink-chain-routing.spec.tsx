@@ -14,7 +14,7 @@
 // come from the chain the link names, never from the selected account's.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { waitFor } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { Notifier } from 'react-native-notifier'
 import {
     useAccountsStore,
@@ -100,10 +100,15 @@ const SECOND_ETHEREUM_SENDER: WalletAccount = {
 } as WalletAccount
 
 type DeepLinkDispatch = ReturnType<typeof useDeepLink>['handleDeepLink']
-const captured: { handleDeepLink: Optional<DeepLinkDispatch> } = {
+const captured: {
+    handleDeepLink: Optional<DeepLinkDispatch>
+    renders: number
+} = {
     handleDeepLink: undefined,
+    renders: 0,
 }
 const DeepLinkProbe = () => {
+    captured.renders += 1
     captured.handleDeepLink = useDeepLink().handleDeepLink
     return null
 }
@@ -152,6 +157,18 @@ describe('Flow: deeplinks route by their own chain', () => {
         useSendFundsStore.getState().reset()
         vi.mocked(Notifier.showNotification).mockClear()
         await mountDeepLinks()
+    })
+
+    // Every mounted layout listens for links, so a render here is one per layout.
+    it('When a sheet opens and closes, then the link listener does not render again', () => {
+        const rendersBefore = captured.renders
+
+        act(() => {
+            void useBottomSheetStore.getState().request({ contents: null })
+        })
+        act(() => useBottomSheetStore.getState().dismissAll())
+
+        expect(captured.renders).toBe(rendersBefore)
     })
 
     describe('Given an Algorand account is selected and an Ethereum account is held', () => {

@@ -202,4 +202,35 @@ describe('useAccountAssetsQuery', () => {
         expect(result.current.isPlaceholderData).toBe(false)
         expect(result.current.holdings).toEqual([])
     })
+    it('keeps the identity of every row a re-read did not change', async () => {
+        const row = (assetId: string, amount: number) => ({
+            assetId,
+            amount: new Decimal(amount),
+            usdPrice: new Decimal(2),
+        })
+        mockGetAccountHoldingsLite.mockResolvedValueOnce([
+            row('0', 5),
+            row('1', 7),
+        ])
+        const client = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        })
+        const { result } = renderHook(() => useAccountAssetsQuery([SOURCE]), {
+            wrapper: ({ children }) =>
+                React.createElement(QueryClientProvider, { client }, children),
+        })
+        await waitFor(() => expect(result.current.holdings).toHaveLength(2))
+        const [first] = result.current.holdings
+
+        mockGetAccountHoldingsLite.mockResolvedValueOnce([
+            row('0', 5),
+            row('1', 8),
+        ])
+        void client.invalidateQueries()
+
+        await waitFor(() =>
+            expect(result.current.holdings[1]?.amount).toEqual(new Decimal(8)),
+        )
+        expect(result.current.holdings[0]).toBe(first)
+    })
 })

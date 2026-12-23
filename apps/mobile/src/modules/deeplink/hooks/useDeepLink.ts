@@ -67,7 +67,7 @@ import {
 } from '@perawallet/wallet-core-swaps'
 import {
     isRegisteredBottomSheetOpen,
-    useBottomSheetStore,
+    useBottomSheet,
 } from '@modules/bottom-sheet'
 import { BIDALI_SHEET_OPTIONS } from '@modules/gift-card'
 import { usePendingSignaturesSheet } from '@modules/multisig'
@@ -172,7 +172,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
         if (account) setSelectedAccountId(account.id)
     }
     const { t } = useLanguage()
-    const { requestByType } = useBottomSheetStore()
+    const { requestByType } = useBottomSheet()
     const { showSignRequest } = usePendingSignaturesSheet()
     const isPeraCardEnabled = useIsPeraCardEnabled()
     const isGiftCardsEnabled = useIsGiftCardsEnabled()

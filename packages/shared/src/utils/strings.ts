@@ -15,6 +15,7 @@ import { Decimal } from './decimal-config'
 import { logger } from './logging'
 import { isAlgoAssetName } from './algo'
 import { getActiveLocale } from './locale'
+import { getDateTimeFormatter } from './date-time-formatter'
 
 export const encodeToBase64 = (bytes: Uint8Array) => {
     return fromByteArray(bytes)
@@ -220,7 +221,7 @@ export const formatDatetime = (
     if (part !== 'time') options.dateStyle = style
     if (part !== 'date') options.timeStyle = 'short'
 
-    return Intl.DateTimeFormat(locale, options).format(date)
+    return getDateTimeFormatter(new Date(date), locale, options).format(date)
 }
 
 // Letters and digits only: a word's first UTF-16 unit can be half an emoji,

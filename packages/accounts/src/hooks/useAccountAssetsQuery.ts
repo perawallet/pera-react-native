@@ -12,6 +12,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import type { AssetSortMode } from '@perawallet/wallet-core-assets'
+import { shareEqualDecimals } from '@perawallet/wallet-core-shared'
 import {
     getAccountHoldingsLite,
     type AccountHoldingSource,
@@ -80,6 +81,8 @@ export const useAccountAssetsQuery = (
         enabled: isEnabled,
         staleTime: Infinity,
         gcTime: HOLDINGS_ROWS_GC_TIME_MS,
+        // Every sync re-reads all rows; the list redraws only those that changed.
+        structuralSharing: shareEqualDecimals,
         // Same reason as the collectibles read: sort mode, filters
         // and search are part of the key, so changing one starts a cold query
         // that would empty the list mid-interaction. Hold the previous rows,

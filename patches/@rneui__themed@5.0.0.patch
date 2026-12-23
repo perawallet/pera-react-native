@@ -1,0 +1,34 @@
+diff --git a/dist/config/makeStyles.js b/dist/config/makeStyles.js
+index 7e539cfd74e234a3c30b7e4a2a1f9d4d4d19435a..cc0e89c81691a780d316202cb760e4a2e92fe8b1 100644
+--- a/dist/config/makeStyles.js
++++ b/dist/config/makeStyles.js
+@@ -1,12 +1,26 @@
+-import { useMemo } from 'react';
++import { useMemo, useRef } from 'react';
+ import { StyleSheet } from 'react-native';
+ import { useTheme } from './ThemeProvider';
++const isShallowEqual = (a, b) => {
++    if (Object.is(a, b))
++        return true;
++    if (!a || !b || typeof a !== 'object' || typeof b !== 'object')
++        return false;
++    const keys = Object.keys(a);
++    return (keys.length === Object.keys(b).length &&
++        keys.every((key) => key in b && Object.is(a[key], b[key])));
++};
+ export const makeStyles = (styles) => (props) => {
+     const { theme } = useTheme();
++    // Callers pass an inline props object, which is new on every render.
++    const lastProps = useRef(props);
++    if (!isShallowEqual(lastProps.current, props))
++        lastProps.current = props;
++    const stableProps = lastProps.current;
+     return useMemo(() => {
+         const css = typeof styles === 'function'
+-            ? styles(theme, props !== null && props !== void 0 ? props : {})
++            ? styles(theme, stableProps !== null && stableProps !== void 0 ? stableProps : {})
+             : styles;
+         return StyleSheet.create(css);
+-    }, [props, theme]);
++    }, [stableProps, theme]);
+ };

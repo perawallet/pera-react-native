@@ -15,7 +15,7 @@ import type { Decimal } from 'decimal.js'
 import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     isRegisteredBottomSheetOpen,
-    useBottomSheetStore,
+    useBottomSheet,
 } from '@modules/bottom-sheet'
 import { useSendFundsStore } from '@modules/transactions'
 
@@ -50,7 +50,7 @@ export type SendFundsDeeplinkHandler = (
  * deeplinks.
  */
 export const useSendFundsDeeplink = (): SendFundsDeeplinkHandler => {
-    const { requestByType } = useBottomSheetStore()
+    const { requestByType } = useBottomSheet()
 
     return useCallback(
         ({

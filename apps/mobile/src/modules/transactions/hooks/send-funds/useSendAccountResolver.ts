@@ -18,7 +18,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Maybe } from '@perawallet/wallet-core-shared'
-import { useBottomSheetStore } from '@modules/bottom-sheet'
+import { useBottomSheet } from '@modules/bottom-sheet'
 import {
     resolveSendAccount,
     type SendAccountResolution,
@@ -46,7 +46,7 @@ const SHEET_OPTIONS = {
 } as const
 
 export const useSendAccountResolver = (): UseSendAccountResolverResult => {
-    const { requestByType } = useBottomSheetStore()
+    const { requestByType } = useBottomSheet()
 
     const resolve = useCallback(
         (chainId: ChainId, requestedSenderAddress?: string) =>
