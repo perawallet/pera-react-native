@@ -313,11 +313,14 @@ patchedDependencies:
     hash: 481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092
     path: patches/@algorandfoundation__keystore-core@1.0.0-canary.5.patch
   '@algorandfoundation/react-native-keystore@1.0.0-canary.21':
-    hash: ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4
+    hash: 773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5
     path: patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
   '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29':
     hash: 1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9
     path: patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
+  '@joe-p/react-native-falcon@0.1.0':
+    hash: 34b26158131c71b9084c3aa6344823f02300302856615f3d69149a960bd45b4c
+    path: patches/@joe-p__react-native-falcon@0.1.0.patch
   '@react-native-firebase/crashlytics@27.0.0':
     hash: cd7e7789f13515bad2f44c54f500e6349cfbb823cee67abec6537eb4e6043206
     path: patches/@react-native-firebase__crashlytics@27.0.0.patch
@@ -331,7 +334,7 @@ patchedDependencies:
     hash: 8761a105f9f6762137a918a117b2fbbe11a300abbe369e8a69c91d0c96c7d6ff
     path: patches/expo-sqlite@58.0.18.patch
   falcon-1024@0.2.0:
-    hash: 98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a
+    hash: 3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd
     path: patches/falcon-1024@0.2.0.patch
   react-native-advanced-input-mask@1.4.6:
     hash: 3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b
@@ -388,7 +391,7 @@ importers:
         version: 4.4.1(eslint@9.39.5)
       falcon-1024:
         specifier: 'catalog:'
-        version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+        version: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
       fallow:
         specifier: 'catalog:'
         version: 3.30.0
@@ -639,7 +642,7 @@ importers:
         version: 0.28.2
       falcon-1024:
         specifier: 'catalog:'
-        version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+        version: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -666,7 +669,7 @@ importers:
     dependencies:
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(ce493fa01b78d43ec4b5d422707ac97d)
       '@craftzdog/react-native-buffer':
         specifier: ^6.1.1
         version: 6.1.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -684,7 +687,7 @@ importers:
         version: 7.0.10(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.0))(superstruct@2.0.2)(zod@4.6.7)
       '@joe-p/react-native-falcon':
         specifier: 'catalog:'
-        version: 0.1.0(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        version: 0.1.0(patch_hash=34b26158131c71b9084c3aa6344823f02300302856615f3d69149a960bd45b4c)(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       '@ledgerhq/react-native-hid':
         specifier: 'catalog:'
         version: 6.39.5(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))
@@ -1252,7 +1255,7 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/xhd-wallet-api':
         specifier: 'catalog:'
         version: 2.0.0-canary.1
@@ -1297,7 +1300,7 @@ importers:
         version: 10.6.0
       falcon-1024:
         specifier: 'catalog:'
-        version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+        version: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
       tweetnacl:
         specifier: 'catalog:'
         version: 1.0.3
@@ -1325,7 +1328,7 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@perawallet/conformance':
         specifier: workspace:*
         version: link:../conformance
@@ -1606,10 +1609,10 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(ce493fa01b78d43ec4b5d422707ac97d)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -1851,7 +1854,7 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/keystore-web':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
@@ -1860,7 +1863,7 @@ importers:
         version: 1.0.0-canary.1(before-after-hook@4.0.0)
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
-        version: 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -1951,7 +1954,7 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
@@ -2329,7 +2332,7 @@ importers:
     devDependencies:
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
-        version: 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       '@noble/secp256k1':
         specifier: 'catalog:'
         version: 3.2.0
@@ -2681,7 +2684,7 @@ importers:
         version: 6.0.2(@algorandfoundation/algokit-utils@9.2.3(algosdk@3.9.0))(algosdk@3.9.0)
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
-        version: 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       '@perawallet/wallet-core-devtools':
         specifier: workspace:*
         version: link:../devtools
@@ -2705,7 +2708,7 @@ importers:
         version: 0.45.4(@types/better-sqlite3@7.6.13)(better-sqlite3@13.2.0)(expo-sqlite@58.0.18(patch_hash=8761a105f9f6762137a918a117b2fbbe11a300abbe369e8a69c91d0c96c7d6ff)(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))
       falcon-1024:
         specifier: 'catalog:'
-        version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+        version: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
       msw:
         specifier: 'catalog:'
         version: 2.15.0(@types/node@20.19.43)(typescript@7.0.2)
@@ -3461,7 +3464,7 @@ importers:
     dependencies:
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/xhd-wallet-api':
         specifier: 'catalog:'
         version: 2.0.0-canary.1
@@ -3470,7 +3473,7 @@ importers:
         version: 7.29.16
       '@joe-p/react-native-falcon':
         specifier: 'catalog:'
-        version: 0.1.0(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        version: 0.1.0(patch_hash=34b26158131c71b9084c3aa6344823f02300302856615f3d69149a960bd45b4c)(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
@@ -3498,7 +3501,7 @@ importers:
     devDependencies:
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
-        version: 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       '@perawallet/wallet-core-devtools':
         specifier: workspace:*
         version: link:../devtools
@@ -3513,7 +3516,7 @@ importers:
         version: 19.3.3
       falcon-1024:
         specifier: 'catalog:'
-        version: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+        version: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
       fast-glob:
         specifier: 'catalog:'
         version: 3.3.3
@@ -3924,10 +3927,10 @@ importers:
         version: 1.1.0
       '@algorandfoundation/keystore-core':
         specifier: 1.0.0-canary.5
-        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+        version: 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/react-native-keystore':
         specifier: 1.0.0-canary.21
-        version: 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+        version: 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       '@babel/runtime':
         specifier: 'catalog:'
         version: 7.29.16
@@ -11999,7 +12002,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/bip39': 1.6.0
 
-  '@algorandfoundation/keystore-core@1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))':
+  '@algorandfoundation/keystore-core@1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))':
     dependencies:
       '@algorandfoundation/wallet-provider': 1.0.0-canary.6
       '@noble/hashes': 2.4.0
@@ -12009,18 +12012,18 @@ snapshots:
     optionalDependencies:
       '@algorandfoundation/dp256': 1.1.0
       '@algorandfoundation/xhd-wallet-api': 2.0.0-canary.1
-      falcon-1024: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+      falcon-1024: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
 
   '@algorandfoundation/keystore-web@1.0.0-canary.6(@tanstack/store@0.11.3)(before-after-hook@4.0.0)':
     dependencies:
       '@algorandfoundation/dp256': 1.1.0
-      '@algorandfoundation/keystore-core': 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+      '@algorandfoundation/keystore-core': 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/wallet-provider': 1.0.0-canary.6
       '@algorandfoundation/xhd-wallet-api': 2.0.0-canary.1
       '@scure/bip39': 1.6.0
       '@tanstack/store': 0.11.3
       before-after-hook: 4.0.0
-      falcon-1024: 0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a)
+      falcon-1024: 0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd)
 
   '@algorandfoundation/ledger-algorand-js@1.4.3':
     dependencies:
@@ -12032,10 +12035,10 @@ snapshots:
       '@algorandfoundation/wallet-provider': 1.0.0-canary.6
       before-after-hook: 4.0.0
 
-  '@algorandfoundation/react-native-keystore@1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)':
+  '@algorandfoundation/react-native-keystore@1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)':
     dependencies:
       '@algorandfoundation/dp256': 1.1.0
-      '@algorandfoundation/keystore-core': 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a))
+      '@algorandfoundation/keystore-core': 1.0.0-canary.5(patch_hash=481882bbbc92c47b9f665d6a44053ac13e468eee42b0539136adfdb20f87f092)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)(falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd))
       '@algorandfoundation/wallet-provider': 1.0.0-canary.6
       '@algorandfoundation/xhd-wallet-api': 2.0.0-canary.1
       '@scure/base': 2.0.0
@@ -12047,7 +12050,7 @@ snapshots:
       react-native-quick-crypto: 1.1.10(expo@58.0.17)(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-quick-base64@3.0.3(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     optionalDependencies:
       '@algorandfoundation/provider-migrations': 1.0.0-canary.1(before-after-hook@4.0.0)
-      '@joe-p/react-native-falcon': 0.1.0(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      '@joe-p/react-native-falcon': 0.1.0(patch_hash=34b26158131c71b9084c3aa6344823f02300302856615f3d69149a960bd45b4c)(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     transitivePeerDependencies:
       - expo
       - falcon-1024
@@ -12056,9 +12059,9 @@ snapshots:
       - react-native-nitro-modules
       - react-native-quick-base64
 
-  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(4529362db8dc0c5c669f0ff02eed8fd9)':
+  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29(patch_hash=1bb77a940679f3e284542a68761359dac68a43d2e079783d66b3a33acc0dffd9)(ce493fa01b78d43ec4b5d422707ac97d)':
     dependencies:
-      '@algorandfoundation/react-native-keystore': 1.0.0-canary.21(patch_hash=ddfd7cacf546847c4ade0ab622022e33fe3adb28316f930916c8eb0e7e8b34b4)(4529362db8dc0c5c669f0ff02eed8fd9)
+      '@algorandfoundation/react-native-keystore': 1.0.0-canary.21(patch_hash=773031f1c6df22677d53fb141b7e3b30f5828853ab633a0c18ac94f6a5308ad5)(ce493fa01b78d43ec4b5d422707ac97d)
       expo: 58.0.17(@babel/core@7.29.16)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(patch_hash=f77b6e4b3600b538e39925dbb6662bde80a355cd7aeed2349a9a8323bfa2b300)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
@@ -14215,7 +14218,7 @@ snapshots:
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
-  '@joe-p/react-native-falcon@0.1.0(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)':
+  '@joe-p/react-native-falcon@0.1.0(patch_hash=34b26158131c71b9084c3aa6344823f02300302856615f3d69149a960bd45b4c)(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
@@ -17072,7 +17075,7 @@ snapshots:
 
   fake-indexeddb@6.2.8: {}
 
-  falcon-1024@0.2.0(patch_hash=98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a): {}
+  falcon-1024@0.2.0(patch_hash=3b487ec9988a5273fcbeaf6a7c35318f88a97d5bf02ea8628cb6c179076fadbd): {}
 
   fallow-type-aware@3.30.0:
     dependencies:
