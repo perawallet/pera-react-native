@@ -28,6 +28,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     FEE_ADJUSTMENT_DELIVERY_MESSAGE_MARKER,
+    TransactionRoundTripError,
     type EnqueueDappRequestDeps,
     type ExternalSignTxnTransport,
 } from '@perawallet/wallet-core-signing'
@@ -575,6 +576,23 @@ describe('enqueueArc0001SignRequest', () => {
             expect(transport.respondWithError).toHaveBeenCalledTimes(1)
             expect(transport.respondWithError.mock.calls[0][0]).toBeInstanceOf(
                 Error,
+            )
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+        })
+
+        it('responds with an error and does not enqueue when a raised transaction does not match the bytes the dApp sent', async () => {
+            const decoded = makePayment(QUANTUM_ADDRESS, { amount: 1n })
+            const sent = makePayment(QUANTUM_ADDRESS, { amount: 2n })
+            const resolved = resolvedFor([decoded], [0])
+            resolved.toSign[0].walletTxn.txn = encodeToBase64(
+                encodeUnsignedTransaction(sent),
+            )
+            const transport = makeTransport()
+
+            await enqueue(resolved, transport, [quantumAccount()])
+
+            expect(transport.respondWithError).toHaveBeenCalledWith(
+                expect.any(TransactionRoundTripError),
             )
             expect(mockAddSignRequest).not.toHaveBeenCalled()
         })
