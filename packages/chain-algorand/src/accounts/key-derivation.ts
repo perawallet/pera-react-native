@@ -14,7 +14,6 @@ import { sha512_256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type {
     DeriveOpts,
-    DiscoveryCandidate,
     KeyDerivation,
 } from '@perawallet/wallet-core-chain-contract'
 import { SIGNING_ACCESS_DOMAIN } from '@perawallet/wallet-core-kms'
@@ -25,9 +24,6 @@ import { algorandHdDerivationRequest } from './hd-derivation'
 
 /** Part of the stored id of every imported key, which is how a recovered one is told from a stranger's. */
 export const ALGORAND_RAW_KEY_ID_PREFIX = 'algorand-raw-'
-
-const ACCOUNT_GAP_LIMIT = 5
-const KEY_INDEX_GAP_LIMIT = 5
 
 // Quantum accounts are minted from a seed through the keystore's Falcon
 // generator, not derived along a BIP44 path, so this derivation is Ed25519 only.
@@ -73,38 +69,5 @@ export const algorandKeyDerivation: KeyDerivation = {
             keyPairId: key.keyPairId,
             address: algorandAddressCodec.fromPublicKey(key.publicKey, opts),
         }
-    },
-    discover: async (kms, seedRef, probe, opts) => {
-        const found: DiscoveryCandidate[] = []
-        for (
-            let account = 0, accountMisses = 0;
-            accountMisses < ACCOUNT_GAP_LIMIT;
-            account++
-        ) {
-            let accountActive = false
-            for (
-                let keyIndex = 0, keyMisses = 0;
-                keyMisses < KEY_INDEX_GAP_LIMIT;
-                keyIndex++
-            ) {
-                const derived = await algorandKeyDerivation.deriveAccount(
-                    kms,
-                    seedRef,
-                    account,
-                    keyIndex,
-                    opts,
-                )
-                if (await probe(derived.address)) {
-                    const { address, keyPairId } = derived
-                    found.push({ account, keyIndex, address, keyPairId })
-                    accountActive = true
-                    keyMisses = 0
-                } else {
-                    keyMisses++
-                }
-            }
-            accountMisses = accountActive ? 0 : accountMisses + 1
-        }
-        return found
     },
 }

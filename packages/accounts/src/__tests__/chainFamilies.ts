@@ -144,7 +144,6 @@ const derivationFor = (chainId: ChainId, family: string): KeyDerivation => ({
             ? { keyPairId: EVM_KEY_ID, address: EVM_KEY_ADDRESS }
             : { keyPairId: 'raw-algorand-key', address: ALGORAND_ADDRESS },
     ),
-    discover: vi.fn(async () => []),
 })
 
 export type ChainFamilies = {

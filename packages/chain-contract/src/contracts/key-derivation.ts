@@ -72,16 +72,6 @@ export interface ImportedAccount {
     address: string
 }
 
-/** Resolves true when the address has on-chain activity. */
-export type AddressProbe = (address: string) => Promise<boolean>
-
-export interface DiscoveryCandidate {
-    account: number
-    keyIndex: number
-    address: string
-    keyPairId: string
-}
-
 export interface KeyDerivation {
     readonly chainId: ChainId
     deriveAccount(
@@ -96,13 +86,6 @@ export interface KeyDerivation {
         bytes: Uint8Array,
         opts: DeriveOpts,
     ): Promise<ImportedAccount>
-    /** `opts` as for `deriveAccount`: the address a probe sees depends on the network. */
-    discover(
-        kms: ChainKeyStore,
-        seedRef: SeedRef,
-        probe: AddressProbe,
-        opts: DeriveOpts,
-    ): Promise<DiscoveryCandidate[]>
 }
 
 export const keyDerivations =

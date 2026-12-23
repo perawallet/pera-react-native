@@ -12,10 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import type { AddressCodec, ParsedPaymentUri } from '../contracts/address-codec'
-import type {
-    DiscoveryCandidate,
-    KeyDerivation,
-} from '../contracts/key-derivation'
+import type { KeyDerivation } from '../contracts/key-derivation'
 import type { TransactionPlanner } from '../contracts/transaction-planner'
 import type {
     ReviewedTransaction,
@@ -39,7 +36,6 @@ const ADDRESS = /^(fx|tfx)[0-9a-f]{40}$/
 const ADDRESS_START = /^t?fx[0-9a-z]{8,}$/i
 const NEAR_FULL_BODY_LENGTH = 38
 const SCHEME = 'fixturehex:'
-const GAP_LIMIT = 5
 
 const toHex = (bytes: Uint8Array): string =>
     Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
@@ -135,26 +131,6 @@ export const fixtureDerivation: KeyDerivation = {
             keyPairId: key.keyPairId,
             address: fixtureCodec.fromPublicKey(key.publicKey, opts),
         }
-    },
-    discover: async (kms, seedRef, probe, opts) => {
-        const found: DiscoveryCandidate[] = []
-        for (let keyIndex = 0, misses = 0; misses < GAP_LIMIT; keyIndex++) {
-            const derived = await fixtureDerivation.deriveAccount(
-                kms,
-                seedRef,
-                0,
-                keyIndex,
-                opts,
-            )
-            if (await probe(derived.address)) {
-                const { address, keyPairId } = derived
-                found.push({ account: 0, keyIndex, address, keyPairId })
-                misses = 0
-            } else {
-                misses++
-            }
-        }
-        return found
     },
 }
 

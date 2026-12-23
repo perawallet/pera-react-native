@@ -17,9 +17,6 @@
 export const UNCLAIMED_DERIVE_FILES = [
     // The walk's own probes: these are the keys its cleanup removes.
     'packages/accounts/src/hd-walk.ts',
-    // `discover` implementations; the app's walks never call them.
-    'packages/chain-algorand/src/accounts/key-derivation.ts',
-    'packages/chain-ethereum/src/accounts/key-derivation.ts',
     // Re-derives the key of an account already stored, which cleanup keeps.
     'packages/backup/src/cloud/hooks/useResolveHdSeedForBackup.ts',
 ]
