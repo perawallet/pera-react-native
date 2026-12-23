@@ -2523,6 +2523,7 @@
         "inbox": {
             "empty_title": "Keine ausstehenden Nachrichten",
             "empty_body": "Im Posteingang warten Assets darauf, dass du sie annimmst: Algorand-Assets, die dir gesendet wurden, bevor du dich für sie angemeldet hast, und Tokens in Netzwerken wie Ethereum, die Pera nicht verifiziert hat. Auch Einladungen zu Gemeinschafts\u00ADkonten und Signaturanfragen landen hier.",
+            "partly_failed": "Einige Anfragen konnten nicht geladen werden",
             "asa_requests_one": "1 eingehendes Asset",
             "asa_requests_other": "{{count}} eingehende Assets",
             "multisig_sign": {
