@@ -79,7 +79,11 @@ export const useSwapHandoffStore: UseBoundStore<
                         [record.signRequestId]: record,
                     },
                 })),
-            markHandoffSubmitted: (signRequestId: string, txIds: string[]) =>
+            markHandoffSubmitted: (
+                signRequestId: string,
+                txIds: string[],
+                { isUnknown }: { isUnknown: boolean },
+            ) =>
                 set(state => {
                     const record = state.handoffs[signRequestId]
                     if (!record) return state
@@ -88,7 +92,11 @@ export const useSwapHandoffStore: UseBoundStore<
                             ...state.handoffs,
                             [signRequestId]: {
                                 ...record,
-                                submission: { txIds, submittedAt: Date.now() },
+                                submission: {
+                                    txIds,
+                                    submittedAt: Date.now(),
+                                    isUnknown,
+                                },
                             },
                         },
                     }

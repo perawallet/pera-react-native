@@ -733,10 +733,12 @@ export type MultisigHandoffCompletionDeps = {
      * `unknown-outcome` throw's deterministic ids so the retained handoff is
      * crash-safe. The consumer persists them so a crash between submission and
      * cleanup can't re-submit on relaunch (see `alreadySubmittedTxIds`).
+     * `isUnknown` marks the second case: those ids are no proof of a landed
+     * group, so they must not come back as `alreadySubmittedTxIds`.
      * Synchronous by design: a local store write, not a network call.
      * Best-effort.
      */
-    recordSubmitted?: (txIds: string[]) => void
+    recordSubmitted?: (txIds: string[], options: { isUnknown: boolean }) => void
     /** Best-effort: tell the backend the wallet submitted, so it won't broadcast. */
     markConfirmed: () => Promise<void>
     /**

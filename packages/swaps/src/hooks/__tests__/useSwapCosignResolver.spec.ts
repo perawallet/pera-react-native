@@ -185,6 +185,22 @@ describe('swaps/useSwapCosignResolver', () => {
         expect(cfg.keyOf(onMainnet)).toBe('a')
     })
 
+    it('leaves a submission with an unknown outcome to the settle handler', () => {
+        const accepted = makeRecord({
+            signRequestId: 'a',
+            submission: { txIds: ['txid-1'], submittedAt: 2, isUnknown: false },
+        })
+        const unknown = makeRecord({
+            signRequestId: 'b',
+            submission: { txIds: ['txid-2'], submittedAt: 2, isUnknown: true },
+        })
+        mocks.handoffs = { a: accepted, b: unknown }
+
+        render()
+
+        expect(config().handoffs).toEqual([accepted])
+    })
+
     it('builds a with-signatures poll keyed by scope + id, gated on foreground and device id', () => {
         const handoff = makeRecord()
         mocks.handoffs = { 'req-1': handoff }
@@ -303,10 +319,12 @@ describe('swaps/useSwapCosignResolver', () => {
         })
         const { deps } = mocks.resolveSwapHandoffOutcome.mock.calls[0][0]
 
-        deps.markSubmitted(['txid-1'])
-        expect(mocks.markHandoffSubmitted).toHaveBeenCalledWith('req-1', [
-            'txid-1',
-        ])
+        deps.markSubmitted(['txid-1'], { isUnknown: true })
+        expect(mocks.markHandoffSubmitted).toHaveBeenCalledWith(
+            'req-1',
+            ['txid-1'],
+            { isUnknown: true },
+        )
     })
 
     it('resolves a terminal outcome through resolveSwapHandoffOutcome with the record', () => {
@@ -642,6 +660,43 @@ describe('settleCosignAttempt', () => {
             expect.objectContaining({ deviceId: 'device-2' }),
         )
     })
+
+    it.each(['confirmed', 'failed'] as const)(
+        'unknown: an earlier group settling as %s decides nothing for the group still in doubt',
+        async status => {
+            const handoff = makeRecord({
+                submission: {
+                    txIds: ['first', 'last'],
+                    submittedAt: 2,
+                    isUnknown: true,
+                },
+            })
+            const deps = settleDeps()
+
+            await settleCosignAttempt(
+                { 'req-1': handoff },
+                MAINNET,
+                ['first'],
+                status,
+                deps,
+            )
+
+            expect(deps.markConfirmed).not.toHaveBeenCalled()
+            expect(deps.reportOrder).not.toHaveBeenCalled()
+            expect(deps.removeHandoff).not.toHaveBeenCalled()
+
+            await settleCosignAttempt(
+                { 'req-1': handoff },
+                MAINNET,
+                ['last'],
+                'confirmed',
+                deps,
+            )
+
+            expect(deps.reportOrder).toHaveBeenCalledTimes(1)
+            expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+        },
+    )
 
     it('failed: reports nothing, since the router settles it from the chain, and removes the handoff', async () => {
         const handoff = makeRecord({

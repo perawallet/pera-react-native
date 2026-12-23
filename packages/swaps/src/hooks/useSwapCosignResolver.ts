@@ -78,6 +78,21 @@ export type SettleCosignAttemptDeps = {
 }
 
 /**
+ * Groups go out in order and stop at the first with no answer, so while the
+ * outcome is unknown only the last id belongs to the group still in doubt.
+ */
+const isSettledBy = (
+    { submission }: SwapHandoffRecord,
+    settledTxIds: ReadonlySet<string>,
+): boolean => {
+    if (!submission) return false
+    const decisive = submission.isUnknown
+        ? submission.txIds.slice(-1)
+        : submission.txIds
+    return decisive.some(id => settledTxIds.has(id))
+}
+
+/**
  * Replays the post-submit tail for retained cosign handoffs once the
  * reconciler settles a submission attempt. Matching is by the handoff's
  * recorded tx ids intersecting the settled group — the handoff is retained
@@ -95,8 +110,7 @@ export const settleCosignAttempt = async (
     const matching = Object.values(handoffs).filter(
         handoff =>
             toScopeKey(handoff.scope) === settledScopeKey &&
-            (handoff.submission?.txIds.some(id => settledTxIds.has(id)) ??
-                false),
+            isSettledBy(handoff, settledTxIds),
     )
 
     for (const record of matching) {
@@ -219,8 +233,14 @@ export const useSwapCosignResolver = ({
 
     const handoffs = useMemo(() => {
         const selected = new Set(selectedNetworks.split(','))
-        return Object.values(handoffsMap).filter(handoff =>
-            selected.has(`${handoff.scope.chainId}:${handoff.scope.networkId}`),
+        return Object.values(handoffsMap).filter(
+            handoff =>
+                // Polling one would finish it as sent, or expire it, while the
+                // group can still go either way.
+                !handoff.submission?.isUnknown &&
+                selected.has(
+                    `${handoff.scope.chainId}:${handoff.scope.networkId}`,
+                ),
         )
     }, [handoffsMap, selectedNetworks])
 
@@ -287,8 +307,12 @@ export const useSwapCosignResolver = ({
                 deps: {
                     submitGroup: bytes =>
                         submitCosignedSwapGroup(handoff.scope, bytes),
-                    markSubmitted: txIds =>
-                        markHandoffSubmitted(handoff.signRequestId, txIds),
+                    markSubmitted: (txIds, options) =>
+                        markHandoffSubmitted(
+                            handoff.signRequestId,
+                            txIds,
+                            options,
+                        ),
                     decodeBase64: decodeFromBase64,
                     reportOrder: ({ orderId, report }) =>
                         reportSwapOrder(orderId, report, handoff.scope),

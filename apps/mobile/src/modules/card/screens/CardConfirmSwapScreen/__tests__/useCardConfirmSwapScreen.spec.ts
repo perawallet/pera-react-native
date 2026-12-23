@@ -53,6 +53,7 @@ const mockSwap = vi.hoisted(() => ({
     isQuoteFetching: false,
     isSwapping: false,
 }))
+const mockHighImpact = vi.hoisted(() => ({ value: 5 }))
 
 vi.mock('@react-navigation/native', async () => {
     const { useEffect } = await vi.importActual<typeof import('react')>('react')
@@ -112,6 +113,13 @@ vi.mock('@perawallet/wallet-core-card', async () => ({
         readUsdcBalance: mockReadBalance,
         waitForUsdcCredit: mockWaitCredit,
     }),
+}))
+
+vi.mock('@perawallet/wallet-core-remote-config', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-remote-config')
+    >()),
+    useRemoteConfig: () => ({ getNumberValue: () => mockHighImpact.value }),
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
@@ -330,6 +338,15 @@ describe('useCardConfirmSwapScreen', () => {
         const { result } = renderHook(() => useCardConfirmSwapScreen())
 
         expect(result.current.isPriceImpactHigh).toBe(expected)
+    })
+
+    it('follows the remote limit for a high price impact', () => {
+        mockHighImpact.value = 10
+        mockSwap.quote = { ...QUOTE, priceImpact: new Decimal('6') }
+        const { result } = renderHook(() => useCardConfirmSwapScreen())
+        mockHighImpact.value = 5
+
+        expect(result.current.isPriceImpactHigh).toBe(false)
     })
 
     it('offers a deposit retry without discarding the completed swap when the card owner check fails', async () => {

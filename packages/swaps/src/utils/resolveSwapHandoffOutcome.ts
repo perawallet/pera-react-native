@@ -63,9 +63,10 @@ export type SwapHandoffResolutionDeps = {
     decodeBase64: (base64: string) => Uint8Array
     /**
      * Persist the submitted marker (tx ids) on the handoff record the moment
-     * algod accepts, so a crash before cleanup can't re-submit on relaunch.
+     * algod accepts, so a crash before cleanup can't re-submit on relaunch, or
+     * with `isUnknown` when the submit got no answer.
      */
-    markSubmitted: (txIds: string[]) => void
+    markSubmitted: (txIds: string[], options: { isUnknown: boolean }) => void
     reportOrder: ReportSwapOrderFn
     /** Best-effort: tell the backend the wallet submitted, so it won't broadcast. */
     markConfirmed: (input: {
