@@ -324,6 +324,9 @@ patchedDependencies:
   '@walletconnect/jsonrpc-provider@1.0.14':
     hash: 2ef4eedc2eabcd66ab6069b87154f335141fe1ed2861fadb60274d13e0360145
     path: patches/@walletconnect__jsonrpc-provider@1.0.14.patch
+  algorand-msgpack@1.1.0:
+    hash: a924dbc3b75ff471b845941d1e5934402a6fc67043d50291d937a6661381b4ce
+    path: patches/algorand-msgpack@1.1.0.patch
   expo-splash-screen@58.0.13:
     hash: cdb12e5011fb1d0041690a8f54ff801a00429aed60cb04cc87210e4248dabcb1
     path: patches/expo-splash-screen@58.0.13.patch
@@ -15879,11 +15882,11 @@ snapshots:
 
   algo-msgpack-with-bigint@2.1.1: {}
 
-  algorand-msgpack@1.1.0: {}
+  algorand-msgpack@1.1.0(patch_hash=a924dbc3b75ff471b845941d1e5934402a6fc67043d50291d937a6661381b4ce): {}
 
   algosdk@3.9.0:
     dependencies:
-      algorand-msgpack: 1.1.0
+      algorand-msgpack: 1.1.0(patch_hash=a924dbc3b75ff471b845941d1e5934402a6fc67043d50291d937a6661381b4ce)
       hi-base32: 0.5.1
       js-sha256: 0.9.0
       js-sha3: 0.8.0

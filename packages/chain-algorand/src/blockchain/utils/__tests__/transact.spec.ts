@@ -16,6 +16,7 @@ import {
     encodeMsgpack,
     makePaymentTxnWithSuggestedParamsFromObject,
     decodeSignedTransaction,
+    decodeUnsignedTransaction,
 } from 'algosdk'
 import { generateKey, signCompressed } from 'falcon-1024'
 import {
@@ -123,5 +124,18 @@ describe('utils/transact — algosdk narrowing', () => {
         expect(grouped).toBe(input)
         expect(grouped[0].group).toBeDefined()
         expect(grouped[0].group).toEqual(grouped[1].group)
+    })
+})
+
+describe('algosdk msgpack decoding', () => {
+    it('grows a decoded array as its items are read', () => {
+        // Fails if the algorand-msgpack patch stops applying.
+        const header = new Uint8Array([0xdd, 0x01, 0xff, 0xff, 0xff])
+        const before = process.memoryUsage().heapUsed
+
+        expect(() => decodeUnsignedTransaction(header)).toThrow()
+
+        const reserved = process.memoryUsage().heapUsed - before
+        expect(reserved).toBeLessThan(50 * 1024 * 1024)
     })
 })

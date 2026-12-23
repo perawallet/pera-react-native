@@ -1,0 +1,26 @@
+diff --git a/dist/Decoder.js b/dist/Decoder.js
+index acbbceafb660817de677e266685a87f763cbe3a4..949a5c10011f44178f8c72a622ef06aac6f3e81b 100644
+--- a/dist/Decoder.js
++++ b/dist/Decoder.js
+@@ -39,7 +39,7 @@ class StackPool {
+         state.type = STATE_ARRAY;
+         state.position = 0;
+         state.size = size;
+-        state.array = new Array(size);
++        state.array = [];
+     }
+     pushMapState(size) {
+         const state = this.getUninitializedStateFromPool();
+diff --git a/dist.es5+esm/Decoder.mjs b/dist.es5+esm/Decoder.mjs
+index 7116a743feb34ffe17aecc84063603346941c42d..6d0adc5b0af035941e91a665a3408b6df707319f 100644
+--- a/dist.es5+esm/Decoder.mjs
++++ b/dist.es5+esm/Decoder.mjs
+@@ -95,7 +95,7 @@ var StackPool = /** @class */ (function () {
+         state.type = STATE_ARRAY;
+         state.position = 0;
+         state.size = size;
+-        state.array = new Array(size);
++        state.array = [];
+     };
+     StackPool.prototype.pushMapState = function (size) {
+         var state = this.getUninitializedStateFromPool();
