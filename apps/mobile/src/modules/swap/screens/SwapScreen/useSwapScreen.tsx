@@ -14,11 +14,14 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
     type NavigationProp,
     type RouteProp,
+    useFocusEffect,
     useNavigation,
     useRoute,
 } from '@react-navigation/native'
 import { Decimal } from 'decimal.js'
+import { takeEntryPoint, type EntryPoint } from '@perawallet/wallet-core-device'
 import {
+    swapFunnel,
     useSwapAccount,
     useSwapSourceScope,
     useSwapsStore,
@@ -103,6 +106,24 @@ export const useSwapScreen = (): UseSwapScreenResult => {
             })
         }
     }, [navigation, routeSourceChainId, sourceChainId])
+
+    const openedChainRef = useRef(routeSourceChainId ?? swapChainId)
+    openedChainRef.current = routeSourceChainId ?? swapChainId
+    // Coming back from a screen Swap opened is still the visit's first entry.
+    const entryPointRef = useRef<EntryPoint>('unknown')
+    useFocusEffect(
+        useCallback(() => {
+            entryPointRef.current =
+                takeEntryPoint('swap') ?? entryPointRef.current
+            swapFunnel.open(entryPointRef.current, openedChainRef.current)
+            return () => {
+                swapFunnel.leave()
+                // A link opened while Swap already had focus is not what
+                // brings the user back later.
+                takeEntryPoint('swap')
+            }
+        }, []),
+    )
 
     // Until the store holds the route's chain, scope is still the previous one,
     // and a pair seeded from it would outlive the chain change.

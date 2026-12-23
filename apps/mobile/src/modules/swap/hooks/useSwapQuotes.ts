@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import type { Decimal } from 'decimal.js'
 import {
+    swapFunnel,
     swapQuoteFailureOf,
     useCreateQuotesMutation,
     type SwapQuote,
@@ -228,6 +229,7 @@ export const useSwapQuotes = ({
         let cancelled = false
 
         const fetchQuotes = async () => {
+            const requestedAt = Date.now()
             try {
                 const result = await createQuotesRef.current({
                     sourceAsset: { chainId, networkId, assetId: fromAssetId },
@@ -255,6 +257,7 @@ export const useSwapQuotes = ({
                     return
                 }
 
+                swapFunnel.quoted(result[0], requestedAt)
                 setAllQuotes(result)
                 setQuotedAmount(debouncedPayAmount)
                 // The floor moves with price; an accepted amount under it proves it stale.
@@ -320,6 +323,10 @@ export const useSwapQuotes = ({
             ? UNSUPPORTED_FAILURE
             : failureForAmount
     const isQuoteError = quoteFailure !== null
+    const blockedReason = quoteFailure?.kind
+    useEffect(() => {
+        if (blockedReason) swapFunnel.blocked(chainId, blockedReason)
+    }, [blockedReason, chainId])
     const hasUnresolvedQuote =
         payAmount !== null &&
         !payAmount.isZero() &&

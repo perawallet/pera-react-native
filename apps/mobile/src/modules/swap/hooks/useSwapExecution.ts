@@ -17,6 +17,7 @@ import {
     isQuoteFresh,
     isSwapQuoteOrdered,
     pickRefreshedQuote,
+    swapFunnel,
     SWAP_QUOTE_EXECUTION_MARGIN_MS,
     swapFailureStepOf,
     swapOrderRefusalOf,
@@ -30,6 +31,8 @@ import {
     type SwapFailureStep,
     type SwapOrderRefusal,
     type SwapQuote,
+    type SwapRun,
+    type SwapStopReason,
 } from '@perawallet/wallet-core-swaps'
 import { AssetFrozenError } from '@perawallet/wallet-core-transactions'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
@@ -202,6 +205,48 @@ const STATUS_BY_RESULT: Record<ExecuteSwapResult['kind'], SwapExecutionStatus> =
         failed: 'error',
     }
 
+const hasUnknownOutcome = (failure: SwapExecutionFailure): boolean =>
+    failure.reason === 'submission-failed' &&
+    failure.error instanceof SubmissionError &&
+    failure.error.classification === 'unknown-outcome'
+
+const STOP_REASON_BY_RESULT: Record<
+    Exclude<ExecuteSwapResult['kind'], 'success' | 'pending-cosign' | 'failed'>,
+    SwapStopReason
+> = {
+    cancelled: 'cancelled',
+    'user-rejected': 'rejected',
+    'stale-quote': 'quote_expired',
+    'verifying-previous': 'left',
+}
+
+const reportResult = (
+    run: SwapRun,
+    { routeKind }: SwapQuote,
+    result: ExecuteSwapResult,
+): void => {
+    switch (result.kind) {
+        case 'success': {
+            if (routeKind === 'cross-chain') run.pending('cross_chain')
+            else if (result.isPaidOutLater) run.pending('payout')
+            else run.completed()
+            return
+        }
+        case 'pending-cosign': {
+            run.pending('cosign')
+            return
+        }
+        case 'failed': {
+            if (hasUnknownOutcome(result.failure)) run.pending('unconfirmed')
+            else run.failed(result.failure.phase, result.failure.reason)
+            return
+        }
+        default: {
+            run.stopped(STOP_REASON_BY_RESULT[result.kind])
+        }
+    }
+}
+
 export const useSwapExecution = ({
     canChooseProvider = false,
     ensureReceivable,
@@ -353,10 +398,12 @@ export const useSwapExecution = ({
             setError(null)
             setTxIds([])
             cancelRequestedRef.current = false
+            const run = swapFunnel.confirmed(quote)
 
             // The router holds a quote's claim once an order was sent, so a
             // second order for it would only 409.
             if (isSwapQuoteOrdered(quote.quoteId)) {
+                run.stopped('quote_expired')
                 setStatus('idle')
                 return { kind: 'stale-quote' }
             }
@@ -373,10 +420,12 @@ export const useSwapExecution = ({
                             'Swap destination preparation failed after cancel',
                             { quoteId: quote.quoteId, error },
                         )
+                        run.stopped('cancelled')
                         setStatus('idle')
                         return { kind: 'cancelled' }
                     }
                     const { message, title } = describeDestinationFailure(error)
+                    run.failed('prepare', 'prepare_failed')
                     playFailure()
                     setStatus('error')
                     setError({ phase: 'prepare', message })
@@ -390,6 +439,7 @@ export const useSwapExecution = ({
                     isPreparingDestinationRef.current = false
                 }
                 if (!isPrepared || cancelRequestedRef.current) {
+                    run.stopped('cancelled')
                     setStatus('idle')
                     return { kind: 'cancelled' }
                 }
@@ -413,11 +463,13 @@ export const useSwapExecution = ({
                     },
                 )
                 if (cancelRequestedRef.current) {
+                    run.stopped('cancelled')
                     setStatus('idle')
                     return { kind: 'cancelled' }
                 }
                 const refreshed = pickRefreshedQuote(quote, offers)
                 if (!refreshed) {
+                    run.stopped('quote_expired')
                     setStatus('idle')
                     return { kind: 'stale-quote' }
                 }
@@ -450,6 +502,7 @@ export const useSwapExecution = ({
                     },
                     onProgress: next => {
                         progress.current = next
+                        if (next === 'submitting') run.signed()
                         setStatus(next)
                     },
                     isCancelled: () => cancelRequestedRef.current,
@@ -459,6 +512,7 @@ export const useSwapExecution = ({
                 const couldHaveSubmitted =
                     phase === 'submission' || phase === 'status-update'
                 if (phase === 'prepare' && cancelRequestedRef.current) {
+                    run.stopped('cancelled')
                     setStatus('idle')
                     return { kind: 'cancelled' }
                 }
@@ -467,6 +521,8 @@ export const useSwapExecution = ({
                     phase,
                     error,
                 })
+                if (couldHaveSubmitted) run.pending('unconfirmed')
+                else run.failed(phase, 'unknown')
                 const copy = couldHaveSubmitted
                     ? {
                           body: t('errors.submission.unknown_outcome.body'),
@@ -503,9 +559,11 @@ export const useSwapExecution = ({
                     cancelRequestedRef.current) ||
                 isPayoutDeclined
             ) {
+                run.stopped('cancelled')
                 setStatus('idle')
                 return { kind: 'cancelled' }
             }
+            reportResult(run, quoteToRun, result)
             setStatus(STATUS_BY_RESULT[result.kind])
             if (result.kind === 'success') {
                 setTxIds(result.txIds)

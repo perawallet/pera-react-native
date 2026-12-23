@@ -40,6 +40,16 @@ const mockT = vi.fn((key: string) => key)
 const mockExecuteSwap = vi.fn()
 const mockResetMutation = vi.fn()
 const mockCreateQuotes = vi.fn()
+const { mockRun, mockConfirmed } = vi.hoisted(() => {
+    const mockRun = {
+        signed: vi.fn(),
+        stopped: vi.fn(),
+        pending: vi.fn(),
+        completed: vi.fn(),
+        failed: vi.fn(),
+    }
+    return { mockRun, mockConfirmed: vi.fn(() => mockRun) }
+})
 const mockIsSwapQuoteOrdered = vi.fn((_quoteId: string) => false)
 
 // The pipeline itself (preflights, group plans, signing, submission) is the
@@ -48,6 +58,7 @@ const mockIsSwapQuoteOrdered = vi.fn((_quoteId: string) => false)
 vi.mock('@perawallet/wallet-core-swaps', async () => ({
     SwapAccountUnsupportedError: class SwapAccountUnsupportedError extends Error {},
     SwapCosignUnsupportedError: class SwapCosignUnsupportedError extends Error {},
+    swapFunnel: { confirmed: mockConfirmed },
     useExecuteSwapMutation: () => ({
         mutateAsync: mockExecuteSwap,
         reset: mockResetMutation,
@@ -608,6 +619,151 @@ describe('useSwapExecution', () => {
             await executeOnce(result.current.execute)
 
             expect(mockTxError).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('what the funnel is told', () => {
+        const ended = () =>
+            (['stopped', 'pending', 'completed', 'failed'] as const).flatMap(
+                name => mockRun[name].mock.calls.map(args => [name, ...args]),
+            )
+        const run = async (quote = makeQuote('quote-1')) => {
+            const { result } = renderHook(() => useSwapExecution())
+            await act(async () => {
+                await result.current.execute(quote)
+            })
+        }
+
+        it.each<[string, ExecuteSwapResult, unknown[]]>([
+            [
+                'a finished swap',
+                { kind: 'success', orderId: '1', txIds: [] },
+                ['completed'],
+            ],
+            [
+                'a deposit paid out later',
+                {
+                    kind: 'success',
+                    orderId: '1',
+                    txIds: [],
+                    isPaidOutLater: true,
+                },
+                ['pending', 'payout'],
+            ],
+            ['a proposal', { kind: 'pending-cosign' }, ['pending', 'cosign']],
+            ['a rejection', { kind: 'user-rejected' }, ['stopped', 'rejected']],
+            ['a cancel', { kind: 'cancelled' }, ['stopped', 'cancelled']],
+            [
+                'a stale quote',
+                { kind: 'stale-quote' },
+                ['stopped', 'quote_expired'],
+            ],
+            [
+                'an open earlier attempt',
+                { kind: 'verifying-previous' },
+                ['stopped', 'left'],
+            ],
+            [
+                'a failure',
+                {
+                    kind: 'failed',
+                    failure: { phase: 'signing', reason: 'signing-failed' },
+                },
+                ['failed', 'signing', 'signing-failed'],
+            ],
+        ])('reports %s once', async (_, outcome, expected) => {
+            resolveWith(outcome)
+            await run()
+
+            expect(mockConfirmed).toHaveBeenCalledTimes(1)
+            expect(ended()).toEqual([expected])
+        })
+
+        it('reports a sent cross-chain swap as pending, not complete', async () => {
+            await run(makeQuote('quote-1', { routeKind: 'cross-chain' }))
+
+            expect(ended()).toEqual([['pending', 'cross_chain']])
+        })
+
+        it('reports a submission with no answer as unconfirmed, never failed', async () => {
+            const { SubmissionError } =
+                await import('@perawallet/wallet-core-signing')
+            failWith({
+                phase: 'submission',
+                reason: 'submission-failed',
+                error: new SubmissionError(
+                    ['tx'],
+                    'unknown-outcome',
+                    nodeError,
+                ),
+            })
+            await run()
+
+            expect(ended()).toEqual([['pending', 'unconfirmed']])
+        })
+
+        it.each([
+            ['preparing', ['failed', 'prepare', 'unknown']],
+            ['signing', ['failed', 'signing', 'unknown']],
+            ['submitting', ['pending', 'unconfirmed']],
+            ['updating-status', ['pending', 'unconfirmed']],
+        ] as const)(
+            'reports an execution that throws while %s',
+            async (phase, expected) => {
+                mockExecuteSwap.mockImplementationOnce(
+                    async (variables: ExecuteSwapVariables) => {
+                        variables.onProgress(phase)
+                        throw new Error('broken')
+                    },
+                )
+                await run()
+
+                expect(ended()).toEqual([expected])
+            },
+        )
+
+        it('reports the signature only once the submission starts', async () => {
+            const held = holdExecution()
+            const { result } = renderHook(() => useSwapExecution())
+            act(() => {
+                void result.current.execute(makeQuote('quote-1'))
+            })
+            act(() => held.variables()?.onProgress('signing'))
+            expect(mockRun.signed).not.toHaveBeenCalled()
+
+            act(() => held.variables()?.onProgress('submitting'))
+            expect(mockRun.signed).toHaveBeenCalledTimes(1)
+        })
+
+        it.each<[string, () => Promise<boolean>, string[]]>([
+            ['declines', async () => false, ['stopped', 'cancelled']],
+            [
+                'fails',
+                async () => {
+                    throw new Error('no network')
+                },
+                ['failed', 'prepare', 'prepare_failed'],
+            ],
+        ])(
+            'reports a destination step that %s',
+            async (_, prepareDestination, expected) => {
+                const { result } = renderHook(() => useSwapExecution())
+                await act(async () => {
+                    await result.current.execute(
+                        makeQuote('quote-1'),
+                        prepareDestination,
+                    )
+                })
+
+                expect(ended()).toEqual([expected])
+            },
+        )
+
+        it('reports a quote already ordered as expired', async () => {
+            mockIsSwapQuoteOrdered.mockReturnValue(true)
+            await run()
+
+            expect(ended()).toEqual([['stopped', 'quote_expired']])
         })
     })
 

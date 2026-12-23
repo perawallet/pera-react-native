@@ -86,7 +86,16 @@ let mockToAsset = '31566704'
 let mockSlippage: Nullable<string> = null
 let mockIsQuoteOrdered = false
 
+const mockFunnel = vi.hoisted(() => ({
+    amountEntered: vi.fn(),
+    quoted: vi.fn(),
+    blocked: vi.fn(),
+    reviewed: vi.fn(),
+    reviewClosed: vi.fn(),
+}))
+
 vi.mock('@perawallet/wallet-core-swaps', async () => ({
+    swapFunnel: mockFunnel,
     // The real selection rule, by path: the package barrel drags in stores
     // the global shared mock can't satisfy.
     peraFeeInSourceAsset: (
@@ -1845,6 +1854,80 @@ describe('useSwapForm', () => {
                 'body text',
             )
         })
+    })
+
+    describe('what the funnel is told', () => {
+        it.each([
+            [
+                'a typed amount',
+                'typed',
+                (form: ReturnType<typeof useSwapForm>) =>
+                    form.handlePayAmountChange(new Decimal(5)),
+            ],
+            [
+                'MAX',
+                'max',
+                (form: ReturnType<typeof useSwapForm>) => form.handleMaxPress(),
+            ],
+        ])('names %s as %s', (_, method, enter) => {
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            act(() => enter(result.current))
+
+            expect(mockFunnel.amountEntered).toHaveBeenCalledExactlyOnceWith(
+                'algorand',
+                method,
+            )
+        })
+
+        it('does not count clearing the amount as entering one', () => {
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            act(() => result.current.handlePayAmountChange(null))
+            act(() => result.current.handlePayAmountChange(new Decimal(0)))
+
+            expect(mockFunnel.amountEntered).not.toHaveBeenCalled()
+        })
+
+        it('says the balance is too low', () => {
+            mockPayBalance = new Decimal(50)
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+            expect(mockFunnel.blocked).not.toHaveBeenCalled()
+
+            act(() => result.current.handlePayAmountChange(new Decimal(60)))
+
+            expect(mockFunnel.blocked).toHaveBeenCalledExactlyOnceWith(
+                'algorand',
+                'insufficient_balance',
+            )
+        })
+
+        it.each([
+            ['closed before the slide', undefined, 1],
+            // The execution already said why: cancelled or rejected.
+            ['ended by the swap itself', { kind: 'cancelled' }, 0],
+        ])(
+            'reports the review, and a confirmation %s',
+            async (_, sheetResult, closed) => {
+                mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
+                const { result } = renderHook(() => useSwapForm(SCOPE))
+                await act(async () => {
+                    result.current.handlePayAmountChange(new Decimal(5))
+                })
+                mockRequestBottomSheet.mockResolvedValueOnce(sheetResult)
+
+                await act(async () => {
+                    await result.current.handleOpenConfirm()
+                })
+
+                expect(mockFunnel.reviewed).toHaveBeenCalledExactlyOnceWith(
+                    expect.objectContaining({
+                        provider: ALGO_USDC_QUOTE.provider,
+                    }),
+                )
+                expect(mockFunnel.reviewClosed).toHaveBeenCalledTimes(closed)
+            },
+        )
     })
 
     describe('insufficient balance', () => {
