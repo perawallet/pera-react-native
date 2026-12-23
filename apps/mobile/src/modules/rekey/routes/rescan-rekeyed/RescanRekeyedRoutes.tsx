@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { DelegatedSweepSelectScreen } from '../../screens/rescan-rekeyed/DelegatedSweepSelectScreen'
 
 import type { RescanRekeyedStackParamList } from './types'
@@ -24,6 +25,7 @@ const Stack = createNativeStackNavigator<RescanRekeyedStackParamList>()
 export const RescanRekeyedStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

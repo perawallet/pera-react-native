@@ -14,20 +14,17 @@ import type { ReactElement } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SwapHistoryPair } from '@perawallet/wallet-core-swaps'
-import { SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { SwapHistoryContent } from '@modules/swap/components/SwapHistoryContent'
 import { useSwapPairHistoryWidget } from '../useSwapPairHistoryWidget'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 const {
-    mockTrackEvent,
     mockSetAccountPair,
     mockSetSelectedAccountId,
     mockRequestBottomSheet,
     state,
 } = vi.hoisted(() => ({
-    mockTrackEvent: vi.fn(),
     mockSetAccountPair: vi.fn(),
     mockSetSelectedAccountId: vi.fn(),
     mockRequestBottomSheet: vi.fn(),
@@ -44,11 +41,6 @@ const {
             isEnabled: true,
         },
     },
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
 }))
 
 vi.mock('@perawallet/wallet-core-swaps', () => ({
@@ -124,7 +116,7 @@ describe('useSwapPairHistoryWidget', () => {
             isEnabled: false,
         }
 
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         expect(result.current).toMatchObject({
             pairs: [pair],
@@ -136,7 +128,7 @@ describe('useSwapPairHistoryWidget', () => {
     })
 
     it('restores the pair on the account that paid for it, leaving the selected account', () => {
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         act(() => result.current.handlePairPress(pairPaidBy('other')))
 
@@ -148,10 +140,6 @@ describe('useSwapPairHistoryWidget', () => {
             toAssetScope: null,
         })
         expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
-        expect(mockTrackEvent).toHaveBeenCalledWith(SwapEvent.SelectHistory, {
-            [AnalyticsMetadataKey.ChainId]: 'algorand',
-            [AnalyticsMetadataKey.SwapPairing]: 'ALGO/USDC',
-        })
     })
 
     it('restores a cross-chain pair with its destination network', () => {
@@ -164,7 +152,7 @@ describe('useSwapPairHistoryWidget', () => {
                 unitName: 'ETH',
             },
         } as unknown as SwapHistoryPair
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         act(() => result.current.handlePairPress(crossChain))
 
@@ -178,13 +166,10 @@ describe('useSwapPairHistoryWidget', () => {
     })
 
     it('opens the full history sheet on see all', () => {
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         act(() => result.current.handleSeeAllPress())
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(SwapEvent.HistorySeeAll, {
-            [AnalyticsMetadataKey.ChainId]: 'algorand',
-        })
         const [request] = mockRequestBottomSheet.mock.calls[0] as [
             { contents: ReactElement; options: unknown },
         ]
@@ -198,7 +183,7 @@ describe('useSwapPairHistoryWidget', () => {
     })
 
     it('names the account that paid on each chip', () => {
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         const chip = result.current.renderPair({
             item: pairPaidBy('other'),
@@ -221,7 +206,7 @@ describe('useSwapPairHistoryWidget', () => {
             assetIn: { assetId: 'usdc', ref: { ...ETH, assetId: 'usdc' } },
             assetOut: { assetId: 'eth', ref: { ...ETH, assetId: 'eth' } },
         } as unknown as SwapHistoryPair
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         const chip = result.current.renderPair({
             item: ethPair,
@@ -235,7 +220,7 @@ describe('useSwapPairHistoryWidget', () => {
             names: [{ accountId: 'main', name: 'Main' }],
             isMultiAccount: false,
         }
-        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+        const { result } = renderHook(() => useSwapPairHistoryWidget())
 
         const chip = result.current.renderPair({
             item: pairPaidBy('main'),

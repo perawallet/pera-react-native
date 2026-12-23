@@ -24,6 +24,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
 import { deferToNextCycle } from '@perawallet/wallet-core-shared'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { accountFunnel } from '@utils/accountFunnel'
 
 type UseSelectHDWalletScreenResult = {
     hdSeedGroups: HdSeedGroup[]
@@ -58,6 +59,7 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
     const handleSelectWallet = useCallback(
         async (group: HdSeedGroup) => {
             setIsSelectingWallet(true)
+            accountFunnel.started('create')
             try {
                 // Group is keyed by the bip39 seed id; siblings are the
                 // accounts already grouped under it. Compute the next free
@@ -78,6 +80,7 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
                     returnTo,
                 })
             } catch (error) {
+                accountFunnel.failed('create', error)
                 // Reveal the picker for a manual retry instead of getting stuck.
                 setAutoSelectFailed(true)
                 setIsSelectingWallet(false)
@@ -98,6 +101,7 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
 
     const handleCreateNewWallet = useCallback(() => {
         setIsCreatingWallet(true)
+        accountFunnel.started('create')
         void deferToNextCycle(async () => {
             try {
                 const newAccount = await buildHdWalletAccount({
@@ -109,6 +113,7 @@ export const useSelectHDWalletScreen = (): UseSelectHDWalletScreenResult => {
                     returnTo,
                 })
             } catch (error) {
+                accountFunnel.failed('create', error)
                 showError(error, t('onboarding.create_account.error_title'))
             } finally {
                 setIsCreatingWallet(false)

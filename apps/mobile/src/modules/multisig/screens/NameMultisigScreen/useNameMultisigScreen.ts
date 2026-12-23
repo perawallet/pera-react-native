@@ -30,13 +30,13 @@ import {
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
-import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useToast } from '@hooks/useToast'
 import { useUniqueAccountName } from '@hooks/useUniqueAccountName'
 import { useShouldPlayConfetti, useExitAccountFlow } from '@modules/onboarding'
+import { accountFunnel } from '@utils/accountFunnel'
 import { useMultisigCreationStore } from '../../hooks/useMultisigCreation'
 import type { MultisigStackParamList } from '../../routes/types'
 
@@ -87,6 +87,8 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
         scope,
     })
 
+    const method = importParams ? 'import_shared' : 'create_shared'
+
     const [accountName, setAccountName] = useState(() =>
         nextAccountName(accounts, 'shared'),
     )
@@ -108,9 +110,6 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
     const handleFinish = useCallback(async () => {
         if (isCreating) return
 
-        trackEvent(MultisigEvent.NameAccount, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
         try {
             setIsCreating(true)
 
@@ -128,6 +127,7 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
             // participants) and refuse to persist on a mismatch — a mismatch
             // means the scanned payload is corrupt or tampered with.
             if (importParams && importParams.address !== multisigAddress) {
+                accountFunnel.failed(method, null, 'invalid')
                 errorToast(
                     t('multisig.import.address_mismatch_title'),
                     t('multisig.import.address_mismatch_body'),
@@ -136,6 +136,7 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
             }
 
             if (!deviceId) {
+                accountFunnel.failed(method, null)
                 errorToast(t('errors.general.title'), t('errors.general.body'))
                 return
             }
@@ -146,6 +147,7 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 multisigAddress,
             )
             if (alreadyExists) {
+                accountFunnel.failed(method, null, 'duplicate')
                 errorToast(
                     t('multisig.name.duplicate_account_title'),
                     t('multisig.name.duplicate_account_body'),
@@ -171,7 +173,9 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
                 { version, threshold, addresses },
             )
 
-            setAccounts([...getAllAccounts(), newAccount])
+            const before = getAllAccounts()
+            setAccounts([...before, newAccount])
+            accountFunnel.added(method, adapter.chainId, before)
             setIsCreated(true)
             setSelectedAccountId(newAccount.id)
             setShouldPlayConfetti(true)
@@ -182,12 +186,14 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
             allowProgrammaticNavigation()
             exitAccountFlow()
         } catch (error) {
+            accountFunnel.failed(method, error)
             showError(error, t('multisig.name.error_title'))
         } finally {
             setIsCreating(false)
         }
     }, [
         isCreating,
+        method,
         scope,
         chainId,
         deviceId,

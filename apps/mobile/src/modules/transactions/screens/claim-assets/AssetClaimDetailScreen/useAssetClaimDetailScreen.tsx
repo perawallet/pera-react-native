@@ -22,6 +22,7 @@ import {
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { useClipboard } from '@hooks/useClipboard'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useClaimAssets } from '@modules/transactions/hooks'
@@ -91,6 +92,7 @@ export const useAssetClaimDetailScreen =
             !!request && isAssetInboxResolutionBlocked(request, 'reject')
 
         const handleAddFunds = useCallback(() => {
+            setEntryPoint('fund', 'claim_asset')
             navigate('TabBar', {
                 screen: 'Fund',
                 params: { chainId: scope.chainId },

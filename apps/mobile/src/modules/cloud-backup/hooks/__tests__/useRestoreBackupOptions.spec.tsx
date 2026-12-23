@@ -18,6 +18,12 @@ import {
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useRestoreBackupOptions } from '../useRestoreBackupOptions'
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
+
 const {
     mockRequest,
     mockShowError,
@@ -193,6 +199,11 @@ describe('useRestoreBackupOptions', () => {
         expect(mockLoggerError).toHaveBeenCalledWith(
             expect.any(String),
             expect.objectContaining({ source: 'device', error }),
+        )
+        expect(mockFunnel.started).toHaveBeenLastCalledWith('cloud_restore')
+        expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+            'cloud_restore',
+            error,
         )
     })
 

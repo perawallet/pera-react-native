@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo } from 'react'
-import { trackEvent, StakingEvent, AnalyticsMetadataKey } from '@analytics'
+import { takeEntryPoint, track } from '@perawallet/wallet-core-device'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { isIntegrityRequiredError } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -70,8 +70,9 @@ export const useStakingScreen = (): UseStakingScreenResult => {
     const isIntegrityBlocked = isError && isIntegrityRequiredError(error)
 
     useEffect(() => {
-        trackEvent(StakingEvent.Open, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
+        track('staking_open', {
+            entry_point: takeEntryPoint('staking'),
+            chain_id: scope.chainId,
         })
     }, [scope.chainId])
 
@@ -80,11 +81,7 @@ export const useStakingScreen = (): UseStakingScreenResult => {
             const url = toValidatedBrowserUrl(project.link)
             if (!url) return
 
-            trackEvent(StakingEvent.SelectProject, {
-                [AnalyticsMetadataKey.Name]: project.title,
-                [AnalyticsMetadataKey.Url]: project.link,
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
+            track('staking_project_open', { chain_id: scope.chainId })
 
             pushWebView({
                 url,

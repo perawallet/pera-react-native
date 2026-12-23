@@ -92,7 +92,6 @@ export const useVaultSecuritySettingsScreen =
         const [hasPasskeyError, setHasPasskeyError] = useState(false)
         const { status: passkeySetupStatus, enableWithPassword } =
             usePasskeyUnlockSetup({
-                screen: 'settings',
                 onEnabled: () => {
                     setPasskeyState('enabled')
                     setPasskeyPassword('')

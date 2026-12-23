@@ -15,19 +15,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import type { SwapQuote } from '@perawallet/wallet-core-swaps'
-import { SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { useSwapProviderContent } from '../useSwapProviderContent'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
-
-const { mockTrackEvent } = vi.hoisted(() => ({
-    mockTrackEvent: vi.fn(),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
-}))
 
 vi.mock('@perawallet/wallet-core-swaps', async () => ({
     sortQuotesByAmountOutDesc: (
@@ -59,7 +49,6 @@ const renderContent = (
 
 describe('useSwapProviderContent', () => {
     beforeEach(() => {
-        mockTrackEvent.mockClear()
         vi.mocked(useCurrency).mockReturnValue({
             preferredCurrency: 'USD',
             usdToPreferred: (usd: Decimal) => usd.mul(2),
@@ -72,34 +61,20 @@ describe('useSwapProviderContent', () => {
         expect(result.current.userSelection).toBe('tinyman')
     })
 
-    it('records and tracks a provider selection', () => {
+    it('records a picked provider', () => {
         const { result } = renderContent([], null)
 
         act(() => result.current.handleSelect('vestige'))
 
         expect(result.current.userSelection).toBe('vestige')
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            SwapEvent.SelectProviderRouter,
-            {
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-                [AnalyticsMetadataKey.RouterName]: 'vestige',
-            },
-        )
     })
 
-    it('tracks the auto route without a router name', () => {
+    it('records the auto route', () => {
         const { result } = renderContent([], 'vestige')
 
         act(() => result.current.handleSelect(null))
 
         expect(result.current.userSelection).toBeNull()
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            SwapEvent.SelectProviderRouter,
-            {
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-                [AnalyticsMetadataKey.RouterName]: undefined,
-            },
-        )
     })
 
     it('lists the alternatives best first, leaving out the top quote', () => {

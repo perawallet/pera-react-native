@@ -61,6 +61,15 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     },
 }))
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
         '@perawallet/wallet-core-accounts',

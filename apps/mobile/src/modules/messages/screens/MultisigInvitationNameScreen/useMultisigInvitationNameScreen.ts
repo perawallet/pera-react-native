@@ -39,6 +39,7 @@ import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useToast } from '@hooks/useToast'
 import { useUniqueAccountName } from '@hooks/useUniqueAccountName'
 import { useShouldPlayConfetti } from '@modules/onboarding'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { MessagesStackParamList } from '../../routes/types'
 
 type UseMultisigInvitationNameScreenResult = {
@@ -117,6 +118,7 @@ export const useMultisigInvitationNameScreen =
             if (isSaving) return
 
             if (!deviceId) {
+                accountFunnel.failed('import_shared', null)
                 errorToast(
                     t('multisig.invitation.title'),
                     t('multisig.invitation.accept_error'),
@@ -130,6 +132,7 @@ export const useMultisigInvitationNameScreen =
                 invitation.address,
             )
             if (alreadyExists) {
+                accountFunnel.failed('import_shared', null, 'duplicate')
                 errorToast(
                     t('multisig.invitation.title'),
                     t('multisig.invitation.already_added'),
@@ -154,6 +157,7 @@ export const useMultisigInvitationNameScreen =
                     addresses: invitation.participantAddresses,
                 })
                 if (derivedAddress !== invitation.address) {
+                    accountFunnel.failed('import_shared', null, 'invalid')
                     errorToast(
                         t('multisig.import.address_mismatch_title'),
                         t('multisig.import.address_mismatch_body'),
@@ -182,7 +186,9 @@ export const useMultisigInvitationNameScreen =
                     },
                 )
 
-                setAccounts([...getAllAccounts(), newAccount])
+                const before = getAllAccounts()
+                setAccounts([...before, newAccount])
+                accountFunnel.added('import_shared', adapter.chainId, before)
                 setSelectedAccountId(newAccount.id)
                 setShouldPlayConfetti(true)
                 successToast(
@@ -191,7 +197,8 @@ export const useMultisigInvitationNameScreen =
                 )
                 allowProgrammaticNavigation()
                 navigation.popToTop()
-            } catch {
+            } catch (error) {
+                accountFunnel.failed('import_shared', error)
                 errorToast(
                     t('multisig.invitation.title'),
                     t('multisig.invitation.accept_error'),

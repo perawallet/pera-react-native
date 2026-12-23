@@ -21,21 +21,15 @@ import {
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
-import { AnalyticsMetadataKey, HomeEvent } from '@analytics'
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { useAssetListViewStore } from '../../../hooks/useAssetListViewStore'
 import { useButtonPanel } from '../useButtonPanel'
 
 const overview = vi.hoisted(() => ({ account: null as unknown }))
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockReplace = vi.hoisted(() => vi.fn())
 const mockSetSwapAccountId = vi.hoisted(() => vi.fn())
 // Unset, Swap is on the account the panel shows.
 const swap = vi.hoisted(() => ({ accountId: null as string | null }))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 
 vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ replace: mockReplace }),
@@ -155,16 +149,14 @@ describe('useButtonPanel', () => {
         expect(result.current.canReceive).toBe(true)
     })
 
-    it('tracks swapping on algorand and opens the Swap tab', () => {
+    it('opens the Swap tab as entered from Home', () => {
         const { result } = renderHook(() => useButtonPanel())
 
         act(() => {
             result.current.handleSwap()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Swap, {
-            [AnalyticsMetadataKey.ChainId]: 'algorand',
-        })
+        expect(takeEntryPoint('swap')).toBe('home')
         expect(mockReplace).toHaveBeenCalledWith('TabBar', { screen: 'Swap' })
     })
 
@@ -223,9 +215,7 @@ describe('useButtonPanel', () => {
             result.current.handleSwap()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Swap, {
-            [AnalyticsMetadataKey.ChainId]: 'ethereum',
-        })
+        expect(takeEntryPoint('swap')).toBe('home')
         expect(mockReplace).toHaveBeenCalledWith('TabBar', {
             screen: 'Swap',
             params: {

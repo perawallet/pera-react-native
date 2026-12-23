@@ -30,7 +30,6 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { trackEvent, CardEvent } from '@analytics'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDataSigningBlocked } from '@hooks/useIsDataSigningBlocked'
@@ -108,11 +107,6 @@ export const useArc60SigningScreen = (): UseArc60SigningScreenResult => {
     )
     const isApproving = !!signingStarted
 
-    // `sourceType: 'card'` marks the first-party card-creation request (the
-    // only local producer of ARC-60 requests); dApp-originated ones come in as
-    // 'injected' / 'webview' / 'walletconnect' and must not fire card events.
-    const isCardRequest = request?.sourceType === 'card'
-
     const hasOriginMismatch = isAuthDataOriginMismatch(
         request?.authData.domain ?? '',
         request?.verifiedOrigin,
@@ -123,8 +117,6 @@ export const useArc60SigningScreen = (): UseArc60SigningScreenResult => {
         // hidden when quantum-blocked and disabled on an origin mismatch, so
         // this should be unreachable.
         if (isSigningBlocked || hasOriginMismatch || isConfirmBlocked) return
-
-        if (isCardRequest) trackEvent(CardEvent.CreateArbTxConfirm)
 
         void (async () => {
             // This screen drives the pipeline itself, so the sign-time backstop
@@ -147,7 +139,6 @@ export const useArc60SigningScreen = (): UseArc60SigningScreenResult => {
     }, [
         haptics,
         pipeline,
-        isCardRequest,
         request,
         confirmQuantumDappUsage,
         isSigningBlocked,
@@ -157,10 +148,9 @@ export const useArc60SigningScreen = (): UseArc60SigningScreenResult => {
     ])
 
     const handleReject = useCallback(() => {
-        if (isCardRequest) trackEvent(CardEvent.CreateArbTxClose)
         haptics.light()
         pipeline.fail()
-    }, [haptics, pipeline, isCardRequest])
+    }, [haptics, pipeline])
 
     const handleDetailsPress = useCallback(() => {
         navigation.navigate('Arc60SigningDetails')

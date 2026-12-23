@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
@@ -108,6 +109,7 @@ describe('useAccountSwitcherActions', () => {
             screen: 'Home',
             params: { screen: 'PeraCardAccount' },
         })
+        expect(takeEntryPoint('card')).toBe('account_switcher')
     })
 
     it('reports the card as opening in a tab only for the dashboard', () => {

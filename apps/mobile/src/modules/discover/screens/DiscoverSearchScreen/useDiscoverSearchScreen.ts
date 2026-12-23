@@ -30,11 +30,6 @@ import {
     useDebouncedValue,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import {
-    AnalyticsMetadataKey as Key,
-    DiscoverEvent,
-    trackEvent,
-} from '@analytics'
 import { toValidatedBrowserUrl } from '@modules/webview'
 import type { PWFlatListRef } from '@components/core'
 import type { FilterOption } from '@components/FilterSelection'
@@ -52,10 +47,6 @@ import {
     type RecentSearch,
 } from '../../store/useDiscoverRecentSearchesStore'
 import type { DiscoverDapp } from '../../types'
-import {
-    dappEventPayload,
-    stripUrlQueryAndHash,
-} from '../../utils/discoverAnalytics'
 import { filterDappsByQuery } from '../../utils/filterDappsByQuery'
 import { looksLikeUrl } from '../../utils/looksLikeUrl'
 import { normalizeDappUrl } from '../../utils/normalizeDappUrl'
@@ -67,8 +58,6 @@ import {
 import { dappFromUrl } from '../../utils/toDiscoverDapp'
 
 const WEB_SEARCH_URL_PREFIX = 'https://duckduckgo.com/?q='
-// Analytics never receives the searched text, only that the web search ran.
-const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 
 // Pages asked for in a row without the list gaining a row. A request can fail,
 // or bring only rows this screen drops, and either leaves the list as short as
@@ -350,26 +339,20 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
             return
         }
         pushRecent({ kind: 'url', url: typedUrl })
-        trackEvent(DiscoverEvent.SearchResultTap, dappEventPayload(dapp, null))
         // The in-app browser star toggles the typed-URL favorite.
-        openDappPage(dapp, null)
+        openDappPage(dapp, 'typed')
     }, [typedUrl, pushRecent, openDappPage])
 
     const openWebSearch = useCallback(() => {
         const url = `${WEB_SEARCH_URL_PREFIX}${encodeURIComponent(query.trim())}`
         pushRecent({ kind: 'url', url })
-        trackEvent(DiscoverEvent.SearchResultTap, WEB_SEARCH_EVENT_PAYLOAD)
         openWebPage(url)
     }, [query, pushRecent, openWebPage])
 
     const openDapp = useCallback(
         (dapp: DiscoverDapp) => {
             pushRecent({ kind: 'dapp', dapp })
-            trackEvent(
-                DiscoverEvent.SearchResultTap,
-                dappEventPayload(dapp, null),
-            )
-            openDappPage(dapp, null)
+            openDappPage(dapp, 'search')
         },
         [pushRecent, openDappPage],
     )
@@ -383,10 +366,6 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
                 name: asset.name ?? '',
                 unitName: asset.unitName ?? '',
                 logo: asset.peraMetadata?.logo ?? null,
-            })
-            trackEvent(DiscoverEvent.SearchResultTap, {
-                [Key.AssetId]: asset.assetId,
-                [Key.ChainId]: scope.chainId,
             })
             openAssetDetails(asset.assetId, scope.chainId)
         },
@@ -404,40 +383,15 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
                         WEB_SEARCH_URL_PREFIX,
                     )
                     const dapp = isWebSearch ? null : dappFromUrl(recent.url)
-                    if (isWebSearch) {
-                        trackEvent(
-                            DiscoverEvent.SearchResultTap,
-                            WEB_SEARCH_EVENT_PAYLOAD,
-                        )
-                    } else {
-                        trackEvent(
-                            DiscoverEvent.SearchResultTap,
-                            dapp === null
-                                ? {
-                                      [Key.DappUrl]: stripUrlQueryAndHash(
-                                          recent.url,
-                                      ),
-                                  }
-                                : dappEventPayload(dapp, null),
-                        )
-                    }
                     if (dapp === null) openWebPage(recent.url)
-                    else openDappPage(dapp, null)
+                    else openDappPage(dapp, 'typed')
                     return
                 }
                 case 'dapp': {
-                    trackEvent(
-                        DiscoverEvent.SearchResultTap,
-                        dappEventPayload(recent.dapp, null),
-                    )
-                    openDappPage(recent.dapp, null)
+                    openDappPage(recent.dapp, 'search')
                     return
                 }
                 case 'asset': {
-                    trackEvent(DiscoverEvent.SearchResultTap, {
-                        [Key.AssetId]: recent.ref.assetId,
-                        [Key.ChainId]: recent.ref.chainId,
-                    })
                     openAssetDetails(recent.ref.assetId, recent.ref.chainId)
                     return
                 }
@@ -456,7 +410,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
 
     const toggleFavorite = useCallback(
         (dapp: DiscoverDapp) => {
-            toggle(dapp, null)
+            toggle(dapp)
         },
         [toggle],
     )
@@ -464,7 +418,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
     const toggleTypedUrlFavorite = useCallback(() => {
         if (typedUrl === null) return
         const dapp = dappFromUrl(typedUrl)
-        if (dapp !== null) toggle(dapp, null)
+        if (dapp !== null) toggle(dapp)
     }, [typedUrl, toggle])
 
     const cancel = useCallback(() => {

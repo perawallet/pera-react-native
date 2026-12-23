@@ -19,7 +19,6 @@ import {
     type LocalAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 import { capabilityState } from '@test-utils/capability-mock'
 import { registerAlgorandAccountsAdapter } from '@test-utils/algorandAccountsAdapter'
 
@@ -52,6 +51,15 @@ const mockBuildNextHDAccount = vi.fn()
 const mockUseAllAccounts = vi.fn((): WalletAccount[] => [])
 
 const mockHasMultipleHdSeeds = vi.fn(() => false)
+
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
@@ -155,12 +163,6 @@ const setQuantumEnabled = (isEnabled: boolean): void => {
         capabilityState.turnOff('quantumAccounts')
     }
 }
-
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 
 const HD_ACCOUNT: LocalAccount = {
     id: 'hd-1',
@@ -371,7 +373,7 @@ describe('useAddAccountOptionsScreen', () => {
         })
     })
 
-    it('quantum option tracks the quantum-account press event', async () => {
+    it('quantum option reports that a quantum account was chosen', async () => {
         mockBuildSingleKeyAccount.mockResolvedValue(null)
 
         const { result } = renderHook(() => useAddAccountOptionsScreen())
@@ -384,10 +386,7 @@ describe('useAddAccountOptionsScreen', () => {
             quantumOption.onPress()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.CreateAccountQuantum,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
+        expect(mockFunnel.started).toHaveBeenCalledWith('create_quantum')
     })
 
     it('quantum option shows error toast on failure', async () => {

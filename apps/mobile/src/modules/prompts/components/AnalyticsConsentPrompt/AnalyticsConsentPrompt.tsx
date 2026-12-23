@@ -14,6 +14,7 @@ import { useCallback } from 'react'
 import { PWButton, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useAnalyticsConsent } from '@perawallet/wallet-core-settings'
+import { reportCurrentScreen } from '@routes/listeners'
 import { useStyles } from './styles'
 
 export const ANALYTICS_CONSENT_PROMPT_ID = 'analytics-consent-prompt'
@@ -29,7 +30,10 @@ export const AnalyticsConsentPrompt = () => {
     const { t } = useLanguage()
     const { setConsent } = useAnalyticsConsent()
 
-    const handleAllow = useCallback(() => setConsent('granted'), [setConsent])
+    const handleAllow = useCallback(() => {
+        setConsent('granted')
+        reportCurrentScreen()
+    }, [setConsent])
     const handleDecline = useCallback(() => setConsent('denied'), [setConsent])
 
     return (

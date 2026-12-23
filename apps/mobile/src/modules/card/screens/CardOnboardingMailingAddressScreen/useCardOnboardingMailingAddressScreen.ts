@@ -30,6 +30,7 @@ import { useCardErrorToast, useCardOnboardingRouter } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingMailingAddressScreenResult = {
@@ -123,8 +124,10 @@ export const useCardOnboardingMailingAddressScreen =
                         ? { addressLine2: values.addressLine2 }
                         : {}),
                 })
+                cardFunnel.step('mailing_address')
                 goToNextStep({ localStep: OnboardingStep.Verification })
             } catch (error) {
+                cardFunnel.failed('mailing_address', error)
                 await showError(error)
             }
         })

@@ -30,7 +30,6 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardFundingSourcePicker,
     useCardErrorToast,
@@ -50,7 +49,7 @@ export type UseStatusFundingSourceResult = {
     /** The connected account, resolved from the wallet (undefined if removed). */
     connectedAccount: Optional<WalletAccount>
     /** Opens the account picker and links the chosen account as funding source. */
-    handleConnectAccount: (source: 'connect' | 'change') => void
+    handleConnectAccount: () => void
 }
 
 /** The checklist's Connect Funds row: the chosen account and how it is picked. */
@@ -122,39 +121,28 @@ export const useStatusFundingSource = (
     // Same copy the post-signature failure shows, resolved from the same
     // error type rather than restating its keys here.
     const showCardError = useCardErrorToast()
-    const handleConnectAccount = useCallback(
-        (source: 'connect' | 'change') => {
-            trackEvent(
-                source === 'change'
-                    ? CardEvent.CreateCardChangeAccount
-                    : CardEvent.CreateConnectWallet,
-            )
-            void (async () => {
-                const account = await pickFundingSource()
-                const address = account
-                    ? cardAccountAddressOf(account, scope.chainId)
-                    : undefined
-                if (address === undefined) return
-                // Ask before the ownership signature whether the backend
-                // would even accept this address: creation links it to the
-                // Baanx user and refuses one held by someone else, which
-                // the user would otherwise hit three prompts later. An
-                // unanswerable preflight is not a refusal, so only an
-                // explicit `linked_to_other` stops the connect.
-                const link = await checkFundingAddress(address).catch(
-                    () => null,
-                )
-                if (link?.state === 'linked_to_other') {
-                    await showCardError(new CardAccountLinkedElsewhereError())
-                    return
-                }
-                trackEvent(CardEvent.CreateVerifyAccountSelect)
-                // Purely local, the card gets created and linked to this account by the Pera backend
-                setCardFundingSourceAddress(address)
-            })()
-        },
-        [pickFundingSource, checkFundingAddress, showCardError, scope.chainId],
-    )
+    const handleConnectAccount = useCallback(() => {
+        void (async () => {
+            const account = await pickFundingSource()
+            const address = account
+                ? cardAccountAddressOf(account, scope.chainId)
+                : undefined
+            if (address === undefined) return
+            // Ask before the ownership signature whether the backend
+            // would even accept this address: creation links it to the
+            // Baanx user and refuses one held by someone else, which
+            // the user would otherwise hit three prompts later. An
+            // unanswerable preflight is not a refusal, so only an
+            // explicit `linked_to_other` stops the connect.
+            const link = await checkFundingAddress(address).catch(() => null)
+            if (link?.state === 'linked_to_other') {
+                await showCardError(new CardAccountLinkedElsewhereError())
+                return
+            }
+            // Purely local, the card gets created and linked to this account by the Pera backend
+            setCardFundingSourceAddress(address)
+        })()
+    }, [pickFundingSource, checkFundingAddress, showCardError, scope.chainId])
 
     return {
         connectedAddress,

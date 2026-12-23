@@ -23,11 +23,6 @@ import {
     type ChainId,
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
-import {
-    AnalyticsMetadataKey as Key,
-    DiscoverEvent,
-    trackEvent,
-} from '@analytics'
 import type { FilterOption } from '@components/FilterSelection'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
@@ -54,22 +49,16 @@ import {
 } from '../../utils/dappDirectory'
 import { normalizeDappUrl } from '../../utils/normalizeDappUrl'
 
-// English labels go to analytics so events do not split by language.
-const SORTS: { id: DappSort; labelKey: I18nKey; analyticsName: string }[] = [
+const SORTS: { id: DappSort; labelKey: I18nKey }[] = [
     {
         id: 'popular',
         labelKey: i18nKey('discover.dapps.sort_popular'),
-        // oxlint-disable-next-line pera/no-hardcoded-ui-strings -- analytics value matching the web app's event, never shown
-        analyticsName: 'Popular',
     },
     {
         id: 'a-z',
         labelKey: i18nKey('discover.dapps.sort_alphabetical'),
-        // oxlint-disable-next-line pera/no-hardcoded-ui-strings -- analytics value matching the web app's event, never shown
-        analyticsName: 'Alphabetical (A-Z)',
     },
 ]
-const ALL_ANALYTICS_NAME = 'All'
 
 export type DappSortOption = { id: DappSort; label: string }
 
@@ -194,39 +183,13 @@ export const useDiscoverDappsScreen = (): UseDiscoverDappsScreenResult => {
     const selectChain = useCallback((id: Nullable<ChainId>) => {
         setPickedChainId(id)
         setPickedCategory(null)
-        trackEvent(DiscoverEvent.DappFilterTap, {
-            [Key.FilterName]:
-                id === null
-                    ? ALL_ANALYTICS_NAME
-                    : (chainDisplayNameOf(id) ?? id),
-            ...(id === null ? {} : { [Key.ChainId]: id }),
-        })
     }, [])
-    const selectSort = useCallback(
-        (id: DappSort) => {
-            setSort(id)
-            trackEvent(DiscoverEvent.DappFilterTap, {
-                [Key.FilterName]:
-                    SORTS.find(option => option.id === id)?.analyticsName ?? id,
-                ...(selectedChainId === null
-                    ? {}
-                    : { [Key.ChainId]: selectedChainId }),
-            })
-        },
-        [selectedChainId],
-    )
-    const selectCategory = useCallback(
-        (category: Nullable<string>) => {
-            setPickedCategory(category)
-            trackEvent(DiscoverEvent.DappCategoryTap, {
-                [Key.CategoryName]: category ?? ALL_ANALYTICS_NAME,
-                ...(selectedChainId === null
-                    ? {}
-                    : { [Key.ChainId]: selectedChainId }),
-            })
-        },
-        [selectedChainId],
-    )
+    const selectSort = useCallback((id: DappSort) => {
+        setSort(id)
+    }, [])
+    const selectCategory = useCallback((category: Nullable<string>) => {
+        setPickedCategory(category)
+    }, [])
 
     const verifiedUrls = directory.verifiedUrls
     const isVerified = useCallback(
@@ -241,27 +204,19 @@ export const useDiscoverDappsScreen = (): UseDiscoverDappsScreenResult => {
         [favorites],
     )
     const toggleFavorite = useCallback(
-        (dapp: DiscoverDapp) => toggle(dapp, selectedChainId),
-        [toggle, selectedChainId],
+        (dapp: DiscoverDapp) => toggle(dapp),
+        [toggle],
     )
     const openDapp = useCallback(
-        (dapp: DiscoverDapp) => openDappPage(dapp, selectedChainId),
-        [openDappPage, selectedChainId],
+        (dapp: DiscoverDapp) => openDappPage(dapp, 'featured'),
+        [openDappPage],
     )
     const openDetails = useCallback(
         async (item: DirectoryDapp) => {
-            const dappPayload = {
-                [Key.DappName]: item.dapp.name,
-                ...(selectedChainId === null
-                    ? {}
-                    : { [Key.ChainId]: selectedChainId }),
-            }
-            trackEvent(DiscoverEvent.DappDetailsButtonTap, dappPayload)
-            const result = await request<DappDetailsSheetResult>({
+            await request<DappDetailsSheetResult>({
                 contents: (
                     <DappDetailsSheet
                         item={item}
-                        chainId={selectedChainId}
                         isVerified={isVerified(item.dapp.url)}
                     />
                 ),
@@ -272,21 +227,14 @@ export const useDiscoverDappsScreen = (): UseDiscoverDappsScreenResult => {
                     handleOverlaysContent: true,
                 },
             })
-            if (result === undefined) {
-                trackEvent(DiscoverEvent.DetailsCloseTap, dappPayload)
-            }
         },
-        [request, selectedChainId, isVerified],
+        [request, isVerified],
     )
     const openSearch = useCallback(() => {
-        trackEvent(DiscoverEvent.SearchBarTap)
         navigation.navigate('DiscoverSearch')
     }, [navigation])
     const applyForDiscover = useCallback(() => {
         if (applyUrl === undefined) return
-        trackEvent(DiscoverEvent.ApplyForVerificationTap, {
-            [Key.Category]: 'project',
-        })
         // oxlint-disable-next-line pera/no-unvalidated-open-url -- a constant Pera URL from the chain UI
         void Linking.openURL(applyUrl)
     }, [applyUrl])

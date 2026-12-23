@@ -26,11 +26,6 @@ import {
     useCsvExportMutation,
 } from '@perawallet/wallet-core-transactions'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
-import {
-    trackEvent,
-    AccountDetailsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -135,9 +130,6 @@ export const useAccountHistoryCsvExport = ({
     const exportFrom = useCallback(
         (source: HistorySource) => {
             const isOwnScope = toScopeKey(source.scope) === scopeKey
-            trackEvent(AccountDetailsEvent.TransactionDownload, {
-                [AnalyticsMetadataKey.ChainId]: source.scope.chainId,
-            })
             // Guarding the request would silence its central toast too, so
             // the reason has to be raised here or the button would do nothing.
             if (isOwnScope && isUnavailableOnNetwork) {

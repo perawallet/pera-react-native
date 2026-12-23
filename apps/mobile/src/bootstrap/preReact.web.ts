@@ -11,6 +11,8 @@
  */
 
 import { initDecimalConfig } from '@perawallet/wallet-core-shared'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
+import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
 import { registerChainAdapters } from './chain-adapters'
@@ -28,6 +30,7 @@ export const initRuntime = (): void => {
     registerAppBottomSheets()
     registerChainAdapters()
     watchSharedStores()
+    syncAnalyticsConsent(setLateResultsAllowed)
     // Needs getProvider().deviceInfo, which only resolves after hydration.
     updateQueryHeaders()
     // Without this there is no onlineManager binding and every query treats

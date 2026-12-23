@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { trackEvent, CardEvent } from '@analytics'
 import { PWIcon } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
@@ -42,11 +41,9 @@ export const BeforeWeContinueSheet = () => {
             )}
             closeLabel={t('common.cancel.label')}
             onConfirm={() => {
-                trackEvent(CardEvent.ReportSusFileReport)
                 resolve('continue')
             }}
             onClose={() => {
-                trackEvent(CardEvent.ReportSusCancel)
                 dismiss()
             }}
             testID='report_suspicious_before_continue_sheet'

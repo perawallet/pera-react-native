@@ -27,7 +27,6 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import { nativeAssetFor, useAssetsQuery } from '@perawallet/wallet-core-assets'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { useSpendableBalanceQuery } from '@perawallet/wallet-core-transactions'
 import {
     canSwapCrossChain,
@@ -35,6 +34,7 @@ import {
     peraFeeInSourceAsset,
     pickBestByAmountOut,
     swapAdapterFor,
+    swapFunnel,
     swapPayoutAddressOn,
     useSwapAccount,
     useSwapFeeReservesQuery,
@@ -112,7 +112,6 @@ type UseSwapFormResult = {
     handleRetryQuote: () => void
     handleUseMinimum: () => void
     handlePayAmountChange: (amount: Nullable<Decimal>) => void
-    handlePayAmountFocus: () => void
     handleSwapDirection: () => void
     handleMaxPress: () => void
     handleOpenPayAssetSelection: () => void
@@ -416,6 +415,11 @@ export const useSwapForm = (
         enteredAmount.amount === payAmount &&
         enteredAmount.assetId === fromAsset
     useHapticOnCrossing(isInsufficientByEntry, haptics.error)
+    useEffect(() => {
+        if (hasInsufficientBalance) {
+            swapFunnel.blocked(scope.chainId, 'insufficient_balance')
+        }
+    }, [hasInsufficientBalance, scope.chainId])
 
     const canSwap = useMemo(
         () =>
@@ -434,19 +438,16 @@ export const useSwapForm = (
             isPercentageFillRef.current = false
             setPayAmount(amount)
             setEnteredAmount({ amount, assetId: fromAsset })
+            if (amount?.greaterThan(0)) {
+                swapFunnel.amountEntered(scope.chainId, 'typed')
+            }
             if (!isDecimalEqual(amount, quotedAmount)) {
                 resetQuotes()
                 setReceiveAmount(null)
             }
         },
-        [quotedAmount, resetQuotes, fromAsset],
+        [quotedAmount, resetQuotes, fromAsset, scope.chainId],
     )
-
-    const handlePayAmountFocus = useCallback(() => {
-        trackEvent(SwapEvent.EnterNumbers, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
-    }, [scope.chainId])
 
     const flipUnavailableReason =
         !isCrossChain || sourceChainIds.includes(receiveScope.chainId)
@@ -510,11 +511,15 @@ export const useSwapForm = (
         )
     }, [infoToast, t, payAsset, fromAsset])
 
-    const fillMinimum = useCallback((amount: Decimal) => {
-        shouldReopenConfirmRef.current = false
-        isPercentageFillRef.current = false
-        setPayAmount(amount)
-    }, [])
+    const fillMinimum = useCallback(
+        (amount: Decimal) => {
+            shouldReopenConfirmRef.current = false
+            isPercentageFillRef.current = false
+            setPayAmount(amount)
+            swapFunnel.amountEntered(scope.chainId, 'minimum')
+        },
+        [scope.chainId],
+    )
     const {
         liftToMinimum,
         canUseMinimum,
@@ -559,12 +564,17 @@ export const useSwapForm = (
                 return
             }
             isPercentageFillRef.current = true
+            swapFunnel.amountEntered(
+                scope.chainId,
+                percentage === 100 ? 'max' : 'percent',
+            )
             setPayAmount(
                 baseUnitsToDisplayUnits(amount, payAsset?.decimals ?? 0),
             )
         },
         [
             selectedAddress,
+            scope.chainId,
             fromAsset,
             payAsset,
             payAssetBalance,
@@ -678,10 +688,6 @@ export const useSwapForm = (
     )
 
     const handleOpenPayAssetSelection = useCallback(async () => {
-        trackEvent(SwapEvent.SelectFromToken, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            [AnalyticsMetadataKey.AssetId]: fromAsset,
-        })
         const selection = await requestBottomSheet<SwapAssetSelection>({
             contents: (
                 <SwapAssetSelectionContent
@@ -706,15 +712,10 @@ export const useSwapForm = (
         scope,
         toAsset,
         receiveScope.chainId,
-        fromAsset,
         applyPaySelection,
     ])
 
     const handleOpenReceiveAssetSelection = useCallback(async () => {
-        trackEvent(SwapEvent.SelectToToken, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            [AnalyticsMetadataKey.AssetId]: toAsset,
-        })
         const selection = await requestBottomSheet<SwapAssetSelection>({
             contents: (
                 <SwapAssetSelectionContent
@@ -747,7 +748,6 @@ export const useSwapForm = (
         scope,
         fromAsset,
         setToAsset,
-        toAsset,
         resetQuotes,
         applyPaySelection,
     ])
@@ -755,11 +755,6 @@ export const useSwapForm = (
     const handleOpenProvider = useCallback(async () => {
         if (!canChooseProvider) return
 
-        trackEvent(SwapEvent.SelectProviderOpen, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            [AnalyticsMetadataKey.RouterName]:
-                selectedProviderName ?? undefined,
-        })
         const result = await requestBottomSheet<SwapProviderResult>({
             contents: (
                 <SwapProviderContent
@@ -803,9 +798,6 @@ export const useSwapForm = (
             return
         }
 
-        trackEvent(SwapEvent.ConfirmSwapButton, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         // Signing runs while this sheet is open; a Bluetooth Ledger in the
         // extension popup can't sign, and this lets its tab reopen the swap.
         if (
@@ -830,6 +822,7 @@ export const useSwapForm = (
                 payAmount: payAmount.toFixed(),
             })
         }
+        swapFunnel.reviewed(selectedQuote)
         let result: Optional<SwapConfirmationResult>
         isConfirmInFlightRef.current = true
         setIsConfirming(true)
@@ -854,6 +847,7 @@ export const useSwapForm = (
             isConfirmInFlightRef.current = false
             setIsConfirming(false)
         }
+        if (!result) swapFunnel.reviewClosed()
         if (!result || result.kind === 'cancelled') return
         if (result.kind === 'stale-quote') {
             // The quote outlived its TTL (e.g. the app sat offline between
@@ -947,7 +941,7 @@ export const useSwapForm = (
 
     const handleOpenConfig = useCallback(async () => {
         const result = await requestBottomSheet<SwapConfigurationResult>({
-            contents: <SwapConfigurationContent scope={scope} />,
+            contents: <SwapConfigurationContent />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
@@ -965,7 +959,6 @@ export const useSwapForm = (
         }
     }, [
         requestBottomSheet,
-        scope,
         setSlippage,
         setIsLocalCurrencyInput,
         applyPercentageAmount,
@@ -999,7 +992,6 @@ export const useSwapForm = (
         isLocalCurrencyInput,
         handleRetryQuote: refreshQuotes,
         handlePayAmountChange,
-        handlePayAmountFocus,
         handleSwapDirection,
         handleMaxPress,
         canUseMinimum,

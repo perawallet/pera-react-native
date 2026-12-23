@@ -28,7 +28,7 @@ const account = (id: string): WalletAccount =>
     }) as unknown as WalletAccount
 
 /** One extension page: its own copy of every store module, over the shared chrome.storage. */
-const openPage = async () => {
+const openPage = async (beforeListening = () => {}) => {
     vi.resetModules()
     const keyValueStorage = new ChromeKeyValueStorageService()
     await keyValueStorage.hydrate()
@@ -52,6 +52,7 @@ const openPage = async () => {
         await import('@perawallet/wallet-core-settings')
     const { watchSharedStores } = await import('../watchSharedStores.web')
     await accounts.rehydrateAccountsStore()
+    beforeListening()
     const stop = watchSharedStores()
     const store = accounts.useAccountsStore
     return {
@@ -129,6 +130,17 @@ describe('watchSharedStores', () => {
         expect(tab.tombstones.getState().tombstones).toHaveLength(1)
         expect(tab.refreshSharedKeys).toHaveBeenCalledOnce()
         expect(popup.refreshSharedKeys).not.toHaveBeenCalled()
+    })
+
+    it('picks up a setting changed while the page was starting', async () => {
+        const { popup } = await openTabAndPopup()
+        popup.settings.getState().setPreference('seen', true)
+
+        const late = await openPage(() =>
+            popup.settings.getState().setPreference('seen', false),
+        )
+
+        expect(late.settings.getState().getPreference('seen')).toBe(false)
     })
 
     it('does not bring accounts back after the popup deletes all data', async () => {

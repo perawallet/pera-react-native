@@ -50,15 +50,8 @@ import {
     isPeraServiceUnavailableError,
     PeraServiceUnavailableError,
 } from '@perawallet/wallet-core-shared'
-import { AccountDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 import { buildRecordListRows } from '@modules/transactions/utils/transactionListRows'
 import { useAssetListViewStore } from '../../../hooks/useAssetListViewStore'
-
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 
 const mockRequestBottomSheet = vi.fn()
 const mockRequestByType = vi.fn()
@@ -605,10 +598,6 @@ describe('useAccountHistory', () => {
             expect(result.current.activeFilter).toBe(
                 TransactionFilter.Yesterday,
             )
-            expect(mockTrackEvent).toHaveBeenCalledWith(
-                AccountDetailsEvent.TransactionFilter,
-                { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-            )
         })
 
         it('says nothing matches, rather than that there are no transactions, while a filter is on', async () => {
@@ -1076,7 +1065,7 @@ describe('useAccountHistory', () => {
         expect(mockFetchNextPage).toHaveBeenCalledTimes(1)
     })
 
-    it("tracks filtering and downloading on an Ethereum account's chain", async () => {
+    it("filters and downloads on an Ethereum account's chain", async () => {
         registerEthereumChain()
         const address = `0x${'c'.repeat(40)}`
         vi.mocked(useSelectedAccount).mockReturnValue({
@@ -1128,21 +1117,13 @@ describe('useAccountHistory', () => {
             result.current.handleExportCsv()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AccountDetailsEvent.TransactionFilter,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AccountDetailsEvent.TransactionDownload,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
         expect(mockExportCsv).toHaveBeenCalledWith({
             accountAddress: address,
             dateRange: { startDate: expect.any(String), endDate: undefined },
         })
     })
 
-    it('offers types on Ethereum, filters its records by the picked one and tracks it', async () => {
+    it('offers types on Ethereum, filters its records by the picked one', async () => {
         registerEthereumChain()
         vi.mocked(useSelectedAccount).mockReturnValue({
             id: 'eth',
@@ -1166,13 +1147,6 @@ describe('useAccountHistory', () => {
         ).toBeNull()
         expect(useTransactionRecordsQuery).toHaveBeenLastCalledWith(
             expect.objectContaining({ historyType: 'swaps' }),
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            AccountDetailsEvent.TransactionFilter,
-            {
-                [AnalyticsMetadataKey.ChainId]: 'ethereum',
-                [AnalyticsMetadataKey.TransactionType]: 'swaps',
-            },
         )
     })
 
@@ -1315,10 +1289,6 @@ describe('useAccountHistory', () => {
             expect(mockExportCsv).toHaveBeenCalledWith({
                 accountAddress: ACCOUNT_ADDRESS,
             })
-            expect(mockTrackEvent).toHaveBeenCalledWith(
-                AccountDetailsEvent.TransactionDownload,
-                { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-            )
         })
 
         it('limits the export to the period the history is filtered to', async () => {

@@ -441,7 +441,7 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
         // The session key never reaches the record — it lives in the
         // keystore behind `secretRef`.
         expect(stored[0].accounts).toEqual([addressOf(SIGNING_ACCOUNT)])
-        expectFlowEvents(analytics, 'walletConnectApprove', 'algorand')
+        expectFlowEvents(analytics, 'dappApprove', 'algorand')
     })
 
     it('Given a v2 URI arrives at the deeplink front door, when the dApp proposes, then the approval sheet opens and the session is persisted', async () => {
@@ -639,7 +639,7 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
         // stops a late `session_request` popping a ghost approval sheet.
         expect(connector.transportCloseCalls).toBe(1)
         expect(connector.approveSessionCalls).toHaveLength(0)
-        expectFlowEvents(analytics, 'walletConnectReject', 'algorand')
+        expectFlowEvents(analytics, 'dappReject', 'algorand')
     })
 
     it('Given an approved session, when it is revoked through the registry, then the peer is killed and the record is gone', async () => {
@@ -938,7 +938,7 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
                 ),
             ).toBe(true)
             expect(connector.rejectRequestCalls).toHaveLength(0)
-            expectFlowEvents(analytics, 'walletConnectConfirm', 'algorand')
+            expectFlowEvents(analytics, 'dappSign', 'algorand')
         })
 
         it('Given a session approved for an account the wallet holds, when the user rejects the requested signature, then the peer is rejected and the decline is tracked on algorand', async () => {
@@ -988,7 +988,7 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
                 { timeout: 15_000 },
             )
             expect(connector.approveRequestCalls).toHaveLength(0)
-            expectFlowEvents(analytics, 'walletConnectDecline', 'algorand')
+            expectFlowEvents(analytics, 'dappDecline', 'algorand')
         })
 
         it("Given a dApp names the wallet's account as the authority for a sender the wallet doesn't hold, when the user confirms, then the peer is answered with the transaction signed by that authority", async () => {

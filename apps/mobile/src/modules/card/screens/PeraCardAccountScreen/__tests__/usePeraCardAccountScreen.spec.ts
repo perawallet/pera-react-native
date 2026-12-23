@@ -13,6 +13,15 @@
 import { act, renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+const mockFunnel = vi.hoisted(() => ({
+    issuanceRead: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
+vi.mock('../../../hooks/useReportCardOpen', () => ({
+    useReportCardOpen: vi.fn(),
+}))
+
 const mockState = vi.hoisted(() => ({
     connectedAddress: null as string | null,
     accounts: [] as Array<{
@@ -183,6 +192,12 @@ describe('usePeraCardAccountScreen', () => {
     // Every Baanx query on this screen 401s once the token dies, so the shell
     // must watch the session instead of rendering persisted card state over
     // empty data.
+    it('hands the issuance state to analytics', () => {
+        renderHook(() => usePeraCardAccountScreen())
+
+        expect(mockFunnel.issuanceRead.mock.calls).toEqual([['READY']])
+    })
+
     it('mounts the session guard', () => {
         renderHook(() => usePeraCardAccountScreen())
 

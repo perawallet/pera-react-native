@@ -1,7 +1,7 @@
 export const build = async (phrase: string) => {
     const seed = seedFromMnemonic(phrase)
     logger.error('import failed ' + seed)
-    trackEvent(`import ${seed}`)
+    track(`import ${seed}`)
     analytics.logEvent('import', { note: `seed ${seed}` })
     logger.error('x', { details: JSON.stringify(seed) })
     logger.error('y', { value: seed || 'none' })

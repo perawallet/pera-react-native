@@ -19,7 +19,6 @@ import {
     useVerifyPasswordResetMutation,
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCountdown } from '@hooks/useCountdown'
@@ -94,7 +93,6 @@ export const useCardForgotPasswordVerifyScreen =
             // can't race the verification of the one being checked. The
             // cooldown re-arms only when the send succeeds.
             if (requestReset.isPending || verifyReset.isPending) return
-            trackEvent(CardEvent.RecoverResetRequestCode)
             setHasCodeError(false)
             requestResetAsync({ email })
                 .then(() => restart())
@@ -119,7 +117,6 @@ export const useCardForgotPasswordVerifyScreen =
                 if (isVerifyingRef.current) return
                 const value = (submittedCode ?? code).trim()
                 if (value.length !== CARD_VERIFICATION_CODE_LENGTH) return
-                trackEvent(CardEvent.RecoverResetVerifyCode)
                 isVerifyingRef.current = true
                 const verify = async () => {
                     try {

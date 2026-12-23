@@ -17,13 +17,7 @@ import {
     withBackupMnemonicIndices,
 } from '@perawallet/wallet-core-backup'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBackupCredentialsSheet } from '../useBackupCredentialsSheet'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 const BACKUP_ID = 'did:pera:CREDENTIALADDRESS'
 const SALT = 'q311Z4ReDNWpMVuH8XdvSw=='
@@ -137,14 +131,11 @@ describe('useBackupCredentialsSheet', () => {
         expect(Array.from(retained)).toEqual([0, 0, 0])
     })
 
-    test('handleStore tracks the store tap and resolves the sheet with store', async () => {
+    test('handleStore resolves the sheet with store', async () => {
         const { result } = renderHook(() => useBackupCredentialsSheet())
 
         result.current.handleStore()
 
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.CredentialsStore,
-        )
         expect(mockResolve).toHaveBeenCalledWith('store')
         await waitFor(() =>
             expect(result.current.passphraseStatus).toBe('ready'),

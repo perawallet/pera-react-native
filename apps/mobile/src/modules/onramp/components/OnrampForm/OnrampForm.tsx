@@ -11,8 +11,6 @@
  */
 
 import { PWButton, PWScrollView, PWText, PWView } from '@components/core'
-import { OnrampEvent } from '@analytics'
-import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { RampPair, RampToken } from '@perawallet/wallet-core-onramp'
@@ -66,15 +64,11 @@ export const OnrampForm = ({
         handleMaxPress,
     } = useOnrampForm(selectedPair, onNavigateToHistory, isActive)
 
-    const trackOnrampEvent = useTrackOnrampEvent()
-
     const handleOpenSource = () => {
-        trackOnrampEvent(OnrampEvent.TopCurrencyTap)
         void handleOpenSourceSelection()
     }
 
     const handleOpenDestination = () => {
-        trackOnrampEvent(OnrampEvent.BottomCurrencyTap)
         void handleOpenDestinationSelection()
     }
 

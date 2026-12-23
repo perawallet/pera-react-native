@@ -25,7 +25,6 @@ import {
 } from '@perawallet/wallet-core-contacts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-import { trackEvent, ContactsEvent } from '@analytics'
 import { bottomSheetNotifier } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -62,7 +61,6 @@ export const useAddContactForm = (): UseAddContactFormResult => {
 
             const contact = contactFromFormValues(data)
             addContact(contact)
-            trackEvent(ContactsEvent.Add)
             // From the Send flow this runs inside a sheet, which covers the
             // root notifier; the sheet's own one is null when no sheet is up.
             successToast(

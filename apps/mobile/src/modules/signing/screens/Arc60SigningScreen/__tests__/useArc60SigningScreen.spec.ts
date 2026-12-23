@@ -18,16 +18,9 @@ import type {
 } from 'react-native'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AppError, PeraNetworkError } from '@perawallet/wallet-core-shared'
-import { CardEvent } from '@analytics'
 import { registerAlgorandReviewerAdapter } from '@test-utils/reviewerChainAdapter'
 import { measureFittingReview } from '@test-utils/review-scroll'
 import { useArc60SigningScreen } from '../useArc60SigningScreen'
-
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
 
 const mockNavigate = vi.fn()
 vi.mock('@react-navigation/native', () => ({
@@ -155,33 +148,12 @@ describe('useArc60SigningScreen', () => {
         expect(result.current.errorMessage).toBe('errors.general.body')
     })
 
-    it('tracks card events only for card-originated (sourceType card) requests', async () => {
-        mockPipeline.currentRequest = {
-            id: 'req-1',
-            type: 'auth-data',
-            sourceType: 'card',
-            authData: { signer: 'ADDR', domain: 'example.com' },
-        }
-        const { result } = renderScreen()
-
-        await act(async () => {
-            result.current.handleApprove()
-        })
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            CardEvent.CreateArbTxConfirm,
-        )
-
-        act(() => {
-            result.current.handleReject()
-        })
-        expect(mockTrackEvent).toHaveBeenCalledWith(CardEvent.CreateArbTxClose)
-    })
-
-    it('does not track card events for dApp-originated requests', async () => {
+    it('approves and rejects a dApp request', async () => {
         mockPipeline.currentRequest = {
             id: 'req-1',
             type: 'auth-data',
             sourceType: 'walletconnect',
+            chainId: 'algorand',
             authData: { signer: 'ADDR', domain: 'example.com' },
         }
         const { result } = renderScreen()
@@ -191,7 +163,6 @@ describe('useArc60SigningScreen', () => {
             result.current.handleReject()
         })
 
-        expect(mockTrackEvent).not.toHaveBeenCalled()
         expect(mockPipeline.next).toHaveBeenCalledTimes(1)
         expect(mockPipeline.fail).toHaveBeenCalledTimes(1)
         expect(mockHaptics.medium).toHaveBeenCalledTimes(1)

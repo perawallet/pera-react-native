@@ -40,7 +40,6 @@ type SwapAmountSectionPayProps = SwapAmountSectionBaseProps & {
     balance: Nullable<Decimal>
     amount: Nullable<Decimal>
     onAmountChange: (amount: Nullable<Decimal>) => void
-    onAmountFocus?: () => void
     onAssetPress: () => void
     isLocalCurrencyInput?: boolean
     localCurrencySymbol?: string
@@ -82,7 +81,6 @@ export const SwapAmountSection = (props: SwapAmountSectionProps) => {
     const isNativeAsset = isNativeAssetId(scope.chainId, assetId)
     const isLoading = receiveProps?.isLoading ?? false
     const onAmountChange = payProps?.onAmountChange
-    const onAmountFocus = payProps?.onAmountFocus
     const isLocalCurrencyInput = payProps?.isLocalCurrencyInput ?? false
     const localCurrencySymbol = payProps?.localCurrencySymbol
     const fiatToAsset = payProps?.fiatToAsset
@@ -105,7 +103,6 @@ export const SwapAmountSection = (props: SwapAmountSectionProps) => {
         assetId,
         amount,
         onAmountChange,
-        onAmountFocus,
         isLocalCurrencyInput,
         fiatToAsset,
         assetToFiat,

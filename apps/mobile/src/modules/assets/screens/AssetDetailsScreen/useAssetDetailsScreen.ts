@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
     canHideHolding,
     useAccountAssetBalanceQuery,
@@ -36,7 +36,6 @@ import {
     useSelectedScope,
 } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, AssetDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 import type { PWDropdownItem } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { chainUiFor } from '@modules/chain-ui'
@@ -133,18 +132,6 @@ export const useAssetDetailsScreen = ({
     const isNetworkLineVisible = useAccountHoldingSources(account).length > 1
     // Market data comes from the chain's pricing; without it the tab would only ever be empty.
     const isMarketsTabVisible = useChainCapability(chainId, 'pricing')
-
-    // Screen-view tracking (screen_asset_detail) is centralized in the
-    // navigator's screenListeners (see routes/listeners.ts). This effect only
-    // fires the asset-specific "Show" event, which carries the asset id.
-    useEffect(() => {
-        if (assetId && !isCollectible) {
-            trackEvent(AssetDetailsEvent.Show, {
-                [AnalyticsMetadataKey.AssetId]: assetId,
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
-        }
-    }, [assetId, chainId, isCollectible])
 
     const { t } = useLanguage()
     const { data: holding } = useAccountAssetBalanceQuery(

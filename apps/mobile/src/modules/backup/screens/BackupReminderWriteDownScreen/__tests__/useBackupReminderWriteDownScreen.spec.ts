@@ -26,11 +26,6 @@ vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({ params: { address: 'ADDR' } }),
 }))
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    OnboardingEvent: { UnderstandPassphrase: 'understand_passphrase' },
-}))
-
 vi.mock('@hooks/useLanguage')
 
 const PASSPHRASE_ACCOUNT = { id: 'passphrase-account' }

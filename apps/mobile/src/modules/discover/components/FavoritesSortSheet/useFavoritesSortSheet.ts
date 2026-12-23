@@ -11,8 +11,6 @@
  */
 
 import { useCallback } from 'react'
-import { DiscoverEvent, trackEvent } from '@analytics'
-import { AnalyticsMetadataKey as Key } from '@analytics/events/metadata-keys'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import type { FavoritesSort } from '../../store/useDiscoverFavoritesStore'
@@ -37,9 +35,6 @@ export const useFavoritesSortSheet = (): UseFavoritesSortSheetResult => {
     const select = useCallback(
         (value: FavoritesSort) => {
             setSort(value)
-            trackEvent(DiscoverEvent.FavoritesSortSelect, {
-                [Key.FilterName]: value,
-            })
             dismiss()
         },
         [setSort, dismiss],

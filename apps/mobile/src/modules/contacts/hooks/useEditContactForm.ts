@@ -32,7 +32,6 @@ import { useToast } from '@hooks/useToast'
 import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
 import { useIsContactBackedUp } from '@modules/cloud-backup'
-import { trackEvent, ContactsEvent } from '@analytics'
 import { contactFamilyOf } from '../utils/contactFamily'
 import { useContactForm, type UseContactFormResult } from './useContactForm'
 
@@ -108,7 +107,6 @@ export const useEditContactForm = (): UseEditContactFormResult => {
             }
             try {
                 editContact(targetId, contact)
-                trackEvent(ContactsEvent.Edit)
             } catch (e) {
                 if (e instanceof ContactNotFoundError) {
                     // The contact was removed (e.g. on another device)
@@ -186,7 +184,6 @@ export const useEditContactForm = (): UseEditContactFormResult => {
             // remove — don't report a Delete that didn't happen or clear a
             // selection we never owned.
             if (deleteContact(targetId)) {
-                trackEvent(ContactsEvent.Delete)
                 setSelectedContact(null)
             }
             navigation.replace('Contacts')

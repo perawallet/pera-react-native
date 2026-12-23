@@ -12,6 +12,7 @@
 
 import { useCallback } from 'react'
 import type { Maybe, Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { track } from '@perawallet/wallet-core-device'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
     MULTISIG_DECLINED_NOTIFICATION_TYPE,
@@ -104,6 +105,10 @@ export const useHandleMultisigNotification =
         const handleMultisigNotification = useCallback(
             (kind: MultisigIntentKind, accountAddress: Maybe<string>) => {
                 if (!canUseMultisig) return
+                track('app_entry', {
+                    entry_point: 'notification',
+                    target: 'account',
+                })
                 // Switch to the Inbox tab first so the user lands there while
                 // we fetch. Nested-navigator targeting (`params.screen`) is
                 // required because the `initialTab` route param is only read by

@@ -15,8 +15,6 @@ import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
-import { OnrampEvent } from '@analytics'
-import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import type {
     OnrampStatus,
     RampHistoryItem,
@@ -61,13 +59,6 @@ export const OnrampHistoryContent = ({
         ItemSeparator,
     } = useOnrampHistory(isActive)
 
-    const trackOnrampEvent = useTrackOnrampEvent()
-
-    const handleFilterPress = (value: Nullable<OnrampStatus>) => {
-        trackOnrampEvent(OnrampEvent.HistoryCategoryTap)
-        setStatusFilter(value)
-    }
-
     const renderFilters = () => (
         <FilterSelection<Nullable<OnrampStatus>>
             options={STATUS_FILTER_VALUES.map(value => ({
@@ -79,7 +70,7 @@ export const OnrampHistoryContent = ({
                 testID: `onramp-history-filter-${value ?? 'all'}`,
             }))}
             selectedValue={statusFilter}
-            onSelect={handleFilterPress}
+            onSelect={setStatusFilter}
             contentContainerStyle={styles.filterContent}
         />
     )

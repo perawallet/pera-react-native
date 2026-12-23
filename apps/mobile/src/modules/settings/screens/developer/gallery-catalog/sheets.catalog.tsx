@@ -579,13 +579,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapScopePreview>
-                                    {scope => (
-                                        <SwapConfigurationContent
-                                            scope={scope}
-                                        />
-                                    )}
-                                </SwapScopePreview>
+                                <SwapConfigurationContent />
                             </GallerySheetBoundary>
                         ),
                         options: { enablePanDownToClose: true },
@@ -942,10 +936,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ExportShareAccountContent
-                                    accountAddress={A}
-                                    chainId={ALGORAND_CHAIN_ID}
-                                />
+                                <ExportShareAccountContent accountAddress={A} />
                             </GallerySheetBoundary>
                         ),
                         options: {

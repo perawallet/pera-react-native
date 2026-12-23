@@ -243,6 +243,8 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       union, and a `SigningScheme` if it signs on a new curve.
 - [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
       address shape the phishing list keeps and whether letter case counts in it.
+- [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so
+      its addresses stay out of error summaries.
 
 **The package**
 
@@ -292,8 +294,6 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`),
       `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`) and
       `lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.ts` (the family's terms).
-- [ ] `.oxlintrc.json` and `packages/devtools/oxlint/rules/hd-derive-claimed.js`: the package's key
-      derivation file.
 
 **CI and tests**
 

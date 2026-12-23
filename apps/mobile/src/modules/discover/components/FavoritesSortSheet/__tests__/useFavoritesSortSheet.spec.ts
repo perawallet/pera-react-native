@@ -12,7 +12,6 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useDiscoverFavoritesFilterStore } from '../../../store/useDiscoverFavoritesFilterStore'
 import { useFavoritesSortSheet } from '../useFavoritesSortSheet'
 
@@ -20,10 +19,6 @@ const dismiss = vi.fn()
 vi.mock('@modules/bottom-sheet', async () => ({
     ...(await vi.importActual('@modules/bottom-sheet')),
     useBottomSheetResult: () => ({ resolve: vi.fn(), dismiss }),
-}))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual('@analytics')),
-    trackEvent: vi.fn(),
 }))
 
 describe('useFavoritesSortSheet', () => {
@@ -42,16 +37,12 @@ describe('useFavoritesSortSheet', () => {
         expect(result.current.selected).toBe('recent')
     })
 
-    it('sets the sort, tracks it and closes', () => {
+    it('sets the sort and closes', () => {
         const { result } = renderHook(() => useFavoritesSortSheet())
 
         act(() => result.current.select('visits'))
 
         expect(useDiscoverFavoritesFilterStore.getState().sort).toBe('visits')
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.FavoritesSortSelect,
-            { filter_name: 'visits' },
-        )
         expect(dismiss).toHaveBeenCalled()
     })
 })

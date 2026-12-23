@@ -34,6 +34,11 @@ import {
     type UseAccountOverviewModalResult,
 } from '../AccountOverviewModalContext'
 
+const mockBalanceSeen = vi.hoisted(() => vi.fn())
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: { balanceSeen: mockBalanceSeen },
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
         await importOriginal<
@@ -338,6 +343,48 @@ describe('useAccountOverviewHeader', () => {
         )
 
         expect(result.current.canSign).toBe(false)
+    })
+
+    describe('reporting that the wallet holds money', () => {
+        const render = async (canSign: boolean, algo: string, eth: string) => {
+            registerEthereumChain()
+            const { useCanSignOnAnyChain } =
+                await import('@perawallet/wallet-core-accounts')
+            vi.mocked(useCanSignOnAnyChain).mockReturnValue(canSign)
+            await twoChainTotals(
+                { nativeValue: new Decimal(algo), fiatValue: new Decimal(0) },
+                { nativeValue: new Decimal(eth), fiatValue: new Decimal(0) },
+            )
+            renderHook(() => useAccountOverviewHeader(twoChainAccount, false), {
+                wrapper,
+            })
+        }
+
+        it('names the chain that holds a balance', async () => {
+            await render(true, '0', '1.5')
+
+            expect(mockBalanceSeen.mock.calls).toEqual([['ethereum']])
+        })
+
+        it('says nothing for coins on a test network', async () => {
+            act(() => useNetworkStore.getState().setMode('developer'))
+
+            await render(true, '5', '1.5')
+
+            expect(mockBalanceSeen).not.toHaveBeenCalled()
+        })
+
+        it('says nothing while every balance is zero', async () => {
+            await render(true, '0', '0')
+
+            expect(mockBalanceSeen).not.toHaveBeenCalled()
+        })
+
+        it('says nothing for an account that cannot sign', async () => {
+            await render(false, '5', '1.5')
+
+            expect(mockBalanceSeen).not.toHaveBeenCalled()
+        })
     })
 
     it("shows the account's fiat total across its chains", async () => {

@@ -10,9 +10,10 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import {
+    useFocusEffect,
     useNavigation,
     useRoute,
     type RouteProp,
@@ -33,12 +34,13 @@ import {
     isCardOutcomeUnknown,
     useCardUsdcCreditQuery,
 } from '@perawallet/wallet-core-card'
+import { watchConsent } from '@perawallet/wallet-core-device'
 import {
     i18nKey,
     type ChainId,
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
-import { swapRate } from '@perawallet/wallet-core-swaps'
+import { swapFunnel, swapRate } from '@perawallet/wallet-core-swaps'
 import {
     logger,
     type Maybe,
@@ -46,11 +48,11 @@ import {
     baseUnitsToDisplayUnits,
 } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
-import { trackEvent, CardEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
 import { formatSwapFee } from '@modules/swap'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import {
     useCardErrorToast,
@@ -227,6 +229,21 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             enabled: usdcAssetId !== null,
         })
 
+    // The swap earns the same fee here as on the Swap tab, so it reports the
+    // same steps; the quote is on screen as soon as it arrives.
+    useFocusEffect(
+        useCallback(() => {
+            swapFunnel.open('card_add_funds', scope.chainId)
+            return swapFunnel.leave
+        }, [scope.chainId]),
+    )
+    const hasReviewedRef = useRef(false)
+    useEffect(() => {
+        if (!quote || hasReviewedRef.current) return
+        hasReviewedRef.current = true
+        swapFunnel.reviewed(quote)
+    }, [quote])
+
     const payDisplay = useMemo(() => {
         if (!quote?.amountIn) return EMPTY_VALUE
         return formatAssetAmount(quote.amountIn, {
@@ -283,6 +300,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
         [quote],
     )
 
+    // Whether the deposit under way still has the consent it began with.
+    const hasConsentHeldRef = useRef(watchConsent())
     // Moves the swapped USDC onto the card. The swap pays the linked account,
     // so wait for the credit to show on chain and deposit exactly that.
     const depositCredit = useCallback(async () => {
@@ -301,6 +320,7 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             creditedRef.current = credited
             const amount = baseUnitsToDisplayUnits(credited, usdcDecimals)
             await deposit({ account, amount })
+            if (hasConsentHeldRef.current()) cardFunnel.depositCompleted('swap')
             playSuccess()
             successToast(
                 t('peraCard.add_funds.deposit_success_title'),
@@ -314,6 +334,8 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
             // funds are on the card now, so land the user back there.
             navigation.pop(2)
         } catch (error) {
+            if (hasConsentHeldRef.current())
+                cardFunnel.depositFailed('swap', error)
             // The swap already went through: leave the user on a screen that
             // says so and offers the deposit alone. A declined signing review
             // is a normal action and gets no toast.
@@ -343,19 +365,18 @@ export const useCardConfirmSwapScreen = (): UseCardConfirmSwapScreenResult => {
     ])
 
     const handleRetryDeposit = useCallback(() => {
+        hasConsentHeldRef.current = watchConsent()
         void depositCredit()
     }, [depositCredit])
 
     const handleConfirm = useCallback(() => {
-        // Design allows `card_getUSDC_confirm` for this screen too, but the
-        // Get-USDC flow isn't built — this screen is only reachable from Add Funds.
-        trackEvent(CardEvent.AddFundsConfirm)
         const run = async () => {
             if (accountAddress) {
                 balanceBeforeRef.current = await readUsdcBalance(accountAddress)
             }
             creditedRef.current = null
             setStep('swapping')
+            hasConsentHeldRef.current = watchConsent()
             const outcome = await executeSwap()
             if (outcome.kind === 'success') {
                 await depositCredit()

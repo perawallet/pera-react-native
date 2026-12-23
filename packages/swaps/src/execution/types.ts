@@ -94,6 +94,8 @@ export type ExecuteSwapResult =
           txIds: string[]
           /** The provider pays out after the broadcast, as on a deposit. */
           isPaidOutLater?: boolean
+          /** Broadcast, but its receipt was not read in time. */
+          isUnconfirmed?: boolean
       }
     // Abandoned through `isCancelled` before anything was signed.
     | { kind: 'cancelled' }

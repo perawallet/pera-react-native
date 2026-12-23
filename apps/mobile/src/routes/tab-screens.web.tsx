@@ -25,7 +25,6 @@
 // Discover hand-off test.
 import type React from 'react'
 import { withAgeGate } from '@components/AgeGated'
-import { TabbarEvent } from '@analytics'
 import { SwapScreen } from '@modules/swap/routes'
 import { OnrampScreen } from '@modules/onramp/routes'
 import { MenuScreen } from '@modules/menu/routes'
@@ -48,14 +47,12 @@ export const tabScreens: TabScreenDescriptor[] = [
     {
         name: 'Home',
         component: AccountStackNavigator as React.ComponentType,
-        event: TabbarEvent.Home,
     },
     {
         name: 'Swap',
         component: GatedSwapScreen as React.ComponentType,
         layout: safeAreaLayout,
         options: { tabBarButtonTestID: 'tab_swap_button' },
-        event: TabbarEvent.Swap,
         requires: { platform: 'swapTab', anyChain: 'swap' },
     },
     {
@@ -63,7 +60,6 @@ export const tabScreens: TabScreenDescriptor[] = [
         component: GatedOnrampScreen as React.ComponentType,
         layout: headeredLayout,
         options: { tabBarButtonTestID: 'tab_fund_button' },
-        event: TabbarEvent.Fund,
         requires: { platform: 'fundTab' },
     },
     {
@@ -71,6 +67,5 @@ export const tabScreens: TabScreenDescriptor[] = [
         component: MenuScreen as React.ComponentType,
         layout: safeAreaLayout,
         options: { tabBarButtonTestID: 'tab_menu_button' },
-        event: TabbarEvent.Menu,
     },
 ]

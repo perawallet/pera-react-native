@@ -12,17 +12,12 @@
 
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { bottomSheetNotifier } from '@components/core'
 import { useToast } from '@hooks/useToast'
 import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore'
 import type { DiscoverDapp } from '../../types'
 import { useToggleDiscoverFavorite } from '../useToggleDiscoverFavorite'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('@hooks/useToast', () => ({ useToast: vi.fn() }))
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => ({ t: (key: string) => key }),
@@ -49,32 +44,16 @@ describe('useToggleDiscoverFavorite', () => {
         bottomSheetNotifier.current = null
     })
 
-    it('favorites then unfavorites, tracking each', () => {
+    it('favorites then unfavorites', () => {
         const { result } = renderHook(() => useToggleDiscoverFavorite())
-        expect(result.current(dapp, 'algorand')).toBe(true)
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappFavoriteTap,
-            { dapp_name: 'A', dapp_url: 'https://a.io', chain_id: 'algorand' },
-        )
-        expect(result.current(dapp, 'algorand')).toBe(false)
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappUnfavoriteTap,
-            { dapp_name: 'A', dapp_url: 'https://a.io', chain_id: 'algorand' },
-        )
-    })
-
-    it('leaves chain_id out when no chain is selected', () => {
-        const { result } = renderHook(() => useToggleDiscoverFavorite())
-        result.current(dapp, null)
-        const payload = vi.mocked(trackEvent).mock.calls[0]?.[1]
-        expect(payload).toEqual({ dapp_name: 'A', dapp_url: 'https://a.io' })
-        expect(payload).not.toHaveProperty('chain_id')
+        expect(result.current(dapp)).toBe(true)
+        expect(result.current(dapp)).toBe(false)
     })
 
     it('starring shows the added toast', () => {
         const { result } = renderHook(() => useToggleDiscoverFavorite())
 
-        result.current(dapp, null)
+        result.current(dapp)
 
         expect(successToast).toHaveBeenCalledWith(
             'discover.favorites.added_toast.title',
@@ -88,7 +67,7 @@ describe('useToggleDiscoverFavorite', () => {
         bottomSheetNotifier.current = sheet as never
         const { result } = renderHook(() => useToggleDiscoverFavorite())
 
-        result.current(dapp, null)
+        result.current(dapp)
 
         expect(successToast).toHaveBeenCalledWith(
             'discover.favorites.added_toast.title',
@@ -99,10 +78,10 @@ describe('useToggleDiscoverFavorite', () => {
 
     it('unstarring shows no toast', () => {
         const { result } = renderHook(() => useToggleDiscoverFavorite())
-        result.current(dapp, null)
+        result.current(dapp)
         successToast.mockClear()
 
-        result.current(dapp, null)
+        result.current(dapp)
 
         expect(successToast).not.toHaveBeenCalled()
     })

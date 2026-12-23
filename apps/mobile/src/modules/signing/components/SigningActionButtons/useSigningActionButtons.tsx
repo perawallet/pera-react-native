@@ -30,11 +30,6 @@ import {
     useSigningRequest,
 } from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import {
-    trackEvent,
-    WalletConnectEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { bottomSheetNotifier } from '@components/core'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
@@ -207,23 +202,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
         t,
     ])
 
-    // WalletConnect transaction confirm/decline analytics. Only dapp-originated
-    // (`walletconnect`) requests carry these events; in-app/local signing is
-    // tracked through its own flow. Dapp name/url come from the request's
-    // sourceMetadata (peerMetadata), mirroring the session events.
-    const walletConnectTxPayload = useMemo(() => {
-        if (currentRequest?.sourceType !== 'walletconnect') return null
-        return {
-            [AnalyticsMetadataKey.DappName]:
-                currentRequest.sourceMetadata?.name ?? '',
-            [AnalyticsMetadataKey.DappUrl]:
-                currentRequest.sourceMetadata?.url ?? '',
-            [AnalyticsMetadataKey.TransactionCount]: allTransactions.length,
-            [AnalyticsMetadataKey.ChainId]:
-                chainIdOfSignRequest(currentRequest),
-        }
-    }, [currentRequest, allTransactions.length])
-
     const handleSignAndSend = useCallback(() => {
         if (cannotSignNotice || isConfirmBlocked) return
 
@@ -245,12 +223,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                     chainId,
                 )
                 if (decision === 'cancel') {
-                    if (walletConnectTxPayload) {
-                        trackEvent(
-                            WalletConnectEvent.TransactionDeclined,
-                            walletConnectTxPayload,
-                        )
-                    }
                     haptics.light()
                     pipeline.fail()
                     return
@@ -281,12 +253,6 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                 }
             }
 
-            if (walletConnectTxPayload) {
-                trackEvent(
-                    WalletConnectEvent.TransactionConfirmed,
-                    walletConnectTxPayload,
-                )
-            }
             haptics.medium()
             pipeline.next()
         })()
@@ -301,19 +267,12 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
         pipeline,
         requestBottomSheet,
         navigation,
-        walletConnectTxPayload,
     ])
 
     const handleReject = useCallback(() => {
-        if (walletConnectTxPayload) {
-            trackEvent(
-                WalletConnectEvent.TransactionDeclined,
-                walletConnectTxPayload,
-            )
-        }
         haptics.light()
         pipeline.fail()
-    }, [haptics, pipeline, walletConnectTxPayload])
+    }, [haptics, pipeline])
 
     const cosignKind =
         pipeline.resolved?.kind.type === 'transactions'

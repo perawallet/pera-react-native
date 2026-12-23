@@ -115,6 +115,7 @@ export const usePasteLinkContent = (
                 settle()
                 setErrorKind('failed')
             },
+            'paste',
         ).catch((error: unknown) => {
             // `handleDeepLink` is a foreign Promise<void> — nothing guarantees
             // it resolves via one of the callbacks above. If it rejects

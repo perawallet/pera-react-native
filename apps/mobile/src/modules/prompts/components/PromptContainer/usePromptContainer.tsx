@@ -39,6 +39,7 @@ import {
     TERMS_ACCEPTANCE_PROMPT_ID,
 } from '@modules/onboarding'
 import { UserPreferences } from '@constants/user-preferences'
+import { readPendingWipe } from '@hooks/useDeleteAllData'
 import { routeCapabilities } from '@routes/capabilities'
 import { LONG_PROMPT_DISPLAY_DELAY } from '@constants/ui'
 import { PromptPriority } from '@modules/prompts/constants'
@@ -94,7 +95,11 @@ export type Prompt = {
 }
 
 /** A registry entry plus the condition that makes it due right now. */
-type PromptCandidate = Prompt & { isDue: boolean }
+type PromptCandidate = Prompt & {
+    isDue: boolean
+    /** Due on the welcome screen too, before the first account exists. */
+    isBeforeAccounts?: boolean
+}
 
 type UsePromptContainerResult = {
     hidePrompt: (id: string) => void
@@ -156,15 +161,16 @@ export const usePromptContainer = (): UsePromptContainerResult => {
             },
             {
                 // A gate so it is answered rather than worked around; until it
-                // is, analytics stays off.
+                // is, analytics stays off. Asked before the first account, or
+                // people who leave during onboarding would never be counted.
                 id: ANALYTICS_CONSENT_PROMPT_ID,
                 priority: PromptPriority.analyticsConsent,
                 isGate: true,
                 isSheet: true,
                 component: AnalyticsConsentPrompt,
-                isDue:
-                    routeCapabilities.analyticsConsent &&
-                    analyticsConsent === null,
+                isDue: analyticsConsent === null,
+                // The migration splash owns the screen until it is done.
+                isBeforeAccounts: !isChecking && !needsMigration,
             },
             {
                 // One entry, not one per auto-open mode: `force` and `select`
@@ -228,6 +234,8 @@ export const usePromptContainer = (): UsePromptContainerResult => {
             needsTermsAcceptance,
             isPinRequired,
             isLegacyPinOwed,
+            isChecking,
+            needsMigration,
             analyticsConsent,
             getPreference,
             bannerPrompt.isDue,
@@ -239,17 +247,33 @@ export const usePromptContainer = (): UsePromptContainerResult => {
     )
 
     const prompt = useMemo(() => {
-        if (!hasAccounts || isLockOverlayVisible) {
+        if (isLockOverlayVisible) {
             return undefined
         }
+
+        // A wipe also empties the accounts, and its success sheet must not wait
+        // behind a gate. Read here because clearing its marker re-renders
+        // nothing, while the lock overlay leaving does.
+        const isBeforeAccountsReady =
+            !hasAccounts && !isSheetOpen && readPendingWipe() === null
 
         return candidates
             .filter(
                 candidate =>
-                    candidate.isDue && !dismissedIds.includes(candidate.id),
+                    candidate.isDue &&
+                    (hasAccounts ||
+                        (candidate.isBeforeAccounts &&
+                            isBeforeAccountsReady)) &&
+                    !dismissedIds.includes(candidate.id),
             )
             .sort((a, b) => b.priority - a.priority)[0]
-    }, [candidates, dismissedIds, hasAccounts, isLockOverlayVisible])
+    }, [
+        candidates,
+        dismissedIds,
+        hasAccounts,
+        isLockOverlayVisible,
+        isSheetOpen,
+    ])
 
     // Identity-stable: `prompt` is rebuilt whenever the registry recomputes, so
     // assigning it straight into state would re-render, rebuild it again and
@@ -294,9 +318,10 @@ export const usePromptContainer = (): UsePromptContainerResult => {
             // the moment it is due, so any wait here is a window where the app
             // looks normal but silently swallows taps. It marks the delay paid
             // too — the user has now been interrupted, so the nudges queued
-            // behind it should follow on rather than wait again.
+            // behind it should follow on rather than wait again. Not before the
+            // first account: the next nudge would cover the naming screen.
             if (prompt.isGate) {
-                markEntryDelayPaid()
+                if (hasAccounts) markEntryDelayPaid()
                 showPrompt(prompt)
                 return
             }
@@ -340,6 +365,7 @@ export const usePromptContainer = (): UsePromptContainerResult => {
         checkPinEnabled,
         setPreference,
         dismiss,
+        hasAccounts,
         hasPaidEntryDelay,
         markEntryDelayPaid,
         showPrompt,

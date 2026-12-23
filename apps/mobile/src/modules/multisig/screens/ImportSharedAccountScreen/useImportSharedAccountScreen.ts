@@ -26,6 +26,7 @@ import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useExitAccountFlow } from '@modules/onboarding'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { MultisigStackParamList } from '../../routes/types'
 import { canSignAsParticipant } from '../../utils/participantEligibility'
 
@@ -112,6 +113,7 @@ export const useImportSharedAccountScreen =
             if (deviceId) {
                 deleteImportInboxMutation.mutate({ multisigAddress: address })
             }
+            accountFunnel.started('import_shared')
             navigation.push('NameMultisig', {
                 chainId,
                 imported: {

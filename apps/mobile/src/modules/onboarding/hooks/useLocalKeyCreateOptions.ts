@@ -26,7 +26,7 @@ import type { IconName } from '@components/core'
 import { useCapability } from '@hooks/useCapability'
 import { useWebView } from '@modules/webview'
 import type { AccountOption } from '@modules/onboarding/types'
-import { trackChainOnboardingEvent } from '../utils'
+import { type AccountMethod } from '@utils/accountFunnel'
 import type { UseRunCreateAccountResult } from './useRunCreateAccount'
 
 export type UseLocalKeyCreateOptionsParams = {
@@ -55,14 +55,18 @@ export const useLocalKeyCreateOptions = ({
 
     // The account is built in memory; NameAccount persists it once named.
     const handleCreateKind = useCallback(
-        (seed: LocalKeySeed, option: LocalKeyCreateOption) => {
-            trackChainOnboardingEvent(option.analyticsEvent, scope.chainId)
+        (
+            seed: LocalKeySeed,
+            option: LocalKeyCreateOption,
+            method: AccountMethod,
+        ) => {
             runCreateAccount(
                 () => buildSingleKeyAccount({ seed }),
                 option.progressTitleKey,
+                { method },
             )
         },
-        [buildSingleKeyAccount, runCreateAccount, scope.chainId],
+        [buildSingleKeyAccount, runCreateAccount],
     )
 
     return useMemo(() => {
@@ -71,16 +75,20 @@ export const useLocalKeyCreateOptions = ({
         for (const { kind, options } of offeredLocalKeyKinds(scope.chainId)) {
             const option = options.create
             if (!option) continue
-            if (isPostQuantumScheme(kind.signingScheme) && !isQuantumEnabled) {
-                continue
-            }
+            const isQuantum = isPostQuantumScheme(kind.signingScheme)
+            if (isQuantum && !isQuantumEnabled) continue
             const { learnMore } = option
             const row: AccountOption = {
                 testID: `add_account_create_${option.id}_button`,
                 titleKey: option.titleKey,
                 descriptionKey: option.descriptionKey,
                 leftIcon: option.icon as IconName,
-                onPress: () => handleCreateKind(kind.seed, option),
+                onPress: () =>
+                    handleCreateKind(
+                        kind.seed,
+                        option,
+                        isQuantum ? 'create_quantum' : 'create',
+                    ),
                 isDisabled: isCreatingAccount,
                 badge: option.badgeKey
                     ? { labelKey: option.badgeKey, variant: 'new' }

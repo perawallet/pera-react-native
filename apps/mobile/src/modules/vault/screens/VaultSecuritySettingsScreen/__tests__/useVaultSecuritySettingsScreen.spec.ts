@@ -55,7 +55,6 @@ const mocks = vi.hoisted(() => {
         enablePasskeyUnlock: vi.fn(),
         disablePasskeyUnlock: vi.fn(),
         enablePasskeyUnlockWithSession: vi.fn(),
-        trackEvent: vi.fn(),
         MockInvalidPasswordError,
         MockVaultCorruptedError,
         MockPasskeyPrfUnsupportedError,
@@ -82,10 +81,6 @@ vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     PasskeyPrfUnsupportedError: mocks.MockPasskeyPrfUnsupportedError,
     VaultReauthRequiredError: mocks.MockVaultReauthRequiredError,
     VaultLockedError: mocks.MockVaultLockedError,
-}))
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mocks.trackEvent,
 }))
 vi.mock('@hooks/useLanguage')
 vi.mock('../../../hooks/useRequireVaultPassword', () => ({

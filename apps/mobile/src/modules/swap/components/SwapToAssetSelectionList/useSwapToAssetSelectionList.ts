@@ -125,7 +125,6 @@ export const useSwapToAssetSelectionList = ({
         handleSelectChain,
     } = useSwapChainFilter({
         chainIds: destinationChainIds,
-        scope,
         variant: 'to',
     })
     const visibleScopes = useMemo(

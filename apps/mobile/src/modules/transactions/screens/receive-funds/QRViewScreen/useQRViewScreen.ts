@@ -24,12 +24,8 @@ import {
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import { track } from '@perawallet/wallet-core-device'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import {
-    trackScreen,
-    AnalyticsScreenName,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { shareText } from '@utils/shareText'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useClipboard } from '@hooks/useClipboard'
@@ -139,9 +135,7 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
     const shownChainId = scope?.chainId
     useEffect(() => {
         if (shownChainId === undefined) return
-        trackScreen(AnalyticsScreenName.ShowQr, {
-            [AnalyticsMetadataKey.ChainId]: shownChainId,
-        })
+        track('receive_open', { chain_id: shownChainId })
     }, [shownChainId])
 
     const handleCopyAddress = useCallback(() => {

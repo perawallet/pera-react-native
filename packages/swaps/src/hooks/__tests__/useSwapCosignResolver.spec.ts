@@ -49,6 +49,11 @@ const mocks = vi.hoisted(() => ({
     handoffs: {} as Record<string, SwapHandoffRecord>,
 }))
 
+const mockFunnel = vi.hoisted(() => ({
+    lateCompleted: vi.fn(),
+    lateFailed: vi.fn(),
+}))
+vi.mock('../../analytics', () => ({ swapFunnel: mockFunnel }))
 vi.mock('@perawallet/wallet-core-device', () => ({
     useDeviceIdLookup: () => mocks.deviceIdOf,
 }))
@@ -512,7 +517,7 @@ describe('settleCosignAttempt', () => {
         await settleCosignAttempt(
             { 'req-1': handoff },
             MAINNET,
-            ['txid-2'],
+            ['txid-1', 'txid-2'],
             'confirmed',
             deps,
         )
@@ -533,6 +538,49 @@ describe('settleCosignAttempt', () => {
                 ],
             },
         })
+        expect(mockFunnel.lateCompleted).toHaveBeenLastCalledWith('42')
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('confirmed: one landed group of several is not a completed swap', async () => {
+        mockFunnel.lateCompleted.mockClear()
+        const deps = settleDeps()
+
+        await settleCosignAttempt(
+            {
+                'req-1': makeRecord({
+                    submission: { txIds: ['txid-1', 'txid-2'], submittedAt: 2 },
+                }),
+            },
+            MAINNET,
+            ['txid-2'],
+            'confirmed',
+            deps,
+        )
+
+        expect(mockFunnel.lateCompleted).not.toHaveBeenCalled()
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
+    it('confirmed: a swap whose later group was never sent is not complete', async () => {
+        mockFunnel.lateCompleted.mockClear()
+        const [group] = makeRecord().plan
+        const deps = settleDeps()
+
+        await settleCosignAttempt(
+            {
+                'req-1': makeRecord({
+                    plan: [group, group],
+                    submission: { txIds: ['txid-1', 'txid-2'], submittedAt: 2 },
+                }),
+            },
+            MAINNET,
+            ['txid-1', 'txid-2'],
+            'confirmed',
+            deps,
+        )
+
+        expect(mockFunnel.lateCompleted).not.toHaveBeenCalled()
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
@@ -552,6 +600,11 @@ describe('settleCosignAttempt', () => {
 
         expect(deps.reportOrder).not.toHaveBeenCalled()
         expect(deps.markConfirmed).not.toHaveBeenCalled()
+        expect(mockFunnel.lateFailed).toHaveBeenLastCalledWith(
+            '42',
+            'submission',
+            'reverted',
+        )
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 

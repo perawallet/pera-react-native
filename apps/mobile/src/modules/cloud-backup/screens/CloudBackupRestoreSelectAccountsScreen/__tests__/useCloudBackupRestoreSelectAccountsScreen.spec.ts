@@ -60,6 +60,15 @@ vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
         return { mutate: completeMock, isPending: state.isPending }
     },
 }))
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     ...(await importOriginal<object>()),
     useAccountsStore: (sel: (s: unknown) => unknown) =>
@@ -250,6 +259,11 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
 
         expect(clearDraftMock).toHaveBeenCalled()
         expect(onDoneMock).toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'cloud_restore',
+            'algorand',
+            expect.any(Array),
+        )
     })
 
     it('reports a failed restore and goes back, since the restore has to start over', () => {
@@ -269,6 +283,10 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
             goBackMock.mock.invocationCallOrder[0]!,
         )
         expect(onDoneMock).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).toHaveBeenCalledWith(
+            'cloud_restore',
+            expect.any(CloudBackupRestoreError),
+        )
     })
 
     it('ends the waiting restore when the user leaves the screen', () => {

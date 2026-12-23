@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { RekeyToLedgerConfirmScreen } from '../../screens/rekey-to-ledger/RekeyToLedgerConfirmScreen'
 import { RekeyToLedgerIntroScreen } from '../../screens/rekey-to-ledger/RekeyToLedgerIntroScreen'
 import { RekeyToLedgerSelectTargetScreen } from '../../screens/rekey-to-ledger/RekeyToLedgerSelectTargetScreen'
@@ -27,6 +28,7 @@ const Stack = createNativeStackNavigator<RekeyToLedgerStackParamList>()
 export const RekeyToLedgerStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

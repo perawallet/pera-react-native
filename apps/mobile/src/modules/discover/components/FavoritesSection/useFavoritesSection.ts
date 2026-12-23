@@ -65,12 +65,13 @@ export const useFavoritesSection = (): UseFavoritesSectionResult => {
     )
 
     const openDapp = useCallback(
-        (dapp: DiscoverDapp | DiscoverFavorite) => open(dapp, null),
-        [open],
+        (dapp: DiscoverDapp | DiscoverFavorite) =>
+            open(dapp, isEmpty ? 'featured' : 'favorite'),
+        [open, isEmpty],
     )
     const addSuggestion = useCallback(
         (dapp: DiscoverDapp) => {
-            toggleFavorite(dapp, null)
+            toggleFavorite(dapp)
         },
         [toggleFavorite],
     )

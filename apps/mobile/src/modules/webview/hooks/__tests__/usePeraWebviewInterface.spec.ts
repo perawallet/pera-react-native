@@ -13,7 +13,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { logger } from '@perawallet/wallet-core-shared'
-import { trackEvent } from '@analytics'
 import { usePeraWebviewInterface } from '../usePeraWebviewInterface'
 import {
     PERA_WEBVIEW_BRIDGE_METHODS,
@@ -31,18 +30,13 @@ import {
     languageMockValue,
 } from '../bridge/__tests__/fixtures'
 
-vi.mock('react-native-webview', () => ({ default: {} }))
-
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    WebviewEvent: {
-        BridgeMethodNotFound: 'webview_bridge_method_not_found',
-    },
-    AnalyticsMetadataKey: {
-        WebviewBridgeMethod: 'webview_bridge_method',
-        Url: 'url',
-    },
+const { logEvent } = vi.hoisted(() => ({ logEvent: vi.fn() }))
+vi.mock('@perawallet/wallet-extension-provider', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    getProvider: () => ({ analytics: { logEvent } }),
 }))
+
+vi.mock('react-native-webview', () => ({ default: {} }))
 
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => languageMockValue(),
@@ -89,9 +83,6 @@ vi.mock('../bridge/useHostNavigationHandlers', () => ({
         closeWebView: stub('closeWebView'),
     }),
 }))
-vi.mock('../bridge/useLogAnalyticsEventHandler', () => ({
-    useLogAnalyticsEventHandler: () => stub('logAnalyticsEvent'),
-}))
 vi.mock('../bridge/useTransactionSigningHandler', () => ({
     useTransactionSigningHandler: vi.fn(() =>
         stub('requestTransactionSigning'),
@@ -115,7 +106,11 @@ const OPEN_METHODS: PeraWebviewBridgeMethod[] = [
     'closeWebView',
     'walletConnect',
 ]
-const GUARDED_METHODS = PERA_WEBVIEW_BRIDGE_METHODS.filter(
+// `logAnalyticsEvent` is answered in place and reaches no handler.
+const HANDLED_METHODS = PERA_WEBVIEW_BRIDGE_METHODS.filter(
+    method => method !== 'logAnalyticsEvent',
+)
+const GUARDED_METHODS = HANDLED_METHODS.filter(
     method => !OPEN_METHODS.includes(method),
 )
 
@@ -145,7 +140,7 @@ describe('usePeraWebviewInterface', () => {
         expect(useWalletConnectHandler).toHaveBeenCalledWith(webview)
     })
 
-    it.each([...PERA_WEBVIEW_BRIDGE_METHODS])(
+    it.each(HANDLED_METHODS)(
         'routes a trusted %s message to its handler with its security',
         method => {
             const { handleMessage } = render(true, TRUSTED_URL)
@@ -157,14 +152,28 @@ describe('usePeraWebviewInterface', () => {
                 securedConnection: true,
                 sourceUrl: TRUSTED_URL,
             })
-            const others = PERA_WEBVIEW_BRIDGE_METHODS.filter(
-                other => other !== method,
-            )
+            const others = HANDLED_METHODS.filter(other => other !== method)
             for (const other of others) {
                 expect(handlers[other]).not.toHaveBeenCalled()
             }
         },
     )
+
+    it('accepts logAnalyticsEvent and sends nothing', () => {
+        const { webview, handleMessage } = render(true, TRUSTED_URL)
+
+        act(() =>
+            handleMessage(
+                bridgeMessage('1', 'logAnalyticsEvent', {
+                    name: 'any_event',
+                    payload: { address: 'ADDR' },
+                }),
+            ),
+        )
+
+        expect(logEvent).not.toHaveBeenCalled()
+        expect(webview.injectJavaScript).not.toHaveBeenCalled()
+    })
 
     it.each(GUARDED_METHODS)(
         'answers %s from an untrusted origin with Unauthorized, never reaching the handler',
@@ -332,7 +341,7 @@ describe('usePeraWebviewInterface', () => {
     })
 
     describe('unknown method handling', () => {
-        it('answers MethodNotFound and tracks the method with its source origin', () => {
+        it('answers MethodNotFound', () => {
             const { webview, handleMessage } = render(true, TRUSTED_URL)
 
             act(() =>
@@ -341,28 +350,10 @@ describe('usePeraWebviewInterface', () => {
                 ),
             )
 
-            expect(trackEvent).toHaveBeenCalledWith(
-                'webview_bridge_method_not_found',
-                {
-                    webview_bridge_method: 'handleTokenDetailActionButtonClick',
-                    url: 'https://discover-mobile.perawallet.app',
-                },
-            )
             const sent = injectedScript(webview)
             expect(sent).toContain('"id":"27"')
             expect(sent).toContain(
                 '"error":{"code":-32601,"message":"errors.webview.invalid_method"}',
-            )
-        })
-
-        it('omits the URL from the analytics event when the origin is unknown', () => {
-            const { handleMessage } = render(true, null)
-
-            act(() => handleMessage(bridgeMessage('26', 'unknownMethod')))
-
-            expect(trackEvent).toHaveBeenCalledWith(
-                'webview_bridge_method_not_found',
-                { webview_bridge_method: 'unknownMethod' },
             )
         })
 

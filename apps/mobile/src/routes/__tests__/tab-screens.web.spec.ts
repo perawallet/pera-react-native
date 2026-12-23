@@ -45,15 +45,6 @@ vi.mock('@layouts/index', () => ({
     safeAreaLayout: vi.fn(),
     headeredLayout: vi.fn(),
 }))
-vi.mock('@analytics', () => ({
-    TabbarEvent: {
-        Home: 'tabbar_home',
-        Discover: 'tabbar_discover',
-        Swap: 'tabbar_swap',
-        Fund: 'tabbar_fund',
-        Menu: 'tabbar_menu',
-    },
-}))
 
 import { headeredLayout, safeAreaLayout } from '@layouts/index'
 import { routeCapabilities } from '../capabilities.web'

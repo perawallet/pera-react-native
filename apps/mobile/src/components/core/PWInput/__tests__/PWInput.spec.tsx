@@ -11,9 +11,16 @@
  */
 
 import type { ComponentType } from 'react'
-import { Platform, type TextInputProps } from 'react-native'
+import {
+    type LayoutChangeEvent,
+    Platform,
+    type StyleProp,
+    StyleSheet,
+    type TextInputProps,
+    type TextStyle,
+} from 'react-native'
 import * as rneui from '@rneui/themed'
-import { render, fireEvent, screen } from '@test-utils/render'
+import { act, render, fireEvent, screen } from '@test-utils/render'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { PWInput, getSensitiveInputProps } from '../PWInput'
 import * as webInputPlatform from '../inputPlatform.web'
@@ -215,34 +222,141 @@ describe('PWInput', () => {
         })
     })
 
-    describe('minimumFontScale default', () => {
-        it('defaults minimumFontScale to 0.5 when adjustsFontSizeToFit is true', () => {
-            render(
-                <PWInput
-                    adjustsFontSizeToFit
-                    placeholder='test'
-                />,
-            )
-            const element = screen.getByPlaceholderText('test')
-            expect(element.getAttribute('minimumfontscale')).toBe('0.5')
+    describe('adjustsFontSizeToFit', () => {
+        type ReceivedProps = {
+            onLayout?: (event: LayoutChangeEvent) => void
+            inputStyle?: StyleProp<TextStyle>
+        }
+        const LONG_VALUE = '1'.repeat(100)
+        // React drops unknown boolean attributes from the DOM, so read what
+        // PWInput hands to RNEInput instead.
+        let receivedProps: ReceivedProps
+
+        const layout = (width: number) =>
+            act(() => {
+                receivedProps.onLayout?.({
+                    nativeEvent: { layout: { x: 0, y: 0, width, height: 0 } },
+                } as LayoutChangeEvent)
+            })
+        const fontSize = () =>
+            StyleSheet.flatten(receivedProps.inputStyle).fontSize!
+
+        beforeEach(() => {
+            receivedProps = {}
+            vi.spyOn(rneui, 'Input').mockImplementation(((
+                props: ReceivedProps,
+            ) => {
+                receivedProps = props
+                return null
+            }) as never)
         })
 
-        it('allows overriding minimumFontScale when adjustsFontSizeToFit is true', () => {
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        it('keeps both font-fit props off the native input', () => {
             render(
                 <PWInput
                     adjustsFontSizeToFit
                     minimumFontScale={0.7}
-                    placeholder='test-override'
                 />,
             )
-            const element = screen.getByPlaceholderText('test-override')
-            expect(element.getAttribute('minimumfontscale')).toBe('0.7')
+
+            expect(receivedProps).not.toHaveProperty('adjustsFontSizeToFit')
+            expect(receivedProps).not.toHaveProperty('minimumFontScale')
         })
 
-        it('does not set minimumFontScale when adjustsFontSizeToFit is not set', () => {
-            render(<PWInput placeholder='test-no-adjust' />)
-            const element = screen.getByPlaceholderText('test-no-adjust')
-            expect(element.getAttribute('minimumfontscale')).toBeNull()
+        it('shrinks a long value down to half the base size by default', () => {
+            render(
+                <PWInput
+                    variant='h2'
+                    value={LONG_VALUE}
+                    adjustsFontSizeToFit
+                />,
+            )
+            const base = fontSize()
+
+            layout(120)
+
+            expect(fontSize()).toBeCloseTo(base * 0.5)
+        })
+
+        it('shrinks down to a custom minimum', () => {
+            render(
+                <PWInput
+                    variant='h2'
+                    value={LONG_VALUE}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                />,
+            )
+            const base = fontSize()
+
+            layout(120)
+
+            expect(fontSize()).toBeCloseTo(base * 0.7)
+        })
+
+        it('grows back when the value gets shorter', () => {
+            const { rerender } = render(
+                <PWInput
+                    variant='h2'
+                    value={LONG_VALUE}
+                    adjustsFontSizeToFit
+                />,
+            )
+            const base = fontSize()
+            layout(120)
+
+            rerender(
+                <PWInput
+                    variant='h2'
+                    value='1.5'
+                    adjustsFontSizeToFit
+                />,
+            )
+
+            expect(fontSize()).toBe(base)
+        })
+
+        it('refits when the field width changes', () => {
+            render(
+                <PWInput
+                    variant='h2'
+                    value={'1'.repeat(15)}
+                    adjustsFontSizeToFit
+                />,
+            )
+            const base = fontSize()
+
+            layout(1000)
+            expect(fontSize()).toBe(base)
+
+            layout(120)
+            expect(fontSize()).toBeLessThan(base)
+        })
+
+        it('leaves the font alone without adjustsFontSizeToFit', () => {
+            const { rerender } = render(
+                <PWInput
+                    variant='h2'
+                    value='1'
+                />,
+            )
+            const base = fontSize()
+
+            rerender(
+                <PWInput
+                    variant='h2'
+                    value={LONG_VALUE}
+                    minimumFontScale={0.7}
+                />,
+            )
+
+            expect(receivedProps.onLayout).toBeUndefined()
+            expect(receivedProps).not.toHaveProperty('minimumFontScale')
+            expect(fontSize()).toBe(base)
         })
     })
 

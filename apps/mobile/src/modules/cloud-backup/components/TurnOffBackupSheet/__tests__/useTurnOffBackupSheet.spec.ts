@@ -12,14 +12,8 @@
 
 import { describe, test, expect, vi, beforeEach, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useTurnOffBackupSheet } from '../useTurnOffBackupSheet'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheetResult: vi.fn(),
@@ -37,31 +31,28 @@ beforeEach(() => {
 })
 
 describe('useTurnOffBackupSheet', () => {
-    test('tracks keeping the backup and closes without a choice', () => {
+    test('closes on keeping the backup without a choice', () => {
         const { result } = renderHook(() => useTurnOffBackupSheet())
 
         result.current.handleKeep()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.TurnOffKeep)
         expect(mockDismiss).toHaveBeenCalledTimes(1)
         expect(mockResolve).not.toHaveBeenCalled()
     })
 
-    test('tracks and resolves turning the backup off', () => {
+    test('resolves turning the backup off', () => {
         const { result } = renderHook(() => useTurnOffBackupSheet())
 
         result.current.handleTurnOff()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.TurnOffDisable)
         expect(mockResolve).toHaveBeenCalledWith('turnOff')
     })
 
-    test('tracks and resolves turning the backup off and removing it', () => {
+    test('resolves turning the backup off and removing it', () => {
         const { result } = renderHook(() => useTurnOffBackupSheet())
 
         result.current.handleTurnOffAndRemove()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.TurnOffRemove)
         expect(mockResolve).toHaveBeenCalledWith('turnOffAndRemove')
     })
 })

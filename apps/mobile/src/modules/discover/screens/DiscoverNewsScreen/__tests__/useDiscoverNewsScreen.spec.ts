@@ -13,14 +13,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDiscoverNewsQuery } from '@perawallet/wallet-core-discover'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useDiscoverNewsScreen } from '../useDiscoverNewsScreen'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('@hooks/useAppNavigation', () => ({ useAppNavigation: vi.fn() }))
 
 const navigate = vi.fn()
@@ -62,12 +57,9 @@ describe('useDiscoverNewsScreen', () => {
         ])
     })
 
-    it('openNewsItem tracks the tap and opens the detail', () => {
+    it('openNewsItem opens the detail', () => {
         const { result } = renderHook(() => useDiscoverNewsScreen())
         act(() => result.current.openNewsItem(result.current.items[0]!))
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.NewsOpenTap, {
-            news_title: 'Big news',
-        })
         expect(navigate).toHaveBeenCalledWith('DiscoverNewsDetail', {
             newsId: 'n1',
         })

@@ -51,10 +51,7 @@ const originSourceOf = (
  * Owns the pairing branch of the deeplink dispatcher: hand the URI to the
  * connection registry, keep the user informed while it runs, and translate
  * the outcome into the dispatcher's callbacks. The registry decides which
- * protocol owns the URI and redacts it for the logs. Two WalletConnect-named
- * residues stay: the pairing progress store and the analytics variant names,
- * both of them user- and dashboard-facing vocabulary rather than a protocol
- * decision, and both renameable without touching this sequence.
+ * protocol owns the URI and redacts it for the logs.
  */
 export const useWalletConnectDeeplink = (): WalletConnectDeeplinkHandler => {
     const { pair, describeUri } = useConnectionPairing()

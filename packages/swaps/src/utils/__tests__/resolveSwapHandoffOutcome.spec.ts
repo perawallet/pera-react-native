@@ -12,6 +12,12 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 
+const mockFunnel = vi.hoisted(() => ({
+    lateCompleted: vi.fn(),
+    lateFailed: vi.fn(),
+}))
+vi.mock('../../analytics', () => ({ swapFunnel: mockFunnel }))
+
 vi.mock('@perawallet/wallet-core-signing', async importOriginal => {
     const actual =
         await importOriginal<typeof import('@perawallet/wallet-core-signing')>()
@@ -129,6 +135,38 @@ describe('resolveSwapHandoffOutcome', () => {
                 alreadySubmittedTxIds: ['txid-persisted'],
             }),
         )
+    })
+
+    test('reports how the co-signed swap ended to the funnel', async () => {
+        const completionDeps = await resolve()
+
+        await completionDeps.onSubmitted(['txid-1'])
+        expect(mockFunnel.lateCompleted).toHaveBeenLastCalledWith('42')
+
+        await completionDeps.onSoftRejected('expired')
+        expect(mockFunnel.lateFailed).toHaveBeenLastCalledWith(
+            '42',
+            'signing',
+            'expired',
+        )
+
+        await completionDeps.onFailed()
+        expect(mockFunnel.lateFailed).toHaveBeenLastCalledWith(
+            '42',
+            'submission',
+            'submission_failed',
+        )
+    })
+
+    test('does not report a replayed submission as complete', async () => {
+        mockFunnel.lateCompleted.mockClear()
+        const completionDeps = await resolve(
+            makeRecord({ submission: { txIds: ['txid-1'], submittedAt: 2 } }),
+        )
+
+        await completionDeps.onSubmitted(['txid-1'])
+
+        expect(mockFunnel.lateCompleted).not.toHaveBeenCalled()
     })
 
     test('does not claim a prior submission for a fresh record', async () => {

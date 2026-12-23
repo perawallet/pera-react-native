@@ -12,7 +12,6 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { UserPreferences } from '@constants/user-preferences'
 import { useCloudBackupIntroScreen } from '../useCloudBackupIntroScreen'
@@ -21,11 +20,6 @@ const { mockReplace } = vi.hoisted(() => ({ mockReplace: vi.fn() }))
 
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({ replace: mockReplace }),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
 }))
 
 const mockSetPreference = vi.fn()
@@ -39,12 +33,11 @@ describe('useCloudBackupIntroScreen', () => {
         } as unknown as ReturnType<typeof usePreferences>)
     })
 
-    it('tracks the continue tap, retires the intro and opens the options screen', () => {
+    it('retires the intro and opens the options screen', () => {
         const { result } = renderHook(() => useCloudBackupIntroScreen())
 
         result.current.handleContinue()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.IntroContinue)
         expect(mockSetPreference).toHaveBeenCalledWith(
             UserPreferences.cloudBackupIntroSeen,
             true,

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import {
     getAccountDisplayName,
     useAllAccounts,
@@ -23,11 +23,12 @@ import {
     useCardPicker,
     type AccountDrawerPickerProps,
 } from '@modules/accounts'
-import { trackEvent, HomeEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
 import { useCardScope } from '../../hooks/useCardScope'
 import { useCardSessionGuard } from '../../hooks/useCardSessionGuard'
+import { useReportCardOpen } from '../../hooks/useReportCardOpen'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { findCardAccount } from '../../utils/cardAccountAddress'
 
 type UsePeraCardAccountScreenResult = {
@@ -53,7 +54,11 @@ export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
     // regardless of which tab is mounted or whether tabs become lazy. The
     // details tab mounts its own instance for display; the shared mutation
     // key keeps the two coordinated.
-    useCardIssuance(scope)
+    const { state: issuanceState } = useCardIssuance(scope)
+    useEffect(() => {
+        cardFunnel.issuanceRead(issuanceState)
+    }, [issuanceState])
+    useReportCardOpen()
     useCardSessionGuard()
 
     const escrowCardAddress = useCardStore(state => state.escrowCardAddress)
@@ -94,7 +99,6 @@ export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
         close: onScannerClose,
     } = useModalState()
     const onScan = useCallback(() => {
-        trackEvent(HomeEvent.QrScan)
         openScanner()
     }, [openScanner])
 

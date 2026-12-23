@@ -372,9 +372,6 @@ vi.mock('@perawallet/wallet-extension-platform', async importOriginal => ({
         getDeviceModel: vi.fn(() => 'iPhone'),
         getUserAgent: vi.fn(() => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)'),
     })),
-    useAnalyticsService: vi.fn(() => ({
-        logEvent: vi.fn(),
-    })),
     RemoteConfigDefaults: {
         pera_7_migration: false,
         pera_7_legacy_wipe: false,

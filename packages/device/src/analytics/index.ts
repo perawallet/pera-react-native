@@ -10,7 +10,31 @@
  limitations under the License
  */
 
-// App-agnostic base logging primitive. Each client app owns its own type-safe
-// event catalog and tracking wrappers and forwards to these, so this package
-// stays free of any single app's events.
-export { logEvent, createBaseLogger, type LogEventFn } from './log'
+export { track } from './track'
+export { usdBucket } from './buckets'
+export { failureReasonOf, type FailureReason } from './failure-reason'
+export {
+    clearEntryPoint,
+    setEntryPoint,
+    takeEntryPoint,
+    type EntryFlow,
+} from './entry-point'
+export {
+    hasLateResult,
+    keepLateResult,
+    setLateResultsAllowed,
+    takeLateResult,
+    useLateResultsStore,
+    watchConsent,
+    type LateResult,
+} from './late-results'
+export { SCREEN_NAMES } from './screens'
+export { EVENTS } from './catalog'
+export type {
+    AnalyticsEvent,
+    AssetKind,
+    EntryPoint,
+    EventProperties,
+    EventValue,
+    ValueBucket,
+} from './catalog'

@@ -16,7 +16,6 @@ import {
     useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { AnalyticsMetadataKey, MultisigEvent } from '@analytics'
 
 import type { MultisigInvitationParam } from '../../../routes/types'
 import { useMultisigInvitationDetailContent } from '../useMultisigInvitationDetailContent'
@@ -25,7 +24,6 @@ const mocks = vi.hoisted(() => ({
     deviceId: 'device-id' as string | undefined,
     mutateAsync: vi.fn(),
     errorToast: vi.fn(),
-    trackEvent: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
@@ -45,11 +43,6 @@ vi.mock('@hooks/useToast', () => ({
 }))
 
 vi.mock('@hooks/useLanguage')
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    trackEvent: mocks.trackEvent,
-}))
 
 const invitation: MultisigInvitationParam = {
     customId: 'invite-1',
@@ -116,27 +109,19 @@ describe('useMultisigInvitationDetailContent', () => {
         expect(result.current.isUserIncluded).toBe(false)
     })
 
-    it('tracks and hands off on accept', () => {
+    it('hands off on accept', () => {
         const { result, onAccepted } = setup()
 
         act(() => result.current.handleAccept())
 
-        expect(mocks.trackEvent).toHaveBeenCalledWith(
-            MultisigEvent.InviteAddPressed,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
         expect(onAccepted).toHaveBeenCalledTimes(1)
     })
 
-    it('deletes the invitation and reports it ignored on decline', async () => {
+    it('deletes the invitation on decline', async () => {
         const { result, onIgnored } = setup()
 
         await act(() => result.current.handleIgnore())
 
-        expect(mocks.trackEvent).toHaveBeenCalledWith(
-            MultisigEvent.InviteIgnorePressed,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
         expect(mocks.mutateAsync).toHaveBeenCalledWith({
             multisigAddress: 'MSIG_ADDR',
         })
@@ -194,6 +179,5 @@ describe('useMultisigInvitationDetailContent', () => {
         })
 
         expect(mocks.mutateAsync).toHaveBeenCalledTimes(1)
-        expect(mocks.trackEvent).toHaveBeenCalledTimes(1)
     })
 })

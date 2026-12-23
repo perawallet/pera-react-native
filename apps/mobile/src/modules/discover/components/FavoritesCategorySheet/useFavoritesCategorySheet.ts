@@ -12,10 +12,8 @@
 
 import { useCallback } from 'react'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
-import { AnalyticsMetadataKey as Key } from '@analytics/events/metadata-keys'
 import { useDiscoverFavoritesFilterStore } from '../../store/useDiscoverFavoritesFilterStore'
 import { useFavoritesView } from '../../hooks/useFavoritesView'
 
@@ -39,9 +37,6 @@ export const useFavoritesCategorySheet =
         const select = useCallback(
             (value: Nullable<string>) => {
                 setCategory(value)
-                trackEvent(DiscoverEvent.FavoritesCategorySelect, {
-                    [Key.CategoryName]: value ?? 'all',
-                })
                 dismiss()
             },
             [setCategory, dismiss],

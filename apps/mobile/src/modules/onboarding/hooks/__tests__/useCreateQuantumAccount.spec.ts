@@ -19,6 +19,15 @@ import { useCreateQuantumAccount } from '../useCreateQuantumAccount'
 
 const mockBuildSingleKeyAccount = vi.fn()
 const chainState = { mintsPostQuantumKind: true }
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<
         typeof import('@perawallet/wallet-core-accounts')
@@ -49,13 +58,6 @@ vi.mock('@hooks/useErrorToast', () => ({
 vi.mock('@hooks/useCapability', async () =>
     (await import('@test-utils/capability-mock')).capabilityHookMock(),
 )
-
-const mockTrackChainOnboardingEvent = vi.fn()
-vi.mock('../../utils', async () => ({
-    ...(await vi.importActual<object>('../../utils')),
-    trackChainOnboardingEvent: (...args: unknown[]) =>
-        mockTrackChainOnboardingEvent(...args),
-}))
 
 vi.mock('@perawallet/wallet-core-shared', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-shared')),
@@ -121,10 +123,7 @@ describe('useCreateQuantumAccount', () => {
         })
 
         expect(mockBuildSingleKeyAccount).toHaveBeenCalledTimes(1)
-        expect(mockTrackChainOnboardingEvent).toHaveBeenCalledWith(
-            expect.anything(),
-            'algorand',
-        )
+        expect(mockFunnel.started).toHaveBeenCalledWith('create_quantum')
         expect(mockPush).toHaveBeenCalledWith('AddAccount', {
             screen: 'NameAccount',
             params: {

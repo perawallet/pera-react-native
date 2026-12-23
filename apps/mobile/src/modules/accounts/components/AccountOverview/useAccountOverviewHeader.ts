@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Decimal } from 'decimal.js'
 import {
     accountValueKey,
@@ -53,6 +53,7 @@ import type {
     Nullable,
     Optional,
 } from '@perawallet/wallet-core-shared'
+import { accountFunnel } from '@utils/accountFunnel'
 
 export type UseAccountOverviewHeaderResult = {
     /** Unavailable: the header shows a notice instead of balances and actions. */
@@ -165,6 +166,17 @@ export const useAccountOverviewHeader = (
         )?.nativeValue
         return nativeValue !== null && (nativeValue?.isZero() ?? true)
     })
+    // A test network's faucet does not fund a wallet.
+    const fundedChainId = canSign
+        ? countedSources.find(source =>
+              accountValueTotals
+                  .get(accountValueKey(source.scope.chainId, source.address))
+                  ?.nativeValue?.gt(0),
+          )?.scope.chainId
+        : undefined
+    useEffect(() => {
+        if (fundedChainId) accountFunnel.balanceSeen(fundedChainId)
+    }, [fundedChainId])
     // Show the "get started" empty state only for a lone account with nothing
     // on any chain (a brand-new wallet). Any funded account, or any account in a
     // multi-account wallet, shows its balance (even 0) — gated on data, not value.

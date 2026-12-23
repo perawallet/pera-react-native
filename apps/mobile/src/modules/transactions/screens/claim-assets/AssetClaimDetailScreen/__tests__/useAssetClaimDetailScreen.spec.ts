@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook, act } from '@testing-library/react'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
@@ -276,6 +277,7 @@ describe('useAssetClaimDetailScreen', () => {
             screen: 'Fund',
             params: { chainId: 'algorand' },
         })
+        expect(takeEntryPoint('fund')).toBe('claim_asset')
     })
 
     it("offers the Add Funds button only while the receiving account's chain has onramp", () => {

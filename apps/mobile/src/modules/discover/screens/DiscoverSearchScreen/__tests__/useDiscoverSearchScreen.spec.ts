@@ -17,7 +17,6 @@ import {
     type ScopedAssetSearchResult,
 } from '@perawallet/wallet-core-assets'
 import type { PeraProject } from '@perawallet/wallet-core-projects'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapableChainIds } from '@hooks/useCapableChainIds'
 import { useDiscoverDirectory } from '../../../hooks/useDiscoverDirectory'
@@ -27,10 +26,6 @@ import { useDiscoverRecentSearchesStore } from '../../../store/useDiscoverRecent
 import { dappFromUrl } from '../../../utils/toDiscoverDapp'
 import { useDiscoverSearchScreen } from '../useDiscoverSearchScreen'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('@hooks/useAppNavigation', () => ({ useAppNavigation: vi.fn() }))
 vi.mock('@hooks/useCapableChainIds', () => ({ useCapableChainIds: vi.fn() }))
 vi.mock('../../../hooks/useDiscoverDirectory', () => ({
@@ -103,15 +98,6 @@ const typeQuery = (
     })
 }
 
-const expectNoQueryInAnalytics = () => {
-    for (const [, payload] of vi.mocked(trackEvent).mock.calls) {
-        const serialised = JSON.stringify(payload)
-        expect(serialised).not.toContain('q=')
-        expect(serialised).not.toContain('?')
-        expect(serialised).not.toContain('#')
-    }
-}
-
 const recents = () => useDiscoverRecentSearchesStore.getState().items
 
 describe('useDiscoverSearchScreen', () => {
@@ -162,13 +148,6 @@ describe('useDiscoverSearchScreen', () => {
                 kind: 'url',
                 url: 'https://duckduckgo.com/?q=uni',
             })
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    dapp_url: 'https://duckduckgo.com/',
-                },
-            )
-            expectNoQueryInAnalytics()
         })
 
         it('opens DuckDuckGo with the encoded text for javascript:alert(1)', () => {
@@ -183,33 +162,6 @@ describe('useDiscoverSearchScreen', () => {
                 kind: 'url',
                 url: `https://duckduckgo.com/?q=${encodeURIComponent('javascript:alert(1)')}`,
             })
-        })
-
-        it('keeps the typed text out of analytics for a web search', () => {
-            const { result } = setup()
-            typeQuery(result, 'secret words')
-            act(() => result.current.submit())
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    dapp_url: 'https://duckduckgo.com/',
-                },
-            )
-            expectNoQueryInAnalytics()
-        })
-
-        it('strips the query and hash from a typed url sent to analytics', () => {
-            const { result } = setup()
-            typeQuery(result, 'uniswap.org/swap?token=secret#frag')
-            act(() => result.current.submit())
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    dapp_name: 'uniswap.org',
-                    dapp_url: 'https://uniswap.org/swap',
-                },
-            )
-            expectNoQueryInAnalytics()
         })
 
         it('opens http://evil.com on DuckDuckGo, never as a typed url', () => {
@@ -228,7 +180,7 @@ describe('useDiscoverSearchScreen', () => {
             act(() => result.current.submit())
             expect(openDapp).toHaveBeenCalledWith(
                 dappFromUrl('https://uniswap.org'),
-                null,
+                'typed',
             )
             expect(recents()[0]).toEqual({
                 kind: 'url',
@@ -767,20 +719,13 @@ describe('useDiscoverSearchScreen', () => {
     })
 
     describe('opening results', () => {
-        it('opens a dapp, records it and tracks the tap', () => {
+        it('opens a dapp and records it', () => {
             const { result } = setup()
             typeQuery(result, 'uni')
             const dapp = result.current.dappResults[0]!
             act(() => result.current.openDapp(dapp))
-            expect(openDapp).toHaveBeenCalledWith(dapp, null)
+            expect(openDapp).toHaveBeenCalledWith(dapp, 'search')
             expect(recents()[0]).toEqual({ kind: 'dapp', dapp })
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    dapp_name: 'Uniswap',
-                    dapp_url: 'https://app.uniswap.org',
-                },
-            )
         })
 
         it('opens an asset on its details and records an asset recent', () => {
@@ -801,13 +746,6 @@ describe('useDiscoverSearchScreen', () => {
                 unitName: 'USDC',
                 logo: 'https://pera.test/usdc.png',
             })
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    asset_id: '31566704',
-                    chain_id: 'algorand',
-                },
-            )
         })
 
         it('reopens a searched domain as a dapp, keeping the star, and a DuckDuckGo search as a plain page', () => {
@@ -820,7 +758,7 @@ describe('useDiscoverSearchScreen', () => {
             )
             expect(openDapp).toHaveBeenCalledWith(
                 dappFromUrl('https://uniswap.org'),
-                null,
+                'typed',
             )
             expect(openWebPage).not.toHaveBeenCalled()
             act(() =>
@@ -833,29 +771,6 @@ describe('useDiscoverSearchScreen', () => {
                 'https://duckduckgo.com/?q=uniswap.org',
             )
             expect(openDapp).toHaveBeenCalledTimes(1)
-            expect(trackEvent).toHaveBeenLastCalledWith(
-                DiscoverEvent.SearchResultTap,
-                { dapp_url: 'https://duckduckgo.com/' },
-            )
-            expectNoQueryInAnalytics()
-        })
-
-        it('strips the query from a reopened typed-url recent in analytics', () => {
-            const { result } = setup()
-            act(() =>
-                result.current.openRecent({
-                    kind: 'url',
-                    url: 'https://uniswap.org/swap?token=secret',
-                }),
-            )
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.SearchResultTap,
-                {
-                    dapp_name: 'uniswap.org',
-                    dapp_url: 'https://uniswap.org/swap',
-                },
-            )
-            expectNoQueryInAnalytics()
         })
 
         it('reopens each kind of recent', () => {
@@ -871,7 +786,7 @@ describe('useDiscoverSearchScreen', () => {
             )
             const dapp = dappFromUrl('https://a.io')!
             act(() => result.current.openRecent({ kind: 'dapp', dapp }))
-            expect(openDapp).toHaveBeenCalledWith(dapp, null)
+            expect(openDapp).toHaveBeenCalledWith(dapp, 'search')
             act(() =>
                 result.current.openRecent({
                     kind: 'asset',
@@ -889,7 +804,6 @@ describe('useDiscoverSearchScreen', () => {
                     params: { assetId: '1', chainId: 'algorand' },
                 },
             })
-            expect(trackEvent).toHaveBeenCalledTimes(3)
         })
     })
 

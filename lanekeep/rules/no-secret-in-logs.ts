@@ -33,7 +33,7 @@ const LOGGERS = '^(logger|console)$'
 
 // Analytics and crash reports leave the device, so they are sinks like logs.
 // `recordError` is crashlytics' modular API, which takes the instance first.
-const BARE_REPORTERS = '^(trackEvent|trackScreen|recordError)$'
+const BARE_REPORTERS = '^(track|recordError)$'
 const REPORTER_OBJECTS =
     '^(Sentry|crashlytics|crashReporting|analyticsService|analytics)$'
 const REPORTER_METHODS =
