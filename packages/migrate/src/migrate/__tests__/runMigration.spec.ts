@@ -124,7 +124,6 @@ const successfulExtrasResult = {
         biometricMigrated: false,
         lockoutMigrated: false,
     },
-    stashed: { walletConnectHistoryBlobStashed: true },
     walletConnect: { imported: 1, skipped: 0 },
     passkeys: { imported: 1, skipped: 0, failed: 0 },
     failed: [],
@@ -141,11 +140,18 @@ const emptyExtrasResult = {
         biometricMigrated: false,
         lockoutMigrated: false,
     },
-    stashed: { walletConnectHistoryBlobStashed: false },
     walletConnect: { imported: 0, skipped: 1 },
     passkeys: { imported: 0, skipped: 1, failed: 0 },
     failed: [],
 }
+
+/** What `emptyExtrasResult` skipped, as the event carries it. */
+const skippedBy = (step: string) =>
+    ({
+        contacts: { skipped: 2 },
+        walletConnect: { skipped: 1 },
+        passkeys: { skipped: 1 },
+    })[step]
 
 const EXTRAS_STEPS = ALL_MIGRATION_STEPS.filter(step => step !== 'accounts')
 
@@ -400,6 +406,10 @@ describe('step-version orchestration', () => {
                 steps: ['deviceIdentifiers'],
                 rerunSteps: [],
                 walletConnectSessionKeys: undefined,
+                walletConnectSessions: {
+                    failedAddresses: [],
+                    onlyClientIds: null,
+                },
             },
         )
         expect(result.completed).toBe(true)
@@ -686,6 +696,76 @@ describe('step-version orchestration', () => {
         expect(result.completed).toBe(true)
         expect(service.setCompletedStepVersions).toHaveBeenCalled()
         expect(service.markMigrationComplete).toHaveBeenCalledOnce()
+    })
+})
+
+describe('WalletConnect sessions of an account that failed', () => {
+    const failedRun = {
+        ...successfulAccountResult,
+        failed: [unreadFailure('ADDR_FAIL', 'locked')],
+        results: { ADDR_FAIL: 'failed' },
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useMigrationGateStore.getState().resetState()
+        mockedRunMigrationLoop.mockResolvedValue(failedRun)
+        mockedRunExtrasMigration.mockResolvedValue({
+            ...successfulExtrasResult,
+            walletConnect: { imported: 1, skipped: 1, waiting: ['client-2'] },
+        })
+    })
+
+    const walletConnectVersionOf = async (migration: MigrationService) =>
+        (await migration.getCompletedStepVersions())?.walletConnect
+
+    it('are the only ones the retry takes, and the step finishes once they are in', async () => {
+        const migration = buildMigrationService()
+
+        await runMigration(migration, buildDeps())
+
+        expect(mockedRunExtrasMigration.mock.calls[0][1]).toMatchObject({
+            walletConnectSessions: {
+                failedAddresses: ['ADDR_FAIL'],
+                onlyClientIds: null,
+            },
+        })
+        expect(await walletConnectVersionOf(migration)).toBeUndefined()
+
+        mockedRunMigrationLoop.mockResolvedValue(successfulAccountResult)
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+        const retried = await runMigration(migration, buildDeps())
+
+        expect(mockedRunExtrasMigration.mock.calls[1][1]).toMatchObject({
+            walletConnectSessions: {
+                failedAddresses: [],
+                onlyClientIds: ['client-2'],
+            },
+        })
+        expect(await walletConnectVersionOf(migration)).toBe(1)
+        expect(retried.completed).toBe(true)
+    })
+
+    it('do not hold the step back when no session waits for the account', async () => {
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+        const migration = buildMigrationService()
+
+        await runMigration(migration, buildDeps())
+
+        expect(await walletConnectVersionOf(migration)).toBe(1)
+    })
+
+    it('stay undecided when the step failed, so the retry takes every session', async () => {
+        mockedRunExtrasMigration.mockResolvedValue({
+            ...successfulExtrasResult,
+            failed: [{ step: 'walletConnect', reason: 'store unavailable' }],
+        })
+
+        await runMigration(buildMigrationService(), buildDeps())
+
+        expect(
+            useMigrationGateStore.getState().waitingWalletConnectSessions,
+        ).toBeNull()
     })
 })
 
@@ -1174,9 +1254,55 @@ describe('step-version health logging', () => {
                     operation: 'run',
                     outcome: 'skipped',
                     reason: 'nothing-to-do',
-                    counts: { changed: 0 },
+                    counts: { changed: 0, ...skippedBy(step) },
                 })),
             )
+        })
+
+        it('counts the rows the native reader could not use', async () => {
+            mockedRunExtrasMigration.mockResolvedValue(emptyExtrasResult)
+            const reads = createLegacyReadReport('android', readValue(0))
+            const data: LegacyMigrationData = {
+                ...emptyLegacyData(),
+                reads: {
+                    ...reads,
+                    skippedRows: {
+                        contacts: 3,
+                        passkeys: 4,
+                        walletConnectV1: 5,
+                    },
+                    android: {
+                        ...reads.android!,
+                        skippedAccountRows: {
+                            addressDatabase: 1,
+                            hdSeeds: 2,
+                            preSixxBlob: 3,
+                        },
+                    },
+                },
+            }
+            mockedRunMigrationLoop.mockResolvedValue({
+                ...successfulAccountResult,
+                imported: 0,
+            })
+
+            await runMigration(
+                buildMigrationService({
+                    getLegacyData: vi.fn().mockResolvedValue(data),
+                }),
+                buildDeps(),
+            )
+
+            expect(accountsEvents()[0]).toMatchObject({
+                outcome: 'skipped',
+                counts: { seen: 6, changed: 0, skipped: 6 },
+            })
+            const skippedOf = (step: MigrationStepName) =>
+                extrasEvents().find(event => event.migrationId === stepId(step))
+                    ?.counts?.skipped
+            expect(skippedOf('contacts')).toBe(5)
+            expect(skippedOf('walletConnect')).toBe(6)
+            expect(skippedOf('passkeys')).toBe(5)
         })
 
         it.each([
@@ -1206,11 +1332,6 @@ describe('step-version health logging', () => {
                 { passkeys: { imported: 2, skipped: 0, failed: 0 } },
                 2,
             ],
-            [
-                'stashed',
-                { stashed: { walletConnectHistoryBlobStashed: true } },
-                1,
-            ],
         ] as const)(
             'applies the %s step only when it carried something over',
             async (step, changes, changed) => {
@@ -1231,7 +1352,11 @@ describe('step-version health logging', () => {
                     EXTRAS_STEPS.map(s =>
                         s === step
                             ? [stepId(s), 'applied', { changed }]
-                            : [stepId(s), 'skipped', { changed: 0 }],
+                            : [
+                                  stepId(s),
+                                  'skipped',
+                                  { changed: 0, ...skippedBy(s) },
+                              ],
                     ),
                 )
             },

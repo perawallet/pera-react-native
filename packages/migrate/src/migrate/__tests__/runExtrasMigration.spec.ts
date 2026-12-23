@@ -61,10 +61,6 @@ vi.mock('../migratePasskeys', () => ({
     })),
 }))
 
-vi.mock('../migrateStashed', () => ({
-    migrateStashed: vi.fn(() => ({ walletConnectHistoryBlobStashed: true })),
-}))
-
 vi.mock('../migrateSwaps', () => ({
     migrateSwaps: vi.fn(() => 1),
 }))
@@ -90,7 +86,6 @@ import { migrateDeviceIdentifiers } from '../migrateDevice'
 import { migrateNotificationMutes } from '../migrateNotifications'
 import { migratePasskeys } from '../migratePasskeys'
 import { migratePreferences } from '../migratePreferences'
-import { migrateStashed } from '../migrateStashed'
 import { migrateSwaps } from '../migrateSwaps'
 import { migrateWalletConnect } from '../migrateWalletConnect'
 
@@ -108,7 +103,6 @@ const buildData = (
         notificationFilters: ['MUTED_ADDR'],
         walletConnectV1: [],
         walletConnectV2: [],
-        walletConnectHistoryBlob: 'blob',
         passkeys: [{ credentialId: 'p1' } as never],
         deviceIdentifiers: {} as never,
         tooltipPreferences: {} as never,
@@ -125,7 +119,6 @@ beforeEach(() => {
     vi.mocked(migrateNotificationMutes).mockClear()
     vi.mocked(migratePasskeys).mockClear()
     vi.mocked(migratePreferences).mockClear()
-    vi.mocked(migrateStashed).mockClear()
     vi.mocked(migrateSwaps).mockClear()
     vi.mocked(migrateWalletConnect).mockClear()
     loggerMock.error.mockReset()
@@ -141,9 +134,6 @@ beforeEach(() => {
         imported: 0,
         skipped: 0,
         failed: 0,
-    })
-    vi.mocked(migrateStashed).mockReturnValue({
-        walletConnectHistoryBlobStashed: true,
     })
     vi.mocked(migrateWalletConnect).mockResolvedValue({
         imported: 0,
@@ -170,7 +160,6 @@ describe('runExtrasMigration > happy path', () => {
             },
             walletConnect: { imported: 0, skipped: 0 },
             passkeys: { imported: 0, skipped: 0, failed: 0 },
-            stashed: { walletConnectHistoryBlobStashed: true },
             failed: [],
         })
     })
@@ -219,9 +208,6 @@ describe('runExtrasMigration > happy path', () => {
             data.sourcePlatform,
         )
         expect(migratePasskeys).toHaveBeenCalledWith(data.passkeys, 'algorand')
-        expect(migrateStashed).toHaveBeenCalledWith({
-            walletConnectHistoryBlob: data.walletConnectHistoryBlob,
-        })
     })
 
     it("migrates the chain-scoped steps onto the caller's chain", async () => {
@@ -251,7 +237,7 @@ describe('runExtrasMigration > step failures', () => {
         ])
         expect(migrateSwaps).toHaveBeenCalled()
         expect(migrateAuth).toHaveBeenCalled()
-        expect(migrateStashed).toHaveBeenCalled()
+        expect(migratePasskeys).toHaveBeenCalled()
     })
 
     it('captures an async auth step failure', async () => {
@@ -261,7 +247,7 @@ describe('runExtrasMigration > step failures', () => {
 
         expect(result.failed).toEqual([{ step: 'auth', reason: 'auth broke' }])
         expect(result.auth.pinMigrated).toBe(false)
-        expect(migrateStashed).toHaveBeenCalled()
+        expect(migratePasskeys).toHaveBeenCalled()
     })
 
     it('coerces non-Error throws via String()', async () => {
@@ -387,7 +373,7 @@ describe('runExtrasMigration > walletConnect step', () => {
 
         expect(result.walletConnect).toEqual({ imported: 0, skipped: 0 })
         expect(result.failed.map(f => f.step)).toContain('walletConnect')
-        expect(vi.mocked(migrateStashed)).toHaveBeenCalled()
+        expect(migratePasskeys).toHaveBeenCalled()
     })
 })
 
@@ -412,7 +398,6 @@ describe('runExtrasMigration > passkeys step', () => {
 
         expect(result.passkeys).toEqual({ imported: 0, skipped: 0, failed: 0 })
         expect(result.failed.map(f => f.step)).toContain('passkeys')
-        expect(vi.mocked(migrateStashed)).toHaveBeenCalled()
     })
 
     it('fails the step when any passkey failed to import, keeping the counts', async () => {
@@ -431,11 +416,7 @@ describe('runExtrasMigration > passkeys step', () => {
 
 describe('runExtrasMigration > source reads', () => {
     const failedReads = (
-        key:
-            | 'contacts'
-            | 'passkeys'
-            | 'walletConnectV1'
-            | 'walletConnectHistory',
+        key: 'contacts' | 'passkeys' | 'walletConnectV1',
         reason: ReadFailureReason = 'locked',
     ) =>
         ({
@@ -443,7 +424,6 @@ describe('runExtrasMigration > source reads', () => {
                 contacts: readValue(0),
                 passkeys: readValue(0),
                 walletConnectV1: readValue(0),
-                walletConnectHistory: readValue(0),
                 [key]: readFailed(reason),
             },
         }) as unknown as Partial<LegacyMigrationData>
@@ -452,7 +432,6 @@ describe('runExtrasMigration > source reads', () => {
         ['contacts', 'contacts', migrateContacts],
         ['passkeys', 'passkeys', migratePasskeys],
         ['walletConnectV1', 'walletConnect', migrateWalletConnect],
-        ['walletConnectHistory', 'stashed', migrateStashed],
     ] as const)(
         'fails the %s-backed step without running it when its read failed',
         async (key, step, migrate) => {
@@ -497,7 +476,6 @@ describe('runExtrasMigration > source reads', () => {
         ['contacts', 'contacts', 'corrupt'],
         ['passkeys', 'passkeys', 'undecryptable'],
         ['walletConnectV1', 'walletConnect', 'corrupt'],
-        ['walletConnectHistory', 'stashed', 'corrupt'],
     ] as const)(
         'finishes the %s-backed step when its source can never be read, and names it',
         async (key, step, reason) => {
