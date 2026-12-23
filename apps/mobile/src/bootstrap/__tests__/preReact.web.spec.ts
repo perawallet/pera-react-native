@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => {
     return {
         calls,
         initDecimalConfig: record('initDecimalConfig'),
+        setDeviceSecretProvider: vi.fn(),
+        readDeviceSecretHeader: vi.fn(),
         registerAppBottomSheets: record('registerAppBottomSheets'),
         registerChainAdapters: record('registerChainAdapters'),
         watchSharedStores: record('watchSharedStores'),
@@ -36,6 +38,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
     initDecimalConfig: mocks.initDecimalConfig,
+    setDeviceSecretProvider: mocks.setDeviceSecretProvider,
 }))
 vi.mock('../bottom-sheet-registrations', () => ({
     registerAppBottomSheets: mocks.registerAppBottomSheets,
@@ -47,6 +50,7 @@ vi.mock('../watchSharedStores.web', () => ({
     watchSharedStores: mocks.watchSharedStores,
 }))
 vi.mock('@perawallet/wallet-core-device', () => ({
+    readDeviceSecretHeader: mocks.readDeviceSecretHeader,
     setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
@@ -85,6 +89,14 @@ describe('initRuntime (web)', () => {
         ])
         expect(mocks.syncAnalyticsConsent).toHaveBeenCalledWith(
             mocks.setLateResultsAllowed,
+        )
+    })
+
+    it('lets requests read the device secret', () => {
+        initRuntime()
+
+        expect(mocks.setDeviceSecretProvider).toHaveBeenCalledExactlyOnceWith(
+            mocks.readDeviceSecretHeader,
         )
     })
 })

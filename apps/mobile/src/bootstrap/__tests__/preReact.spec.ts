@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => {
             return Promise.resolve()
         }),
         initDecimalConfig: record('initDecimalConfig'),
+        setDeviceSecretProvider: vi.fn(),
+        readDeviceSecretHeader: vi.fn(),
         syncAnalyticsConsent: record('syncAnalyticsConsent'),
         setLateResultsAllowed: () => undefined,
         preventAutoHideAsync: vi.fn(() => {
@@ -63,6 +65,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     }),
 }))
 vi.mock('@perawallet/wallet-core-device', () => ({
+    readDeviceSecretHeader: mocks.readDeviceSecretHeader,
     setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
@@ -73,6 +76,7 @@ vi.mock('@modules/network', () => ({
 }))
 vi.mock('@perawallet/wallet-core-shared', () => ({
     initDecimalConfig: mocks.initDecimalConfig,
+    setDeviceSecretProvider: mocks.setDeviceSecretProvider,
 }))
 vi.mock('expo-splash-screen', () => ({
     preventAutoHideAsync: mocks.preventAutoHideAsync,
@@ -109,6 +113,14 @@ describe('initRuntime (native)', () => {
         )
         expect(mocks.registerHardwareWalletTransports).toHaveBeenCalledWith(
             mocks.hardwareWalletRegistry,
+        )
+    })
+
+    it('lets requests read the device secret', () => {
+        initRuntime()
+
+        expect(mocks.setDeviceSecretProvider).toHaveBeenCalledExactlyOnceWith(
+            mocks.readDeviceSecretHeader,
         )
     })
 

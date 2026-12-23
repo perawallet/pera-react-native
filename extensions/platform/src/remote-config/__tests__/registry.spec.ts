@@ -24,6 +24,12 @@ describe('createRemoteConfigDefaultsRegistry', () => {
         expect(registry.all()).toEqual(RemoteConfigDefaults)
     })
 
+    it('keeps device proofs off until Remote Config turns them on', () => {
+        expect(
+            createRemoteConfigDefaultsRegistry().all().enable_device_proofs,
+        ).toBe(false)
+    })
+
     it('merges declared defaults over the platform ones', () => {
         const registry = createRemoteConfigDefaultsRegistry()
 

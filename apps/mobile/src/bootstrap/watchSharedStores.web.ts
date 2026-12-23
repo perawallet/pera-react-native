@@ -22,6 +22,7 @@ import {
 } from '@perawallet/wallet-core-backup'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { useCurrenciesStore } from '@perawallet/wallet-core-currencies'
+import { useDeviceStore } from '@perawallet/wallet-core-device'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { logger } from '@perawallet/wallet-core-shared'
 import { onExternalKvChange } from '@perawallet/wallet-extension-platform-chrome'
@@ -35,6 +36,7 @@ const KEY_STORES = [useAccountsStore, useAccountRemovalTombstoneStore]
 // would look edited here, and its old value would replace the backup's.
 const PLAIN_STORES = [
     useSettingsStore,
+    useDeviceStore,
     useContactsStore,
     useCurrenciesStore,
     useHiddenTokensStore,

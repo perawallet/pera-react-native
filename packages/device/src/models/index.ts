@@ -131,6 +131,24 @@ export type DeviceState = BaseStoreState & {
     registeredAccounts: Partial<
         Record<WalletMode, readonly DeviceAccountRegistration[]>
     >
+    /** Deployments that have had a device secret; tells a lost one from none. */
+    secretDeployments: WalletMode[]
+    /**
+     * When each hardware key was proven, keyed like `deviceIDs`; `provenAt` is
+     * keyed `${chain}:${address}`, in milliseconds.
+     */
+    hardwareProofs: Partial<
+        Record<string, { deviceId: string; provenAt: Record<string, number> }>
+    >
+    /**
+     * Why one more registration with the secret is needed. Persisted: another
+     * window, or the next launch, may have to send it.
+     */
+    secretRegistration: Partial<Record<WalletMode, 'awaitingProof' | 'due'>>
+    /** Deployments whose backend refused this device's secret. Not persisted. */
+    refusedSecretDeployments: WalletMode[]
+    /** Bumped to ask for one more registration attempt. Not persisted. */
+    registrationRequests: number
     setPushToken: (token: Nullable<string>) => void
     setDeviceID: (deployment: WalletMode, id: Nullable<string>) => void
     setRegistrationPending: (deployment: WalletMode, isPending: boolean) => void
@@ -141,4 +159,6 @@ export type DeviceState = BaseStoreState & {
         deployment: WalletMode,
         accounts: readonly DeviceAccountRegistration[],
     ) => void
+    markDeviceSecretMade: (deployment: WalletMode) => void
+    markDeviceSecretForgotten: (deployment: WalletMode) => void
 }

@@ -10,9 +10,15 @@
  limitations under the License
  */
 
-import { initDecimalConfig } from '@perawallet/wallet-core-shared'
-import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
+import {
+    readDeviceSecretHeader,
+    setLateResultsAllowed,
+} from '@perawallet/wallet-core-device'
 import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
+import {
+    initDecimalConfig,
+    setDeviceSecretProvider,
+} from '@perawallet/wallet-core-shared'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
 import { registerChainAdapters } from './chain-adapters'
@@ -29,6 +35,7 @@ export const initRuntime = (): void => {
     initDecimalConfig()
     registerAppBottomSheets()
     registerChainAdapters()
+    setDeviceSecretProvider(readDeviceSecretHeader)
     watchSharedStores()
     syncAnalyticsConsent(setLateResultsAllowed)
     // Needs getProvider().deviceInfo, which only resolves after hydration.

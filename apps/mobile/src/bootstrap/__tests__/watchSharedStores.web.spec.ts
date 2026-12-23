@@ -57,6 +57,7 @@ const openPage = async (beforeListening = () => {}) => {
         await import('@perawallet/wallet-core-contacts')
     const { useCurrenciesStore } =
         await import('@perawallet/wallet-core-currencies')
+    const { useDeviceStore } = await import('@perawallet/wallet-core-device')
     const { watchSharedStores } = await import('../watchSharedStores.web')
     await accounts.rehydrateAccountsStore()
     beforeListening()
@@ -73,6 +74,7 @@ const openPage = async (beforeListening = () => {}) => {
         currencies: useCurrenciesStore,
         hiddenTokens: accounts.useHiddenTokensStore,
         keptTokens: accounts.useKeptTokensStore,
+        device: useDeviceStore,
         refreshSharedKeys,
         stop,
         ids: () => store.getState().accounts.map(({ id }) => id),
@@ -220,6 +222,20 @@ describe('watchSharedStores', () => {
                 hiddenTokens: tokens,
                 keptTokens: tokens,
             },
+        })
+    })
+
+    it('learns of a device secret the popup made, and keeps it on a later write', async () => {
+        const { tab, popup } = await openTabAndPopup()
+
+        popup.device.getState().markDeviceSecretMade('live')
+        expect(tab.device.getState().secretDeployments).toEqual(['live'])
+        expect(tab.refreshSharedKeys).not.toHaveBeenCalled()
+
+        tab.device.getState().setPushToken('token')
+        expect(popup.device.getState()).toMatchObject({
+            secretDeployments: ['live'],
+            pushToken: 'token',
         })
     })
 

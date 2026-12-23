@@ -42,6 +42,9 @@ type PersistedDeviceState = {
     pushToken?: Nullable<string>
     deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
     mutedChainIds?: ChainId[]
+    secretDeployments?: DeviceState['secretDeployments']
+    hardwareProofs?: DeviceState['hardwareProofs']
+    secretRegistration?: DeviceState['secretRegistration']
 }
 
 /**
@@ -89,6 +92,11 @@ const initialState = {
     deviceIdOrigins: {} as Partial<Record<ChainScopeKey, DeviceIdOrigin>>,
     mutedChainIds: [] as ChainId[],
     registeredAccounts: {} as DeviceState['registeredAccounts'],
+    secretDeployments: [] as WalletMode[],
+    hardwareProofs: {} as DeviceState['hardwareProofs'],
+    secretRegistration: {} as DeviceState['secretRegistration'],
+    refusedSecretDeployments: [] as WalletMode[],
+    registrationRequests: 0,
 }
 
 export const useDeviceStore: UseBoundStore<
@@ -144,6 +152,28 @@ export const useDeviceStore: UseBoundStore<
                         [deployment]: accounts,
                     },
                 }),
+            markDeviceSecretMade: deployment => {
+                const { secretDeployments, secretRegistration } = get()
+                set({
+                    secretDeployments: secretDeployments.includes(deployment)
+                        ? secretDeployments
+                        : [...secretDeployments, deployment],
+                    secretRegistration: {
+                        ...secretRegistration,
+                        [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markDeviceSecretForgotten: deployment => {
+                const { [deployment]: _forgotten, ...secretRegistration } =
+                    get().secretRegistration
+                set({
+                    secretDeployments: get().secretDeployments.filter(
+                        marked => marked !== deployment,
+                    ),
+                    secretRegistration,
+                })
+            },
             resetState: () =>
                 set({
                     ...initialState,
@@ -167,6 +197,9 @@ export const useDeviceStore: UseBoundStore<
                 pushToken: state.pushToken,
                 deviceIdOrigins: state.deviceIdOrigins,
                 mutedChainIds: state.mutedChainIds,
+                secretDeployments: state.secretDeployments,
+                hardwareProofs: state.hardwareProofs,
+                secretRegistration: state.secretRegistration,
             }),
             // The Map is rebuilt here, not in onRehydrateStorage: after a
             // migration zustand writes the merged state back through
@@ -180,6 +213,9 @@ export const useDeviceStore: UseBoundStore<
                     deviceIDs: objectToDeviceIDs(persisted.deviceIDs),
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
+                    secretDeployments: persisted.secretDeployments ?? [],
+                    hardwareProofs: persisted.hardwareProofs ?? {},
+                    secretRegistration: persisted.secretRegistration ?? {},
                 }
             },
         },

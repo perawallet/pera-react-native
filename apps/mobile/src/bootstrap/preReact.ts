@@ -11,9 +11,15 @@
  */
 
 import * as SplashScreen from 'expo-splash-screen'
-import { initDecimalConfig } from '@perawallet/wallet-core-shared'
+import {
+    readDeviceSecretHeader,
+    setLateResultsAllowed,
+} from '@perawallet/wallet-core-device'
+import {
+    initDecimalConfig,
+    setDeviceSecretProvider,
+} from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
@@ -35,6 +41,7 @@ export const initRuntime = (): void => {
     registerLocaleTour()
     registerHardwareWalletTransports(getProvider().hardwareWalletRegistry)
     registerChainAdapters()
+    setDeviceSecretProvider(readDeviceSecretHeader)
     // Seeds onlineManager before QueryProvider mounts, so early queries never
     // fire-and-fail against a dead link.
     void initNetworkStatus()

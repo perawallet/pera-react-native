@@ -20,6 +20,7 @@ export type {
 export * from './pera-provider'
 export * from './context'
 export * from './singleton'
+export { refreshKeysFromOtherWindows } from './refreshKeysFromOtherWindows'
 export {
     PASSKEY_MAIN_KEY_SCHEME,
     passkeyMainKeyId,

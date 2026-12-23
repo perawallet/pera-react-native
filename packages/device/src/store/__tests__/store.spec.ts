@@ -325,6 +325,80 @@ describe('device/store', () => {
         expect(useDeviceStore.getState().mutedChainIds).toEqual([])
     })
 
+    test('persists what is known of the device secrets, but not this session only state', async () => {
+        const { useDeviceStore } = await import('../index')
+        const hardwareProofs = {
+            'algorand/mainnet': {
+                deviceId: 'id-1',
+                provenAt: { 'algorand:ADDR': 1 },
+            },
+        }
+        act(() => {
+            useDeviceStore.getState().markDeviceSecretMade('live')
+            useDeviceStore.setState({
+                hardwareProofs,
+                refusedSecretDeployments: ['live'],
+                registrationRequests: 2,
+            })
+        })
+        const { getProvider } =
+            await import('@perawallet/wallet-extension-provider')
+        const stored = JSON.parse(
+            getProvider().keyValueStorage.getItem('device-store') as string,
+        ).state
+
+        expect(stored).toMatchObject({
+            secretDeployments: ['live'],
+            hardwareProofs,
+            secretRegistration: { live: 'awaitingProof' },
+        })
+        expect(stored).not.toHaveProperty('refusedSecretDeployments')
+        expect(stored).not.toHaveProperty('registrationRequests')
+    })
+
+    test('the secret marker is set once and cleared per deployment', async () => {
+        const { useDeviceStore } = await import('../index')
+        const state = () => useDeviceStore.getState()
+        act(() => {
+            state().resetState()
+            state().markDeviceSecretMade('live')
+            state().markDeviceSecretMade('live')
+            state().markDeviceSecretMade('developer')
+        })
+        expect(state().secretDeployments).toEqual(['live', 'developer'])
+
+        act(() => state().markDeviceSecretForgotten('live'))
+
+        expect(state().secretDeployments).toEqual(['developer'])
+        expect(state().secretRegistration).toEqual({
+            developer: 'awaitingProof',
+        })
+    })
+
+    test('resetState clears everything known of the device secrets', async () => {
+        const { useDeviceStore } = await import('../index')
+        act(() => {
+            useDeviceStore.getState().markDeviceSecretMade('live')
+            useDeviceStore.setState({
+                hardwareProofs: {
+                    'algorand/mainnet': { deviceId: 'id-1', provenAt: {} },
+                },
+                refusedSecretDeployments: ['live'],
+                registrationRequests: 2,
+            })
+        })
+
+        act(() => useDeviceStore.getState().resetState())
+
+        expect(useDeviceStore.getState()).toMatchObject({
+            secretDeployments: [],
+            hardwareProofs: {},
+            secretRegistration: {},
+            refusedSecretDeployments: [],
+            registrationRequests: 0,
+        })
+    })
+
     test('registers a resetState and clearStorage callback with the store registry', async () => {
         await import('../index')
         const registration = registerStoreMock.mock.calls.at(-1)?.[0]
