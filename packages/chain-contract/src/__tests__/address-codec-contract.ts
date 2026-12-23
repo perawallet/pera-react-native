@@ -69,6 +69,17 @@ export const addressCodecContractTests = (
             }
         })
 
+        it('normalizes every spelling of an address to the same one', () => {
+            const codec = makeCodec()
+            const spellings = fixtures.equivalentSpellings ?? [derive(codec)]
+
+            const normalized = spellings.map(spelling =>
+                codec.normalize(spelling),
+            )
+
+            expect(new Set(normalized).size).toBe(1)
+        })
+
         it('normalizes input not shaped like its addresses to itself', () => {
             const codec = makeCodec()
 
