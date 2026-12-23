@@ -57,9 +57,9 @@ export type AccountSyncResult = {
     /** True if the holding set/amounts changed — drives asset/price re-sync. */
     holdingsChanged: boolean
     /**
-     * The MINIMUM round across every source read, so the sync service advances
-     * its checkpoint only past rounds it actually observed and a lagging source
-     * can't permanently swallow an update. Null when the node omits it.
+     * The MINIMUM chain position across every source read, so the sync service
+     * advances its checkpoint only past what it actually observed and a lagging
+     * source can't permanently swallow an update. Null when the node omits it.
      */
     observedCursor: Nullable<number>
 }

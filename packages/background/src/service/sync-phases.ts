@@ -207,11 +207,11 @@ export const syncAssetsPhase = async (
  * null to leave it where it is.
  *
  * Only advances when every account fetch succeeded: the cursor is per scope,
- * so advancing past a failed account's unfetched rounds would leave it stale
+ * so advancing past a failed account's unfetched activity would leave it stale
  * until its next on-chain activity. On a clean pass, advances to the minimum
- * round the fetches observed (state at round X covers all activity ≤ X),
+ * position the fetches observed (state at position X covers all activity ≤ X),
  * falling back to the change signal's cursor only when no fetch reported one.
- * If the observed round still trails the signal's, the next tick's signal
+ * If the observed position still trails the signal's, the next tick's signal
  * reports a change again and the sync retries until the data source catches
  * up.
  */

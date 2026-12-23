@@ -239,8 +239,9 @@ export type AccountStateSnapshot = {
     /** Includes the native asset, so reads sort and page it like any holding. */
     holdings: AccountHoldingSnapshot[]
     /**
-     * The minimum round across every source read, so the sync checkpoint only
-     * advances past rounds actually observed. Null when the source omits it.
+     * The lowest chain position across every source read, so the sync checkpoint
+     * only advances past what was actually observed. Null when the source omits
+     * it.
      */
     observedCursor: Nullable<number>
     /**
