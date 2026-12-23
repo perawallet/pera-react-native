@@ -143,17 +143,6 @@ const initialState = {
     pendingSignRequests: [] as SignRequest[],
 }
 
-/**
- * Ids of requests that came back from persisted storage on this launch. Only
- * these can be re-presentations of a group that may already be on chain, so
- * only these pay for the submission-ledger guard before an actor is created —
- * a request the user just initiated stays on the synchronous path.
- */
-const restoredRequestIds = new Set<string>()
-
-export const wasRestoredFromStorage = (id: string): boolean =>
-    restoredRequestIds.has(id)
-
 /** Read live, so a caller between renders sees a request added this tick. */
 export const isSignRequestPending = (id: string): boolean =>
     useSigningStore.getState().pendingSignRequests.some(r => r.id === id)
@@ -222,9 +211,6 @@ export const useSigningStore: UseBoundStore<
                     state.pendingSignRequests = (
                         state.pendingSignRequests ?? []
                     ).filter(isResumableRehydratedRequest)
-                    state.pendingSignRequests.forEach(request =>
-                        restoredRequestIds.add(request.id),
-                    )
                 }
             },
         },

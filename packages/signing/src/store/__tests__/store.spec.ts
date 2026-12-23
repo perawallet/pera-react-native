@@ -18,7 +18,6 @@ import {
     isResumableRehydratedRequest,
     migrateSigningState,
     rehydrateSigningStore,
-    wasRestoredFromStorage,
 } from '../store'
 import { makeUnsignedTransaction } from '../../__tests__/transactions'
 import type { SignRequest } from '../../models'
@@ -262,31 +261,6 @@ describe('SigningStore', () => {
         expect(result.current.pendingSignRequests).toEqual([])
     })
 
-    test('marks rehydrated requests as restored from storage', async () => {
-        mockStorage.getItem.mockReturnValueOnce(
-            JSON.stringify({
-                state: {
-                    pendingSignRequests: [
-                        {
-                            id: 'restored-1',
-                            type: 'transaction',
-                            transport: 'network',
-                            sourceType: 'multisig-cosign',
-                            txs: [],
-                        },
-                    ],
-                },
-                version: 1,
-            }),
-        )
-        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
-
-        // Drives the re-presentation guard: only these ids pay for a ledger
-        // read before an approval sheet re-opens.
-        expect(wasRestoredFromStorage('restored-1')).toBe(true)
-        expect(wasRestoredFromStorage('fresh-1')).toBe(false)
-    })
-
     test('drops a dApp send an earlier build persisted, keeping the wallet-raised request beside it', async () => {
         mockStorage.getItem.mockReturnValueOnce(
             JSON.stringify({
@@ -318,8 +292,6 @@ describe('SigningStore', () => {
         expect(
             useSigningStore.getState().pendingSignRequests.map(r => r.id),
         ).toEqual(['cosign'])
-        expect(wasRestoredFromStorage('wc-send')).toBe(false)
-        expect(wasRestoredFromStorage('cosign')).toBe(true)
     })
 
     test('stamps a request persisted before requests named their chain with the chain the caller names', async () => {
