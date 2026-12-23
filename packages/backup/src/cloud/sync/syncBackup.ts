@@ -20,6 +20,7 @@ import { buildLocalContactItems } from './buildLocalContactItems'
 import {
     buildLocalItems,
     refreshRecordsForPush,
+    withHeldChains,
     withTrackedRecords,
 } from './buildLocalItems'
 import { buildLocalPasskeyItems } from './buildLocalPasskeyItems'
@@ -97,7 +98,11 @@ export const syncBackup = async (
         // that could not be re-derived never reaches this list.
         skipped: accounts.skipped,
     }
-    let next = reconcileLocalSettings(reconcile(state, local, now), deps, now)
+    let next = reconcileLocalSettings(
+        withHeldChains(reconcile(state, local, now), accounts),
+        deps,
+        now,
+    )
 
     // 2. Manifest short-circuit.
     const manifest = await fetchManifestOrNull(deps)

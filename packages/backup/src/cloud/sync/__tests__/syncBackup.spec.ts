@@ -57,7 +57,9 @@ import { buildAccountRecord } from '../serializeAccountItems'
 import { serializeAccountForBackup } from '../serializeAccountForBackup'
 import { itemContentHash } from '../itemContentHash'
 import { MAX_IMPORT_ATTEMPTS } from '../importRetry'
+import { keepAccountInBackup } from '../reviewActions'
 import { syncBackup } from '../syncBackup'
+import type { SyncEngineDeps } from '../types'
 import { BackupSyncAbortedError } from '../types'
 import { TEST_SETTINGS } from './testSettings'
 import { registerFakeBackupAdapter } from '../../../__tests__/fakeBackupAdapter'
@@ -1175,6 +1177,127 @@ describe('syncBackup writing an account record', () => {
         expect(pushed().chains).toEqual([
             { chain: 'algorand', type: 'watch', address: 'W' },
             { chain: 'ethereum', type: 'watch', address: '0xabc' },
+        ])
+    })
+
+    it.each([
+        ['tells the import which chains were turned off here', 'kept', true],
+        [
+            'still knows them after another device deleted the account and backed it up again',
+            'reuploaded',
+            true,
+        ],
+        [
+            'still knows them after a watched account at the same address was removed',
+            'watch removed',
+            true,
+        ],
+        [
+            'does not take a chain a re-added account never got back for one turned off here',
+            'readded',
+            undefined,
+        ],
+        [
+            'forgets them for a removed account while the key of another cannot be read',
+            'readded beside unreadable',
+            undefined,
+        ],
+        [
+            'still knows them after a sync that could not read the key of the account',
+            'unreadable',
+            true,
+        ],
+        [
+            'forgets them when the account is removed after another device deleted it from the backup',
+            'removed after delete',
+            undefined,
+        ],
+    ])('%s', async (_name, history, wasHeld) => {
+        registerEthereumAccountsAdapter()
+        registerEthereumBackupChain()
+        const record = {
+            formatVersion: 2,
+            customName: 'Watcher',
+            updatedAt: 1,
+            chains: [
+                { chain: 'algorand', type: 'watch', address: 'W' },
+                { chain: 'ethereum', type: 'watch', address: '0xabc' },
+            ],
+        }
+        const bothChains = {
+            ...watch,
+            chains: { ...watch.chains, ethereum: { address: '0xabc' } },
+        }
+        const initial = stateHolding(record)
+        initial.readableChains = ['algorand', 'ethereum']
+        let synced = await syncBackup(
+            { ...deps(), listAccounts: () => [bothChains] },
+            initial,
+        )
+        const syncWithoutAccount = (from: SyncState) =>
+            syncBackup({ ...deps(), listAccounts: () => [] }, from)
+        const syncUnreadable = (from: SyncState, account: WalletAccount) =>
+            syncBackup(
+                {
+                    ...deps(),
+                    listAccounts: () => [account],
+                    serializeAccount: async () => null,
+                },
+                from,
+            )
+        if (history === 'watch removed') {
+            synced = keepAccountInBackup(synced, 'W')
+        } else if (history === 'readded') {
+            synced = await syncWithoutAccount(keepAccountInBackup(synced, 'W'))
+        } else if (history === 'readded beside unreadable') {
+            synced = await syncUnreadable(keepAccountInBackup(synced, 'W'), {
+                ...watch,
+                id: 'other',
+                chains: { algorand: { address: 'OTHER' } },
+            })
+        } else if (history === 'unreadable') {
+            synced = await syncUnreadable(synced, bothChains)
+        } else if (history === 'removed after delete') {
+            synced.items[KEY].status = BackupItemStatus.IGNORED
+            synced = await syncWithoutAccount(synced)
+            synced.items[KEY].status = BackupItemStatus.ACTIVE
+        }
+        // How a delete and a later upload elsewhere leave the item here.
+        if (history === 'reuploaded' || history === 'removed after delete')
+            synced.items[KEY].pendingImport = true
+        fetchManifest.mockResolvedValue({
+            backupGlobalHash: 'g3',
+            lastSeq: 6,
+            items: {},
+        })
+        fetchDelta.mockResolvedValue([
+            {
+                seq: 6,
+                key: KEY,
+                type: BackupItemType.ACCOUNT,
+                op: DeltaOperation.UPSERT,
+                ver: 9,
+                hash: 'renamed',
+                status: BackupItemStatus.ACTIVE,
+            },
+        ])
+        readItems.mockResolvedValue([
+            encrypted(KEY, {
+                ...record,
+                customName: 'Renamed',
+                updatedAt: 9e15,
+            }),
+        ])
+        const dependencies = deps()
+
+        await syncBackup(dependencies, synced)
+
+        const [imported] = vi.mocked<SyncEngineDeps['importAccounts']>(
+            dependencies.importAccounts,
+        ).mock.calls[0]
+        expect(imported.map(({ chain, wasHeld }) => [chain, wasHeld])).toEqual([
+            ['algorand', true],
+            ['ethereum', wasHeld],
         ])
     })
 

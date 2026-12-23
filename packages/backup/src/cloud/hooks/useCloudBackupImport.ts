@@ -265,6 +265,7 @@ const importFromMnemonic = async (
             mnemonicIndices,
             seed,
             replacesWatch: true,
+            expectedAddress: addressPayload.address,
         })
     } finally {
         zeroBytes(mnemonicIndices)
@@ -276,16 +277,17 @@ const importFromMnemonic = async (
         throw new Error(`Unexpected non-account result for ${type} import`)
     }
     const imported = returned as WalletAccount[]
+    // From the store: an account that replaced a watch one took its id.
+    const match = findAddressHolder(
+        useAccountsStore.getState().accounts,
+        scope,
+        addressPayload.address,
+    )
+    if (!match) {
+        throw new Error(`${type} import did not restore its address`)
+    }
     if (addressPayload.customName) {
-        // From the store: an account that replaced a watch one took its id.
-        const match = findAddressHolder(
-            useAccountsStore.getState().accounts,
-            scope,
-            addressPayload.address,
-        )
-        if (match) {
-            updateAccount({ ...match, name: addressPayload.customName })
-        }
+        updateAccount({ ...match, name: addressPayload.customName })
     }
     return imported
 }
@@ -894,9 +896,16 @@ const importBatch = async (
             holders.find(held => held && !hasCustody(held, 'watch')) ??
             holders[0]
         )?.id
+        const knownHolder = holders.find(held => held?.id === groupHolderId)
+        const isRemovedHere = (account: PulledAccount): boolean =>
+            account.wasHeld === true &&
+            knownHolder !== undefined &&
+            !givesWayTo(knownHolder, account) &&
+            !holderOf(context, account)
         const restoredChains: ChainId[] = []
         let hasRestoredEntry = false
         for (const account of entries) {
+            if (isRemovedHere(account)) continue
             const groupHolder = useAccountsStore
                 .getState()
                 .accounts.find(held => held.id === groupHolderId)

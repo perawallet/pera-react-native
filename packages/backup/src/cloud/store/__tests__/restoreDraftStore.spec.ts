@@ -95,4 +95,22 @@ describe('useCloudBackupRestoreDraftStore', () => {
 
         expect(readCloudBackupImportedKey()).toBe(importedKey)
     })
+
+    it('clearMnemonic wipes the phrase and keeps the imported key', () => {
+        const importedKey = { salt: 'c2FsdA==' } as never
+        const { setMnemonic, setImportedKey, clearMnemonic } =
+            useCloudBackupRestoreDraftStore.getState()
+        setImportedKey(importedKey)
+        setMnemonic(['abandon', 'ability'])
+        const { mnemonicIndices } = useCloudBackupRestoreDraftStore.getState()
+
+        clearMnemonic()
+
+        expect(Array.from(mnemonicIndices ?? [1])).toEqual([0, 0])
+        expect(useCloudBackupRestoreDraftStore.getState()).toMatchObject({
+            mnemonicIndices: null,
+            mnemonicRawBytes: null,
+            importedKey,
+        })
+    })
 })

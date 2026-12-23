@@ -15,6 +15,7 @@ import '../../__tests__/registerAlgorandAccounts'
 import {
     AccountError,
     chainAccountOf,
+    AddressMismatchError,
     DuplicateAccountError,
     type MintedAccount,
     type WalletAccount,
@@ -100,9 +101,15 @@ const mockOnChain = (existence: Record<string, boolean | 'error'>) =>
 const importQuantum = (
     isHeld: (address: string) => boolean = () => false,
     save: (minted: MintedAccount) => Promise<void> = async () => {},
+    expectedAddress?: string,
 ) =>
     algorandSingleKeyAccounts.importMnemonic(
-        { seed: SeedScheme.Quantum, mnemonicIndices: MNEMONIC_INDICES, isHeld },
+        {
+            seed: SeedScheme.Quantum,
+            mnemonicIndices: MNEMONIC_INDICES,
+            isHeld,
+            expectedAddress,
+        },
         scope,
         save,
     ) as Promise<WalletAccount[]>
@@ -416,6 +423,66 @@ describe('algorandSingleKeyAccounts', () => {
             )
 
             expect(keystore.createQuantumKey).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['neither address exists', false],
+            ['only the other address exists', true],
+        ])('imports just the expected address when %s', async (_, exists) => {
+            mockOnChain({ [CANONICAL_ADDRESS]: exists })
+
+            const accounts = await importQuantum(
+                () => false,
+                undefined,
+                LEGACY_ADDRESS,
+            )
+
+            expect(accounts.map(a => entryOf(a)?.address)).toEqual([
+                LEGACY_ADDRESS,
+            ])
+            expect(algorandAccountExists).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['quantum', SeedScheme.Quantum],
+            ['standalone', null],
+        ])(
+            'mints nothing from %s words that do not control the expected address',
+            async (_, seed) => {
+                const save = vi.fn(async () => {})
+
+                await expect(
+                    algorandSingleKeyAccounts.importMnemonic(
+                        {
+                            seed,
+                            mnemonicIndices: MNEMONIC_INDICES,
+                            isHeld: () => false,
+                            expectedAddress: 'ANOTHER',
+                        },
+                        scope,
+                        save,
+                    ),
+                ).rejects.toBeInstanceOf(AddressMismatchError)
+
+                expect(keystore.createQuantumKey).not.toHaveBeenCalled()
+                expect(keystore.createAlgo25Key).not.toHaveBeenCalled()
+                expect(save).not.toHaveBeenCalled()
+            },
+        )
+
+        it('imports a standalone account at the expected address', async () => {
+            await algorandSingleKeyAccounts.importMnemonic(
+                {
+                    seed: null,
+                    mnemonicIndices: MNEMONIC_INDICES,
+                    isHeld: () => false,
+                    expectedAddress: ALGO25_ADDRESS,
+                },
+                scope,
+                async () => {},
+            )
+
+            expect(keystore.createAlgo25Key).toHaveBeenCalledTimes(1)
         })
 
         it('keeps what was saved when a later mint fails', async () => {

@@ -12,6 +12,7 @@
 
 import {
     AccountError,
+    AddressMismatchError,
     buildAccount,
     DuplicateAccountError,
     type AlternateImportKind,
@@ -167,6 +168,7 @@ const importQuantum = async (
     isHeld: (address: string) => boolean,
     scope: ChainScope,
     save: Save,
+    expectedAddress: Optional<string>,
 ): Promise<WalletAccount[]> => {
     const entropy = await asUserEntered(() =>
         indicesToAlgo25Seed(mnemonicIndices),
@@ -181,7 +183,16 @@ const importQuantum = async (
         zeroBytes(entropy)
     }
 
-    const toImport = await resolveQuantumCandidatesToImport(candidates, scope)
+    const toImport =
+        expectedAddress === undefined
+            ? await resolveQuantumCandidatesToImport(candidates, scope)
+            : candidates.filter(({ address }) => address === expectedAddress)
+    if (toImport.length === 0) {
+        throw new AddressMismatchError(
+            expectedAddress ?? '',
+            candidates[0].address,
+        )
+    }
 
     // Held candidates are dropped BEFORE minting, so a held legacy address can
     // never trigger the post-mint duplicate sweep against a seed record the
@@ -236,7 +247,18 @@ const importAlgo25 = async (
     mnemonicIndices: Uint16Array,
     scope: ChainScope,
     save: Save,
+    expectedAddress: Optional<string>,
 ): Promise<WalletAccount> => {
+    if (expectedAddress !== undefined) {
+        const address = await asUserEntered(() =>
+            withAlgo25Entropy(mnemonicIndices, entropy =>
+                ed25519Address(algo25PublicKeyFromSeed(entropy), scope),
+            ),
+        )
+        if (address !== expectedAddress) {
+            throw new AddressMismatchError(expectedAddress, address)
+        }
+    }
     const { seedKey, publicKey } = await asUserEntered(() =>
         kmsCore.createAlgo25Key({ mnemonicIndices }),
     )
@@ -324,11 +346,21 @@ export const algorandSingleKeyAccounts: SingleKeyAccountOps = {
             ? createQuantum(id)
             : createAlgo25(scope, id)
     },
-    importMnemonic: async ({ seed, mnemonicIndices, isHeld }, scope, save) => {
+    importMnemonic: async (
+        { seed, mnemonicIndices, isHeld, expectedAddress },
+        scope,
+        save,
+    ) => {
         assertSingleKey(seed)
         return seed === SeedScheme.Quantum
-            ? importQuantum(mnemonicIndices, isHeld, scope, save)
-            : importAlgo25(mnemonicIndices, scope, save)
+            ? importQuantum(
+                  mnemonicIndices,
+                  isHeld,
+                  scope,
+                  save,
+                  expectedAddress,
+              )
+            : importAlgo25(mnemonicIndices, scope, save, expectedAddress)
     },
     // Standalone and quantum phrases share the algo25 encoding.
     isValidMnemonic: (_seed, mnemonicIndices) => {

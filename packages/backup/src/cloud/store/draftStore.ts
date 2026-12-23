@@ -164,6 +164,7 @@ type CloudBackupRestoreDraftState = BaseStoreState & {
 type CloudBackupRestoreDraftActions = {
     setMnemonic: (mnemonic: string[]) => void
     setImportedKey: (importedKey: BackupEncryptionKey) => void
+    clearMnemonic: () => void
     clearDraft: () => void
 }
 
@@ -213,6 +214,11 @@ export const useCloudBackupRestoreDraftStore =
             },
             setImportedKey: (importedKey: BackupEncryptionKey) =>
                 set({ importedKey }),
+            clearMnemonic: () => {
+                const { mnemonicIndices, mnemonicRawBytes } = get()
+                zeroBytes(mnemonicIndices, mnemonicRawBytes)
+                set({ mnemonicIndices: null, mnemonicRawBytes: null })
+            },
             clearDraft: clear,
             resetState: clear,
         }
@@ -242,6 +248,9 @@ export const setCloudBackupImportedKey = (
     importedKey: BackupEncryptionKey,
 ): void =>
     useCloudBackupRestoreDraftStore.getState().setImportedKey(importedKey)
+
+export const clearCloudBackupRestoreDraft = (): void =>
+    useCloudBackupRestoreDraftStore.getState().clearDraft()
 
 registerStore({
     name: 'cloud-backup-restore-draft-store',
