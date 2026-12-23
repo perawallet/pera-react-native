@@ -383,6 +383,7 @@ describe('env-loader', () => {
             pollingEnabled: true,
             disableScreenCapturePrevention: false,
             chains: { enabled: ['algorand'], capabilities: {} },
+            homeChainId: 'algorand',
             arc59: {
                 testnet: {
                     appId: 643020148n,
