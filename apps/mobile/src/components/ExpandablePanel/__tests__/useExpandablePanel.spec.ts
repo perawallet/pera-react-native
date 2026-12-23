@@ -69,7 +69,6 @@ describe('useExpandablePanel', () => {
         expect(mockWithTiming).toHaveBeenCalledWith(
             CONTENT_HEIGHT,
             expect.anything(),
-            expect.anything(),
         )
     })
 
@@ -79,10 +78,6 @@ describe('useExpandablePanel', () => {
 
         rerender({ isExpanded: false })
 
-        expect(mockWithTiming).toHaveBeenCalledWith(
-            0,
-            expect.anything(),
-            expect.anything(),
-        )
+        expect(mockWithTiming).toHaveBeenCalledWith(0, expect.anything())
     })
 })

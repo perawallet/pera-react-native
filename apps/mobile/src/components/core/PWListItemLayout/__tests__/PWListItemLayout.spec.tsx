@@ -125,8 +125,6 @@ describe('PWListItemLayout', () => {
             renderHook(
                 () =>
                     useStyles({
-                        leftFlex: 0,
-                        centerFlex: 1,
                         rightMaxWidthRatio,
                         align: 'center',
                     }),

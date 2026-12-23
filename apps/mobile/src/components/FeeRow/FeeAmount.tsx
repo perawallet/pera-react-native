@@ -23,23 +23,16 @@ export type FeeAmountProps = {
     /** Base units of the chain's native asset. */
     amount: Decimal
     testID?: string
-    /** The asset amount and its fiat value share one wrapping row instead of stacking. */
-    isCompact?: boolean
 }
 
 // Wraps rather than truncates: a fee cut to "0.00000…" is the one value the user can't afford to lose.
-export const FeeAmount = ({
-    scope,
-    amount,
-    testID,
-    isCompact = false,
-}: FeeAmountProps) => {
+export const FeeAmount = ({ scope, amount, testID }: FeeAmountProps) => {
     const styles = useStyles()
     const assetAmountProps = feeAssetAmountPropsOf(scope, amount)
     const { asset, value: wholeAmount } = assetAmountProps
 
     return (
-        <PWView style={isCompact ? styles.compactFeeAmount : styles.feeAmount}>
+        <PWView style={styles.feeAmount}>
             <AssetAmount
                 {...assetAmountProps}
                 alignRight

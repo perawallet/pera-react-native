@@ -333,9 +333,6 @@ patchedDependencies:
   falcon-1024@0.2.0:
     hash: 98e2e0205624da31c2026ce165fccdfaae381fbdfb28f85cad17fedf8943ca4a
     path: patches/falcon-1024@0.2.0.patch
-  react-native-advanced-input-mask@1.4.6:
-    hash: 3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b
-    path: patches/react-native-advanced-input-mask@1.4.6.patch
   react-native-draggable-flatlist@4.0.3:
     hash: ced0433f7ef27a91dc4a89ec80c0a18abbd5c428a60246925679bcaa278834bb
     path: patches/react-native-draggable-flatlist@4.0.3.patch
@@ -1033,9 +1030,6 @@ importers:
       react-native:
         specifier: 0.88.0
         version: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-advanced-input-mask:
-        specifier: 1.4.6
-        version: 1.4.6(patch_hash=3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-ble-plx:
         specifier: 3.5.1
         version: 3.5.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -10711,12 +10705,6 @@ packages:
   react-is@19.3.1:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
 
-  react-native-advanced-input-mask@1.4.6:
-    resolution: {integrity: sha512-70qm6wQ2YJVWq4iHqzOJg6d4Ej3duid16G9dGZh6PxMweyfq4TeMbAi5DcmHRe71tDf436IgjWmGENAFPtnPWg==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: 0.88.0
-
   react-native-ble-plx@3.5.1:
     resolution: {integrity: sha512-SxksmrUt9jG6DOarrrdkb5c/HBLSfZOKauo/9VQSSi3WJA4bmF78GkrtXrgSoGNk0m1ksacFTjB5DuL39xZq/g==}
     engines: {node: '>= 18.0.0'}
@@ -18591,11 +18579,6 @@ snapshots:
   react-is@18.3.1: {}
 
   react-is@19.3.1: {}
-
-  react-native-advanced-input-mask@1.4.6(patch_hash=3e5bed7e5e86d478bde1b0acf92c7620da3c5beb0d888bfac646564e714fcc2b)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
 
   react-native-ble-plx@3.5.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:

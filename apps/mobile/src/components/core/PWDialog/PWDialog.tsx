@@ -29,7 +29,6 @@ export type PWDialogProps = {
     children: ReactNode
     footer?: ReactNode
     maxHeightRatio?: number
-    dismissOnBackdropPress?: boolean
     onBackdropPress?: () => void
     testID?: string
 }
@@ -41,7 +40,6 @@ export const PWDialog = ({
     children,
     footer,
     maxHeightRatio = 0.7,
-    dismissOnBackdropPress = true,
     onBackdropPress,
     testID,
 }: PWDialogProps) => {
@@ -54,9 +52,7 @@ export const PWDialog = ({
     return (
         <PWOverlay
             isVisible={isVisible}
-            onBackdropPress={
-                dismissOnBackdropPress ? onBackdropPress : undefined
-            }
+            onBackdropPress={onBackdropPress}
             overlayStyle={styles.overlay}
             backdropStyle={styles.backdrop}
         >

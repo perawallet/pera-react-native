@@ -23,7 +23,6 @@ import { ContactAvatar } from '@components/ContactAvatar'
 import { ContactPhotoPicker } from '@components/ContactPhotoPicker'
 import { CopyableText } from '@components/CopyableText'
 import { CurrencyAmount } from '@components/CurrencyAmount'
-import { CurrencyInput } from '@components/CurrencyInput'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { ExpandablePanel } from '@components/ExpandablePanel'
@@ -597,38 +596,6 @@ registerPreview({
 })
 
 registerPreview({
-    id: 'comp-currency-input',
-    render: () => (
-        <VariantPreview
-            items={[
-                {
-                    label: 'empty',
-                    node: (
-                        <CurrencyInput
-                            minPrecision={2}
-                            maxPrecision={6}
-                            value=''
-                            onChangeText={() => undefined}
-                        />
-                    ),
-                },
-                {
-                    label: 'with value',
-                    node: (
-                        <CurrencyInput
-                            minPrecision={2}
-                            maxPrecision={6}
-                            value='42.5'
-                            onChangeText={() => undefined}
-                        />
-                    ),
-                },
-            ]}
-        />
-    ),
-})
-
-registerPreview({
     id: 'comp-chart-period-selection',
     render: () => (
         <ChartPeriodSelection
@@ -989,11 +956,6 @@ export const getSharedComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-number-pad',
                 label: 'NumberPad',
-                launch: { kind: 'preview' },
-            },
-            {
-                id: 'comp-currency-input',
-                label: 'CurrencyInput',
                 launch: { kind: 'preview' },
             },
             {
