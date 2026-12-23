@@ -24,6 +24,10 @@ const { nativeAssetFor } = vi.hoisted(() => ({ nativeAssetFor: vi.fn() }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({ nativeAssetFor }))
 
+import {
+    setLateResultsAllowed,
+    useLateResultsStore,
+} from '@perawallet/wallet-core-device'
 import { swapFunnel } from '../swapFunnel'
 
 const quote = makeSwapQuote({ provider: 'tinyman', amountInUsdValue: '250' })
@@ -42,6 +46,7 @@ const named = (name: string) =>
 
 describe('swapFunnel', () => {
     beforeEach(() => {
+        setLateResultsAllowed(true)
         swapFunnel.leave()
         track.mockClear()
         nativeAssetFor.mockReturnValue({ assetId: '0' })
@@ -64,7 +69,7 @@ describe('swapFunnel', () => {
         swapFunnel.quoted(quote, Date.now())
         swapFunnel.reviewed(quote)
         const run = swapFunnel.confirmed(quote)
-        run.signed()
+        swapFunnel.signed()
         run.completed()
         swapFunnel.leave()
 
@@ -138,9 +143,9 @@ describe('swapFunnel', () => {
 
     it('reports a second leg of a swap as one signature', () => {
         swapFunnel.open('home', 'algorand')
-        const run = swapFunnel.confirmed(quote)
-        run.signed()
-        run.signed()
+        swapFunnel.confirmed(quote)
+        swapFunnel.signed()
+        swapFunnel.signed()
 
         expect(named('swap_sign')).toHaveLength(1)
     })
@@ -227,6 +232,18 @@ describe('swapFunnel', () => {
         expect(named('swap_abandon')).toHaveLength(1)
     })
 
+    it('leaves a newer swap of the visit running when an older one stops', () => {
+        swapFunnel.open('home', 'algorand')
+        const first = swapFunnel.confirmed(quote)
+        const second = swapFunnel.confirmed(quote)
+        first.stopped('cancelled')
+        swapFunnel.leave()
+        second.completed()
+
+        expect(named('swap_abandon')).toHaveLength(0)
+        expect(named('swap_complete')).toHaveLength(1)
+    })
+
     it('never throws into a swap', () => {
         nativeAssetFor.mockImplementation(() => {
             throw new Error('no adapter')
@@ -247,6 +264,148 @@ describe('swapFunnel', () => {
             is_delayed: false,
             stage: 'submission',
             reason: 'reverted',
+        })
+    })
+
+    describe('a result that comes later', () => {
+        beforeEach(() => {
+            useLateResultsStore.getState().resetState()
+            setLateResultsAllowed(true)
+        })
+
+        const startCrossChain = () => {
+            swapFunnel.open('home', 'algorand')
+            const run = swapFunnel.confirmed(quote)
+            swapFunnel.expectLater('order-1', quote)
+            return run
+        }
+
+        it('is reported once, with what opened the swap', () => {
+            startCrossChain().pending('cross_chain')
+            swapFunnel.leave()
+
+            swapFunnel.orderStatusRead('order-1', 'in_progress')
+            expect(named('swap_complete')).toHaveLength(0)
+
+            swapFunnel.orderStatusRead('order-1', 'completed')
+            swapFunnel.orderStatusRead('order-1', 'completed')
+
+            expect(named('swap_complete')).toHaveLength(1)
+            expect(named('swap_complete')[0][1]).toEqual({
+                ...offer,
+                duration_s: expect.any(Number),
+                is_delayed: true,
+            })
+        })
+
+        it.each([
+            ['failed', 'unknown'],
+            ['refunded', 'refunded'],
+        ] as const)('reports a %s order as %s', (status, reason) => {
+            startCrossChain().pending('cross_chain')
+
+            swapFunnel.orderStatusRead('order-1', status)
+
+            expect(named('swap_fail')[0][1]).toMatchObject({
+                stage: 'settlement',
+                reason,
+                is_delayed: true,
+            })
+        })
+
+        it.each(['expired', 'cancelled'] as const)(
+            'waits when the order reads %s, which may be overturned',
+            status => {
+                startCrossChain().pending('cross_chain')
+                swapFunnel.orderStatusRead('order-1', status)
+                expect(named('swap_fail')).toHaveLength(0)
+
+                swapFunnel.orderStatusRead('order-1', 'completed')
+                expect(named('swap_complete')).toHaveLength(1)
+            },
+        )
+
+        it('is reported once when it arrives before the run ends', () => {
+            const run = startCrossChain()
+            swapFunnel.orderStatusRead('order-1', 'failed')
+            run.failed('submission', 'reverted')
+            run.pending('cross_chain')
+
+            expect(named('swap_fail')).toHaveLength(1)
+            expect(named('swap_pending')).toHaveLength(0)
+        })
+
+        it('is not credited to an earlier swap that is still running', () => {
+            startCrossChain()
+            swapFunnel.leave()
+            swapFunnel.confirmed(quote)
+            swapFunnel.expectLater('order-2', quote)
+
+            expect(Object.keys(useLateResultsStore.getState().results)).toEqual(
+                ['swap:order-1'],
+            )
+        })
+
+        it('says nothing under a later consent, as after a wipe', () => {
+            const run = startCrossChain()
+            track.mockClear()
+            setLateResultsAllowed(false)
+            setLateResultsAllowed(true)
+
+            swapFunnel.signed()
+            swapFunnel.expectLater('order-2', quote)
+            run.completed()
+
+            expect(track).not.toHaveBeenCalled()
+            expect(useLateResultsStore.getState().results).toEqual({})
+        })
+
+        it('never sends the order id', () => {
+            startCrossChain().pending('cross_chain')
+            swapFunnel.orderStatusRead('order-1', 'completed')
+
+            expect(JSON.stringify(track.mock.calls)).not.toContain('order-1')
+        })
+
+        it.each([
+            [
+                'failed',
+                (run: ReturnType<typeof startCrossChain>) =>
+                    run.failed('submission', 'submission_failed'),
+            ],
+            [
+                'stopped',
+                (run: ReturnType<typeof startCrossChain>) =>
+                    run.stopped('rejected'),
+            ],
+        ] as const)(
+            'is not reported again when the run itself %s',
+            (_, end) => {
+                end(startCrossChain())
+                track.mockClear()
+
+                swapFunnel.orderStatusRead('order-1', 'completed')
+
+                expect(track).not.toHaveBeenCalled()
+                expect(useLateResultsStore.getState().results).toEqual({})
+            },
+        )
+
+        it('keeps nothing for a swap no visit started', () => {
+            swapFunnel.confirmed(quote)
+            swapFunnel.expectLater('order-1', quote)
+
+            expect(useLateResultsStore.getState().results).toEqual({})
+        })
+
+        it('keeps nothing without consent', () => {
+            setLateResultsAllowed(false)
+            startCrossChain().pending('cross_chain')
+            setLateResultsAllowed(true)
+
+            swapFunnel.orderStatusRead('order-1', 'completed')
+
+            expect(named('swap_complete')).toHaveLength(0)
         })
     })
 })

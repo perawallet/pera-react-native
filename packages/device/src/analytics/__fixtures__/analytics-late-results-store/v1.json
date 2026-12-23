@@ -1,0 +1,18 @@
+{
+    "state": {
+        "results": {
+            "swap:order-1": {
+                "properties": {
+                    "entry_point": "home",
+                    "chain_id": "algorand",
+                    "value_bucket": "10_100",
+                    "asset_in_kind": "native",
+                    "asset_out_kind": "stablecoin",
+                    "provider": "xo_v4"
+                },
+                "startedAt": 1760000000000
+            }
+        }
+    },
+    "version": 1
+}

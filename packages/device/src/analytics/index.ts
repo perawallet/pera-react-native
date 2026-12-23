@@ -19,6 +19,15 @@ export {
     takeEntryPoint,
     type EntryFlow,
 } from './entry-point'
+export {
+    hasLateResult,
+    keepLateResult,
+    setLateResultsAllowed,
+    takeLateResult,
+    useLateResultsStore,
+    watchConsent,
+    type LateResult,
+} from './late-results'
 export { SCREEN_NAMES } from './screens'
 export type {
     AnalyticsEvent,

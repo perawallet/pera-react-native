@@ -42,7 +42,6 @@ const mockResetMutation = vi.fn()
 const mockCreateQuotes = vi.fn()
 const { mockRun, mockConfirmed } = vi.hoisted(() => {
     const mockRun = {
-        signed: vi.fn(),
         stopped: vi.fn(),
         pending: vi.fn(),
         completed: vi.fn(),
@@ -722,17 +721,24 @@ describe('useSwapExecution', () => {
             },
         )
 
-        it('reports the signature only once the submission starts', async () => {
-            const held = holdExecution()
-            const { result } = renderHook(() => useSwapExecution())
-            act(() => {
-                void result.current.execute(makeQuote('quote-1'))
+        it('reports an approval with no answer as failed: no swap was sent', async () => {
+            const { SubmissionError } =
+                await import('@perawallet/wallet-core-signing')
+            failWith({
+                phase: 'submission',
+                reason: 'submission-failed',
+                step: 'approval',
+                error: new SubmissionError(
+                    ['tx'],
+                    'unknown-outcome',
+                    nodeError,
+                ),
             })
-            act(() => held.variables()?.onProgress('signing'))
-            expect(mockRun.signed).not.toHaveBeenCalled()
+            await run()
 
-            act(() => held.variables()?.onProgress('submitting'))
-            expect(mockRun.signed).toHaveBeenCalledTimes(1)
+            expect(ended()).toEqual([
+                ['failed', 'submission', 'submission-failed'],
+            ])
         })
 
         it.each<[string, () => Promise<boolean>, string[]]>([

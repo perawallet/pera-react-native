@@ -21,6 +21,7 @@ import {
     SubmissionError,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
+import { swapFunnel } from '../analytics'
 import type { ReportSwapOrderFn } from '../execution/types'
 import type { SwapHandoffRecord, SwapOrderReport } from '../models'
 
@@ -240,18 +241,26 @@ export const resolveSwapHandoffOutcome = async ({
             removeHandoff: () => deps.removeHandoff(signRequestId),
             reportError: deps.reportError,
             onSubmitted: async txIds => {
+                // A replay of an earlier submission may never have landed.
+                if (!record.submission) swapFunnel.lateCompleted(swapIdStr)
                 const report = sentSwapReportOf(record, txIds)
                 if (report) {
                     await deps.reportOrder({ orderId: swapIdStr, report })
                 }
             },
-            onSoftRejected: async () => {
+            onSoftRejected: async reason => {
+                swapFunnel.lateFailed(swapIdStr, 'signing', reason)
                 await deps.reportOrder({
                     orderId: swapIdStr,
                     report: { status: 'cancelled' },
                 })
             },
             onFailed: async () => {
+                swapFunnel.lateFailed(
+                    swapIdStr,
+                    'submission',
+                    'submission_failed',
+                )
                 if (hasBroadcast) return
                 await deps.reportOrder({
                     orderId: swapIdStr,

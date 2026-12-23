@@ -31,6 +31,7 @@ import {
     SwapCosignUnsupportedError,
     type EnsureSwapReceivable,
 } from '../chain-adapter'
+import { swapFunnel } from '../analytics'
 import { scopeOfSwapAsset } from '../api/router-ids'
 import type { ExecuteSwapParams, ExecuteSwapResult } from '../execution'
 import { readySwapOrderOptIns } from '../execution/optInSteps'
@@ -185,10 +186,19 @@ export const useExecuteSwapMutation = (): UseExecuteSwapMutationResult => {
                                     : report,
                             scope,
                         }),
-                    registerHandoff,
+                    registerHandoff: record => {
+                        registerHandoff(record)
+                        // Nothing follows a co-signed cross-chain payout.
+                        if (variables.quote.routeKind === 'cross-chain') return
+                        swapFunnel.expectLater(
+                            record.swapIdStr,
+                            variables.quote,
+                        )
+                    },
                     // Only an order paid out after the broadcast outlives it: a
                     // cross-chain one, or a deposit the provider swaps itself.
                     onOrderSubmitting: (orderId, options) => {
+                        swapFunnel.signed()
                         if (
                             variables.quote.routeKind !== 'cross-chain' &&
                             !options?.isPaidOutLater
@@ -202,6 +212,7 @@ export const useExecuteSwapMutation = (): UseExecuteSwapMutationResult => {
                                 Date.now(),
                             ),
                         )
+                        swapFunnel.expectLater(orderId, variables.quote)
                     },
                     onOrderRejected: removeTrackedOrder,
                 },

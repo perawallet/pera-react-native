@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
         registerChainAdapters: record('registerChainAdapters'),
         watchSharedStores: record('watchSharedStores'),
         syncAnalyticsConsent: record('syncAnalyticsConsent'),
+        setLateResultsAllowed: () => undefined,
         updateQueryHeaders: record('updateQueryHeaders'),
         initNetworkStatus: vi.fn(() => {
             calls.push('initNetworkStatus')
@@ -44,6 +45,9 @@ vi.mock('../chain-adapters', () => ({
 }))
 vi.mock('../watchSharedStores.web', () => ({
     watchSharedStores: mocks.watchSharedStores,
+}))
+vi.mock('@perawallet/wallet-core-device', () => ({
+    setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
     syncAnalyticsConsent: mocks.syncAnalyticsConsent,
@@ -79,5 +83,8 @@ describe('initRuntime (web)', () => {
             'updateQueryHeaders',
             'initNetworkStatus',
         ])
+        expect(mocks.syncAnalyticsConsent).toHaveBeenCalledWith(
+            mocks.setLateResultsAllowed,
+        )
     })
 })

@@ -40,20 +40,23 @@ export const denyAnalyticsConsent = (): void => {
     }
 }
 
-const applyConsent = (
-    preferences: Record<string, string | boolean | number>,
-): void => {
-    getProvider().analytics.setCollectionEnabled(
-        readAnalyticsConsent(preferences) === 'granted',
-    )
-}
-
 /**
  * Mirrors the stored consent into the analytics service now and on every
  * change, including a wallet reset clearing it. Runs before the React tree
  * mounts so the first screen view of a session is already gated correctly.
+ * `onChange` is for whatever else must follow consent.
  */
-export const syncAnalyticsConsent = (): (() => void) => {
+export const syncAnalyticsConsent = (
+    onChange?: (isGranted: boolean) => void,
+): (() => void) => {
+    const applyConsent = (
+        preferences: Record<string, string | boolean | number>,
+    ): void => {
+        const isGranted = readAnalyticsConsent(preferences) === 'granted'
+        getProvider().analytics.setCollectionEnabled(isGranted)
+        onChange?.(isGranted)
+    }
+
     applyConsent(useSettingsStore.getState().preferences)
     return useSettingsStore.subscribe((state, previous) => {
         if (

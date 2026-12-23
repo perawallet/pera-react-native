@@ -82,6 +82,15 @@ vi.mock('../useSwapScope', () => ({
         selected === mockSwapAccount.current ? mockSwapScope.current : null,
 }))
 
+const { mockExpectLater, mockSigned } = vi.hoisted(() => ({
+    mockExpectLater: vi.fn(),
+    mockSigned: vi.fn(),
+}))
+
+vi.mock('../../analytics', () => ({
+    swapFunnel: { expectLater: mockExpectLater, signed: mockSigned },
+}))
+
 vi.mock('@perawallet/wallet-core-device', () => ({
     useDeviceIdLookup: () => (deployment: string | null) =>
         `device-${deployment}`,
@@ -137,6 +146,7 @@ describe('useExecuteSwapMutation', () => {
             seed: null,
         })
         mockSwapScope.current = SCOPE
+        mockExpectLater.mockReset()
         mockCreateSwapOrder.mockReset()
         mockCreateSwapOrder.mockResolvedValue({
             orderId: 'S',
@@ -179,7 +189,7 @@ describe('useExecuteSwapMutation', () => {
                 addSignRequest: mockAddSignRequest,
                 createOrder: expect.any(Function),
                 reportOrder: expect.any(Function),
-                registerHandoff: mockRegisterHandoff,
+                registerHandoff: expect.any(Function),
                 onOrderSubmitting: expect.any(Function),
                 onOrderRejected: mockRemoveOrder,
             },
@@ -571,7 +581,38 @@ describe('useExecuteSwapMutation', () => {
         })
 
         expect(mockTrackOrder).not.toHaveBeenCalled()
+        expect(mockSigned).toHaveBeenCalled()
+        expect(mockExpectLater).not.toHaveBeenCalled()
     })
+
+    test.each([
+        ['single-chain', 1],
+        // Nothing follows its payout, so its result could never be reported.
+        ['cross-chain', 0],
+    ] as const)(
+        'expects a co-signed %s swap to be reported later %i time(s)',
+        async (routeKind, times) => {
+            vi.mocked(executeSwap).mockImplementation(
+                async (_params, context) => {
+                    context.registerHandoff({ swapIdStr: 'O' } as never)
+                    return { kind: 'pending-cosign' }
+                },
+            )
+            const { result } = renderHook(() => useExecuteSwapMutation(), {
+                wrapper,
+            })
+
+            await act(async () => {
+                await result.current.mutateAsync({
+                    ...variables,
+                    quote: makeSwapQuote({ routeKind }),
+                })
+            })
+
+            expect(mockRegisterHandoff).toHaveBeenCalledWith({ swapIdStr: 'O' })
+            expect(mockExpectLater).toHaveBeenCalledTimes(times)
+        },
+    )
 
     test('tracks a single-chain deposit the provider pays out later', async () => {
         vi.mocked(executeSwap).mockImplementation(async (_params, context) => {
@@ -596,6 +637,10 @@ describe('useExecuteSwapMutation', () => {
 
         expect(mockTrackOrder).toHaveBeenCalledWith(
             expect.objectContaining({ orderId: 'O', status: 'pending' }),
+        )
+        expect(mockExpectLater).toHaveBeenLastCalledWith(
+            'O',
+            expect.objectContaining({ routeKind: 'single-chain' }),
         )
     })
 })

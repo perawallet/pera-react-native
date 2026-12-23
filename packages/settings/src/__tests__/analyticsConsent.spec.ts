@@ -97,6 +97,16 @@ describe('syncAnalyticsConsent', () => {
         useSettingsStore.setState({ setPreference })
     })
 
+    test('tells its listener now and on every change', () => {
+        const onChange = vi.fn()
+        unsubscribe = syncAnalyticsConsent(onChange)
+
+        useSettingsStore.getState().setPreference('analyticsConsent', 'granted')
+        denyAnalyticsConsent()
+
+        expect(onChange.mock.calls).toEqual([[false], [true], [false]])
+    })
+
     test('ignores changes to other preferences', () => {
         unsubscribe = syncAnalyticsConsent()
 

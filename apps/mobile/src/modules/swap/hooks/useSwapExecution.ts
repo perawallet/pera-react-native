@@ -237,8 +237,13 @@ const reportResult = (
             return
         }
         case 'failed': {
-            if (hasUnknownOutcome(result.failure)) run.pending('unconfirmed')
-            else run.failed(result.failure.phase, result.failure.reason)
+            // An unanswered approval sent no swap.
+            if (
+                hasUnknownOutcome(result.failure) &&
+                swapFailureStepOf(result.failure) !== 'approval'
+            ) {
+                run.pending('unconfirmed')
+            } else run.failed(result.failure.phase, result.failure.reason)
             return
         }
         default: {
@@ -502,7 +507,6 @@ export const useSwapExecution = ({
                     },
                     onProgress: next => {
                         progress.current = next
-                        if (next === 'submitting') run.signed()
                         setStatus(next)
                     },
                     isCancelled: () => cancelRequestedRef.current,
