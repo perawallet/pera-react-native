@@ -12,6 +12,7 @@
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { DeviceChainAdapter } from '@perawallet/wallet-core-device'
+import { KeyManagementError } from '@perawallet/wallet-core-kms'
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { accountType, type AccountType } from '../accounts/vocabulary'
 import { algorandDuplicateRank } from '../accounts/local-key-kinds'
@@ -42,6 +43,18 @@ export const algorandDeviceAccountType = (
 ): AlgorandDeviceAccountType =>
     ALGORAND_DEVICE_ACCOUNT_TYPES[accountType(account)]
 
+const ED25519_SIGNATURE_LENGTH = 64
+
+// The API refuses every proof of a request when one signature is too long.
+const encodeProofSignature = (signature: Uint8Array): string => {
+    if (signature.length !== ED25519_SIGNATURE_LENGTH) {
+        throw new KeyManagementError(
+            `A device proof signature has ${signature.length} bytes`,
+        )
+    }
+    return encodeToBase64(signature)
+}
+
 // The rank the accounts store dedupes by, so registration can never report
 // the kind of the duplicate the store dropped.
 export const algorandDeviceAdapter: DeviceChainAdapter = {
@@ -57,6 +70,6 @@ export const algorandDeviceAdapter: DeviceChainAdapter = {
         namesDeployment: true,
         addressOf: address => address,
         payloadOf: message => message,
-        encodeSignature: encodeToBase64,
+        encodeSignature: encodeProofSignature,
     },
 }

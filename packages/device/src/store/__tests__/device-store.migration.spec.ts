@@ -19,6 +19,7 @@ import v2 from '../__fixtures__/device-store/v2.json'
 
 const secretDefaults = {
     secretDeployments: [],
+    secretKeystores: {},
     hardwareProofs: {},
     secretRegistration: {},
 }

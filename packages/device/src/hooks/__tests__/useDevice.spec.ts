@@ -2082,6 +2082,44 @@ describe('services/device/hooks', () => {
             expect(device.state().refusedSecretDeployments).toEqual([])
         })
 
+        test.each([
+            ['awaitingProof', 'due', false],
+            ['awaitingProof', undefined, false],
+            [undefined, 'due', false],
+            ['due', undefined, false],
+            ['due', 'due', true],
+            ['due', 'awaitingProof', true],
+            ['awaitingProof', 'awaitingProof', true],
+            [undefined, undefined, true],
+        ] as const)(
+            'for a request sent while %s and refused while %s, notes the refusal: %s',
+            async (before, after, isRefused) => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus.mockResolvedValue('ok')
+                device.setState({
+                    secretRegistration: before ? { live: before } : {},
+                })
+                const refusal = refusedWith(422, 'device_secret_mismatch')
+                mockedRegisterDeviceMutation.mockImplementationOnce(
+                    async () => {
+                        device.setState({
+                            secretRegistration: after ? { live: after } : {},
+                        })
+                        throw refusal
+                    },
+                )
+
+                await expect(device.register()).rejects.toBe(refusal)
+
+                expect(device.state().refusedSecretDeployments).toEqual(
+                    isRefused ? ['live'] : [],
+                )
+                expect(device.state().secretRegistration.live).toBe(
+                    isRefused ? 'awaitingProof' : after,
+                )
+            },
+        )
+
         test('settles a due registration that carried the secret', async () => {
             const device = await mountDevice('DEV-1')
             mockedReadStatus.mockResolvedValue('ok')

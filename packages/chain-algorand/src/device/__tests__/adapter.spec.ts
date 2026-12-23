@@ -15,6 +15,7 @@ import {
     buildDeviceAccountRegistrations,
     deviceChainAdapters,
 } from '@perawallet/wallet-core-device'
+import { KeyManagementError } from '@perawallet/wallet-core-kms'
 import {
     standaloneAccount,
     hardwareAccount,
@@ -84,6 +85,15 @@ describe('algorandDeviceAdapter', () => {
 
         expect(proof?.namesDeployment).toBe(true)
         expect(proof?.payloadOf(message)).toEqual(message)
+    })
+
+    it.each([0, 63, 65, 1280])('refuses a signature of %i bytes', length => {
+        const { proof } = algorandDeviceAdapter
+
+        expect(() => proof?.encodeSignature(new Uint8Array(length))).toThrow(
+            KeyManagementError,
+        )
+        expect(proof?.encodeSignature(new Uint8Array(64))).toHaveLength(88)
     })
 
     describe('registration', () => {

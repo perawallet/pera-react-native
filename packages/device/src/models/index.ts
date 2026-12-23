@@ -97,6 +97,27 @@ export type DeviceDeleteRequest =
     | { id: string }
     | { push_token: string; platform: DevicePlatform }
 
+/** A wallet key as the proof routes name it; `chain` can cover several chain ids. */
+export type ProofKey = { chain: string; address: string }
+
+export type KeyProofChallengeRequest = {
+    secret_hash: string
+    keys: readonly ProofKey[]
+}
+
+export type KeyProofChallenge = { nonce: string; missing: ProofKey[] }
+
+export type KeyProof = ProofKey & {
+    format: 'normal' | 'ledger'
+    signature: string
+}
+
+export type KeyProofsRequest = { nonce: string; proofs: readonly KeyProof[] }
+
+export type KeyProofResult = ProofKey & {
+    result: 'proven' | 'invalid_signature' | 'key_held_in_app' | 'too_many_keys'
+}
+
 export type DeviceResponse = {
     id?: string
     push_token?: string
@@ -133,6 +154,8 @@ export type DeviceState = BaseStoreState & {
     >
     /** Deployments that have had a device secret; tells a lost one from none. */
     secretDeployments: WalletMode[]
+    /** The key store that each secret was made in; a replacement store lacks it. */
+    secretKeystores: Partial<Record<WalletMode, string>>
     /**
      * When each hardware key was proven, keyed like `deviceIDs`; `provenAt` is
      * keyed `${chain}:${address}`, in milliseconds.
@@ -159,12 +182,20 @@ export type DeviceState = BaseStoreState & {
         deployment: WalletMode,
         accounts: readonly DeviceAccountRegistration[],
     ) => void
-    markDeviceSecretMade: (deployment: WalletMode) => void
+    markDeviceSecretMade: (deployment: WalletMode, keystore?: string) => void
     markDeviceSecretForgotten: (deployment: WalletMode) => void
     /** Does nothing once another device id replaced the refused one. */
     markDeviceSecretRefused: (
         deployment: WalletMode,
         deviceId: Nullable<string>,
+    ) => void
+    /** The server showed that it holds this secret for `deviceId`. */
+    markDeviceSecretHeld: (deployment: WalletMode, deviceId: string) => void
+    /** `keyIds` are spelled like the `provenAt` keys. */
+    forgetHardwareProofs: (
+        deployment: WalletMode,
+        deviceId: string,
+        keyIds: readonly string[],
     ) => void
     /** `settlesDue`: it carried the secret and started while it was `due`. */
     markRegistrationAccepted: (

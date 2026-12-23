@@ -35,7 +35,9 @@ import {
     DEVICE_SECRET_PREFIX,
     getKeystore,
     isMasterKeyReadError,
+    isReplacementKeystore,
     keystoreSubtle,
+    nameInKeystore,
     refreshKeysFromOtherWindows,
 } from '@perawallet/wallet-extension-provider'
 import { guardAgainstPause } from '../registrations/registrationQueue'
@@ -112,8 +114,27 @@ const faultOf = (error: unknown): ReadFault =>
         ? 'locked'
         : 'readFailed'
 
+/** The key store refuses every key until the wallet is unlocked. */
+export const isKeyStoreLockedError = (error: unknown): boolean =>
+    faultOf(error) === 'locked'
+
 const isMarked = (deployment: WalletMode): boolean =>
     useDeviceStore.getState().secretDeployments.includes(deployment)
+
+const currentKeystore = () => nameInKeystore('keystore')
+
+/**
+ * The secret was made in an earlier key store than the one in use, which holds
+ * neither it nor the keys of its time.
+ */
+export const isDeviceSecretLeftBehind = (deployment: WalletMode): boolean => {
+    const madeIn = useDeviceStore.getState().secretKeystores[deployment]
+    return (
+        isReplacementKeystore() &&
+        madeIn !== undefined &&
+        madeIn !== currentKeystore()
+    )
+}
 
 /** False says only that this window knows of no secret; another one may. */
 export const isDeviceSecretKnown = (deployment: WalletMode): boolean =>
@@ -124,7 +145,9 @@ export const isDeviceSecretKnown = (deployment: WalletMode): boolean =>
 const repairMarker = (deployment: WalletMode): void => {
     if (isMarked(deployment)) return
     if (hasSecret(secretId(deployment))) {
-        useDeviceStore.getState().markDeviceSecretMade(deployment)
+        useDeviceStore
+            .getState()
+            .markDeviceSecretMade(deployment, currentKeystore())
     }
 }
 
@@ -226,7 +249,9 @@ export const ensureDeviceSecret = async (
         }
         lastFaults.delete(deployment)
         unreadableRuns.delete(deployment)
-        useDeviceStore.getState().markDeviceSecretMade(deployment)
+        useDeviceStore
+            .getState()
+            .markDeviceSecretMade(deployment, currentKeystore())
     })
 }
 

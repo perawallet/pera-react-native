@@ -11,7 +11,7 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import type { DeviceIdOrigin, DeviceState } from '../models'
+import type { DeviceIdOrigin, DeviceState, ProofKey } from '../models'
 import {
     networkTierForMode,
     scopeFromNetworkColumn,
@@ -43,6 +43,7 @@ type PersistedDeviceState = {
     deviceIdOrigins?: Partial<Record<string, DeviceIdOrigin>>
     mutedChainIds?: ChainId[]
     secretDeployments?: DeviceState['secretDeployments']
+    secretKeystores?: DeviceState['secretKeystores']
     hardwareProofs?: DeviceState['hardwareProofs']
     secretRegistration?: DeviceState['secretRegistration']
 }
@@ -85,6 +86,26 @@ export const deviceIdOriginFor = (
 ): Optional<DeviceIdOrigin> =>
     state.deviceIdOrigins[deviceStorageKey(deployment)]
 
+/** The `provenAt` key of a wallet key. */
+export const proofKeyIdOf = ({ chain, address }: ProofKey): string =>
+    `${chain}:${address}`
+
+/** The hardware keys with a proof date for the current device id, however old. */
+export const verifiedHardwareKeysOf = (
+    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
+    deployment: WalletMode,
+): ProofKey[] => {
+    const proofs = state.hardwareProofs[deviceStorageKey(deployment)]
+    if (proofs?.deviceId !== deviceIdForDeployment(state, deployment)) return []
+    return Object.keys(proofs?.provenAt ?? {}).map(id => {
+        const separator = id.indexOf(':')
+        return {
+            chain: id.slice(0, separator),
+            address: id.slice(separator + 1),
+        }
+    })
+}
+
 const without = (
     deployments: readonly WalletMode[],
     deployment: WalletMode,
@@ -98,6 +119,7 @@ const initialState = {
     mutedChainIds: [] as ChainId[],
     registeredAccounts: {} as DeviceState['registeredAccounts'],
     secretDeployments: [] as WalletMode[],
+    secretKeystores: {} as DeviceState['secretKeystores'],
     hardwareProofs: {} as DeviceState['hardwareProofs'],
     secretRegistration: {} as DeviceState['secretRegistration'],
     refusedSecretDeployments: [] as WalletMode[],
@@ -178,12 +200,16 @@ export const useDeviceStore: UseBoundStore<
                         [deployment]: accounts,
                     },
                 }),
-            markDeviceSecretMade: deployment => {
+            markDeviceSecretMade: (deployment, keystore) => {
                 const { secretDeployments, secretRegistration } = get()
                 set({
                     secretDeployments: secretDeployments.includes(deployment)
                         ? secretDeployments
                         : [...secretDeployments, deployment],
+                    secretKeystores: {
+                        ...get().secretKeystores,
+                        [deployment]: keystore,
+                    },
                     secretRegistration: {
                         ...secretRegistration,
                         [deployment]: 'awaitingProof',
@@ -193,10 +219,13 @@ export const useDeviceStore: UseBoundStore<
             markDeviceSecretForgotten: deployment => {
                 const { [deployment]: _forgotten, ...secretRegistration } =
                     get().secretRegistration
+                const { [deployment]: _keystore, ...secretKeystores } =
+                    get().secretKeystores
                 set({
                     secretDeployments: get().secretDeployments.filter(
                         marked => marked !== deployment,
                     ),
+                    secretKeystores,
                     secretRegistration,
                 })
             },
@@ -213,6 +242,45 @@ export const useDeviceStore: UseBoundStore<
                     secretRegistration: {
                         ...state.secretRegistration,
                         [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markDeviceSecretHeld: (deployment, deviceId) => {
+                const state = get()
+                if (
+                    deviceIdForDeployment(state, deployment) !== deviceId ||
+                    state.secretRegistration[deployment] !== 'awaitingProof'
+                ) {
+                    return
+                }
+                set({
+                    secretRegistration: {
+                        ...state.secretRegistration,
+                        [deployment]: 'due',
+                    },
+                })
+            },
+            forgetHardwareProofs: (deployment, deviceId, keyIds) => {
+                const { hardwareProofs } = get()
+                const key = deviceStorageKey(deployment)
+                const proofs = hardwareProofs[key]
+                if (
+                    proofs?.deviceId !== deviceId ||
+                    !keyIds.some(id => id in proofs.provenAt)
+                ) {
+                    return
+                }
+                set({
+                    hardwareProofs: {
+                        ...hardwareProofs,
+                        [key]: {
+                            deviceId,
+                            provenAt: Object.fromEntries(
+                                Object.entries(proofs.provenAt).filter(
+                                    ([id]) => !keyIds.includes(id),
+                                ),
+                            ),
+                        },
                     },
                 })
             },
@@ -256,6 +324,7 @@ export const useDeviceStore: UseBoundStore<
                 deviceIdOrigins: state.deviceIdOrigins,
                 mutedChainIds: state.mutedChainIds,
                 secretDeployments: state.secretDeployments,
+                secretKeystores: state.secretKeystores,
                 hardwareProofs: state.hardwareProofs,
                 secretRegistration: state.secretRegistration,
             }),
@@ -284,6 +353,7 @@ export const useDeviceStore: UseBoundStore<
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
                     secretDeployments: persisted.secretDeployments ?? [],
+                    secretKeystores: persisted.secretKeystores ?? {},
                     hardwareProofs: persisted.hardwareProofs ?? {},
                     secretRegistration: persisted.secretRegistration ?? {},
                 }

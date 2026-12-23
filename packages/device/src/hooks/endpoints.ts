@@ -21,6 +21,11 @@ import type {
     DeviceRegistration,
     DeviceRegistrationRequest,
     DeviceResponse,
+    KeyProofChallenge,
+    KeyProofChallengeRequest,
+    KeyProofResult,
+    KeyProofsRequest,
+    ProofKey,
     V3DeviceRegistrationRequest,
 } from '../models'
 import {
@@ -147,4 +152,51 @@ export const deleteDevice = async (
         responseType: 'text',
         ...(deviceSecret !== null && { deviceSecret: { text: deviceSecret } }),
     })
+}
+
+const KEY_PROOF_REFUSAL_CODES = [
+    'unknown_device',
+    'invalid_nonce',
+    'device_secret_mismatch',
+]
+
+/** Asks which of 1 to 500 `keys` are not proven yet; the nonce signs once, for 5 minutes. */
+export const requestKeyProofChallenge = async (
+    deployment: WalletMode,
+    deviceId: string,
+    { secretHash, keys }: { secretHash: string; keys: readonly ProofKey[] },
+): Promise<KeyProofChallenge> => {
+    const response = await queryClient<
+        KeyProofChallenge,
+        KeyProofChallengeRequest
+    >({
+        backend: 'pera',
+        deployment,
+        method: 'POST',
+        url: `${REGISTER_DEVICE_PATH}${deviceId}/key-proofs/challenge/`,
+        data: { secret_hash: secretHash, keys },
+        expectedErrorCodes: KEY_PROOF_REFUSAL_CODES,
+    })
+    return response.data
+}
+
+/** Submits 1 to 20 proofs and, with them, the device secret. */
+export const submitKeyProofs = async (
+    deployment: WalletMode,
+    deviceId: string,
+    proofs: KeyProofsRequest,
+): Promise<KeyProofResult[]> => {
+    const response = await queryClient<
+        { results: KeyProofResult[] },
+        KeyProofsRequest
+    >({
+        backend: 'pera',
+        deployment,
+        method: 'POST',
+        url: `${REGISTER_DEVICE_PATH}${deviceId}/key-proofs/`,
+        deviceSecret: 'required',
+        data: proofs,
+        expectedErrorCodes: KEY_PROOF_REFUSAL_CODES,
+    })
+    return response.data.results
 }

@@ -54,8 +54,8 @@ const sendOnce = async (
     send: () => Promise<DeviceResponse>,
 ): Promise<DeviceResponse> => {
     const store = useDeviceStore.getState()
-    const settlesDue =
-        hasSecret && store.secretRegistration[deployment] === 'due'
+    const before = store.secretRegistration[deployment]
+    const settlesDue = hasSecret && before === 'due'
     try {
         const response = await send()
         assertRegistrationMayStore(deployment)
@@ -63,7 +63,11 @@ const sendOnce = async (
         return response
     } catch (error) {
         assertRegistrationMayStore(deployment)
-        if (isDeviceSecretMismatchError(error)) {
+        // A proof may have bound the secret while this request was on its way,
+        // and another window may have settled that already.
+        const now = useDeviceStore.getState().secretRegistration[deployment]
+        const isOutdated = now !== before && now !== 'awaitingProof'
+        if (isDeviceSecretMismatchError(error) && !isOutdated) {
             store.markDeviceSecretRefused(deployment, deviceId ?? null)
         }
         // The key store can lock between the status and the header.
