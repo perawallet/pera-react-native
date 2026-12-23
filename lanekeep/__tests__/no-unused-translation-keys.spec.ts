@@ -12,7 +12,11 @@ describe('pera/no-unused-translation-keys', () => {
     it('reports a key nothing claims, and an error key with no exact or dynamic claim', async () => {
         const found = await runRule(RULE, FIXTURES)
 
-        expect(locations(found)).toEqual(['en.json:14', 'en.json:18'])
+        expect(locations(found)).toEqual([
+            'en.json:14',
+            'en.json:18',
+            'en.json:23',
+        ])
     })
 
     it('says which kind of key went unclaimed', async () => {
