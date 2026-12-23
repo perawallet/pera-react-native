@@ -537,6 +537,22 @@ describe('useDeviceRegistration', () => {
         })
     })
 
+    test('drops a registration still waiting on canRegister when the user switches deployment', async () => {
+        const answers: ((canRegister: boolean) => void)[] = []
+        const canRegister = () =>
+            new Promise<boolean>(resolve => answers.push(resolve))
+        const { useDeviceRegistration } =
+            await import('../useDeviceRegistration')
+        const accounts = [registration('acct-1')]
+        renderHook(() => useDeviceRegistration(accounts, { canRegister }))
+
+        act(() => useNetworkStore.getState().setMode('developer'))
+        expect(answers).toHaveLength(2)
+        await act(async () => answers.forEach(answer => answer(true)))
+
+        expect(mockRegisterDevice).toHaveBeenCalledTimes(1)
+    })
+
     test('retries a failed registration when the app is foregrounded', async () => {
         mockRegisterDevice.mockRejectedValueOnce(new Error('degraded link'))
 

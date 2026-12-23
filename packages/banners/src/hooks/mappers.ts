@@ -14,6 +14,13 @@ import type { BannerResponse } from '../api/banners'
 import type { SpotBannerResponse } from '../api/spot-banners'
 import type { Banner, SpotBanner } from '../models'
 
+// The button is the only way out of a forced banner, so one without it must stay dismissible.
+const autoOpenModeOf = (response: BannerResponse): Banner['autoOpenMode'] =>
+    response.auto_open_mode === 'force' &&
+    !(response.button_label && response.button_url)
+        ? 'select'
+        : (response.auto_open_mode ?? null)
+
 export const mapBannerResponse = (response: BannerResponse): Banner => ({
     id: response.id,
     type: response.type,
@@ -22,7 +29,7 @@ export const mapBannerResponse = (response: BannerResponse): Banner => ({
     buttonLabel: response.button_label ?? null,
     buttonUrl: response.button_url ?? null,
     isButtonUrlExternal: response.is_button_url_external ?? false,
-    autoOpenMode: response.auto_open_mode ?? null,
+    autoOpenMode: autoOpenModeOf(response),
     backgroundImageUrl: response.background_image ?? null,
 })
 
