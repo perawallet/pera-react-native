@@ -200,8 +200,8 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
       `known-contracts.spec.ts` requires the full set for every mainnet.
 - [ ] A fee strategy the existing kinds don't cover: `EvmFeeStrategy` in `src/chains/types.ts`,
       `src/transfer/fees.ts` and `src/transfer/submission.ts`, and [EVM fees](EVM_FEES.md).
-- [ ] `lanekeep/rules/no-chain-identity-in-shared-packages.ts`: add the id to its copy of `CHAIN_IDS`;
-      the rule's spec fails until the two match.
+- [ ] `lanekeep/shared/chain-ids.ts`: add the id to the lint rules' copy of `CHAIN_IDS`; its spec
+      fails until the two match.
 - [ ] `apps/mobile/assets/icons/chains/<id>.svg`, and `apps/mobile/src/modules/ethereum/chain-icons.ts`:
       `EVM_CHAIN_ICONS` is partial (a missing logo falls back to initials), `EVM_NATIVE_ASSET_ICONS` is
       total and won't compile without the new chain.
@@ -288,10 +288,10 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 
 - [ ] `lanekeep/shared/chain-package-allowlist.ts`: `COMPOSITION_ROOTS` for a new bootstrap file and a
       `CHAIN_UI_MODULES` entry for the app module.
-- [ ] `lanekeep/rules/no-chain-identity-in-shared-packages.ts` (`CHAIN_IDS`),
-      `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`),
-      `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`) and
-      `lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.ts` (the family's terms).
+- [ ] `lanekeep/shared/chain-ids.ts` (`CHAIN_IDS` and `CHAIN_FAMILIES`),
+      `lanekeep/shared/chain-terms.ts` (the family's words),
+      `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`) and
+      `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`).
 
 **CI and tests**
 
