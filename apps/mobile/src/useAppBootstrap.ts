@@ -176,6 +176,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     const [fcmToken, setFcmToken] = useState<Nullable<string>>(null)
     const [initError, setInitError] = useState<Nullable<AppInitError>>(null)
     const [isUpdatingData, setIsUpdatingData] = useState(false)
+    const [isLanguageSettled, setIsLanguageSettled] = useState(false)
     const [retryNonce, setRetryNonce] = useState(0)
     const [waitNonce, setWaitNonce] = useState(0)
     const provider = usePeraProvider()
@@ -212,17 +213,10 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
             setTimeout(hideSplash, SPLASH_HARD_BACKSTOP_MS)
 
             try {
-                // Awaits crash reporting, remote config and analytics — which
-                // the calls below genuinely depend on — but not
-                // push registration. That is bounded at several seconds and used
-                // to hold the splash for the whole round trip on a slow or
-                // offline start; nothing in bootstrap needs the
-                // token, so it lands whenever it lands.
-                const { notifications } = await provider.initialize()
-                bindMigrationOutcomeSink()
-                void notifications.then(({ token }) =>
-                    setFcmToken(token ?? null),
-                )
+                // Crash reporting is ready once this returns, which is all the
+                // keystore and the database need. The Remote Config wait inside
+                // it can last seconds on a bad network, so they run meanwhile.
+                const initializing = provider.initialize()
 
                 // do startup hydration and setup in parallel to speed up time
                 // to interactive. Keystore/database failures must fail the whole
@@ -265,6 +259,33 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                         throw err
                     })
 
+                const databaseBranch = initializeDatabase(provider.database, {
+                    recovery: databaseRecovery,
+                    // Lifted rather than left to the backstop, or the message
+                    // explaining the wait stays hidden behind the splash. Only
+                    // once the language can resolve, or it would change on screen.
+                    onUpgradeStart: () => {
+                        setIsUpdatingData(true)
+                        void initializing.then(hideSplash, hideSplash)
+                    },
+                })
+                    .then(() => seedNativeAssets(getDatabase()))
+                    .finally(() => setIsUpdatingData(false))
+
+                // A branch that fails during the wait is reported by the
+                // Promise.all below, after the outcome sink is bound.
+                void Promise.allSettled([keystoreBranch, databaseBranch])
+
+                // Push registration is not part of this wait: it is bounded at
+                // several seconds and nothing in bootstrap needs the token, so
+                // it lands whenever it lands.
+                const { notifications } = await initializing
+                bindMigrationOutcomeSink()
+                void notifications.then(({ token }) =>
+                    setFcmToken(token ?? null),
+                )
+
+                // After the wait: a capability in Remote Config can turn it off.
                 // Not awaited: nothing below reads its result, it re-runs
                 // from usePasskeyAutofillLifecycle anyway, and its Keychain
                 // read and OS credential-store callbacks have no bound, so
@@ -275,23 +296,12 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                     }),
                 )
 
-                const databaseBranch = initializeDatabase(provider.database, {
-                    recovery: databaseRecovery,
-                    // Lifted now rather than at the backstop, or the message
-                    // explaining the wait stays hidden behind the splash.
-                    onUpgradeStart: () => {
-                        setIsUpdatingData(true)
-                        hideSplash()
-                    },
-                })
-                    .then(() => seedNativeAssets(getDatabase()))
-                    .finally(() => setIsUpdatingData(false))
-
                 const languageBranch = syncLanguagePreference().catch(err =>
                     logger.error('Language preference sync failed', {
                         error: err,
                     }),
                 )
+                void languageBranch.then(() => setIsLanguageSettled(true))
 
                 const launchAccountBranch =
                     applyLaunchAccountPreference().catch(err =>
@@ -366,7 +376,9 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         persister,
         fcmToken,
         initError: initError ?? (hasStalled ? 'stalled' : null),
-        isUpdatingData,
+        // Android shows the loading view from the start, so text shown any
+        // earlier would switch language on screen.
+        isUpdatingData: isUpdatingData && isLanguageSettled,
         retryBootstrap,
         keepWaiting,
     }

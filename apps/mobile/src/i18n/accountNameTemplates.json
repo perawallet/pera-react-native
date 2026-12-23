@@ -1,0 +1,32 @@
+{
+    "en": {
+        "account": "Account #{{number}}",
+        "shared": "Shared Account #{{number}}",
+        "ledger": "Ledger Account #{{number}}"
+    },
+    "de": {
+        "account": "Konto Nr. {{number}}",
+        "shared": "Gemeinschaftskonto Nr. {{number}}",
+        "ledger": "Ledger-Konto Nr. {{number}}"
+    },
+    "es": {
+        "account": "Cuenta n.º {{number}}",
+        "shared": "Cuenta compartida n.º {{number}}",
+        "ledger": "Cuenta Ledger n.º {{number}}"
+    },
+    "fr": {
+        "account": "Compte n° {{number}}",
+        "shared": "Compte partagé n° {{number}}",
+        "ledger": "Compte Ledger n° {{number}}"
+    },
+    "tr": {
+        "account": "Hesap #{{number}}",
+        "shared": "Paylaşılan hesap #{{number}}",
+        "ledger": "Ledger hesabı #{{number}}"
+    },
+    "pt-BR": {
+        "account": "Conta nº {{number}}",
+        "shared": "Conta compartilhada nº {{number}}",
+        "ledger": "Conta Ledger nº {{number}}"
+    }
+}
