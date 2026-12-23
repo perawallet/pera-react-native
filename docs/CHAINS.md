@@ -292,8 +292,6 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`),
       `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`) and
       `lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.ts` (the family's terms).
-- [ ] `.oxlintrc.json` and `packages/devtools/oxlint/rules/hd-derive-claimed.js`: the package's key
-      derivation file.
 
 **CI and tests**
 

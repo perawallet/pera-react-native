@@ -37,51 +37,34 @@ export const ethereumRawKeyId = (privateKey: Uint8Array): string =>
 
 // Every EVM chain derives the same key at the same coordinates under the same
 // id, so one seed's account is one key across them.
-export const createEvmKeyDerivation = (chain: EvmChain): KeyDerivation => {
-    const derivation: KeyDerivation = {
-        chainId: chain.row.id,
-        deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
-            assertSecp256k1(opts)
-            const key = await kms.deriveFromSeed(
-                seedRef,
-                {
-                    scheme: SCHEME,
-                    path: ethereumHdPath(account, keyIndex),
-                    id: ethereumHdKeyId(seedRef, account, keyIndex),
-                },
-                SIGNING_ACCESS_DOMAIN,
-            )
-            return {
-                ...key,
-                address: evmAddressFromPublicKey(key.publicKey, opts),
-            }
-        },
-        importRawKey: async (kms, bytes, opts) => {
-            assertSecp256k1(opts)
-            const key = await kms.importRawKey(
-                bytes,
-                { scheme: SCHEME, id: ethereumRawKeyId(bytes) },
-                SIGNING_ACCESS_DOMAIN,
-            )
-            return {
-                keyPairId: key.keyPairId,
-                address: evmAddressFromPublicKey(key.publicKey, opts),
-            }
-        },
-        // Only the first address: wallets that share this path hand out index 0
-        // first, so it is the one a restored seed has activity on.
-        discover: async (kms, seedRef, probe, opts) => {
-            const { address, keyPairId } = await derivation.deriveAccount(
-                kms,
-                seedRef,
-                0,
-                0,
-                opts,
-            )
-            return (await probe(address))
-                ? [{ account: 0, keyIndex: 0, address, keyPairId }]
-                : []
-        },
-    }
-    return derivation
-}
+export const createEvmKeyDerivation = (chain: EvmChain): KeyDerivation => ({
+    chainId: chain.row.id,
+    deriveAccount: async (kms, seedRef, account, keyIndex, opts) => {
+        assertSecp256k1(opts)
+        const key = await kms.deriveFromSeed(
+            seedRef,
+            {
+                scheme: SCHEME,
+                path: ethereumHdPath(account, keyIndex),
+                id: ethereumHdKeyId(seedRef, account, keyIndex),
+            },
+            SIGNING_ACCESS_DOMAIN,
+        )
+        return {
+            ...key,
+            address: evmAddressFromPublicKey(key.publicKey, opts),
+        }
+    },
+    importRawKey: async (kms, bytes, opts) => {
+        assertSecp256k1(opts)
+        const key = await kms.importRawKey(
+            bytes,
+            { scheme: SCHEME, id: ethereumRawKeyId(bytes) },
+            SIGNING_ACCESS_DOMAIN,
+        )
+        return {
+            keyPairId: key.keyPairId,
+            address: evmAddressFromPublicKey(key.publicKey, opts),
+        }
+    },
+})

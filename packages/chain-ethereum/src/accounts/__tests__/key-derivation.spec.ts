@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from 'viem'
 import type {
     ChainKeyStore,
@@ -235,60 +235,6 @@ describe('ethereumKeyDerivation', () => {
                 ),
             ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
             expect(imports).toEqual([])
-        })
-    })
-
-    describe('discover', () => {
-        it('returns the first address when it has activity', async () => {
-            const { keyStore } = createVectorKeyStore()
-            const probe = vi.fn(async () => true)
-
-            const found = await ethereumKeyDerivation.discover(
-                keyStore,
-                'seed-1',
-                probe,
-                MAINNET,
-            )
-
-            expect(found).toEqual([
-                {
-                    account: 0,
-                    keyIndex: 0,
-                    address: FIRST_ADDRESS,
-                    keyPairId: 'seed-1-eth-acc0-idx0',
-                },
-            ])
-            expect(probe).toHaveBeenCalledTimes(1)
-            expect(probe).toHaveBeenCalledWith(FIRST_ADDRESS)
-        })
-
-        it('returns nothing when the first address has no activity', async () => {
-            const { keyStore } = createVectorKeyStore()
-
-            await expect(
-                ethereumKeyDerivation.discover(
-                    keyStore,
-                    'seed-1',
-                    async () => false,
-                    MAINNET,
-                ),
-            ).resolves.toEqual([])
-        })
-
-        it('rejects a non-secp256k1 scheme without reaching the KMS', async () => {
-            const { keyStore, derivations } = createVectorKeyStore()
-            const probe = vi.fn(async () => true)
-
-            await expect(
-                ethereumKeyDerivation.discover(
-                    keyStore,
-                    'seed-1',
-                    probe,
-                    ED25519,
-                ),
-            ).rejects.toThrow('Ethereum keys are secp256k1 only, got ed25519')
-            expect(derivations).toEqual([])
-            expect(probe).not.toHaveBeenCalled()
         })
     })
 })
