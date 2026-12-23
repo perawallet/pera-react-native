@@ -17,8 +17,9 @@
  *
  *   1. exactly one `algosdk` is resolved;
  *   2. it is a published registry release, not a tarball or an aliased fork;
- *   3. its version satisfies the `algosdk` range in the `catalog:` block of
- *      `pnpm-workspace.yaml` — the post-quantum floor.
+ *   3. its version satisfies the `algosdk` entry in the `catalog:` block of
+ *      `pnpm-workspace.yaml`. That entry must stay at 3.7.0 or later, the
+ *      post-quantum floor; algosdkPqSupport.spec.ts checks the support itself.
  *
  * (2) and (3) matter because a build below the floor still resolves, installs
  * and type-checks; it just ships no `pqsig` field and no scheme-agnostic PQ
@@ -180,9 +181,9 @@ function extractTopLevelBlock(yaml, key) {
 }
 
 /**
- * Reads the `algosdk` range declared in pnpm-workspace.yaml's `catalog:` block.
- * That range is the post-quantum floor: below it the SDK has no `pqsig` field
- * and no scheme-agnostic PQ signer surface, so quantum accounts cannot sign.
+ * Reads the `algosdk` version declared in pnpm-workspace.yaml's `catalog:` block.
+ * 3.7.0 is the post-quantum floor: below it the SDK has no `pqsig` field and no
+ * scheme-agnostic PQ signer surface, so quantum accounts cannot sign.
  */
 function findCatalogAlgosdkRange(workspaceYaml) {
     const catalogBlock = extractTopLevelBlock(workspaceYaml, 'catalog')
@@ -385,7 +386,7 @@ function main() {
     }
     if (!satisfiesCatalogRange(resolvedVersion, catalogRange)) {
         fail(
-            `the resolved 'algosdk' is '${onlyIdentity}', which does not satisfy the catalog range '${catalogRange}'. Below that floor the build ships no 'pqsig' field and no scheme-agnostic PQ signer surface, so quantum accounts silently lose the ability to sign.`,
+            `the resolved 'algosdk' is '${onlyIdentity}', which does not satisfy the catalog version '${catalogRange}'; run \`pnpm install\` after changing it. Below 3.7.0 the build ships no 'pqsig' field and no scheme-agnostic PQ signer surface, so quantum accounts silently lose the ability to sign.`,
         )
     }
 
