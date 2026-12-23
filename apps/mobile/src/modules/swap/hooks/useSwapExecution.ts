@@ -229,6 +229,7 @@ const reportResult = (
         case 'success': {
             if (routeKind === 'cross-chain') run.pending('cross_chain')
             else if (result.isPaidOutLater) run.pending('payout')
+            else if (result.isUnconfirmed) run.pending('unconfirmed')
             else run.completed()
             return
         }

@@ -847,6 +847,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
 
                 case DeeplinkType.SIGN_REQUEST: {
                     if (!showSignRequest(parsedData.signRequestId)) {
+                        hasOpened = false
                         infoToast(
                             t('multisig.pending_signatures.request_open_title'),
                             t('multisig.pending_signatures.request_open_body'),
@@ -910,6 +911,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         }
                     } else {
                         // TODO(liquid-auth): wire the comms-protocol handler here.
+                        hasOpened = false
                         logger.info('liquid:// deeplink received')
                         infoToast(
                             t(

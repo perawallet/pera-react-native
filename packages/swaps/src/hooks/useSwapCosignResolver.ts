@@ -100,8 +100,17 @@ export const settleCosignAttempt = async (
 
     for (const record of matching) {
         if (status === 'confirmed') {
-            // One landed group of several is not a completed swap.
-            if (record.submission?.txIds.every(id => settledTxIds.has(id))) {
+            // One landed group of several is not a completed swap, and a group
+            // that was never sent is missing from the recorded ids.
+            const sentTxIds = record.submission?.txIds ?? []
+            const plannedCount = record.plan.reduce(
+                (count, group) => count + group.slots.length,
+                0,
+            )
+            if (
+                sentTxIds.length === plannedCount &&
+                sentTxIds.every(id => settledTxIds.has(id))
+            ) {
                 swapFunnel.lateCompleted(record.swapIdStr)
             }
             await runBestEffort(

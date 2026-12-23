@@ -1735,6 +1735,7 @@ describe('useDeepLink', () => {
         })
 
         expect(logger.info).toHaveBeenCalledWith('liquid:// deeplink received')
+        expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('logs a FIDO open failure without the URL the rejection carries', async () => {
@@ -2578,6 +2579,7 @@ describe('useDeepLink', () => {
             'multisig.pending_signatures.request_open_title',
             'multisig.pending_signatures.request_open_body',
         )
+        expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('should open Bidali bottom sheet for SELL deeplink', async () => {

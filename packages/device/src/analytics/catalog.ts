@@ -372,6 +372,7 @@ export const EVENTS = {
     },
     dapp_connect: { result: OUTCOMES, chain_id: CHAIN_IDS },
     dapp_sign: { result: OUTCOMES, chain_id: CHAIN_IDS },
+    // On EVM chains this means broadcast: a later revert is not reported.
     send_complete: { chain_id: CHAIN_IDS, asset_in_kind: ASSET_KINDS },
     send_fail: { chain_id: CHAIN_IDS, reason: FAILURE_REASONS },
     receive_open: { chain_id: CHAIN_IDS },

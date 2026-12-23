@@ -644,7 +644,10 @@ describe('executeEvmSwap', () => {
 
         const result = await run(context)
 
-        expect(result.kind).toBe('success')
+        expect(result).toMatchObject({
+            kind: 'success',
+            isUnconfirmed: true,
+        })
     })
 
     it('is not held up by an attempt that is only awaiting finality', async () => {
@@ -780,6 +783,7 @@ describe('executeEvmSwap', () => {
             orderId: 'order-1',
             txIds: [depositHash],
             isPaidOutLater: true,
+            isUnconfirmed: false,
         })
         expect(context.signed.map(tx => tx.summary?.counterparty)).toEqual([
             getAddress(STRANGER),

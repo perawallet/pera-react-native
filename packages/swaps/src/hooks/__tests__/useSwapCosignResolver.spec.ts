@@ -562,6 +562,28 @@ describe('settleCosignAttempt', () => {
         expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
     })
 
+    it('confirmed: a swap whose later group was never sent is not complete', async () => {
+        mockFunnel.lateCompleted.mockClear()
+        const [group] = makeRecord().plan
+        const deps = settleDeps()
+
+        await settleCosignAttempt(
+            {
+                'req-1': makeRecord({
+                    plan: [group, group],
+                    submission: { txIds: ['txid-1', 'txid-2'], submittedAt: 2 },
+                }),
+            },
+            MAINNET,
+            ['txid-1', 'txid-2'],
+            'confirmed',
+            deps,
+        )
+
+        expect(mockFunnel.lateCompleted).not.toHaveBeenCalled()
+        expect(deps.removeHandoff).toHaveBeenCalledWith('req-1')
+    })
+
     it('failed: reports nothing, since the router settles it from the chain, and removes the handoff', async () => {
         const handoff = makeRecord({
             submission: { txIds: ['txid-1'], submittedAt: 2 },

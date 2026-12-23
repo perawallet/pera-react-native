@@ -649,6 +649,16 @@ describe('useSwapExecution', () => {
                 },
                 ['pending', 'payout'],
             ],
+            [
+                'a swap whose receipt was not read',
+                {
+                    kind: 'success',
+                    orderId: '1',
+                    txIds: [],
+                    isUnconfirmed: true,
+                },
+                ['pending', 'unconfirmed'],
+            ],
             ['a proposal', { kind: 'pending-cosign' }, ['pending', 'cosign']],
             ['a rejection', { kind: 'user-rejected' }, ['stopped', 'rejected']],
             ['a cancel', { kind: 'cancelled' }, ['stopped', 'cancelled']],
