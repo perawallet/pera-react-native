@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { HardwareWalletTransport } from '@perawallet/wallet-core-hardware-wallet'
 import { withTimeout } from '@perawallet/wallet-core-shared'
 import {
     LEDGER_CONFIRMATION_TIMEOUT_MS,
@@ -17,6 +18,12 @@ import {
     LedgerDeviceNotFoundError,
     LedgerTimeoutError,
 } from '@perawallet/wallet-extension-ledger-shared'
+
+/**
+ * Above the 5 s the BLE library waits before it cuts a link with a pending
+ * exchange and drops it from its cache.
+ */
+export const LEDGER_DISCONNECT_TIMEOUT_MS = 6000
 
 /**
  * Factory for the `rejectWith` callback of the shared `withTimeout` helper,
@@ -83,3 +90,17 @@ export const withLedgerConfirmationTimeout = <T>(
         operation,
         ledgerTimeoutReason(operation),
     )
+
+/**
+ * Closes a transport and never rejects. Await it before offering a retry: over
+ * BLE a reconnect before the close lands reuses the stalled link. The ceiling
+ * covers web transports, whose close can wait for ever on a stalled exchange.
+ */
+export const closeLedgerTransport = (
+    transport: Pick<HardwareWalletTransport, 'disconnect'>,
+): Promise<void> =>
+    withTimeout(
+        transport.disconnect(),
+        LEDGER_DISCONNECT_TIMEOUT_MS,
+        'Disconnect Ledger',
+    ).catch(() => undefined)

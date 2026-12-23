@@ -5103,6 +5103,7 @@
             "default_title": "Ledger #{{index}}",
             "can_be_signed_by": "Puede ser firmada por",
             "can_sign_for": "Puede firmar por estas",
+            "can_sign_for_unknown": "No pudimos comprobar si otras cuentas tienen rekey hacia esta.",
             "error": "No se pudo cargar la información de la cuenta.",
             "retry": "Inténtalo de nuevo"
         },
