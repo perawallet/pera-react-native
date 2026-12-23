@@ -28,8 +28,7 @@ export const PasskeyUnlockOfferPrompt = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const id = UserPreferences._passkeyUnlockOfferPrompt
-    const { status, enableWithSession, recordSkip } = usePasskeyUnlockSetup({
-        screen: 'prompt',
+    const { status, enableWithSession } = usePasskeyUnlockSetup({
         // A prompt on screen holds every new sheet, so it hides first and the
         // password sheet presents once the hold lifts. Hiding, unlike
         // dismissing, leaves the one-time offer unspent if the user cancels.
@@ -47,10 +46,7 @@ export const PasskeyUnlockOfferPrompt = ({
                 status={status}
                 doneLabel={t('common.done')}
                 onEnable={() => void enableWithSession()}
-                onSkip={() => {
-                    recordSkip()
-                    onDismiss(id)
-                }}
+                onSkip={() => onDismiss(id)}
                 onDone={() => onDismiss(id)}
             />
         </PWView>

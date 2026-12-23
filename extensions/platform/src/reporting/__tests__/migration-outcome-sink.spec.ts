@@ -87,6 +87,27 @@ describe('createMigrationOutcomeSink', () => {
         expect(groupingKey).toBe(key)
     })
 
+    it.each([
+        [0, 0],
+        [1, 1],
+        [2, 2],
+        [4, 2],
+        [5, 5],
+        [37, 5],
+    ])('sends a count of %i as %i, never the exact number', (count, sent) => {
+        const { crashReporting, analytics } = makeServices()
+
+        createMigrationOutcomeSink(
+            crashReporting,
+            analytics,
+        )({ ...applied, counts: { seen: count }, accounts: { watch: count } })
+
+        expect(analytics.logEvent).toHaveBeenCalledWith(
+            'migration_outcome',
+            expect.objectContaining({ seen: sent, accounts_watch: sent }),
+        )
+    })
+
     it('records a non-fatal for an applied event that downgraded accounts', () => {
         const { crashReporting, analytics } = makeServices()
 
@@ -108,8 +129,8 @@ describe('createMigrationOutcomeSink', () => {
             operation: 'run',
             outcome: 'applied',
             reason: 'none',
-            seen: 3,
-            changed: 3,
+            seen: 2,
+            changed: 2,
             downgraded: 1,
             skipped: 2,
             accounts_single_key: 1,
@@ -153,7 +174,7 @@ describe('createMigrationOutcomeSink', () => {
 
         expect(analytics.logEvent).toHaveBeenCalledWith(
             'migration_outcome',
-            expect.objectContaining({ changed: 2, deferred: 1, declined: 3 }),
+            expect.objectContaining({ changed: 2, deferred: 1, declined: 2 }),
         )
     })
 
@@ -173,7 +194,7 @@ describe('createMigrationOutcomeSink', () => {
         expect(crashReporting.recordNonFatalError).toHaveBeenCalledOnce()
         expect(analytics.logEvent).toHaveBeenCalledWith(
             'migration_outcome',
-            expect.objectContaining({ seen: 3, failed: 1 }),
+            expect.objectContaining({ seen: 2, failed: 1 }),
         )
     })
 

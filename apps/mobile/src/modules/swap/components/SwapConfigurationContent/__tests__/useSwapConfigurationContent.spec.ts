@@ -19,8 +19,6 @@ import { CUSTOM_SLIPPAGE_KEY } from '../constants'
 let mockSlippage: Nullable<string> = null
 let mockIsLocalCurrencyInput = false
 
-const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
-
 vi.mock('@perawallet/wallet-core-swaps', async () => ({
     isRouterSlippage: (
         await vi.importActual<
@@ -42,7 +40,7 @@ describe('useSwapConfigurationContent', () => {
     it('initializes with defaults when no persisted slippage and local currency off', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         expect(result.current.balanceText).toBe('')
@@ -53,7 +51,7 @@ describe('useSwapConfigurationContent', () => {
 
     it('selects no balance preset for empty or non-matching text', () => {
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
 
         expect(result.current.selectedBalancePreset).toBeNull()
@@ -67,7 +65,7 @@ describe('useSwapConfigurationContent', () => {
 
     it('selects the balance preset that the typed text matches', () => {
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
 
         act(() => {
@@ -84,7 +82,7 @@ describe('useSwapConfigurationContent', () => {
     it('choosing a balance preset fills the field and applies it', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -104,7 +102,7 @@ describe('useSwapConfigurationContent', () => {
 
     it('selects no slippage preset for empty or non-matching text', () => {
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
 
         expect(result.current.selectedSlippagePreset).toBeNull()
@@ -118,7 +116,7 @@ describe('useSwapConfigurationContent', () => {
 
     it('selects the slippage preset that the typed text matches, however it is written', () => {
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
 
         act(() => {
@@ -135,13 +133,13 @@ describe('useSwapConfigurationContent', () => {
     it('starts with the persisted slippage preset selected, or none for a custom value', () => {
         mockSlippage = '2'
         const first = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
         expect(first.result.current.selectedSlippagePreset).toBe(2)
 
         mockSlippage = '3'
         const second = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
         expect(second.result.current.selectedSlippagePreset).toBeNull()
     })
@@ -149,7 +147,7 @@ describe('useSwapConfigurationContent', () => {
     it('choosing a slippage preset fills the field and applies it', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -170,7 +168,7 @@ describe('useSwapConfigurationContent', () => {
     it('choosing Custom clears the slippage field and selects nothing', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -193,7 +191,7 @@ describe('useSwapConfigurationContent', () => {
 
     it('typing a value that matches no preset deselects the slippage preset', () => {
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+            useSwapConfigurationContent({ onApply: vi.fn() }),
         )
 
         act(() => {
@@ -210,7 +208,7 @@ describe('useSwapConfigurationContent', () => {
         mockSlippage = '1.5'
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         expect(result.current.slippageText).toBe('1.5')
@@ -220,7 +218,7 @@ describe('useSwapConfigurationContent', () => {
         mockIsLocalCurrencyInput = true
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         expect(result.current.useLocalCurrency).toBe(true)
@@ -229,7 +227,7 @@ describe('useSwapConfigurationContent', () => {
     it('applying with 50% balance invokes onApply with balancePercentage 50', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -249,7 +247,7 @@ describe('useSwapConfigurationContent', () => {
     it('typing 150 in balance shows error and disables Apply', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -269,7 +267,7 @@ describe('useSwapConfigurationContent', () => {
     it('typing 11 in slippage shows error and disables Apply', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -292,7 +290,7 @@ describe('useSwapConfigurationContent', () => {
     ])('typing %s in slippage reports %s and disables Apply', (text, error) => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -310,7 +308,7 @@ describe('useSwapConfigurationContent', () => {
     ])('applies slippage %s in the form the router accepts', (text, sent) => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -329,7 +327,7 @@ describe('useSwapConfigurationContent', () => {
     it('accepts slippage within valid range', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -343,7 +341,7 @@ describe('useSwapConfigurationContent', () => {
     it('normalizes comma decimal separator to dot', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -357,7 +355,7 @@ describe('useSwapConfigurationContent', () => {
     it('handleApply with valid values emits expected SwapConfigurationResult', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {
@@ -380,7 +378,7 @@ describe('useSwapConfigurationContent', () => {
         mockIsLocalCurrencyInput = true
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         expect(result.current.useLocalCurrency).toBe(true)
@@ -400,7 +398,7 @@ describe('useSwapConfigurationContent', () => {
     it('emits null balancePercentage when balance text is empty', () => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
-            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            useSwapConfigurationContent({ onApply }),
         )
 
         act(() => {

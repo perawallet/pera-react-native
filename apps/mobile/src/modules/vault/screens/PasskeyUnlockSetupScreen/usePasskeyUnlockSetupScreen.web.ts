@@ -41,9 +41,7 @@ type UsePasskeyUnlockSetupScreenResult = {
 export const usePasskeyUnlockSetupScreen = ({
     onDone,
 }: UsePasskeyUnlockSetupScreenParams): UsePasskeyUnlockSetupScreenResult => {
-    const { status, enableWithSession, recordSkip } = usePasskeyUnlockSetup({
-        screen: 'onboarding',
-    })
+    const { status, enableWithSession } = usePasskeyUnlockSetup({})
     const clearPending = usePasskeySetupStore(state => state.clearPending)
     const { setPreference } = usePreferences()
     const hasProbedEnabledRef = useRef(false)
@@ -87,7 +85,6 @@ export const usePasskeyUnlockSetupScreen = ({
     const handleNotNow = useCallback(
         (): Promise<void> =>
             leaveOnce(async () => {
-                recordSkip()
                 // The step can be the first thing on screen after a popup
                 // reopen, and a preference written before the store rehydrates
                 // is overwritten by it.
@@ -97,7 +94,7 @@ export const usePasskeyUnlockSetupScreen = ({
                 )
                 setPreference(UserPreferences._passkeyUnlockOfferPrompt, true)
             }),
-        [leaveOnce, recordSkip, setPreference],
+        [leaveOnce, setPreference],
     )
 
     const handleContinue = useCallback(

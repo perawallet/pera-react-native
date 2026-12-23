@@ -15,7 +15,6 @@
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
-import { AnalyticsMetadataKey, SettingsEvent } from '@analytics'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import { useSettingsNotificationsScreen } from '../useSettingsNotificationsScreen'
 import { useSystemNotificationPermission } from '../../../hooks/useSystemNotificationPermission'
@@ -24,7 +23,6 @@ const mocks = vi.hoisted(() => ({
     toggleAccountNotification: vi.fn(),
     isTogglePending: vi.fn(() => false),
     showToast: vi.fn(),
-    trackEvent: vi.fn(),
     notificationsChainOf: vi.fn(),
     isAccountEnabled: vi.fn((_address: string) => true),
 }))
@@ -32,11 +30,6 @@ const mocks = vi.hoisted(() => ({
 type ChainsOf = { chains: Record<string, { address: string }> }
 const defaultNotificationsChainOf = (account: ChainsOf) =>
     account.chains.algorand ? 'algorand' : undefined
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mocks.trackEvent,
-}))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: vi.fn(() => []),
@@ -168,32 +161,6 @@ describe('useSettingsNotificationsScreen', () => {
         )
     })
 
-    it('tracks the filter change on the Algorand chain', async () => {
-        mocks.toggleAccountNotification.mockResolvedValue(true)
-        const mockAccount = {
-            id: '1',
-            chains: { algorand: { address: 'ADDR1' } },
-        }
-
-        const { result } = renderHook(() => useSettingsNotificationsScreen())
-
-        await act(async () => {
-            result.current.handleAccountNotificationToggle(
-                mockAccount as any,
-                false,
-            )
-        })
-
-        expect(mocks.trackEvent).toHaveBeenCalledWith(
-            SettingsEvent.ChangeNotificationFilter,
-            {
-                [AnalyticsMetadataKey.AccountAddress]: 'ADDR1',
-                [AnalyticsMetadataKey.AllowNotifications]: false,
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            },
-        )
-    })
-
     // Paused-silent regime is impossible post-; the fire-and-fail
     // regime must reach the shared hook, which owns rollback + offline copy.
     it('still delegates while offline rather than swallowing the toggle', async () => {
@@ -256,7 +223,7 @@ describe('useSettingsNotificationsScreen', () => {
             expect(result.current.accounts).toEqual([])
         })
 
-        it('toggles through its own address and tracks its chain once registered for push', async () => {
+        it("toggles through its own address's chain once registered for push", async () => {
             mocks.notificationsChainOf.mockReturnValue('ethereum')
             mocks.toggleAccountNotification.mockResolvedValue(true)
 
@@ -274,12 +241,6 @@ describe('useSettingsNotificationsScreen', () => {
                 '0xabc',
                 true,
             )
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                SettingsEvent.ChangeNotificationFilter,
-                expect.objectContaining({
-                    [AnalyticsMetadataKey.ChainId]: 'ethereum',
-                }),
-            )
         })
 
         it('does nothing when it is not registered for push', async () => {
@@ -296,7 +257,6 @@ describe('useSettingsNotificationsScreen', () => {
             })
 
             expect(mocks.toggleAccountNotification).not.toHaveBeenCalled()
-            expect(mocks.trackEvent).not.toHaveBeenCalled()
         })
     })
 

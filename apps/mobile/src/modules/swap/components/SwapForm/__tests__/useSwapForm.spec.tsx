@@ -252,7 +252,6 @@ vi.mock('../../../utils/formatSwapLimit', () => ({
 
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeviceIdLookup: () => () => 'test-device-id',
 }))
 

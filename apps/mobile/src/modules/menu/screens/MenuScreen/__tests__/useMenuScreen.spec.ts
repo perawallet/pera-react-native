@@ -17,12 +17,6 @@ import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useMenuScreen } from '../useMenuScreen'
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    MenuEvent: { QrScan: 'QrScan', Receive: 'Receive', PasteLink: 'PasteLink' },
-    FundEvent: { BidaliSelected: 'BidaliSelected' },
-}))
-
 const mocks = vi.hoisted(() => ({ requestBottomSheet: vi.fn() }))
 
 vi.mock('@modules/bottom-sheet', () => ({

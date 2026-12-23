@@ -30,7 +30,6 @@ import {
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { deploymentOf } from '@perawallet/wallet-core-config'
 import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
-import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { useErrorToast } from '@hooks/useErrorToast'
@@ -111,9 +110,6 @@ export const useNameMultisigScreen = (): UseNameMultisigScreenResult => {
     const handleFinish = useCallback(async () => {
         if (isCreating) return
 
-        trackEvent(MultisigEvent.NameAccount, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
         try {
             setIsCreating(true)
 

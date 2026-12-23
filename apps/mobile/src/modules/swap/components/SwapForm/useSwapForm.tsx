@@ -941,7 +941,7 @@ export const useSwapForm = (
 
     const handleOpenConfig = useCallback(async () => {
         const result = await requestBottomSheet<SwapConfigurationResult>({
-            contents: <SwapConfigurationContent scope={scope} />,
+            contents: <SwapConfigurationContent />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
@@ -959,7 +959,6 @@ export const useSwapForm = (
         }
     }, [
         requestBottomSheet,
-        scope,
         setSlippage,
         setIsLocalCurrencyInput,
         applyPercentageAmount,

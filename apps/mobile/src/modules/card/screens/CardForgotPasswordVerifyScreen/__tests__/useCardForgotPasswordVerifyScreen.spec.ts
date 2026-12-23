@@ -12,13 +12,6 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CardEvent } from '@analytics'
-
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
 
 const mockRequestMutateAsync = vi.fn()
 const mockVerifyMutateAsync = vi.fn()
@@ -100,9 +93,6 @@ describe('useCardForgotPasswordVerifyScreen', () => {
             result.current.handleVerify('123456')
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            CardEvent.RecoverResetVerifyCode,
-        )
         expect(mockVerifyMutateAsync).toHaveBeenCalledWith({
             email: 'typed@x.com',
             code: '123456',
@@ -180,9 +170,6 @@ describe('useCardForgotPasswordVerifyScreen', () => {
             result.current.handleResend()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            CardEvent.RecoverResetRequestCode,
-        )
         expect(mockRequestMutateAsync).toHaveBeenCalledWith({
             email: 'typed@x.com',
         })

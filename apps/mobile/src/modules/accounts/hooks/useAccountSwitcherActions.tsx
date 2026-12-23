@@ -16,7 +16,6 @@ import {
     isEscrowCardApproved,
 } from '@perawallet/wallet-core-card'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
-import { trackEvent, HomeEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -49,7 +48,6 @@ export const useAccountSwitcherActions =
         const canSearch = useCapability({ anyChain: 'assetSearch' })
 
         const goToAddAccount = useCallback(() => {
-            trackEvent(HomeEvent.AccountAdd)
             navigation.navigate('AddAccount', { screen: 'AddAccountHome' })
         }, [navigation])
 
@@ -92,7 +90,6 @@ export const useAccountSwitcherActions =
         }, [navigation])
 
         const openSort = useCallback(async () => {
-            trackEvent(HomeEvent.Sort)
             await requestBottomSheet<void>({
                 contents: <AccountSortContent />,
                 options: {

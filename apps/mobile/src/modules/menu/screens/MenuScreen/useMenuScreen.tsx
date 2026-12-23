@@ -15,7 +15,6 @@ import { Linking } from 'react-native'
 import { useCapability } from '@hooks/useCapability'
 import { useModalState } from '@hooks/useModalState'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
-import { trackEvent, MenuEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useWebView } from '@modules/webview'
 import { config } from '@perawallet/wallet-core-config'
@@ -47,12 +46,10 @@ export const useMenuScreen = (): UseMenuScreenResult => {
     const { pushWebView } = useWebView()
 
     const openScanner = useCallback(() => {
-        trackEvent(MenuEvent.QrScan)
         open()
     }, [open])
 
     const openReceiveFunds = useCallback(() => {
-        trackEvent(MenuEvent.Receive)
         void requestBottomSheet({
             contents: <ReceiveFundsContent />,
             options: {
@@ -72,7 +69,6 @@ export const useMenuScreen = (): UseMenuScreenResult => {
     }, [requestBottomSheet])
 
     const openPasteLink = useCallback(() => {
-        trackEvent(MenuEvent.PasteLink)
         void requestBottomSheet({
             contents: <PasteLinkContent />,
             options: {

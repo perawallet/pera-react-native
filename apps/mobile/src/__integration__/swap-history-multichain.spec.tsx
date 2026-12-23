@@ -98,7 +98,7 @@ const { SwapPairHistoryWidget } =
     await import('@modules/swap/components/SwapPairHistoryWidget')
 const { SwapHistoryList } =
     await import('@modules/swap/components/SwapHistoryList')
-const { ETH_ADDRESS, ETH_SCOPE, ALGO_SCOPE, TWO_CHAIN_ACCOUNT } =
+const { ETH_ADDRESS, ETH_SCOPE, TWO_CHAIN_ACCOUNT } =
     await import('./__fixtures__/multichainHoldings')
 const { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } =
     await import('./__fixtures__/onboarding')
@@ -228,7 +228,7 @@ const serveHistory = () =>
 
 const HistoryHost = () => (
     <>
-        <SwapPairHistoryWidget scope={ALGO_SCOPE} />
+        <SwapPairHistoryWidget />
         <SwapHistoryList onClose={() => undefined} />
     </>
 )

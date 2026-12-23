@@ -18,7 +18,6 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import { canAutoFund, useEscrowCardCreation } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useIsCardAutoFundingEnabled } from '@hooks/useIsCardAutoFundingEnabled'
@@ -55,11 +54,6 @@ export const useStatusFundingType = (
         () => getCardFundingType() ?? FundingType.Auto,
     )
     const handleSelectFundingType = useCallback((type: FundingType) => {
-        trackEvent(
-            type === FundingType.Auto
-                ? CardEvent.CreateCardAutoFunding
-                : CardEvent.CreateCardManualFunding,
-        )
         setSelectedFundingType(type)
     }, [])
 
@@ -92,7 +86,6 @@ export const useStatusFundingType = (
     // signing-capable connected account is required before handing off to
     // the signing screen, which runs the actual create sequence.
     const handleCreatePeraCard = useCallback(() => {
-        trackEvent(CardEvent.CreateCard)
         if (!connectedAccount || !canCreateCard(connectedAccount)) {
             errorToast(
                 t('peraCard.setup_status.create_card_account_error_title'),

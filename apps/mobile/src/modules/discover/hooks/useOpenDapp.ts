@@ -11,9 +11,8 @@
  */
 
 import { useCallback } from 'react'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { track, type EventValue } from '@perawallet/wallet-core-device'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { logger } from '@perawallet/wallet-core-shared'
 import { toValidatedBrowserUrl, useWebView } from '@modules/webview'
 import { useDiscoverFavoritesStore } from '../store/useDiscoverFavoritesStore'
 import type { DiscoverDapp } from '../types'
@@ -25,11 +24,7 @@ export type DappOpenedFrom = Exclude<
 >
 
 export type UseOpenDappResult = {
-    openDapp: (
-        dapp: DiscoverDapp,
-        chain: Nullable<ChainId>,
-        openedFrom: DappOpenedFrom,
-    ) => void
+    openDapp: (dapp: DiscoverDapp, openedFrom: DappOpenedFrom) => void
     openWebPage: (rawUrl: string) => void
 }
 
@@ -38,11 +33,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
     const toggle = useToggleDiscoverFavorite()
 
     const openDapp = useCallback(
-        (
-            dapp: DiscoverDapp,
-            chain: Nullable<ChainId>,
-            openedFrom: DappOpenedFrom,
-        ) => {
+        (dapp: DiscoverDapp, openedFrom: DappOpenedFrom) => {
             const url = toValidatedBrowserUrl(dapp.url)
             if (url === null) {
                 logger.warn('Discover refused to open an invalid dApp URL', {
@@ -61,7 +52,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
                         .getState()
                         .isFavorite(url),
                     onToggle: () => {
-                        toggle({ ...dapp, url }, chain)
+                        toggle({ ...dapp, url })
                     },
                 },
             })

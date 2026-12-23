@@ -23,7 +23,6 @@ import {
     useCardPicker,
     type AccountDrawerPickerProps,
 } from '@modules/accounts'
-import { trackEvent, HomeEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -100,7 +99,6 @@ export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
         close: onScannerClose,
     } = useModalState()
     const onScan = useCallback(() => {
-        trackEvent(HomeEvent.QrScan)
         openScanner()
     }, [openScanner])
 

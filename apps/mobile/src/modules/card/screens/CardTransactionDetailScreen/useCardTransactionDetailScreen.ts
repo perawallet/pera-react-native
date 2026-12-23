@@ -18,7 +18,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { config } from '@perawallet/wallet-core-config'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSendEmail } from '@hooks/useSendEmail'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -85,7 +84,6 @@ export const useCardTransactionDetailScreen =
 
         const onReportTransaction = useCallback(() => {
             if (!transaction) return
-            trackEvent(CardEvent.TransactionsReportTx)
 
             // Support needs the processor reference; fall back to our row id.
             const reportedId = transaction.transactionId || transaction.id

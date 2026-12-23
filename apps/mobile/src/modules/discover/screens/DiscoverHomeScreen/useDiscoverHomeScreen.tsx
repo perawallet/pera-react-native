@@ -15,11 +15,6 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { useDiscoverNewsQuery } from '@perawallet/wallet-core-discover'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import {
-    AnalyticsMetadataKey as Key,
-    DiscoverEvent,
-    trackEvent,
-} from '@analytics'
 import type { FilterOption } from '@components/FilterSelection'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { toChainFilterOptions } from '@modules/assets'
@@ -90,11 +85,6 @@ export const useDiscoverHomeScreen = (): UseDiscoverHomeScreenResult => {
 
     const selectChain = useCallback((id: Nullable<ChainId>) => {
         setPickedChainId(id)
-        const name = id === null ? '' : (chainDisplayNameOf(id) ?? id)
-        trackEvent(DiscoverEvent.DappFilterTap, {
-            [Key.FilterName]: name,
-            ...(id === null ? {} : { [Key.ChainId]: id }),
-        })
     }, [])
 
     const topDapps = useTopDapps(selectedChainId)
@@ -113,15 +103,15 @@ export const useDiscoverHomeScreen = (): UseDiscoverHomeScreenResult => {
     )
     const toggleFavorite = useCallback(
         (dapp: DiscoverDapp) => {
-            toggle(dapp, selectedChainId)
+            toggle(dapp)
         },
-        [toggle, selectedChainId],
+        [toggle],
     )
     const openDapp = useCallback(
         (dapp: DiscoverDapp) => {
-            openDappPage(dapp, selectedChainId, 'featured')
+            openDappPage(dapp, 'featured')
         },
-        [openDappPage, selectedChainId],
+        [openDappPage],
     )
 
     const newsData = newsQuery.data
@@ -152,19 +142,16 @@ export const useDiscoverHomeScreen = (): UseDiscoverHomeScreenResult => {
     }, [topDappsRefetch, newsRefetch])
 
     const openSearch = useCallback(() => {
-        trackEvent(DiscoverEvent.SearchBarTap)
         navigation.navigate('DiscoverSearch')
     }, [navigation])
 
     const openNewsItem = useOpenNewsItem()
 
     const openNewsList = useCallback(() => {
-        trackEvent(DiscoverEvent.NewsButtonTap)
         navigation.navigate('DiscoverNews')
     }, [navigation])
 
     const openDappDirectory = useCallback(() => {
-        trackEvent(DiscoverEvent.TopDappsButtonTap)
         navigation.navigate('DiscoverDapps', {
             chainId: selectedChainId ?? undefined,
         })

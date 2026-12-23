@@ -38,7 +38,6 @@ const mockState = vi.hoisted(() => ({
 }))
 const mockInfoToast = vi.fn()
 const mockSuccessToast = vi.fn()
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockOpenFundingTypeSheet = vi.hoisted(() => vi.fn())
 const mockNavigate = vi.fn()
 const mockSetSelectedAccountId = vi.fn()
@@ -167,11 +166,6 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
 vi.mock('../../../hooks/useOpenFundingTypeSheet', () => ({
     useOpenFundingTypeSheet: () => mockOpenFundingTypeSheet,
 }))
-
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
 
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
@@ -440,12 +434,9 @@ describe('usePeraCardOverview', () => {
 
     // Rewards are earned on purchases whatever tops the card up, so this has to
     // work on manual funding too, where the credits section must still show.
-    it.each([
-        ['reward', 'card_home_rewards'],
-        ['credit', 'card_home_refunds'],
-    ] as const)(
+    it.each(['reward', 'credit'] as const)(
         'opens the %s wallet screen from its credits row',
-        (kind, event) => {
+        kind => {
             const { result } = renderHook(() => usePeraCardOverview())
 
             result.current.onCreditPress(kind)
@@ -453,7 +444,6 @@ describe('usePeraCardOverview', () => {
             expect(mockNavigate).toHaveBeenCalledWith('CardWalletBalance', {
                 kind,
             })
-            expect(mockTrackEvent).toHaveBeenCalledWith(event)
             expect(mockInfoToast).not.toHaveBeenCalled()
         },
     )

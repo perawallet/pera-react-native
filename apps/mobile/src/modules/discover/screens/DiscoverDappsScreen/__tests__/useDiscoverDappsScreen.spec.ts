@@ -14,7 +14,6 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRoute } from '@react-navigation/native'
 import type { PeraProject } from '@perawallet/wallet-core-projects'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -35,10 +34,6 @@ vi.mock('react-native', async importOriginal => ({
 vi.mock('@react-navigation/native', async importOriginal => ({
     ...(await importOriginal<object>()),
     useRoute: vi.fn(),
-}))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
 }))
 vi.mock('@hooks/useAppNavigation', () => ({ useAppNavigation: vi.fn() }))
 vi.mock('@modules/bottom-sheet', () => ({ useBottomSheet: vi.fn() }))
@@ -146,27 +141,19 @@ describe('useDiscoverDappsScreen', () => {
         expect(result.current.selectedChainId).toBeNull()
     })
 
-    it('selectChain filters and tracks the chain name', () => {
+    it('selectChain filters', () => {
         const { result } = setup()
         act(() => result.current.selectChain('ethereum'))
         expect(names(result)).toEqual(['Aave'])
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.DappFilterTap, {
-            filter_name: 'Ethereum',
-            chain_id: 'ethereum',
-        })
     })
 
-    it('selectSort reorders, keeps the category and tracks the English label', () => {
+    it('selectSort reorders, keeps the category', () => {
         const { result } = setup()
         act(() => result.current.selectCategory('Lending'))
         act(() => result.current.selectSort('a-z'))
         expect(result.current.sort).toBe('a-z')
         expect(result.current.selectedCategory).toBe('Lending')
         expect(names(result)).toEqual(['Aave', 'Folks'])
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappFilterTap,
-            { filter_name: 'Alphabetical (A-Z)' },
-        )
     })
 
     it('keeps the category chips in API order whatever the sort', () => {
@@ -184,28 +171,10 @@ describe('useDiscoverDappsScreen', () => {
         ])
     })
 
-    it('selectCategory filters and tracks the web category event', () => {
+    it('selectCategory filters', () => {
         const { result } = setup()
         act(() => result.current.selectCategory('DEX'))
         expect(names(result)).toEqual(['Tinyman'])
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.DappCategoryTap, {
-            category_name: 'DEX',
-        })
-    })
-
-    it('sort and category events carry the selected chain', () => {
-        const { result } = setup()
-        act(() => result.current.selectChain('ethereum'))
-        act(() => result.current.selectCategory('Lending'))
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappCategoryTap,
-            { category_name: 'Lending', chain_id: 'ethereum' },
-        )
-        act(() => result.current.selectSort('a-z'))
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappFilterTap,
-            { filter_name: 'Alphabetical (A-Z)', chain_id: 'ethereum' },
-        )
     })
 
     it('a category hidden by a chain switch does not come back on its own', () => {
@@ -268,10 +237,6 @@ describe('useDiscoverDappsScreen', () => {
         expect(mockOpenURL).toHaveBeenCalledWith(
             'https://explorer.perawallet.app/project-verification/',
         )
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.ApplyForVerificationTap,
-            { category: 'project' },
-        )
     })
 
     it('offers Apply for Discover on the Algorand list only', () => {
@@ -300,7 +265,7 @@ describe('useDiscoverDappsScreen', () => {
         act(() => result.current.selectChain('ethereum'))
         const dapp = result.current.items[0]!.dapp
         act(() => result.current.openDapp(dapp))
-        expect(openDapp).toHaveBeenCalledWith(dapp, 'ethereum', 'featured')
+        expect(openDapp).toHaveBeenCalledWith(dapp, 'featured')
     })
 
     it('retry refetches the directory', () => {
@@ -309,7 +274,7 @@ describe('useDiscoverDappsScreen', () => {
         expect(refetch).toHaveBeenCalled()
     })
 
-    it('openDetails opens a content-sized sheet for the dApp on the selected chain', async () => {
+    it('openDetails opens a content-sized sheet for the dApp', async () => {
         const { result } = setup()
         act(() => result.current.selectChain('ethereum'))
         const item = result.current.items[0]!
@@ -326,30 +291,7 @@ describe('useDiscoverDappsScreen', () => {
         })
         expect(call.contents.props).toEqual({
             item,
-            chainId: 'ethereum',
             isVerified: false,
         })
-    })
-
-    it('a sheet closed without Open tracks the web close event', async () => {
-        request.mockResolvedValueOnce(undefined)
-        const { result } = setup()
-        const { openDetails, items } = result.current
-        await act(async () => openDetails(items[0]!))
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DetailsCloseTap,
-            { dapp_name: 'Folks' },
-        )
-    })
-
-    it('a sheet left through Open tracks no close', async () => {
-        request.mockResolvedValueOnce('open' as never)
-        const { result } = setup()
-        const { openDetails, items } = result.current
-        await act(async () => openDetails(items[0]!))
-        expect(trackEvent).not.toHaveBeenCalledWith(
-            DiscoverEvent.DetailsCloseTap,
-            expect.anything(),
-        )
     })
 })

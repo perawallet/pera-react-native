@@ -128,7 +128,6 @@ vi.mock('@perawallet/wallet-core-multisig', async () => {
 
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeploymentDeviceID: () => mockUseDeviceID(),
 }))
 

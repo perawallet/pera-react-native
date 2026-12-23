@@ -115,18 +115,6 @@ vi.mock('@hooks/useErrorToast', () => ({
 
 vi.mock('@hooks/useLanguage')
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    WalletConnectEvent: { SessionDisconnected: 'session-disconnected' },
-    AnalyticsMetadataKey: {
-        DappName: 'dappName',
-        DappUrl: 'dappUrl',
-        WcVersion: 'wcVersion',
-        ChainId: 'chain_id',
-    },
-}))
-
-import { trackEvent } from '@analytics'
 import { useSettingsWalletConnectDetailsScreen } from '../useSettingsWalletConnectDetailsScreen'
 
 const connectionRow = (url = 'https://d.app'): ConnectionSettingsRow => ({
@@ -212,73 +200,6 @@ describe('useSettingsWalletConnectDetailsScreen', () => {
         expect(mocks.showError).not.toHaveBeenCalled()
     })
 
-    it('tracks the disconnect with the protocol version as the analytics enum', async () => {
-        const { result } = renderHook(() =>
-            useSettingsWalletConnectDetailsScreen({
-                ...connectionRow(),
-                kind: 'walletconnect-v2',
-                protocolVersion: 2,
-            }),
-        )
-
-        await act(async () => {
-            result.current.handleDelete()
-        })
-
-        expect(trackEvent).toHaveBeenCalledWith(
-            'session-disconnected',
-            expect.objectContaining({ wcVersion: '2', chain_id: 'algorand' }),
-        )
-    })
-
-    it('still tracks the disconnect once when the session lists no network', async () => {
-        const { result } = renderHook(() =>
-            useSettingsWalletConnectDetailsScreen({
-                ...connectionRow(),
-                networks: [],
-            }),
-        )
-
-        await act(async () => {
-            result.current.handleDelete()
-        })
-
-        expect(vi.mocked(trackEvent).mock.calls).toEqual([
-            [
-                'session-disconnected',
-                expect.objectContaining({ chain_id: 'algorand' }),
-            ],
-        ])
-    })
-
-    it('tracks the disconnect once per distinct chain the session spans', async () => {
-        const { result } = renderHook(() =>
-            useSettingsWalletConnectDetailsScreen({
-                ...connectionRow(),
-                networks: [
-                    { chainId: 'algorand', networkId: 'mainnet' },
-                    { chainId: 'ethereum', networkId: 'mainnet' },
-                    { chainId: 'ethereum', networkId: 'sepolia' },
-                ],
-            }),
-        )
-
-        await act(async () => {
-            result.current.handleDelete()
-        })
-
-        expect(vi.mocked(trackEvent).mock.calls).toEqual([
-            [
-                'session-disconnected',
-                expect.objectContaining({ chain_id: 'algorand' }),
-            ],
-            [
-                'session-disconnected',
-                expect.objectContaining({ chain_id: 'ethereum' }),
-            ],
-        ])
-    })
-
     // goBack() must not run from .finally: a failed revoke would close the
     // screen with the session still listed, indistinguishable from success.
     it('keeps the user on the screen and reports the failure when revoke rejects', async () => {
@@ -314,7 +235,7 @@ describe('useSettingsWalletConnectDetailsScreen', () => {
         expect(result.current.isLoading).toBe(false)
     })
 
-    it('revokes a site connection without logging a WalletConnect disconnect', async () => {
+    it('revokes a site connection', async () => {
         const { result } = renderHook(() =>
             useSettingsWalletConnectDetailsScreen({
                 ...connectionRow(),
@@ -331,7 +252,6 @@ describe('useSettingsWalletConnectDetailsScreen', () => {
         expect(result.current.isSite).toBe(true)
         expect(result.current.copy.fallbackIcon).toBe('globe')
         expect(mocks.revoke).toHaveBeenCalledWith('client-1')
-        expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('does not treat a WalletConnect session as a site', () => {

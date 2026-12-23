@@ -36,7 +36,6 @@ import {
     SEND_FUNDS_SHEET_ID,
     ReceiveFundsContent,
 } from '@modules/transactions/routes'
-import { trackEvent, AssetDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 
 export type UseAssetActionsProps = {
     asset: PeraAsset
@@ -78,9 +77,6 @@ export const useAssetActions = ({
     const setSwapAccountId = useSwapsStore(state => state.setAccountId)
 
     const openReceiveFunds = useCallback(() => {
-        trackEvent(AssetDetailsEvent.Receive, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
         // The sheet picks its first screen on its first render, before its own effects can write the store.
         if (account) {
             setCanSelectReceiveAccount(false)
@@ -144,9 +140,6 @@ export const useAssetActions = ({
     }, [asset.assetId, chainId, navigation])
 
     const handleSend = useCallback(() => {
-        trackEvent(AssetDetailsEvent.Send, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
         if (assetHolding) {
             setSelectedAsset({ chainId, assetId: assetHolding.assetId })
             setCanSelectAsset(false)

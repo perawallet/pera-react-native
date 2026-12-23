@@ -20,15 +20,9 @@ import type { SwapPayHolding } from '@perawallet/wallet-core-swaps'
 import { useSwapAssetSelectionContent } from '../useSwapAssetSelectionContent'
 
 const mockResolve = vi.hoisted(() => vi.fn())
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheetResult: () => ({ resolve: mockResolve }),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
 }))
 
 const ALGO_SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const

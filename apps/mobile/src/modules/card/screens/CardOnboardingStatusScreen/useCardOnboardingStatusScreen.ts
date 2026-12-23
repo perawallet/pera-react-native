@@ -75,7 +75,7 @@ export type UseCardOnboardingStatusScreenResult = {
     /** Recovers the documents-row error state (PENDING review) by re-polling. */
     handleRetryStatus: () => void
     /** Opens the account picker and links the chosen account as funding source. */
-    handleConnectAccount: (source: 'connect' | 'change') => void
+    handleConnectAccount: () => void
     handleLogout: () => void
     handleOpenSupport: () => void
 }

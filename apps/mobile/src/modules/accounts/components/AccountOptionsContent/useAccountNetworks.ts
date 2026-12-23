@@ -33,11 +33,6 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useRestorePassphraseLauncher } from '@modules/backup'
 import { displayChainOption } from '@utils/chainOptionDisplay'
-import {
-    trackEvent,
-    AccountOptionsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 
 export type AccountNetworkRow = {
     chainId: ChainId
@@ -194,9 +189,6 @@ export const useAccountNetworks = ({
         (chainId: ChainId) => {
             const address = addressByChain.get(chainId)
             if (address === undefined) return
-            trackEvent(AccountOptionsEvent.CopyAddress, {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
             void copyToClipboard(addressCodecs.get(chainId).normalize(address))
             onClose()
         },

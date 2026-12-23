@@ -171,7 +171,7 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                 />
             )}
 
-            <SwapPairHistoryWidget scope={scope} />
+            <SwapPairHistoryWidget />
         </PWScrollView>
     )
 }

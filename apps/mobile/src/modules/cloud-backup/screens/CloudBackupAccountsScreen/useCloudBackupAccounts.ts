@@ -14,7 +14,6 @@ import { useCallback, useMemo } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useIsMultichain } from '@modules/accounts'
 import { useBackupAccountReview } from '../../hooks/useBackupAccountReview'
 import type { CloudBackupStackParamList } from '../../routes/types'
@@ -51,13 +50,11 @@ export const useCloudBackupAccounts = (): UseCloudBackupAccountsResult => {
     } = useBackupAccountReview()
 
     const onReview = useCallback(() => {
-        trackEvent(CloudBackupEvent.AccountsReview)
         navigation.navigate('CloudBackupAccountsReview')
     }, [navigation])
 
     const onBackUp = useCallback(
         (address: string) => {
-            trackEvent(CloudBackupEvent.AccountsBackUp)
             backUpAccount(address)
         },
         [backUpAccount],

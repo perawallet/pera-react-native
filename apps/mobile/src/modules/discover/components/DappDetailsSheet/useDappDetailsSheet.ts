@@ -11,8 +11,6 @@
  */
 
 import { useCallback } from 'react'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useOpenDapp } from '../../hooks/useOpenDapp'
 import { useToggleDiscoverFavorite } from '../../hooks/useToggleDiscoverFavorite'
@@ -25,7 +23,6 @@ export type DappDetailsSheetResult = 'open'
 
 export type UseDappDetailsSheetParams = {
     item: DirectoryDapp
-    chainId: Nullable<ChainId>
 }
 
 export type UseDappDetailsSheetResult = {
@@ -37,7 +34,6 @@ export type UseDappDetailsSheetResult = {
 
 export const useDappDetailsSheet = ({
     item,
-    chainId,
 }: UseDappDetailsSheetParams): UseDappDetailsSheetResult => {
     const { resolve } = useBottomSheetResult<DappDetailsSheetResult>()
     const { openDapp } = useOpenDapp()
@@ -49,14 +45,14 @@ export const useDappDetailsSheet = ({
     })
 
     const toggleFavorite = useCallback(() => {
-        toggle(item.dapp, chainId)
-    }, [toggle, item.dapp, chainId])
+        toggle(item.dapp)
+    }, [toggle, item.dapp])
 
     // The dApp browser opens over the stack; the sheet would sit on top of it.
     const open = useCallback(() => {
         resolve('open')
-        openDapp(item.dapp, chainId, 'featured')
-    }, [resolve, openDapp, item.dapp, chainId])
+        openDapp(item.dapp, 'featured')
+    }, [resolve, openDapp, item.dapp])
 
     return {
         isFavorite,

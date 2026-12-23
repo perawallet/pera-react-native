@@ -13,7 +13,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDiscoverNewsQuery } from '@perawallet/wallet-core-discover'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useDiscoverChainIds } from '../../../hooks/useDiscoverChainIds'
 import { useOpenDapp } from '../../../hooks/useOpenDapp'
@@ -22,10 +21,6 @@ import { useDiscoverFavoritesStore } from '../../../store/useDiscoverFavoritesSt
 import type { DiscoverDapp } from '../../../types'
 import { useDiscoverHomeScreen } from '../useDiscoverHomeScreen'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 // The unit registry has no chain descriptors; names come from here.
 vi.mock('@perawallet/wallet-core-chain-shared', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-chain-shared')),
@@ -119,16 +114,12 @@ describe('useDiscoverHomeScreen', () => {
             expect(useTopDapps).toHaveBeenLastCalledWith(null)
         })
 
-        it('selectChain switches the chain and tracks the filter tap', () => {
+        it('selectChain switches the chain', () => {
             const { result } = setup()
             act(() => result.current.selectChain('ethereum'))
             expect(result.current.selectedChainId).toBe('ethereum')
             expect(result.current.selectedChainName).toBe('Ethereum')
             expect(useTopDapps).toHaveBeenLastCalledWith('ethereum')
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.DappFilterTap,
-                { filter_name: 'Ethereum', chain_id: 'ethereum' },
-            )
         })
 
         it('falls back to the first chain when the picked chain stops supporting discover', () => {
@@ -137,13 +128,6 @@ describe('useDiscoverHomeScreen', () => {
             vi.mocked(useDiscoverChainIds).mockReturnValue(['algorand'])
             rerender()
             expect(result.current.selectedChainId).toBe('algorand')
-        })
-
-        it('leaves the chain key out of the tap for a null selection', () => {
-            const { result } = setup()
-            act(() => result.current.selectChain(null))
-            const payload = vi.mocked(trackEvent).mock.calls[0]?.[1]
-            expect(payload).not.toHaveProperty('chain_id')
         })
     })
 
@@ -174,7 +158,7 @@ describe('useDiscoverHomeScreen', () => {
             expect(result.current.news.items).toEqual([])
         })
 
-        it('openNewsItem tracks the tap and opens the native detail', () => {
+        it('openNewsItem opens the native detail', () => {
             const { result } = setup()
             act(() =>
                 result.current.openNewsItem({
@@ -184,36 +168,28 @@ describe('useDiscoverHomeScreen', () => {
                     dateDisplay: '09 Nov 2026',
                 }),
             )
-            expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.NewsOpenTap, {
-                news_title: 'Big news',
-            })
             expect(navigate).toHaveBeenCalledWith('DiscoverNewsDetail', {
                 newsId: 'n1',
             })
         })
 
-        it('openNewsList tracks the tap and opens the native list', () => {
+        it('openNewsList opens the native list', () => {
             const { result } = setup()
             act(() => result.current.openNewsList())
-            expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.NewsButtonTap)
             expect(navigate).toHaveBeenCalledWith('DiscoverNews')
         })
     })
 
     describe('navigation', () => {
-        it('openSearch tracks the tap and opens the search screen', () => {
+        it('openSearch opens the search screen', () => {
             const { result } = setup()
             act(() => result.current.openSearch())
-            expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.SearchBarTap)
             expect(navigate).toHaveBeenCalledWith('DiscoverSearch')
         })
 
-        it('openDappDirectory tracks the tap and opens the directory on the selected chain', () => {
+        it('openDappDirectory opens the directory on the selected chain', () => {
             const { result } = setup()
             act(() => result.current.openDappDirectory())
-            expect(trackEvent).toHaveBeenCalledWith(
-                DiscoverEvent.TopDappsButtonTap,
-            )
             expect(navigate).toHaveBeenCalledWith('DiscoverDapps', {
                 chainId: 'algorand',
             })
@@ -222,11 +198,7 @@ describe('useDiscoverHomeScreen', () => {
         it('openDapp opens the dApp with the selected chain', () => {
             const { result } = setup()
             act(() => result.current.openDapp(uniswap))
-            expect(openDapp).toHaveBeenCalledWith(
-                uniswap,
-                'algorand',
-                'featured',
-            )
+            expect(openDapp).toHaveBeenCalledWith(uniswap, 'featured')
         })
     })
 
@@ -249,31 +221,15 @@ describe('useDiscoverHomeScreen', () => {
     })
 
     describe('favorites', () => {
-        it('toggleFavorite adds then removes the dApp and tracks each', () => {
+        it('toggleFavorite adds then removes the dApp', () => {
             const { result } = setup()
             expect(result.current.isFavorite(uniswap.url)).toBe(false)
 
             act(() => result.current.toggleFavorite(uniswap))
             expect(result.current.isFavorite(uniswap.url)).toBe(true)
-            expect(trackEvent).toHaveBeenLastCalledWith(
-                DiscoverEvent.DappFavoriteTap,
-                {
-                    dapp_name: 'Uniswap',
-                    dapp_url: uniswap.url,
-                    chain_id: 'algorand',
-                },
-            )
 
             act(() => result.current.toggleFavorite(uniswap))
             expect(result.current.isFavorite(uniswap.url)).toBe(false)
-            expect(trackEvent).toHaveBeenLastCalledWith(
-                DiscoverEvent.DappUnfavoriteTap,
-                {
-                    dapp_name: 'Uniswap',
-                    dapp_url: uniswap.url,
-                    chain_id: 'algorand',
-                },
-            )
         })
     })
 

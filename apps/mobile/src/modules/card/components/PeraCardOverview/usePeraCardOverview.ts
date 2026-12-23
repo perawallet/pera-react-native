@@ -25,13 +25,11 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { useNativeAsset } from '@perawallet/wallet-core-assets'
 import { setEntryPoint } from '@perawallet/wallet-core-device'
-import { trackEvent, CardEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSwapScope, useSwapsStore } from '@perawallet/wallet-core-swaps'
 import { useCanFundAccount } from '@modules/onramp'
 import { useCardScope } from '../../hooks/useCardScope'
-import { CARD_WALLET_PRESENTATION } from '../../utils/cardWalletPresentation'
 import {
     useCardEscrowBalance,
     useCardFundingAccount,
@@ -166,12 +164,10 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     const withdrawState = withdrawStateOf()
 
     const onAddFunds = useCallback(() => {
-        trackEvent(CardEvent.HomeAddFunds)
         navigation.navigate('CardAddFunds')
     }, [navigation])
 
     const onWithdraw = useCallback(() => {
-        trackEvent(CardEvent.HomeWithdraw)
         // One request at a time: while one is open the button leads to it.
         navigation.navigate(
             pendingWithdrawal === null ? 'CardWithdraw' : 'CardWithdrawStatus',
@@ -222,7 +218,6 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     ])
 
     const onShowAllTransactions = useCallback(() => {
-        trackEvent(CardEvent.HomeShowAll)
         navigation.navigate('CardTransactions')
     }, [navigation])
 
@@ -235,7 +230,6 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
 
     const onCreditPress = useCallback(
         (kind: CardWalletKind) => {
-            trackEvent(CARD_WALLET_PRESENTATION[kind].homeEvent)
             navigation.navigate('CardWalletBalance', { kind })
         },
         [navigation],

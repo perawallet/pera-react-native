@@ -30,7 +30,6 @@ import {
     type SwapPayoutRef,
     type SwapTransactionRef,
 } from '@perawallet/wallet-core-swaps'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import type { FilterOption } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
 import type { AppStackParamList } from '@routes/types'
@@ -203,10 +202,6 @@ export const useSwapHistoryList = ({
         (item: ListedSwapHistoryItem) => {
             const target = item.detailsTarget
             if (!target) return
-            trackEvent(SwapEvent.SelectHistoryInSeeAll, {
-                [AnalyticsMetadataKey.ChainId]: item.assetIn.ref.chainId,
-                [AnalyticsMetadataKey.SwapPairing]: `${item.assetIn.unitName}/${item.assetOut.unitName}`,
-            })
             onClose()
             navigation.navigate('TransactionDetails', target)
         },

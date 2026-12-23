@@ -18,7 +18,6 @@ import type {
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import type { SwapPayHolding } from '@perawallet/wallet-core-swaps'
 
 /** The picked asset, on the scope it lives on. */
@@ -44,22 +43,6 @@ type UseSwapAssetSelectionContentResult = {
     handleSwitchPayAsset: (assetId: string, payScope: ChainScope) => void
 }
 
-const trackAssetPick = (
-    variant: 'from' | 'to',
-    asset: AssetWithAccountBalance,
-    assetScope: ChainScope,
-) =>
-    trackEvent(
-        variant === 'from'
-            ? SwapEvent.SelectTopAsset
-            : SwapEvent.SelectBottomAsset,
-        {
-            [AnalyticsMetadataKey.ChainId]: assetScope.chainId,
-            [AnalyticsMetadataKey.AssetName]:
-                asset.asset?.unitName ?? asset.asset?.name ?? asset.assetId,
-        },
-    )
-
 export const useSwapAssetSelectionContent = (
     variant: 'from' | 'to',
 ): UseSwapAssetSelectionContentResult => {
@@ -69,7 +52,6 @@ export const useSwapAssetSelectionContent = (
 
     const handleAssetSelected = useCallback(
         (asset: AssetWithAccountBalance, assetScope: ChainScope) => {
-            trackAssetPick(variant, asset, assetScope)
             resolve({
                 assetId: asset.assetId,
                 scope: assetScope,
@@ -92,7 +74,6 @@ export const useSwapAssetSelectionContent = (
 
     const handleFromAssetSelected = useCallback(
         (holding: SwapPayHolding) => {
-            trackAssetPick('from', holding, holding.scope)
             const [onlyHolder, ...others] = holding.holders
             if (others.length > 0) {
                 setPendingPayHolding(holding)

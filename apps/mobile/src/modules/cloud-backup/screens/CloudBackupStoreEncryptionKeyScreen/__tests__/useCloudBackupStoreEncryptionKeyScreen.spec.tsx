@@ -12,13 +12,7 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useCloudBackupStoreEncryptionKeyScreen } from '../useCloudBackupStoreEncryptionKeyScreen'
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
 
 type BeforeRemoveEvent = {
     data: { action: { type: string } }
@@ -200,9 +194,6 @@ describe('useCloudBackupStoreEncryptionKeyScreen', () => {
         act(() => result.current.toggleConfirmed())
 
         expect(result.current.isConfirmed).toBe(true)
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.ConfirmStoredCheck,
-        )
         expect(saveCredentialsMock).not.toHaveBeenCalled()
     })
 
@@ -220,7 +211,6 @@ describe('useCloudBackupStoreEncryptionKeyScreen', () => {
         act(() => result.current.handleEnable())
         await flushPromises()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.ConfirmEnable)
         expect(enableBackupMock).not.toHaveBeenCalled()
 
         passGate(true)
@@ -256,7 +246,6 @@ describe('useCloudBackupStoreEncryptionKeyScreen', () => {
         await flushPromises()
 
         expect(requirePinVerificationMock).toHaveBeenCalledTimes(1)
-        expect(trackEvent).toHaveBeenCalledTimes(1)
     })
 
     test('warns before a back action and stays put when the user declines', async () => {

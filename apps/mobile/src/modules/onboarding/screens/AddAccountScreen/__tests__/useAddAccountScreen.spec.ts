@@ -172,12 +172,6 @@ const setQuantumEnabled = (isEnabled: boolean): void => {
     }
 }
 
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
-
 const HD_ACCOUNT: LocalAccount = {
     id: 'hd-1',
     name: '',

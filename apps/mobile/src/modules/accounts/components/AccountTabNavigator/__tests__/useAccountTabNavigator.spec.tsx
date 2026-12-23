@@ -17,7 +17,6 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
-import { AccountDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 import {
     setCapabilityOverrides,
     setChainEnabled,
@@ -28,7 +27,6 @@ import { useAccountTabNavigator } from '../useAccountTabNavigator'
 
 const mocks = vi.hoisted(() => {
     const state = {
-        trackEvent: vi.fn(),
         routeParams: {} as { tab?: string },
         setParams: vi.fn((params: { tab?: string }) => {
             state.routeParams = { ...state.routeParams, ...params }
@@ -58,11 +56,6 @@ vi.mock('@react-navigation/native', async importOriginal => ({
     ...(await importOriginal<typeof import('@react-navigation/native')>()),
     useNavigation: () => navigation,
     useRoute: () => ({ params: mocks.routeParams }),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mocks.trackEvent,
 }))
 
 const ALGORAND_ACCOUNT: WalletAccount = {
@@ -123,19 +116,6 @@ describe('useAccountTabNavigator', () => {
         expect(result.current.isPageVisited(2)).toBe(true)
     })
 
-    it('reports the tab that was opened', () => {
-        const { result } = renderHook(() =>
-            useAccountTabNavigator(ALGORAND_ACCOUNT),
-        )
-
-        act(() => result.current.handleIndexChange(2))
-
-        expect(mocks.trackEvent).toHaveBeenCalledWith(
-            AccountDetailsEvent.History,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
-    })
-
     it('offers every tab on a chain with NFTs and history', () => {
         const { result } = renderHook(() =>
             useAccountTabNavigator(ALGORAND_ACCOUNT),
@@ -158,10 +138,6 @@ describe('useAccountTabNavigator', () => {
 
         expect(keysOf(result.current.tabs)).toEqual(['Overview', 'History'])
         act(() => result.current.handleIndexChange(1))
-        expect(mocks.trackEvent).toHaveBeenCalledWith(
-            AccountDetailsEvent.History,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
     })
 
     it('leaves out the NFTs tab when nft is overridden off on Algorand', () => {
@@ -227,7 +203,6 @@ describe('useAccountTabNavigator', () => {
             expect(result.current.index).toBe(2)
             expect(result.current.isPageVisited(2)).toBe(true)
             expect(mocks.setParams).toHaveBeenCalledWith({ tab: undefined })
-            expect(mocks.trackEvent).not.toHaveBeenCalled()
         })
 
         it('stays on Overview when the chain has no History tab, and still clears the request', () => {
@@ -260,17 +235,15 @@ describe('useAccountTabNavigator', () => {
     })
 
     describe('a press on the bottom tab that hosts the screen', () => {
-        it('returns from History to the first tab without reporting a tab change', () => {
+        it('returns from History to the first tab', () => {
             const { result } = renderHook(() =>
                 useAccountTabNavigator(ALGORAND_ACCOUNT),
             )
             act(() => result.current.handleIndexChange(2))
-            mocks.trackEvent.mockClear()
 
             pressHomeTab()
 
             expect(result.current.index).toBe(0)
-            expect(mocks.trackEvent).not.toHaveBeenCalled()
         })
 
         it('returns from NFTs to the first tab', () => {
@@ -304,7 +277,6 @@ describe('useAccountTabNavigator', () => {
             pressHomeTab()
 
             expect(result.current.index).toBe(0)
-            expect(mocks.trackEvent).not.toHaveBeenCalled()
         })
 
         it('stops listening once unmounted', () => {

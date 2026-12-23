@@ -78,12 +78,6 @@ import {
     SharedAccountDetailsContent,
     type SharedAccountDetails,
 } from '../SharedAccountDetailsContent'
-import {
-    trackEvent,
-    AccountDetailsEvent,
-    AccountOptionsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { backupWarningCopyFor } from './backupWarningCopy'
 import { RenameAccountContent } from './RenameAccountContent'
 import {
@@ -205,21 +199,12 @@ export const useAccountOptions = ({
     const authAccount = useFindAccountByAddress(authority ?? '', scope)
 
     const handleViewPassphrase = useCallback(() => {
-        trackEvent(AccountOptionsEvent.ViewPassphrase, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         if (!passphraseAddress) return
         // Dismiss the options menu first so we don't end up with the menu
         // sheet stacked under the PIN/acknowledge/display sheets.
         onClose()
         void openViewPassphraseFlow(passphraseAddress, account.id)
-    }, [
-        onClose,
-        openViewPassphraseFlow,
-        passphraseAddress,
-        account.id,
-        accountChainId,
-    ])
+    }, [onClose, openViewPassphraseFlow, passphraseAddress, account.id])
 
     const handleWriteDownPassphrase = useCallback(() => {
         onClose()
@@ -243,30 +228,19 @@ export const useAccountOptions = ({
     }, [onClose, navigation, address])
 
     const handleExportShareAccount = useCallback(async () => {
-        trackEvent(AccountDetailsEvent.JointAccountExport, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         onClose()
         await requestBottomSheet<void>({
-            contents: (
-                <ExportShareAccountContent
-                    accountAddress={address}
-                    chainId={accountChainId}
-                />
-            ),
+            contents: <ExportShareAccountContent accountAddress={address} />,
             options: {
                 size: 'auto',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-    }, [onClose, requestBottomSheet, address, accountChainId])
+    }, [onClose, requestBottomSheet, address])
 
     const handleOpenSharedAccountDetail = useCallback(async () => {
         if (!isMultisigAccount(account) || !multisigParameters) return
-        trackEvent(AccountDetailsEvent.JointAccountDetail, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         onClose()
         const details: SharedAccountDetails = {
             name: sheetTitle,
@@ -289,14 +263,10 @@ export const useAccountOptions = ({
         account,
         address,
         multisigParameters,
-        accountChainId,
         sheetTitle,
     ])
 
     const handleOpenRename = useCallback(async () => {
-        trackEvent(AccountOptionsEvent.Rename, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         onClose()
         const newName = await requestBottomSheet<string>({
             contents: <RenameAccountContent accountId={account.id} />,
@@ -316,15 +286,7 @@ export const useAccountOptions = ({
             },
             { delayLength: 'short' },
         )
-    }, [
-        accountChainId,
-        onClose,
-        requestBottomSheet,
-        account,
-        updateAccount,
-        showToast,
-        t,
-    ])
+    }, [onClose, requestBottomSheet, account, updateAccount, showToast, t])
 
     const handleToggleNotifications = useCallback(() => {
         if (notificationsAddress === undefined) return
@@ -403,9 +365,6 @@ export const useAccountOptions = ({
         useState<RemoveConfirmView>('none')
 
     const handleOpenRemoveConfirm = useCallback(() => {
-        trackEvent(AccountOptionsEvent.Remove, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         haptics.warning()
         // Render confirmation inline inside the already-open AccountOptions sheet
         // instead of opening a second BottomSheetModal. gorhom's stackBehavior='push'
@@ -416,7 +375,7 @@ export const useAccountOptions = ({
         } else {
             setRemoveConfirmView('remove-confirm')
         }
-    }, [account, accountChainId, haptics])
+    }, [account, haptics])
 
     const handleConfirmBackupWarning = useCallback(() => {
         setRemoveConfirmView('remove-confirm')
@@ -480,9 +439,6 @@ export const useAccountOptions = ({
     )
 
     const handleDeleteFromBackup = useCallback(() => {
-        trackEvent(AccountOptionsEvent.DeleteFromCloudBackup, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         return finishRemoveWithBackupChoice(
             'delete',
             async () =>
@@ -491,18 +447,15 @@ export const useAccountOptions = ({
                 )) !== 'refused',
             i18nKey('cloud_backup.accounts.delete_error'),
         )
-    }, [finishRemoveWithBackupChoice, address, accountChainId])
+    }, [finishRemoveWithBackupChoice, address])
 
     const handleKeepInBackup = useCallback(() => {
-        trackEvent(AccountOptionsEvent.KeepInCloudBackup, {
-            [AnalyticsMetadataKey.ChainId]: accountChainId,
-        })
         return finishRemoveWithBackupChoice(
             'keep',
             () => getBackupSyncManager().keepAccountInBackup(address),
             i18nKey('cloud_backup.accounts.keep_error'),
         )
-    }, [finishRemoveWithBackupChoice, address, accountChainId])
+    }, [finishRemoveWithBackupChoice, address])
 
     const handleCancelRemove = useCallback(() => {
         setRemoveConfirmView('none')

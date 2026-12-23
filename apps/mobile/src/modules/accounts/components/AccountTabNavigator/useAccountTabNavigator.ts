@@ -28,24 +28,11 @@ import {
 import {
     type WalletAccount,
     useAccountCapabilityScope,
-    useAccountChainId,
 } from '@perawallet/wallet-core-accounts'
-import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { PWPagerTab } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNftHoldingSources } from '../../hooks/useNftHoldingSources'
 import type { AccountStackParamsList, AccountTabKey } from '../../routes/types'
-import {
-    trackEvent,
-    AccountDetailsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
-
-const TAB_EVENTS: Record<AccountTabKey, AccountDetailsEvent> = {
-    Overview: AccountDetailsEvent.Assets,
-    Nfts: AccountDetailsEvent.Collectibles,
-    History: AccountDetailsEvent.History,
-}
 
 type HomeTabPressEventMap = {
     tabPress: { data: undefined; canPreventDefault: true }
@@ -65,7 +52,6 @@ export const useAccountTabNavigator = (
     account: WalletAccount,
 ): UseAccountTabNavigatorResult => {
     const { t } = useLanguage()
-    const chainId = useAccountChainId(account, useHomeChainScope().chainId)
     // A tab, and its queries, drops only once no chain the account holds serves it.
     const hasNfts = useNftHoldingSources(account).length > 0
     const hasHistory = useAccountCapabilityScope(account, 'history') !== null
@@ -179,11 +165,8 @@ export const useAccountTabNavigator = (
             if (!key) return
             setActiveKey(key)
             markVisited(nextIndex)
-            trackEvent(TAB_EVENTS[key], {
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
         },
-        [chainId, markVisited, tabs],
+        [markVisited, tabs],
     )
 
     const isPageVisited = useCallback(

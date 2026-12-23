@@ -13,7 +13,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '@perawallet/wallet-core-config'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useNetworkStatusStore } from '@hooks/useNetworkStatusStore'
 import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore'
 import { LEGACY_FAVORITES_MESSAGE_TYPE } from '../../utils/legacyFavorites'
@@ -24,10 +23,6 @@ import {
     useLegacyFavoritesImport,
 } from '../useLegacyFavoritesImport'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('../useDiscoverDirectory', () => ({ useDiscoverDirectory: vi.fn() }))
 
 const trustedUrl = `${config.discoverBaseUrl}/`
@@ -73,7 +68,7 @@ describe('useLegacyFavoritesImport', () => {
         expect(result.current.isActive).toBe(false)
     })
 
-    it('imports a trusted payload and tracks the counts', () => {
+    it('imports a trusted payload', () => {
         const { result } = renderHook(() => useLegacyFavoritesImport())
         expect(result.current.isActive).toBe(true)
 
@@ -86,15 +81,6 @@ describe('useLegacyFavoritesImport', () => {
 
         expect(store().isFavorite('https://a.io')).toBe(true)
         expect(store().legacyImport.status).toBe('done')
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.LegacyFavoritesImported,
-            {
-                imported_count: 1,
-                skipped_count: 1,
-                already_favorite_count: 0,
-                unreadable_key_count: 0,
-            },
-        )
         expect(result.current.isActive).toBe(false)
     })
 
@@ -104,10 +90,6 @@ describe('useLegacyFavoritesImport', () => {
         act(() => result.current.onMessage(trustedUrl, payload([legacyA], 1)))
 
         expect(store().isFavorite('https://a.io')).toBe(true)
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.LegacyFavoritesImported,
-            expect.objectContaining({ unreadable_key_count: 1 }),
-        )
     })
 
     it('ignores a message from another origin and keeps waiting', () => {
@@ -189,7 +171,7 @@ describe('useLegacyFavoritesImport', () => {
         expect(store().legacyImport.attempts).toBe(1)
     })
 
-    it('tracks the give-up on the third failure', () => {
+    it('gives up on the third failure', () => {
         store().recordLegacyImportFailure()
         store().recordLegacyImportFailure()
         const { result } = renderHook(() => useLegacyFavoritesImport())
@@ -198,18 +180,6 @@ describe('useLegacyFavoritesImport', () => {
         act(() => vi.advanceTimersByTime(LEGACY_IMPORT_TIMEOUT_MS))
 
         expect(store().legacyImport.status).toBe('gave_up')
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.LegacyFavoritesImportFailed,
-            { attempt_count: 3, failure_reason: 'timeout' },
-        )
-    })
-
-    it('does not track a failure before giving up', () => {
-        const { result } = renderHook(() => useLegacyFavoritesImport())
-
-        act(() => result.current.onFailure('http_error'))
-
-        expect(trackEvent).not.toHaveBeenCalled()
     })
 
     it('runs at most one attempt per launch', () => {

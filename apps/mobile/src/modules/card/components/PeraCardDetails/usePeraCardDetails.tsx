@@ -25,7 +25,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { trackEvent, CardEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
@@ -246,7 +245,6 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         }
         // Already fetched earlier this visit: show it without re-fetching.
         if (secureView != null) {
-            trackEvent(CardEvent.DetailsRevealCard)
             setIsRevealed(true)
             return
         }
@@ -254,9 +252,6 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         // re-entry so a same-tick double-tap can't spend two tokens.
         if (isFetchingRevealRef.current) return
         isFetchingRevealRef.current = true
-        // Tracked after the guard (one event per reveal, not per tap) and
-        // only for reveals — hiding is not a tracked action.
-        trackEvent(CardEvent.DetailsRevealCard)
         try {
             const view = await cardDetails.mutateAsync({
                 customCss: SECURE_CARD_IMAGE_CSS,
@@ -312,8 +307,6 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     // the sheet's button owns the pending state; here we only open it.
     // Content-sized sheet (default autoCreateContainer) so it grows to fit.
     const onToggleFreeze = useCallback(() => {
-        // Freezes only — the unfreeze path is tracked by the frozen banner.
-        if (!isFrozen) trackEvent(CardEvent.DetailsFreeze)
         void request({
             contents: isFrozen ? (
                 <UnfreezeCardConfirmationSheet />
@@ -357,7 +350,6 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         }
     }, [setPin, requirePinVerification, pushWebView, showError, errorToast, t])
     const onSetPin = useCallback(() => {
-        trackEvent(CardEvent.DetailsSetPin)
         void submitSetPin()
     }, [submitSetPin])
 
@@ -399,13 +391,8 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         if (outcome === 'fallback') openWalletInstructions()
     }, [canPushProvision, startAddCardToWallet, openWalletInstructions])
     const onAddToWallet = useCallback(() => {
-        trackEvent(
-            walletPlatform === 'apple'
-                ? CardEvent.DetailsAddToApple
-                : CardEvent.DetailsAddToGoogle,
-        )
         void addToWallet()
-    }, [addToWallet, walletPlatform])
+    }, [addToWallet])
 
     const { pickFundingSource } = useCardFundingSourcePicker()
 
@@ -452,12 +439,10 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         }
     }, [performChangeFunding])
     const onChangeFunding = useCallback(() => {
-        trackEvent(CardEvent.DetailsChangeAccount)
         void changeFunding()
     }, [changeFunding])
 
     const onReportLostStolen = useCallback(() => {
-        trackEvent(CardEvent.DetailsReportLostCard)
         void request({
             contents: <ReportLostStolenSheet />,
             options: {
@@ -476,7 +461,6 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
 
     const { start: startReportSuspicious } = useReportSuspiciousFlow()
     const onReportSuspicious = useCallback(() => {
-        trackEvent(CardEvent.DetailsReportSusCard)
         startReportSuspicious()
     }, [startReportSuspicious])
 
