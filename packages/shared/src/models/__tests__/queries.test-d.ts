@@ -11,7 +11,11 @@
  */
 
 import { describe, expectTypeOf, it } from 'vitest'
-import type { DeviceSecretMode, RequestConfiguration } from '../queries'
+import type {
+    DeviceSecretMode,
+    DeviceSecretText,
+    RequestConfiguration,
+} from '../queries'
 
 type RequestTo<TBackend extends RequestConfiguration['backend']> = Extract<
     RequestConfiguration,
@@ -19,9 +23,9 @@ type RequestTo<TBackend extends RequestConfiguration['backend']> = Extract<
 >
 
 describe('RequestConfiguration deviceSecret', () => {
-    it('is an optional mode on either Pera target', () => {
+    it('is an optional mode or the text itself on either Pera target', () => {
         expectTypeOf<RequestTo<'pera'>['deviceSecret']>().toEqualTypeOf<
-            DeviceSecretMode | undefined
+            DeviceSecretMode | DeviceSecretText | undefined
         >()
     })
 

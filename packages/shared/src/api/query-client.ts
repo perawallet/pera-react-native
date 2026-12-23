@@ -348,6 +348,9 @@ const deviceSecretFor = async (
     requestConfig: RequestConfiguration<unknown>,
 ): Promise<Nullable<string>> => {
     if (!requestConfig.deviceSecret) return null
+    if (typeof requestConfig.deviceSecret === 'object') {
+        return requestConfig.deviceSecret.text
+    }
     const deployment =
         requestConfig.deployment ?? peraDeploymentOf(requestConfig.scope)
     if (!deployment) return null

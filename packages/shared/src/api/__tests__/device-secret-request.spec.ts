@@ -228,6 +228,19 @@ describe('the device secret header', () => {
         )
     })
 
+    it('carries a secret the caller read before, without asking the provider', async () => {
+        const provider = vi.fn(async () => SECRETS.developer)
+        setDeviceSecretProvider(provider)
+
+        await queryClient({ ...flagged, deviceSecret: { text: SECRETS.live } })
+
+        expect(received[0].headers).toMatchObject({
+            'x-device-secret': SECRETS.live,
+            'cache-control': 'no-store',
+        })
+        expect(provider).not.toHaveBeenCalled()
+    })
+
     it('carries it again on a retry', async () => {
         replies.push({ status: 503 })
 
@@ -277,28 +290,66 @@ describe('the device secret header', () => {
         expect(seen).toEqual([{ request: false, options: false }])
     })
 
+    const deletion = {
+        ...flagged,
+        method: 'DELETE',
+        data: { id: 'DEV-1' },
+        deviceSecret: { text: SECRETS.live },
+    } as const
+
+    it('carries it again when a deletion is retried, but never retries a 422', async () => {
+        replies.push({ status: 503 })
+        await queryClient(deletion)
+        expect(sentSecrets()).toEqual([SECRETS.live, SECRETS.live])
+
+        received.length = 0
+        replies.push({ status: 422, body: { code: 'device_secret_mismatch' } })
+        await expect(queryClient(deletion)).rejects.toMatchObject({
+            status: 422,
+        })
+        expect(sentSecrets()).toEqual([SECRETS.live])
+    })
+
     it.each([
-        ['a refused request', { status: 403, body: { error: 'Forbidden' } }],
+        [
+            'a refused request',
+            flagged,
+            { status: 403, body: { error: 'Forbidden' } },
+        ],
         [
             'a request that got no usable response',
+            flagged,
             { status: 302, location: '/elsewhere' },
         ],
-    ])('leaves it out of the error and the logs of %s', async (_, reply) => {
-        replies.push(reply, reply)
+        [
+            'a refused deletion',
+            deletion,
+            { status: 422, body: { code: 'device_secret_mismatch' } },
+        ],
+        [
+            'a deletion that got no usable response',
+            deletion,
+            { status: 302, location: '/elsewhere' },
+        ],
+    ])(
+        'leaves it out of the error and the logs of %s',
+        async (_, request, reply) => {
+            replies.push(reply, reply)
 
-        const error = await queryClient(flagged).catch(
-            (thrown: unknown) => thrown,
-        )
+            const error = await queryClient(request).catch(
+                (thrown: unknown) => thrown,
+            )
 
-        expect(sentSecrets()[0]).toBe(SECRETS.live)
-        expect(error).toBeInstanceOf(PeraNetworkError)
-        const { request } = (error as PeraNetworkError)
-            .originalError as Error & { request: Request }
-        expect(request.headers.has('X-Device-Secret')).toBe(false)
-        expect(inspect(error, { depth: 12 })).not.toContain(SECRETS.live)
-        expect(consoleOutput.length).toBeGreaterThan(0)
-        expect(inspect(consoleOutput, { depth: 12 })).not.toContain(
-            SECRETS.live,
-        )
-    })
+            expect(sentSecrets()[0]).toBe(SECRETS.live)
+            expect(error).toBeInstanceOf(PeraNetworkError)
+            const { request: sent } = (error as PeraNetworkError)
+                .originalError as Error & { request: Request }
+            expect(sent.headers.has('X-Device-Secret')).toBe(false)
+            expect(inspect(error, { depth: 12 })).not.toContain(SECRETS.live)
+            expect(consoleOutput.length).toBeGreaterThan(0)
+            expect(inspect(consoleOutput, { depth: 12 })).not.toContain(
+                SECRETS.live,
+            )
+        },
+    )
 })

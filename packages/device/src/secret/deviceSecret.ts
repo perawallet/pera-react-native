@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import {
+    WALLET_MODES,
+    type WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     commitSecret,
     hasSecret,
@@ -25,6 +28,7 @@ import {
     isPeraNetworkError,
     logger,
     withLock,
+    withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -38,6 +42,8 @@ import { useDeviceStore } from '../store'
 
 const SECRET_LENGTH = 32
 const MAX_UNREADABLE_RUNS = 3
+const HOLD_LIMIT_MS = 1000
+const LEFTOVER_LIMIT_MS = 1000
 
 export type DeviceSecretStatus = 'none' | 'lost' | 'unreadable' | 'ok'
 
@@ -201,10 +207,6 @@ export const ensureDeviceSecret = async (
         if (status !== 'none' && status !== 'lost') return
         // Nothing awaits between this check and the commit.
         assertNotPaused()
-        // The marker is already set, so no later read would record this.
-        if (status === 'lost') {
-            useDeviceStore.getState().markDeviceSecretMade(deployment)
-        }
 
         const bytes = new Uint8Array(SECRET_LENGTH)
         try {
@@ -212,6 +214,13 @@ export const ensureDeviceSecret = async (
             await commitSecret({ id: secretId(deployment), bytes })
         } finally {
             zeroBytes(bytes)
+        }
+        try {
+            assertNotPaused()
+        } catch (error) {
+            // A wipe that started meanwhile may have cleared the keys already.
+            await removeSecret(secretId(deployment))
+            throw error
         }
         lastFaults.delete(deployment)
         unreadableRuns.delete(deployment)
@@ -275,16 +284,73 @@ export const readDeviceSecretHash = async (
         ),
     )
 
+const dropSecret = async (deployment: WalletMode): Promise<void> => {
+    const id = secretId(deployment)
+    await removeSecret(id)
+    // removeSecret swallows a failed delete.
+    if (hasSecret(id)) throw new DeviceSecretNotRemovedError()
+    lastFaults.delete(deployment)
+    unreadableRuns.delete(deployment)
+    useDeviceStore.getState().markDeviceSecretForgotten(deployment)
+}
+
 /** Removes the secret and its marker. Not from inside its own lock. */
 export const forgetDeviceSecret = (deployment: WalletMode): Promise<void> =>
     withLock(lockName(deployment), async () => {
-        const id = secretId(deployment)
         await getKeystore().ready
         await refreshKeysFromOtherWindows()
-        await removeSecret(id)
-        // removeSecret swallows a failed delete.
-        if (hasSecret(id)) throw new DeviceSecretNotRemovedError()
-        lastFaults.delete(deployment)
-        unreadableRuns.delete(deployment)
-        useDeviceStore.getState().markDeviceSecretForgotten(deployment)
+        await dropSecret(deployment)
     })
+
+/**
+ * For a wipe: until the returned function is called, no window makes or forgets
+ * a secret. Waits a second at most for one that is being made, then goes on.
+ */
+export const holdDeviceSecrets = async (): Promise<() => void> => {
+    let release: () => void = () => undefined
+    const released = new Promise<void>(resolve => {
+        release = resolve
+    })
+    const holds = WALLET_MODES.map(
+        deployment =>
+            new Promise<void>((resolve, reject) => {
+                withLock(lockName(deployment), () => {
+                    resolve()
+                    return released
+                }).catch(reject)
+            }),
+    )
+    try {
+        await withTimeout(
+            Promise.all(holds),
+            HOLD_LIMIT_MS,
+            'Holding the device secrets',
+        )
+    } catch (error) {
+        logger.warn('The wipe goes on without holding the device secrets', {
+            error,
+        })
+    }
+    return release
+}
+
+/**
+ * For the end of a wipe, once no window can seal a secret any more: removes
+ * what a stuck holder made after {@link holdDeviceSecrets} gave up on it. Takes
+ * no lock, since that holder may still have it, and does not wait for a key
+ * store that cannot open. Rejects when a secret may be left, or after a second.
+ */
+export const removeLeftoverDeviceSecrets = (): Promise<void> => {
+    const removeAll = async () => {
+        await refreshKeysFromOtherWindows()
+        await useDeviceStore.persist.rehydrate()
+        await Promise.all(
+            WALLET_MODES.filter(isDeviceSecretKnown).map(dropSecret),
+        )
+    }
+    return withTimeout(
+        removeAll(),
+        LEFTOVER_LIMIT_MS,
+        'Removing leftover device secrets',
+    )
+}

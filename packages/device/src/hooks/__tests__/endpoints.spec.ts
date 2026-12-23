@@ -338,7 +338,7 @@ describe('device endpoints', () => {
     })
 
     it('deletes via DELETE to api/v3/devices with a text response', async () => {
-        await deleteDevice('live', { id: 'DEV-1' })
+        await deleteDevice('live', { id: 'DEV-1' }, null)
 
         expect(mockedQueryClient).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -350,6 +350,20 @@ describe('device endpoints', () => {
                 responseType: 'text',
             }),
         )
+        expect(mockedQueryClient.mock.calls[0][0]).not.toHaveProperty(
+            'deviceSecret',
+        )
+    })
+
+    it('deletes with the secret it is given, retried as every other request is', async () => {
+        await deleteDevice('live', { id: 'DEV-1' }, 'a1')
+
+        expect(mockedQueryClient).toHaveBeenCalledWith(
+            expect.objectContaining({
+                deviceSecret: { text: 'a1' },
+            }),
+        )
+        expect(mockedQueryClient.mock.calls[0][0]).not.toHaveProperty('retry')
     })
 })
 

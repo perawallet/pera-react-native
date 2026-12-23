@@ -28,8 +28,11 @@ const disk = {
     puts: [] as string[],
     fault: null as Fault | null,
     putFails: false,
+    putGate: Promise.resolve() as Promise<void>,
+    onPut: () => undefined as void,
     removeFails: false,
     refreshFails: false,
+    refreshGate: Promise.resolve() as Promise<void>,
     refreshes: 0,
     readGate: Promise.resolve() as Promise<void>,
     isPhone: false,
@@ -57,6 +60,7 @@ const createWindowProvider = () => {
     }
     const refreshSharedKeys = async () => {
         disk.refreshes++
+        await disk.refreshGate
         if (disk.refreshFails) throw new Error('storage closed')
         keys = [...disk.secrets.keys()].map(id => ({ id }))
     }
@@ -104,7 +108,8 @@ const createWindowProvider = () => {
                             bytes: Uint8Array,
                             options: { id: string; metadata?: unknown },
                         ) => {
-                            await Promise.resolve()
+                            disk.onPut()
+                            await disk.putGate
                             if (disk.putFails) throw new Error('disk full')
                             disk.puts.push(options.id)
                             disk.secrets.set(options.id, Uint8Array.from(bytes))
@@ -128,6 +133,31 @@ const createWindowProvider = () => {
 }
 
 const LIVE_ID = 'device-secret/live'
+
+const gate = () => {
+    let open: () => void = () => undefined
+    const opened = new Promise<void>(resolve => {
+        open = resolve
+    })
+    return { open, opened }
+}
+
+const holdCommit = () => {
+    const start = gate()
+    const end = gate()
+    disk.onPut = start.open
+    disk.putGate = end.opened
+    return { started: start.opened, finish: end.open }
+}
+
+const storedMarkers = () => {
+    const { state } = JSON.parse(disk.storage.get('device-store') ?? '{}')
+    return {
+        secretDeployments: state?.secretDeployments ?? [],
+        secretRegistration: state?.secretRegistration ?? {},
+    }
+}
+const NO_MARKERS = { secretDeployments: [], secretRegistration: {} }
 
 /** One extension window, or one launch of the phone app. */
 const openWindow = async () => {
@@ -163,8 +193,11 @@ beforeEach(() => {
     disk.puts.length = 0
     disk.fault = null
     disk.putFails = false
+    disk.putGate = Promise.resolve()
+    disk.onPut = () => undefined
     disk.removeFails = false
     disk.refreshFails = false
+    disk.refreshGate = Promise.resolve()
     disk.refreshes = 0
     disk.isPhone = false
     disk.ready = Promise.resolve()
@@ -464,20 +497,28 @@ describe('ensureDeviceSecret', () => {
         })
     })
 
-    it('records the coming proof before it replaces a lost secret', async () => {
+    it('leaves the stored state alone when a lost secret cannot be replaced', async () => {
         const app = await openWindow()
         await app.ensureDeviceSecret('live')
         app.useDeviceStore.setState({ secretRegistration: {} })
         disk.secrets.clear()
         disk.putFails = true
         const relaunched = await openWindow()
+        const stored = disk.storage.get('device-store')
 
         await expect(relaunched.ensureDeviceSecret('live')).rejects.toThrow()
 
+        expect(disk.storage.get('device-store')).toBe(stored)
+        expect(relaunched.useDeviceStore.getState().secretRegistration).toEqual(
+            {},
+        )
+        expect(await relaunched.readDeviceSecretStatus('live')).toBe('lost')
+
+        disk.putFails = false
+        await relaunched.ensureDeviceSecret('live')
         expect(relaunched.useDeviceStore.getState().secretRegistration).toEqual(
             { live: 'awaitingProof' },
         )
-        expect(await relaunched.readDeviceSecretStatus('live')).toBe('lost')
     })
 
     it('makes nothing while the secret is unreadable', async () => {
@@ -581,6 +622,28 @@ describe('ensureDeviceSecret', () => {
             expect(app.useDeviceStore.getState().secretRegistration).toEqual({})
         },
     )
+})
+
+describe('ensureDeviceSecret when a pause starts during the commit', () => {
+    it('takes the new secret back and sets no marker', async () => {
+        const app = await openWindow()
+        const commit = holdCommit()
+        const made = app.ensureDeviceSecret('live')
+        await commit.started
+
+        await app.withRegistrationsPaused(async () => undefined)
+        commit.finish()
+
+        await expect(made).rejects.toMatchObject({
+            name: 'RegistrationsPausedError',
+        })
+        expect(disk.puts).toEqual([LIVE_ID])
+        expect(disk.secrets.size).toBe(0)
+        expect(app.useDeviceStore.getState()).toMatchObject({
+            secretDeployments: [],
+            secretRegistration: {},
+        })
+    })
 })
 
 describe('readDeviceSecretHeader and readDeviceSecretHash', () => {
@@ -742,6 +805,130 @@ describe('forgetDeviceSecret', () => {
         expect(app.useDeviceStore.getState().secretDeployments).toEqual([
             'live',
         ])
+    })
+})
+
+describe('holdDeviceSecrets', () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 5))
+
+    it('leaves no secret and no marker when another window asks for one during a wipe', async () => {
+        const wiping = await openWindow()
+        await wiping.ensureDeviceSecret('live')
+        const second = await openWindow()
+        const release = await wiping.holdDeviceSecrets()
+
+        disk.secrets.clear()
+        const asked = ['live' as const, 'developer' as const].map(deployment =>
+            second.ensureDeviceSecret(deployment).catch(() => 'refused'),
+        )
+        await settle()
+        expect(disk.secrets.size).toBe(0)
+
+        // The rest of the wipe: stores, which the other window has not read
+        // again yet, then the vault, without which nothing can be sealed.
+        wiping.useDeviceStore.getState().resetState()
+        disk.putFails = true
+        release()
+
+        expect(await Promise.all(asked)).toEqual(['refused', 'refused'])
+        expect(disk.secrets.size).toBe(0)
+        expect(storedMarkers()).toEqual(NO_MARKERS)
+    })
+
+    it('waits for a secret that is being made, so that the wipe removes it', async () => {
+        const app = await openWindow()
+        const made = app.ensureDeviceSecret('live')
+
+        const release = await app.holdDeviceSecrets()
+
+        expect([...disk.secrets.keys()]).toEqual([LIVE_ID])
+        release()
+        await made
+    })
+
+    it('goes on after a second when another holder does not let go, and never blocks later', async () => {
+        const app = await openWindow()
+        let open: () => void = () => undefined
+        disk.ready = new Promise(resolve => {
+            open = resolve
+        })
+        const stuck = app.ensureDeviceSecret('live')
+        const startedAt = Date.now()
+
+        const release = await app.holdDeviceSecrets()
+
+        expect(Date.now() - startedAt).toBeLessThan(2000)
+        expect(app.warn).toHaveBeenCalledTimes(1)
+        release()
+        open()
+        await stuck
+        await app.ensureDeviceSecret('live')
+        expect(await app.readDeviceSecretStatus('live')).toBe('ok')
+    })
+})
+
+describe('removeLeftoverDeviceSecrets', () => {
+    it('removes the secret and marker of another window whose key store opened too late', async () => {
+        const wiping = await openWindow()
+        const second = await openWindow()
+        const keyStore = gate()
+        disk.ready = keyStore.opened
+        const asked = second.ensureDeviceSecret('live')
+        disk.ready = Promise.resolve()
+        const release = await wiping.holdDeviceSecrets()
+        disk.secrets.clear()
+        wiping.useDeviceStore.getState().resetState()
+        keyStore.open()
+        await asked
+        expect([...disk.secrets.keys()]).toEqual([LIVE_ID])
+        expect(storedMarkers().secretDeployments).toEqual(['live'])
+
+        await wiping.removeLeftoverDeviceSecrets()
+        release()
+
+        expect(disk.secrets.size).toBe(0)
+        expect(storedMarkers()).toEqual(NO_MARKERS)
+    })
+
+    it('leaves every other key alone', async () => {
+        const app = await openWindow()
+        await app.ensureDeviceSecret('live')
+        await app.ensureDeviceSecret('developer')
+        disk.secrets.set('new-wallet-key', new Uint8Array(32))
+
+        await app.removeLeftoverDeviceSecrets()
+
+        expect([...disk.secrets.keys()]).toEqual(['new-wallet-key'])
+    })
+
+    it('succeeds when nothing is left, also while the key store cannot open', async () => {
+        disk.isPhone = true
+        disk.ready = Promise.reject(new Error('hydration'))
+        disk.ready.catch(() => undefined)
+        const app = await openWindow()
+
+        await expect(app.removeLeftoverDeviceSecrets()).resolves.toBeUndefined()
+    })
+
+    it.each([
+        ['a secret cannot be removed', () => (disk.removeFails = true)],
+        ['the keys cannot be read again', () => (disk.refreshFails = true)],
+    ])('rejects when %s', async (_name, breakKeyStore) => {
+        const app = await openWindow()
+        await app.ensureDeviceSecret('live')
+        breakKeyStore()
+
+        await expect(app.removeLeftoverDeviceSecrets()).rejects.toThrow()
+    })
+
+    it('gives up after a second', async () => {
+        const app = await openWindow()
+        disk.refreshGate = new Promise(() => undefined)
+        const startedAt = Date.now()
+
+        await expect(app.removeLeftoverDeviceSecrets()).rejects.toThrow()
+
+        expect(Date.now() - startedAt).toBeLessThan(2000)
     })
 })
 

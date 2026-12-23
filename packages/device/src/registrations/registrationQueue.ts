@@ -95,7 +95,9 @@ export const withRegistrationsPaused = async <T>(
 /**
  * Runs `task` after every earlier one of this deployment. Not re-entrant: a
  * task that waits for another one of its deployment never ends. A task may take
- * the `device-secret:<deployment>` lock, so its holder must never wait here.
+ * the `device-secret:<deployment>` lock, so its holder must never wait here. The
+ * one exception is a wipe, which waits 5 s at most: a task must check the pause
+ * right before it takes that lock.
  */
 export const runInRegistrationQueue = async <T>(
     deployment: WalletMode,

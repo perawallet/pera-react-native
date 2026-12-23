@@ -22,6 +22,9 @@ import type { PeraService } from '@perawallet/wallet-core-config'
  */
 export type DeviceSecretMode = 'required' | 'ifReadable'
 
+/** The header text itself, for a request that outlives the stored secret. */
+export type DeviceSecretText = { text: string }
+
 /**
  * A chain's data names its scope, which resolves to the deployment holding
  * that chain's data; a chain-agnostic Pera request (integrity, banners,
@@ -33,13 +36,13 @@ type RequestTarget =
           backend: 'pera'
           scope: ChainScope
           deployment?: undefined
-          deviceSecret?: DeviceSecretMode
+          deviceSecret?: DeviceSecretMode | DeviceSecretText
       }
     | {
           backend: 'pera'
           deployment: WalletMode
           scope?: undefined
-          deviceSecret?: DeviceSecretMode
+          deviceSecret?: DeviceSecretMode | DeviceSecretText
       }
     | {
           backend: 'backup'

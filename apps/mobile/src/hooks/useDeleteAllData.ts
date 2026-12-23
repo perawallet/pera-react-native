@@ -19,7 +19,10 @@ import {
     clearDatabase,
     discardKeptDatabase,
 } from '@perawallet/wallet-core-database'
-import { useDeleteDeviceMutation } from '@perawallet/wallet-core-device'
+import {
+    captureDevicesForDeletion,
+    removeLeftoverDeviceSecrets,
+} from '@perawallet/wallet-core-device'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import {
     isStoreDisabledError,
@@ -46,6 +49,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
 import { destroyVault } from './destroyVault'
 import { useWipeRecoveryStore } from './useWipeRecoveryStore'
+import { withDevicesHeld } from './withDevicesHeld'
 
 const REACT_QUERY_PERSIST_KEY = 'reactQuery'
 const WIPE_IN_PROGRESS_KEY = 'wipe-in-progress'
@@ -98,7 +102,6 @@ type UseDeleteAllDataResult = {
 export const useDeleteAllData = (): UseDeleteAllDataResult => {
     const { keys, deleteKey } = useKMS()
     const queryClient = useQueryClient()
-    const { mutateAsync: deleteDevices } = useDeleteDeviceMutation()
     const { savePin } = usePinCode()
     // Non-throwing: `AutoLockGuard`'s duress path runs above
     // `ConnectionsProvider`; step 5 falls back to the published registry.
@@ -111,6 +114,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // keep the marker; a persistent failure anywhere else would otherwise
         // hold the app on the recovery screen for good.
         const localFailures: unknown[] = []
+
+        // The key store is empty by the time the devices are deleted.
+        const deleteDevices = await captureDevicesForDeletion()
 
         // 1. Abort in-flight queries before we destroy their data sources.
         // Cancellation reverts silently, so — unlike a failed refetch — it
@@ -281,6 +287,17 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to destroy the vault', { error: e })
         }
 
+        // 13. A device secret committed after step 3. One that is left would
+        // read as unreadable in the next wallet and block its registration.
+        try {
+            await removeLeftoverDeviceSecrets()
+        } catch (e) {
+            localFailures.push(e)
+            logger.error('Failed to remove leftover device secrets', {
+                error: e,
+            })
+        }
+
         // Finish the independent cleanups before leaving the marker for retry.
         if (localFailures.length > 0) {
             throw new AggregateError(
@@ -288,7 +305,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
                 'Some wallet data could not be cleared',
             )
         }
-    }, [queryClient, keys, deleteKey, savePin, deleteDevices, contextRegistry])
+    }, [queryClient, keys, deleteKey, savePin, contextRegistry])
 
     const wipeAllUserData = useCallback(
         async (kind: WipeKind = 'delete-all') => {
@@ -300,7 +317,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             // relaunches into the rest of the wipe (see `readPendingWipe`).
             getProvider().keyValueStorage.setItem(WIPE_IN_PROGRESS_KEY, kind)
             try {
-                await runWipe()
+                await withDevicesHeld(runWipe)
                 if (kind !== 'duress') clearPendingWipe()
             } catch (error) {
                 // Under duress a recovery screen would show the coercer that

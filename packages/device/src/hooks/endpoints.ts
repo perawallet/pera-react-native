@@ -132,9 +132,11 @@ export const registerDevice = async (
     return response.data
 }
 
+/** Takes the secret as text: a wipe empties the key store before it sends this. */
 export const deleteDevice = async (
     deployment: WalletMode,
     data: DeviceDeleteRequest,
+    deviceSecret: Nullable<string>,
 ): Promise<void> => {
     await queryClient<string, DeviceDeleteRequest>({
         backend: 'pera',
@@ -143,5 +145,6 @@ export const deleteDevice = async (
         url: V3_DEVICES_PATH,
         data,
         responseType: 'text',
+        ...(deviceSecret !== null && { deviceSecret: { text: deviceSecret } }),
     })
 }
