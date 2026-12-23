@@ -143,7 +143,9 @@ export const AssetItemView = ({
             activeOpacity={onPress || onCopyAssetId ? undefined : 1}
             onPress={onPress}
             onLongPress={onCopyAssetId}
-            accessibilityHint={onCopyAssetId ? 'Long press to copy' : undefined}
+            accessibilityHint={
+                onCopyAssetId ? t('common.long_press_to_copy') : undefined
+            }
             {...rest}
             style={[styles.itemContainer, style]}
         >

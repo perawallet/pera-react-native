@@ -56,7 +56,6 @@ export const ConnectAccountHeader = () => {
                 </PWView>
                 <PWButton
                     testID='card_connect_create_account_button'
-                    accessibilityLabel='card_connect_create_account_button'
                     variant='helper'
                     icon='plus'
                     title={t('peraCard.connect_account.create_account')}

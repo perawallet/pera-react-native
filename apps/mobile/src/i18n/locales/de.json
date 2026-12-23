@@ -1427,6 +1427,8 @@
         "save": "Speichern",
         "apply": "Anwenden",
         "copy": "Kopieren",
+        "long_press_to_copy": "Lange drücken, um zu kopieren",
+        "clear_search": "Suche löschen",
         "send": "Senden",
         "show_more": "Mehr anzeigen",
         "show_less": "Weniger anzeigen",

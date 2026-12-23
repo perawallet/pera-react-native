@@ -18,6 +18,7 @@ import {
 } from '@components/core'
 import { useAddressReuseGuard } from '@components/AddressReuseGuard'
 import { useClipboard, type CopyToClipboardOptions } from '@hooks/useClipboard'
+import { useLanguage } from '@hooks/useLanguage'
 
 export type CopyableTextProps = {
     copyValue: string
@@ -31,9 +32,10 @@ export const CopyableText = ({
     children,
     onLongPress,
     activeOpacity = 1,
-    accessibilityHint = 'Long press to copy',
+    accessibilityHint,
     ...rest
 }: CopyableTextProps) => {
+    const { t } = useLanguage()
     const { copyToClipboard } = useClipboard()
     const { confirmReuse } = useAddressReuseGuard()
 
@@ -54,7 +56,9 @@ export const CopyableText = ({
             {...rest}
             activeOpacity={activeOpacity}
             onLongPress={handleLongPress}
-            accessibilityHint={accessibilityHint}
+            accessibilityHint={
+                accessibilityHint ?? t('common.long_press_to_copy')
+            }
         >
             {children}
         </PWTouchableOpacity>

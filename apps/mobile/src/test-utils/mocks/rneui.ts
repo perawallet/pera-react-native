@@ -309,8 +309,3 @@ vi.mock('@rneui/themed', () => {
             }),
     }
 })
-
-// Unit tests stub @rneui/themed, but PWDivider reads `defaultTheme` from
-// @rneui/base, whose barrel (and even its palette module) needs the real
-// react-native. Unit specs don't assert colours, so an empty palette will do.
-vi.mock('@rneui/base', () => ({ defaultTheme: { colors: {} } }))

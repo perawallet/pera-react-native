@@ -1435,6 +1435,8 @@
         "save": "Salvar",
         "apply": "Aplicar",
         "copy": "Copiar",
+        "long_press_to_copy": "Toque e segure para copiar",
+        "clear_search": "Limpar pesquisa",
         "send": "Enviar",
         "show_more": "Mostrar mais",
         "show_less": "Mostrar menos",

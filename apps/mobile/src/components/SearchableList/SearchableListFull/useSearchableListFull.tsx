@@ -14,6 +14,7 @@ import { useCallback, useMemo, type ComponentType, type ReactNode } from 'react'
 import { Pressable, type LayoutChangeEvent } from 'react-native'
 import { PWView } from '@components/core'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
+import { useLanguage } from '@hooks/useLanguage'
 import type { Maybe, Nullable } from '@perawallet/wallet-core-shared'
 import {
     isHeaderSentinel,
@@ -93,6 +94,7 @@ export const useSearchableListFull = <T,>({
     handleSearchStickyLayout,
 }: UseSearchableListFullProps<T>): UseSearchableListFullResult<T> => {
     const styles = useStyles()
+    const { t } = useLanguage()
 
     const augmentedFooter = useMemo(() => {
         const emptyComponent = isListEmpty
@@ -181,7 +183,9 @@ export const useSearchableListFull = <T,>({
                                 <Pressable
                                     style={styles.searchClearHitArea}
                                     onPress={handleClearQuery}
-                                    accessibilityLabel='Clear search'
+                                    accessibilityLabel={t(
+                                        'common.clear_search',
+                                    )}
                                 />
                             ) : null}
                         </PWView>
@@ -218,6 +222,7 @@ export const useSearchableListFull = <T,>({
             searchAccessory,
             styles.searchClearHitArea,
             styles.searchOverlayHidden,
+            t,
         ],
     )
 

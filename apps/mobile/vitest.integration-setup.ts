@@ -130,7 +130,6 @@ vi.unmock('@perawallet/wallet-core-staking')
 // remain spies.
 vi.unmock('@components/core/PWIcon/PWIcon')
 vi.unmock('@rneui/themed')
-vi.unmock('@rneui/base')
 vi.mock('react-native', async () => {
     const reactNativeWeb =
         await vi.importActual<typeof import('react-native')>('react-native')

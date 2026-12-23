@@ -1435,6 +1435,8 @@
         "save": "Kaydet",
         "apply": "Uygula",
         "copy": "Kopyala",
+        "long_press_to_copy": "Kopyalamak için basılı tut",
+        "clear_search": "Aramayı temizle",
         "send": "Gönder",
         "show_more": "Daha fazla göster",
         "show_less": "Daha az göster",
