@@ -29,6 +29,7 @@ export {
     type LateResult,
 } from './late-results'
 export { SCREEN_NAMES } from './screens'
+export { EVENTS } from './catalog'
 export type {
     AnalyticsEvent,
     AssetKind,

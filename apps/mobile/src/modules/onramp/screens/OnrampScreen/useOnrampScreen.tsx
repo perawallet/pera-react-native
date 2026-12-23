@@ -10,16 +10,19 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     type NavigationProp,
     type RouteProp,
+    useFocusEffect,
     useIsFocused,
     useNavigation,
     useRoute,
 } from '@react-navigation/native'
+import { takeEntryPoint, type EntryPoint } from '@perawallet/wallet-core-device'
 import {
     buildRampPair,
+    fundFunnel,
     useRampDestinationsQuery,
     useRampRegionQuery,
     useRampSourcesQuery,
@@ -43,10 +46,8 @@ import {
     OnrampIntroductionContent,
     type OnrampTab,
 } from '@modules/onramp/components'
-import { OnrampEvent } from '@analytics'
 import type { OnrampScreenParams } from '@modules/onramp/routes/types'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
-import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { useOnrampIntroduction } from './useOnrampIntroduction'
 
 type UseOnrampScreenResult = {
@@ -97,7 +98,6 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
         address: selectedAccountAddress,
     } = useOnrampAccount()
     const fundableChains = useOnrampDestinationChains(account)
-    const trackOnrampEvent = useTrackOnrampEvent()
     const pairsQuery = useRampDestinationsQuery({ scope })
     const { data: destinations, isLoading: pairsLoading } = pairsQuery
     const { hasInternet } = useNetworkStatus()
@@ -115,6 +115,24 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
 
     const routeChainId = params?.chainId
     const routeDestinationAssetId = params?.destinationAssetId
+
+    const openedChainRef = useRef(routeChainId ?? scope?.chainId)
+    openedChainRef.current = routeChainId ?? scope?.chainId
+    // Coming back from a screen Fund opened is still the visit's first entry.
+    const entryPointRef = useRef<EntryPoint>('unknown')
+    useFocusEffect(
+        useCallback(() => {
+            entryPointRef.current =
+                takeEntryPoint('fund') ?? entryPointRef.current
+            fundFunnel.open(entryPointRef.current, openedChainRef.current)
+            return () => {
+                fundFunnel.leave()
+                // A link opened while Fund already had focus is not what
+                // brings the user back later.
+                takeEntryPoint('fund')
+            }
+        }, []),
+    )
 
     // The chain chips live in the receive sheet, which only opens from the
     // form, so a chosen chain with nothing to list would strand Fund on its
@@ -223,22 +241,18 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
     // the persisted flag the single guard, so the effect can't re-open it (and
     // strict-mode's double-invoke is harmless). Dismissing without Continue
     // therefore won't reshow — acceptable for an intro.
-    // Waits for a scope so the analytics event can name the chain, and for
-    // focus because tab screens stay mounted behind whichever tab is active.
+    // Waits for an account that can be funded, and for focus because tab
+    // screens stay mounted behind whichever tab is active.
     useEffect(() => {
         if (isIntroductionSeen || scope === null || !isFocused) return
         markIntroductionSeen()
-        void requestBottomSheet<'start'>({
+        void requestBottomSheet({
             contents: <OnrampIntroductionContent />,
             options: {
                 size: 'auto',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
-        }).then(result => {
-            if (result === 'start') {
-                trackOnrampEvent(OnrampEvent.WelcomeContinue)
-            }
         })
     }, [
         isFocused,
@@ -246,18 +260,7 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
         markIntroductionSeen,
         requestBottomSheet,
         scope,
-        trackOnrampEvent,
     ])
-
-    const handleTabChange = useCallback(
-        (tab: OnrampTab) => {
-            setActiveTab(tab)
-            if (tab === 'history') {
-                trackOnrampEvent(OnrampEvent.HistoryTabSelect)
-            }
-        },
-        [trackOnrampEvent],
-    )
 
     const handleRegionInfoPress = useCallback(() => {
         void requestBottomSheet<void>({
@@ -347,7 +350,7 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
         scope,
         canFundSelectedAccount: scope !== null,
         activeTab,
-        handleTabChange,
+        handleTabChange: setActiveTab,
         handleRegionInfoPress,
         handleRetryPairs,
     }

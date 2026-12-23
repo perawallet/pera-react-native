@@ -20,7 +20,6 @@ import {
     type RampQuote,
     type RampOrder,
 } from '@perawallet/wallet-core-onramp'
-import { OnrampEvent } from '@analytics'
 import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
 import {
     ALGO_ROUTER_ID,
@@ -51,9 +50,8 @@ const mockMarkTermsAccepted = vi.fn()
 
 let mockIsTermsAccepted = true
 
-const { mockRequestBottomSheet, mockTrackOnrampEvent } = vi.hoisted(() => ({
+const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
-    mockTrackOnrampEvent: vi.fn(),
 }))
 
 let mockSelectedAccountAddress: string | null = 'ACCOUNT_ADDRESS'
@@ -159,10 +157,6 @@ vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
         scope: mockSelectedAccountAddress === null ? null : MAINNET_SCOPE,
         address: mockSelectedAccountAddress,
     }),
-}))
-
-vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
-    useTrackOnrampEvent: () => mockTrackOnrampEvent,
 }))
 
 vi.mock('@hooks/useToast', () => ({
@@ -772,10 +766,6 @@ describe('useOnrampForm', () => {
         })
 
         expect(result.current.sourceAmountText).toBe('5000')
-        expect(mockTrackOnrampEvent).toHaveBeenCalledWith(
-            OnrampEvent.MaxTap,
-            undefined,
-        )
     })
 
     it('writes a small limit as plain digits, not exponent notation', async () => {
@@ -823,18 +813,6 @@ describe('useOnrampForm', () => {
         })
 
         expect(result.current.sourceAmountText).toBe('2')
-    })
-
-    it("names a crypto source's chain when MIN is tapped", async () => {
-        const { result } = renderHook(() => useOnrampForm(xoPair))
-
-        await act(async () => {
-            await result.current.handleMinPress()
-        })
-
-        expect(mockTrackOnrampEvent).toHaveBeenCalledWith(OnrampEvent.MinTap, {
-            source_chain: 'Bitcoin',
-        })
     })
 
     it('leaves the amount alone when the router names no such limit', async () => {
