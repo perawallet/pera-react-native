@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
         registerAppBottomSheets: record('registerAppBottomSheets'),
         registerChainAdapters: record('registerChainAdapters'),
         watchSharedStores: record('watchSharedStores'),
+        syncAnalyticsConsent: record('syncAnalyticsConsent'),
         updateQueryHeaders: record('updateQueryHeaders'),
         initNetworkStatus: vi.fn(() => {
             calls.push('initNetworkStatus')
@@ -44,6 +45,9 @@ vi.mock('../chain-adapters', () => ({
 vi.mock('../watchSharedStores.web', () => ({
     watchSharedStores: mocks.watchSharedStores,
 }))
+vi.mock('@perawallet/wallet-core-settings', () => ({
+    syncAnalyticsConsent: mocks.syncAnalyticsConsent,
+}))
 vi.mock('../query-headers', () => ({
     updateQueryHeaders: mocks.updateQueryHeaders,
 }))
@@ -63,7 +67,7 @@ describe('initRuntime (web)', () => {
         expect(mocks.calls).toEqual([])
     })
 
-    it('configures Decimal, registers sheets and chain adapters, watches the shared stores, sets backend headers and seeds network status', () => {
+    it('configures Decimal, registers sheets and chain adapters, watches the shared stores, applies the analytics consent, sets backend headers and seeds network status', () => {
         initRuntime()
 
         expect(mocks.calls).toEqual([
@@ -71,6 +75,7 @@ describe('initRuntime (web)', () => {
             'registerAppBottomSheets',
             'registerChainAdapters',
             'watchSharedStores',
+            'syncAnalyticsConsent',
             'updateQueryHeaders',
             'initNetworkStatus',
         ])

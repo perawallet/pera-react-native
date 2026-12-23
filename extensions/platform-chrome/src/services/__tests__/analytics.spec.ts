@@ -10,96 +10,254 @@
  limitations under the License
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const ensureDeviceInstallationIDMock = vi.hoisted(() =>
-    vi.fn().mockResolvedValue('device-123'),
-)
-vi.mock('../../device-installation-id', () => ({
-    ensureDeviceInstallationID: ensureDeviceInstallationIDMock,
-}))
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createChromeFake, type ChromeFake } from '../../test-utils'
 
 const configMock = vi.hoisted(() => ({
-    config: {
-        firebaseMeasurementId: '',
-        gaMeasurementApiSecret: '',
-    },
+    config: { firebaseMeasurementId: '', gaMeasurementApiSecret: '' },
 }))
 vi.mock('@perawallet/wallet-core-config', () => configMock)
 
-const fetchMock = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }))
+const fetchMock = vi.hoisted(() => vi.fn())
 vi.stubGlobal('fetch', fetchMock)
 
-import { ChromeAnalyticsService } from '../analytics'
+import {
+    ANALYTICS_CLIENT_ID_STORAGE_KEY,
+    ANALYTICS_SESSION_STORAGE_KEY,
+    ChromeAnalyticsService,
+} from '../analytics'
+
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000
+
+type SentBody = {
+    client_id: string
+    events: { name: string; params: Record<string, unknown> }[]
+}
+
+const sentBodies = (): SentBody[] =>
+    fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
 
 describe('ChromeAnalyticsService', () => {
-    afterEach(() => {
-        vi.clearAllMocks()
-        configMock.config.firebaseMeasurementId = ''
-        configMock.config.gaMeasurementApiSecret = ''
+    let fake: ChromeFake
+
+    // Every storage step is a promise, so let them all settle.
+    const settle = () => vi.advanceTimersByTimeAsync(0)
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        fake = createChromeFake()
+        vi.stubGlobal('chrome', fake.chrome)
+        fetchMock.mockReset().mockResolvedValue({ ok: true })
+        configMock.config.firebaseMeasurementId = 'G-TEST123'
+        configMock.config.gaMeasurementApiSecret = 'test-secret'
     })
 
-    it('does not send when measurementId/apiSecret are unset', async () => {
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    const enabledService = () => {
         const service = new ChromeAnalyticsService()
-        service.logEvent('test_event', { foo: 'bar' })
-        await Promise.resolve()
+        service.setCollectionEnabled(true)
+        return service
+    }
+
+    it('sends nothing and stores no id until consent turns it on', async () => {
+        const service = new ChromeAnalyticsService()
+        service.logEvent('test_event')
+        service.setCollectionEnabled(false)
+        service.logEvent('test_event')
+        await settle()
+
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(fake.data.size).toBe(0)
+        expect(fake.sessionData.size).toBe(0)
+    })
+
+    it('does not send when the measurement id or secret is unset', async () => {
+        configMock.config.gaMeasurementApiSecret = ''
+        enabledService().logEvent('test_event')
+        await settle()
 
         expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('POSTs a GA4 Measurement Protocol event when configured', async () => {
-        configMock.config.firebaseMeasurementId = 'G-TEST123'
-        configMock.config.gaMeasurementApiSecret = 'test-secret'
+    it('sends the event with the session GA4 needs for its reports', async () => {
+        enabledService().logEvent('test_event', { foo: 'bar' })
+        await settle()
 
-        const service = new ChromeAnalyticsService()
-        service.logEvent('test_event', { foo: 'bar' })
-        await Promise.resolve()
-        await Promise.resolve()
-
-        expect(fetchMock).toHaveBeenCalledTimes(1)
-        const [url, init] = fetchMock.mock.calls[0]
+        const [url] = fetchMock.mock.calls[0]!
         expect(url).toContain('measurement_id=G-TEST123')
         expect(url).toContain('api_secret=test-secret')
-        expect(JSON.parse(init.body)).toEqual({
-            client_id: 'device-123',
-            events: [{ name: 'test_event', params: { foo: 'bar' } }],
+        expect(sentBodies()).toEqual([
+            {
+                client_id: fake.data.get(ANALYTICS_CLIENT_ID_STORAGE_KEY),
+                events: [
+                    {
+                        name: 'test_event',
+                        params: {
+                            foo: 'bar',
+                            session_id: expect.stringMatching(/^\d+$/),
+                            engagement_time_msec: 100,
+                        },
+                    },
+                ],
+            },
+        ])
+    })
+
+    it('uses an id of its own, not the device installation id', async () => {
+        fake.data.set('device:installation-id', 'device-123')
+        enabledService().logEvent('test_event')
+        await settle()
+
+        expect(sentBodies()[0]!.client_id).not.toBe('device-123')
+    })
+
+    it('keeps one id and one session across events and pages', async () => {
+        const first = enabledService()
+        first.logEvent('one')
+        first.logEvent('two')
+        await settle()
+        enabledService().logEvent('three')
+        await settle()
+
+        const bodies = sentBodies()
+        expect(new Set(bodies.map(body => body.client_id)).size).toBe(1)
+        expect(
+            new Set(bodies.map(body => body.events[0]!.params.session_id)).size,
+        ).toBe(1)
+    })
+
+    it('starts a new session after half an hour without an event', async () => {
+        const service = enabledService()
+        service.logEvent('one')
+        await settle()
+        await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS + 1000)
+        service.logEvent('two')
+        await settle()
+
+        const [one, two] = sentBodies()
+        expect(two!.client_id).toBe(one!.client_id)
+        expect(two!.events[0]!.params.session_id).not.toBe(
+            one!.events[0]!.params.session_id,
+        )
+    })
+
+    it('forgets the id and session when consent is withdrawn', async () => {
+        const service = enabledService()
+        service.logEvent('one')
+        await settle()
+        service.setCollectionEnabled(false)
+        await settle()
+
+        expect(fake.data.has(ANALYTICS_CLIENT_ID_STORAGE_KEY)).toBe(false)
+        expect(fake.sessionData.has(ANALYTICS_SESSION_STORAGE_KEY)).toBe(false)
+
+        service.setCollectionEnabled(true)
+        service.logEvent('two')
+        await settle()
+
+        const [one, two] = sentBodies()
+        expect(two!.client_id).not.toBe(one!.client_id)
+    })
+
+    it('does not send an event that was waiting when consent was withdrawn', async () => {
+        const service = enabledService()
+        service.logEvent('test_event')
+        service.setCollectionEnabled(false)
+        await settle()
+
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(fake.data.size).toBe(0)
+    })
+
+    it('stops in every open page once one of them withdraws consent', async () => {
+        const popup = enabledService()
+        const tab = enabledService()
+        await settle()
+        popup.setCollectionEnabled(false)
+        await settle()
+        tab.logEvent('test_event')
+        await settle()
+
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(fake.data.size).toBe(0)
+    })
+
+    it('finishes a removal that an earlier page never completed', async () => {
+        enabledService().logEvent('one')
+        await settle()
+        new ChromeAnalyticsService().setCollectionEnabled(false)
+        await settle()
+
+        expect(fake.data.has(ANALYTICS_CLIENT_ID_STORAGE_KEY)).toBe(false)
+        expect(fake.sessionData.has(ANALYTICS_SESSION_STORAGE_KEY)).toBe(false)
+    })
+
+    it('removes the session even when removing the id fails', async () => {
+        const service = enabledService()
+        service.logEvent('one')
+        await settle()
+        vi.spyOn(fake.chrome.storage.local, 'remove').mockRejectedValueOnce(
+            new Error('quota') as never,
+        )
+        service.setCollectionEnabled(false)
+        await settle()
+
+        expect(fake.sessionData.has(ANALYTICS_SESSION_STORAGE_KEY)).toBe(false)
+    })
+
+    it('never pairs a new id with a session left from the old one', async () => {
+        fake.sessionData.set(ANALYTICS_SESSION_STORAGE_KEY, {
+            id: '1',
+            clientId: 'the-old-id',
+            lastEventAt: Date.now(),
+        })
+        enabledService().logEvent('one')
+        await settle()
+
+        expect(sentBodies()[0]!.events[0]!.params.session_id).not.toBe('1')
+    })
+
+    it('reports a screen under the name a web stream accepts', async () => {
+        enabledService().logEvent('screen_view', { screen_name: 'Swap' })
+        await settle()
+
+        expect(sentBodies()[0]!.events[0]).toMatchObject({
+            name: 'page_view',
+            params: { screen_name: 'Swap' },
         })
     })
 
     it('bounds the send by a 10 s deadline', async () => {
-        configMock.config.firebaseMeasurementId = 'G-TEST123'
-        configMock.config.gaMeasurementApiSecret = 'test-secret'
         const signal = new AbortController().signal
         const timeout = vi
             .spyOn(AbortSignal, 'timeout')
             .mockReturnValueOnce(signal)
 
-        new ChromeAnalyticsService().logEvent('test_event')
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+        enabledService().logEvent('test_event')
+        await settle()
 
         expect(timeout).toHaveBeenCalledWith(10_000)
         expect(fetchMock.mock.calls[0]![1]).toMatchObject({ signal })
         timeout.mockRestore()
     })
 
-    it('does not send once collection is turned off', async () => {
-        configMock.config.firebaseMeasurementId = 'G-TEST123'
-        configMock.config.gaMeasurementApiSecret = 'test-secret'
-
-        const service = new ChromeAnalyticsService()
-        service.setCollectionEnabled(false)
-        service.logEvent('test_event')
-        await Promise.resolve()
-
-        expect(fetchMock).not.toHaveBeenCalled()
-    })
-
-    it('never throws when fetch rejects', async () => {
-        configMock.config.firebaseMeasurementId = 'G-TEST123'
-        configMock.config.gaMeasurementApiSecret = 'test-secret'
+    it('survives a failed send and a failed storage write', async () => {
         fetchMock.mockRejectedValueOnce(new Error('network down'))
+        const service = enabledService()
+        service.logEvent('one')
+        await settle()
 
-        const service = new ChromeAnalyticsService()
-        expect(() => service.logEvent('test_event')).not.toThrow()
+        vi.spyOn(fake.chrome.storage.session, 'set').mockRejectedValueOnce(
+            new Error('quota') as never,
+        )
+        service.logEvent('two')
+        await settle()
+        service.logEvent('three')
+        await settle()
+
+        expect(sentBodies().at(-1)!.events[0]!.name).toBe('three')
     })
 })

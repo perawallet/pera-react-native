@@ -11,7 +11,7 @@
  */
 
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useSettingsStore } from './store'
 
 export type AnalyticsConsent = 'granted' | 'denied'
@@ -24,6 +24,20 @@ export const readAnalyticsConsent = (
 ): Nullable<AnalyticsConsent> => {
     const value = preferences[ANALYTICS_CONSENT_PREFERENCE_KEY]
     return value === 'granted' || value === 'denied' ? value : null
+}
+
+/**
+ * For a wipe, which must neither be measured nor lead to being asked again.
+ * Never throws: a failure here must not stop the wipe.
+ */
+export const denyAnalyticsConsent = (): void => {
+    try {
+        useSettingsStore
+            .getState()
+            .setPreference(ANALYTICS_CONSENT_PREFERENCE_KEY, 'denied')
+    } catch (error) {
+        logger.error('Failed to turn analytics off', { error })
+    }
 }
 
 const applyConsent = (

@@ -43,7 +43,6 @@ export const routeCapabilities: RouteCapabilities = {
     storeRating: true,
     deleteAllDataSuccessSheet: true,
     confirmationModeSetting: true,
-    analyticsConsent: true,
     hapticFeedback: true,
     developerSettings: true,
     developerGallery: isDeveloperGalleryIncluded,

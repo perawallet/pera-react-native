@@ -119,6 +119,13 @@ vi.mock('../destroyVault', () => ({
     destroyVault: (...args: unknown[]) => mockDestroyVault(...args),
 }))
 
+const { mockDenyAnalyticsConsent } = vi.hoisted(() => ({
+    mockDenyAnalyticsConsent: vi.fn(),
+}))
+vi.mock('@perawallet/wallet-core-settings', () => ({
+    denyAnalyticsConsent: mockDenyAnalyticsConsent,
+}))
+
 const { mockAccountsResetState, mockAccountsClearStorage } = vi.hoisted(() => ({
     mockAccountsResetState: vi.fn(),
     mockAccountsClearStorage: vi.fn(),
@@ -226,6 +233,32 @@ describe('useDeleteAllData', () => {
         expect(pendingAtKeystoreClear).toBe('delete-all')
         expect(readPendingWipe()).toBeNull()
         expect(mockTrim).toHaveBeenCalled()
+    })
+
+    it('denies analytics before marking the wipe and asks again after a full wipe', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockDenyAnalyticsConsent).toHaveBeenCalledTimes(1)
+        expect(
+            mockDenyAnalyticsConsent.mock.invocationCallOrder[0],
+        ).toBeLessThan(mockSetItem.mock.invocationCallOrder[0]!)
+    })
+
+    it('denies analytics again once a duress wipe cleared the stores', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.wipeAllUserData('duress')
+        })
+
+        expect(mockDenyAnalyticsConsent).toHaveBeenCalledTimes(2)
+        expect(
+            mockDenyAnalyticsConsent.mock.invocationCallOrder[1],
+        ).toBeGreaterThan((clearAllStores as Mock).mock.invocationCallOrder[0]!)
     })
 
     it('leaves a duress wipe pending for the caller to clear once the decoy exists', async () => {

@@ -25,7 +25,12 @@ export const skipPasskeyUnlockStep = async (
         .or(welcome)
         .first()
         .waitFor({ state: 'visible', timeout: 20_000 })
-    if (!(await skip.isVisible())) return
-    await skip.click({ timeout: 5000 })
-    await skip.waitFor({ state: 'hidden', timeout: 20_000 })
+    if (await skip.isVisible()) {
+        await skip.click({ timeout: 5000 })
+        await skip.waitFor({ state: 'hidden', timeout: 20_000 })
+    }
+    // Asked over the welcome screen, and it swallows every tap until answered.
+    await targetPage
+        .getByTestId('analytics_consent_prompt_decline_button')
+        .click({ timeout: 20_000 })
 }

@@ -33,7 +33,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
 }))
 
 import { useSettingsStore } from '../store'
-import { syncAnalyticsConsent } from '../analyticsConsent'
+import { denyAnalyticsConsent, syncAnalyticsConsent } from '../analyticsConsent'
 
 describe('syncAnalyticsConsent', () => {
     let unsubscribe: () => void = () => undefined
@@ -70,6 +70,31 @@ describe('syncAnalyticsConsent', () => {
         useSettingsStore.getState().resetState()
 
         expect(setCollectionEnabled.mock.calls).toEqual([[true], [false]])
+    })
+
+    test('turns collection off and keeps the answer when a wipe denies it', () => {
+        useSettingsStore.getState().setPreference('analyticsConsent', 'granted')
+        unsubscribe = syncAnalyticsConsent()
+
+        denyAnalyticsConsent()
+
+        expect(setCollectionEnabled).toHaveBeenLastCalledWith(false)
+        expect(useSettingsStore.getState().preferences.analyticsConsent).toBe(
+            'denied',
+        )
+    })
+
+    test('does not stop a wipe when denying fails', () => {
+        const { setPreference } = useSettingsStore.getState()
+        useSettingsStore.setState({
+            setPreference: () => {
+                throw new Error('storage is full')
+            },
+        })
+
+        expect(denyAnalyticsConsent).not.toThrow()
+
+        useSettingsStore.setState({ setPreference })
     })
 
     test('ignores changes to other preferences', () => {
