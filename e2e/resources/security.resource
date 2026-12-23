@@ -45,6 +45,7 @@ Start On Security
     ...                wallet, or dropped to onboarding by a failed wipe. Sets no PIN, so a case that
     ...                skips on a flag costs only the navigation.
     Unlock If Locked
+    Tap If Present    ${ANALYTICS_CONSENT_DECLINE}
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    ${onboarding}
         Create Wallet

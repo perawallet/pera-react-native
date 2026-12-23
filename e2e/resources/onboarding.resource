@@ -196,8 +196,7 @@ Finish Import
     VAR    ${saw_rekeyed}    ${False}
     VAR    ${saw_confetti}    ${False}
     FOR    ${i}    IN RANGE    240
-        # The PIN nudge, banners and, on a fresh install, the analytics gate open over the import
-        # flow as soon as the first account exists.
+        # The PIN nudge and banners open over the import flow as soon as the first account exists.
         Dismiss Startup Prompts
         ${confetti}=    Is Shown    ${CONFETTI}
         IF    ${confetti}    VAR    ${saw_confetti}    ${True}
