@@ -57,6 +57,21 @@ class DeviceReplacedError extends AppError {
     }
 }
 
+/** The app was locked, or the wallet left, while a run was on its way. */
+class ProofsStoppedError extends AppError {
+    constructor() {
+        super('The key proofs were stopped', {
+            retryable: true,
+            expected: true,
+        })
+    }
+}
+
+/** Throws when the app no longer allows a signature or a request for proofs. */
+export const assertMayRun = (mayRun: () => boolean): void => {
+    if (!mayRun()) throw new ProofsStoppedError()
+}
+
 type Counts = {
     proven: number
     unsigned: number
@@ -100,20 +115,19 @@ const memoryOf = (
 }
 
 /** The server refused the last registration for its secret, and that still stands. */
-export const isSecretRefused = (deployment: WalletMode): boolean => {
-    const { refusedSecretDeployments, secretRegistration } =
-        useDeviceStore.getState()
-    return (
-        refusedSecretDeployments.includes(deployment) &&
-        secretRegistration[deployment] === 'awaitingProof'
-    )
-}
+export const isSecretRefused = (
+    deployment: WalletMode,
+    state = useDeviceStore.getState(),
+): boolean =>
+    state.refusedSecretDeployments.includes(deployment) &&
+    state.secretRegistration[deployment] === 'awaitingProof'
 
 /** For logs: a network error's message holds the device id. */
 export const stopReasonOf = (error: unknown): string => {
     if (isPeraNetworkError(error)) return error.backendCode ?? error.kind
     if (error instanceof RegistrationsPausedError) return 'paused'
     if (error instanceof DeviceReplacedError) return 'deviceReplaced'
+    if (error instanceof ProofsStoppedError) return 'stopped'
     if (error instanceof InvalidSignableDataError) return 'invalidField'
     return isKeyStoreLockedError(error) ? 'locked' : 'other'
 }
@@ -184,6 +198,7 @@ const runProofs = async (
     keys: readonly ProvableKey[],
     verifiedHardwareKeys: readonly ProofKey[],
     counts: Counts,
+    mayRun: () => boolean,
 ): Promise<ProofOutcome> => {
     const assertNotPaused = guardAgainstPause()
     const currentId = () =>
@@ -192,10 +207,16 @@ const runProofs = async (
     const secretHash = await readDeviceSecretHash(deployment)
     if (deviceId === null || secretHash === null) return 'incomplete'
     const network = proofNetworkOf(deployment)
-    // Before each request, and before anything of an answer is used or stored.
-    const assertMayGoOn = () => {
+    // Before anything of an answer is used or stored. A lock does not matter
+    // here: what the server has accepted holds, and to forget it costs a run.
+    const assertSameDevice = () => {
         assertNotPaused()
         if (currentId() !== deviceId) throw new DeviceReplacedError()
+    }
+    // Before each request and each signature.
+    const assertMayGoOn = () => {
+        assertSameDevice()
+        assertMayRun(mayRun)
     }
 
     const memory = memoryOf(deployment, deviceId, secretHash)
@@ -239,7 +260,7 @@ const runProofs = async (
                 keys: asked.map(({ chain, address }) => ({ chain, address })),
             },
         )
-        assertMayGoOn()
+        assertSameDevice()
         const missingIds = new Set(missing.map(proofKeyIdOf))
         const isMissing = (key: ProofKey) => missingIds.has(proofKeyIdOf(key))
         useDeviceStore
@@ -267,7 +288,7 @@ const runProofs = async (
                     nonce,
                     proofs,
                 })
-                assertMayGoOn()
+                assertSameDevice()
                 const results = new Map(
                     answers.map(each => [proofKeyIdOf(each), each.result]),
                 )
@@ -289,7 +310,7 @@ const runProofs = async (
                 if (isAccepted) noteSecretHeld()
             } catch (error) {
                 if (!isDeviceSecretMismatchError(error)) throw error
-                assertMayGoOn()
+                assertSameDevice()
                 const sentIds = new Set(proofs.map(proofKeyIdOf))
                 refused.push(
                     ...group.filter(key => sentIds.has(proofKeyIdOf(key))),
@@ -326,12 +347,14 @@ const runProofs = async (
 /**
  * Asks the server which keys this device has not proven yet, and proves the
  * ones in `keys`, at most 500. `verifiedHardwareKeys` are only asked about: a
- * missing one loses its proof date. Never rejects, and makes no secret.
+ * missing one loses its proof date. Once `mayRun` is false it signs and sends
+ * nothing more. Never rejects, and makes no secret.
  */
 export const proveKeys = async (
     deployment: WalletMode,
     keys: readonly ProvableKey[],
     verifiedHardwareKeys: readonly ProofKey[] = [],
+    mayRun: () => boolean = () => true,
 ): Promise<{ outcome: ProofOutcome; provenCount: number }> => {
     const counts: Counts = {
         proven: 0,
@@ -347,6 +370,7 @@ export const proveKeys = async (
             keys,
             verifiedHardwareKeys,
             counts,
+            mayRun,
         )
         logger.info('Device key proofs ended', {
             deployment,

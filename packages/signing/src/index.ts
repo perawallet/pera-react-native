@@ -357,3 +357,9 @@ export {
     BLE_CLASS_ERROR_KINDS,
     type LedgerErrorPresetKind,
 } from './types/ledgerErrorPresetKind'
+
+export {
+    clearProofSetbacksForTests,
+    useDeviceProofSync,
+    type ProofGate,
+} from './device-proof/useDeviceProofSync'

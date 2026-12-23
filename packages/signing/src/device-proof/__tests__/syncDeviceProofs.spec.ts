@@ -320,6 +320,74 @@ describe('syncDeviceProofs', () => {
         expect((await syncDeviceProofs('live')).mustReplaceDevice).toBe(false)
     })
 
+    describe('once it may not run any more', () => {
+        let isOpen = true
+        const mayRun = () => isOpen
+        const lockDuring = async (
+            route: 'challenge' | 'proofs',
+        ): Promise<unknown> => {
+            isOpen = true
+            const { arrived, finish } = holdRequest(route, 'after')
+            const run = syncDeviceProofs('live', mayRun)
+            await arrived
+            isOpen = false
+            finish()
+            return run
+        }
+
+        it('signs and sends no proof after a lock during the challenge', async () => {
+            expect(await lockDuring('challenge')).toEqual(INCOMPLETE)
+
+            expect(routesSent()).toEqual(['challenge'])
+            expect(keystore.signed).toBe(0)
+        })
+
+        it('keeps what the server accepted, and sends no second group', async () => {
+            holdAccounts(21)
+
+            expect(await lockDuring('proofs')).toEqual({
+                ...INCOMPLETE,
+                provenCount: 20,
+            })
+            expect(routesSent()).toEqual(['challenge', 'proofs'])
+            expect(registrationState()).toBe('due')
+        })
+
+        it('signs with no further key', async () => {
+            holdAccounts(3)
+            isOpen = true
+            const sign = keystore.signers.get('key-ADDR0')!
+            keystore.signers.set('key-ADDR0', data => {
+                isOpen = false
+                return sign(data)
+            })
+
+            await syncDeviceProofs('live', mayRun)
+
+            expect(keystore.signed).toBe(1)
+            expect(routesSent()).toEqual(['challenge'])
+        })
+
+        it('signs no test message and counts no run', async () => {
+            await syncDeviceProofs('live')
+            loseSecret()
+            server.sent = []
+            const before = keystore.signed
+            keystore.beforePut = async () => {
+                isOpen = false
+                throw new Error('disk full')
+            }
+
+            for (let run = 0; run < 4; run++) {
+                isOpen = true
+                expect(await syncDeviceProofs('live', mayRun)).toEqual(
+                    INCOMPLETE,
+                )
+            }
+            expect(keystore.signed).toBe(before)
+        })
+    })
+
     describe('a lost secret that no new one can replace', () => {
         // A run that succeeds also ends the count of the spec before it.
         const startHealthy = async () => {
@@ -464,6 +532,51 @@ describe('syncDeviceProofs', () => {
             )
 
             expect(await sync(1)).toEqual([INCOMPLETE])
+        })
+
+        // A second status read may take long; the lost one comes after the put.
+        const duringStatusRead = (happen: () => Promise<void> | void) => {
+            let hasFailed = false
+            const refresh = keystore.beforeRefresh
+            failPuts(diskFull, () => {
+                hasFailed = true
+            })
+            keystore.beforeRefresh = async () => {
+                await refresh()
+                if (hasFailed) await happen()
+            }
+        }
+
+        it.each([
+            ['a wipe', () => withRegistrationsPaused(async () => undefined)],
+            [
+                'another device',
+                () => useDeviceStore.getState().setDeviceID('live', '990002'),
+            ],
+        ])('signs no test message after %s', async (_, happen) => {
+            await lose()
+            const before = keystore.signed
+            duringStatusRead(happen)
+
+            expect(await sync(1)).toEqual([INCOMPLETE])
+            expect(keystore.signed).toBe(before)
+        })
+
+        it('tries no other key once a wipe has started', async () => {
+            holdAccounts(2)
+            await lose()
+            failPuts(diskFull)
+            const tried: string[] = []
+            for (const address of ['ADDR0', 'ADDR1']) {
+                keystore.signers.set(`key-${address}`, async () => {
+                    tried.push(address)
+                    await withRegistrationsPaused(async () => undefined)
+                    throw new Error('damaged')
+                })
+            }
+
+            expect(await sync(1)).toEqual([INCOMPLETE])
+            expect(tried).toHaveLength(1)
         })
 
         it('never counts a run that a wipe overlapped', async () => {

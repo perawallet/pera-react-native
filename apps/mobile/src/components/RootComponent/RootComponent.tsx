@@ -22,6 +22,7 @@ import {
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useNeedsMigration } from '@perawallet/wallet-core-migrate'
 import { DeviceRegistrar } from '@components/DeviceRegistrar'
+import { useDeviceProofLifecycle } from '@hooks/useDeviceProofLifecycle'
 import { useNetworkSwitchInvalidation } from '@hooks/useNetworkSwitchInvalidation'
 import { useImageMemoryRelease } from '@hooks/useImageMemoryRelease'
 import { useNetworkChipFollowsSelection } from '@modules/accounts/shell'
@@ -66,6 +67,7 @@ export const RootComponent = ({ fcmToken }: RootComponentProps) => {
     useImageMemoryRelease()
 
     useBackupSyncLifecycle()
+    useDeviceProofLifecycle({ isEnabled: !migrationInProgress })
     useHiddenTokensInvalidation()
     useNetworkChipFollowsSelection()
 

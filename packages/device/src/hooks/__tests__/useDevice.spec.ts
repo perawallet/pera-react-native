@@ -2120,6 +2120,31 @@ describe('services/device/hooks', () => {
             },
         )
 
+        test('does not settle a due registration by creating a device', async () => {
+            const device = await mountDevice('DEV-1')
+            device.setState({
+                secretDeployments: ['live'],
+                secretRegistration: { live: 'due' },
+            })
+            mockedReadStatus.mockResolvedValue('ok')
+            mockedRegisterDeviceMutation
+                .mockRejectedValueOnce(refusedWith(404))
+                .mockResolvedValueOnce({ id: 'DEV-2' })
+            const { useDeviceStore } = await import('../../store')
+            const seen = new Set<unknown>()
+            const unsubscribe = useDeviceStore.subscribe(state =>
+                seen.add(state.secretRegistration.live),
+            )
+
+            await device.register()
+            unsubscribe()
+
+            expect([...seen]).toEqual(['awaitingProof'])
+            expect(device.state().secretRegistration).toEqual({
+                live: 'awaitingProof',
+            })
+        })
+
         test('settles a due registration that carried the secret', async () => {
             const device = await mountDevice('DEV-1')
             mockedReadStatus.mockResolvedValue('ok')
@@ -2214,6 +2239,62 @@ describe('services/device/hooks', () => {
                 expect(device.liveId()).toBe('DEV-1')
             },
         )
+
+        describe('replaced by another window during its request', () => {
+            const mountReplaced = async (
+                newId: string | null,
+                before: DeviceSecretStatus,
+            ) => {
+                const device = await mountDevice('DEV-1')
+                mockedReadStatus
+                    .mockResolvedValueOnce(before)
+                    .mockResolvedValue('ok')
+                mockedRegisterDeviceMutation.mockImplementationOnce(
+                    async () => {
+                        device.state().setDeviceID('live', newId)
+                        throw refusedWith(404)
+                    },
+                )
+                return device
+            }
+
+            // Without a secret at first: the other window has forgotten the old
+            // one and made another by the time the answer is here.
+            test.each(['ok', 'none'] as const)(
+                'registers against the new device, secret at first: %s',
+                async before => {
+                    const device = await mountReplaced('DEV-2', before)
+
+                    expect(await device.register()).toEqual({
+                        createdNew: false,
+                    })
+
+                    expect(idsSent()).toEqual(['DEV-1', 'DEV-2'])
+                    expect(device.liveId()).toBe('DEV-2')
+                },
+            )
+
+            test('creates nothing while that window still registers its own', async () => {
+                const device = await mountReplaced(null, 'ok')
+
+                await expect(device.register()).rejects.toMatchObject({
+                    status: 404,
+                })
+
+                expect(idsSent()).toEqual(['DEV-1'])
+            })
+
+            test('still creates a device when the new one is unknown too', async () => {
+                const device = await mountReplaced('DEV-2', 'ok')
+                mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                    refusedWith(404),
+                )
+
+                expect(await device.register()).toEqual({ createdNew: true })
+
+                expect(idsSent()).toEqual(['DEV-1', 'DEV-2', undefined])
+            })
+        })
 
         test('clears a push token once more when a secret turned up behind a 404', async () => {
             const device = await mountDevice('DEV-1')

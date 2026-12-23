@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { Query } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 const MODULE_PREFIX = 'multisig'
@@ -46,3 +47,7 @@ export const getSignRequestsWithSignaturesQueryKey = (
         { scope, signRequestId },
     ]
 }
+
+/** Every query of this package, whatever its scope. */
+export const invalidateMultisigPredicate = (query: Query): boolean =>
+    query.queryKey.at(0) === MODULE_PREFIX

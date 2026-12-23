@@ -46,6 +46,7 @@ type PersistedDeviceState = {
     secretKeystores?: DeviceState['secretKeystores']
     hardwareProofs?: DeviceState['hardwareProofs']
     secretRegistration?: DeviceState['secretRegistration']
+    deviceReplacedAt?: DeviceState['deviceReplacedAt']
 }
 
 /**
@@ -124,6 +125,7 @@ const initialState = {
     secretRegistration: {} as DeviceState['secretRegistration'],
     refusedSecretDeployments: [] as WalletMode[],
     registrationRequests: 0,
+    deviceReplacedAt: {} as DeviceState['deviceReplacedAt'],
 }
 
 export const useDeviceStore: UseBoundStore<
@@ -173,6 +175,14 @@ export const useDeviceStore: UseBoundStore<
                         : current.filter(pending => pending !== deployment),
                 })
             },
+            requestRegistration: () =>
+                set(({ registrationRequests }) => ({
+                    registrationRequests: registrationRequests + 1,
+                })),
+            setDeviceReplacedAt: (deployment, at) =>
+                set(({ deviceReplacedAt }) => ({
+                    deviceReplacedAt: { ...deviceReplacedAt, [deployment]: at },
+                })),
             setDeviceIdOrigin: (
                 deployment: WalletMode,
                 origin: DeviceIdOrigin,
@@ -327,6 +337,7 @@ export const useDeviceStore: UseBoundStore<
                 secretKeystores: state.secretKeystores,
                 hardwareProofs: state.hardwareProofs,
                 secretRegistration: state.secretRegistration,
+                deviceReplacedAt: state.deviceReplacedAt,
             }),
             // The Map is rebuilt here, not in onRehydrateStorage: after a
             // migration zustand writes the merged state back through
@@ -356,6 +367,7 @@ export const useDeviceStore: UseBoundStore<
                     secretKeystores: persisted.secretKeystores ?? {},
                     hardwareProofs: persisted.hardwareProofs ?? {},
                     secretRegistration: persisted.secretRegistration ?? {},
+                    deviceReplacedAt: persisted.deviceReplacedAt ?? {},
                 }
             },
         },

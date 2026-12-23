@@ -11,10 +11,12 @@
  */
 
 import { describe, test, expect } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import {
     getIsMultisigAddressQueryKey,
     getMultisigAccountDetailQueryKey,
     getSignRequestDetailQueryKey,
+    invalidateMultisigPredicate,
 } from '../querykeys'
 
 const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
@@ -138,5 +140,24 @@ describe('getSignRequestDetailQueryKey', () => {
         const key2 = getSignRequestDetailQueryKey(TESTNET, 'sr-1')
 
         expect(key1).not.toEqual(key2)
+    })
+})
+
+describe('invalidateMultisigPredicate', () => {
+    test('matches every multisig query and no other', () => {
+        const client = new QueryClient()
+        const keys = [
+            getIsMultisigAddressQueryKey(MAINNET, 'ADDR'),
+            getSignRequestDetailQueryKey(TESTNET, 'sr-1'),
+        ]
+        for (const key of [...keys, ['swaps', 'multisig']]) {
+            client.setQueryData(key, 'data')
+        }
+
+        const matched = client
+            .getQueryCache()
+            .findAll({ predicate: invalidateMultisigPredicate })
+
+        expect(matched.map(({ queryKey }) => queryKey)).toEqual(keys)
     })
 })

@@ -39,6 +39,7 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { listProvableKeys, type ProvableKey } from './listProvableKeys'
 import {
+    assertMayRun,
     isSecretRefused,
     MAX_STUCK_RUNS,
     proveKeys,
@@ -86,8 +87,12 @@ const noteUnkeptSecret = (
 
 // Signing opens a sealed key as reading the secret does, so one signature shows
 // that the key store works. No server takes a proof of these fields.
-const canUseAnyKey = async (keys: readonly ProvableKey[]): Promise<boolean> => {
+const canUseAnyKey = async (
+    keys: readonly ProvableKey[],
+    assertMayGoOn: () => void,
+): Promise<boolean> => {
     for (const key of keys) {
+        assertMayGoOn()
         try {
             await signNormalProof(key, {
                 network: 'none',
@@ -105,8 +110,15 @@ const canUseAnyKey = async (keys: readonly ProvableKey[]): Promise<boolean> => {
     return false
 }
 
-const runSync = async (deployment: WalletMode): Promise<SyncResult> => {
-    const assertNotPaused = guardAgainstPause()
+const runSync = async (
+    deployment: WalletMode,
+    mayRun: () => boolean,
+): Promise<SyncResult> => {
+    const assertNoPauseStarted = guardAgainstPause()
+    const assertNotPaused = () => {
+        assertNoPauseStarted()
+        assertMayRun(mayRun)
+    }
     const deviceId = currentId(deployment)
     const status = await readDeviceSecretStatus(deployment)
     if (status === 'unreadable') {
@@ -139,11 +151,18 @@ const runSync = async (deployment: WalletMode): Promise<SyncResult> => {
             await ensureDeviceSecret(deployment)
         } catch (error) {
             if (isKeyStoreLockedError(error)) throw error
-            const after = await readDeviceSecretStatus(deployment)
+            const assertMayGoOn = () => {
+                assertNotPaused()
+                if (currentId(deployment) !== deviceId) throw error
+            }
             // A secret also reads as lost after a few runs of a failing store.
-            if (after !== 'lost' || !(await canUseAnyKey(keys))) throw error
-            assertNotPaused()
-            if (currentId(deployment) !== deviceId) throw error
+            if (
+                (await readDeviceSecretStatus(deployment)) !== 'lost' ||
+                !(await canUseAnyKey(keys, assertMayGoOn))
+            ) {
+                throw error
+            }
+            assertMayGoOn()
             const runs = noteUnkeptSecret(deployment, deviceId)
             if (runs < MAX_STUCK_RUNS) throw error
             return mustReplace
@@ -156,6 +175,7 @@ const runSync = async (deployment: WalletMode): Promise<SyncResult> => {
         deployment,
         keys,
         verifiedHardwareKeysOf(useDeviceStore.getState(), deployment),
+        mayRun,
     )
     return {
         outcome,
@@ -168,10 +188,12 @@ const runSync = async (deployment: WalletMode): Promise<SyncResult> => {
  * Proves every key this device can prove without the user, and makes the
  * device secret when it needs one. Never rejects. The caller waits for the
  * unlock first: a phone's key store signs while the PIN screen is up. Not in
- * the registration queue, which a wallet with many keys would hold up.
+ * the registration queue, which a wallet with many keys would hold up. Once
+ * `mayRun` is false, as after a lock, it signs and sends nothing more.
  */
 export const syncDeviceProofs = async (
     deployment: WalletMode,
+    mayRun: () => boolean = () => true,
 ): Promise<SyncResult> => {
     try {
         if (
@@ -182,7 +204,7 @@ export const syncDeviceProofs = async (
             return resultOf('skipped')
         }
         const result = await withLockIfFree(`device-proof:${deployment}`, () =>
-            runSync(deployment),
+            runSync(deployment, mayRun),
         )
         return result ?? resultOf('incomplete')
     } catch (error) {

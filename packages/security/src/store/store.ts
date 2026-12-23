@@ -35,6 +35,7 @@ const initialState = {
     autoLockStartedAt: null,
     lockRequestVersion: 0,
     isAppLockActive: false,
+    isLockCheckDue: false,
     isBiometricsEnabled: false,
     biometricsDisabledReason: null,
     acknowledgedBiometricsDisabledReason: null,
@@ -98,6 +99,7 @@ export const useSecurityStore: UseBoundStore<
                 })),
             setAppLockActive: (active: boolean) =>
                 set({ isAppLockActive: active }),
+            setLockCheckDue: (isDue: boolean) => set({ isLockCheckDue: isDue }),
             setBiometricsEnabled: (enabled: boolean) =>
                 set({ isBiometricsEnabled: enabled }),
             setBiometricsDisabledReason: (

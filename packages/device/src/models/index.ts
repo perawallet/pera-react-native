@@ -15,7 +15,11 @@ import type {
     ChainScopeKey,
     WalletMode,
 } from '@perawallet/wallet-core-chain-contract'
-import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
+import type {
+    BaseStoreState,
+    Nullable,
+    Optional,
+} from '@perawallet/wallet-core-shared'
 import type { DevicePlatform } from '@perawallet/wallet-extension-platform'
 
 /** One account as registration reports it. Domain shape, camelCase. */
@@ -172,9 +176,14 @@ export type DeviceState = BaseStoreState & {
     refusedSecretDeployments: WalletMode[]
     /** Bumped to ask for one more registration attempt. Not persisted. */
     registrationRequests: number
+    /** When `replaceDevice` last gave a deployment's device up, in milliseconds. */
+    deviceReplacedAt: Partial<Record<WalletMode, number>>
     setPushToken: (token: Nullable<string>) => void
     setDeviceID: (deployment: WalletMode, id: Nullable<string>) => void
     setRegistrationPending: (deployment: WalletMode, isPending: boolean) => void
+    /** Asks the mounted registrar for one more registration. */
+    requestRegistration: () => void
+    setDeviceReplacedAt: (deployment: WalletMode, at: Optional<number>) => void
     setDeviceIdOrigin: (deployment: WalletMode, origin: DeviceIdOrigin) => void
     setChainMuted: (chainId: ChainId, isMuted: boolean) => void
     /** Always writes a new object, so a subscriber sees every accepted registration. */

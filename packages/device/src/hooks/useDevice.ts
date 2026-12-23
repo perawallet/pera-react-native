@@ -16,6 +16,9 @@ import {
     isChainRefusedError,
     isNotFoundError,
     isPeraNetworkError,
+    logger,
+    withTimeout,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     networkTierForMode,
@@ -33,8 +36,11 @@ import { usePushToken } from './usePushToken'
 import {
     deviceIdForDeployment,
     deviceIdOriginFor,
+    proofKeyIdOf,
     useDeviceStore,
+    verifiedHardwareKeysOf,
 } from '../store'
+import { forgetDeviceSecret } from '../secret'
 import { logEvent } from '../analytics/log'
 import {
     isOnV3DevicesApi,
@@ -44,6 +50,7 @@ import { isDeviceRegistrationV4Enabled } from './registrationApi'
 import { sendRegistration } from './sendRegistration'
 import { registrationChainOf } from '../registrations/registrationChain'
 import {
+    assertRegistrationMaySend,
     assertRegistrationMayStore,
     RegistrationsPausedError,
     resetRegistrationQueuesForTests,
@@ -57,6 +64,19 @@ import type {
 } from '../models'
 
 const MIGRATED_DEVICE_ID_REPLACED_EVENT = 'migrated_device_id_replaced'
+const FORGET_SECRET_LIMIT_MS = 2000
+const REPLACE_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+const noteMigratedIdReplaced = (
+    deployment: WalletMode,
+    reason: 'not_found' | 'device_secret',
+): void => {
+    useDeviceStore.getState().setDeviceIdOrigin(deployment, 'recreated')
+    logEvent(MIGRATED_DEVICE_ID_REPLACED_EVENT, {
+        network: networkTierForMode(deployment),
+        reason,
+    })
+}
 
 /**
  * The API returns 404 when the id we hold is unknown — it never auto-creates. A
@@ -106,12 +126,85 @@ export const clearRegistrationQueuesForTests = (): void => {
     refusedChainsByDeployment.clear()
 }
 
+// A date in the future comes from a clock that was set back, and limits nothing.
+const isWithinReplaceInterval = (replacedAt: Optional<number>): boolean => {
+    if (replacedAt === undefined) return false
+    const age = Date.now() - replacedAt
+    return age >= 0 && age < REPLACE_INTERVAL_MS
+}
+
+/**
+ * Drops a device whose secret cannot be saved, with all that belongs to it, and
+ * asks for the registration that creates a new one. The user loses favorites
+ * and price alerts, so it happens at most once a day per deployment, also over
+ * restarts. Resolves to whether it replaced: not if the device was replaced or
+ * healed while this waited for its turn. Not from inside the registration queue.
+ */
+export const replaceDevice = (deployment: WalletMode): Promise<boolean> => {
+    const asked = useDeviceStore.getState()
+    const id = deviceIdForDeployment(asked, deployment)
+    const askedRegistration = asked.secretRegistration[deployment]
+    return runInRegistrationQueue(deployment, async () => {
+        const before = useDeviceStore.getState()
+        if (id === null || deviceIdForDeployment(before, deployment) !== id) {
+            return false
+        }
+        // Since the call the server took the secret, or a registration with it.
+        const registration = before.secretRegistration[deployment]
+        const isHealed =
+            registration !== askedRegistration &&
+            registration !== 'awaitingProof'
+        const replacedAt = before.deviceReplacedAt[deployment]
+        if (isHealed || isWithinReplaceInterval(replacedAt)) return false
+        before.setDeviceReplacedAt(deployment, Date.now())
+        // First the id: if the app stops here, no healthy id is left without
+        // its secret.
+        before.setDeviceID(deployment, null)
+        let isGivenUp = false
+        try {
+            await withTimeout(
+                forgetDeviceSecret(deployment, () => {
+                    assertRegistrationMaySend(deployment)
+                    // By now the secret may belong to the new device.
+                    if (isGivenUp) throw new Error('Too late to forget')
+                }),
+                FORGET_SECRET_LIMIT_MS,
+                'Forgetting the device secret',
+            )
+        } catch (error) {
+            isGivenUp = true
+            try {
+                assertRegistrationMaySend(deployment)
+            } catch (paused) {
+                // The wipe deletes the device by its id.
+                assertRegistrationMayStore(deployment)
+                before.setDeviceID(deployment, id)
+                before.setDeviceReplacedAt(deployment, replacedAt)
+                throw paused
+            }
+            logger.warn('The secret of a replaced device is still there', {
+                deployment,
+                error,
+            })
+        }
+        before.forgetHardwareProofs(
+            deployment,
+            id,
+            verifiedHardwareKeysOf(before, deployment).map(proofKeyIdOf),
+        )
+        if (deviceIdOriginFor(before, deployment) === 'migrated') {
+            noteMigratedIdReplaced(deployment, 'device_secret')
+        }
+        before.requestRegistration()
+        return true
+    })
+}
+
 export const useDevice = () => {
     const deviceIDs = useDeviceStore(state => state.deviceIDs)
     const deployment = useWalletDeployment()
     const { pushToken } = usePushToken()
     const setDeviceID = useDeviceStore(state => state.setDeviceID)
-    const setDeviceIdOrigin = useDeviceStore(state => state.setDeviceIdOrigin)
     const deviceInfoService = getProvider().deviceInfo
 
     const { mutateAsync: register } = useRegisterDeviceMutation()
@@ -312,11 +405,11 @@ export const useDevice = () => {
 
     /** Registers `accounts` against a known device id. */
     const registerWithId = useCallback(
-        async (
+        async function registerAgainst(
             targetDeployment: WalletMode,
             id: string,
             accounts: DeviceAccountRegistration[],
-        ): Promise<RegisterDeviceResult> => {
+        ): Promise<RegisterDeviceResult> {
             try {
                 const { accounts: registered } = await submitRegistration(
                     targetDeployment,
@@ -333,6 +426,16 @@ export const useDevice = () => {
                 // payload cannot fix it, and re-creating would hide the bug
                 // behind a duplicate device.
                 if (!shouldRecreateDevice(error)) throw error
+                const staleId = deviceIdForDeployment(
+                    useDeviceStore.getState(),
+                    targetDeployment,
+                )
+                if (staleId !== id) {
+                    // Another window replaced the device. With no id yet, it
+                    // is still registering the new one: a later retry finds it.
+                    if (staleId === null) throw error
+                    return registerAgainst(targetDeployment, staleId, accounts)
+                }
                 // Read live from the store rather than a subscribed snapshot:
                 // the origin is only needed at recreate time, and subscribing
                 // would rebuild this callback on every unrelated origin flip.
@@ -341,10 +444,6 @@ export const useDevice = () => {
                         useDeviceStore.getState(),
                         targetDeployment,
                     ) === 'migrated'
-                const staleId = deviceIdForDeployment(
-                    useDeviceStore.getState(),
-                    targetDeployment,
-                )
                 try {
                     await createDeviceForDeployment(targetDeployment, accounts)
                 } finally {
@@ -358,11 +457,7 @@ export const useDevice = () => {
                     )
                     const isIdReplaced = newId !== null && newId !== staleId
                     if (isReplacingMigratedId && isIdReplaced) {
-                        setDeviceIdOrigin(targetDeployment, 'recreated')
-                        logEvent(MIGRATED_DEVICE_ID_REPLACED_EVENT, {
-                            network: networkTierForMode(targetDeployment),
-                            reason: 'not_found',
-                        })
+                        noteMigratedIdReplaced(targetDeployment, 'not_found')
                     }
                 }
                 // Replacing a migrated id orphans its device-keyed server
@@ -383,12 +478,7 @@ export const useDevice = () => {
                 return { createdNew: true }
             }
         },
-        [
-            buildPayload,
-            submitRegistration,
-            createDeviceForDeployment,
-            setDeviceIdOrigin,
-        ],
+        [buildPayload, submitRegistration, createDeviceForDeployment],
     )
 
     /**

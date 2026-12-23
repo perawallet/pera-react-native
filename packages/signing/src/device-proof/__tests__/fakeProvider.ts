@@ -15,6 +15,10 @@ import { createChainRegistry } from '@perawallet/wallet-core-chain-contract'
 // What the specs' provider mock is made of. Imports nothing that reads the
 // provider, since it is loaded from inside that mock.
 
+// Web Locks reach over every worker of the test run, and Node can spin for ever
+// when two of them ask for one name. Without them `withLock` queues in here.
+Object.defineProperty(globalThis, 'navigator', { value: undefined })
+
 type KeyRecord = { id: string; type: string; metadata: object }
 
 const SEED: KeyRecord = {
@@ -37,6 +41,7 @@ export const keystore = {
     isReplacement: false,
     beforePut: async () => undefined as void,
     beforeGet: async () => undefined as void,
+    beforeRefresh: async () => undefined as void,
     signed: 0,
     remoteFlag: true,
 }
@@ -56,6 +61,7 @@ export const resetKeystore = () => {
     keystore.isReplacement = false
     keystore.beforePut = async () => undefined
     keystore.beforeGet = async () => undefined
+    keystore.beforeRefresh = async () => undefined
     keystore.signed = 0
     keystore.remoteFlag = true
 }
@@ -72,6 +78,14 @@ export const addKey = (
 }
 
 const storage = new Map<string, string>()
+const activationListeners = new Set<() => void>()
+
+/** Remote config activates with another value, as it can after the launch. */
+export const setRemoteFlag = (isOn: boolean) => {
+    keystore.remoteFlag = isOn
+    activationListeners.forEach(listener => listener())
+}
+
 const chains = createChainRegistry()
 
 export const createProviderMock = () => ({
@@ -89,6 +103,7 @@ export const createProviderMock = () => ({
         keystore.isReplacement ? `${name}-2` : name,
     keystoreSubtle: globalThis.crypto.subtle,
     refreshKeysFromOtherWindows: async () => {
+        await keystore.beforeRefresh()
         if (keystore.storeFault && !keystore.isPhone) throw keystore.storeFault
     },
     getProvider: () => ({
@@ -102,7 +117,13 @@ export const createProviderMock = () => ({
             removeItem: (key: string) => storage.delete(key),
         },
         deviceInfo: { getDevicePlatform: () => 'ios' },
-        remoteConfig: { getBooleanValue: () => keystore.remoteFlag },
+        remoteConfig: {
+            getBooleanValue: () => keystore.remoteFlag,
+            addActivationListener: (listener: () => void) => {
+                activationListeners.add(listener)
+                return () => activationListeners.delete(listener)
+            },
+        },
         key: {
             store: {
                 sign: async (id: string, data: Uint8Array) => {

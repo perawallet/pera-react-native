@@ -45,6 +45,7 @@ import { useDeviceStore } from '../store'
 
 const SECRET_LENGTH = 32
 const MAX_UNREADABLE_RUNS = 3
+const READ_LIMIT_MS = 3000
 const HOLD_LIMIT_MS = 1000
 const LEFTOVER_LIMIT_MS = 1000
 
@@ -151,7 +152,7 @@ const repairMarker = (deployment: WalletMode): void => {
     }
 }
 
-const readSecret = async <T>(
+const readSecretWhenOpen = async <T>(
     deployment: WalletMode,
     use: (bytes: Uint8Array) => T | Promise<T>,
     readKeysAgain: 'always' | 'ifMarked' = 'always',
@@ -206,6 +207,19 @@ const readSecret = async <T>(
         ? { status: 'lost' }
         : read
 }
+
+/** A key store that hangs reads as unreadable: registrations wait for this. */
+const readSecret = <T>(
+    ...args: Parameters<typeof readSecretWhenOpen<T>>
+): Promise<SecretRead<T>> =>
+    withTimeout(
+        readSecretWhenOpen(...args),
+        READ_LIMIT_MS,
+        'Reading the device secret',
+    ).catch((): SecretRead<T> => {
+        lastFaults.set(args[0], 'keyStoreUnavailable')
+        return { status: 'unreadable', reason: 'keyStoreUnavailable' }
+    })
 
 export const readDeviceSecretStatus = async (
     deployment: WalletMode,
@@ -321,11 +335,18 @@ const dropSecret = async (deployment: WalletMode): Promise<void> => {
     useDeviceStore.getState().markDeviceSecretForgotten(deployment)
 }
 
-/** Removes the secret and its marker. Not from inside its own lock. */
-export const forgetDeviceSecret = (deployment: WalletMode): Promise<void> =>
+/**
+ * Removes the secret and its marker, unless `assertMayForget` throws right
+ * before. Not from inside its own lock.
+ */
+export const forgetDeviceSecret = (
+    deployment: WalletMode,
+    assertMayForget?: () => void,
+): Promise<void> =>
     withLock(lockName(deployment), async () => {
         await getKeystore().ready
         await refreshKeysFromOtherWindows()
+        assertMayForget?.()
         await dropSecret(deployment)
     })
 
