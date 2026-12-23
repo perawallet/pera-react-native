@@ -76,27 +76,19 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     } = useNotificationsListQuery()
     const { hasInternet } = useNetworkStatus()
 
-    // Offline wins over a stale error: a paused, uncached fetch means there is
-    // nothing to show yet, and an error surfacing while genuinely offline is
-    // the same "nothing to show" situation — not a dead Retry. Mirrors the
-    // charts / staking contract (docs/OFFLINE_PAUSED_STATE.md).
-    const isOffline = isPaused || (isError && !hasInternet)
     const { markAsRead } = useMarkNotificationsAsReadMutation()
     const { handleNotificationPress } = useNotificationPress()
 
     const namedNotifications = useCounterpartyNamedNotifications(data)
     const notifications = useNotificationsOnUnmutedNetworks(namedNotifications)
 
-    // With every loaded row hidden the list is empty and never fires
-    // onEndReached, so paging continues here. A refetch in flight would hand
-    // fetchNextPage its own promise without toggling isFetchingNextPage, so
-    // the effect waits for it to settle.
-    const isLoadingPastHiddenRows =
-        notifications.length === 0 &&
-        data.length > 0 &&
-        hasNextPage &&
-        hasInternet &&
-        !isError
+    // With every loaded row hidden, by the server or by a muted network, the
+    // list is empty and never fires onEndReached, so paging continues here. A
+    // refetch in flight would hand fetchNextPage its own promise without
+    // toggling isFetchingNextPage, so the effect waits for it to settle.
+    const hasOnlyHiddenRowsSoFar =
+        notifications.length === 0 && hasNextPage && !isError
+    const isLoadingPastHiddenRows = hasOnlyHiddenRowsSoFar && hasInternet
     useEffect(() => {
         if (
             isLoadingPastHiddenRows &&
@@ -113,6 +105,13 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     ])
     const isFetchingNextPage =
         isFetchingQueryNextPage && notifications.length > 0
+
+    // Offline wins over a stale error: a paused, uncached fetch means there is
+    // nothing to show yet, and an error surfacing while genuinely offline is
+    // the same "nothing to show" situation — not a dead Retry. Mirrors the
+    // charts / staking contract (docs/OFFLINE_PAUSED_STATE.md).
+    const isOffline =
+        isPaused || (!hasInternet && (isError || hasOnlyHiddenRowsSoFar))
 
     // Mark notifications as read only when leaving the screen (unmount), so the
     // per-item unread dots stay visible the whole time the user is viewing the

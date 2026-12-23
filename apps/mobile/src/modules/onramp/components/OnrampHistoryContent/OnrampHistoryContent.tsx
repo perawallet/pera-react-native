@@ -10,7 +10,12 @@
  limitations under the License
  */
 
-import { PWFlatList, PWLoadingIndicator, PWView } from '@components/core'
+import {
+    PWButton,
+    PWFlatList,
+    PWLoadingIndicator,
+    PWView,
+} from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
@@ -54,6 +59,7 @@ export const OnrampHistoryContent = ({
         isFetchingNextPage,
         isError,
         isAccountNotOnDevice,
+        refetch,
         handleEndReached,
         renderItem,
         ItemSeparator,
@@ -92,6 +98,13 @@ export const OnrampHistoryContent = ({
                     icon='info'
                     title={t('onramp.history.error_title')}
                     body={t('onramp.history.error_body')}
+                    button={
+                        <PWButton
+                            variant='link'
+                            title={t('common.retry.label')}
+                            onPress={refetch}
+                        />
+                    }
                 />
             )
         }
@@ -126,7 +139,7 @@ export const OnrampHistoryContent = ({
                 pauseSyncOnInteraction
                 key={statusFilter ?? 'all'}
                 style={styles.list}
-                data={isError ? [] : items}
+                data={items}
                 renderItem={renderItem}
                 keyExtractor={item => item.id}
                 ItemSeparatorComponent={ItemSeparator}

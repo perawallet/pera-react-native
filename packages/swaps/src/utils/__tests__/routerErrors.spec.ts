@@ -19,6 +19,7 @@ import {
 import { SwapQuoteMismatchError } from '../../errors'
 import {
     isAccountNotOnDeviceError,
+    isInvalidCursorError,
     isSwapQuoteGoneError,
     swapOrderRefusalOf,
     swapQuoteFailureOf,
@@ -75,6 +76,27 @@ describe('isAccountNotOnDeviceError', () => {
         expect(
             isAccountNotOnDeviceError(new Error('account_not_on_device')),
         ).toBe(false)
+    })
+})
+
+describe('isInvalidCursorError', () => {
+    it('matches the refusal by its code, parsed or in the body', () => {
+        expect(isInvalidCursorError(refusal('invalid_cursor'))).toBe(true)
+        expect(
+            isInvalidCursorError(
+                routerRefusal(422, {
+                    error: 'Invalid cursor',
+                    code: 'invalid_cursor',
+                }),
+            ),
+        ).toBe(true)
+    })
+
+    it('ignores other refusals and plain errors', () => {
+        expect(isInvalidCursorError(refusal('account_not_on_device'))).toBe(
+            false,
+        )
+        expect(isInvalidCursorError(new Error('invalid_cursor'))).toBe(false)
     })
 })
 

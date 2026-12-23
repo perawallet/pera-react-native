@@ -62,6 +62,19 @@ const extractCursor = (url: Nullable<string>): Maybe<string> => {
     }
 }
 
+// The server drops the rows it hides after it cuts the page, so a page can come
+// back empty with older ones behind it. Bounds one fetch, a refetch of several
+// loaded pages included; the screen asks again past it.
+const MAX_EMPTY_PAGES = 10
+
+type NotificationsPage = NotificationsListResponse & {
+    /** Empty pages its fetch had read by then; absent on a page an older version persisted. */
+    emptyReads?: number
+}
+
+/** `''` for the newest page. */
+type PageParam = '' | { next: Nullable<string>; emptyReads: number }
+
 export type UseNotificationsListQueryResult = {
     data: PeraNotification[]
     isPending: boolean
@@ -98,16 +111,38 @@ export const useNotificationsListQuery =
 
         const query = useInfiniteQuery({
             queryKey: getNotificationsListQueryKey(deployment, deviceID!),
-            queryFn: ({ pageParam }): Promise<NotificationsListResponse> =>
-                fetchNotificationList(
-                    deployment,
-                    deviceID ?? '',
-                    pageParam as Optional<string>,
-                ),
-            initialPageParam: '',
-            getNextPageParam: lastPage => extractCursor(lastPage.next),
-            getPreviousPageParam: firstPage =>
-                extractCursor(firstPage.previous),
+            queryFn: async ({
+                pageParam,
+                client,
+                queryKey,
+            }): Promise<NotificationsPage> => {
+                // A refetch calls this once per loaded page, so the pages it
+                // skipped so far come with the param: a fetch that was overtaken
+                // keeps running, and must not count against the newer one.
+                // Paging on is a fetch of its own.
+                const isPagingOn =
+                    !!client.getQueryState(queryKey)?.fetchMeta?.fetchMore
+                let { next, emptyReads } =
+                    pageParam === '' ? { next: null, emptyReads: 0 } : pageParam
+                if (isPagingOn) emptyReads = 0
+                while (emptyReads < MAX_EMPTY_PAGES) {
+                    const page = await fetchNotificationList(
+                        deployment,
+                        deviceID ?? '',
+                        extractCursor(next) ?? '',
+                    )
+                    if (page.results.length > 0 || !extractCursor(page.next)) {
+                        return { ...page, emptyReads }
+                    }
+                    next = page.next
+                    emptyReads++
+                }
+                // The list goes on from where reading stopped.
+                return { results: [], next, previous: null, emptyReads }
+            },
+            initialPageParam: '' as PageParam,
+            getNextPageParam: ({ next, emptyReads = 0 }): Optional<PageParam> =>
+                extractCursor(next) ? { next, emptyReads } : undefined,
             enabled: isEnabled,
             select: useCallback(
                 (data: InfiniteData<NotificationsListResponse>) => {

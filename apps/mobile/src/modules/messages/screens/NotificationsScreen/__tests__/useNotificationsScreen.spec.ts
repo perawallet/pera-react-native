@@ -298,6 +298,54 @@ describe('useNotificationsScreen', () => {
         })
     })
 
+    describe('when the server left every loaded page empty', () => {
+        it('keeps loading, not empty, while older pages remain', () => {
+            const fetchNextPage = vi.fn()
+            mockList([], { hasNextPage: true, fetchNextPage })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            expect(result.current.isPending).toBe(true)
+        })
+
+        it('asks again after a page that was empty too', () => {
+            const fetchNextPage = vi.fn()
+            const next = { hasNextPage: true, fetchNextPage }
+            mockList([], next)
+            const { rerender } = renderHook(() => useNotificationsScreen())
+            mockList([], { ...next, isFetchingNextPage: true })
+            rerender()
+            expect(fetchNextPage).toHaveBeenCalledTimes(1)
+
+            mockList([], next)
+            rerender()
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(2)
+        })
+
+        it('is empty once there is no older page', () => {
+            const fetchNextPage = vi.fn()
+            mockList([], { hasNextPage: false, fetchNextPage })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+            expect(result.current.isPending).toBe(false)
+        })
+
+        it('is offline, not empty, when the connection drops before the older pages', () => {
+            useNetworkStatusStore.getState().setHasInternet(false)
+            const fetchNextPage = vi.fn()
+            mockList([], { hasNextPage: true, fetchNextPage })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+            expect(result.current.isOffline).toBe(true)
+        })
+    })
+
     it('forwards isUnavailableOnNetwork from the notifications list query', () => {
         mockList([], { isUnavailableOnNetwork: true })
 

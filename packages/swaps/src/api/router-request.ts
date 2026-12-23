@@ -23,7 +23,7 @@ export const SWAP_ROUTER_PATH = '/api/v4/swap/'
 
 // The app maps each of these to a user outcome, so a refusal is a breadcrumb,
 // not a defect. Codes it can't place (invalid_account, account_chain_mismatch,
-// invalid_asset_id, invalid_cursor) stay reportable.
+// invalid_asset_id) stay reportable.
 const ROUTER_REFUSAL_CODES: readonly string[] = [
     'amount_too_low',
     'amount_too_high',
@@ -36,6 +36,7 @@ const ROUTER_REFUSAL_CODES: readonly string[] = [
     'insufficient_balance',
     'device_not_found',
     'account_not_on_device',
+    'invalid_cursor',
 ]
 
 type RouterRequest = {

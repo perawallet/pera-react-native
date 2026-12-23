@@ -57,6 +57,7 @@ describe('routerRequest', () => {
         'insufficient_balance',
         'device_not_found',
         'account_not_on_device',
+        'invalid_cursor',
     ])('treats %s as an expected refusal', async code => {
         expect(await sentCodes()).toContain(code)
     })
@@ -65,7 +66,6 @@ describe('routerRequest', () => {
         'invalid_account',
         'account_chain_mismatch',
         'invalid_asset_id',
-        'invalid_cursor',
     ])('keeps %s reportable', async code => {
         expect(await sentCodes()).not.toContain(code)
     })
