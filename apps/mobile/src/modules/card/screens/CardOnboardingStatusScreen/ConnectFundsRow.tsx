@@ -12,7 +12,7 @@
 
 import React from 'react'
 import {
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -68,7 +68,7 @@ export const ConnectFundsRow = ({
                             style={styles.connectedAccountInfo}
                             testID='card-onboarding-status-connected-account'
                         >
-                            {truncateAlgorandAddress(connectedAddress ?? '')}
+                            {truncateMiddle(connectedAddress ?? '')}
                         </PWText>
                     )}
                     <PWText

@@ -13,7 +13,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { registerAlgorandAddressCodec } from '@test-utils/algorandAccountsAdapter'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
 import { useRecipientSafety } from '../useRecipientSafety'
@@ -95,9 +95,7 @@ describe('useRecipientSafety', () => {
         const actual = await vi.importActual<
             typeof import('@packages/shared/src/utils/addresses')
         >('@packages/shared/src/utils/addresses')
-        vi.mocked(truncateAlgorandAddress).mockImplementation(
-            actual.truncateAlgorandAddress,
-        )
+        vi.mocked(truncateMiddle).mockImplementation(actual.truncateMiddle)
         mocks.accounts = []
         mocks.contacts = []
         mocks.counterparties = []

@@ -22,7 +22,7 @@ import {
 } from '../blockchain'
 import {
     SHORT_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { isAlgorandNativeAssetId } from '../descriptor'
@@ -56,7 +56,7 @@ export const algorandAddressCodec: AddressCodec = {
     addressShape: algorandAddressShape,
     normalize: address => address,
     areEqual: (a, b) => a === b,
-    truncate: address => truncateAlgorandAddress(address),
+    truncate: address => truncateMiddle(address),
     resembles: (a, b) =>
         a !== b &&
         a.slice(0, RESEMBLING_END_LENGTH) ===

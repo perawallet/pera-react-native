@@ -18,10 +18,7 @@ import {
     i18nKey,
     type TransactionRecord,
 } from '@perawallet/wallet-core-chain-contract'
-import {
-    formatNumber,
-    truncateAlgorandAddress,
-} from '@perawallet/wallet-core-shared'
+import { formatNumber, truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useEthereumRecordNft } from '../useEthereumRecordNft'
 
 const CONTRACT = '0x495f947276749Ce646f68AC8c248420045cb7b5e'
@@ -90,7 +87,7 @@ const serveAsset = (asset: unknown) =>
 
 const shortenIds = () =>
     vi
-        .mocked(truncateAlgorandAddress)
+        .mocked(truncateMiddle)
         .mockImplementation(
             value => `${value.slice(0, 5)}...${value.slice(-5)}`,
         )
@@ -117,7 +114,7 @@ describe('useEthereumRecordNft', () => {
             integer: value.toFixed(0),
             fraction: '',
         }))
-        vi.mocked(truncateAlgorandAddress).mockImplementation(value => value)
+        vi.mocked(truncateMiddle).mockImplementation(value => value)
         navigate.mockClear()
         mockHasNfts = true
         serveAsset(undefined)

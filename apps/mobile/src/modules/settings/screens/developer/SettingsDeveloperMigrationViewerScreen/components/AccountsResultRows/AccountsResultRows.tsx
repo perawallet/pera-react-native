@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import type { MigrationResult } from '@perawallet/wallet-core-migrate'
 import { MigrationDataRow } from '../MigrationDataRow'
 import { StackedMigrationDataRow } from '../StackedMigrationDataRow'
@@ -34,7 +34,7 @@ export const AccountsResultRows = ({ accounts }: AccountsResultRowsProps) => (
         {accounts.failed.map((f, i) => (
             <StackedMigrationDataRow
                 key={`${f.address}-${i}`}
-                label={`${f.name || truncateAlgorandAddress(f.address)}`}
+                label={`${f.name || truncateMiddle(f.address)}`}
                 value={f.reason}
             />
         ))}

@@ -14,7 +14,7 @@ import { useContext, useMemo } from 'react'
 import {
     LONG_ADDRESS_LENGTH,
     type Optional,
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -122,13 +122,11 @@ const formatAddress = (
             return codec ? codec.normalize(address) : address
         }
         case 'long': {
-            return truncateAlgorandAddress(address, LONG_ADDRESS_LENGTH)
+            return truncateMiddle(address, LONG_ADDRESS_LENGTH)
         }
         case 'short':
         default: {
-            return codec
-                ? codec.truncate(address)
-                : truncateAlgorandAddress(address)
+            return codec ? codec.truncate(address) : truncateMiddle(address)
         }
     }
 }
