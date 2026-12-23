@@ -119,7 +119,7 @@ describe('swaps/useSwapOrderTracker', () => {
         vi.mocked(fetchAndPersistAccount).mockReset().mockResolvedValue({
             changed: true,
             holdingsChanged: true,
-            observedRound: 1,
+            observedCursor: 1,
         })
         useSwapTrackingStore.getState().resetState()
         useAccountsStore.setState({ accounts: [PAYING_ACCOUNT] })

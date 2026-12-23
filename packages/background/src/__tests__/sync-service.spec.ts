@@ -813,7 +813,7 @@ describe('SyncService', () => {
                 return {
                     changed: true,
                     holdingsChanged: true,
-                    observedRound: 42,
+                    observedCursor: 42,
                 }
             },
         )
@@ -868,7 +868,7 @@ describe('SyncService', () => {
             async (address: string) => ({
                 changed: false,
                 holdingsChanged: false,
-                observedRound: address === 'ADDR1' ? 105 : 99,
+                observedCursor: address === 'ADDR1' ? 105 : 99,
             }),
         )
 
@@ -1372,7 +1372,7 @@ describe('SyncService', () => {
             vi.mocked(fetchAndPersistAccount).mockResolvedValue({
                 changed: true,
                 holdingsChanged: false,
-                observedRound: null,
+                observedCursor: null,
             })
 
             await service.refreshAccounts(['ADDR1'], MAINNET)
@@ -1489,7 +1489,7 @@ describe('SyncService', () => {
             vi.mocked(fetchAndPersistAccount).mockResolvedValue({
                 changed: true,
                 holdingsChanged: false,
-                observedRound: null,
+                observedCursor: null,
             })
 
             await service.refreshAccounts(['ADDR1'], MAINNET)
@@ -1970,7 +1970,7 @@ describe('SyncService', () => {
                     return {
                         changed: false,
                         holdingsChanged: false,
-                        observedRound: 42,
+                        observedCursor: 42,
                     }
                 },
             )
@@ -2145,7 +2145,7 @@ describe('SyncService', () => {
             vi.mocked(fetchAndPersistAccount).mockResolvedValue({
                 changed: false,
                 holdingsChanged: false,
-                observedRound: 77,
+                observedCursor: 77,
             } as never)
             const stores: SyncServiceDeps['stores'] = {
                 getAccountChainAddresses: vi.fn(() => [
@@ -2397,7 +2397,7 @@ describe('SyncService', () => {
                         return {
                             changed: false,
                             holdingsChanged: false,
-                            observedRound: null,
+                            observedCursor: null,
                         }
                     },
                 )
@@ -2702,7 +2702,7 @@ describe('SyncService', () => {
                         return {
                             changed: false,
                             holdingsChanged: false,
-                            observedRound: round ?? null,
+                            observedCursor: round ?? null,
                         }
                     },
                 )
@@ -2816,7 +2816,7 @@ describe('SyncService', () => {
                     return {
                         changed: false,
                         holdingsChanged: false,
-                        observedRound: null,
+                        observedCursor: null,
                     }
                 },
             )
@@ -2893,7 +2893,7 @@ describe('SyncService', () => {
             const OK_READ = {
                 changed: false,
                 holdingsChanged: false,
-                observedRound: 42,
+                observedCursor: 42,
             }
 
             const failEthereumReads = async () => {

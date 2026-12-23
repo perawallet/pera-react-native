@@ -19,7 +19,7 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
  * Whether the chain only holds an asset the account opted in to. A chain this
  * build doesn't register is not one: the lookup throws for it.
  */
-export const isOptInChain = (chainId: ChainId): boolean =>
+export const holdsOnlyAcceptedAssets = (chainId: ChainId): boolean =>
     getProvider().chains.has(chainId) &&
     getChainDescriptor(chainId).protocol.requiresAssetOptIn
 

@@ -15,7 +15,7 @@ import type { AccountSyncResult } from '@perawallet/wallet-core-accounts'
 import { PeraServiceUnavailableError } from '@perawallet/wallet-core-shared'
 import {
     isRateLimitError,
-    resolveCheckpointRound,
+    resolveCheckpointCursor,
     syncAccountsPhase,
     syncAssetsPhase,
     syncTransactionsPhase,
@@ -84,7 +84,7 @@ const syncResult = (
     ({
         changed: false,
         holdingsChanged: false,
-        observedRound: null,
+        observedCursor: null,
         ...overrides,
     }) as AccountSyncResult
 
@@ -392,12 +392,12 @@ describe('sync phases', () => {
         })
     })
 
-    describe('resolveCheckpointRound', () => {
+    describe('resolveCheckpointCursor', () => {
         it('advances to the minimum observed round on a clean pass', () => {
-            const round = resolveCheckpointRound(
+            const round = resolveCheckpointCursor(
                 [
-                    fulfilled(syncResult({ observedRound: 120 })),
-                    fulfilled(syncResult({ observedRound: 110 })),
+                    fulfilled(syncResult({ observedCursor: 120 })),
+                    fulfilled(syncResult({ observedCursor: 110 })),
                 ],
                 200,
             )
@@ -406,15 +406,15 @@ describe('sync phases', () => {
         })
 
         it('falls back to the signal cursor when no fetch observed one', () => {
-            expect(resolveCheckpointRound([fulfilled(syncResult())], 200)).toBe(
+            expect(resolveCheckpointCursor([fulfilled(syncResult())], 200)).toBe(
                 200,
             )
         })
 
         it('freezes on any rejected fetch', () => {
-            const round = resolveCheckpointRound(
+            const round = resolveCheckpointCursor(
                 [
-                    fulfilled(syncResult({ observedRound: 120 })),
+                    fulfilled(syncResult({ observedCursor: 120 })),
                     rejected(new Error('boom')),
                 ],
                 200,
@@ -424,7 +424,7 @@ describe('sync phases', () => {
         })
 
         it('does not use the fallback when there were no accounts', () => {
-            expect(resolveCheckpointRound([], 200)).toBeNull()
+            expect(resolveCheckpointCursor([], 200)).toBeNull()
         })
     })
 })

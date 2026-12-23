@@ -37,7 +37,7 @@ export type MessagesStackParamList = {
     ClaimProcessing: {
         mode: 'claim' | 'reject'
         assetIndex: number
-        shouldClaimAlgo: boolean
+        shouldClaimNative: boolean
         scope: ChainScope
     }
     /** Resolves several backend requests one after another, by index into the claim store. */

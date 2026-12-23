@@ -61,7 +61,7 @@ import { useSyncCatchUpStore } from './catch-up-store'
 import { groupAddressesByScope, type ScopeAddresses } from './scope-groups'
 import {
     isRateLimitError,
-    resolveCheckpointRound,
+    resolveCheckpointCursor,
     syncAccountsPhase,
     syncAssetsPhase,
     syncTransactionsPhase,
@@ -660,7 +660,7 @@ export class SyncService {
     /**
      * Whether `scope` has anything to read. Deliberately does NOT advance the
      * cursor on a change — that happens in syncScopeState (see
-     * resolveCheckpointRound) only after the pass actually observed the new
+     * resolveCheckpointCursor) only after the pass actually observed the new
      * state. Advancing up front loses updates: if the data source still lags
      * the signal's source when we read it, every subsequent tick asks
      * "anything since R?" and is told no, so the stale balances stick until
@@ -741,12 +741,12 @@ export class SyncService {
         const accountPass = await syncAccountsPhase(addresses, scope, 'account')
         recordOutcome(accountPass)
 
-        const round = resolveCheckpointRound(
+        const cursor = resolveCheckpointCursor(
             accountPass.results,
             fallbackCursor,
         )
-        if (round !== null) {
-            this.deps.stores.setChangeCursor(scope, round)
+        if (cursor !== null) {
+            this.deps.stores.setChangeCursor(scope, cursor)
         }
 
         // Invalidation forces a wide DB re-read per account, so skip the
@@ -835,7 +835,7 @@ export class SyncService {
 
         return {
             hadTotalFailure: hadAnyFailure && !hadAnySuccess,
-            // Rejections freeze the cursor (see resolveCheckpointRound), so
+            // Rejections freeze the cursor (see resolveCheckpointCursor), so
             // the caller must back off or it re-syncs the scope every tick.
             hadAccountFailure: accountPass.hasFailure,
             isRateLimited,

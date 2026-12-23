@@ -76,7 +76,7 @@ beforeEach(() => {
     mocks.fetchAndPersistAccount.mockResolvedValue({
         changed: true,
         holdingsChanged: true,
-        observedRound: 1,
+        observedCursor: 1,
     })
 })
 

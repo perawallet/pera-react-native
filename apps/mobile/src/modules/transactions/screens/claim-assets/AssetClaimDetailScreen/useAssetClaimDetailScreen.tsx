@@ -115,7 +115,7 @@ export const useAssetClaimDetailScreen =
                 params: {
                     mode: 'claim',
                     assetIndex,
-                    shouldClaimAlgo:
+                    shouldClaimNative:
                         request?.shouldUseFundsBeforeClaiming ?? false,
                     scope,
                 },
@@ -173,7 +173,7 @@ export const useAssetClaimDetailScreen =
                 params: {
                     mode: 'reject',
                     assetIndex,
-                    shouldClaimAlgo:
+                    shouldClaimNative:
                         request.shouldUseFundsBeforeRejecting ?? false,
                     scope,
                 },

@@ -61,7 +61,7 @@ export type AccountSyncResult = {
      * its checkpoint only past rounds it actually observed and a lagging source
      * can't permanently swallow an update. Null when the node omits it.
      */
-    observedRound: Nullable<number>
+    observedCursor: Nullable<number>
 }
 
 // On a fresh import the background sync and every balance/summary query call
@@ -342,7 +342,7 @@ async function applyAccountState(
         nativeBalanceBaseUnits,
         chainState,
         holdings,
-        observedRound,
+        observedCursor,
         unrefreshedHoldings,
     }: AccountStateSnapshot,
 ): Promise<AccountSyncResult> {
@@ -415,6 +415,6 @@ async function applyAccountState(
     return {
         changed: isStateChanged || holdingsChanged,
         holdingsChanged,
-        observedRound,
+        observedCursor,
     }
 }

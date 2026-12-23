@@ -51,7 +51,7 @@ const onChainState = (
                 : { native: { family: 'algorand' as const, isFrozen } }),
         })),
     ],
-    observedRound: null,
+    observedCursor: null,
 })
 
 const mocks = vi.hoisted(() => ({

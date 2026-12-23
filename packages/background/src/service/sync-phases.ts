@@ -215,20 +215,20 @@ export const syncAssetsPhase = async (
  * reports a change again and the sync retries until the data source catches
  * up.
  */
-export const resolveCheckpointRound = (
+export const resolveCheckpointCursor = (
     accountResults: PromiseSettledResult<AccountSyncResult>[],
-    fallbackRound: Nullable<number>,
+    fallbackCursor: Nullable<number>,
 ): Nullable<number> => {
     if (accountResults.length === 0) return null
     if (accountResults.some(r => r.status === 'rejected')) return null
 
-    const observedRounds = accountResults
+    const observedCursors = accountResults
         .map(r =>
-            r.status === 'fulfilled' ? (r.value?.observedRound ?? null) : null,
+            r.status === 'fulfilled' ? (r.value?.observedCursor ?? null) : null,
         )
-        .filter((round): round is number => round !== null)
+        .filter((cursor): cursor is number => cursor !== null)
 
-    return observedRounds.length > 0
-        ? Math.min(...observedRounds)
-        : fallbackRound
+    return observedCursors.length > 0
+        ? Math.min(...observedCursors)
+        : fallbackCursor
 }

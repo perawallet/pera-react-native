@@ -809,7 +809,7 @@ export const getScreenSections = (): GallerySection[] => [
                             params: {
                                 mode: 'claim',
                                 assetIndex: Number(MOCK_ASSET_ID),
-                                shouldClaimAlgo: false,
+                                shouldClaimNative: false,
                                 scope: {
                                     chainId: ALGORAND_CHAIN_ID,
                                     networkId: 'testnet',
