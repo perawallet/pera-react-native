@@ -28,7 +28,11 @@ import {
     type ChainScopeKey,
 } from '@perawallet/wallet-core-chain-contract'
 import { openDatabaseSession } from '@perawallet/wallet-core-database'
-import { isChainRefusedError, partition } from '@perawallet/wallet-core-shared'
+import {
+    isChainRefusedError,
+    partition,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { assetsAdapterFor, type AssetPriceAnswer } from '../chain-adapter'
 
 const PRICE_FETCH_CONCURRENCY = 5
@@ -63,7 +67,12 @@ const PRICE_MISS_RETRY_MS = 10 * 60 * 1000
 // per-account pass stamp the wallet-wide lastPriceSyncAt gate). Small lists
 // are targeted enrichments and stay independent.
 const WHOLE_WALLET_PASS_MIN_IDS = 256
-type InFlightPricePass = { ids: Set<string>; pass: Promise<void> }
+type InFlightPricePass = { ids: Set<string>; pass: Promise<PricePassResult> }
+
+/** Set when other prices were saved but the native asset's request failed, so
+ *  the pass isn't complete. */
+export type PricePassResult = Optional<{ nativeFailure: unknown }>
+
 // Keyed by the scope key, not the scope: a fresh scope object per call
 // would never hit the map, so concurrent passes would stop sharing.
 const inFlightWholeWalletPasses = new Map<ChainScopeKey, InFlightPricePass>()
@@ -71,7 +80,7 @@ const inFlightWholeWalletPasses = new Map<ChainScopeKey, InFlightPricePass>()
 export function fetchAndPersistPrices(
     assetIds: string[],
     scope: ChainScope,
-): Promise<void> {
+): Promise<PricePassResult> {
     if (assetIds.length < WHOLE_WALLET_PASS_MIN_IDS) {
         return runPricePass(assetIds, scope)
     }
@@ -101,7 +110,7 @@ export function fetchAndPersistPrices(
 async function runPricePass(
     assetIds: string[],
     scope: ChainScope,
-): Promise<void> {
+): Promise<PricePassResult> {
     if (assetIds.length === 0) return
     const adapter = assetsAdapterFor(scope)
     const nativeId = adapter.getNativeAsset().assetId
@@ -217,4 +226,8 @@ async function runPricePass(
         if (reasons.every(isChainRefusedError)) throw reasons[0]
         throw new Error('All price sync batches failed')
     }
+    const [native] = nativeResult
+    return native.status === 'rejected'
+        ? { nativeFailure: native.reason }
+        : undefined
 }

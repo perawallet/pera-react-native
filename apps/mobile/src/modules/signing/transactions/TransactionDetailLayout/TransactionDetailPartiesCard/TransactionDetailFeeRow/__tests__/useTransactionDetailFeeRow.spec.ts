@@ -52,7 +52,6 @@ describe('useTransactionDetailFeeRow', () => {
             FEE.value,
             'native',
             undefined,
-            undefined,
             SCOPE,
         )
     })

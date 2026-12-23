@@ -214,7 +214,7 @@ describe('clearDatabase', () => {
         }
     })
 
-    it('keeps the submission ledger, its running batches, their approvals and the phishing lists through a recovery reset', async () => {
+    it('keeps the submission ledger, its running batches, their approvals, the tokens added by hand and the phishing lists through a recovery reset', async () => {
         const { db, teardown } = createTestDatabase()
         try {
             await runMigrations(db, migrations)
@@ -226,6 +226,9 @@ describe('clearDatabase', () => {
             )
             await db.run(
                 sql`INSERT INTO review_approvals (id, scope, transactions_json, created_at) VALUES ('t', 'ethereum/mainnet', '[]', 1)`,
+            )
+            await db.run(
+                sql`INSERT INTO account_added_tokens (account_address, scope, asset_id, added_at) VALUES ('0xA', 'ethereum/mainnet', '0xT', 1)`,
             )
             await db.run(
                 sql`INSERT INTO phishing_list_domains (source, generation, kind, domain) VALUES ('metamask', 1, 'deny', 'phish.example')`,
@@ -244,6 +247,9 @@ describe('clearDatabase', () => {
             ).toHaveLength(1)
             expect(
                 await db.all(sql`SELECT * FROM review_approvals`),
+            ).toHaveLength(1)
+            expect(
+                await db.all(sql`SELECT * FROM account_added_tokens`),
             ).toHaveLength(1)
             expect(
                 await db.all(sql`SELECT * FROM phishing_list_domains`),
