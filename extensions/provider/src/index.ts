@@ -25,6 +25,7 @@ export {
     PASSKEY_MAIN_KEY_SCHEME,
     passkeyMainKeyId,
 } from './keystore/passkeyMainKey'
+export { DEVICE_SECRET_PREFIX } from './keystore/deviceSecretPrefix'
 export { setKeystorePasskeyAnchorResolver } from './keystore/migrations/passkeyAnchorSeedResolver'
 export {
     setEngineKeySource,

@@ -20,8 +20,10 @@ import {
     hasKeyMaterial,
     hasSealedMaterial,
     isMasterKeyReadError,
+    isOnlyDeviceSecretSealed,
     readMasterKeyStatus,
     readSharedKeys,
+    removeUnreadableDeviceSecrets,
     runPasskeyCredentialSplit,
     writePasskeyCredential,
 } from '../maintenance.web'
@@ -44,6 +46,7 @@ describe('maintenance (web)', () => {
 
     test('has no sealed material and no master key to check', async () => {
         expect(hasSealedMaterial()).toBe(false)
+        expect(isOnlyDeviceSecretSealed()).toBe(false)
         await expect(readMasterKeyStatus()).resolves.toEqual({
             result: { status: 'absent' },
             copyFaults: [],
@@ -52,6 +55,7 @@ describe('maintenance (web)', () => {
 
     test('never discards a master key or classifies an error as a key read', async () => {
         await expect(discardUnreadableMasterKey()).resolves.toBe(false)
+        expect(removeUnreadableDeviceSecrets(['missing'])).toBe(false)
         expect(isMasterKeyReadError(new Error('boom'))).toBe(false)
     })
 

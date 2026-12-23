@@ -65,6 +65,7 @@ const createWindowProvider = () => {
         keys = [...disk.secrets.keys()].map(id => ({ id }))
     }
     return {
+        DEVICE_SECRET_PREFIX: 'device-secret/',
         getKeystore: () => ({ ready: disk.ready }),
         getKeystoreStore: () => ({
             get state() {

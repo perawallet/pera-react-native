@@ -18,7 +18,7 @@ import {
     type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
 import { resolveEngineKey } from './engineKeySource'
-import type { MasterKeyStatus } from './maintenance'
+import type { MasterKeyFault, MasterKeyStatus } from './maintenance'
 import type { QuantumMaterialRepairResult } from './repairQuantumMaterial'
 import type { SpareKeyOutcome } from './spareKey'
 import type { PQDerivation } from './pqDerivation'
@@ -95,6 +95,12 @@ export const runPasskeyCredentialSplit =
 export const hasKeyMaterial = (_id: string): boolean => false
 
 export const hasSealedMaterial = (): boolean => false
+
+export const isOnlyDeviceSecretSealed = (): boolean => false
+
+export const removeUnreadableDeviceSecrets = (
+    _copyFaults: readonly MasterKeyFault[],
+): boolean => false
 
 export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => ({
     result: readAbsent(),

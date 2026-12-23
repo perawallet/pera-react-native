@@ -32,6 +32,7 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
+    DEVICE_SECRET_PREFIX,
     getKeystore,
     isMasterKeyReadError,
     keystoreSubtle,
@@ -96,7 +97,8 @@ const lastFaults = new Map<WalletMode, ReadFault>()
 const loggedFaults = new Map<WalletMode, ReadFault>()
 const unreadableRuns = new Map<WalletMode, number>()
 
-const secretId = (deployment: WalletMode) => `device-secret/${deployment}`
+const secretId = (deployment: WalletMode) =>
+    `${DEVICE_SECRET_PREFIX}${deployment}`
 const lockName = (deployment: WalletMode) => `device-secret:${deployment}`
 
 // By name: the classes live in packages this one does not depend on.

@@ -31,12 +31,14 @@ import {
     clearKeystoreStorage,
     discardUnreadableMasterKey,
     hasSealedMaterial,
+    isOnlyDeviceSecretSealed,
     isReplacementKeystore,
     openReplacementKeystore,
     readMasterKeyStatus,
     readPersistedKeys,
     readSharedKeys,
     recoverMasterKeyFromSpare,
+    removeUnreadableDeviceSecrets,
     runMaterialRepair,
     runPasskeyCredentialSplit,
     wipeKeystoreStorage,
@@ -45,6 +47,7 @@ import {
 import type { SpareKeyOutcome } from './keystore/spareKey'
 import type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
 import type { QuantumMaterialRepairResult } from './keystore/repairQuantumMaterial'
+import { DEVICE_SECRET_PREFIX } from './keystore/deviceSecretPrefix'
 import { resolveEngineKey } from './keystore/engineKeySource'
 import {
     checkLegacyMaterialWith,
@@ -484,22 +487,53 @@ const trySpareKey = async (
     return mainKeyId ? 'lost' : 'absent'
 }
 
+// Android's read also throws for a key that is broken for good, so only iOS
+// takes `unreadable` as "try again later".
+const mayOpenWithSpareLater = (spareKey: Optional<SpareKeyOutcome>): boolean =>
+    spareKey === 'not-stored' ||
+    (spareKey === 'unreadable' &&
+        instance.deviceInfo.getDevicePlatform() === 'ios')
+
+/** The outcome of deleting them, or undefined when they stay. */
+const deleteDeadDeviceSecrets = (
+    copyFaults: readonly MasterKeyFault[],
+): Optional<MigrationOutcomeResult> => {
+    try {
+        if (!removeUnreadableDeviceSecrets(copyFaults)) return undefined
+    } catch {
+        // allow-swallow: the caller reports it, and the next launch retries
+        return { outcome: 'failed', reason: 'threw' }
+    }
+    // The reconcile never empties the store, so a deleted secret would stay listed.
+    keystoreStore.setState(state => ({
+        ...state,
+        keys: state.keys.filter(
+            ({ id }) => !id.startsWith(DEVICE_SECRET_PREFIX),
+        ),
+    }))
+    return { outcome: 'applied' }
+}
+
 /**
  * Never mints a key: with sealed records present, a new master key would
  * orphan them for good. `missing` is reported as `undecryptable`, the
  * outcome vocabulary's word for ciphertext present and key gone.
+ *
+ * Device secrets alone never fail the boot: the app can make new ones. While
+ * the key may come back they stay, which also keeps a write from minting.
+ *
+ * Returns false when sealed records existed and the key did not read.
  */
-const assertMasterKeyReadable = async (): Promise<void> => {
+const assertMasterKeyReadable = async (): Promise<boolean> => {
     if (!hasSealedMaterial()) {
         await discardMasterKeyThatSealsNothing()
-        return
+        return true
     }
     const { result, copyFaults } = await readMasterKeyStatus()
     // oxlint-disable-next-line pera/migration-runners-report -- maintenance pass with nothing to do: the master key reads
-    if (result.status === 'read') return
+    if (result.status === 'read') return true
 
-    const reason: MasterKeyFault =
-        result.status === 'absent' ? 'missing' : result.reason
+    // Before the delete below: a restored key also opens the device secrets.
     const spareKey = await trySpareKey(copyFaults)
     if (spareKey === 'restored' || spareKey === 'restored-some') {
         reportMigrationOutcome({
@@ -508,8 +542,27 @@ const assertMasterKeyReadable = async (): Promise<void> => {
             operation: 'restore',
             outcome: 'applied',
         })
-        return
+        return true
     }
+
+    const isOnlyDeviceSecret = isOnlyDeviceSecretSealed()
+    const deleted =
+        isOnlyDeviceSecret && !mayOpenWithSpareLater(spareKey)
+            ? deleteDeadDeviceSecrets(copyFaults)
+            : undefined
+    if (deleted) {
+        reportMigrationOutcome({
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-maintenance/device-secret'),
+            operation: 'delete',
+            ...deleted,
+        })
+        await discardMasterKeyThatSealsNothing()
+        return false
+    }
+
+    const reason: MasterKeyFault =
+        result.status === 'absent' ? 'missing' : result.reason
     reportMigrationOutcome({
         mechanism: 'keystore',
         migrationId: migrationId('keystore-maintenance/master-key'),
@@ -517,6 +570,7 @@ const assertMasterKeyReadable = async (): Promise<void> => {
         outcome: 'deferred',
         reason: reason === 'missing' ? 'undecryptable' : reason,
     })
+    if (isOnlyDeviceSecret) return false
     throw new KeystoreMasterKeyError(reason, copyFaults, spareKey)
 }
 
@@ -571,7 +625,8 @@ export type KeystoreMaintenanceResult = {
  * The ordering that remains is not incidental:
  *
  * - The master key is checked right after `ready`, before anything reconciles
- *   or repairs, and a launch that fails it is never recorded as healthy.
+ *   or repairs. A launch that fails it, or that goes on with only device
+ *   secrets under an unreadable key, never counts for the snapshot.
  *   `ready` reads only MMKV, so a locked Keychain fails here rather than in
  *   `ready`, and Retry after unlocking re-runs the check in the same process.
  * - `reconcileKeystore` runs first to pick up anything the Android passkey
@@ -590,10 +645,10 @@ export type KeystoreMaintenanceResult = {
  *   something, since it re-reads every entry and paying that cost on a launch
  *   where nothing changed is pure cost.
  *
- * Throws if the keystore cannot hydrate, or if sealed records exist and the
- * master key cannot be read. That is deliberate — the alternative is an empty
- * wallet, or accounts that only fail when signing, and both prompt users to
- * wipe and re-onboard on top of keys that are still on disk.
+ * Throws if the keystore cannot hydrate, or if sealed records other than device
+ * secrets exist and the master key cannot be read. That is deliberate — the
+ * alternative is an empty wallet, or accounts that only fail when signing, and
+ * both prompt users to wipe and re-onboard on top of keys that are still on disk.
  *
  * On web this is inert: `maintenance.web.ts` returns a zeroed repair result,
  * so nothing reconciles and callers need no platform branch.
@@ -615,10 +670,13 @@ export const runKeystoreMaintenance = async (
         throw err
     }
 
-    await assertMasterKeyReadable()
+    const isMasterKeyUsable = await assertMasterKeyReadable()
 
     const failedDecodeIds = new Set((await reconcileKeystore()).failedIds)
-    maintainKeystoreSnapshot({ isHealthy: failedDecodeIds.size === 0 })
+    // The snapshot may hold the last sealed copy of a wallet key.
+    if (isMasterKeyUsable) {
+        maintainKeystoreSnapshot({ isHealthy: failedDecodeIds.size === 0 })
+    }
 
     let passkeySplit: PasskeySplitResult = {
         split: [],

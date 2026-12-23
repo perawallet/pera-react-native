@@ -72,6 +72,7 @@ const mockDeviceInfoService = {
 const mockListedKeys: { id: string }[] = []
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
+    DEVICE_SECRET_PREFIX: 'device-secret/',
     getKeystoreStore: () => ({ state: { keys: mockListedKeys } }),
     getProvider: () => ({
         deviceInfo: mockDeviceInfoService,
