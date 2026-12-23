@@ -15,7 +15,10 @@ import { renderHook } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
     chains: [] as readonly { id: string }[],
+    config: { homeChainId: 'algorand' },
 }))
+
+vi.mock('@perawallet/wallet-core-config', () => ({ config: mocks.config }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: (chainId: string) => ({
@@ -35,11 +38,10 @@ import { useHomeChainScope } from '../useHomeChainScope'
 describe('useHomeChainScope', () => {
     beforeEach(() => {
         mocks.chains = []
+        mocks.config.homeChainId = 'algorand'
     })
 
-    it('takes the id from the first registered chain descriptor', () => {
-        mocks.chains = [{ id: 'algorand' }, { id: 'ethereum' }]
-
+    it('returns the scope of the chain config names', () => {
         const { result } = renderHook(() => useHomeChainScope())
 
         expect(result.current).toEqual({
@@ -48,13 +50,24 @@ describe('useHomeChainScope', () => {
         })
     })
 
-    it('follows registry order rather than naming a chain itself', () => {
-        mocks.chains = [{ id: 'ethereum' }, { id: 'algorand' }]
+    it('follows config when it names another chain', () => {
+        mocks.config.homeChainId = 'ethereum'
 
         const { result } = renderHook(() => useHomeChainScope())
 
         expect(result.current).toEqual({
             chainId: 'ethereum',
+            networkId: 'mainnet',
+        })
+    })
+
+    it('ignores the order chains were registered in', () => {
+        mocks.chains = [{ id: 'ethereum' }, { id: 'algorand' }]
+
+        const { result } = renderHook(() => useHomeChainScope())
+
+        expect(result.current).toEqual({
+            chainId: 'algorand',
             networkId: 'mainnet',
         })
     })

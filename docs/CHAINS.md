@@ -66,6 +66,15 @@ adapter registries and never import a chain package; the app picks which chains 
 
 The browser extension's offscreen document runs the same `registerChainAdapters`.
 
+## Home chain
+
+`homeChainId` in `packages/config/src/main.ts` names the chain currency and totals are read on, and app
+code reads it through `useHomeChainScope`. Config refuses to load when `CHAINS` leaves that chain out,
+so another chain never takes its place. It has no env variable, since it's the same in every channel.
+
+Registration order still decides an account's own chain (`accountChainIdOf` in
+`packages/accounts/src/hooks/useAccountChain.ts`), so the order of the module map still matters.
+
 ## Capability layers
 
 Capabilities (`CHAIN_CAPABILITIES` in `packages/chain-contract/src/models/capabilities.ts`) are
