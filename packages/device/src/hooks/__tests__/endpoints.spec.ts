@@ -108,6 +108,28 @@ describe('device endpoints', () => {
         )
     })
 
+    it.each([
+        [true, 'api/v4/devices/'],
+        [false, 'api/v3/devices'],
+    ])(
+        'requires a readable secret for a known device only (v4: %s)',
+        async (isV4, url) => {
+            mocks.isV4 = isV4
+
+            await registerDevice('live', { ...registration, id: 'DEV-1' })
+            await registerDevice('live', registration)
+
+            expect(mockedQueryClient).toHaveBeenNthCalledWith(
+                1,
+                expect.objectContaining({ url, deviceSecret: 'required' }),
+            )
+            expect(mockedQueryClient).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({ url, deviceSecret: 'ifReadable' }),
+            )
+        },
+    )
+
     it('names each chain by the network of the deployment the request goes to', async () => {
         await registerDevice('developer', {
             ...registration,

@@ -22,6 +22,7 @@ import {
     AppError,
     bytesToHex,
     ErrorCategory,
+    isPeraNetworkError,
     logger,
     withLock,
     type Nullable,
@@ -32,6 +33,7 @@ import {
     keystoreSubtle,
     refreshKeysFromOtherWindows,
 } from '@perawallet/wallet-extension-provider'
+import { guardAgainstPause } from '../registrations/registrationQueue'
 import { useDeviceStore } from '../store'
 
 const SECRET_LENGTH = 32
@@ -57,6 +59,23 @@ export class DeviceSecretUnreadableError extends AppError {
         })
     }
 }
+
+/** A registration was not sent: without its secret, a known device looks unknown. */
+export class DeviceSecretUnavailableError extends AppError {
+    constructor(status: 'lost' | 'unreadable') {
+        super(`Device registration not sent: the secret is ${status}`, {
+            category: ErrorCategory.KMS,
+            retryable: true,
+            expected: true,
+        })
+    }
+}
+
+/** The server holds another secret for this device than the one it was sent. */
+export const isDeviceSecretMismatchError = (error: unknown): boolean =>
+    isPeraNetworkError(error) &&
+    error.status === 422 &&
+    error.backendCode === 'device_secret_mismatch'
 
 export class DeviceSecretNotRemovedError extends AppError {
     constructor() {
@@ -87,6 +106,10 @@ const faultOf = (error: unknown): ReadFault =>
 
 const isMarked = (deployment: WalletMode): boolean =>
     useDeviceStore.getState().secretDeployments.includes(deployment)
+
+/** False says only that this window knows of no secret; another one may. */
+export const isDeviceSecretKnown = (deployment: WalletMode): boolean =>
+    isMarked(deployment) || hasSecret(secretId(deployment))
 
 // The app can stop after the commit and before the marker is set. The listing is
 // checked again because this window may have forgotten the secret during the read.
@@ -169,10 +192,15 @@ export const noteUnreadableSecret = (deployment: WalletMode): void => {
 }
 
 /** Makes a secret when there is none or it was lost. Not from inside its own lock. */
-export const ensureDeviceSecret = (deployment: WalletMode): Promise<void> =>
-    withLock(lockName(deployment), async () => {
+export const ensureDeviceSecret = async (
+    deployment: WalletMode,
+): Promise<void> => {
+    const assertNotPaused = guardAgainstPause()
+    return withLock(lockName(deployment), async () => {
         const status = await readDeviceSecretStatus(deployment)
         if (status !== 'none' && status !== 'lost') return
+        // Nothing awaits between this check and the commit.
+        assertNotPaused()
         // The marker is already set, so no later read would record this.
         if (status === 'lost') {
             useDeviceStore.getState().markDeviceSecretMade(deployment)
@@ -189,6 +217,7 @@ export const ensureDeviceSecret = (deployment: WalletMode): Promise<void> =>
         unreadableRuns.delete(deployment)
         useDeviceStore.getState().markDeviceSecretMade(deployment)
     })
+}
 
 const valueOrThrow = <T>(read: SecretRead<T>): Nullable<T> => {
     if (read.status === 'unreadable') {
@@ -209,7 +238,7 @@ const logNewFault = (deployment: WalletMode): void => {
     logger.warn('Device secret could not be read', { deployment, reason })
 }
 
-/** The `X-Device-Secret` text, or null without a secret. Rejects when unreadable. */
+/** The `X-Device-Secret` text, or null without a known secret. Rejects when unreadable. */
 export const readDeviceSecretHeader = async (
     deployment: WalletMode,
 ): Promise<Nullable<string>> => {
@@ -220,6 +249,9 @@ export const readDeviceSecretHeader = async (
         'ifMarked',
     )
     logNewFault(deployment)
+    if (read.status === 'unreadable' && !isDeviceSecretKnown(deployment)) {
+        return null
+    }
     return valueOrThrow(read)
 }
 

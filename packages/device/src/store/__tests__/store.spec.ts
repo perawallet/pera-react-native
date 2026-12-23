@@ -399,6 +399,59 @@ describe('device/store', () => {
         })
     })
 
+    test('a rehydrate drops the refusal of a device another window replaced, and keeps the others', async () => {
+        const { getProvider } =
+            await import('@perawallet/wallet-extension-provider')
+        const { useDeviceStore } = await import('../index')
+        const state = () => useDeviceStore.getState()
+        act(() => {
+            state().resetState()
+            state().setDeviceID('live', 'refused-live')
+            state().setDeviceID('developer', 'refused-developer')
+            state().markDeviceSecretRefused('live', 'refused-live')
+            state().markDeviceSecretRefused('developer', 'refused-developer')
+        })
+        getProvider().keyValueStorage.setItem(
+            'device-store',
+            JSON.stringify({
+                state: {
+                    deviceIDs: {
+                        'algorand/mainnet': 'replaced-live',
+                        'algorand/testnet': 'refused-developer',
+                    },
+                },
+                version: 2,
+            }),
+        )
+
+        await useDeviceStore.persist.rehydrate()
+
+        expect(state().refusedSecretDeployments).toEqual(['developer'])
+    })
+
+    test('a new device id drops the old refusal and needs a new proof if there is a secret', async () => {
+        const { useDeviceStore } = await import('../index')
+        const state = () => useDeviceStore.getState()
+        act(() => {
+            state().resetState()
+            state().setDeviceID('live', 'old')
+            state().markDeviceSecretMade('live')
+            state().markDeviceSecretRefused('live', 'old')
+            useDeviceStore.setState({ secretRegistration: { live: 'due' } })
+        })
+
+        act(() => state().setDeviceID('live', 'old'))
+        expect(state().secretRegistration).toEqual({ live: 'due' })
+        expect(state().refusedSecretDeployments).toEqual(['live'])
+
+        act(() => {
+            state().setDeviceID('live', 'new')
+            state().setDeviceID('developer', 'without-secret')
+        })
+        expect(state().secretRegistration).toEqual({ live: 'awaitingProof' })
+        expect(state().refusedSecretDeployments).toEqual([])
+    })
+
     test('registers a resetState and clearStorage callback with the store registry', async () => {
         await import('../index')
         const registration = registerStoreMock.mock.calls.at(-1)?.[0]

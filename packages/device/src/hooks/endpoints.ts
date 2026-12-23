@@ -109,6 +109,8 @@ export const registerDevice = async (
         deployment,
         method: 'POST',
         url: isV4 ? REGISTER_DEVICE_PATH : V3_DEVICES_PATH,
+        // Without an id there is no device to lose, so nothing may hold it up.
+        deviceSecret: registration.id === undefined ? 'ifReadable' : 'required',
         data: isV4
             ? toDeviceRegistrationRequest(
                   registration,

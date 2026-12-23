@@ -161,4 +161,14 @@ export type DeviceState = BaseStoreState & {
     ) => void
     markDeviceSecretMade: (deployment: WalletMode) => void
     markDeviceSecretForgotten: (deployment: WalletMode) => void
+    /** Does nothing once another device id replaced the refused one. */
+    markDeviceSecretRefused: (
+        deployment: WalletMode,
+        deviceId: Nullable<string>,
+    ) => void
+    /** `settlesDue`: it carried the secret and started while it was `due`. */
+    markRegistrationAccepted: (
+        deployment: WalletMode,
+        settlesDue: boolean,
+    ) => void
 }

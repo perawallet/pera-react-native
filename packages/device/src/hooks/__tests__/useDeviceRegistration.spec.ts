@@ -807,6 +807,42 @@ describe('useDeviceRegistration', () => {
         expect(onDeviceCreated).not.toHaveBeenCalled()
     })
 
+    it('sends the live accounts once more when asked to, and keeps the pending flag right', async () => {
+        const { useDeviceRegistration } =
+            await import('../useDeviceRegistration')
+        const { useDeviceStore } = await import('../../store')
+        const ask = () =>
+            act(async () =>
+                useDeviceStore.setState(state => ({
+                    registrationRequests: state.registrationRequests + 1,
+                })),
+            )
+        const pending = () =>
+            useDeviceStore.getState().pendingRegistrationDeployments
+        const { rerender } = renderHook(
+            ({ accounts }: { accounts: DeviceAccountRegistration[] }) =>
+                useDeviceRegistration(accounts),
+            { initialProps: { accounts: [registration('ADDR_A')] } },
+        )
+        const live = [registration('ADDR_A'), registration('ADDR_B')]
+        rerender({ accounts: live })
+        await waitFor(() => {
+            expect(mockRegisterDevice).toHaveBeenCalledTimes(2)
+        })
+
+        mockRegisterDevice.mockRejectedValueOnce(new Error('not sent'))
+        await ask()
+
+        expect(mockRegisterDevice).toHaveBeenCalledTimes(3)
+        expect(mockRegisterDevice).toHaveBeenLastCalledWith(live)
+        expect(pending()).toEqual(['live'])
+
+        await ask()
+
+        expect(mockRegisterDevice).toHaveBeenCalledTimes(4)
+        expect(pending()).toEqual([])
+    })
+
     it('does not re-register when only the array reference changed', async () => {
         const { useDeviceRegistration } =
             await import('../useDeviceRegistration')

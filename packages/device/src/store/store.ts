@@ -85,6 +85,11 @@ export const deviceIdOriginFor = (
 ): Optional<DeviceIdOrigin> =>
     state.deviceIdOrigins[deviceStorageKey(deployment)]
 
+const without = (
+    deployments: readonly WalletMode[],
+    deployment: WalletMode,
+): WalletMode[] => deployments.filter(each => each !== deployment)
+
 const initialState = {
     deviceIDs: new Map<ChainScopeKey, Nullable<string>>(),
     pushToken: null as Nullable<string>,
@@ -109,9 +114,30 @@ export const useDeviceStore: UseBoundStore<
                 set({ pushToken: token })
             },
             setDeviceID: (deployment: WalletMode, id: Nullable<string>) => {
-                const deviceIDs = new Map(get().deviceIDs)
+                const state = get()
+                const deviceIDs = new Map(state.deviceIDs)
                 deviceIDs.set(deviceStorageKey(deployment), id)
-                set({ deviceIDs })
+                if (id === deviceIdForDeployment(state, deployment)) {
+                    set({ deviceIDs })
+                    return
+                }
+                // The server knows neither the secret nor a refusal of it for
+                // another device.
+                const needsProof =
+                    id !== null && state.secretDeployments.includes(deployment)
+                set({
+                    deviceIDs,
+                    refusedSecretDeployments: without(
+                        state.refusedSecretDeployments,
+                        deployment,
+                    ),
+                    ...(needsProof && {
+                        secretRegistration: {
+                            ...state.secretRegistration,
+                            [deployment]: 'awaitingProof',
+                        },
+                    }),
+                })
             },
             setRegistrationPending: (
                 deployment: WalletMode,
@@ -174,6 +200,38 @@ export const useDeviceStore: UseBoundStore<
                     secretRegistration,
                 })
             },
+            markDeviceSecretRefused: (deployment, deviceId) => {
+                const state = get()
+                if (deviceIdForDeployment(state, deployment) !== deviceId) {
+                    return
+                }
+                set({
+                    refusedSecretDeployments: [
+                        ...without(state.refusedSecretDeployments, deployment),
+                        deployment,
+                    ],
+                    secretRegistration: {
+                        ...state.secretRegistration,
+                        [deployment]: 'awaitingProof',
+                    },
+                })
+            },
+            markRegistrationAccepted: (deployment, settlesDue) => {
+                const { refusedSecretDeployments, secretRegistration } = get()
+                if (refusedSecretDeployments.includes(deployment)) {
+                    set({
+                        refusedSecretDeployments: without(
+                            refusedSecretDeployments,
+                            deployment,
+                        ),
+                    })
+                }
+                if (settlesDue && secretRegistration[deployment] === 'due') {
+                    const { [deployment]: _settled, ...others } =
+                        secretRegistration
+                    set({ secretRegistration: others })
+                }
+            },
             resetState: () =>
                 set({
                     ...initialState,
@@ -207,10 +265,22 @@ export const useDeviceStore: UseBoundStore<
             merge: (persistedState, currentState) => {
                 if (!persistedState) return currentState
                 const persisted = persistedState as PersistedDeviceState
+                const deviceIDs = objectToDeviceIDs(persisted.deviceIDs)
                 return {
                     ...currentState,
                     ...persisted,
-                    deviceIDs: objectToDeviceIDs(persisted.deviceIDs),
+                    deviceIDs,
+                    // Another window may have replaced the refused device; the
+                    // old refusal would get the new, healthy one replaced too.
+                    refusedSecretDeployments:
+                        currentState.refusedSecretDeployments.filter(
+                            deployment =>
+                                deviceIdForDeployment(
+                                    { deviceIDs },
+                                    deployment,
+                                ) ===
+                                deviceIdForDeployment(currentState, deployment),
+                        ),
                     deviceIdOrigins: persisted.deviceIdOrigins ?? {},
                     mutedChainIds: persisted.mutedChainIds ?? [],
                     secretDeployments: persisted.secretDeployments ?? [],

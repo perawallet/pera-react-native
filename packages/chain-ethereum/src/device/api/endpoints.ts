@@ -12,6 +12,7 @@
 
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
+import { guardAgainstPause } from '@perawallet/wallet-core-device'
 import { queryClient } from '@perawallet/wallet-core-shared'
 
 export const followedTokensPath = (deviceId: string): string =>
@@ -27,20 +28,25 @@ export type FollowedTokenAccount = {
 
 /**
  * Replaces the device's followed tokens: an account left out loses its own.
- * Rejects on a failed request. A 422 comes back in either of two body shapes
- * (the route's and the framework's), so callers never read the body.
+ * Rejects on a failed request, and while registrations are paused. A 422 comes
+ * back in either of two body shapes (the route's and the framework's), so
+ * callers never read the body.
  */
 export const putFollowedTokens = async (
     deployment: WalletMode,
     deviceId: string,
     accounts: readonly FollowedTokenAccount[],
 ): Promise<void> => {
+    const assertNotPaused = guardAgainstPause()
+    const headers = await buildIntegrityHeadersWhenReady()
+    assertNotPaused()
     await queryClient<unknown>({
         backend: 'pera',
         deployment,
         method: 'PUT',
         url: followedTokensPath(deviceId),
-        headers: await buildIntegrityHeadersWhenReady(),
+        headers,
+        deviceSecret: 'required',
         data: { accounts },
     })
 }

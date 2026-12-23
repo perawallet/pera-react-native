@@ -65,8 +65,15 @@ export const readSharedKeys = async (): Promise<Key[]> => {
         host: globalThis.crypto.subtle,
         masterKey: resolveEngineKey,
     })
-    await metadataReader.ready
-    return metadataReader.listMeta()
+    const reader = metadataReader
+    try {
+        await reader.ready
+        return await reader.listMeta()
+    } catch (error) {
+        // A failed open stays failed, so the next read needs a new one.
+        if (metadataReader === reader) metadataReader = undefined
+        throw error
+    }
 }
 
 export const runMaterialRepair = async (_deps: {

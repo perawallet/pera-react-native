@@ -136,6 +136,8 @@ const openWindow = async () => {
     const secret = await import('../deviceSecret')
     const { isDeviceProofsActive } = await import('../isDeviceProofsActive')
     const { useDeviceStore } = await import('../../store')
+    const { withRegistrationsPaused } =
+        await import('../../registrations/registrationQueue')
     const { logger } = await import('@perawallet/wallet-core-shared')
     const { getKeystoreStore } =
         await import('@perawallet/wallet-extension-provider')
@@ -143,6 +145,7 @@ const openWindow = async () => {
         ...secret,
         isDeviceProofsActive,
         useDeviceStore,
+        withRegistrationsPaused,
         keyIds: () => getKeystoreStore().state.keys.map(({ id }) => id),
         warn: vi.spyOn(logger, 'warn').mockImplementation(() => {}),
         failSyncRun: async () => {
@@ -526,6 +529,58 @@ describe('ensureDeviceSecret', () => {
         await second.ensureDeviceSecret('live')
         expect(disk.puts).toEqual([LIVE_ID])
     })
+
+    it.each([
+        ['be read again', () => (disk.refreshFails = true)],
+        ['open', () => (disk.ready = Promise.reject(new Error('hydration')))],
+    ])(
+        'makes nothing when no secret is known and the key store cannot %s',
+        async (_name, breakKeyStore) => {
+            const app = await openWindow()
+            breakKeyStore()
+
+            await app.ensureDeviceSecret('live')
+
+            expect(disk.puts).toEqual([])
+            expect(app.useDeviceStore.getState().secretDeployments).toEqual([])
+        },
+    )
+
+    it('makes nothing while registrations are paused', async () => {
+        const app = await openWindow()
+
+        await app.withRegistrationsPaused(async () => {
+            await expect(app.ensureDeviceSecret('live')).rejects.toMatchObject({
+                name: 'RegistrationsPausedError',
+            })
+        })
+
+        expect(disk.puts).toEqual([])
+    })
+
+    it.each(['none', 'lost'])(
+        'makes nothing when the pause starts before the commit (%s)',
+        async status => {
+            const app = await openWindow()
+            if (status === 'lost') {
+                app.useDeviceStore.setState({ secretDeployments: ['live'] })
+            }
+            let open: () => void = () => undefined
+            disk.ready = new Promise(resolve => {
+                open = resolve
+            })
+            const made = app.ensureDeviceSecret('live')
+
+            await app.withRegistrationsPaused(async () => undefined)
+            open()
+
+            await expect(made).rejects.toMatchObject({
+                name: 'RegistrationsPausedError',
+            })
+            expect(disk.puts).toEqual([])
+            expect(app.useDeviceStore.getState().secretRegistration).toEqual({})
+        },
+    )
 })
 
 describe('readDeviceSecretHeader and readDeviceSecretHash', () => {
@@ -551,6 +606,19 @@ describe('readDeviceSecretHeader and readDeviceSecretHash', () => {
         expect(headers).toEqual(Array(10).fill(null))
         expect(await app.readDeviceSecretHash('live')).toBeNull()
         expect(disk.refreshes).toBe(0)
+    })
+
+    it('gives no header for a deployment that never had a secret while the key store cannot open', async () => {
+        const app = await openWindow()
+        disk.ready = Promise.reject(new Error('hydration'))
+
+        expect(await app.readDeviceSecretStatus('live')).toBe('unreadable')
+        expect(await app.readDeviceSecretHeader('live')).toBeNull()
+
+        app.useDeviceStore.setState({ secretDeployments: ['live'] })
+        await expect(app.readDeviceSecretHeader('live')).rejects.toMatchObject({
+            name: 'DeviceSecretUnreadableError',
+        })
     })
 
     it('reads the keys again when the marker says there is a secret', async () => {

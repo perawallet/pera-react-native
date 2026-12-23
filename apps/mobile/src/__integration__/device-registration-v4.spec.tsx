@@ -43,6 +43,25 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     }
 })
 
+const keyStore = vi.hoisted(() => ({ canOpen: true, canReadAgain: true }))
+
+vi.mock('@perawallet/wallet-extension-provider', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@perawallet/wallet-extension-provider')
+        >()
+    return {
+        ...actual,
+        getKeystore: () =>
+            keyStore.canOpen
+                ? actual.getKeystore()
+                : { ready: Promise.reject(new Error('cannot open')) },
+        refreshKeysFromOtherWindows: async () => {
+            if (!keyStore.canReadAgain) throw new Error('cannot read again')
+        },
+    }
+})
+
 import { server, http, HttpResponse } from '@test-utils/msw-server'
 import { render } from '@test-utils/render'
 import {
@@ -51,10 +70,14 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     clearRegistrationQueuesForTests,
+    ensureDeviceSecret,
+    forgetDeviceSecret,
+    readDeviceSecretHeader,
     useDeviceRegistration,
     useDeviceStore,
     type DeviceRegistrationRequest,
 } from '@perawallet/wallet-core-device'
+import { setDeviceSecretProvider } from '@perawallet/wallet-core-shared'
 import { useCurrenciesStore } from '@perawallet/wallet-core-currencies'
 import { useNotificationPreferences } from '@perawallet/wallet-core-messages'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
@@ -519,5 +542,85 @@ describe('Device registration', () => {
                 receive_notifications: true,
             },
         ])
+    })
+
+    it.each(['canOpen', 'canReadAgain'] as const)(
+        'updates a device that never had a secret, without the header, while the key store fails (%s)',
+        async broken => {
+            setDeviceSecretProvider(readDeviceSecretHeader)
+            const sent: { id?: string; secret: string | null }[] = []
+            server.use(
+                http.post('*/api/v4/devices/', async ({ request }) => {
+                    const { id } =
+                        (await request.json()) as DeviceRegistrationRequest
+                    const secret = request.headers.get('X-Device-Secret')
+                    sent.push({ id, secret })
+                    return HttpResponse.json({ id })
+                }),
+            )
+            useDeviceStore.getState().setDeviceID('live', 'DEV-1')
+            keyStore[broken] = false
+
+            try {
+                seedAccounts([quantumAccount])
+                renderApp()
+                await waitFor(
+                    () =>
+                        expect(
+                            useDeviceStore.getState().registeredAccounts.live,
+                        ).toHaveLength(1),
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+
+                expect(sent).toEqual([{ id: 'DEV-1', secret: null }])
+            } finally {
+                keyStore[broken] = true
+            }
+        },
+    )
+
+    it('keeps its device when a secret is made while a registration is on its way', async () => {
+        setDeviceSecretProvider(readDeviceSecretHeader)
+        const sent: { id?: string; secret: string | null }[] = []
+        server.use(
+            http.post('*/api/v4/devices/', async ({ request }) => {
+                const { id } =
+                    (await request.json()) as DeviceRegistrationRequest
+                const secret = request.headers.get('X-Device-Secret')
+                sent.push({ id, secret })
+                if (!id) return HttpResponse.json({ id: 'DEV-1' })
+                await ensureDeviceSecret('live')
+                return secret
+                    ? HttpResponse.json({ id })
+                    : HttpResponse.json({ error: 'Not found' }, { status: 404 })
+            }),
+        )
+
+        try {
+            seedAccounts([quantumAccount])
+            renderApp()
+            await waitFor(
+                () => expect(useDeviceStore.getState().deviceIDs.size).toBe(1),
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            )
+            act(() => addAccount(algo25Account))
+            await waitFor(
+                () =>
+                    expect(
+                        useDeviceStore.getState().registeredAccounts.live,
+                    ).toHaveLength(2),
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            )
+
+            const secret = await readDeviceSecretHeader('live')
+            expect(secret).toMatch(/^[0-9a-f]{64}$/)
+            expect(sent).toEqual([
+                { id: undefined, secret: null },
+                { id: 'DEV-1', secret: null },
+                { id: 'DEV-1', secret },
+            ])
+        } finally {
+            await forgetDeviceSecret('live')
+        }
     })
 })
