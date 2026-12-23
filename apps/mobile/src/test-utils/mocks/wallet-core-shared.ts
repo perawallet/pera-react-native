@@ -43,7 +43,8 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             '@packages/shared/src/utils/urls',
         )
 
-    // errors.ts imports only types, so the real one-line summary is safe to use.
+    // errors.ts only loads the side-effect-free redaction module, so the real
+    // one-line summary is safe to use.
     const { describeError } = await vi.importActual<
         typeof import('@packages/shared/src/utils/errors')
     >('@packages/shared/src/utils/errors')
