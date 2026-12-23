@@ -2540,8 +2540,7 @@
             "title": "Eşik belirle",
             "description": "Bir işlemi onaylamak için gereken minimum hesap sayısını belirlemen gerekiyor.",
             "number_of_accounts": "Hesap sayısı",
-            "required_signatures": "Eşik",
-            "exceeds_participants": "Eşik ({{threshold}}), katılımcı sayısından ({{participantCount}}) yüksek olamaz."
+            "required_signatures": "Eşik"
         },
         "before_you_create": {
             "title": "Paylaşılan hesap oluşturmadan önce",
@@ -5074,14 +5073,6 @@
             "connection_failed_title": "Bağlanılamadı",
             "signing_failed_title": "İmzalama başarısız",
             "signing_failed": "İşlem imzalanamadı. Lütfen tekrar dene.",
-            "transmission_error_title": "İletim hatası",
-            "transmission_error": "İşlemi Ledger cihazına gönderemedik. Lütfen tekrar dene.",
-            "public_key_read_failed_title": "İletim hatası",
-            "public_key_read_failed": "Ledger cihazından açık anahtarı alamadık. Lütfen tekrar dene.",
-            "network_error_title": "Bağlantı hatası",
-            "network_error": "Bir ağ hatası oluştu. Lütfen tekrar dene.",
-            "unsupported_device_title": "Desteklenmeyen cihaz",
-            "unsupported_device": "Bu Ledger cihazı desteklenmiyor.",
             "app_outdated_title": "Güncelleme gerekli",
             "app_outdated": "Güncelleme gerekli. Ledger donanım yazılımını ve {{appName}} uygulamasını en son sürüme güncelle.",
             "timeout": "Bağlantı zaman aşımına uğradı. Tekrar denemeden önce Ledger cihazının kilidinin açık, {{appName}} uygulamasının açık ve Bluetooth’un etkin olduğundan emin ol.",

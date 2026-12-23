@@ -13,7 +13,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Key } from '@algorandfoundation/keystore-core'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
-import type { Optional } from '@perawallet/wallet-core-shared'
 
 const subscribe = (listener: () => void): (() => void) => {
     const sub = getKeystoreStore().subscribe(listener)
@@ -28,12 +27,3 @@ const getKeysSnapshot = (): Key[] => getKeystoreStore().state.keys
  */
 export const useKeystoreKeys = (): Key[] =>
     useSyncExternalStore(subscribe, getKeysSnapshot, getKeysSnapshot)
-
-/**
- * React hook returning a single keystore Key by id, or undefined if not
- * present. Re-renders when that key (or any other) is added or removed.
- */
-export const useKeystoreKey = (id: Optional<string>): Optional<Key> => {
-    const keys = useKeystoreKeys()
-    return id ? keys.find(k => k.id === id) : undefined
-}

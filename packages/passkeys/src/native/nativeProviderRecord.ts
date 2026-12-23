@@ -147,9 +147,6 @@ const fromBase64Url = (value: string): string =>
 export const toNativeByteArray = (bytes: Uint8Array): number[] =>
     Array.from(bytes)
 
-export const fromNativeByteArray = (values: number[]): Uint8Array =>
-    Uint8Array.from(values)
-
 /**
  * Seals a record into the envelope the provider can decrypt.
  *

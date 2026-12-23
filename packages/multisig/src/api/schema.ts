@@ -149,8 +149,6 @@ export const markSignRequestsConfirmedRequestSchema = z.object({
     proposed_sign_request_ids: z.array(z.string()),
 })
 
-export const deleteImportInboxResponseSchema = z.void()
-
 export type MultiSigAccountResponse = z.infer<
     typeof multiSigAccountResponseSchema
 >

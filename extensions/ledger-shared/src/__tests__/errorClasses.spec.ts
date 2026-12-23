@@ -174,36 +174,6 @@ const ROWS: Record<string, Row> = {
         message: 'Ledger scan timed out: no devices',
         metadata: meta(MEDIUM, true, expected),
     },
-    LedgerSigningFailedError: {
-        ErrorClass: ledgerErrors.LedgerSigningFailedError,
-        args: ['attachSignature failed'],
-        message: 'Ledger signing failed: attachSignature failed',
-        metadata: meta(HIGH, true),
-    },
-    LedgerTransmissionError: {
-        ErrorClass: ledgerErrors.LedgerTransmissionError,
-        args: ['write failed'],
-        message: 'Ledger transmission failed: write failed',
-        metadata: meta(HIGH, true),
-    },
-    LedgerPublicKeyReadError: {
-        ErrorClass: ledgerErrors.LedgerPublicKeyReadError,
-        args: [],
-        message: 'Failed to read public key from Ledger device',
-        metadata: meta(HIGH, true),
-    },
-    LedgerNetworkError: {
-        ErrorClass: ledgerErrors.LedgerNetworkError,
-        args: [],
-        message: 'Network error during Ledger operation',
-        metadata: meta(MEDIUM, true, expected),
-    },
-    LedgerUnsupportedDeviceError: {
-        ErrorClass: ledgerErrors.LedgerUnsupportedDeviceError,
-        args: [],
-        message: 'This Ledger device is not supported',
-        metadata: meta(HIGH, false, expected),
-    },
     LedgerAppOutdatedError: {
         ErrorClass: ledgerErrors.LedgerAppOutdatedError,
         args: [],

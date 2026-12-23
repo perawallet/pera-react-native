@@ -24,7 +24,6 @@ import {
 import {
     PasskeyAutofillBootstrapError,
     PasskeyAutofillUnavailableError,
-    PasskeyKeyNotFoundError,
 } from '../errors'
 
 describe('passkey error taxonomy', () => {
@@ -51,15 +50,6 @@ describe('passkey error taxonomy', () => {
         expect(error).toBeInstanceOf(AppError)
         expect(error.name).toBe('PasskeyAutofillUnavailableError')
         expect(error.metadata.recoverable).toBe(false)
-    })
-
-    it('keeps the missing key id on PasskeyKeyNotFoundError', () => {
-        const error = new PasskeyKeyNotFoundError('key-1')
-
-        expect(error).toBeInstanceOf(AppError)
-        expect(error.name).toBe('PasskeyKeyNotFoundError')
-        expect(error.keyId).toBe('key-1')
-        expect(error.metadata.category).toBe(ErrorCategory.KMS)
     })
 
     it('groups a failed bootstrap step under its own report code', () => {

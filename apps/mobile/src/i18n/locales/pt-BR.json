@@ -2543,8 +2543,7 @@
             "title": "Definir um limiar",
             "description": "Você precisa definir o número mínimo de contas necessárias para confirmar uma transação.",
             "number_of_accounts": "Número de contas",
-            "required_signatures": "Limiar",
-            "exceeds_participants": "O limiar ({{threshold}}) não pode ser maior que o número de participantes ({{participantCount}})."
+            "required_signatures": "Limiar"
         },
         "before_you_create": {
             "title": "Antes de criar uma conta compartilhada",
@@ -5101,14 +5100,6 @@
             "connection_failed_title": "Não foi possível conectar",
             "signing_failed_title": "Falha na assinatura",
             "signing_failed": "Não foi possível assinar a transação. Tente novamente.",
-            "transmission_error_title": "Erro de transmissão",
-            "transmission_error": "Não conseguimos enviar a transação para o dispositivo Ledger. Tente novamente.",
-            "public_key_read_failed_title": "Erro de transmissão",
-            "public_key_read_failed": "Não conseguimos receber a chave pública do seu dispositivo Ledger. Tente novamente.",
-            "network_error_title": "Erro de conexão",
-            "network_error": "Ocorreu um erro de rede. Tente novamente.",
-            "unsupported_device_title": "Dispositivo não compatível",
-            "unsupported_device": "Este dispositivo Ledger não é compatível.",
             "app_outdated_title": "Atualização necessária",
             "app_outdated": "Atualização necessária. Atualize o firmware do seu Ledger e o app {{appName}} para a versão mais recente.",
             "timeout": "Tempo de conexão esgotado. Antes de tentar novamente, verifique se o seu Ledger está desbloqueado, se o app {{appName}} está aberto e se o Bluetooth está ativado.",

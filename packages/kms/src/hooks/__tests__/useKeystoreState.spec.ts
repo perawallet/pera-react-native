@@ -49,7 +49,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystoreStore: () => keystoreStore,
 }))
 
-import { useKeystoreKeys, useKeystoreKey } from '../useKeystoreState'
+import { useKeystoreKeys } from '../useKeystoreState'
 
 const makeKey = (id: string, type: string = 'hd-root-key'): Key =>
     ({
@@ -93,25 +93,5 @@ describe('useKeystoreState', () => {
         })
 
         expect(result.current.map(k => k.id)).toEqual(['a', 'b'])
-    })
-
-    test('useKeystoreKey returns the matching Key', () => {
-        keystoreStore.setState(s => ({
-            ...s,
-            keys: [makeKey('a'), makeKey('b')],
-        }))
-
-        const { result } = renderHook(() => useKeystoreKey('b'))
-        expect(result.current?.id).toBe('b')
-    })
-
-    test('useKeystoreKey returns undefined when id is missing or absent', () => {
-        keystoreStore.setState(s => ({ ...s, keys: [makeKey('a')] }))
-
-        const { result: missing } = renderHook(() => useKeystoreKey('z'))
-        expect(missing.current).toBeUndefined()
-
-        const { result: noId } = renderHook(() => useKeystoreKey(undefined))
-        expect(noId.current).toBeUndefined()
     })
 })

@@ -16,11 +16,9 @@ import type { Optional } from '@perawallet/wallet-core-shared'
 import { areEvmAddressesEqual } from '../accounts/address-codec'
 import { decodeParametersExactly } from './read-function'
 
-// Recipient aliases V4 resolves itself: the caller that unlocked, and the contract.
+// Recipient alias V4 resolves itself: the caller that unlocked.
 export const V4_MSG_SENDER: Address =
     '0x0000000000000000000000000000000000000001'
-export const V4_ADDRESS_THIS: Address =
-    '0x0000000000000000000000000000000000000002'
 
 // An amount of 0 means "the open delta": whatever the pool manager says is owed.
 export const V4_OPEN_DELTA = 0n

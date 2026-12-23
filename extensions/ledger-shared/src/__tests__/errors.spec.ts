@@ -31,17 +31,12 @@ import {
     LedgerDevicePickerUnavailableError,
     LedgerDisconnectedError,
     LedgerLocationServicesDisabledError,
-    LedgerNetworkError,
     LedgerNoAccountsFoundError,
     LedgerPermissionDeniedError,
     LedgerProviderNotFoundError,
-    LedgerPublicKeyReadError,
     LedgerScanTimeoutError,
     LedgerSigningError,
-    LedgerSigningFailedError,
     LedgerTimeoutError,
-    LedgerTransmissionError,
-    LedgerUnsupportedDeviceError,
     LedgerUsbMultipleDevicesError,
     LedgerUsbNoDeviceError,
     LedgerUserRejectedError,
@@ -317,40 +312,6 @@ describe('new typed Ledger errors', () => {
         expect(error.metadata.retryable).toBe(true)
     })
 
-    it('LedgerSigningFailedError wraps a cause', () => {
-        const cause = new Error('underlying SDK error')
-        const error = new LedgerSigningFailedError(
-            'attachSignature failed',
-            cause,
-        )
-        expect(error.originalError).toBe(cause)
-        expect(error.metadata.retryable).toBe(true)
-    })
-
-    it('LedgerTransmissionError indicates a write characteristic failure', () => {
-        const error = new LedgerTransmissionError('write characteristic failed')
-        expect(error.message).toContain('write')
-        expect(error.metadata.retryable).toBe(true)
-    })
-
-    it('LedgerPublicKeyReadError represents a public-key read failure', () => {
-        const error = new LedgerPublicKeyReadError()
-        expect(error.message.toLowerCase()).toContain('public key')
-        expect(error.metadata.retryable).toBe(true)
-    })
-
-    it('LedgerNetworkError represents an indexer/network failure', () => {
-        const error = new LedgerNetworkError()
-        expect(error.message.toLowerCase()).toContain('network')
-        expect(error.metadata.retryable).toBe(true)
-    })
-
-    it('LedgerUnsupportedDeviceError is not retryable', () => {
-        const error = new LedgerUnsupportedDeviceError()
-        expect(error.message.toLowerCase()).toContain('not supported')
-        expect(error.metadata.retryable).toBe(false)
-    })
-
     it('LedgerDeviceNotFoundError is retryable — powering the device on fixes it', () => {
         const error = new LedgerDeviceNotFoundError()
         expect(error.message.toLowerCase()).toContain('reached')
@@ -390,7 +351,6 @@ describe('expected-error classification', () => {
             new LedgerLocationServicesDisabledError(),
         ],
         ['LedgerConnectionError', new LedgerConnectionError('offline')],
-        ['LedgerNetworkError', new LedgerNetworkError()],
         ['LedgerUsbNoDeviceError', new LedgerUsbNoDeviceError()],
         ['LedgerAppOutdatedError', new LedgerAppOutdatedError()],
         [
@@ -398,7 +358,6 @@ describe('expected-error classification', () => {
             new LedgerBlindSigningRequiredError(),
         ],
         ['LedgerNoAccountsFoundError', new LedgerNoAccountsFoundError()],
-        ['LedgerUnsupportedDeviceError', new LedgerUnsupportedDeviceError()],
     ]
 
     const REPORTABLE: Array<[string, AppError]> = [
@@ -407,9 +366,6 @@ describe('expected-error classification', () => {
             new LedgerAddressMismatchError('a', 'b'),
         ],
         ['LedgerSigningError', new LedgerSigningError('failed')],
-        ['LedgerSigningFailedError', new LedgerSigningFailedError('failed')],
-        ['LedgerTransmissionError', new LedgerTransmissionError('failed')],
-        ['LedgerPublicKeyReadError', new LedgerPublicKeyReadError()],
         [
             'LedgerProviderNotFoundError',
             new LedgerProviderNotFoundError('no provider'),

@@ -12,7 +12,6 @@
 
 import { describe, it, expect, onTestFinished, vi } from 'vitest'
 import {
-    fromNativeByteArray,
     openNativeProviderRecord,
     sealNativeProviderRecord,
     toNativeByteArray,
@@ -123,10 +122,7 @@ describe('native credential-provider record contract', () => {
             sealed,
         )) as { privateKey: number[] }
 
-        expect(Array.isArray(opened.privateKey)).toBe(true)
-        expect(fromNativeByteArray(opened.privateKey)).toEqual(
-            Uint8Array.from([1, 2, 255]),
-        )
+        expect(opened.privateKey).toEqual([1, 2, 255])
     })
 
     it('rejects a canary.14 envelope rather than returning it as a record', async () => {

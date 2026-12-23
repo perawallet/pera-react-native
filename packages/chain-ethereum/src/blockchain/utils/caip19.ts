@@ -101,16 +101,6 @@ export const eip155ChainIdOfNetwork = (
     return nativeRef?.kind === 'evm' ? nativeRef.eip155ChainId : undefined
 }
 
-export const networkIdOf = (
-    chain: EvmChain,
-    eip155ChainId: number,
-): Optional<NetworkId> =>
-    chain.descriptor.networks.find(
-        n =>
-            n.nativeRef.kind === 'evm' &&
-            n.nativeRef.eip155ChainId === eip155ChainId,
-    )?.id
-
 export const eip155ChainIdOf = (scope: ChainScope, chain: EvmChain): number => {
     const eip155ChainId = eip155ChainIdOfNetwork(chain, scope.networkId)
     if (scope.chainId !== chain.row.id || eip155ChainId === undefined) {

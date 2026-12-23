@@ -106,7 +106,6 @@ export {
 
 export {
     setPendingImportMnemonic,
-    clearPendingImportMnemonic,
     consumePendingImportMnemonic,
     usePendingImportMnemonicStore,
 } from './store'

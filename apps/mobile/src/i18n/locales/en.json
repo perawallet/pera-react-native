@@ -2540,8 +2540,7 @@
             "title": "Set a Threshold",
             "description": "You need to set the minimum number of accounts required to confirm a transaction.",
             "number_of_accounts": "Number of accounts",
-            "required_signatures": "Threshold",
-            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}})."
+            "required_signatures": "Threshold"
         },
         "before_you_create": {
             "title": "Before You Create a Shared Account",
@@ -5074,14 +5073,6 @@
             "connection_failed_title": "Couldn't connect",
             "signing_failed_title": "Signing failed",
             "signing_failed": "Failed to sign transaction. Please try again.",
-            "transmission_error_title": "Transmission error",
-            "transmission_error": "We were unable to send the transaction to the Ledger device. Please try again.",
-            "public_key_read_failed_title": "Transmission error",
-            "public_key_read_failed": "We were unable to receive the public key from your Ledger device. Please try again.",
-            "network_error_title": "Connection error",
-            "network_error": "A network error occurred. Please try again.",
-            "unsupported_device_title": "Unsupported device",
-            "unsupported_device": "This Ledger device is not supported.",
             "app_outdated_title": "Update required",
             "app_outdated": "Update required. Please update your Ledger firmware and the {{appName}} app to the latest version.",
             "timeout": "Connection timed out. Ensure your Ledger is unlocked, the {{appName}} app is open, and Bluetooth is enabled before trying again.",

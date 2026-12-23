@@ -19,13 +19,6 @@ export const AlgorandWalletConnectChainId = {
     all: 4160,
 } as const
 
-export const AlgorandChain = {
-    416_001: 'mainnet',
-    416_002: 'testnet',
-    416_003: 'betanet',
-    4160: 'all',
-}
-
 export const AlgorandPermission = {
     ACCOUNT_PERMISSION: 'algo_getAccounts',
     TX_PERMISSION: 'algo_signTxn',

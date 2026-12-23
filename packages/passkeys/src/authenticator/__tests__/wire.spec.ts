@@ -16,12 +16,10 @@ import {
     bufferSourceToBytes,
     bytesToB64url,
     deserializeCreateOptions,
-    deserializeCredential,
     deserializeGetOptions,
     serializeCreateOptions,
     serializeCredential,
     serializeGetOptions,
-    type RawCredential,
 } from '../wire'
 
 // A known 32-byte challenge and its independently-computed base64url form
@@ -161,42 +159,55 @@ describe('serializeGetOptions / deserializeGetOptions', () => {
     })
 })
 
-describe('serializeCredential / deserializeCredential', () => {
-    it('round-trips an attestation (create) credential: rawId, response.clientDataJSON, response.attestationObject', () => {
-        const raw: RawCredential = {
-            id: Uint8Array.from([1, 2, 3, 4]),
-            type: 'public-key',
-            response: {
-                clientDataJSON: Uint8Array.from([10, 11]),
-                attestationObject: Uint8Array.from([20, 21, 22]),
-            },
-        }
+describe('serializeCredential', () => {
+    it('writes an attestation (create) credential as base64url', () => {
+        const id = bytesToB64url(Uint8Array.from([1, 2, 3, 4]))
 
-        const serialized = serializeCredential(raw)
         // id and rawId are the same base64url string, per the WebAuthn spec's
         // `credential.id === base64url(credential.rawId)` invariant.
-        expect(serialized.id).toBe(serialized.rawId)
-        expect('attestationObject' in serialized.response).toBe(true)
-
-        const roundTripped = deserializeCredential(serialized)
-        expect(Array.from(roundTripped.id)).toEqual([1, 2, 3, 4])
-        expect(roundTripped.response).toEqual(raw.response)
-    })
-
-    it('round-trips an assertion (get) credential, including a null userHandle', () => {
-        const raw: RawCredential = {
-            id: Uint8Array.from([5, 6]),
+        expect(
+            serializeCredential({
+                id: Uint8Array.from([1, 2, 3, 4]),
+                type: 'public-key',
+                response: {
+                    clientDataJSON: Uint8Array.from([10, 11]),
+                    attestationObject: Uint8Array.from([20, 21, 22]),
+                },
+            }),
+        ).toEqual({
+            id,
+            rawId: id,
             type: 'public-key',
             response: {
-                clientDataJSON: Uint8Array.from([30]),
-                authenticatorData: Uint8Array.from([31, 32]),
-                signature: Uint8Array.from([33, 34, 35]),
-                userHandle: null,
+                clientDataJSON: bytesToB64url(Uint8Array.from([10, 11])),
+                attestationObject: bytesToB64url(Uint8Array.from([20, 21, 22])),
             },
-        }
-
-        const roundTripped = deserializeCredential(serializeCredential(raw))
-
-        expect(roundTripped.response).toEqual(raw.response)
+        })
     })
+
+    it.each([
+        [null, null],
+        [Uint8Array.from([36]), bytesToB64url(Uint8Array.from([36]))],
+    ])(
+        'writes an assertion (get) credential with user handle %s',
+        (userHandle, expected) => {
+            const { response } = serializeCredential({
+                id: Uint8Array.from([5, 6]),
+                type: 'public-key',
+                response: {
+                    clientDataJSON: Uint8Array.from([30]),
+                    authenticatorData: Uint8Array.from([31, 32]),
+                    signature: Uint8Array.from([33, 34, 35]),
+                    userHandle,
+                },
+            })
+
+            expect(response).toEqual({
+                clientDataJSON: bytesToB64url(Uint8Array.from([30])),
+                authenticatorData: bytesToB64url(Uint8Array.from([31, 32])),
+                signature: bytesToB64url(Uint8Array.from([33, 34, 35])),
+                userHandle: expected,
+            })
+        },
+    )
 })

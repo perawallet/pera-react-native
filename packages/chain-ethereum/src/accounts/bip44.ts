@@ -12,15 +12,10 @@
 
 import {
     assertBip44PathMatches,
-    parseBip44Path,
-    type Bip44Coordinates,
     type HdIndex,
 } from '@perawallet/wallet-core-accounts'
 
 export const ETHEREUM_COIN_TYPE = 60
-
-export const parseEthereumBip44Path = (hdPath: string): Bip44Coordinates =>
-    parseBip44Path(hdPath, ETHEREUM_COIN_TYPE)
 
 export const assertEthereumBip44PathMatches = (
     hdPath: string,

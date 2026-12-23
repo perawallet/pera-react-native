@@ -49,7 +49,6 @@ export {
     hdDiscoveryChains,
     hdHolderAt,
     isEnabledByDefault,
-    nextChainPosition,
     preferDefaultChain,
     reachesOtherChainFamilies,
     seedMintableScheme,

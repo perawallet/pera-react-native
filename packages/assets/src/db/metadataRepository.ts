@@ -395,33 +395,6 @@ export async function getAssetById({
     return results[0] ?? null
 }
 
-type GetAssetPeraMetadataParams = {
-    db?: Database
-    assetId: string
-    scope: ChainScope
-}
-
-export async function getAssetPeraMetadata({
-    db = getDatabase(),
-    assetId,
-    scope,
-}: GetAssetPeraMetadataParams): Promise<Nullable<PeraAssetMetadata>> {
-    const scopeKey = toScopeKey(scope)
-    const rows = await db
-        .select({ peraMetadataJson: AssetsPeraSchema.peraMetadataJson })
-        .from(AssetsPeraSchema)
-        .where(
-            and(
-                eq(AssetsPeraSchema.assetId, assetId),
-                eq(AssetsPeraSchema.scope, scopeKey),
-            ),
-        )
-        .all()
-
-    if (!rows[0]?.peraMetadataJson) return null
-    return JSON.parse(rows[0].peraMetadataJson) as PeraAssetMetadata
-}
-
 type UpdateAssetPeraMetadataParams = {
     db?: Database
     assetId: string

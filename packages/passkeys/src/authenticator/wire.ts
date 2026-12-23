@@ -131,10 +131,6 @@ const isRawAssertionResponse = (
     response: RawAttestationResponse | RawAssertionResponse,
 ): response is RawAssertionResponse => 'authenticatorData' in response
 
-const isSerializedAssertionResponse = (
-    response: SerializedAttestationResponse | SerializedAssertionResponse,
-): response is SerializedAssertionResponse => 'authenticatorData' in response
-
 const serializeDescriptor = (
     descriptor: PublicKeyCredentialDescriptor,
 ): SerializedPublicKeyCredentialDescriptor => ({
@@ -275,28 +271,3 @@ export const serializeCredential = (
               },
     }
 }
-
-/** Reconstructs an in-memory credential (real bytes) from the wire shape. */
-export const deserializeCredential = (
-    serialized: SerializedCredential,
-): RawCredential => ({
-    id: b64urlToBytes(serialized.id),
-    type: 'public-key',
-    response: isSerializedAssertionResponse(serialized.response)
-        ? {
-              clientDataJSON: b64urlToBytes(serialized.response.clientDataJSON),
-              authenticatorData: b64urlToBytes(
-                  serialized.response.authenticatorData,
-              ),
-              signature: b64urlToBytes(serialized.response.signature),
-              userHandle: serialized.response.userHandle
-                  ? b64urlToBytes(serialized.response.userHandle)
-                  : null,
-          }
-        : {
-              clientDataJSON: b64urlToBytes(serialized.response.clientDataJSON),
-              attestationObject: b64urlToBytes(
-                  serialized.response.attestationObject,
-              ),
-          },
-})

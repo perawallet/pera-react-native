@@ -13,7 +13,6 @@
 import { describe, it, expect } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
-    algosToMicroAlgos,
     algosToMicroAlgosBigInt,
     baseUnitsToDisplayUnits,
     displayUnitsToBaseUnits,
@@ -142,10 +141,6 @@ describe('uint256 amounts', () => {
 describe('ALGO conversions', () => {
     it('microAlgosToAlgos uses 6 decimals', () => {
         expect(microAlgosToAlgos(100_000n).toString()).toBe('0.1')
-    })
-
-    it('algosToMicroAlgos uses 6 decimals', () => {
-        expect(algosToMicroAlgos('0.001').toString()).toBe('1000')
     })
 
     it('algosToMicroAlgosBigInt round-trips microAlgosToAlgos', () => {

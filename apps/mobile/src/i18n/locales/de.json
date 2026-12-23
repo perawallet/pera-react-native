@@ -2532,8 +2532,7 @@
             "title": "Schwellenwert festlegen",
             "description": "Du musst die Mindestanzahl an Konten festlegen, die zur Bestätigung einer Transaktion erforderlich sind.",
             "number_of_accounts": "Anzahl der Konten",
-            "required_signatures": "Schwellenwert",
-            "exceeds_participants": "Der Schwellenwert ({{threshold}}) darf nicht höher sein als die Anzahl der Teilnehmer ({{participantCount}})."
+            "required_signatures": "Schwellenwert"
         },
         "before_you_create": {
             "title": "Bevor du ein Gemeinschafts\u00ADkonto erstellst",
@@ -5066,14 +5065,6 @@
             "connection_failed_title": "Verbindung fehlgeschlagen",
             "signing_failed_title": "Signieren fehlgeschlagen",
             "signing_failed": "Transaktion konnte nicht signiert werden. Bitte versuche es erneut.",
-            "transmission_error_title": "Übertragungs\u00ADfehler",
-            "transmission_error": "Die Transaktion konnte nicht an das Ledger-Gerät gesendet werden. Bitte versuche es erneut.",
-            "public_key_read_failed_title": "Übertragungs\u00ADfehler",
-            "public_key_read_failed": "Der öffentliche Schlüssel konnte nicht von deinem Ledger-Gerät empfangen werden. Bitte versuche es erneut.",
-            "network_error_title": "Verbindungsfehler",
-            "network_error": "Ein Netzwerkfehler ist aufgetreten. Bitte versuche es erneut.",
-            "unsupported_device_title": "Nicht unterstütztes Gerät",
-            "unsupported_device": "Dieses Ledger-Gerät wird nicht unterstützt.",
             "app_outdated_title": "Update erforderlich",
             "app_outdated": "Update erforderlich. Aktualisiere die Firmware deines Ledger und die {{appName}}-App auf die neueste Version.",
             "timeout": "Zeit\u00ADüberschreitung bei der Verbindung. Stelle sicher, dass dein Ledger entsperrt ist, die {{appName}}-App geöffnet ist und Bluetooth aktiviert ist, bevor du es erneut versuchst.",

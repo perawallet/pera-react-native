@@ -12,7 +12,6 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
-    clearPendingImportMnemonic,
     consumePendingImportMnemonic,
     setPendingImportMnemonic,
     usePendingImportMnemonicStore,
@@ -135,12 +134,12 @@ describe('pendingImportMnemonic store', () => {
         expect(consumePendingImportMnemonic()).toBeNull()
     })
 
-    it('clear zeroes and removes a pending phrase without returning it', () => {
+    it('reset zeroes and removes a pending phrase without returning it', () => {
         setPendingImportMnemonic(VALID_MNEMONIC)
         const retained =
             usePendingImportMnemonicStore.getState().pendingIndices!
 
-        clearPendingImportMnemonic()
+        usePendingImportMnemonicStore.getState().resetState()
 
         expect(retained.every(value => value === 0)).toBe(true)
         expect(

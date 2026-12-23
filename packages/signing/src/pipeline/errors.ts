@@ -122,14 +122,6 @@ export class NoLocalParticipantsError extends PipelineError {
     }
 }
 
-export class SourceError extends PipelineError {
-    constructor(message: string, originalError?: Error) {
-        super(`Failed to get signable data: ${message}`, originalError, {
-            retryable: true,
-        })
-    }
-}
-
 export class AnalysisError extends PipelineError {
     constructor(message: string, originalError?: Error) {
         super(`Analysis failed: ${message}`, originalError, {

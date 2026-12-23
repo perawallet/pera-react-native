@@ -319,7 +319,6 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isNotFoundError: () => false,
         isChainRefusedError: () => false,
         isDeviceAttestationRefusedError: () => false,
-        uint64IdToNumber: (id: string | number) => Number(id),
         baseUnitsToDisplayUnits,
         displayUnitsToBaseUnits,
     }

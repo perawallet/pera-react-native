@@ -37,9 +37,6 @@ export { migrations } from './migrations'
 export {
     decimalColumn,
     decimalJsonColumn,
-    decimalSum,
-    decimalMax,
-    decimalMin,
     parseDecimalJson,
     stringifyDecimalJson,
 } from './columns'

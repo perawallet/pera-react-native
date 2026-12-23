@@ -18,7 +18,6 @@ import type {
 import {
     deleteAssets,
     getAssetById,
-    getAssetPeraMetadata,
     getAssetsByIds,
     updateAssetPeraMetadata,
     upsertAssets,
@@ -63,9 +62,6 @@ describe('assets repositories take a ChainScope', () => {
             ScopeOf<typeof getAssetsByIds>
         >().toEqualTypeOf<ChainScope>()
         expectTypeOf<ScopeOf<typeof getAssetById>>().toEqualTypeOf<ChainScope>()
-        expectTypeOf<
-            ScopeOf<typeof getAssetPeraMetadata>
-        >().toEqualTypeOf<ChainScope>()
         expectTypeOf<
             ScopeOf<typeof updateAssetPeraMetadata>
         >().toEqualTypeOf<ChainScope>()

@@ -19,7 +19,6 @@ import {
     fromCaip19,
     InvalidCaip19Error,
     isEvmNftAssetId,
-    networkIdOf,
     parseEvmNftAssetId,
     toCaip19,
     toEvmNftAssetId,
@@ -75,16 +74,6 @@ describe('eip155ChainIdOfNetwork', () => {
         [undefined, undefined],
     ])('maps %s to %s', (networkId, expected) => {
         expect(eip155ChainIdOfNetwork(ETHEREUM, networkId)).toBe(expected)
-    })
-})
-
-describe('networkIdOf', () => {
-    it.each([
-        [1, 'mainnet'],
-        [11_155_111, 'sepolia'],
-        [137, undefined],
-    ])('maps %s to %s', (eip155ChainId, expected) => {
-        expect(networkIdOf(ETHEREUM, eip155ChainId)).toBe(expected)
     })
 })
 

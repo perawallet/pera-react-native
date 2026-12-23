@@ -21,7 +21,6 @@ import {
     CannotSignError,
     MAX_TRANSACTION_SIGN_REQUESTS,
     NoLocalParticipantsError,
-    SourceError,
     StaleSignRequestError,
     TransportError,
     UserCancelledError,
@@ -363,14 +362,12 @@ describe('algorandDappRequestAdapter', () => {
         it('withholds errors that wrap third-party text or held addresses', () => {
             const withheld = [
                 new TransportError('x').name,
-                new SourceError('x').name,
                 new CannotSignError('addr').name,
                 new NoLocalParticipantsError('addr').name,
             ]
 
             expect(withheld).toEqual([
                 'TransportError',
-                'SourceError',
                 'CannotSignError',
                 'NoLocalParticipantsError',
             ])
