@@ -18,7 +18,10 @@ import {
     PeraAssetVerificationTier,
 } from '@perawallet/wallet-core-assets'
 import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
-import { holdsOnlyAcceptedAssets, receivesUnaskedAssets } from '../chainProtocol'
+import {
+    holdsOnlyAcceptedAssets,
+    receivesUnaskedAssets,
+} from '../chainProtocol'
 import { useHiddenTokensStore } from '../store/hiddenTokens'
 import { useKeptTokensStore } from '../store/keptTokens'
 import { assetIdsIn, type TokenSets } from '../store/tokenSets'
@@ -32,7 +35,8 @@ const inTokenSetsSql = (
 ): SQL => {
     const matches = sources.flatMap(({ address, scope }) => {
         const assetIds = assetIdsIn(sets, address, scope)
-        if (assetIds.length === 0 || holdsOnlyAcceptedAssets(scope.chainId)) return []
+        if (assetIds.length === 0 || holdsOnlyAcceptedAssets(scope.chainId))
+            return []
         return and(
             eq(AccountAssetHoldingsSchema.accountAddress, address),
             eq(AccountAssetHoldingsSchema.scope, toScopeKey(scope)),

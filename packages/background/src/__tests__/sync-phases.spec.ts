@@ -406,9 +406,9 @@ describe('sync phases', () => {
         })
 
         it('falls back to the signal cursor when no fetch observed one', () => {
-            expect(resolveCheckpointCursor([fulfilled(syncResult())], 200)).toBe(
-                200,
-            )
+            expect(
+                resolveCheckpointCursor([fulfilled(syncResult())], 200),
+            ).toBe(200)
         })
 
         it('freezes on any rejected fetch', () => {
