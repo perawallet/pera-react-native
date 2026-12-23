@@ -43,6 +43,7 @@ import { useMultisigSignRequestDecline } from '../../hooks/useMultisigSignReques
 import { usePendingSignaturesSheetStore } from '../../stores/usePendingSignaturesSheetStore'
 import { buildMultisigCosignRequest } from '../../utils/buildMultisigCosignRequest'
 import { buildSignerRows, type SignerRow } from '../../utils/buildSignerRows'
+import { failureRecoveryMs } from '../../utils/failureRecovery'
 import { getInFlightCosignAddresses } from '../../utils/getInFlightCosignAddresses'
 import { getLocalUnsignedSigners } from '../../utils/getLocalUnsignedSigners'
 import {
@@ -99,14 +100,6 @@ export type UsePendingSignaturesContentResult = {
      */
     disableOtherSignersForDraft: boolean
 }
-
-/**
- * How long a `failed` request keeps polling before the failure banner commits.
- * The backend owns async submission and can briefly report `failed` for a
- * transaction that actually landed, so a later `confirmed` supersedes it. The
- * native apps never surface this transient state at all.
- */
-export const FAILED_RECOVERY_WINDOW_MS = 30_000
 
 const FAILURE_BANNER_KEY_BY_STATUS: Partial<
     Record<SignRequestStatus, I18nKey>
@@ -194,6 +187,7 @@ export const usePendingSignaturesContent =
 
         // Measured from the FIRST `failed`, not reset per poll — the dependency
         // is the `status` string, which is stable across identical polls.
+        const recoveryMs = signRequest ? failureRecoveryMs(signRequest) : 0
         useEffect(() => {
             if (status !== 'failed') {
                 setIsFailedRecoveryExpired(false)
@@ -201,13 +195,13 @@ export const usePendingSignaturesContent =
             }
             const timer = setTimeout(
                 () => setIsFailedRecoveryExpired(true),
-                FAILED_RECOVERY_WINDOW_MS,
+                recoveryMs,
             )
             return () => clearTimeout(timer)
-        }, [status])
+        }, [status, recoveryMs])
 
         const isFailureWithinRecoveryWindow =
-            status === 'failed' && !isFailedRecoveryExpired
+            status === 'failed' && recoveryMs > 0 && !isFailedRecoveryExpired
 
         // Complete signatures the wallet could not hand back to the dApp, with
         // no client action left to move the record (see

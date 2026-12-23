@@ -15,6 +15,7 @@ export {
     chainIdOfJointAccount,
     chainIdOfMultisigSignRequest,
 } from './chainIdOfJointAccount'
+export { FAILED_RECOVERY_WINDOW_MS, failureRecoveryMs } from './failureRecovery'
 export { buildSignerRows, type SignerRow } from './buildSignerRows'
 export { getInFlightCosignAddresses } from './getInFlightCosignAddresses'
 export { getLocalUnsignedSigners } from './getLocalUnsignedSigners'

@@ -40,9 +40,14 @@ vi.mock('@perawallet/wallet-core-multisig', async importOriginal => {
             useSignRequestDetailQueryMock(...(args as [])),
     }
 })
-vi.mock('@modules/multisig', () => ({
+vi.mock('@modules/multisig', async () => ({
     getSignedResponseCount: ({ transactionLists }: MultisigSignRequest) =>
         transactionLists[0]?.responses.length ?? 0,
+    failureRecoveryMs: (
+        await vi.importActual<
+            typeof import('@modules/multisig/utils/failureRecovery')
+        >('@modules/multisig/utils/failureRecovery')
+    ).failureRecoveryMs,
 }))
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const actual =
@@ -82,6 +87,7 @@ const render = (item: ReturnType<typeof buildItem>) =>
 describe('useMultisigSignInboxItem', () => {
     beforeEach(() => {
         vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-05-06T09:30:00Z'))
         useSignRequestDetailQueryMock.mockReset()
         useSignRequestDetailQueryMock.mockReturnValue({ data: undefined })
     })
@@ -115,6 +121,17 @@ describe('useMultisigSignInboxItem', () => {
                 signRequestId: 'sr-1',
                 pollWhileFailed: true,
             }),
+        )
+    })
+
+    it('shows a request that failed long ago as failed right away', () => {
+        vi.setSystemTime(new Date('2026-05-08T09:00:00Z'))
+
+        const { result } = render(buildItem('failed'))
+
+        expect(result.current.isFailure).toBe(true)
+        expect(useSignRequestDetailQueryMock).toHaveBeenCalledWith(
+            expect.objectContaining({ enabled: false }),
         )
     })
 
