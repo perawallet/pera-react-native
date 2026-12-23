@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
         confirmWatchAsset: vi.fn(),
         useSigningEvent: vi.fn(),
         markConnectionRequestApproved: vi.fn(async () => undefined),
+        reportAnswer: vi.fn(),
     }
 })
 
@@ -54,6 +55,10 @@ vi.mock('@perawallet/wallet-core-signing', () => ({
     isSignRequestPending: vi.fn(),
     isSignRequestPastApproval: vi.fn(),
     GenesisHashMismatchError: mocks.GenesisHashMismatchError,
+}))
+
+vi.mock('@modules/signing', () => ({
+    useReportSigningOutcome: () => ({ reportAnswer: mocks.reportAnswer }),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -136,6 +141,7 @@ describe('useSignRequestApprovalScreen', () => {
 
     beforeEach(() => {
         mocks.useDappRequest.mockReset()
+        mocks.reportAnswer.mockReset()
         mocks.enqueue.mockReset()
         mocks.addSignRequest.mockReset()
         mocks.useSigningRequest.mockReset()
@@ -512,6 +518,10 @@ describe('useSignRequestApprovalScreen', () => {
                     true,
                 )
                 expect(closeSpy).not.toHaveBeenCalled()
+                // Before the close, which would cut the event off.
+                expect(mocks.reportAnswer.mock.calls).toEqual([
+                    ['connection-1', 'approved'],
+                ])
 
                 await vi.advanceTimersByTimeAsync(
                     APPROVAL_SUCCESS_CLOSE_DELAY_MS,
@@ -540,6 +550,9 @@ describe('useSignRequestApprovalScreen', () => {
                 })
 
                 expect(outcome.status).toBe('failed')
+                expect(mocks.reportAnswer.mock.calls).toEqual([
+                    ['connection-1', 'failed'],
+                ])
                 expect(result.current.error).toBe('errors.general.title')
                 expect(closeSpy).not.toHaveBeenCalled()
             })
@@ -586,6 +599,9 @@ describe('useSignRequestApprovalScreen', () => {
                     signed: [],
                 }),
             ).rejects.toThrow('unknown request')
+            expect(mocks.reportAnswer.mock.calls).toEqual([
+                ['connection-1', 'failed'],
+            ])
 
             expect(closeSpy).not.toHaveBeenCalled()
         })

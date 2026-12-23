@@ -42,12 +42,6 @@ vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheet: () => ({ request: mockRequestBottomSheet }),
 }))
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    ...(await vi.importActual<object>('@analytics/events/metadata-keys')),
-    trackEvent: vi.fn(),
-}))
-
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-accounts')

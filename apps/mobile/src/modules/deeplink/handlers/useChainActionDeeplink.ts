@@ -45,9 +45,10 @@ import {
 import { useDeeplinkErrorHandler } from './useDeeplinkErrorHandler'
 import { DeeplinkTimeoutError } from './timeout'
 
+/** False when nothing was queued for signing; the error is shown. */
 export type ChainActionDeeplinkHandler = (
     data: ChainActionDeeplink,
-) => Promise<void>
+) => Promise<boolean>
 
 const PARSED_TYPE = DeeplinkType.CHAIN_ACTION
 
@@ -127,7 +128,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                         chain: getChainDescriptor(target.chainId).displayName,
                     },
                 })
-                return
+                return false
             }
 
             const scope = getSelectedScope(target.chainId)
@@ -138,7 +139,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                     parsedType: PARSED_TYPE,
                     error: 'Invalid sender address',
                 })
-                return
+                return false
             }
 
             // Preflight signing eligibility before queueing — otherwise the
@@ -157,7 +158,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                     parsedType: PARSED_TYPE,
                     error: ineligible.reason,
                 })
-                return
+                return false
             }
 
             // The dispatcher refuses this first; kept here because the txn is
@@ -175,7 +176,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                             )?.displayName ?? target.networkId,
                     },
                 })
-                return
+                return false
             }
 
             try {
@@ -218,6 +219,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                                     : undefined,
                         }),
                 })
+                return true
             } catch (error) {
                 if (error instanceof ChainActionBuildError) {
                     showError({
@@ -226,7 +228,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                         parsedType: PARSED_TYPE,
                         error: error.message,
                     })
-                    return
+                    return false
                 }
                 logger.error('[deeplink/chain-action] failed', { error })
                 showError({
@@ -235,6 +237,7 @@ export const useChainActionDeeplink = (): ChainActionDeeplinkHandler => {
                     parsedType: PARSED_TYPE,
                     error,
                 })
+                return false
             }
         },
         [addSignRequest, allAccounts, assignFeeFor, showError],

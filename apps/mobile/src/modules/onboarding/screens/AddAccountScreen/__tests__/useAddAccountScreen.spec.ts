@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useAddAccountScreen } from '../useAddAccountScreen'
@@ -171,12 +172,6 @@ const setQuantumEnabled = (isEnabled: boolean): void => {
     }
 }
 
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
-
 const HD_ACCOUNT: LocalAccount = {
     id: 'hd-1',
     name: '',
@@ -311,6 +306,7 @@ describe('useAddAccountScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
             screen: 'PeraCardIntro',
         })
+        expect(takeEntryPoint('card')).toBe('add_account')
     })
 
     it('mainOptions excludes pera card option when the user has an authenticated card session', () => {

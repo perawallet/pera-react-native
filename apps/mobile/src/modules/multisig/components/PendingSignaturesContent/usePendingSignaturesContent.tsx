@@ -34,7 +34,6 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
-import { trackEvent, MultisigEvent, AnalyticsMetadataKey } from '@analytics'
 import { useBottomSheet, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { useLanguage } from '@hooks/useLanguage'
@@ -288,11 +287,8 @@ export const usePendingSignaturesContent =
                   i18nKey('multisig.pending_signatures.failed_default'))
 
         const handleClose = useCallback(() => {
-            trackEvent(MultisigEvent.CloseForNow, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
             dismiss()
-        }, [dismiss, scope.chainId])
+        }, [dismiss])
 
         const canSign = localKeyUnsignedSigners.length > 0
 
@@ -336,9 +332,6 @@ export const usePendingSignaturesContent =
                 chainId: scope.chainId,
             })
             if (toDispatch.length === 0) return
-            trackEvent(MultisigEvent.ConfirmTransaction, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
             for (const address of toDispatch) {
                 dispatchCosign(address)
             }
@@ -386,9 +379,6 @@ export const usePendingSignaturesContent =
         })
 
         const handleCancel = useCallback(async () => {
-            trackEvent(MultisigEvent.CancelTransaction, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
             const confirmed = await requestBottomSheet<boolean>({
                 contents: (
                     <ConfirmActionContent
@@ -411,7 +401,7 @@ export const usePendingSignaturesContent =
             if (!confirmed) return
             await cancelMutationCall()
             dismiss()
-        }, [requestBottomSheet, t, cancelMutationCall, dismiss, scope.chainId])
+        }, [requestBottomSheet, t, cancelMutationCall, dismiss])
 
         return {
             isLoading,

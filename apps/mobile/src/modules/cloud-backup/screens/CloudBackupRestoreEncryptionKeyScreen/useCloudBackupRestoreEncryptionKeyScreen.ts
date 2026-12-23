@@ -20,7 +20,6 @@ import {
     type RestoreCloudBackupVariables,
 } from '@perawallet/wallet-core-backup'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useRequirePinVerification } from '@modules/security'
@@ -87,7 +86,6 @@ const useRestoreRunner = (
         }
         isStartingRef.current = true
         try {
-            trackEvent(CloudBackupEvent.RestoreEncryptionKeyProceed)
             if (!(await requirePinVerification())) return
             prepare(variables)
         } finally {

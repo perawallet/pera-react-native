@@ -18,6 +18,7 @@ import {
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardErrorToast } from '../../hooks'
 import { useCardScope } from '../../hooks/useCardScope'
 
@@ -51,9 +52,17 @@ export const useCardTaxIdConfirmationSheet = (
         if (isPending) return
         try {
             await mutateAsync(input)
+            cardFunnel.step('tax_id')
             resolve('saved')
         } catch (error) {
-            if (error instanceof CardTaxIdInvalidError) {
+            const isInvalid = error instanceof CardTaxIdInvalidError
+            cardFunnel.failed(
+                'tax_id',
+                error,
+                undefined,
+                isInvalid ? 'invalid' : undefined,
+            )
+            if (isInvalid) {
                 resolve('invalid')
                 return
             }

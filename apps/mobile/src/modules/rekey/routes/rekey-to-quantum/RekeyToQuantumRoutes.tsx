@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { RekeyToQuantumConfirmScreen } from '../../screens/rekey-to-quantum/RekeyToQuantumConfirmScreen'
 import { RekeyToQuantumIntroScreen } from '../../screens/rekey-to-quantum/RekeyToQuantumIntroScreen'
 import { RekeyToQuantumSelectTargetScreen } from '../../screens/rekey-to-quantum/RekeyToQuantumSelectTargetScreen'
@@ -27,6 +28,7 @@ const Stack = createNativeStackNavigator<RekeyToQuantumStackParamList>()
 export const RekeyToQuantumStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

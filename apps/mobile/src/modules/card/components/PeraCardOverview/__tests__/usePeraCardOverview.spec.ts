@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
@@ -37,7 +38,6 @@ const mockState = vi.hoisted(() => ({
 }))
 const mockInfoToast = vi.fn()
 const mockSuccessToast = vi.fn()
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockOpenFundingTypeSheet = vi.hoisted(() => vi.fn())
 const mockNavigate = vi.fn()
 const mockSetSelectedAccountId = vi.fn()
@@ -166,11 +166,6 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
 vi.mock('../../../hooks/useOpenFundingTypeSheet', () => ({
     useOpenFundingTypeSheet: () => mockOpenFundingTypeSheet,
 }))
-
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
 
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({
@@ -439,12 +434,9 @@ describe('usePeraCardOverview', () => {
 
     // Rewards are earned on purchases whatever tops the card up, so this has to
     // work on manual funding too, where the credits section must still show.
-    it.each([
-        ['reward', 'card_home_rewards'],
-        ['credit', 'card_home_refunds'],
-    ] as const)(
+    it.each(['reward', 'credit'] as const)(
         'opens the %s wallet screen from its credits row',
-        (kind, event) => {
+        kind => {
             const { result } = renderHook(() => usePeraCardOverview())
 
             result.current.onCreditPress(kind)
@@ -452,7 +444,6 @@ describe('usePeraCardOverview', () => {
             expect(mockNavigate).toHaveBeenCalledWith('CardWalletBalance', {
                 kind,
             })
-            expect(mockTrackEvent).toHaveBeenCalledWith(event)
             expect(mockInfoToast).not.toHaveBeenCalled()
         },
     )
@@ -473,6 +464,7 @@ describe('usePeraCardOverview', () => {
             params: { chainId: 'algorand', destinationAssetId: '31566704' },
         })
         expect(mockInfoToast).not.toHaveBeenCalled()
+        expect(takeEntryPoint('fund')).toBe('card')
     })
 
     // Swapping is the shortest route to USDC when there is ALGO to swap, and
@@ -494,6 +486,7 @@ describe('usePeraCardOverview', () => {
                 assetOut: { chainId: 'algorand', assetId: '31566704' },
             },
         })
+        expect(takeEntryPoint('swap')).toBe('card')
     })
 
     it('falls back to the Fund tab when the linked account holds ALGO but swap is off', () => {

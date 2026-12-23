@@ -74,7 +74,7 @@ sent `version=5` as a query param; RN does not) and not off the injected
 | `getDeviceId`               | none                                                                    | action message `{ action: 'getDeviceId', payload: <id> }`, not a JSON-RPC result                                                        | yes           |
 | `getPublicSettings`         | none                                                                    | `{ theme, network, currency, language }`; `language` is the app locale, see below                                                       | no            |
 | `onBackPressed`             | none                                                                    | none; host handles back navigation                                                                                                      | no            |
-| `logAnalyticsEvent`         | `{ name, payload }`                                                     | none; forwarded to the analytics provider                                                                                               | yes           |
+| `logAnalyticsEvent`         | `{ name, payload }`                                                     | none; accepted and ignored                                                                                                              | yes           |
 | `closeWebView`              | none                                                                    | none; closes the hosting webview                                                                                                        | no            |
 | `requestTransactionSigning` | `{ txns, opts?, metadata }`, `txns` being ARC-0001 wallet transactions  | `(base64 \| null)[]` after user approval; rejections and errors as JSON-RPC errors                                                      | yes           |
 | `requestDataSigning`        | ARC-60 wire payload (`StdSigData` + `metadata`) or `{ data, metadata }` | `base64[]` signatures after user approval                                                                                               | yes           |
@@ -124,11 +124,12 @@ goes through WalletConnect only. They are deliberate additions, gated by:
 
 ## Unknown / legacy methods
 
-Anything outside the inventory gets `-32601 MethodNotFound`, plus:
+Anything outside the inventory gets `-32601 MethodNotFound`, plus a
+`console.warn` in dev builds.
 
-- a `webview_bridge_method_not_found` analytics event (method name + source
-  URL) so contract drift is observable in the field, and
-- a `console.warn` in dev builds.
+`logAnalyticsEvent` is answered but not forwarded: a page could name any event
+and put an address or a link in its payload, which the app's own catalog
+(`packages/device/src/analytics`) exists to prevent.
 
 The legacy `peraMobileInterface` native-routing methods
 (`pushTokenDetailScreen`, `handleTokenDetailActionButtonClick`,

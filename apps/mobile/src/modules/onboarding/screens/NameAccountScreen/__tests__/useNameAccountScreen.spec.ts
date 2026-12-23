@@ -13,7 +13,6 @@
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 import { useNameAccountScreen } from '../useNameAccountScreen'
 
 const mockBuildHdWalletAccount = vi.fn()
@@ -22,7 +21,6 @@ const mockSetSelectedAccountId = vi.fn()
 const mockSetShouldPlayConfetti = vi.fn()
 const mockExitAccountFlow = vi.fn()
 const mockUpdateAccount = vi.fn()
-const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockEnableChain = vi.fn()
 const mockDisableChains = vi.fn()
 const mockWithSelectedChains = vi.fn()
@@ -60,9 +58,14 @@ vi.mock('@react-navigation/native', async () => {
     }
 })
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+    createMethodOf: () => 'create',
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -829,28 +832,38 @@ describe('useNameAccountScreen', () => {
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockExitAccountFlow).toHaveBeenCalled()
         expect(mockBuildHdWalletAccount).not.toHaveBeenCalled()
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.NameAccount,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.RegisterAccount,
-            {
-                [AnalyticsMetadataKey.AccountCreationType]: 'create',
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            },
-        )
+        expect(mockFunnel.added).toHaveBeenCalledWith('create', 'algorand', [])
     })
 
-    it('handleFinish tracks naming and registering an Ethereum watch account on ethereum', async () => {
+    it('does not report an account that was stored before naming', async () => {
+        const account = {
+            id: 'eth-watch',
+            chains: { ethereum: { address: '0xabc' } },
+            custody: { kind: 'watch' },
+            name: 'Watched',
+        }
+        mockStoredAccounts.accounts = [account]
+        mockRouteParams = { account, chainId: 'ethereum' }
+        const { result } = renderHook(() => useNameAccountScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockExitAccountFlow).toHaveBeenCalled()
+        expect(mockFunnel.added).not.toHaveBeenCalled()
+    })
+
+    it('reports a save that failed, once', async () => {
+        const error = new Error('storage unavailable')
+        mockSaveAccount.mockRejectedValueOnce(error)
         mockRouteParams = {
             account: {
-                id: 'eth-watch',
-                chains: { ethereum: { address: '0xabc' } },
-                custody: { kind: 'watch' },
-                name: 'Watched',
+                id: '1',
+                chains: { algorand: { address: 'ADDR', keyPairId: 'kp1' } },
+                custody: { kind: 'local', seed: null },
+                name: 'New',
             },
-            chainId: 'ethereum',
         }
         const { result } = renderHook(() => useNameAccountScreen())
 
@@ -858,17 +871,8 @@ describe('useNameAccountScreen', () => {
             await result.current.handleFinish()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.NameAccount,
-            { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-        )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.RegisterAccount,
-            {
-                [AnalyticsMetadataKey.AccountCreationType]: 'watch',
-                [AnalyticsMetadataKey.ChainId]: 'ethereum',
-            },
-        )
+        expect(mockFunnel.failed.mock.calls).toEqual([['create', error]])
+        expect(mockFunnel.added).not.toHaveBeenCalled()
     })
 
     it('handleFinish forwards a returnTo target to the exit flow', async () => {

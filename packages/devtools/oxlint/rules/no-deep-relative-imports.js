@@ -23,7 +23,6 @@ export const MAX_PARENT_HOPS = 2
 // rewrite to them; @browser, @packages and @test-utils are left out because
 // babel's module-resolver has no alias for them.
 export const MOBILE_PATH_ALIASES = Object.freeze({
-    '@analytics': 'src/analytics',
     '@assets': 'assets',
     '@components': 'src/components',
     '@constants': 'src/constants',

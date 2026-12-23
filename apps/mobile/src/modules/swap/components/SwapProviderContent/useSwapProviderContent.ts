@@ -15,7 +15,6 @@ import { Decimal } from 'decimal.js'
 import { formatAssetAmount } from '@perawallet/wallet-core-assets'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     sortQuotesByAmountOutDesc,
@@ -54,16 +53,9 @@ export const useSwapProviderContent = ({
     const [userSelection, setUserSelection] =
         useState<Nullable<string>>(selectedProviderName)
 
-    const handleSelect = useCallback(
-        (providerName: Nullable<string>) => {
-            trackEvent(SwapEvent.SelectProviderRouter, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                [AnalyticsMetadataKey.RouterName]: providerName ?? undefined,
-            })
-            setUserSelection(providerName)
-        },
-        [scope.chainId],
-    )
+    const handleSelect = useCallback((providerName: Nullable<string>) => {
+        setUserSelection(providerName)
+    }, [])
 
     const alternativeQuotes = useMemo(() => {
         const uniqueProviders = new Map<string, SwapQuote>()

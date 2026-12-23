@@ -36,7 +36,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
-import { trackEvent, CardEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { CardCountryPickerContent } from '@modules/card/components/CardCountryPicker'
 import { CardUsStatePickerContent } from '@modules/card/components/CardUsStatePicker'
@@ -53,6 +52,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { stripRichTextTags } from '@i18n/stripRichTextTags'
 
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingAddressScreenResult = {
@@ -355,6 +355,7 @@ export const useCardOnboardingAddressScreen =
                 // The address response names no phase, so the residence and the
                 // mailing toggle decide; a token Baanx sent has already
                 // finished registration, which the router sees as a session.
+                cardFunnel.step('address')
                 goToNextStep({ localStep: nextLocalStep })
             } catch (error) {
                 // A duplicate is usually an earlier save whose response was
@@ -369,6 +370,7 @@ export const useCardOnboardingAddressScreen =
                     const { data: record, error: recordError } =
                         await refetchRecord()
                     if (record) {
+                        cardFunnel.step('address')
                         goToNextStep({
                             phase: record.phase,
                             localStep: nextLocalStep,
@@ -381,9 +383,11 @@ export const useCardOnboardingAddressScreen =
                             await getCardApiError(recordError),
                         )
                     if (!isRecordGone) {
+                        cardFunnel.failed('address', error, apiError)
                         await showError(error, apiError)
                         return
                     }
+                    cardFunnel.step('address')
                     infoToast(
                         t('peraCard.address.already_registered_title'),
                         t('peraCard.address.already_registered_body'),
@@ -394,12 +398,12 @@ export const useCardOnboardingAddressScreen =
                     })
                     return
                 }
+                cardFunnel.failed('address', error, apiError)
                 await showError(error, apiError)
             }
         })
 
         const handleConfirm = () => {
-            trackEvent(CardEvent.CreateVerifyAccountContinue2)
             void submitAddressForm()
         }
 

@@ -14,11 +14,12 @@ import { useCallback } from 'react'
 import { Linking } from 'react-native'
 import { config } from '@perawallet/wallet-core-config'
 import { resetCardOnboardingProgress } from '@perawallet/wallet-core-card'
-import { trackEvent, CardEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { routeCapabilities } from '@routes/capabilities'
+import { useReportCardOpen } from '../../hooks/useReportCardOpen'
+import { cardFunnel } from '../../utils/cardFunnel'
 
 type UsePeraCardIntroScreenResult = {
     handleCreateAccount: () => void
@@ -27,12 +28,13 @@ type UsePeraCardIntroScreenResult = {
 }
 
 export const usePeraCardIntroScreen = (): UsePeraCardIntroScreenResult => {
+    useReportCardOpen()
     const { pushWebView } = useWebView()
     const navigation = useAppNavigation()
     const { currentLanguage } = useLanguage()
 
     const handleCreateAccount = useCallback(() => {
-        trackEvent(CardEvent.OnboardingCreate)
+        cardFunnel.step('intro')
         // Starting a new sign-up: clear any leftover onboarding progress from a
         // prior run so the setup checklist re-locks until this run completes.
         resetCardOnboardingProgress()
@@ -43,7 +45,6 @@ export const usePeraCardIntroScreen = (): UsePeraCardIntroScreenResult => {
     }, [navigation])
 
     const handleAlreadyHaveAccount = useCallback(() => {
-        trackEvent(CardEvent.OnboardingRecover)
         navigation.navigate('PeraCard', { screen: 'CardSignIn' })
     }, [navigation])
 

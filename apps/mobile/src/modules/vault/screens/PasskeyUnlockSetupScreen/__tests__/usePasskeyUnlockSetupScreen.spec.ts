@@ -16,7 +16,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
     status: 'idle' as const,
     enableWithSession: vi.fn<() => Promise<void>>(),
-    recordSkip: vi.fn(),
     clearPending: vi.fn<() => Promise<void>>(),
     setPreference: vi.fn(),
     hasHydrated: true,
@@ -35,7 +34,6 @@ vi.mock(
             status: mocks.status,
             enableWithSession: mocks.enableWithSession,
             enableWithPassword: vi.fn(),
-            recordSkip: mocks.recordSkip,
         }),
     }),
 )
@@ -130,7 +128,7 @@ describe('usePasskeyUnlockSetupScreen', () => {
         expect(order).toEqual(['clearPending', 'onDone'])
     })
 
-    it('handleNotNow records the skip, spends the one-time offer, clears the step and calls onDone', async () => {
+    it('handleNotNow spends the one-time offer, clears the step and calls onDone', async () => {
         const order: string[] = []
         mocks.setPreference.mockImplementation(() => {
             order.push('setPreference')
@@ -145,7 +143,6 @@ describe('usePasskeyUnlockSetupScreen', () => {
 
         await act(() => result.current.handleNotNow())
 
-        expect(mocks.recordSkip).toHaveBeenCalledTimes(1)
         expect(mocks.setPreference).toHaveBeenCalledWith(
             'passkey_unlock_offer_prompt',
             true,
@@ -193,7 +190,6 @@ describe('usePasskeyUnlockSetupScreen', () => {
         act(() => mocks.finishHydration())
         await act(() => Promise.all([first, second]))
 
-        expect(mocks.recordSkip).toHaveBeenCalledTimes(1)
         expect(mocks.clearPending).toHaveBeenCalledTimes(1)
         expect(onDone).toHaveBeenCalledTimes(1)
     })

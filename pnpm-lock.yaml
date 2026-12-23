@@ -3854,6 +3854,9 @@ importers:
       '@perawallet/wallet-core-chain-shared':
         specifier: workspace:*
         version: link:../chain-shared
+      '@perawallet/wallet-core-device':
+        specifier: workspace:*
+        version: link:../device
       '@perawallet/wallet-core-shared':
         specifier: workspace:*
         version: link:../shared

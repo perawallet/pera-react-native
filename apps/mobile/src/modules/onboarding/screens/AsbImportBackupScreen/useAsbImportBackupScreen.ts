@@ -23,6 +23,7 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useClipboard } from '@hooks/useClipboard'
+import { accountFunnel } from '@utils/accountFunnel'
 import { useAsbImportFlowStore } from '@modules/onboarding/hooks'
 import { usePickBackupFile } from './usePickBackupFile'
 
@@ -86,6 +87,7 @@ export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
                 setEnvelope(envelope)
                 setLoadedFile({ name: fileName, contents: rawContents })
             } catch (e) {
+                accountFunnel.failed('import_backup', e, 'invalid')
                 setLoadedFile(null)
                 if (e instanceof SecureBackupImportError) {
                     showValidationError(e.reason)
@@ -111,6 +113,7 @@ export const useAsbImportBackupScreen = (): UseAsbImportBackupScreenResult => {
             if (!file) return
             tryLoad(file.contents, file.name)
         } catch (e) {
+            accountFunnel.failed('import_backup', e, 'invalid')
             logger.error('Failed to read ASB backup file', { error: e })
             errorToast(
                 t('onboarding.asb_import.backup.errors.title'),

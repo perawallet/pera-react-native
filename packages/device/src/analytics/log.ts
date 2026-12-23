@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import type { AnalyticsService } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -29,45 +28,15 @@ export const resolveEventName = (name: string): string =>
         : `${TESTNET_PREFIX}${name}`
 
 /**
- * The base, untyped logging primitive. Client apps build their own type-safe
- * `trackEvent`/`trackScreen` (with app-specific event catalogs) on top of this.
+ * Sends a name and payload as they are. Kept inside this package: everything
+ * the app reports goes through `track`, which lets only listed values out.
  */
-export type LogEventFn = (
-    name: string,
-    payload?: Record<string, unknown>,
-) => void
-
-const safeLog = (
-    analytics: AnalyticsService,
+export const logEvent = (
     name: string,
     payload?: Record<string, unknown>,
 ): void => {
     try {
-        analytics.logEvent(resolveEventName(name), payload)
-    } catch (error) {
-        // Analytics is best-effort and must NEVER break app flow — swallow
-        // any failure (network store, logEvent) and only log it. The event
-        // name is intentionally omitted: some names reference the passphrase
-        // backup flow and static analysis flags them as sensitive.
-        logger.warn('[analytics] Failed to track event', { error })
-    }
-}
-
-/**
- * Binds a base logger to a specific {@link AnalyticsService} instance. Used by
- * React hooks that resolve the service from the platform provider context.
- */
-export const createBaseLogger = (analytics: AnalyticsService): LogEventFn => {
-    return (name, payload) => safeLog(analytics, name, payload)
-}
-
-/**
- * Base event logger for non-React code (stores, query functions, etc.). Resolves
- * the analytics service lazily from the global provider.
- */
-export const logEvent: LogEventFn = (name, payload) => {
-    try {
-        safeLog(getProvider().analytics, name, payload)
+        getProvider().analytics.logEvent(resolveEventName(name), payload)
     } catch (error) {
         logger.warn('[analytics] Failed to track event', { error })
     }

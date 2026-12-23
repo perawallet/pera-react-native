@@ -16,14 +16,10 @@
 // modules. Copy is asserted by key: this project renders i18n keys.
 
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { UserPreferences } from '@constants/user-preferences'
 import { fireEvent, render, screen, waitFor } from '@test-utils/render'
-import {
-    recordAnalyticsEvents,
-    type AnalyticsRecorder,
-} from '@test-utils/analytics-recorder'
 import { PasskeyUnlockSetupScreen } from '@modules/vault/screens/PasskeyUnlockSetupScreen/PasskeyUnlockSetupScreen'
 import { usePasskeySetupStore } from '@modules/vault/hooks/usePasskeySetupStore.web'
 
@@ -89,17 +85,10 @@ vi.mock('@perawallet/wallet-extension-vault-chrome', () => {
 })
 
 describe('Flow: passkey unlock offered after Create Password', () => {
-    let analytics: AnalyticsRecorder
-
     beforeEach(() => {
         vi.clearAllMocks()
-        analytics = recordAnalyticsEvents()
         useSettingsStore.getState().resetState()
         usePasskeySetupStore.getState().resetState()
-    })
-
-    afterEach(() => {
-        analytics.restore()
     })
 
     it('Given the step, when the browser rejects with NotAllowedError, then it stays with the not-saved error, the hint and Try again, and nothing continues', async () => {
@@ -124,15 +113,6 @@ describe('Flow: passkey unlock offered after Create Password', () => {
         ).toBeTruthy()
         expect(onDone).not.toHaveBeenCalled()
         expect(mocks.writePasskeySetupPending).not.toHaveBeenCalledWith(false)
-        expect(analytics.events(['vault_passkey_enable_fail'])).toEqual([
-            {
-                name: 'vault_passkey_enable_fail',
-                payload: {
-                    screen: 'onboarding',
-                    error_root_cause: 'not-saved:NotAllowedError',
-                },
-            },
-        ])
     })
 
     it('Given the step, when enabling succeeds, then the success view shows and Continue clears the step and calls onDone', async () => {
@@ -150,9 +130,6 @@ describe('Flow: passkey unlock offered after Create Password', () => {
 
         await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
         expect(mocks.writePasskeySetupPending).toHaveBeenCalledWith(false)
-        expect(analytics.events(['vault_passkey_enable_success'])).toHaveLength(
-            1,
-        )
     })
 
     it('Given the step, when Not now is pressed, then the one-time offer is spent, the step is cleared and onDone runs', async () => {
@@ -168,6 +145,5 @@ describe('Flow: passkey unlock offered after Create Password', () => {
                 .getPreference(UserPreferences._passkeyUnlockOfferPrompt),
         ).toBe(true)
         expect(mocks.writePasskeySetupPending).toHaveBeenCalledWith(false)
-        expect(analytics.events(['vault_passkey_offer_skip'])).toHaveLength(1)
     })
 })

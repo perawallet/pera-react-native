@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
         }),
         initDecimalConfig: record('initDecimalConfig'),
         syncAnalyticsConsent: record('syncAnalyticsConsent'),
+        setLateResultsAllowed: () => undefined,
         preventAutoHideAsync: vi.fn(() => {
             calls.push('preventAutoHideAsync')
             return Promise.resolve(true)
@@ -60,6 +61,9 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({
         hardwareWalletRegistry: mocks.hardwareWalletRegistry,
     }),
+}))
+vi.mock('@perawallet/wallet-core-device', () => ({
+    setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
     syncAnalyticsConsent: mocks.syncAnalyticsConsent,
@@ -100,6 +104,9 @@ describe('initRuntime (native)', () => {
             'syncAnalyticsConsent',
             'preventAutoHideAsync',
         ])
+        expect(mocks.syncAnalyticsConsent).toHaveBeenCalledWith(
+            mocks.setLateResultsAllowed,
+        )
         expect(mocks.registerHardwareWalletTransports).toHaveBeenCalledWith(
             mocks.hardwareWalletRegistry,
         )

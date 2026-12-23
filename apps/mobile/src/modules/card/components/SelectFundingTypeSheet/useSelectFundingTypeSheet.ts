@@ -23,7 +23,6 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { describeError, logger } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
 import { useLanguage } from '@hooks/useLanguage'
@@ -212,16 +211,10 @@ export const useSelectFundingTypeSheet =
         ])
 
         const onApply = useCallback(() => {
-            trackEvent(CardEvent.SelectFundingApply)
             void apply()
         }, [apply])
 
         const onSelectType = useCallback((type: FundingType) => {
-            trackEvent(
-                type === FundingType.Auto
-                    ? CardEvent.SelectFundingAuto
-                    : CardEvent.SelectFundingManual,
-            )
             setSelectedType(type)
         }, [])
 

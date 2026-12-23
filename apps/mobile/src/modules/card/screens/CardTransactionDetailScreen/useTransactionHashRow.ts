@@ -16,7 +16,6 @@ import {
     truncateAlgorandAddress,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import { openExplorerUrl } from '@modules/webview'
 import { useClipboard } from '@hooks/useClipboard'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -48,13 +47,11 @@ export const useTransactionHashRow = (
     )
 
     const onCopy = useCallback(() => {
-        trackEvent(CardEvent.TransactionsCopyTx)
         void copyToClipboard(txHash)
     }, [copyToClipboard, txHash])
 
     const openExplorer = useCallback(() => {
         if (explorerUrl === null) return
-        trackEvent(CardEvent.TransactionsViewExplorer)
         openExplorerUrl(explorerUrl)
     }, [explorerUrl])
 

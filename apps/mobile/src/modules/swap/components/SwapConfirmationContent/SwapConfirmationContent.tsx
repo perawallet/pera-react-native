@@ -52,7 +52,7 @@ export const SwapConfirmationContent = ({
     const styles = useStyles()
 
     const { swapStatus, handleSlideConfirm, handleClose } =
-        useSwapConfirmationActions({ scope, quote, canChooseProvider })
+        useSwapConfirmationActions({ quote, canChooseProvider })
 
     const {
         swapAccount,

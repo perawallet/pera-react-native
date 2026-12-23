@@ -13,6 +13,7 @@
 import * as SplashScreen from 'expo-splash-screen'
 import { initDecimalConfig } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
@@ -39,7 +40,7 @@ export const initRuntime = (): void => {
     void initNetworkStatus()
     initDecimalConfig()
     // Before any screen view is logged, so nothing is sent without consent.
-    syncAnalyticsConsent()
+    syncAnalyticsConsent(setLateResultsAllowed)
     // Held on iOS until useAppBootstrap hides it. Android draws no frame while
     // the splash is held, and a window without one can't take input, so there it
     // gives way to the loading view as soon as that mounts.

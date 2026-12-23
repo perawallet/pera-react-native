@@ -113,11 +113,6 @@ vi.mock('@hooks/useErrorToast', () => ({
 
 vi.mock('@hooks/useLanguage')
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    PasskeysEvent: { Deleted: 'passkeys_deleted' },
-}))
-
 const FLAGGED_PASSKEY = { id: 'cred-1', needsMigration: true } as Passkey
 const UNFLAGGED_PASSKEY = { id: 'cred-2', needsMigration: false } as Passkey
 

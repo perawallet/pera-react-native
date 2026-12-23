@@ -1103,15 +1103,28 @@ describe('RNFirebaseService', () => {
             ).toHaveBeenLastCalledWith(expect.anything(), true)
         })
 
-        it('clears stored analytics data only when consent is withdrawn', () => {
+        it('clears stored analytics data whenever consent is missing, never while it is given', () => {
             service.initializeAnalytics()
-
-            service.setCollectionEnabled(false)
-            expect(analytics.resetAnalyticsData).not.toHaveBeenCalled()
+            expect(analytics.resetAnalyticsData).toHaveBeenCalledOnce()
 
             service.setCollectionEnabled(true)
-            service.setCollectionEnabled(false)
             expect(analytics.resetAnalyticsData).toHaveBeenCalledOnce()
+
+            service.setCollectionEnabled(false)
+            expect(analytics.resetAnalyticsData).toHaveBeenCalledTimes(2)
+        })
+
+        it('stops collection before it denies storage', () => {
+            service.initializeAnalytics()
+            service.setCollectionEnabled(true)
+            vi.mocked(analytics.setConsent).mockClear()
+            vi.mocked(analytics.setAnalyticsCollectionEnabled).mockClear()
+
+            service.setCollectionEnabled(false)
+
+            expect(
+                analytics.setAnalyticsCollectionEnabled,
+            ).toHaveBeenCalledBefore(vi.mocked(analytics.setConsent))
         })
     })
 

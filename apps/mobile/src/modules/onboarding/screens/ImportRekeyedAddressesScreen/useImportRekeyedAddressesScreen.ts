@@ -12,6 +12,7 @@
 
 import { useState, useMemo, useCallback } from 'react'
 import { type RouteProp, useRoute } from '@react-navigation/native'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { OnboardingStackParamList } from '../../routes/types'
 import {
     addressOn,
@@ -108,6 +109,11 @@ export function useImportRekeyedAddressesScreen(): UseImportRekeyedAddressesScre
             // flow) must not be dropped with the stale snapshot.
             const currentAccounts = getAllAccounts()
             setAccounts([...currentAccounts, ...accountsToAdd])
+            accountFunnel.added(
+                'import_rekeyed',
+                scope.chainId,
+                currentAccounts,
+            )
             haptics.success()
             exitAccountFlow()
             setIsImporting(false)

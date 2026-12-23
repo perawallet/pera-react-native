@@ -17,13 +17,17 @@ import {
     chainAccountOf,
     hardwareDeviceNameOf,
     isHardwareWalletAccount,
-    accountKindIdOf,
     resolveAuthAccount,
     useAccountBalancesInvalidator,
     useAllAccounts,
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useAssetsQuery } from '@perawallet/wallet-core-assets'
+import {
+    watchConsent,
+    track,
+    type FailureReason,
+} from '@perawallet/wallet-core-device'
 import {
     type SendTransactionParams,
     useTransactionSendFlow,
@@ -33,12 +37,8 @@ import {
     SignRequestProposedError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
-import {
-    isRetryableError,
-    reportCodeOf,
-    toError,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import { assetKindOf } from '@perawallet/wallet-core-swaps'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ledgerAppNameFor } from '@perawallet/wallet-core-hardware-wallet'
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useNavigation } from '@react-navigation/native'
@@ -46,7 +46,6 @@ import type { StackNavigationProp } from '@react-navigation/stack'
 import { bottomSheetNotifier } from '@components/core'
 import { navigateToAccountHistory } from '@modules/deeplink/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
-import { trackEvent, TransactionsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
@@ -55,9 +54,8 @@ import {
     completeTabResume,
     registerTabResumeIntent,
 } from '@utils/tabResumeIntent'
+import { submitFailureReasonOf } from '@utils/submitFailureReason'
 import type { SendFundsStackParamList } from '@modules/transactions/routes/send-funds/types'
-
-const UNCLASSIFIED_FAILURE_CODE = 'unclassified'
 
 export type UseTransactionProcessingScreenResult = {
     /** True when the sender is a hardware-wallet account; selects copy. */
@@ -100,13 +98,6 @@ export const useTransactionProcessingScreen =
             return assets.get(selectedAssetId)
         }, [selectedAssetId, assets])
         const selectedAccount = useSelectedAccount()
-        const accountKindId = useMemo(
-            () =>
-                selectedAccount
-                    ? accountKindIdOf(selectedAccount, scope.chainId)
-                    : undefined,
-            [selectedAccount, scope.chainId],
-        )
         const { t } = useLanguage()
         const allAccounts = useAllAccounts()
         const { showError } = useErrorToast()
@@ -162,17 +153,33 @@ export const useTransactionProcessingScreen =
                 })
             }
 
+            const hasConsentHeld = watchConsent()
+            const reportFailure = (reason: FailureReason) => {
+                if (hasConsentHeld()) {
+                    track('send_fail', { chain_id: scope.chainId, reason })
+                }
+            }
+
             execute({
                 params: sendParams,
             })
                 .then(txId => {
-                    trackEvent(TransactionsEvent.Complete, {
-                        [AnalyticsMetadataKey.AssetId]: selectedAssetId ?? '',
-                        [AnalyticsMetadataKey.Amount]: amount?.toNumber() ?? 0,
-                        [AnalyticsMetadataKey.TransactionId]: txId,
-                        [AnalyticsMetadataKey.AccountType]: accountKindId,
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    })
+                    if (hasConsentHeld()) {
+                        track('send_complete', {
+                            chain_id: scope.chainId,
+                            asset_in_kind:
+                                selectedAsset &&
+                                assetKindOf({
+                                    ref: {
+                                        ...scope,
+                                        assetId: selectedAsset.assetId,
+                                    },
+                                    crossChainAssetGroup:
+                                        selectedAsset.peraMetadata
+                                            ?.crossChainAssetGroup ?? null,
+                                }),
+                        })
+                    }
                     invalidateAccountBalances()
                     navigation.replace('TransactionSuccess', {
                         transactionId: txId,
@@ -202,19 +209,13 @@ export const useTransactionProcessingScreen =
                         return
                     }
                     if (error instanceof UserRejectedSigningError) {
+                        reportFailure('cancelled')
                         // Silent navigation back — user already saw the overlay's cancel button.
                         navigation.goBack()
                         return
                     }
                     handleSubmitError(error)
-                    trackEvent(TransactionsEvent.Failed, {
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                        [AnalyticsMetadataKey.ErrorCode]:
-                            reportCodeOf(error) ?? UNCLASSIFIED_FAILURE_CODE,
-                        [AnalyticsMetadataKey.IsRetryable]: isRetryableError(
-                            toError(error),
-                        ),
-                    })
+                    reportFailure(submitFailureReasonOf(error))
                     // No node answered: the send may still land, and Confirm would send it twice.
                     // Any other unknown outcome keeps the notice and the way back to Confirm.
                     if (

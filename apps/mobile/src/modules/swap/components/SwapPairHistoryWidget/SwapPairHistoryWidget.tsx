@@ -17,20 +17,13 @@ import {
     PWText,
     PWView,
 } from '@components/core'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSwapPairHistoryWidget } from './useSwapPairHistoryWidget'
 import { useStyles } from './styles'
 
 const SKELETON_COUNT = 3
 
-export type SwapPairHistoryWidgetProps = {
-    scope: ChainScope
-}
-
-export const SwapPairHistoryWidget = ({
-    scope,
-}: SwapPairHistoryWidgetProps) => {
+export const SwapPairHistoryWidget = () => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
@@ -43,7 +36,7 @@ export const SwapPairHistoryWidget = ({
         renderPair,
         keyExtractor,
         renderSeparator,
-    } = useSwapPairHistoryWidget(scope)
+    } = useSwapPairHistoryWidget()
 
     if (!isEnabled) return null
 

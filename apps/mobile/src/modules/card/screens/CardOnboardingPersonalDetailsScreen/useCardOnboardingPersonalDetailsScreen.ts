@@ -29,7 +29,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardErrorToast,
     useCardOnboardingRouter,
@@ -40,6 +39,7 @@ import {
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import { toPersonalDetailsInput } from './toPersonalDetailsInput'
 import { usePersonalDetailsPrefill } from './usePersonalDetailsPrefill'
@@ -298,6 +298,7 @@ export const useCardOnboardingPersonalDetailsScreen =
                           }
                         : null,
                 )
+                cardFunnel.step('personal_details')
                 goToNextStep({ phase, localStep: OnboardingStep.Address })
             } catch (error) {
                 // A duplicate means Baanx already holds these details (a
@@ -306,6 +307,7 @@ export const useCardOnboardingPersonalDetailsScreen =
                 // real reason shows (e.g. a wrong-phase rejection).
                 const apiError = await getCardApiError(error)
                 if (isDuplicateError(apiError)) {
+                    cardFunnel.step('personal_details')
                     // The record's phase still says whether additional
                     // details are owed.
                     const { data: record } = await refetchRecord()
@@ -315,12 +317,12 @@ export const useCardOnboardingPersonalDetailsScreen =
                     })
                     return
                 }
+                cardFunnel.failed('personal_details', error, apiError)
                 await showError(error, apiError)
             }
         })
 
         const handleConfirm = () => {
-            trackEvent(CardEvent.CreateVerifyAccountContinue)
             void submitDetails()
         }
 

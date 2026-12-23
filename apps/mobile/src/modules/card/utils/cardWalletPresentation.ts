@@ -13,7 +13,6 @@
 import type { ImageSourcePropType } from 'react-native'
 import { type I18nKey, i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { CardWalletKind } from '@perawallet/wallet-core-card'
-import { CardEvent } from '@analytics'
 import rewardsHero from '@assets/images/rewards-hero.png'
 
 /**
@@ -42,8 +41,6 @@ export type CardWalletCopy = Record<
 
 export type CardWalletPresentation = {
     hero: ImageSourcePropType
-    /** Fired when the wallet is opened from the dashboard credits rows. */
-    homeEvent: CardEvent.HomeRewards | CardEvent.HomeRefunds
     copy: CardWalletCopy
 }
 
@@ -54,7 +51,6 @@ export const CARD_WALLET_PRESENTATION: Record<
 > = {
     [CardWalletKind.Reward]: {
         hero: rewardsHero as ImageSourcePropType,
-        homeEvent: CardEvent.HomeRewards,
         copy: {
             navigationTitle: i18nKey('peraCard.rewards.navigation_title'),
             withdrawNavigationTitle: i18nKey(
@@ -78,7 +74,6 @@ export const CARD_WALLET_PRESENTATION: Record<
     },
     [CardWalletKind.Credit]: {
         hero: rewardsHero as ImageSourcePropType,
-        homeEvent: CardEvent.HomeRefunds,
         copy: {
             navigationTitle: i18nKey('peraCard.refunds.navigation_title'),
             withdrawNavigationTitle: i18nKey(

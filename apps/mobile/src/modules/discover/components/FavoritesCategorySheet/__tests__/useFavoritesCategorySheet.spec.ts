@@ -12,7 +12,6 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useDiscoverFavoritesStore } from '../../../store/useDiscoverFavoritesStore'
 import { useDiscoverFavoritesFilterStore } from '../../../store/useDiscoverFavoritesFilterStore'
 import { useFavoritesCategorySheet } from '../useFavoritesCategorySheet'
@@ -21,10 +20,6 @@ const dismiss = vi.fn()
 vi.mock('@modules/bottom-sheet', async () => ({
     ...(await vi.importActual('@modules/bottom-sheet')),
     useBottomSheetResult: () => ({ resolve: vi.fn(), dismiss }),
-}))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual('@analytics')),
-    trackEvent: vi.fn(),
 }))
 
 describe('useFavoritesCategorySheet', () => {
@@ -60,27 +55,12 @@ describe('useFavoritesCategorySheet', () => {
         expect(result.current.selected).toBeNull()
     })
 
-    it('sets the category, tracks it and closes', () => {
+    it('sets the category and closes', () => {
         const { result } = renderHook(() => useFavoritesCategorySheet())
 
         act(() => result.current.select('DeFi'))
 
         expect(useDiscoverFavoritesFilterStore.getState().category).toBe('DeFi')
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.FavoritesCategorySelect,
-            { category_name: 'DeFi' },
-        )
         expect(dismiss).toHaveBeenCalled()
-    })
-
-    it('tracks All as all', () => {
-        const { result } = renderHook(() => useFavoritesCategorySheet())
-
-        act(() => result.current.select(null))
-
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.FavoritesCategorySelect,
-            { category_name: 'all' },
-        )
     })
 })

@@ -39,6 +39,13 @@ const isLoudOutcome = (event: MigrationOutcomeEvent): boolean =>
     (event.counts?.failed ?? 0) > 0 ||
     (event.counts?.recovered ?? 0) > 0
 
+// The low end of a range: 0, 1, 2 for 2 to 4, 5 for 5 or more. Exact counts
+// together can single out one wallet.
+const coarse = (count: number): number => {
+    if (count >= 5) return 5
+    return Math.min(count, 2)
+}
+
 // Reads named fields only, so nothing the caller added can reach analytics.
 const analyticsPayload = (
     event: MigrationOutcomeEvent,
@@ -52,12 +59,12 @@ const analyticsPayload = (
     }
     for (const key of MIGRATION_COUNT_KEYS) {
         const count = event.counts?.[key]
-        if (count !== undefined) payload[key] = count
+        if (count !== undefined) payload[key] = coarse(count)
     }
     for (const kind of MIGRATION_ACCOUNT_KINDS) {
         const count = event.accounts?.[kind]
         if (count !== undefined) {
-            payload[`accounts_${kind.replaceAll('-', '_')}`] = count
+            payload[`accounts_${kind.replaceAll('-', '_')}`] = coarse(count)
         }
     }
     return payload

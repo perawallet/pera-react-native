@@ -23,6 +23,12 @@ import { useAsbImportFlowStore } from '@modules/onboarding/hooks'
 
 import { useAsbImportSelectAccountsScreen } from '../useAsbImportSelectAccountsScreen'
 
+const mockFunnel = vi.hoisted(() => ({
+    added: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
+
 const mocks = vi.hoisted(() => ({
     replace: vi.fn(),
     errorToast: vi.fn(),
@@ -238,6 +244,12 @@ describe('useAsbImportSelectAccountsScreen', () => {
 
             expect(mocks.importAccount).toHaveBeenCalledTimes(1)
             expect(mocks.replace).not.toHaveBeenCalled()
+            // The first account is already saved.
+            expect(mockFunnel.added).toHaveBeenCalledExactlyOnceWith(
+                'import_backup',
+                'algorand',
+                [],
+            )
             expect(useAsbImportFlowStore.getState().payload).toBeNull()
         },
     )

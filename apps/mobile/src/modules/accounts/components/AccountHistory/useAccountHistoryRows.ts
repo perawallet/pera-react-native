@@ -86,7 +86,7 @@ export type UseAccountHistoryRowsResult = Omit<
     failedNetworkNames: string[]
     /** Networks without a history service; named apart from failures, with no Retry. */
     unavailableNetworkNames: string[]
-    /** The chip's network, or the account's own chain on All; on a merged history only analytics and CSV read it. */
+    /** The chip's network, or the account's own chain on All; on a merged history only the CSV export reads it. */
     scope: ChainScope
     /** Each network the rows can come from, with its share of `transactionCount`. */
     historySources: HistorySource[]

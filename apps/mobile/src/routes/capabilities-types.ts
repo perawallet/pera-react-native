@@ -47,12 +47,6 @@ export type RouteCapabilities = {
      * always uses tap-to-confirm and the setting would be a no-op. */
     confirmationModeSetting: boolean
     /**
-     * The analytics consent prompt and Settings toggle. Off on web: the
-     * extension reports through its own analytics service, which does not read
-     * the stored consent yet, so asking there would record a choice it ignores.
-     */
-    analyticsConsent: boolean
-    /**
      * The Haptic feedback toggle and every useHaptics() call. Off on web:
      * desktop browsers have no haptics motor, so the toggle would be a no-op.
      */

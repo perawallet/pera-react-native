@@ -37,12 +37,17 @@ import {
 import { useOnrampQuotes } from '../useOnrampQuotes'
 
 const mockCreateQuote = vi.hoisted(() => vi.fn())
+const mockFunnel = vi.hoisted(() => ({
+    quoted: vi.fn(),
+    quoteBlocked: vi.fn(),
+}))
 
 vi.mock('@perawallet/wallet-core-onramp', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-onramp')
     >()),
     useCreateRampQuoteMutation: () => ({ mutateAsync: mockCreateQuote }),
+    fundFunnel: mockFunnel,
 }))
 
 // Stable across renders like the real hook's memoised scope; a fresh object
@@ -126,6 +131,53 @@ describe('useOnrampQuotes', () => {
         await settle()
 
         expect(mockCreateQuote).toHaveBeenCalledTimes(2)
+        // The timer's re-quote is not a step the user took.
+        expect(mockFunnel.quoted.mock.calls).toEqual([
+            ['algorand', expect.any(Number)],
+        ])
+    })
+
+    it.each([
+        ['no_quotes', () => mockCreateQuote.mockResolvedValue([])],
+        [
+            'amount_too_high',
+            () =>
+                mockCreateQuote.mockRejectedValue(
+                    new RampAmountOutOfRangeError(
+                        'max',
+                        { min: null, max: new Decimal(5000) },
+                        'Too high.',
+                    ),
+                ),
+        ],
+        [
+            'amount_too_low',
+            () =>
+                mockCreateQuote.mockRejectedValue(
+                    new RampAmountOutOfRangeError(
+                        'min',
+                        { min: new Decimal(600), max: null },
+                        'Too low.',
+                    ),
+                ),
+        ],
+        [
+            'unavailable',
+            () => mockCreateQuote.mockRejectedValue(new NoConnectionError()),
+        ],
+        [
+            'unknown',
+            () => mockCreateQuote.mockRejectedValue(new Error('a bug')),
+        ],
+    ])('reports why there is no quote: %s', async (reason, arrange) => {
+        arrange()
+        render()
+        await settle()
+
+        expect(mockFunnel.quoteBlocked.mock.calls).toEqual([
+            ['algorand', reason],
+        ])
+        expect(mockFunnel.quoted).not.toHaveBeenCalled()
     })
 
     it('waits at least the minimum refresh interval for a short-lived quote', async () => {

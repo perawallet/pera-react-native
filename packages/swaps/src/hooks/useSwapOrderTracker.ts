@@ -19,6 +19,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { swapFunnel } from '../analytics'
 import { fetchSwapOrder } from '../api'
 import type { SwapStatus, SwapTrackedOrder } from '../models'
 import { useSwapTrackingStore } from '../store'
@@ -104,6 +105,7 @@ export const useSwapOrderTracker = (): void => {
                 return
             }
             updateOrderStatus(order.orderId, status, Date.now(), transactions)
+            swapFunnel.orderStatusRead(order.orderId, status)
             const account = accountRefreshedOn(order, status)
             if (!account) return
             const { address, scope } = account

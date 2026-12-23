@@ -26,7 +26,6 @@ import {
 import { useHasHDWallet } from '@perawallet/wallet-core-accounts'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, PasskeysEvent } from '@analytics'
 
 // Mirrors the native hook's state/notice unions (kept as a separate literal
 // type here, not imported from the sibling `useSettingsPasskeysScreen` file
@@ -129,7 +128,6 @@ export const useSettingsPasskeysScreen =
                 if (!(await resolveBackupChoice(passkey))) return
                 try {
                     await removePasskey(passkey)
-                    trackEvent(PasskeysEvent.Deleted)
                 } catch (error) {
                     // The sheet has already closed; surface the failure as a
                     // toast so the user knows the passkey is still there.

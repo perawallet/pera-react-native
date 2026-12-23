@@ -10,10 +10,11 @@
  limitations under the License
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import {
+    getAllAccounts,
     useAccountsStore,
     useAllAccounts,
     findAccountByAddressOn,
@@ -25,7 +26,6 @@ import {
     type I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, OnboardingEvent, AnalyticsMetadataKey } from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
@@ -33,6 +33,7 @@ import { useNameResolve } from '@hooks/useNameResolve'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
 import type { AddAccountStackParamList } from '@modules/onboarding/routes/types'
+import { accountFunnel } from '@utils/accountFunnel'
 
 type UseWatchAccountScreenResult = {
     address: string
@@ -91,6 +92,9 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
         watchChainId !== undefined &&
         !!findAccountByAddressOn(accounts, watchChainId, resolvedAddress)
 
+    // Here, not on the info screen: links and the account menu skip that one.
+    useEffect(() => accountFunnel.started('watch'), [])
+
     const handleAddressChange = useCallback((text: string) => {
         setAddress(text)
     }, [])
@@ -106,20 +110,20 @@ export const useWatchAccountScreen = (): UseWatchAccountScreenResult => {
         isWatchingRef.current = true
         void (async () => {
             try {
+                const before = getAllAccounts()
                 const account = await importWatchAccount(
                     watchChainId,
                     resolvedAddress,
                     isNameResolved ? resolvedName : undefined,
                 )
-                trackEvent(OnboardingEvent.WatchAccountComplete, {
-                    [AnalyticsMetadataKey.ChainId]: watchChainId,
-                })
+                accountFunnel.added('watch', watchChainId, before)
                 if (!isMounted()) return
                 navigation.push('NameAccount', {
                     account,
                     chainId: watchChainId,
                 })
             } catch (error) {
+                accountFunnel.failed('watch', error)
                 if (isMounted()) showError(error, t('errors.general.title'))
             } finally {
                 isWatchingRef.current = false

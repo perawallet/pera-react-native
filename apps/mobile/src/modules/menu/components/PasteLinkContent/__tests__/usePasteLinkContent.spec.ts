@@ -72,6 +72,7 @@ describe('usePasteLinkContent', () => {
         const args = mocks.handleDeepLink.mock.calls[0]
         expect(args[0]).toBe(WC_URI)
         expect(args[2]).toBe('qr')
+        expect(args[6]).toBe('paste')
     })
 
     it('closes the sheet on a successful dispatch', async () => {

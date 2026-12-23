@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { nativeAssetFor, type PeraAsset } from '@perawallet/wallet-core-assets'
@@ -102,6 +103,7 @@ describe('useAssetActions', () => {
             'TabBar',
             expect.objectContaining({ screen: 'Swap' }),
         )
+        expect(takeEntryPoint('swap')).toBe('asset_detail')
     })
 
     it('opens swap plain for the native asset of the chain it would use', () => {
@@ -168,6 +170,7 @@ describe('useAssetActions', () => {
             screen: 'Fund',
             params: { chainId: 'ethereum', destinationAssetId: '0xToken' },
         })
+        expect(takeEntryPoint('fund')).toBe('asset_detail')
     })
 
     it("pins swap to the asset's chain for a native asset off the default", () => {

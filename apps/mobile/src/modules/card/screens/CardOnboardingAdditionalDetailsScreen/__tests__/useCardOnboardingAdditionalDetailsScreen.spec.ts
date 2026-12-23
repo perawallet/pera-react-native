@@ -19,6 +19,12 @@ import type {
     SupportedCountry,
 } from '@perawallet/wallet-core-card'
 
+const mockFunnel = vi.hoisted(() => ({
+    step: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const mockMutateAsync = vi.fn()
 let mockOnboardingId: string | null = 'mock-onboarding-id'
 let mockCountryIso: string | null = 'PT'
@@ -159,12 +165,6 @@ vi.mock('@hooks/useToast', () => ({
 }))
 
 vi.mock('@hooks/useLanguage')
-
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 
 import { useCardOnboardingAdditionalDetailsScreen } from '../useCardOnboardingAdditionalDetailsScreen'
 import { registerAlgorandCardAdapter } from '@test-utils/cardChainAdapter'
@@ -385,9 +385,7 @@ describe('useCardOnboardingAdditionalDetailsScreen', () => {
             phase: 'PHYSICAL_ADDRESS',
             localStep: 'ADDRESS',
         })
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            'card_onb_create_addlDetails_continue',
-        )
+        expect(mockFunnel.step.mock.calls).toEqual([['additional_details']])
     })
 
     it('hides, and leaves out of the request, the options an environment lists none of', async () => {

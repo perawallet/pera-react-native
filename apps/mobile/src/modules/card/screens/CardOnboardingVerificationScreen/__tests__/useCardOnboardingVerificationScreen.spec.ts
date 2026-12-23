@@ -13,6 +13,7 @@
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setLateResultsAllowed } from '@perawallet/wallet-core-device'
 import { AppState, Linking } from 'react-native'
 import { config } from '@perawallet/wallet-core-config'
 import {
@@ -23,6 +24,12 @@ import {
 // Mutable capability map: mutate `mockCapabilities` per test to simulate the
 // native-shaped (inAppWebView: true) and web-shaped (false) route capability
 // maps without re-mocking.
+const mockFunnel = vi.hoisted(() => ({
+    kycStarted: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const { mockCapabilities } = vi.hoisted(() => ({
     mockCapabilities: { inAppWebView: true },
 }))
@@ -145,6 +152,7 @@ const SESSION_URL = 'https://kyc.example/session'
 let appStateListener: ((state: string) => void) | undefined
 
 beforeEach(() => {
+    setLateResultsAllowed(true)
     vi.clearAllMocks()
     Object.assign(mockCapabilities, { inAppWebView: true })
     mockOnboardingId = 'mock-onboarding-id'
@@ -194,6 +202,20 @@ describe('useCardOnboardingVerificationScreen', () => {
             onboardingId: 'mock-onboarding-id',
             onPending: expect.any(Function),
         })
+        expect(mockFunnel.kycStarted).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts no awaited result once consent ended while the session was fetched', async () => {
+        mockStartMutateAsync.mockImplementationOnce(async () => {
+            setLateResultsAllowed(false)
+            return { sessionUrl: SESSION_URL }
+        })
+        const { result } = renderHook(() =>
+            useCardOnboardingVerificationScreen(),
+        )
+        await startVerification(result)
+
+        expect(mockFunnel.kycStarted).not.toHaveBeenCalled()
     })
 
     it('routes back to email verification when the onboarding id is missing', () => {
@@ -470,6 +492,7 @@ describe('useCardOnboardingVerificationScreen', () => {
 
         expect(mockErrorToast).not.toHaveBeenCalled()
         expect(mockInfoToast).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).not.toHaveBeenCalled()
     })
 
     it("surfaces Baanx's own error message when starting fails with a response body", async () => {
@@ -514,6 +537,7 @@ describe('useCardOnboardingVerificationScreen', () => {
         expect(Linking.openURL).not.toHaveBeenCalled()
         // Nothing was opened, so the status poll must not arm.
         expect(mockPollOptions?.enabled).toBe(false)
+        expect(mockFunnel.kycStarted).not.toHaveBeenCalled()
     })
 
     it('does not poll when no browser can open the session URL', async () => {

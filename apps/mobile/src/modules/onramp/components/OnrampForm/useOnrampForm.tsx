@@ -21,9 +21,7 @@ import {
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { AnalyticsMetadataKey, OnrampEvent } from '@analytics'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
-import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
 import { isMeldPair } from './onrampFormHelpers'
 import { useOnrampQuotes } from './useOnrampQuotes'
 import { useOnrampConfirm } from './useOnrampConfirm'
@@ -101,12 +99,9 @@ export const useOnrampForm = (
         setSelectedChainId,
     } = useOnramp()
 
-    const trackOnrampEvent = useTrackOnrampEvent()
-
     const isMeld = isMeldPair(selectedPair)
     const pairId = selectedPair?.id ?? null
     const sourceToken = selectedPair?.sourceToken ?? null
-    const sourceChain = sourceToken?.network.name ?? ''
 
     const [sourceAmountText, setSourceAmountText] = useState('')
     const sourceAmountTextRef = useRef(sourceAmountText)
@@ -181,12 +176,6 @@ export const useOnrampForm = (
     // toFixed, not toString: a small limit would otherwise land as "1e-8".
     const fillLimit = useCallback(
         async (bound: 'min' | 'max') => {
-            trackOnrampEvent(
-                bound === 'min' ? OnrampEvent.MinTap : OnrampEvent.MaxTap,
-                sourceChain === ''
-                    ? undefined
-                    : { [AnalyticsMetadataKey.SourceChain]: sourceChain },
-            )
             const textAtTap = sourceAmountTextRef.current
             const limit = await resolveQuoteLimit(bound)
             // A probe can take a while; what the user typed meanwhile wins.
@@ -195,7 +184,7 @@ export const useOnrampForm = (
             }
             setSourceAmountText(limit.toFixed())
         },
-        [resolveQuoteLimit, sourceChain, trackOnrampEvent],
+        [resolveQuoteLimit],
     )
 
     const handleMinPress = useCallback(() => fillLimit('min'), [fillLimit])

@@ -43,13 +43,6 @@ const makeQuote = (quoteId = 'quote-1'): SwapQuote =>
         },
     }) as unknown as SwapQuote
 
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
-}))
-
 const mockResolve = vi.fn()
 const mockDismiss = vi.fn()
 const mockInfoToast = vi.fn()
@@ -140,7 +133,6 @@ describe('useSwapConfirmationActions', () => {
 
             renderHook(() =>
                 useSwapConfirmationActions({
-                    scope: SCOPE,
                     quote: makeQuote(),
                     canChooseProvider,
                 }),
@@ -163,7 +155,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote,
                 canChooseProvider: false,
             }),
@@ -192,7 +183,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote,
                 canChooseProvider: false,
             }),
@@ -233,7 +223,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote,
                 canChooseProvider: false,
             }),
@@ -264,7 +253,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote,
                 canChooseProvider: false,
             }),
@@ -287,7 +275,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote,
                 canChooseProvider: false,
             }),
@@ -298,63 +285,6 @@ describe('useSwapConfirmationActions', () => {
         expect(mockExecute).not.toHaveBeenCalled()
     })
 
-    it('reports a completed swap with its chain, keeping the existing properties', async () => {
-        mockExecute.mockResolvedValueOnce({
-            kind: 'success',
-            isPaidOutLater: false,
-        })
-
-        const { result } = renderHook(() =>
-            useSwapConfirmationActions({
-                scope: SCOPE,
-                quote: makeQuote('quote-done'),
-                canChooseProvider: false,
-            }),
-        )
-
-        await act(async () => {
-            await result.current.handleSlideConfirm()
-        })
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            'swapscr_assets_completed',
-            expect.objectContaining({
-                chain_id: 'algorand',
-                input_asa_id: '0',
-                output_asa_id: '31566704',
-            }),
-        )
-    })
-
-    it('reports a failed swap with its chain, keeping the existing properties', async () => {
-        mockExecute.mockResolvedValueOnce({
-            kind: 'error',
-            phase: 'submission',
-            message: 'Pool drained',
-        })
-
-        const { result } = renderHook(() =>
-            useSwapConfirmationActions({
-                scope: SCOPE,
-                quote: makeQuote('quote-failed'),
-                canChooseProvider: false,
-            }),
-        )
-
-        await act(async () => {
-            await result.current.handleSlideConfirm()
-        })
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            'swapscr_assets_failed',
-            expect.objectContaining({
-                chain_id: 'algorand',
-                input_asa_id: '0',
-                output_asa_id: '31566704',
-            }),
-        )
-    })
-
     it('resolves with confirm when execute succeeds', async () => {
         mockExecute.mockResolvedValueOnce({
             kind: 'success',
@@ -363,7 +293,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-1'),
                 canChooseProvider: false,
             }),
@@ -389,7 +318,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-2'),
                 canChooseProvider: false,
             }),
@@ -412,7 +340,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-3'),
                 canChooseProvider: false,
             }),
@@ -443,7 +370,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-3b'),
                 canChooseProvider: false,
             }),
@@ -476,7 +402,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-4'),
                 canChooseProvider: false,
             }),
@@ -506,7 +431,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-8'),
                 canChooseProvider: false,
             }),
@@ -525,7 +449,6 @@ describe('useSwapConfirmationActions', () => {
 
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-9'),
                 canChooseProvider: false,
             }),
@@ -548,7 +471,6 @@ describe('useSwapConfirmationActions', () => {
     it('handleClose dismisses when idle', () => {
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-5'),
                 canChooseProvider: false,
             }),
@@ -573,7 +495,6 @@ describe('useSwapConfirmationActions', () => {
         )
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-6'),
                 canChooseProvider: false,
             }),
@@ -608,7 +529,6 @@ describe('useSwapConfirmationActions', () => {
         )
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-7'),
                 canChooseProvider: false,
             }),
@@ -642,7 +562,6 @@ describe('useSwapConfirmationActions', () => {
         )
         const { result } = renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-6'),
                 canChooseProvider: false,
             }),
@@ -668,7 +587,6 @@ describe('useSwapConfirmationActions', () => {
     it('resets execution state on mount', () => {
         renderHook(() =>
             useSwapConfirmationActions({
-                scope: SCOPE,
                 quote: makeQuote('quote-7'),
                 canChooseProvider: false,
             }),

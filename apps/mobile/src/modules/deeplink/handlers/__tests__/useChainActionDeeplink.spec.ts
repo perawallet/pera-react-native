@@ -424,13 +424,13 @@ describe('useChainActionDeeplink', () => {
             mockBuildChainAction.mockReturnValueOnce(new Promise(() => {}))
             const { result } = renderHook(() => useChainActionDeeplink())
 
-            let pending!: Promise<void>
+            let pending!: Promise<boolean>
             act(() => {
                 pending = result.current(chainActionLink())
             })
             await act(async () => {
                 await vi.advanceTimersByTimeAsync(12_000)
-                await pending
+                expect(await pending).toBe(false)
             })
 
             expect(mockShowError).toHaveBeenCalledExactlyOnceWith(

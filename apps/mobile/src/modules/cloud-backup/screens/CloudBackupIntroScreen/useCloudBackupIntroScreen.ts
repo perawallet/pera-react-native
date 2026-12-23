@@ -13,7 +13,6 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useCloudBackupIntroduction } from '../../hooks/useCloudBackupIntroduction'
 import type { CloudBackupStackParamList } from '../../routes/types'
 
@@ -32,7 +31,6 @@ export const useCloudBackupIntroScreen =
         // `replace`, not `navigate`: a one-time gate must not sit behind the screen
         // it opens.
         const handleContinue = useCallback(() => {
-            trackEvent(CloudBackupEvent.IntroContinue)
             markIntroductionSeen()
             navigation.replace('CloudBackupHome')
         }, [navigation, markIntroductionSeen])

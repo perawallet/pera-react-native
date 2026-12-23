@@ -11,6 +11,7 @@
  */
 
 import { useCallback } from 'react'
+import { track } from '@perawallet/wallet-core-device'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     getUniversalLinkPath,
@@ -55,7 +56,15 @@ export const useBannerLinkRouter = (): UseBannerLinkRouterResult => {
                     })
                     return
                 }
-                void handleDeepLink(candidate, false, 'in-app')
+                void handleDeepLink(
+                    candidate,
+                    false,
+                    'in-app',
+                    undefined,
+                    undefined,
+                    undefined,
+                    'banner',
+                )
                 return
             }
 
@@ -70,7 +79,12 @@ export const useBannerLinkRouter = (): UseBannerLinkRouterResult => {
                 )
                 return
             }
-            openValidatedBrowserUrl(url)
+            if (openValidatedBrowserUrl(url)) {
+                track('app_entry', {
+                    entry_point: 'banner',
+                    target: 'web_link',
+                })
+            }
         },
         [parseDeeplink, handleDeepLink, isDeepLinkAvailable],
     )

@@ -13,7 +13,6 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useTabHandoff } from '@hooks/useTabHandoff'
 import { useRestoreBackupOptions } from '../../hooks/useRestoreBackupOptions'
 import type { CloudBackupStackParamList } from '../../routes/types'
@@ -36,7 +35,6 @@ export const useCloudBackupScreen = (): UseCloudBackupScreenResult => {
     // The encryption-key download can open a Save dialog, which closes the
     // popup and drops the in-memory draft, so setup starts in the tab.
     const handleSetUpBackup = useCallback(() => {
-        trackEvent(CloudBackupEvent.SetUpNew)
         if (shouldHandOff) {
             void openSetupTab()
             return
@@ -45,7 +43,6 @@ export const useCloudBackupScreen = (): UseCloudBackupScreenResult => {
     }, [navigation, shouldHandOff, openSetupTab])
 
     const handleRestoreBackup = useCallback(async () => {
-        trackEvent(CloudBackupEvent.Restore)
         const route = await chooseRestoreRoute()
         if (route) navigation.navigate(...route)
     }, [chooseRestoreRoute, navigation])

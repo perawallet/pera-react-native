@@ -29,14 +29,8 @@ import { ConfettiAnimation } from '@modules/accounts/components/ConfettiAnimatio
 import { AccountTabNavigator } from '@modules/accounts/components/AccountTabNavigator'
 import { HomeBannersStrip } from '@modules/banners'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { HomeEvent } from '@analytics'
 
 const AnimatedPWView = Animated.createAnimatedComponent(PWView)
-
-const HOME_HEADER_EVENTS = {
-    qrScan: HomeEvent.QrScan,
-    pasteLink: HomeEvent.PasteLink,
-} as const
 
 export const AccountScreen = () => {
     const insets = useSafeAreaInsets()
@@ -92,10 +86,7 @@ export const AccountScreen = () => {
                     hasHomeBanner ? animatedCornerStyle : undefined,
                 ]}
             >
-                <AccountHeaderToolbar
-                    testIDPrefix='account_screen'
-                    events={HOME_HEADER_EVENTS}
-                />
+                <AccountHeaderToolbar testIDPrefix='account_screen' />
                 <PWView style={styles.tabNavigator}>
                     <AccountTabNavigator
                         account={account}

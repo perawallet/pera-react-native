@@ -13,16 +13,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@test-utils/render'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { HomeEvent, AnalyticsMetadataKey } from '@analytics'
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { useNetworkFundingState } from '../useNetworkFundingState'
 
-const { mockTrackEvent, mockNavigate, mockReplace, mockOpenReceiveFundsOn } =
-    vi.hoisted(() => ({
-        mockTrackEvent: vi.fn(),
+const { mockNavigate, mockReplace, mockOpenReceiveFundsOn } = vi.hoisted(
+    () => ({
         mockNavigate: vi.fn(),
         mockReplace: vi.fn(),
         mockOpenReceiveFundsOn: vi.fn(),
-    }))
+    }),
+)
 
 const actions = vi.hoisted(() => ({
     canReceive: true,
@@ -53,11 +53,6 @@ vi.mock('@modules/swap', () => ({
         params: swap.params,
         isPending: swap.isPending,
     }),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -130,16 +125,14 @@ describe('useNetworkFundingState', () => {
         expect(mockOpenReceiveFundsOn).toHaveBeenCalledWith(account, 'base')
     })
 
-    it('opens Fund and tracks it on the network', () => {
+    it('opens Fund on the network', () => {
         const { result } = renderHook(() =>
             useNetworkFundingState({ account, chainId: 'base' }),
         )
 
         result.current.handleBuy()
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Fund, {
-            [AnalyticsMetadataKey.ChainId]: 'base',
-        })
+        expect(takeEntryPoint('fund')).toBe('empty_network')
         expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
             screen: 'Fund',
             params: { chainId: 'base' },
@@ -158,9 +151,7 @@ describe('useNetworkFundingState', () => {
 
         result.current.handleSwap()
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Swap, {
-            [AnalyticsMetadataKey.ChainId]: 'base',
-        })
+        expect(takeEntryPoint('swap')).toBe('empty_network')
         expect(mockReplace).toHaveBeenCalledWith('TabBar', {
             screen: 'Swap',
             params: SWAP_PARAMS,

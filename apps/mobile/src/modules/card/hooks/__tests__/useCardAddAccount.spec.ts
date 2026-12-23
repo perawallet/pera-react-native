@@ -19,6 +19,15 @@ const mockBuildNext = vi.fn()
 let mockHasHDWallet = false
 let mockHasMultipleHdSeeds = false
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useCreateAccount: () => ({ buildHdWalletAccount: mockBuildHd }),
     useCreateNextHDAccount: () => ({

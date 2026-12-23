@@ -468,6 +468,7 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                     signingEventBus.publish({
                         type: 'rejected',
                         request: req,
+                        error: snapshot.context.error ?? undefined,
                     })
                     void (req as { reject?: () => Promise<void> }).reject?.()
                 }

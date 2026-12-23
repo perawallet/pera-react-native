@@ -47,7 +47,6 @@ import {
     SignRequestProposedError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
-import { trackEvent, AssetDetailsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAssetOptOutMutation } from '@perawallet/wallet-core-transactions'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
@@ -474,9 +473,6 @@ export const useAccountAssetList = ({
     )
 
     const handleOpenAddAsset = useCallback(() => {
-        trackEvent(AssetDetailsEvent.AddAsset, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         void requestBottomSheet<void>({
             contents: <AddAssetContent chainId={selectedChainId} />,
             options: {
@@ -485,12 +481,9 @@ export const useAccountAssetList = ({
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, selectedChainId, scope.chainId])
+    }, [requestBottomSheet, selectedChainId])
 
     const handleOpenManage = useCallback(async () => {
-        trackEvent(AssetDetailsEvent.ManageAsset, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         const action = await requestBottomSheet<ManageAssetsAction>({
             contents: (
                 <ManageAssetsContent
@@ -534,7 +527,6 @@ export const useAccountAssetList = ({
         canHideTokens,
         isReadOnly,
         navigation,
-        scope.chainId,
     ])
 
     const isRefreshFailed = useIsHoldingsRefreshFailed(

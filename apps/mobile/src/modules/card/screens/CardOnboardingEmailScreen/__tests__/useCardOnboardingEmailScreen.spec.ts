@@ -15,6 +15,12 @@ import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupportedCountry } from '@perawallet/wallet-core-card'
 
+const mockFunnel = vi.hoisted(() => ({
+    step: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const mockMutateAsync = vi.fn()
 const mockWaitlistMutateAsync = vi.fn()
 const mockSetOnboardingStep = vi.fn()
@@ -88,7 +94,6 @@ vi.mock(
 let mockDeviceId: string | null = 'device-1'
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeploymentDeviceID: () => mockDeviceId,
 }))
 

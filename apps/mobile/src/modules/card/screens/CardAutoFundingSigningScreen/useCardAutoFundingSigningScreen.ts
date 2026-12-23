@@ -23,12 +23,12 @@ import { logger, type Nullable, toError } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useAutoDrawSwitch,
     useCardErrorToast,
     useFinishCardCreation,
 } from '@modules/card/hooks'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { findCardAccount } from '../../utils/cardAccountAddress'
 
 /**
@@ -96,7 +96,6 @@ export const useCardAutoFundingSigningScreen =
         const handleApprove = useCallback(() => {
             if (isPending) return
 
-            trackEvent(CardEvent.CreateFinalizeTxConfirm)
             const run = async () => {
                 setIsPending(true)
                 setError(null)
@@ -109,6 +108,7 @@ export const useCardAutoFundingSigningScreen =
                     await enableAutoDraw(connectedAccount, escrowCardAddress)
                     finish(FundingType.Auto, false)
                 } catch (err) {
+                    cardFunnel.failed('signing', err)
                     // An unverified program or template never succeeds on retry,
                     // and a delegation Baanx refused won't until the card is
                     // linked, so "please try again" would strand the user here.
@@ -148,7 +148,6 @@ export const useCardAutoFundingSigningScreen =
         ])
 
         const handleReject = useCallback(() => {
-            trackEvent(CardEvent.CreateFinalizeTxCancel)
             // The card was already created in Step 2, so declining here
             // degrades to Manual funding rather than discarding it.
             finish(FundingType.Manual, true)

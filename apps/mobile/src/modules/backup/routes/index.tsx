@@ -15,6 +15,7 @@ import type { NativeStackHeaderProps } from '@react-navigation/native-stack'
 import { createAppStackNavigator } from '@routes/createAppStackNavigator'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { safeAreaLayout } from '@layouts/index'
 import { BackupInfoScreen } from '../screens/BackupInfoScreen'
 import { BackupReminderWriteDownScreen } from '../screens/BackupReminderWriteDownScreen'
@@ -31,6 +32,7 @@ const Stack = createAppStackNavigator<BackupStackParamList>()
 export const BackupStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

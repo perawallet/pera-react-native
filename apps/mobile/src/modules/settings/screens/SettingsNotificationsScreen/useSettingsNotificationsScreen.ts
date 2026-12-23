@@ -23,7 +23,6 @@ import {
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useAccountNotificationToggle } from '@hooks/useAccountNotificationToggle'
 import { useSystemNotificationPermission } from '../../hooks/useSystemNotificationPermission'
-import { trackEvent, SettingsEvent, AnalyticsMetadataKey } from '@analytics'
 
 type UseSettingsNotificationsScreenResult = {
     isSystemNotificationEnabled: boolean
@@ -84,11 +83,6 @@ export const useSettingsNotificationsScreen =
                 const chainId = notificationsChainOf(account)
                 const address = notificationsAddressOf(account)
                 if (chainId === undefined || address === undefined) return
-                trackEvent(SettingsEvent.ChangeNotificationFilter, {
-                    [AnalyticsMetadataKey.AccountAddress]: address,
-                    [AnalyticsMetadataKey.AllowNotifications]: enabled,
-                    [AnalyticsMetadataKey.ChainId]: chainId,
-                })
                 void toggleAccountNotification(address, enabled)
             },
             [

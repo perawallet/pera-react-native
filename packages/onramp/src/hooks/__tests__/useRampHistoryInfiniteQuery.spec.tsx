@@ -19,6 +19,7 @@ import {
     describe,
     expect,
     test,
+    vi,
 } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -38,6 +39,10 @@ import {
     useRampHistoryInfiniteQuery,
     getRampHistoryRefetchIntervalMs,
 } from '../useRampHistoryInfiniteQuery'
+
+const { orderStatusRead } = vi.hoisted(() => ({ orderStatusRead: vi.fn() }))
+
+vi.mock('../../analytics', () => ({ fundFunnel: { orderStatusRead } }))
 
 const server = setupServer()
 
@@ -89,6 +94,10 @@ describe('onramp/useRampHistoryInfiniteQuery', () => {
         expect(result.current.items).toHaveLength(1)
         expect(result.current.items[0].id).toBe('1')
         expect(result.current.hasNextPage).toBe(true)
+        expect(orderStatusRead).toHaveBeenLastCalledWith(
+            '1',
+            result.current.items[0].status,
+        )
 
         server.use(mockRampHistory({ response: secondPage }))
 

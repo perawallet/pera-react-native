@@ -13,6 +13,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
+const mockFunnel = vi.hoisted(() => ({
+    failed: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
+
 const { mutateMock, navigateMock, lockMock, showToastMock, state } = vi.hoisted(
     () => ({
         mutateMock: vi.fn(),
@@ -97,10 +102,12 @@ describe('usePrepareCloudBackupRestore', () => {
     it('toasts a failed prepare', () => {
         renderHook(() => usePrepareCloudBackupRestore())
 
-        act(() => state.options?.onError(new Error('boom')))
+        const error = new Error('boom')
+        act(() => state.options?.onError(error))
 
         expect(showToastMock).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'error' }),
         )
+        expect(mockFunnel.failed.mock.calls).toEqual([['cloud_restore', error]])
     })
 })

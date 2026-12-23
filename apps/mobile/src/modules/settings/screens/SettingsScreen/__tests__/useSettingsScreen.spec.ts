@@ -24,17 +24,11 @@ import { useSettingsScreen } from '../useSettingsScreen'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useWebView } from '@modules/webview'
 import { clearAccountsStore, useDeleteAllData } from '@hooks/useDeleteAllData'
-import { trackEvent, SettingsEvent } from '@analytics'
 import { routeCapabilities } from '@routes/capabilities'
 import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -162,7 +156,7 @@ describe('useSettingsScreen', () => {
         expect(mockPushWebView).not.toHaveBeenCalled()
     })
 
-    it('tracks the tap when opening cloud backup', () => {
+    it('opens cloud backup', () => {
         const { result } = renderHook(() => useSettingsScreen())
 
         act(() => {
@@ -173,7 +167,6 @@ describe('useSettingsScreen', () => {
             })
         })
 
-        expect(trackEvent).toHaveBeenCalledWith(SettingsEvent.CloudBackup)
         expect(mockPush).toHaveBeenCalledWith('CloudBackupSettings')
     })
 

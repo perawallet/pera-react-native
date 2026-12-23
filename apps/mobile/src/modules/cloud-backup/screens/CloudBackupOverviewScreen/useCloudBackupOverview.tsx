@@ -26,7 +26,6 @@ import {
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBackupFlowLauncher } from '@modules/backup'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
@@ -146,22 +145,18 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
     }, [navigation])
 
     const onPressAccounts = useCallback(() => {
-        trackEvent(CloudBackupEvent.OverviewAccounts)
         navigation.navigate('CloudBackupAccounts')
     }, [navigation])
 
     const onPressContacts = useCallback(() => {
-        trackEvent(CloudBackupEvent.OverviewContacts)
         navigation.navigate('CloudBackupContacts')
     }, [navigation])
 
     const onPressPasskeys = useCallback(() => {
-        trackEvent(CloudBackupEvent.OverviewPasskeys)
         navigation.navigate('CloudBackupPasskeys')
     }, [navigation])
 
     const onPressCredentialAddress = useCallback(async () => {
-        trackEvent(CloudBackupEvent.OverviewCredentialAddress)
         if (!(await requirePinVerification())) return
 
         const choice = await requestBottomSheet<BackupCredentialsSheetResult>({
@@ -179,12 +174,10 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
     }, [requirePinVerification, requestBottomSheet, storeCredentials])
 
     const onPressSyncDevices = useCallback(async () => {
-        trackEvent(CloudBackupEvent.OverviewSyncDevices)
         await showSyncQr()
     }, [showSyncQr])
 
     const onPressTurnOff = useCallback(async () => {
-        trackEvent(CloudBackupEvent.OverviewTurnOff)
         const choice = await requestBottomSheet<TurnOffBackupChoice>({
             contents: <TurnOffBackupSheet />,
             options: { size: 'auto', enablePanDownToClose: true },

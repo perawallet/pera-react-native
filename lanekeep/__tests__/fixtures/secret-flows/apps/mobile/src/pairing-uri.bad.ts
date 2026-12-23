@@ -5,7 +5,7 @@ export const failed = (data: Data, result: Result) => {
 export const rejected = (uri: string) => logger.warn('pair failed', { uri })
 
 export const tracked = (message: Message) => {
-    trackEvent('pair', { uri: message.params.uri })
+    track('pair', { uri: message.params.uri })
 }
 
 export const wrapped = (uri: string) => {

@@ -12,14 +12,16 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CardEvent } from '@analytics'
 import { usePeraCardIntroScreen } from '../usePeraCardIntroScreen'
 
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
+const mockFunnel = vi.hoisted(() => ({
+    step: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
+vi.mock('../../../hooks/useReportCardOpen', () => ({
+    useReportCardOpen: vi.fn(),
+}))
 
 const mockNavigate = vi.fn()
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -103,7 +105,7 @@ describe('usePeraCardIntroScreen', () => {
         expect(
             mockResetOnboardingProgress.mock.invocationCallOrder[0],
         ).toBeLessThan(mockNavigate.mock.invocationCallOrder[0])
-        expect(mockTrackEvent).toHaveBeenCalledWith(CardEvent.OnboardingCreate)
+        expect(mockFunnel.step.mock.calls).toEqual([['intro']])
     })
 
     it('handleAlreadyHaveAccount navigates to the sign-in screen', () => {
@@ -116,7 +118,6 @@ describe('usePeraCardIntroScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
             screen: 'CardSignIn',
         })
-        expect(mockTrackEvent).toHaveBeenCalledWith(CardEvent.OnboardingRecover)
     })
 
     it('handleLearnMore opens the Pera Card learn-more url in a webview', () => {

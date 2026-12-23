@@ -13,7 +13,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useNavigation } from '@react-navigation/native'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useCloudBackupScreen } from '../useCloudBackupScreen'
 
 const { mockChooseRestoreRoute, mockHandoff, mockOpenTab } = vi.hoisted(() => ({
@@ -24,11 +23,6 @@ const { mockChooseRestoreRoute, mockHandoff, mockOpenTab } = vi.hoisted(() => ({
 
 vi.mock('@react-navigation/native', () => ({
     useNavigation: vi.fn(),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
 }))
 
 vi.mock('../../../hooks/useRestoreBackupOptions', () => ({
@@ -53,12 +47,11 @@ beforeEach(() => {
 })
 
 describe('useCloudBackupScreen', () => {
-    it('tracks set-up and navigates to the setup screen', () => {
+    it('navigates to the setup screen', () => {
         const { result } = renderHook(() => useCloudBackupScreen())
 
         result.current.handleSetUpBackup()
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.SetUpNew)
         expect(mockNavigate).toHaveBeenCalledWith('CloudBackupSetup')
         expect(mockOpenTab).not.toHaveBeenCalled()
     })
@@ -73,12 +66,11 @@ describe('useCloudBackupScreen', () => {
         result.current.handleSetUpBackup()
 
         expect(mockHandoff).toHaveBeenCalledWith('backup-setup')
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.SetUpNew)
         expect(mockOpenTab).toHaveBeenCalledOnce()
         expect(mockNavigate).not.toHaveBeenCalled()
     })
 
-    it('tracks the restore tap and navigates to the route the restore options pick', async () => {
+    it('navigates to the route the restore options pick', async () => {
         const params = { importedKey: { salt: 'c2FsdA==' } }
         mockChooseRestoreRoute.mockResolvedValueOnce([
             'CloudBackupRestorePassphrase',
@@ -90,7 +82,6 @@ describe('useCloudBackupScreen', () => {
             await result.current.handleRestoreBackup()
         })
 
-        expect(trackEvent).toHaveBeenCalledWith(CloudBackupEvent.Restore)
         expect(mockNavigate).toHaveBeenCalledWith(
             'CloudBackupRestorePassphrase',
             params,

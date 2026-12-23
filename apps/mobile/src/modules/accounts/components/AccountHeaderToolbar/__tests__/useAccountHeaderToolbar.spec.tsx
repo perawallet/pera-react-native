@@ -12,7 +12,6 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DiscoverEvent, HomeEvent, trackEvent } from '@analytics'
 import { useAccountHeaderToolbar } from '../useAccountHeaderToolbar'
 
 const request = vi.fn()
@@ -20,41 +19,26 @@ vi.mock('@modules/bottom-sheet', async () => ({
     ...(await vi.importActual('@modules/bottom-sheet')),
     useBottomSheet: () => ({ request }),
 }))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual('@analytics')),
-    trackEvent: vi.fn(),
-}))
-
-const HOME_EVENTS = {
-    qrScan: HomeEvent.QrScan,
-    pasteLink: HomeEvent.PasteLink,
-} as const
 
 describe('useAccountHeaderToolbar', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('opens and closes the QR scanner, tracking the open', () => {
-        const { result } = renderHook(() =>
-            useAccountHeaderToolbar({ events: HOME_EVENTS }),
-        )
+    it('opens and closes the QR scanner', () => {
+        const { result } = renderHook(() => useAccountHeaderToolbar())
         expect(result.current.isScannerOpen).toBe(false)
 
         act(() => result.current.openScanner())
         expect(result.current.isScannerOpen).toBe(true)
-        expect(trackEvent).toHaveBeenCalledWith(HomeEvent.QrScan)
 
         act(() => result.current.closeScanner())
         expect(result.current.isScannerOpen).toBe(false)
     })
 
-    it('opens the paste-link sheet and tracks it', () => {
-        const { result } = renderHook(() =>
-            useAccountHeaderToolbar({ events: HOME_EVENTS }),
-        )
+    it('opens the paste-link sheet', () => {
+        const { result } = renderHook(() => useAccountHeaderToolbar())
 
         act(() => result.current.openPasteLink())
 
-        expect(trackEvent).toHaveBeenCalledWith(HomeEvent.PasteLink)
         expect(request).toHaveBeenCalledWith(
             expect.objectContaining({
                 options: {
@@ -64,23 +48,5 @@ describe('useAccountHeaderToolbar', () => {
                 },
             }),
         )
-    })
-
-    it("tracks the host screen's own events", () => {
-        const { result } = renderHook(() =>
-            useAccountHeaderToolbar({
-                events: {
-                    qrScan: DiscoverEvent.QrScan,
-                    pasteLink: DiscoverEvent.PasteLink,
-                },
-            }),
-        )
-
-        act(() => result.current.openScanner())
-        act(() => result.current.openPasteLink())
-
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.QrScan)
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.PasteLink)
-        expect(trackEvent).not.toHaveBeenCalledWith(HomeEvent.QrScan)
     })
 })

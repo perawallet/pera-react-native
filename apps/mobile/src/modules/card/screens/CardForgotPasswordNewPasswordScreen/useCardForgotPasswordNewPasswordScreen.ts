@@ -22,7 +22,6 @@ import {
     type PasswordSetFormValues,
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
@@ -83,7 +82,6 @@ export const useCardForgotPasswordNewPasswordScreen =
                         password,
                         confirmPassword,
                     })
-                    trackEvent(CardEvent.RecoverResetComplete)
                     successToast(
                         t('peraCard.forgot_password.success_title'),
                         t('peraCard.forgot_password.success_body'),

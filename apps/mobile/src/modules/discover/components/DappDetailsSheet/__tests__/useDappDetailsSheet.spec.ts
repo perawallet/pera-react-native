@@ -12,17 +12,12 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useOpenDapp } from '../../../hooks/useOpenDapp'
 import { useDiscoverFavoritesStore } from '../../../store/useDiscoverFavoritesStore'
 import type { DirectoryDapp } from '../../../utils/dappDirectory'
 import { useDappDetailsSheet } from '../useDappDetailsSheet'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('@modules/bottom-sheet', () => ({
     useBottomSheetResult: vi.fn(),
     // Starring offers folders through a sheet request (useToggleDiscoverFavorite).
@@ -49,8 +44,7 @@ const item: DirectoryDapp = {
     popularityScore: 5,
 }
 
-const setup = () =>
-    renderHook(() => useDappDetailsSheet({ item, chainId: 'algorand' }))
+const setup = () => renderHook(() => useDappDetailsSheet({ item }))
 
 describe('useDappDetailsSheet', () => {
     beforeEach(() => {
@@ -71,31 +65,19 @@ describe('useDappDetailsSheet', () => {
         expect(setup().result.current.host).toBe('app.tinyman.org')
     })
 
-    it('reflects and toggles the favorite, tracking each tap', () => {
+    it('reflects and toggles the favorite', () => {
         const { result } = setup()
         expect(result.current.isFavorite).toBe(false)
         act(() => result.current.toggleFavorite())
         expect(result.current.isFavorite).toBe(true)
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappFavoriteTap,
-            {
-                dapp_name: 'Tinyman',
-                dapp_url: 'https://app.tinyman.org/swap',
-                chain_id: 'algorand',
-            },
-        )
         act(() => result.current.toggleFavorite())
         expect(result.current.isFavorite).toBe(false)
-        expect(trackEvent).toHaveBeenLastCalledWith(
-            DiscoverEvent.DappUnfavoriteTap,
-            expect.objectContaining({ dapp_name: 'Tinyman' }),
-        )
     })
 
     it('open resolves the sheet as opened, then opens the dApp on the chain', () => {
         const { result } = setup()
         act(() => result.current.open())
         expect(calls).toEqual(['resolve:open', 'open'])
-        expect(openDapp).toHaveBeenCalledWith(item.dapp, 'algorand')
+        expect(openDapp).toHaveBeenCalledWith(item.dapp, 'featured')
     })
 })

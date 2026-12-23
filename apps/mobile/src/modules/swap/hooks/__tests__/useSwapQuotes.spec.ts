@@ -25,12 +25,15 @@ let mockAssetsQueryResult: {
     isError: boolean
 }
 
+const mockFunnel = vi.hoisted(() => ({ quoted: vi.fn(), blocked: vi.fn() }))
+
 vi.mock('@perawallet/wallet-core-swaps', async () => {
     const { swapQuoteFailureOf } = await vi.importActual<
         typeof import('@packages/swaps/src/utils/routerErrors')
     >('@packages/swaps/src/utils/routerErrors')
     return {
         swapQuoteFailureOf,
+        swapFunnel: mockFunnel,
         useCreateQuotesMutation: () => ({
             mutateAsync: mockCreateQuotes,
             isPending: false,
@@ -181,6 +184,32 @@ describe('useSwapQuotes', () => {
         expect(result.current.isQuoteError).toBe(false)
         await waitFor(() => expect(mockCreateQuotes).toHaveBeenCalledTimes(2))
         await waitFor(() => expect(result.current.isQuoteError).toBe(false))
+    })
+
+    it('reports a usable quote to the funnel', async () => {
+        mockCreateQuotes.mockResolvedValue([OFFER])
+        renderHook(() => useSwapQuotes(baseParams))
+
+        await waitFor(() =>
+            expect(mockFunnel.quoted).toHaveBeenCalledExactlyOnceWith(
+                OFFER,
+                expect.any(Number),
+            ),
+        )
+        expect(mockFunnel.blocked).not.toHaveBeenCalled()
+    })
+
+    it('reports why there is no quote to the funnel', async () => {
+        mockCreateQuotes.mockRejectedValue(routerRefusal(400, 'amount_too_low'))
+        renderHook(() => useSwapQuotes(baseParams))
+
+        await waitFor(() =>
+            expect(mockFunnel.blocked).toHaveBeenCalledExactlyOnceWith(
+                'algorand',
+                'amount-too-low',
+            ),
+        )
+        expect(mockFunnel.quoted).not.toHaveBeenCalled()
     })
 
     describe('quoteFailure', () => {

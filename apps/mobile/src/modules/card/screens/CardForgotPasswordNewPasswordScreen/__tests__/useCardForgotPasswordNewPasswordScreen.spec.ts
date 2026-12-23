@@ -12,13 +12,6 @@
 
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CardEvent } from '@analytics'
-
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
 
 const mockConfirmMutateAsync = vi.fn()
 vi.mock('@perawallet/wallet-core-card', async () => {
@@ -93,8 +86,6 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
         })
         expect(mockConfirmMutateAsync).not.toHaveBeenCalled()
         // RecoverResetComplete only fires once the reset actually succeeds,
-        // so a tap blocked by validation must not track anything.
-        expect(mockTrackEvent).not.toHaveBeenCalled()
     })
 
     it('exposes the live password value for the requirements checklist', () => {
@@ -132,7 +123,7 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
             })
         }
 
-        it('confirms the reset, tracks completion, toasts, and hands the email back to sign-in', async () => {
+        it('confirms the reset, toasts, and hands the email back to sign-in', async () => {
             mockConfirmMutateAsync.mockResolvedValueOnce(undefined)
             const { result } = renderHook(() =>
                 useCardForgotPasswordNewPasswordScreen(),
@@ -140,9 +131,6 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
 
             await submitWithValidForm(result)
 
-            expect(mockTrackEvent).toHaveBeenCalledWith(
-                CardEvent.RecoverResetComplete,
-            )
             expect(mockSuccessToast).toHaveBeenCalledWith(
                 'peraCard.forgot_password.success_title',
                 'peraCard.forgot_password.success_body',
@@ -152,7 +140,7 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
             })
         })
 
-        it('goes back to the code screen without tracking on a rejected token (400/422)', async () => {
+        it('goes back to the code screen on a rejected token (400/422)', async () => {
             mockConfirmMutateAsync.mockRejectedValueOnce(
                 Object.assign(new Error('rejected'), {
                     response: { status: 422 },
@@ -170,10 +158,9 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
             )
             expect(mockGoBack).toHaveBeenCalled()
             expect(mockNavigate).not.toHaveBeenCalled()
-            expect(mockTrackEvent).not.toHaveBeenCalled()
         })
 
-        it('shows the generic error and stays put without tracking on any other failure', async () => {
+        it('shows the generic error and stays put on any other failure', async () => {
             mockConfirmMutateAsync.mockRejectedValueOnce(
                 Object.assign(new Error('boom'), {
                     response: { status: 500 },
@@ -188,7 +175,6 @@ describe('useCardForgotPasswordNewPasswordScreen', () => {
             expect(mockShowError).toHaveBeenCalled()
             expect(mockNavigate).not.toHaveBeenCalled()
             expect(mockGoBack).not.toHaveBeenCalled()
-            expect(mockTrackEvent).not.toHaveBeenCalled()
         })
     })
 })

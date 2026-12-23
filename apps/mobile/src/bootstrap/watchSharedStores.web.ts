@@ -46,7 +46,7 @@ const keepOwnSelection = (): void => {
  */
 export const watchSharedStores = (): (() => void) => {
     keepOwnSelection()
-    return onExternalKvChange(key => {
+    const stop = onExternalKvChange(key => {
         const isNamed = (store: {
             persist: { getOptions: () => { name?: string } }
         }) => store.persist.getOptions().name === key
@@ -62,4 +62,8 @@ export const watchSharedStores = (): (() => void) => {
             })
         })
     })
+    // Another page may have withdrawn analytics consent, or wiped, between this
+    // page creating the store and listening.
+    void useSettingsStore.persist.rehydrate()
+    return stop
 }

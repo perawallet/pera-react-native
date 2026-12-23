@@ -16,11 +16,19 @@ import { APPROVAL_SUCCESS_CLOSE_DELAY_MS } from '@constants/ui'
 import { useApprovalConfirmedStore } from '@hooks/useApprovalConfirmedStore.web'
 import { useDappRequest } from '../useDappRequest.web'
 
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    track,
+    watchConsent: () => () => true,
+}))
+
 const sendMessage = vi.fn()
 // The popup holds a port to the bridge once it claims an approval.
 const connect = vi.fn()
 
 beforeEach(() => {
+    track.mockClear()
     sendMessage.mockReset()
     connect.mockReset()
     // @ts-expect-error test global
@@ -52,6 +60,7 @@ describe('useDappRequest', () => {
             requestId: 'q1',
             origin: 'https://x.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         const { result } = renderHook(() => useDappRequest())
         await waitFor(() =>
@@ -67,6 +76,7 @@ describe('useDappRequest', () => {
             requestId: 'q1',
             origin: 'https://x.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         sendMessage.mockResolvedValueOnce({ ok: true })
         const { result } = renderHook(() => useDappRequest())
@@ -91,6 +101,7 @@ describe('useDappRequest', () => {
                 requestId: 'q1',
                 origin: 'https://x.com',
                 kind: 'connection-proposal',
+                requested: { chains: ['ethereum'] },
             })
             const rendered = renderHook(() => useDappRequest())
             await waitFor(() =>
@@ -126,11 +137,54 @@ describe('useDappRequest', () => {
         })
     })
 
+    it.each([
+        ['approved', { ok: true }],
+        ['failed', new Error('bridge gone')],
+    ])('reports a connection as %s', async (outcome, delivery) => {
+        sendMessage.mockResolvedValueOnce({
+            requestId: 'q1',
+            origin: 'https://x.com',
+            kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
+        })
+        const { result } = renderHook(() => useDappRequest())
+        await waitFor(() => expect(result.current.approval).not.toBeNull())
+        if (delivery instanceof Error) {
+            sendMessage.mockRejectedValueOnce(delivery)
+        } else {
+            sendMessage.mockResolvedValueOnce(delivery)
+        }
+        await act(async () => result.current.approve(['ADDR']))
+
+        expect(track.mock.calls).toEqual([
+            ['dapp_connect', { result: outcome, chain_id: 'ethereum' }],
+        ])
+    })
+
+    it.each([
+        ['connection-proposal', 1],
+        ['connection-request', 0],
+    ])('reports a rejected %s %i times', async (kind, times) => {
+        sendMessage.mockResolvedValueOnce({
+            requestId: 'q1',
+            origin: 'https://x.com',
+            kind,
+            requested: { chains: ['ethereum'] },
+        })
+        const { result } = renderHook(() => useDappRequest())
+        await waitFor(() => expect(result.current.approval).not.toBeNull())
+        sendMessage.mockResolvedValueOnce({ ok: true })
+        await act(async () => result.current.reject())
+
+        expect(track).toHaveBeenCalledTimes(times)
+    })
+
     it('reject() closes the window at once, without the confirmed state', async () => {
         sendMessage.mockResolvedValueOnce({
             requestId: 'q1',
             origin: 'https://x.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         sendMessage.mockResolvedValueOnce({ ok: true })
         const { result } = renderHook(() => useDappRequest())
@@ -147,6 +201,7 @@ describe('useDappRequest', () => {
             requestId: 'q1',
             origin: 'https://x.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         sendMessage.mockResolvedValueOnce({ ok: true })
         const { result } = renderHook(() => useDappRequest())
@@ -170,6 +225,7 @@ describe('useDappRequest', () => {
             requestId: 'popup-r1',
             origin: 'https://y.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         const { result } = renderHook(() => useDappRequest())
         await waitFor(() =>
@@ -186,6 +242,7 @@ describe('useDappRequest', () => {
             requestId: 'q1',
             origin: 'https://x.com',
             kind: 'connection-proposal',
+            requested: { chains: ['ethereum'] },
         })
         const { result } = renderHook(() => useDappRequest())
         await waitFor(() => expect(result.current.approval).not.toBeNull())
@@ -224,6 +281,7 @@ describe('useDappRequest', () => {
                 requestId: 'q1',
                 origin: 'https://x.com',
                 kind: 'connection-proposal',
+                requested: { chains: ['ethereum'] },
             })
             const rendered = renderHook(() => useDappRequest())
             await waitFor(() =>
