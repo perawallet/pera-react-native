@@ -3836,7 +3836,8 @@
             "duress_pin_info_title": "Notfall-PIN",
             "duress_pin_info_body": "Richte eine alternative PIN ein, die du unter Zwang eingeben kannst. Wenn du sie jemals anstelle deiner echten PIN auf dem Sperrbildschirm eingibst, löscht Pera stillschweigend alle deine Konten und ersetzt sie durch ein leeres, neues Wallet, sodass es so aussieht, als hättest du einfach kein Guthaben. Du kannst die Biometrie aktiviert lassen, wenn du möchtest — brich unter Zwang die biometrische Aufforderung ab und gib die Notfall-PIN manuell ein. Die Notfall-PIN muss sich von deiner regulären PIN unterscheiden.\n\nWichtig: Eine Notfalllöschung ist endgültig. Alles, was nur auf diesem Gerät gespeichert ist (Konten, die du nicht anderweitig gesichert hast), kann danach nicht wiederhergestellt werden. Stelle sicher, dass du deine Wiederherstellungs\u00ADphrase gespeichert hast, bevor du dies aktivierst.",
             "duress_pin_requires_pin": "Aktiviere die PIN, um diese Funktion zu nutzen.",
-            "duress_pin_matches_regular": "Deine Notfall-PIN muss sich von deiner regulären PIN unterscheiden."
+            "duress_pin_matches_regular": "Deine Notfall-PIN muss sich von deiner regulären PIN unterscheiden.",
+            "duress_pin_already_set": "Es ist bereits eine Notfall-PIN festgelegt. Schalte sie aus, bevor du eine neue festlegst."
         },
         "notifications": {
             "push_notifications": "Push-Benach\u00ADrichtigungen",

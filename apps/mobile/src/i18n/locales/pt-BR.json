@@ -3860,7 +3860,8 @@
             "duress_pin_info_title": "PIN de emergência",
             "duress_pin_info_body": "Configure um PIN alternativo que você possa digitar sob coação. Se algum dia você digitá-lo na tela de bloqueio em vez do seu PIN real, a Pera excluirá silenciosamente todas as suas contas e as substituirá por uma wallet nova e vazia, para parecer que você simplesmente não tem fundos. Você pode manter a biometria ativada, se quiser — sob coação, cancele a solicitação biométrica e digite o PIN de emergência manualmente. O PIN de emergência precisa ser diferente do seu PIN normal.\n\nImportante: um apagamento de emergência é permanente. Tudo o que estiver salvo apenas neste aparelho (contas das quais você não tem backup em outro lugar) não poderá ser recuperado depois. Certifique-se de ter salvo sua passphrase de recuperação antes de ativar isso.",
             "duress_pin_requires_pin": "Ative o PIN para usar este recurso.",
-            "duress_pin_matches_regular": "Seu PIN de emergência precisa ser diferente do seu PIN normal."
+            "duress_pin_matches_regular": "Seu PIN de emergência precisa ser diferente do seu PIN normal.",
+            "duress_pin_already_set": "Já existe um PIN de emergência definido. Desative-o antes de definir um novo."
         },
         "notifications": {
             "push_notifications": "Notificações push",

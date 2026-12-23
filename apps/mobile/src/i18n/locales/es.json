@@ -3844,7 +3844,8 @@
             "duress_pin_info_title": "PIN de emergencia",
             "duress_pin_info_body": "Configura un PIN alternativo que puedas introducir bajo coacción. Si algún día lo introduces en la pantalla de bloqueo en lugar de tu PIN real, Pera eliminará de forma silenciosa todas tus cuentas y las reemplazará por una wallet nueva y vacía, para que parezca que simplemente no tienes fondos. Puedes mantener la biometría activada si quieres: bajo coacción, cancela la solicitud biométrica e introduce el PIN de emergencia a mano. El PIN de emergencia debe ser distinto de tu PIN habitual.\n\nImportante: un borrado de emergencia es permanente. Todo lo que esté guardado solo en este dispositivo (cuentas de las que no tengas copia de seguridad en otro lugar) no se podrá recuperar después. Asegúrate de tener guardada tu passphrase de recuperación antes de activar esto.",
             "duress_pin_requires_pin": "Activa el PIN para usar esta función.",
-            "duress_pin_matches_regular": "Tu PIN de emergencia debe ser distinto de tu PIN habitual."
+            "duress_pin_matches_regular": "Tu PIN de emergencia debe ser distinto de tu PIN habitual.",
+            "duress_pin_already_set": "Ya hay un PIN de emergencia configurado. Desactívalo antes de configurar uno nuevo."
         },
         "notifications": {
             "push_notifications": "Notificaciones push",

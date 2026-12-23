@@ -15,7 +15,7 @@ import {
     RemoteConfigKeys,
     useRemoteConfig,
 } from '@perawallet/wallet-core-remote-config'
-import { usePinCode, useSecurityStore } from '@perawallet/wallet-core-security'
+import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { UserPreferences } from '@constants/user-preferences'
 import { useShakeDetection } from '@modules/security/hooks/useShakeDetection'
@@ -33,8 +33,6 @@ export const useShakeToLockHandler = (): void => {
         UserPreferences.shakeToLockEnabled,
     )
 
-    const { checkPinEnabled } = usePinCode()
-    const [isPinEnabled, setIsPinEnabled] = useState(false)
     const [isForeground, setIsForeground] = useState(
         AppState.currentState === 'active',
     )
@@ -47,31 +45,15 @@ export const useShakeToLockHandler = (): void => {
         return () => subscription.remove()
     }, [])
 
-    useEffect(() => {
-        let cancelled = false
-        checkPinEnabled()
-            .then(value => {
-                if (!cancelled) setIsPinEnabled(value)
-            })
-            .catch(() => {
-                if (!cancelled) setIsPinEnabled(false)
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [checkPinEnabled])
-
     const requestLock = useSecurityStore(state => state.requestLock)
     const handleTrigger = useCallback(() => {
         requestLock()
     }, [requestLock])
 
+    // The PIN isn't checked here: it can be set or removed while this stays
+    // mounted, and the lock request is refused without one.
     useShakeDetection({
-        enabled:
-            isForeground &&
-            motionLockFlag &&
-            shakeToLockEnabled &&
-            isPinEnabled,
+        enabled: isForeground && motionLockFlag && shakeToLockEnabled,
         onTrigger: handleTrigger,
     })
 }

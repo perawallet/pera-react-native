@@ -3844,7 +3844,8 @@
             "duress_pin_info_title": "Duress PIN",
             "duress_pin_info_body": "Set up an alternative PIN you can enter under duress. If you ever enter it at the lock screen instead of your real PIN, Pera will silently delete all of your accounts and replace them with a fresh empty wallet so it looks like you simply have no funds. Keep biometrics on if you like — under duress, cancel the biometric prompt and type the duress PIN by hand. The duress PIN must be different from your regular PIN.\n\nImportant: a duress wipe is permanent. Anything stored only on this device (accounts you haven't backed up elsewhere) cannot be recovered afterwards. Make sure you have your recovery passphrase saved before turning this on.",
             "duress_pin_requires_pin": "Enable PIN to use this feature.",
-            "duress_pin_matches_regular": "Your duress PIN must be different from your regular PIN."
+            "duress_pin_matches_regular": "Your duress PIN must be different from your regular PIN.",
+            "duress_pin_already_set": "A duress PIN is already set. Turn it off before you set a new one."
         },
         "notifications": {
             "push_notifications": "Push Notifications",

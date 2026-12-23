@@ -14,6 +14,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { AppState, type NativeEventSubscription } from 'react-native'
 import { usePinCode, useBiometrics } from '@perawallet/wallet-core-security'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import { useErrorToast } from '@hooks/useErrorToast'
 import { useHaptics } from '@hooks/useHaptics'
 import { useHasStalled } from '@hooks/useHasStalled'
 import { useLanguage } from '@hooks/useLanguage'
@@ -56,6 +57,7 @@ export const useLockScreen = ({
     const { unlockWithBiometrics } = useBiometrics()
     const { performDuressWipe } = useDuressWipe()
     const haptics = useHaptics()
+    const { showError } = useErrorToast()
 
     const [hasError, setHasError] = useState(false)
     const [remainingSeconds, setRemainingSeconds] = useState(0)
@@ -123,6 +125,7 @@ export const useLockScreen = ({
         t,
         isLockedOut,
         haptics,
+        showError,
     })
     promptRef.current = {
         unlockWithBiometrics,
@@ -132,6 +135,7 @@ export const useLockScreen = ({
         t,
         isLockedOut,
         haptics,
+        showError,
     }
 
     useEffect(() => {
@@ -216,6 +220,10 @@ export const useLockScreen = ({
             isPromptPending = true
             try {
                 await attemptPrompt(MAX_SYSTEM_CANCEL_RETRIES)
+            } catch (error) {
+                if (cancelled) return
+                setIsBiometricUnlockInProgress(false)
+                promptRef.current.showError(error)
             } finally {
                 isPromptPending = false
             }
@@ -259,9 +267,14 @@ export const useLockScreen = ({
             setIsPinUnlockInProgress(true)
             setIsPinCheckPending(true)
             try {
-                const result = await verifyPin(pin).finally(() =>
-                    setIsPinCheckPending(false),
-                )
+                // Around the check alone: an error out of the wipe below must
+                // not reach the screen.
+                const result = await verifyPin(pin)
+                    .catch((error: unknown) => {
+                        showError(error)
+                        return { kind: 'fail' as const }
+                    })
+                    .finally(() => setIsPinCheckPending(false))
                 if (result.kind === 'ok') {
                     onUnlock()
                     return
@@ -286,7 +299,7 @@ export const useLockScreen = ({
                 setIsPinUnlockInProgress(false)
             }
         },
-        [verifyPin, onUnlock, performDuressWipe],
+        [verifyPin, onUnlock, performDuressWipe, showError],
     )
 
     const handleErrorAnimationComplete = useCallback(() => {

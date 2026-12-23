@@ -3844,7 +3844,8 @@
             "duress_pin_info_title": "Code PIN de contrainte",
             "duress_pin_info_body": "Configurez un code PIN alternatif que vous pourrez saisir sous la contrainte. Si vous le saisissez un jour sur l’écran de verrouillage au lieu de votre vrai code PIN, Pera supprimera silencieusement tous vos comptes et les remplacera par un wallet vide, comme si vous n’aviez simplement aucun fonds. Vous pouvez laisser la biométrie activée si vous le souhaitez : sous la contrainte, annulez l’invite biométrique et saisissez le code PIN de contrainte à la main. Le code PIN de contrainte doit être différent de votre code PIN habituel.\n\nImportant : un effacement sous contrainte est définitif. Tout ce qui est stocké uniquement sur cet appareil (les comptes que vous n’avez pas sauvegardés ailleurs) sera ensuite irrécupérable. Assurez-vous d’avoir sauvegardé votre passphrase de récupération avant d’activer cette option.",
             "duress_pin_requires_pin": "Activez le code PIN pour utiliser cette fonctionnalité.",
-            "duress_pin_matches_regular": "Votre code PIN de contrainte doit être différent de votre code PIN habituel."
+            "duress_pin_matches_regular": "Votre code PIN de contrainte doit être différent de votre code PIN habituel.",
+            "duress_pin_already_set": "Un code PIN de contrainte est déjà défini. Désactivez-le avant d’en définir un nouveau."
         },
         "notifications": {
             "push_notifications": "Notifications push",

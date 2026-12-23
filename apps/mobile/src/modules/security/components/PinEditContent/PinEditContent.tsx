@@ -14,13 +14,12 @@ import { PWIcon, PWToolbar, PWView } from '@components/core'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { Pressable } from 'react-native'
 import { PinEditView, type PinEntryMode } from '../PinEditView'
-import type { PinConfirmedResult } from '../PinEditView/usePinEditView'
 import { useStyles } from './styles'
 
 export type PinEditContentProps = {
     mode: PinEntryMode
     testID?: string
-    onPinConfirmed?: (pin: string) => Promise<PinConfirmedResult>
+    onPinConfirmed?: (pin: string) => Promise<void>
     /**
      * Overrides the `setup` step's title, not the toolbar's. Ignored in the
      * verify modes.

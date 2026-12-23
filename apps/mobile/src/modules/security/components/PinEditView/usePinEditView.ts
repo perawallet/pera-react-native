@@ -18,10 +18,6 @@ import { useErrorToast } from '@hooks/useErrorToast'
 
 export type PinEntryMode = 'setup' | 'confirm' | 'verify' | 'change_old'
 
-export type PinConfirmedResult =
-    | { ok: true }
-    | { ok: false; reason: 'matches-regular-pin' }
-
 type UsePinEditViewParams = {
     mode: PinEntryMode
     onSuccess?: () => void
@@ -29,10 +25,9 @@ type UsePinEditViewParams = {
      * Takes over from the default `savePin(pin)` at the end of a setup→confirm
      * flow: the caller decides what the confirmed code is for, whether that is
      * persisting it elsewhere (the duress PIN) or never persisting it at all.
-     * Returning `{ ok: false }` shows the standard error animation and resets
-     * the flow back to `setup`.
+     * Throwing shows the error and resets the flow back to `setup`.
      */
-    onPinConfirmed?: (pin: string) => Promise<PinConfirmedResult>
+    onPinConfirmed?: (pin: string) => Promise<void>
     /**
      * Overrides the `setup` step's title. Use when the code being collected
      * is not the app PIN, so the two never read as the same thing.
@@ -147,37 +142,38 @@ export const usePinEditView = ({
         lastPromptedModeRef.current = currentMode
 
         let cancelled = false
-        try {
-            void (async () => {
-                const outcome = await promptRef.current.unlockWithBiometrics(
-                    {
-                        title: promptRef.current.t(
-                            'security.biometric.unlock_prompt_title',
-                        ),
-                        cancelLabel: promptRef.current.t(
-                            'security.biometric.cancel_label',
-                        ),
+        const promptBiometrics = async () => {
+            const outcome = await promptRef.current.unlockWithBiometrics(
+                {
+                    title: promptRef.current.t(
+                        'security.biometric.unlock_prompt_title',
+                    ),
+                    cancelLabel: promptRef.current.t(
+                        'security.biometric.cancel_label',
+                    ),
+                },
+                {
+                    onAuthenticated: () => {
+                        if (!cancelled) setIsBiometricUnlockInProgress(true)
                     },
-                    {
-                        onAuthenticated: () => {
-                            if (!cancelled) setIsBiometricUnlockInProgress(true)
-                        },
-                    },
-                )
-                if (cancelled) return
-                setIsBiometricUnlockInProgress(false)
-                if (outcome.kind !== 'ok') return
-                void promptRef.current.resetFailedAttempts()
-                setHasError(false)
-                if (currentMode === 'verify') {
-                    promptRef.current.onSuccess?.()
-                } else if (currentMode === 'change_old') {
-                    setCurrentMode('setup')
-                }
-            })()
-        } catch (error) {
-            promptRef.current.showError(error)
+                },
+            )
+            if (cancelled) return
+            setIsBiometricUnlockInProgress(false)
+            if (outcome.kind !== 'ok') return
+            void promptRef.current.resetFailedAttempts()
+            setHasError(false)
+            if (currentMode === 'verify') {
+                promptRef.current.onSuccess?.()
+            } else if (currentMode === 'change_old') {
+                setCurrentMode('setup')
+            }
         }
+        promptBiometrics().catch((error: unknown) => {
+            if (cancelled) return
+            setIsBiometricUnlockInProgress(false)
+            promptRef.current.showError(error)
+        })
         return () => {
             cancelled = true
             setIsBiometricUnlockInProgress(false)
@@ -186,6 +182,11 @@ export const usePinEditView = ({
 
     const handlePinComplete = useCallback(
         async (pin: string) => {
+            const startOver = () => {
+                setStoredPin('')
+                setCurrentMode('setup')
+                setHasError(true)
+            }
             switch (currentMode) {
                 case 'setup': {
                     setStoredPin(pin)
@@ -194,45 +195,30 @@ export const usePinEditView = ({
                     break
                 }
                 case 'confirm': {
-                    if (pin === storedPin) {
-                        if (onPinConfirmed) {
-                            const result = await onPinConfirmed(pin)
-                            if (result.ok) {
-                                setHasError(false)
-                                onSuccess?.()
-                            } else {
-                                // Rejected by the handler — most common
-                                // case is the duress PIN matching the regular
-                                // PIN. Reset back to setup so the user
-                                // re-enters from scratch.
-                                setStoredPin('')
-                                setCurrentMode('setup')
-                                setHasError(true)
-                            }
-                        } else {
-                            try {
-                                await savePin(pin)
-                            } catch (error) {
-                                showError(error)
-                                setStoredPin('')
-                                setCurrentMode('setup')
-                                setHasError(true)
-                                break
-                            }
-                            setHasError(false)
-                            onSuccess?.()
-                        }
-                    } else {
+                    if (pin !== storedPin) {
                         // The first entry may be the typo, and some hosts have no way out.
-                        setStoredPin('')
-                        setCurrentMode('setup')
-                        setHasError(true)
+                        startOver()
+                        break
                     }
+                    try {
+                        await (onPinConfirmed ?? savePin)(pin)
+                    } catch (error) {
+                        showError(error)
+                        startOver()
+                        break
+                    }
+                    setHasError(false)
+                    onSuccess?.()
                     break
                 }
                 case 'change_old':
                 case 'verify': {
-                    const result = await verifyPin(pin)
+                    const result = await verifyPin(pin).catch(
+                        (error: unknown) => {
+                            showError(error)
+                            return { kind: 'fail' as const }
+                        },
+                    )
                     if (result.kind === 'ok') {
                         setHasError(false)
                         if (currentMode === 'change_old') {

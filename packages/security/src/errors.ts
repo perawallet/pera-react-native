@@ -17,6 +17,32 @@ import {
     ErrorSeverity,
 } from '@perawallet/wallet-core-shared'
 
+/** A duress PIN refused because it is the regular PIN, so every unlock would wipe. */
+export class PinMatchesRegularPinError extends AppError {
+    constructor() {
+        super('The duress PIN matches the regular PIN', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+            messageKey: i18nKey('settings.security.duress_pin_matches_regular'),
+            recoverable: true,
+            expected: true,
+        })
+    }
+}
+
+/** A duress PIN refused because one is set; it has to be turned off first. */
+export class DuressPinAlreadySetError extends AppError {
+    constructor() {
+        super('A duress PIN is already set', {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+            messageKey: i18nKey('settings.security.duress_pin_already_set'),
+            recoverable: true,
+            expected: true,
+        })
+    }
+}
+
 /** A regular-PIN change refused because the new PIN is the armed duress PIN. */
 export class PinMatchesDuressPinError extends AppError {
     constructor() {

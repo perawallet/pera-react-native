@@ -18,7 +18,6 @@ type AppStateListener = (state: 'active' | 'background' | 'inactive') => void
 const mocks = vi.hoisted(() => ({
     getBooleanValue: vi.fn<(key: string, fallback: boolean) => boolean>(),
     getPreference: vi.fn<(key: string) => unknown>(),
-    checkPinEnabled: vi.fn<() => Promise<boolean>>(),
     requestLock: vi.fn<() => void>(),
     useShakeDetection:
         vi.fn<(args: { enabled: boolean; onTrigger: () => void }) => void>(),
@@ -36,7 +35,6 @@ vi.mock('@perawallet/wallet-core-remote-config', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-security', () => ({
-    usePinCode: () => ({ checkPinEnabled: mocks.checkPinEnabled }),
     useSecurityStore: (
         selector: (state: { requestLock: () => void }) => unknown,
     ) => selector({ requestLock: mocks.requestLock }),
@@ -79,7 +77,6 @@ const setupHappyPathDefaults = () => {
         (_key: string, fallback: boolean) => fallback,
     )
     mocks.getPreference.mockReturnValue(undefined)
-    mocks.checkPinEnabled.mockResolvedValue(false)
 }
 
 describe('useShakeToLockHandler', () => {
@@ -93,7 +90,6 @@ describe('useShakeToLockHandler', () => {
     test('detector is disabled when the remote flag is off', async () => {
         mocks.getBooleanValue.mockReturnValue(false)
         mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
@@ -105,7 +101,6 @@ describe('useShakeToLockHandler', () => {
     test('detector is disabled when the user preference is off', async () => {
         mocks.getBooleanValue.mockReturnValue(true)
         mocks.getPreference.mockReturnValue(false)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
@@ -114,23 +109,9 @@ describe('useShakeToLockHandler', () => {
         })
     })
 
-    test('detector is disabled when no PIN is set', async () => {
+    test('detector is enabled when flag + preference + foreground all line up, with no PIN check of its own', async () => {
         mocks.getBooleanValue.mockReturnValue(true)
         mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(false)
-
-        renderHook(() => useShakeToLockHandler())
-
-        await waitFor(() => {
-            expect(mocks.checkPinEnabled).toHaveBeenCalled()
-            expect(lastDetectorCall()?.enabled).toBe(false)
-        })
-    })
-
-    test('detector is enabled when flag + preference + PIN + foreground all line up', async () => {
-        mocks.getBooleanValue.mockReturnValue(true)
-        mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
@@ -142,7 +123,6 @@ describe('useShakeToLockHandler', () => {
     test('detector trigger calls requestLock on the security store', async () => {
         mocks.getBooleanValue.mockReturnValue(true)
         mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
@@ -160,7 +140,6 @@ describe('useShakeToLockHandler', () => {
     test('detector disables when the app moves to the background', async () => {
         mocks.getBooleanValue.mockReturnValue(true)
         mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
@@ -183,17 +162,9 @@ describe('useShakeToLockHandler', () => {
         mocks.currentAppState = 'background'
         mocks.getBooleanValue.mockReturnValue(true)
         mocks.getPreference.mockReturnValue(true)
-        mocks.checkPinEnabled.mockResolvedValue(true)
 
         renderHook(() => useShakeToLockHandler())
 
-        await waitFor(() => {
-            expect(mocks.checkPinEnabled).toHaveBeenCalled()
-        })
-
-        // PIN check resolved true, but isForeground was seeded to false at
-        // mount because AppState.currentState was 'background' — net result
-        // is that the detector must stay disabled until the app comes back.
         expect(lastDetectorCall()?.enabled).toBe(false)
     })
 })

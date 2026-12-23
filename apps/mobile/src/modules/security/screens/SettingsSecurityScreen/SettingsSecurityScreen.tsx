@@ -40,6 +40,7 @@ export const SettingsSecurityScreen = () => {
         isShakeToLockEnabled,
         isDuressPinFeatureEnabled,
         isDuressPinEnabled,
+        canToggleDuressPin,
         handlePinToggle,
         handleBiometricToggle,
         handleChangePinPress,
@@ -294,7 +295,7 @@ export const SettingsSecurityScreen = () => {
                                                         value,
                                                     )
                                                 }
-                                                disabled={!isPinEnabled}
+                                                disabled={!canToggleDuressPin}
                                                 testID='settings_security_duress_pin_toggle'
                                             />
                                         </PWView>

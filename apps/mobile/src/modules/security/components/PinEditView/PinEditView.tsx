@@ -11,11 +11,7 @@
  */
 
 import { PinEntry } from '@modules/security/components/PinEntry'
-import {
-    type PinEntryMode,
-    type PinConfirmedResult,
-    usePinEditView,
-} from './usePinEditView'
+import { type PinEntryMode, usePinEditView } from './usePinEditView'
 import { useStyles } from './styles'
 import { PWLoadingOverlay, PWView } from '@components/core'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -24,7 +20,7 @@ export type PinEditViewProps = {
     mode: PinEntryMode
     onSuccess: () => void
     testID?: string
-    onPinConfirmed?: (pin: string) => Promise<PinConfirmedResult>
+    onPinConfirmed?: (pin: string) => Promise<void>
     /** Overrides the `setup` step's title. Ignored in the verify modes. */
     title?: string
     /** Overrides the `confirm` step's title. */
