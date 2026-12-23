@@ -61,7 +61,8 @@ export const fixtureCodec: AddressCodec = {
             ? 'complete'
             : 'partial'
     },
-    normalize: address => address.toLowerCase(),
+    normalize: address =>
+        ADDRESS.test(address.toLowerCase()) ? address.toLowerCase() : address,
     areEqual: (a, b) => a.toLowerCase() === b.toLowerCase(),
     truncate: address => `${address.slice(0, 6)}...${address.slice(-4)}`,
     resembles: (a, b) => {

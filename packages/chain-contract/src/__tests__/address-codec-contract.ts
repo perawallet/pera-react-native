@@ -69,6 +69,18 @@ export const addressCodecContractTests = (
             }
         })
 
+        it('normalizes input not shaped like its addresses to itself', () => {
+            const codec = makeCodec()
+
+            for (const input of [
+                '',
+                ...fixtures.notAddressShaped,
+                fixtures.foreignUri,
+            ]) {
+                expect(codec.normalize(input)).toBe(input)
+            }
+        })
+
         it('compares addresses reflexively and symmetrically', () => {
             const codec = makeCodec()
             const spellings = fixtures.equivalentSpellings ?? [derive(codec)]
