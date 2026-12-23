@@ -19,6 +19,7 @@ import type {
 import { SeedScheme } from '@perawallet/wallet-core-kms/constants'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../chains/types'
+import { evmLedgerProofPayload } from '../ledger/deviceProof'
 import { toViemSignature } from '../signing/sign'
 
 /**
@@ -46,13 +47,20 @@ const evmDeviceAccountType = ({ custody }: WalletAccount): Nullable<string> => {
     return null
 }
 
+const encodeProofSignature = (signature: Uint8Array): string =>
+    serializeSignature(toViemSignature(signature, 'eip191-message'))
+
 const evmDeviceProof: DeviceProofAdapter = {
     chain: 'evm',
     addressOf: address => address.toLowerCase(),
     // No personal_sign prefix: a dApp can never ask for a signature like this one.
     payloadOf: message => keccak256(message, 'bytes'),
-    encodeSignature: signature =>
-        serializeSignature(toViemSignature(signature, 'eip191-message')),
+    encodeSignature: encodeProofSignature,
+    hardware: {
+        payloadOf: evmLedgerProofPayload,
+        encodeSignature: encodeProofSignature,
+        isUsable: () => true,
+    },
 }
 
 // Rank 0 for every kind: the accounts store doesn't rank EVM duplicates either.
