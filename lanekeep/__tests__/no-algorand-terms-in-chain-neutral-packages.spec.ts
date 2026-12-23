@@ -114,7 +114,7 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
             locations(
                 found.filter(v => v.file.endsWith('algorand-terms.prose.ts')),
             ),
-        ).toEqual(['algorand-terms.prose.ts:2', 'algorand-terms.prose.ts:5'])
+        ).toEqual([2, 5, 6].map(line => `algorand-terms.prose.ts:${line}`))
     })
 
     it('excuses a listed file only for the words listed against it', async () => {

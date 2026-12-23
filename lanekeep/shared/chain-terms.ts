@@ -95,7 +95,12 @@ export const CHAIN_TERM_EXCEPTIONS: readonly ChainTermException[] = [
     ),
     ...exceptions(
         'Names the import methods as the reports do.',
-        ['rekey', 'opt-in'],
+        ['rekey'],
+        ['packages/device/src/analytics/catalog.ts'],
+    ),
+    ...exceptions(
+        '`opt_in_failed` is a failure reason the reports already carry.',
+        ['opt-in'],
         ['packages/device/src/analytics/catalog.ts'],
     ),
     ...exceptions(

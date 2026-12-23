@@ -3,3 +3,4 @@
 export const authKeyScheme = 'ed25519'
 // One round trip, after which the user can opt in to sync.
 // Amounts are in microAlgo.
+// Submits through algod.

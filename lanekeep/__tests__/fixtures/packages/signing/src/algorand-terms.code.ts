@@ -26,3 +26,4 @@ export const mode = Decimal.ROUND_DOWN
 export const check = 'round-trip'
 export const trait = (protocol: Protocol) => protocol.requiresAssetOptIn
 export const algorithm = 'HASH_ALGORITHM'
+export const wholeAll = (amounts: number[]) => amounts.map(Math.round)

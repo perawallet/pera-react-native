@@ -5,6 +5,7 @@
 import { defineRule } from 'lanekeep'
 import type { Node, RuleContext } from 'lanekeep'
 import {
+    CHAIN_TERMS,
     CHAIN_TERMS_PATTERN,
     CHAIN_TERM_EXCEPTIONS,
     CONTRACT_TRAITS,
@@ -46,19 +47,16 @@ export const CHAIN_NEUTRAL_PACKAGES: readonly string[] = [
     ...CODE_CHECKED_PACKAGES,
 ]
 
-// The words that can't be plain English: "round" and "opt in" can.
-const PROSE_WORDS = new Set([
-    'Networks',
-    'algorand',
-    'rekey',
-    'arc59',
-    'asb',
-    'microAlgo',
-    'Algo',
-])
+// "round" and "opt in" are also plain English, so prose may use them.
+const PLAIN_ENGLISH_WORDS = new Set(['round', 'opt-in'])
+const PROSE_WORDS = new Set(
+    Object.keys(CHAIN_TERMS.algorand).filter(
+        word => !PLAIN_ENGLISH_WORDS.has(word),
+    ),
+)
 
 const PROSE_KINDS = new Set(['comment', 'jsx_text'])
-const PROSE_CHECKED_PATH = new RegExp(
+export const PROSE_CHECKED_PATH = new RegExp(
     `(^|/)packages/(${PROSE_CHECKED_PACKAGES.join('|')})/src/`,
 )
 
@@ -70,6 +68,8 @@ const isRoundingCall = (ctx: RuleContext, token: Node): boolean => {
     if (member === undefined || ctx.kind(member) !== 'member_expression') {
         return false
     }
+    // Also passed uncalled: `amounts.map(Math.round)`.
+    if (ctx.text(member) === 'Math.round') return true
     const call = ctx.parent(member)
     return call !== undefined && ctx.kind(call) === 'call_expression'
 }
@@ -87,7 +87,7 @@ export default defineRule({
     card: {
         message: 'a chain-neutral package names a chain-specific concept',
         remediation:
-            "Reach a chain through the package's chain adapter: put chain code in packages/chain-algorand or packages/chain-ethereum, or name the concept neutrally (delegation/authority for rekey, quantum or pq for falcon, node or network for algod, cursor for round, native or base units for Algo and microAlgo). A word that can't move, such as a persisted key or a wire field, is listed for its file in CHAIN_TERM_EXCEPTIONS in lanekeep/shared/chain-terms.ts with the reason. App feature modules such as apps/mobile/src/modules/rekey are outside the rule and keep their product's word.",
+            "Reach a chain through the package's chain adapter: put chain code in packages/chain-algorand or packages/chain-ethereum, or name the concept neutrally (delegation/authority for rekey, quantum or pq for falcon, node or network for algod, cursor for round, native or base units for Algo and microAlgo). A word that can't move, such as a persisted key or a wire field, takes an in-place suppression with its reason when it sits on one line, or is listed for its file in CHAIN_TERM_EXCEPTIONS in lanekeep/shared/chain-terms.ts when the file uses it throughout. App feature modules such as apps/mobile/src/modules/rekey are outside the rule and keep their product's word.",
         examples: {
             bad: 'export class RekeyError extends AppError {}',
             good: 'export class DelegationError extends AppError {}',
