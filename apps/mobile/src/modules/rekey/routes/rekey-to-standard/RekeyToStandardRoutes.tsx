@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { RekeyToStandardConfirmScreen } from '../../screens/rekey-to-standard/RekeyToStandardConfirmScreen'
 import { RekeyToStandardIntroScreen } from '../../screens/rekey-to-standard/RekeyToStandardIntroScreen'
 import { RekeyToStandardSelectTargetScreen } from '../../screens/rekey-to-standard/RekeyToStandardSelectTargetScreen'
@@ -27,6 +28,7 @@ const Stack = createNativeStackNavigator<RekeyToStandardStackParamList>()
 export const RekeyToStandardStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

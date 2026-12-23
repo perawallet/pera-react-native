@@ -26,7 +26,7 @@ export type RecoverAddressDeeplinkHandler = (params: {
     mnemonic: string
     source: LinkSource
     replaceCurrentScreen: boolean
-}) => Promise<void>
+}) => Promise<boolean>
 
 /**
  * Normalize the mnemonic field carried by a recover-address deeplink: native
@@ -65,7 +65,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
 
     return useCallback(
         ({ mnemonic, source, replaceCurrentScreen }) => {
-            if (source !== 'qr') return Promise.resolve()
+            if (source !== 'qr') return Promise.resolve(false)
 
             const normalized = normalizeMnemonic(mnemonic)
             const resolved = detectAnyChainImportKind(normalized)
@@ -75,7 +75,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
                     parsedType: 'RECOVER_ADDRESS',
                     error: 'Invalid mnemonic length',
                 })
-                return Promise.resolve()
+                return Promise.resolve(false)
             }
 
             // Hand the mnemonic to the Import screen via an in-memory store
@@ -90,7 +90,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
                 },
             })
 
-            return Promise.resolve()
+            return Promise.resolve(true)
         },
         [showError],
     )

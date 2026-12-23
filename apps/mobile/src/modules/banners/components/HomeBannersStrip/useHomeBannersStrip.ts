@@ -15,7 +15,6 @@ import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useVisibleBanners, type Banner } from '@perawallet/wallet-core-banners'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { trackEvent, BannersEvent, AnalyticsMetadataKey } from '@analytics'
 import type { RootStackParamList } from '@routes/types'
 
 export type UseHomeBannersStripResult = {
@@ -32,11 +31,8 @@ export const useHomeBannersStrip = (): UseHomeBannersStripResult => {
         useNavigation<NativeStackNavigationProp<RootStackParamList>>()
 
     const onPress = useCallback(() => {
-        trackEvent(BannersEvent.Spot, {
-            [AnalyticsMetadataKey.BannerName]: String(banners[0]?.id ?? ''),
-        })
         navigation.navigate('BannersCarouselModal')
-    }, [navigation, banners])
+    }, [navigation])
 
     // The strip opens the modal only on tap; auto-open is the prompt
     // container's call, since only it knows the terms gate and the PIN prompt.

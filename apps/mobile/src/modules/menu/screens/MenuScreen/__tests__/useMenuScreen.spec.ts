@@ -12,6 +12,7 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useMenuScreen } from '../useMenuScreen'
@@ -53,6 +54,15 @@ describe('useMenuScreen', () => {
         act(() => setCapabilityOverrides({ staking: false }))
 
         expect(result.current.canStake).toBe(false)
+    })
+
+    it('opens gift cards from the menu', () => {
+        const { result } = renderHook(() => useMenuScreen())
+
+        act(() => result.current.openBidali())
+
+        expect(mocks.requestBottomSheet).toHaveBeenCalledOnce()
+        expect(takeEntryPoint('gift_card')).toBe('menu')
     })
 
     it('starts with the scanner closed', () => {

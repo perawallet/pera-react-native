@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { RekeyToSharedConfirmScreen } from '../../screens/rekey-to-shared/RekeyToSharedConfirmScreen'
 import { RekeyToSharedIntroScreen } from '../../screens/rekey-to-shared/RekeyToSharedIntroScreen'
 import { RekeyToSharedSelectTargetScreen } from '../../screens/rekey-to-shared/RekeyToSharedSelectTargetScreen'
@@ -27,6 +28,7 @@ const Stack = createNativeStackNavigator<RekeyToSharedStackParamList>()
 export const RekeyToSharedStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (

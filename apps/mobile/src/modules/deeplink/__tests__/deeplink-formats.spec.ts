@@ -182,6 +182,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     >('../../../../../../packages/shared/src/errors/base')
 
     return {
+        ...(await vi.importActual<object>('@perawallet/wallet-core-shared')),
         logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
         generateOrderedUniqueId: vi.fn(() => 'test-id'),
         registerStore: vi.fn(),

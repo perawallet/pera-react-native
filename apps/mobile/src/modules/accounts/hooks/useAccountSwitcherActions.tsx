@@ -15,6 +15,7 @@ import {
     hasCardSession,
     isEscrowCardApproved,
 } from '@perawallet/wallet-core-card'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { trackEvent, HomeEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
@@ -57,6 +58,7 @@ export const useAccountSwitcherActions =
         }, [navigation])
 
         const goToPeraCardActivation = useCallback(() => {
+            setEntryPoint('card', 'account_switcher')
             navigation.navigate('PeraCard', { screen: 'PeraCardIntro' })
         }, [navigation])
 
@@ -66,6 +68,7 @@ export const useAccountSwitcherActions =
         )
 
         const openPeraCard = useCallback(() => {
+            setEntryPoint('card', 'account_switcher')
             // The connected row shows off the persisted auth flag, which can
             // outlive the real session — require a live token, else log in.
             if (!hasCardSession()) {

@@ -224,14 +224,7 @@ export const EVENTS = {
         previous_screen: SCREEN_NAMES,
     },
     app_entry: {
-        entry_point: [
-            'deeplink',
-            'qr',
-            'paste',
-            'notification',
-            'banner',
-            'web_page',
-        ],
+        entry_point: ['deeplink', 'qr', 'paste', 'notification', 'banner'],
         target: [
             'swap',
             'fund',

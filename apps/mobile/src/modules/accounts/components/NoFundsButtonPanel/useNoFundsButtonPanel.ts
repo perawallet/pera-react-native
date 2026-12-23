@@ -11,12 +11,8 @@
  */
 
 import { useCallback } from 'react'
-import {
-    accountChainIdOf,
-    useRegisteredChainIds,
-    useSelectedAccount,
-} from '@perawallet/wallet-core-accounts'
-import { trackEvent, HomeEvent, AnalyticsMetadataKey } from '@analytics'
+import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCanFundAccount } from '@modules/onramp'
 import { useAccountOverviewModal } from '../AccountOverview/AccountOverviewModalContext'
@@ -31,22 +27,13 @@ export type UseNoFundsButtonPanelResult = {
 export const useNoFundsButtonPanel = (): UseNoFundsButtonPanelResult => {
     const navigation = useAppNavigation()
     const account = useSelectedAccount()
-    const registeredChainIds = useRegisteredChainIds()
     const canBuy = useCanFundAccount(account)
     const { openReceiveFunds, openAccountOptions } = useAccountOverviewModal()
 
     const handleBuy = useCallback(() => {
-        // No account, no chain to report; the panel only shows for a selected account.
-        if (account) {
-            trackEvent(HomeEvent.Fund, {
-                [AnalyticsMetadataKey.ChainId]: accountChainIdOf(
-                    account,
-                    registeredChainIds,
-                ),
-            })
-        }
+        setEntryPoint('fund', 'no_funds')
         navigation.navigate('TabBar', { screen: 'Fund' })
-    }, [account, navigation, registeredChainIds])
+    }, [navigation])
 
     return {
         canBuy,

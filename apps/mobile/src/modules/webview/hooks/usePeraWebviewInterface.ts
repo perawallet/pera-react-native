@@ -13,7 +13,6 @@
 import { useCallback } from 'react'
 import type WebView from 'react-native-webview'
 import { logger, originOf, type Nullable } from '@perawallet/wallet-core-shared'
-import { AnalyticsMetadataKey, WebviewEvent, trackEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     JsonRpcErrorCode,
@@ -31,7 +30,6 @@ import { useDeviceIdHandler } from './bridge/useDeviceIdHandler'
 import { useExternalUriHandlers } from './bridge/useExternalUriHandlers'
 import { useGetAddressesHandler } from './bridge/useGetAddressesHandler'
 import { useHostNavigationHandlers } from './bridge/useHostNavigationHandlers'
-import { useLogAnalyticsEventHandler } from './bridge/useLogAnalyticsEventHandler'
 import { useNotifyUserHandler } from './bridge/useNotifyUserHandler'
 import { usePushWebViewHandler } from './bridge/usePushWebViewHandler'
 import { useSettingsHandlers } from './bridge/useSettingsHandlers'
@@ -60,7 +58,6 @@ export const usePeraWebviewInterface = (
         onCloseRequested,
         onBackRequested,
     })
-    const logAnalyticsEvent = useLogAnalyticsEventHandler(webview)
     const requestTransactionSigning = useTransactionSigningHandler(webview)
     const requestDataSigning = useDataSigningHandler(webview)
     const walletConnect = useWalletConnectHandler(webview)
@@ -114,8 +111,10 @@ export const usePeraWebviewInterface = (
                     handle: onBackPressed,
                     requiresTrustedOrigin: false,
                 },
+                // Accepted so older pages don't get an error, and dropped: a page
+                // could name any event and put private data in it.
                 logAnalyticsEvent: {
-                    handle: logAnalyticsEvent,
+                    handle: () => undefined,
                     requiresTrustedOrigin: true,
                 },
                 closeWebView: {
@@ -138,16 +137,10 @@ export const usePeraWebviewInterface = (
             messages.forEach(msg => {
                 const { method } = msg
                 if (!isSupportedBridgeMethod(method)) {
-                    const sourceOrigin = originOf(
-                        security.sourceUrl ?? undefined,
-                    )
-                    trackEvent(WebviewEvent.BridgeMethodNotFound, {
-                        [AnalyticsMetadataKey.WebviewBridgeMethod]: method,
-                        ...(sourceOrigin
-                            ? { [AnalyticsMetadataKey.Url]: sourceOrigin }
-                            : {}),
-                    })
                     if (__DEV__) {
+                        const sourceOrigin = originOf(
+                            security.sourceUrl ?? undefined,
+                        )
                         // eslint-disable-next-line no-console
                         console.warn(
                             `[webview-bridge] Unknown method "${method}" from ${sourceOrigin ?? 'unknown origin'} — not part of the v3 contract (docs/WEBVIEW_ARCHITECTURE.md)`,
@@ -206,7 +199,6 @@ export const usePeraWebviewInterface = (
             getDeviceId,
             getPublicSettings,
             onBackPressed,
-            logAnalyticsEvent,
             closeWebView,
             requestTransactionSigning,
             requestDataSigning,

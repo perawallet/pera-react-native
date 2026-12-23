@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
@@ -473,6 +474,7 @@ describe('usePeraCardOverview', () => {
             params: { chainId: 'algorand', destinationAssetId: '31566704' },
         })
         expect(mockInfoToast).not.toHaveBeenCalled()
+        expect(takeEntryPoint('fund')).toBe('card')
     })
 
     // Swapping is the shortest route to USDC when there is ALGO to swap, and
@@ -494,6 +496,7 @@ describe('usePeraCardOverview', () => {
                 assetOut: { chainId: 'algorand', assetId: '31566704' },
             },
         })
+        expect(takeEntryPoint('swap')).toBe('card')
     })
 
     it('falls back to the Fund tab when the linked account holds ALGO but swap is off', () => {

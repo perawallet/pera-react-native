@@ -17,8 +17,14 @@ import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { useHandleMultisigNotification } from '../useHandleMultisigNotification'
 
 const mocks = vi.hoisted(() => ({
+    track: vi.fn(),
     navigateToScreen: vi.fn(),
     refetch: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    track: mocks.track,
 }))
 
 vi.mock('@modules/deeplink/core', () => ({
@@ -48,6 +54,10 @@ describe('useHandleMultisigNotification', () => {
 
         expect(mocks.navigateToScreen).toHaveBeenCalledTimes(1)
         expect(mocks.refetch).toHaveBeenCalledTimes(1)
+        expect(mocks.track).toHaveBeenCalledExactlyOnceWith('app_entry', {
+            entry_point: 'notification',
+            target: 'account',
+        })
     })
 
     it('does nothing while the multisig capability is off', () => {
@@ -58,5 +68,6 @@ describe('useHandleMultisigNotification', () => {
 
         expect(mocks.navigateToScreen).not.toHaveBeenCalled()
         expect(mocks.refetch).not.toHaveBeenCalled()
+        expect(mocks.track).not.toHaveBeenCalled()
     })
 })

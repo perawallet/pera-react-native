@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
@@ -182,6 +183,7 @@ describe('useTabResume (web)', () => {
         expect(
             mockSetSelectedAccountId.mock.invocationCallOrder[0],
         ).toBeLessThan(navigate.mock.invocationCallOrder[0])
+        expect(takeEntryPoint('swap')).toBe('resume')
     })
 
     it('reopens a swap moved to another source chain on that chain', async () => {

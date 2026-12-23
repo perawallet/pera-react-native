@@ -13,6 +13,12 @@
 export { logEvent, createBaseLogger, type LogEventFn } from './log'
 export { track } from './track'
 export { usdBucket } from './buckets'
+export {
+    clearEntryPoint,
+    setEntryPoint,
+    takeEntryPoint,
+    type EntryFlow,
+} from './entry-point'
 export { SCREEN_NAMES } from './screens'
 export type {
     AnalyticsEvent,

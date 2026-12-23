@@ -52,10 +52,11 @@ export const getCardDeeplinkTarget = (
     return onboardingId !== null ? 'onboarding-status' : 'intro'
 }
 
+/** False when the screen the link names is already open. */
 export const openCardsDeeplink = (
     path: Optional<string>,
     replaceCurrentScreen: boolean,
-): void => {
+): boolean => {
     const { onboardingId, onboardingStep } = getCardOnboardingProgress()
     const target = getCardDeeplinkTarget(path, {
         onboardingId,
@@ -70,25 +71,26 @@ export const openCardsDeeplink = (
                 navigationRef.getCurrentRoute()?.name ===
                 ONBOARDING_STATUS_SCREEN
             ) {
-                return
+                return false
             }
             navigateToScreen(false, 'PeraCard', {
                 screen: 'CardOnboarding',
                 params: { screen: ONBOARDING_STATUS_SCREEN, params: {} },
             })
-            return
+            return true
         }
         case 'card-home': {
             navigateToScreen(replaceCurrentScreen, 'TabBar', {
                 screen: 'Home',
                 params: { screen: 'PeraCardAccount' },
             })
-            return
+            return true
         }
         case 'intro': {
             navigateToScreen(replaceCurrentScreen, 'PeraCard', {
                 screen: 'PeraCardIntro',
             })
+            return true
         }
     }
 }

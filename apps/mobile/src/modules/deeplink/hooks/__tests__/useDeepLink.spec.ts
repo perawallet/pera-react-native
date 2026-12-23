@@ -11,6 +11,11 @@
  */
 
 import {
+    clearEntryPoint,
+    takeEntryPoint,
+    type EntryFlow,
+} from '@perawallet/wallet-core-device'
+import {
     describe,
     it,
     expect,
@@ -21,6 +26,7 @@ import {
 } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
+import type { LinkEntry } from '../../link-entry'
 import { useDeepLink } from '../useDeepLink'
 import {
     useDeeplinkListener,
@@ -31,6 +37,7 @@ import { parseDeeplink } from '../../parser'
 import {
     ChainActionBuildError,
     DeeplinkType,
+    type LinkSource,
     deeplinkAdapters,
     type DeeplinkChainAdapter,
 } from '@perawallet/wallet-core-deeplinks'
@@ -63,6 +70,12 @@ const sendAccount = vi.hoisted(() => ({
 
 // An Algorand-only build, whose Discover tab is the web app; the native
 // Discover routing has its own cases in useDiscoverPathDeeplink.spec.
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    track: mockTrack,
+}))
+
 vi.mock('@hooks/useIsNativeDiscover', () => ({
     useIsNativeDiscover: () => false,
 }))
@@ -127,6 +140,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     >('../../../../../../../packages/shared/src/errors/base')
 
     return {
+        ...(await vi.importActual<object>('@perawallet/wallet-core-shared')),
         logger: {
             debug: vi.fn(),
             info: vi.fn(),
@@ -2011,6 +2025,110 @@ describe('useDeepLink', () => {
         )
         expect(mockNavigate).not.toHaveBeenCalled()
         expect(accountsState.setSelectedAccountId).not.toHaveBeenCalled()
+    })
+
+    describe('how the user came in', () => {
+        const open = async (
+            type: DeeplinkType,
+            ...[source, entry]: [LinkSource, LinkEntry?]
+        ) => {
+            ;(parseDeeplink as Mock).mockReturnValue({
+                type,
+                target: { chainId: 'algorand' },
+            })
+            const { result } = renderHook(() => useDeepLink())
+            await act(async () => {
+                await result.current.handleDeepLink(
+                    'perawallet://app/link',
+                    false,
+                    source,
+                    undefined,
+                    undefined,
+                    undefined,
+                    entry,
+                )
+            })
+        }
+
+        beforeEach(() => clearEntryPoint())
+
+        it.each<[DeeplinkType, EntryFlow]>([
+            [DeeplinkType.SWAP, 'swap'],
+            [DeeplinkType.BUY, 'fund'],
+            [DeeplinkType.CARDS, 'card'],
+            [DeeplinkType.SELL, 'gift_card'],
+            [DeeplinkType.STAKING, 'staking'],
+        ])('credits a %s link to the flow it opens', async (type, flow) => {
+            await open(type, 'deeplink')
+
+            expect(takeEntryPoint(flow)).toBe('deeplink')
+            expect(mockTrack).toHaveBeenCalledExactlyOnceWith('app_entry', {
+                entry_point: 'deeplink',
+                target: flow,
+            })
+        })
+
+        it.each<[LinkSource, LinkEntry | undefined, LinkEntry]>([
+            ['deeplink', undefined, 'deeplink'],
+            ['qr', undefined, 'qr'],
+            ['qr', 'paste', 'paste'],
+            ['notification', undefined, 'notification'],
+            ['in-app', undefined, 'web_page'],
+            ['in-app', 'banner', 'banner'],
+        ])('reads %s with entry %s as %s', async (source, entry, expected) => {
+            await open(DeeplinkType.STAKING, source, entry)
+
+            expect(takeEntryPoint('staking')).toBe(expected)
+        })
+
+        it('does not count a page inside the app as a way into it', async () => {
+            await open(DeeplinkType.STAKING, 'in-app')
+
+            expect(mockTrack).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['a recovery phrase', DeeplinkType.RECOVER_ADDRESS],
+            ['a Pera Web import', DeeplinkType.PERA_WEB_IMPORT],
+            ['an inbox of an unknown account', DeeplinkType.ASSET_INBOX],
+        ])(
+            'records nothing for %s that the handler ignores',
+            async (_, type) => {
+                await open(type, 'deeplink')
+
+                expect(mockTrack).not.toHaveBeenCalled()
+            },
+        )
+
+        it('forgets the flow when opening it throws', async () => {
+            mockNavigate.mockImplementationOnce(() => {
+                throw new Error('no navigator')
+            })
+            await open(DeeplinkType.STAKING, 'deeplink')
+
+            expect(takeEntryPoint('staking')).toBeUndefined()
+            expect(mockTrack).not.toHaveBeenCalled()
+        })
+
+        it('records nothing for a refused link', async () => {
+            capabilityState.turnOff('swap')
+            await open(DeeplinkType.SWAP, 'deeplink')
+
+            expect(takeEntryPoint('swap')).toBeUndefined()
+            expect(mockTrack).not.toHaveBeenCalled()
+        })
+
+        it('forgets the flow when the link is refused after it was read', async () => {
+            accountsState.selected = {
+                id: 'eth-only',
+                custody: { kind: 'local', seed: null },
+                chains: { ethereum: { address: '0xabc' } },
+            }
+            await open(DeeplinkType.SWAP, 'deeplink')
+
+            expect(takeEntryPoint('swap')).toBeUndefined()
+            expect(mockTrack).not.toHaveBeenCalled()
+        })
     })
 
     it('should handle BUY deeplink', async () => {

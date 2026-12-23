@@ -17,6 +17,11 @@ import {
     type Maybe,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import {
+    clearEntryPoint,
+    setEntryPoint,
+    track,
+} from '@perawallet/wallet-core-device'
 import { useToast } from '@hooks/useToast'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import {
@@ -37,6 +42,12 @@ import {
 import { parseDeeplink } from '../parser'
 import { isDevLocaleTourDeeplink } from '../dev-locale-tour-parser'
 import { isDevE2eFixtureDeeplink } from '../dev-e2e-fixture-parser'
+import {
+    entryFlowOf,
+    entryTargetOf,
+    linkEntryOf,
+    type LinkEntry,
+} from '../link-entry'
 import type { AppDeeplink } from '../types'
 import {
     chainAccountOf,
@@ -99,6 +110,8 @@ type HandleDeepLink = (
     onError?: () => void,
     onSuccess?: () => void,
     onConnectionError?: () => void,
+    /** Only for callers `source` cannot tell apart; never a trust signal. */
+    entry?: LinkEntry,
 ) => Promise<void>
 
 type UseDeepLinkResult = {
@@ -256,13 +269,26 @@ export const useDeepLink = (): UseDeepLinkResult => {
         onError?: () => void,
         onSuccess?: () => void,
         onConnectionError?: () => void,
+        entry: LinkEntry = linkEntryOf(source),
     ) => {
         let parsedData: ReturnType<typeof parseDeeplink> = null
+        // False once a handler ignored the link or already showed its error.
+        let hasOpened = true
+
+        const reportEntry = (type: DeeplinkType) => {
+            // A page inside the app is not a way into it, and could repeat it.
+            if (entry === 'web_page') return
+            track('app_entry', {
+                entry_point: entry,
+                target: entryTargetOf(type),
+            })
+        }
 
         const refuse = (
             type: string,
             refusal: LinkRefusal = { kind: 'unavailable' },
         ) => {
+            clearEntryPoint()
             logger.warn('Refused deeplink', { type, reason: refusal.kind })
             // A notification refusal stays silent, like the policy below.
             if (source !== 'notification') {
@@ -325,7 +351,10 @@ export const useDeepLink = (): UseDeepLinkResult => {
         ): boolean => {
             // An open Send reads the selected account live, so a link must not
             // pick or switch a sender under it.
-            if (isRegisteredBottomSheetOpen('send-funds')) return true
+            if (isRegisteredBottomSheetOpen('send-funds')) {
+                hasOpened = false
+                return true
+            }
             const resolution = resolveSender(chainId, requestedSenderAddress)
             if (resolution.kind === 'none') {
                 showError({
@@ -417,6 +446,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         pickAddressChain(candidates),
                         DeeplinkType.ADDRESS_ACTIONS,
                     )
+                    reportEntry(DeeplinkType.ADDRESS_ACTIONS)
                     onSuccess?.()
                     return
                 }
@@ -480,6 +510,9 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 onSuccess?.()
                 return
             }
+
+            const flow = entryFlowOf(parsedData.type)
+            if (flow) setEntryPoint(flow, entry)
 
             switch (parsedData.type) {
                 case DeeplinkType.ADD_CONTACT: {
@@ -557,7 +590,8 @@ export const useDeepLink = (): UseDeepLinkResult => {
                     if (receiverName !== undefined) {
                         // Detached, like a sheet: the lookup and the on-chain
                         // check outlast the scanner. Send opens only on a
-                        // verified address.
+                        // verified address, so only then is it reported.
+                        hasOpened = false
                         dispatchDetached(
                             resolveLinkRecipient({
                                 scope: getSelectedScope(chainId),
@@ -568,12 +602,14 @@ export const useDeepLink = (): UseDeepLinkResult => {
                                     onError?.()
                                     return
                                 }
-                                sendOn(
+                                hasOpened = true
+                                const isSent = sendOn(
                                     chainId,
                                     { ...prefill, destination },
                                     type,
                                     senderAddress,
                                 )
+                                if (isSent && hasOpened) reportEntry(type)
                             }),
                             type,
                         )
@@ -584,12 +620,12 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
 
                 case DeeplinkType.CHAIN_ACTION: {
-                    await submitChainAction(parsedData)
+                    hasOpened = await submitChainAction(parsedData)
                     break
                 }
 
                 case DeeplinkType.RECOVER_ADDRESS: {
-                    await recoverAddress({
+                    hasOpened = await recoverAddress({
                         mnemonic: parsedData.mnemonic,
                         source,
                         replaceCurrentScreen,
@@ -683,7 +719,10 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         parsedData.address,
                     )
                     // The inbox lists one of the wallet's own accounts.
-                    if (!account) break
+                    if (!account) {
+                        hasOpened = false
+                        break
+                    }
                     navigateToScreen(false, 'Messages', {
                         screen: 'AssetTransferRequests',
                         params: { accountId: account.id },
@@ -720,7 +759,10 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
 
                 case DeeplinkType.CARDS: {
-                    openCardsDeeplink(parsedData.path, replaceCurrentScreen)
+                    hasOpened = openCardsDeeplink(
+                        parsedData.path,
+                        replaceCurrentScreen,
+                    )
                     break
                 }
 
@@ -814,7 +856,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
 
                 case DeeplinkType.PERA_WEB_IMPORT: {
-                    handlePeraWebImport({
+                    hasOpened = handlePeraWebImport({
                         data: parsedData,
                         source,
                         replaceCurrentScreen,
@@ -888,8 +930,11 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
             }
 
+            if (hasOpened) reportEntry(parsedData.type)
+            else clearEntryPoint()
             onSuccess?.()
         } catch (error) {
+            clearEntryPoint()
             // Never log the raw `url`: a PERA_WEB_IMPORT payload carries the secretbox
             // `encryptionKey` and a RECOVER_ADDRESS payload a mnemonic. Log only the
             // parsed type; `showError` has no field that could carry the url either.

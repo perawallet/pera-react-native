@@ -14,7 +14,8 @@ import { useCallback } from 'react'
 import { Linking } from 'react-native'
 import { useCapability } from '@hooks/useCapability'
 import { useModalState } from '@hooks/useModalState'
-import { trackEvent, MenuEvent, FundEvent } from '@analytics'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
+import { trackEvent, MenuEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useWebView } from '@modules/webview'
 import { config } from '@perawallet/wallet-core-config'
@@ -63,7 +64,7 @@ export const useMenuScreen = (): UseMenuScreenResult => {
     }, [requestBottomSheet])
 
     const openBidali = useCallback(() => {
-        trackEvent(FundEvent.BidaliSelected)
+        setEntryPoint('gift_card', 'menu')
         void requestBottomSheet({
             contents: <BidaliContent />,
             options: BIDALI_SHEET_OPTIONS,

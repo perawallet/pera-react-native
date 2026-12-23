@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useAddAccountScreen } from '../useAddAccountScreen'
@@ -311,6 +312,7 @@ describe('useAddAccountScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
             screen: 'PeraCardIntro',
         })
+        expect(takeEntryPoint('card')).toBe('add_account')
     })
 
     it('mainOptions excludes pera card option when the user has an authenticated card session', () => {

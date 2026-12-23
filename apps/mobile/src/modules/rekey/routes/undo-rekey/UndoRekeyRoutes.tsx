@@ -15,6 +15,7 @@ import {
     type NativeStackHeaderProps,
 } from '@react-navigation/native-stack'
 import { NavigationHeader } from '@components/NavigationHeader'
+import { screenListeners } from '@routes/listeners'
 import { UndoRekeyConfirmScreen } from '../../screens/undo-rekey/UndoRekeyConfirmScreen'
 import { UndoRekeySuccessScreen } from '../../screens/undo-rekey/UndoRekeySuccessScreen'
 
@@ -25,6 +26,7 @@ const Stack = createNativeStackNavigator<UndoRekeyStackParamList>()
 export const UndoRekeyStackNavigator = () => {
     return (
         <Stack.Navigator
+            screenListeners={screenListeners}
             screenOptions={{
                 headerShown: true,
                 header: (props: NativeStackHeaderProps) => (
