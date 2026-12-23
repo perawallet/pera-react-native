@@ -1394,6 +1394,44 @@ describe('ApprovalWindowBridge', () => {
         expect(late).toEqual({ ok: false, error: 'unknown request' })
     })
 
+    it('closes the window of a request that expired while Chrome was still opening it', async () => {
+        const { chromeLike } = makeChrome()
+        let opened: (win: { id: number }) => void = () => {}
+        vi.mocked(chromeLike.windows.create).mockImplementation(
+            () => new Promise(resolve => (opened = resolve as never)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openConnectionProposal(
+            proposalCtx('expired-opening', 'https://x.com'),
+        )
+        await flush()
+
+        bridge.withdrawConnectionRequest('expired-opening')
+        opened({ id: 100 })
+
+        expect(await decision).toBe(APPROVAL_WITHDRAWN)
+        expect(chromeLike.windows.remove).toHaveBeenCalledWith(100)
+    })
+
+    it('opens no window for a request that expired while its position was being read', async () => {
+        const { chromeLike, created } = makeChrome(undefined, undefined, {})
+        let focused: (win: object) => void = () => {}
+        vi.mocked(chromeLike.windows.getLastFocused).mockImplementation(
+            () => new Promise(resolve => (focused = resolve)) as never,
+        )
+        const bridge = new ApprovalWindowBridge(chromeLike)
+        const decision = bridge.openConnectionProposal(
+            proposalCtx('expired-position', 'https://x.com'),
+        )
+        await flush()
+
+        bridge.withdrawConnectionRequest('expired-position')
+        focused({})
+
+        expect(await decision).toBe(APPROVAL_WITHDRAWN)
+        expect(created).toHaveLength(0)
+    })
+
     it('rejects a connection-request approval when its window is closed by the user', async () => {
         const { chromeLike, closeWindow } = makeChrome()
         const bridge = new ApprovalWindowBridge(chromeLike)
@@ -2011,6 +2049,25 @@ describe('the toolbar popup asking before openPopup settles', () => {
 
         port.disconnect()
         expect(await decision).toBeNull()
+    })
+
+    it('opens no approval window when openPopup fails after the user already decided', async () => {
+        const { decision, created, connectPort, fireMessage, rejectOpenPopup } =
+            await startProposal('early-4')
+        await fireMessage(
+            { scope: DAPP_APPROVAL_SCOPE, kind: 'get-current-approval' },
+            popupSender,
+        )
+        connectPort(
+            `${APPROVAL_POPUP_PORT_PREFIX}early-4`,
+            popupSender,
+        ).disconnect()
+        expect(await decision).toBeNull()
+
+        rejectOpenPopup(new Error('Popup closed before it finished loading'))
+        await flush()
+
+        expect(created).toHaveLength(0)
     })
 })
 
