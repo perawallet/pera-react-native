@@ -227,6 +227,25 @@ describe('SigningStore', () => {
         ).toEqual(['cosign'])
     })
 
+    test('does not persist a gift card payment, whose page is gone after a relaunch', async () => {
+        await rehydrateSigningStore({ unstampedRequestChainId: 'algorand' })
+
+        act(() => {
+            useSigningStore.getState().addSignRequest({
+                id: 'gift-card',
+                transport: 'network',
+                sourceType: 'gift-card',
+                txs: [makeUnsignedTransaction('0xFROM')],
+                type: 'transactions',
+            })
+        })
+
+        expect(useSigningStore.getState().pendingSignRequests).toHaveLength(1)
+        const setItemCalls = mockStorage.setItem.mock.calls
+        const [, value] = setItemCalls[setItemCalls.length - 1]
+        expect(JSON.parse(value).state.pendingSignRequests).toEqual([])
+    })
+
     test('should reset state to initial values', () => {
         const { result } = renderHook(() => useSigningStore())
 
@@ -517,6 +536,12 @@ describe('isResumableRehydratedRequest', () => {
             )
         },
     )
+
+    test('drops a gift card payment an earlier build persisted', () => {
+        expect(
+            isResumableRehydratedRequest({ ...base, sourceType: 'gift-card' }),
+        ).toBe(false)
+    })
 
     test('drops a crafted callback-transport request (callbacks cannot survive serialization)', () => {
         expect(

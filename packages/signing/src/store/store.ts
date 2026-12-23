@@ -40,11 +40,13 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 type PartializedState = { pendingSignRequests: SignRequest[] }
 
 // An external caller's request is never persisted: a restored copy couldn't answer that caller.
+// Nor is a gift card payment: the in-app page waiting for it closes with the app.
 const isPersistableSignRequest = (
     request: Pick<SignRequest, 'transport' | 'sourceType'>,
 ): boolean =>
     !answersCaller(request.transport) &&
-    !isExternalCallbackSource(request.sourceType)
+    !isExternalCallbackSource(request.sourceType) &&
+    request.sourceType !== 'gift-card'
 
 /**
  * Re-validate a rehydrated sign-request before it is allowed back into the
@@ -57,6 +59,7 @@ const isPersistableSignRequest = (
  *   - external callers (`walletconnect`, `webview`, `injected`, `deeplink`) →
  *     the caller is outside the app, so a dApp's connection re-delivers what it
  *     still holds and a deeplink is re-scanned
+ *   - `gift-card` → the in-app page that asked for it closed with the app
  * Interactive, persistable sources (e.g. `multisig-cosign`) are kept.
  */
 export const isResumableRehydratedRequest = (
