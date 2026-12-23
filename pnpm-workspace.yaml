@@ -327,7 +327,7 @@ patchedDependencies:
   # `createMasterKey` runs one at a time and reads again before it mints, so two
   # first writes can't seal under different keys.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Nine unrelated reasons, none configurable through plugin options:
+  # Ten unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -361,6 +361,8 @@ patchedDependencies:
   #   Reading or unwrapping it only looks a Keystore key up (upstream generates
   #   one, replacing a key a failed lookup missed), and iOS updates its copy in
   #   place, where upstream deletes it before adding the new one.
+  # - iOS asks which account to use when a site has several passkeys, and
+  #   answers PRF only from the root the credential was derived from.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
