@@ -11,7 +11,6 @@
  */
 
 import { PWInput, PWSheetLayout, PWText } from '@components/core'
-import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import { useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
@@ -73,7 +72,7 @@ export const AddNoteContent = () => {
                         errorMessage={errors.note?.message}
                         autoFocus
                         testID='add_note_input'
-                        InputComponent={BottomSheetTextInput}
+                        isInBottomSheet
                     />
                 )}
             />

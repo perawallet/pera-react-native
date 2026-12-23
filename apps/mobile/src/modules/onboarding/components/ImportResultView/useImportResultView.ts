@@ -11,38 +11,55 @@
  */
 
 import { useCallback, useEffect, useMemo } from 'react'
-import { type RouteProp, useRoute } from '@react-navigation/native'
 import type { PWResultViewVariant } from '@components/core'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
-import {
-    useAsbImportFlowStore,
-    useExitAccountFlow,
-} from '@modules/onboarding/hooks'
+import { useExitAccountFlow } from '@modules/onboarding/hooks'
+import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type { OnboardingStackParamList } from '../../routes/types'
 
-type UseAsbImportResultScreenResult = {
+export type ImportResultCopy = Record<
+    | 'successTitle'
+    | 'successBody'
+    | 'partialTitle'
+    | 'partialBody'
+    | 'nothingNewTitle'
+    | 'nothingNewBody'
+    | 'failedTitle'
+    | 'failedBody'
+    | 'importedCount'
+    | 'skippedCount'
+    | 'failedCount'
+    | 'done',
+    I18nKey
+>
+
+export type UseImportResultViewParams = {
+    copy: ImportResultCopy
     importedCount: number
     skippedDuplicateCount: number
     failedCount: number
+    /** Wipes the flow's store, decrypted seeds included, before the user leaves. */
+    onReset: () => void
+}
+
+type UseImportResultViewResult = {
     variant: PWResultViewVariant
     title: string
     body: Optional<string>
     handleDone: () => void
 }
 
-export const useAsbImportResultScreen = (): UseAsbImportResultScreenResult => {
-    const route =
-        useRoute<RouteProp<OnboardingStackParamList, 'AsbImportResult'>>()
+export const useImportResultView = ({
+    copy,
+    importedCount,
+    skippedDuplicateCount,
+    failedCount,
+    onReset,
+}: UseImportResultViewParams): UseImportResultViewResult => {
     const { t } = useLanguage()
-    const reset = useAsbImportFlowStore(state => state.reset)
-    const { exitAccountFlow } = useExitAccountFlow()
+    const { exitAccountFlow, exitFailedAccountFlow } = useExitAccountFlow()
     const haptics = useHaptics()
-
-    const importedCount = route.params?.importedCount ?? 0
-    const skippedDuplicateCount = route.params?.skippedDuplicateCount ?? 0
-    const failedCount = route.params?.failedCount ?? 0
 
     const { variant, title, body } = useMemo<{
         variant: PWResultViewVariant
@@ -52,8 +69,8 @@ export const useAsbImportResultScreen = (): UseAsbImportResultScreenResult => {
         if (importedCount > 0 && failedCount === 0) {
             return {
                 variant: 'success',
-                title: t('onboarding.asb_import.result.success_title'),
-                body: t('onboarding.asb_import.result.success_body', {
+                title: t(copy.successTitle),
+                body: t(copy.successBody, {
                     count: importedCount,
                 }),
             }
@@ -61,38 +78,36 @@ export const useAsbImportResultScreen = (): UseAsbImportResultScreenResult => {
         if (importedCount > 0 && failedCount > 0) {
             return {
                 variant: 'warning',
-                title: t('onboarding.asb_import.result.partial_title'),
-                body: t('onboarding.asb_import.result.partial_body'),
+                title: t(copy.partialTitle),
+                body: t(copy.partialBody),
             }
         }
         // No accounts imported. Could be all-already-imported or all-failed.
         if (failedCount === 0 && skippedDuplicateCount > 0) {
             return {
                 variant: 'warning',
-                title: t('onboarding.asb_import.result.nothing_new_title'),
-                body: t('onboarding.asb_import.result.nothing_new_body'),
+                title: t(copy.nothingNewTitle),
+                body: t(copy.nothingNewBody),
             }
         }
         return {
             variant: 'error',
-            title: t('onboarding.asb_import.result.failed_title'),
-            body: t('onboarding.asb_import.result.failed_body'),
+            title: t(copy.failedTitle),
+            body: t(copy.failedBody),
         }
-    }, [importedCount, skippedDuplicateCount, failedCount, t])
+    }, [importedCount, skippedDuplicateCount, failedCount, copy, t])
 
     useEffect(() => {
         if (variant === 'success') haptics.success()
     }, [variant, haptics])
 
     const handleDone = useCallback(() => {
-        reset()
-        exitAccountFlow()
-    }, [reset, exitAccountFlow])
+        onReset()
+        if (variant === 'error') exitFailedAccountFlow()
+        else exitAccountFlow()
+    }, [onReset, variant, exitAccountFlow, exitFailedAccountFlow])
 
     return {
-        importedCount,
-        skippedDuplicateCount,
-        failedCount,
         variant,
         title,
         body,

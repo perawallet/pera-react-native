@@ -11,7 +11,7 @@
  */
 
 // Web replacement for SigningRoutes — same root cause and fix as
-// SendFundsRoutes.web.tsx. The native version nests a
+// createSheetStackNavigator.web.ts. The native version nests a
 // `@react-navigation/stack` (JS "Stack") navigator; its web CardContent
 // ({flex: 1, overflow: 'hidden'}) relies on an ancestor providing a definite
 // height, which PWBottomSheet.web's Modal and the popup approval surface

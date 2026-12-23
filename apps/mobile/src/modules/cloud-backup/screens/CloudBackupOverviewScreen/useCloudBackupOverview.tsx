@@ -26,6 +26,8 @@ import {
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
 import { truncateMiddle } from '@perawallet/wallet-core-shared'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { UserPreferences } from '@constants/user-preferences'
 import { useBackupFlowLauncher } from '@modules/backup'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
@@ -45,7 +47,6 @@ import {
     useDisableCloudBackup,
     useRemoveCloudBackup,
     useSyncDevicesQr,
-    useCloudBackupIntroduction,
     useStoreBackupCredentials,
     useProvenPasskeysQuery,
 } from '../../hooks'
@@ -95,8 +96,8 @@ export const useCloudBackupOverview = (): UseCloudBackupOverviewResult => {
     const contacts = useContactsStore(state => state.contacts)
     const { passkeys, isResolved: arePasskeysResolved } =
         useProvenPasskeysQuery()
-    const { isIntroductionSeen, markIntroductionSeen } =
-        useCloudBackupIntroduction()
+    const { isSet: isIntroductionSeen, set: markIntroductionSeen } =
+        usePreferenceFlag(UserPreferences.cloudBackupIntroSeen)
 
     // A backup restored during onboarding never passes through the intro, so
     // without this, turning backup off would pitch it as a first-time feature.

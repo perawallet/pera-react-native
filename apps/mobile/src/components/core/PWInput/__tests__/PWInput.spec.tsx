@@ -178,7 +178,6 @@ describe('PWInput', () => {
 
     describe('isInBottomSheet', () => {
         const SheetInput = (() => null) as ComponentType<TextInputProps>
-        const ExplicitInput = (() => null) as ComponentType<TextInputProps>
         // The shared rneui mock drops `InputComponent`, so capture what PWInput hands it.
         let receivedInputComponent: ComponentType<TextInputProps> | undefined
 
@@ -202,17 +201,6 @@ describe('PWInput', () => {
             render(<PWInput isInBottomSheet />)
 
             expect(receivedInputComponent).toBe(SheetInput)
-        })
-
-        it('lets an explicit InputComponent win', () => {
-            render(
-                <PWInput
-                    isInBottomSheet
-                    InputComponent={ExplicitInput}
-                />,
-            )
-
-            expect(receivedInputComponent).toBe(ExplicitInput)
         })
 
         it('does not use the sheet input without the prop', () => {

@@ -15,7 +15,7 @@
 // animates on web once `animation` is set explicitly (its web default is
 // 'none'). Page navigators sit at definite heights (the popup is hard-sized),
 // so the height-collapse landmine that forces bottom-sheet navigators back to
-// native-stack (see SendFundsRoutes.web.tsx) doesn't apply here.
+// native-stack (see createSheetStackNavigator.web.ts) doesn't apply here.
 import React from 'react'
 import {
     type StackNavigationOptions,

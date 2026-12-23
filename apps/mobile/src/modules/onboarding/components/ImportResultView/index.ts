@@ -10,20 +10,5 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
-
-export const useStyles = makeStyles(theme => ({
-    root: {
-        flex: 1,
-        backgroundColor: theme.colors.background,
-    },
-    counts: {
-        gap: theme.spacing.sm,
-        alignItems: 'center',
-        marginTop: theme.spacing.md,
-    },
-    countLine: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
-}))
+export { ImportResultView } from './ImportResultView'
+export type { ImportResultCopy } from './useImportResultView'

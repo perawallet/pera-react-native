@@ -44,17 +44,9 @@ vi.mock('@perawallet/wallet-core-staking', () => ({
     useStakingProjectsQuery: vi.fn(),
 }))
 
-vi.mock('@modules/staking/hooks', async importOriginal => {
-    const actual =
-        await importOriginal<typeof import('@modules/staking/hooks')>()
-    return {
-        ...actual,
-        useStakingDisclaimer: () => ({
-            isDisclaimerAccepted: true,
-            acceptDisclaimer: vi.fn(),
-        }),
-    }
-})
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: () => ({ isSet: true, set: vi.fn() }),
+}))
 
 const mockUseStakingProjectsQuery = vi.mocked(useStakingProjectsQuery)
 

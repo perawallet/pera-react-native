@@ -106,10 +106,10 @@ vi.mock('@modules/webview', () => ({
     useWebView: () => ({ pushWebView: mockPushWebView }),
 }))
 
-vi.mock('@modules/swap/hooks', () => ({
-    useSwapIntroduction: () => ({
-        isIntroductionSeen: state.isIntroductionSeen,
-        markIntroductionSeen: mockMarkIntroductionSeen,
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: () => ({
+        isSet: state.isIntroductionSeen,
+        set: mockMarkIntroductionSeen,
     }),
 }))
 

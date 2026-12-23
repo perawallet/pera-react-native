@@ -38,12 +38,13 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { openValidatedBrowserUrl } from '@modules/webview'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { UserPreferences } from '@constants/user-preferences'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { OnrampOrderDetailsContent } from '../OnrampOrderDetailsContent'
 import { OnrampTermsContent } from '../OnrampTermsContent'
 import { buildPendingXoHistoryItem } from './onrampFormHelpers'
 import { useOnrampOptIn } from './useOnrampOptIn'
-import { useOnrampTerms } from './useOnrampTerms'
 
 type UseOnrampConfirmParams = {
     selectedPair: Nullable<RampPair>
@@ -95,7 +96,8 @@ export const useOnrampConfirm = ({
     const { rememberDepositInstructions } = useOnramp()
     const { request: requestBottomSheet } = useBottomSheet()
     const { errorToast, infoToast } = useToast()
-    const { isTermsAccepted, markTermsAccepted } = useOnrampTerms()
+    const { isSet: isTermsAccepted, set: markTermsAccepted } =
+        usePreferenceFlag(UserPreferences.onrampXoTermsAccepted)
     const { mutateAsync: createOrder } = useCreateRampOrderMutation()
     const { ensureCanReceive } = useEnsureRampDestination(
         scope?.chainId ?? null,

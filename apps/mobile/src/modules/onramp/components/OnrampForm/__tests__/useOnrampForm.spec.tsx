@@ -188,10 +188,10 @@ vi.mock('@modules/bottom-sheet', () => ({
     }),
 }))
 
-vi.mock('../useOnrampTerms', () => ({
-    useOnrampTerms: () => ({
-        isTermsAccepted: mockIsTermsAccepted,
-        markTermsAccepted: mockMarkTermsAccepted,
+vi.mock('@hooks/usePreferenceFlag', () => ({
+    usePreferenceFlag: () => ({
+        isSet: mockIsTermsAccepted,
+        set: mockMarkTermsAccepted,
     }),
 }))
 

@@ -11,18 +11,13 @@
  */
 
 import {
-    type ComponentType,
     forwardRef,
     useCallback,
     useImperativeHandle,
     useRef,
     useState,
 } from 'react'
-import {
-    type LayoutChangeEvent,
-    type TextInput,
-    type TextInputProps,
-} from 'react-native'
+import { type LayoutChangeEvent, type TextInput } from 'react-native'
 import {
     Input as RNEInput,
     type InputProps as RNEInputProps,
@@ -90,7 +85,6 @@ export type PWInputProps = {
     label?: string
     testID?: string
     placeholderTextColor?: string
-    InputComponent?: ComponentType<TextInputProps>
     /** For an input in an `auto` sheet; see the bottom-sheet README. No effect on web. */
     isInBottomSheet?: boolean
     numberOfLines?: RNEInputProps['numberOfLines']
@@ -159,7 +153,6 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
             isDisabled = false,
             isSensitive = false,
             isInBottomSheet = false,
-            InputComponent,
             ...props
         },
         ref,
@@ -249,8 +242,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                     : undefined)}
                 {...props}
                 InputComponent={
-                    InputComponent ??
-                    (isInBottomSheet ? sheetTextInputComponent : undefined)
+                    isInBottomSheet ? sheetTextInputComponent : undefined
                 }
                 secureTextEntry={
                     showVisibilityToggle

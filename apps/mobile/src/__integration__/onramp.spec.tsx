@@ -117,16 +117,15 @@ type RampOffer = MockCreateRampQuoteParams['response']['results'][number]
 type RampOrderApiResponse = MockCreateRampOrderParams['response']
 type RampHistoryPageApiResponse = MockRampHistoryParams['response']
 
-// The intro-seen flag lives in the settings preferences store (read via
-// `useOnrampIntroduction`), not the onramp store. Set it so the screen renders
+// The intro-seen flag lives in the settings preferences store, not the onramp
+// store. Set it so the screen renders
 // the form directly instead of opening the one-time welcome sheet.
 const ONRAMP_INTRO_SEEN_KEY = 'onramp-introduction-seen'
 const markIntroSeen = () => {
     useSettingsStore.getState().setPreference(ONRAMP_INTRO_SEEN_KEY, true)
 }
 
-// The first XO order is gated by a one-time Terms acceptance (read via
-// `useOnrampTerms`). Seed it so these flow tests exercise the order path
+// The first XO order is gated by a one-time Terms acceptance. Seed it so these flow tests exercise the order path
 // directly rather than the terms sheet (covered by the hook's unit test).
 const ONRAMP_XO_TERMS_ACCEPTED_KEY = 'onramp-xo-terms-accepted'
 const markXoTermsAccepted = () => {

@@ -10,19 +10,20 @@
  limitations under the License
  */
 
-import {
-    createStackNavigator,
-    type StackHeaderProps,
-} from '@react-navigation/stack'
+import type { StackHeaderProps } from '@react-navigation/stack'
 
 import { NavigationHeader } from '@components/NavigationHeader'
+import {
+    createSheetStackNavigator,
+    sheetScreenOptions,
+} from '@routes/createSheetStackNavigator'
 import { BidaliIntroScreen } from '../screens/BidaliIntroScreen'
 import { BidaliAccountSelectionScreen } from '../screens/BidaliAccountSelectionScreen'
 import { BidaliWebViewScreen } from '../screens/BidaliWebViewScreen'
 import { useStyles } from './styles'
 import type { BidaliStackParamList } from './types'
 
-const Stack = createStackNavigator<BidaliStackParamList>()
+const Stack = createSheetStackNavigator<BidaliStackParamList>()
 
 export const BidaliRoutes = () => {
     const styles = useStyles()
@@ -39,8 +40,7 @@ export const BidaliRoutes = () => {
                         safeArea={false}
                     />
                 ),
-                cardStyle: [styles.screenContent, styles.screen],
-                detachPreviousScreen: false,
+                ...sheetScreenOptions([styles.screenContent, styles.screen]),
             }}
         >
             <Stack.Screen

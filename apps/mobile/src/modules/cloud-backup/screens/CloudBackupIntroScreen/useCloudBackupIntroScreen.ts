@@ -13,7 +13,8 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { useCloudBackupIntroduction } from '../../hooks/useCloudBackupIntroduction'
+import { UserPreferences } from '@constants/user-preferences'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
 import type { CloudBackupStackParamList } from '../../routes/types'
 
 type UseCloudBackupIntroScreenResult = {
@@ -26,7 +27,9 @@ export const useCloudBackupIntroScreen =
             useNavigation<
                 NativeStackNavigationProp<CloudBackupStackParamList>
             >()
-        const { markIntroductionSeen } = useCloudBackupIntroduction()
+        const { set: markIntroductionSeen } = usePreferenceFlag(
+            UserPreferences.cloudBackupIntroSeen,
+        )
 
         // `replace`, not `navigate`: a one-time gate must not sit behind the screen
         // it opens.

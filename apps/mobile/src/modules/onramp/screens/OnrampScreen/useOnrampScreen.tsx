@@ -39,6 +39,8 @@ import {
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { usePreferenceFlag } from '@hooks/usePreferenceFlag'
+import { UserPreferences } from '@constants/user-preferences'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useNetworkStatus } from '@modules/network'
 import {
@@ -48,7 +50,6 @@ import {
 } from '@modules/onramp/components'
 import type { OnrampScreenParams } from '@modules/onramp/routes/types'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
-import { useOnrampIntroduction } from './useOnrampIntroduction'
 
 type UseOnrampScreenResult = {
     isReady: boolean
@@ -109,7 +110,8 @@ export const useOnrampScreen = (): UseOnrampScreenResult => {
         selectedChainId,
         setSelectedChainId,
     } = useOnramp()
-    const { isIntroductionSeen, markIntroductionSeen } = useOnrampIntroduction()
+    const { isSet: isIntroductionSeen, set: markIntroductionSeen } =
+        usePreferenceFlag(UserPreferences.onrampIntroductionSeen)
 
     const [activeTab, setActiveTab] = useState<OnrampTab>('fund')
 
