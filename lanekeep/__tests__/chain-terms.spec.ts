@@ -91,9 +91,9 @@ describe('lanekeep chain terms', () => {
             ],
         ],
     ])('finds %s in every casing it is written in', (word, texts) => {
-        expect(texts.filter(text => !chainTermsIn(text).includes(word))).toEqual(
-            [],
-        )
+        expect(
+            texts.filter(text => !chainTermsIn(text).includes(word)),
+        ).toEqual([])
     })
 
     it.each([

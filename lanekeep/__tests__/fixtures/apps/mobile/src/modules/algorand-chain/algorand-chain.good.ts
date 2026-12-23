@@ -10,3 +10,5 @@ declare const constants: { ALGORAND_CHAIN_ID: string }
 export const scope = useAccountScope(account)
 export const label = 'ALGORAND_CHAIN_ID'
 export const member = constants.ALGORAND_CHAIN_ID
+export const title = 'Algorand'
+export const path = '@modules/algorand/chain-id'

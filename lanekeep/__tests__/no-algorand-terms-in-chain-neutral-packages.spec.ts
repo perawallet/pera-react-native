@@ -101,9 +101,9 @@ describe('pera/no-algorand-terms-in-chain-neutral-packages', () => {
                 found.filter(v => v.file.endsWith('algorand-terms.code.ts')),
             ),
         ).toEqual(
-            [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22].map(
-                line => `algorand-terms.code.ts:${line}`,
-            ),
+            [
+                2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22,
+            ].map(line => `algorand-terms.code.ts:${line}`),
         )
     })
 
