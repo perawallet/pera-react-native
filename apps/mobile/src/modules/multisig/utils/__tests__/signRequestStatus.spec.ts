@@ -18,41 +18,86 @@ import { describe, it, expect } from 'vitest'
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
 import { getSignedResponseCount } from '../signRequestStatus'
 
-const withResponses = (
-    responses: Array<{ response: string }>,
-): Pick<MultisigSignRequest, 'transactionLists'> =>
+type CountedRequest = Pick<
+    MultisigSignRequest,
+    'multisigAccount' | 'transactionLists'
+>
+
+const requestWith = (
+    participantAddresses: string[],
+    transactionLists: Array<{
+        responses: Array<{ address: string; response: string }>
+    }>,
+    threshold = 2,
+): CountedRequest =>
     ({
-        transactionLists: [{ responses }],
-    }) as unknown as Pick<MultisigSignRequest, 'transactionLists'>
+        multisigAccount: { participantAddresses, threshold },
+        transactionLists,
+    }) as unknown as CountedRequest
 
 describe('getSignedResponseCount', () => {
     it('counts only the responses marked as signed', () => {
-        const request = withResponses([
-            { response: 'signed' },
-            { response: 'pending' },
-            { response: 'signed' },
-            { response: 'rejected' },
-        ])
+        const request = requestWith(
+            ['A', 'B', 'C', 'D'],
+            [
+                {
+                    responses: [
+                        { address: 'A', response: 'signed' },
+                        { address: 'B', response: 'pending' },
+                        { address: 'C', response: 'signed' },
+                        { address: 'D', response: 'rejected' },
+                    ],
+                },
+            ],
+        )
+        expect(getSignedResponseCount(request)).toBe(2)
+    })
+
+    it('counts a signature for every slot its participant holds', () => {
+        const request = requestWith(
+            ['A', 'B', 'A'],
+            [{ responses: [{ address: 'A', response: 'signed' }] }],
+        )
+        expect(getSignedResponseCount(request)).toBe(2)
+    })
+
+    it('never counts more signatures than the threshold needs', () => {
+        const request = requestWith(
+            ['A', 'B', 'A'],
+            [
+                {
+                    responses: [
+                        { address: 'B', response: 'signed' },
+                        { address: 'A', response: 'signed' },
+                    ],
+                },
+            ],
+        )
         expect(getSignedResponseCount(request)).toBe(2)
     })
 
     it('returns 0 when no response is signed', () => {
-        const request = withResponses([
-            { response: 'pending' },
-            { response: 'rejected' },
-        ])
+        const request = requestWith(
+            ['A', 'B'],
+            [
+                {
+                    responses: [
+                        { address: 'A', response: 'pending' },
+                        { address: 'B', response: 'rejected' },
+                    ],
+                },
+            ],
+        )
         expect(getSignedResponseCount(request)).toBe(0)
     })
 
     it('returns 0 when the first transaction list has no responses', () => {
-        const request = withResponses([])
-        expect(getSignedResponseCount(request)).toBe(0)
+        expect(
+            getSignedResponseCount(requestWith(['A'], [{ responses: [] }])),
+        ).toBe(0)
     })
 
     it('returns 0 when there is no transaction list at all', () => {
-        const request = {
-            transactionLists: [],
-        } as unknown as Pick<MultisigSignRequest, 'transactionLists'>
-        expect(getSignedResponseCount(request)).toBe(0)
+        expect(getSignedResponseCount(requestWith(['A'], []))).toBe(0)
     })
 })

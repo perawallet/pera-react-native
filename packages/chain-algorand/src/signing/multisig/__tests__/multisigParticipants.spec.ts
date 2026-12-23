@@ -184,6 +184,18 @@ describe('getLocalParticipants', () => {
         expect(participants.map(algorandAddressOf)).toEqual(['A'])
     })
 
+    test('returns a participant that holds several slots once', () => {
+        mocks.isMultisigAccount.mockReturnValue(true)
+        const multisig = makeMultisig(2, ['B', 'A', 'B'])
+
+        const participants = getLocalParticipants(multisig, [
+            accountA,
+            accountB,
+        ])
+
+        expect(participants.map(p => algorandAddressOf(p))).toEqual(['B', 'A'])
+    })
+
     test('returns participants in participant-list order, not wallet order', () => {
         mocks.isMultisigAccount.mockReturnValue(true)
         // Multisig participants are [B, A]; wallet stores them as [A, B].

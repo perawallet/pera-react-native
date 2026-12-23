@@ -70,15 +70,23 @@ export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
                     getLocalUnsignedSigners(signRequest, accounts, chainId),
                     chainId,
                 )
-                if (localKey.length > 0 && hardware.size === 0) {
+                const { participantAddresses, threshold } =
+                    signRequest.multisigAccount
+                const signedCount = getSignedResponseCount(signRequest)
+                if (
+                    localKey.length > 0 &&
+                    hardware.size === 0 &&
+                    signedCount < threshold
+                ) {
                     const toDispatch = selectCosignDispatchAddresses({
                         localKeySigners: localKey,
                         inFlightAddresses: getInFlightCosignAddresses(
                             pendingSignRequests,
                             signRequest.id,
                         ),
-                        threshold: signRequest.multisigAccount.threshold,
-                        signedCount: getSignedResponseCount(signRequest),
+                        participantAddresses,
+                        threshold,
+                        signedCount,
                         chainId,
                     })
                     for (const address of toDispatch) {

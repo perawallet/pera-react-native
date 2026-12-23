@@ -217,7 +217,6 @@ export const assembleSignedMultisigTransactions = async (
         // missing one: it means the backend paired signatures with bytes the
         // participants never signed.
         const signedBytes = addTxPrefix(rawTxBytes)
-        let validCount = 0
         for (const [address, sigs] of sigsByAddress) {
             const sig = sigs[txIndex]
             if (!sig) continue
@@ -240,18 +239,6 @@ export const assembleSignedMultisigTransactions = async (
                     reason: `Transaction ${txIndex}: signature from ${address} failed verification against the transaction bytes`,
                 }
             }
-            validCount++
-        }
-
-        // Threshold check per transaction index. Decline-only participants
-        // contribute zero signatures here; missing arrays count as zero.
-        if (validCount < threshold) {
-            return {
-                kind: 'insufficient-signatures',
-                txIndex,
-                validCount,
-                threshold,
-            }
         }
 
         // Per-participant subsigs in participantAddresses order. Entries with a
@@ -261,6 +248,17 @@ export const assembleSignedMultisigTransactions = async (
             const sig = sigsByAddress.get(address)?.[txIndex] ?? null
             return sig ? { pk, s: sig } : { pk }
         })
+
+        // The network counts signed slots, and one participant can hold several.
+        const validCount = subsig.filter(slot => slot.s).length
+        if (validCount < threshold) {
+            return {
+                kind: 'insufficient-signatures',
+                txIndex,
+                validCount,
+                threshold,
+            }
+        }
 
         // A sender differing from the signing multisig is rekeyed to it, so the
         // envelope must carry the auth address in `sgnr`. Otherwise the sender

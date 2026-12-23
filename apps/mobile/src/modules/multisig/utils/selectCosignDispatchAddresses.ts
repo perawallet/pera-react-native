@@ -21,9 +21,11 @@ type SelectCosignDispatchAddressesParams = {
     localKeySigners: WalletAccount[]
     /** Participant addresses already mid-cosign in the signing queue. */
     inFlightAddresses: Set<string>
+    /** Every slot, in order; an address repeats for each slot it holds. */
+    participantAddresses: string[]
     /** The multisig signing threshold. */
     threshold: number
-    /** Participants already recorded as `signed` by the backend. */
+    /** Slots already recorded as `signed` by the backend. */
     signedCount: number
     chainId: ChainId
 }
@@ -37,27 +39,32 @@ type SelectCosignDispatchAddressesParams = {
  *   new queue id (see `buildMultisigCosignRequest`), so without this a repeated
  *   Sign stacks duplicate review sheets that then linger.
  * - Cap the batch at the signatures still needed: `threshold - signedCount`,
- *   minus those already in flight (each becomes a signature). Beyond that the
- *   multisig is satisfied, so surplus local participants must not be dispatched.
+ *   minus those already in flight (each signs every slot it holds). Beyond
+ *   that the multisig is satisfied, so surplus local participants must not be
+ *   dispatched.
  *
  * Order is preserved from `localKeySigners` (backend participant order).
  */
 export const selectCosignDispatchAddresses = ({
     localKeySigners,
     inFlightAddresses,
+    participantAddresses,
     threshold,
     signedCount,
     chainId,
 }: SelectCosignDispatchAddressesParams): string[] => {
-    const slots = threshold - signedCount - inFlightAddresses.size
-    if (slots <= 0) return []
+    let slots =
+        threshold -
+        signedCount -
+        participantAddresses.filter(a => inFlightAddresses.has(a)).length
 
     const result: string[] = []
     for (const account of localKeySigners) {
-        if (result.length >= slots) break
+        if (slots <= 0) break
         const address = chainAccountOf(account, chainId)?.address
         if (address === undefined || inFlightAddresses.has(address)) continue
         result.push(address)
+        slots -= participantAddresses.filter(a => a === address).length
     }
     return result
 }
