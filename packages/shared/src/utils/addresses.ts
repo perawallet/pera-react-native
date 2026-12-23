@@ -18,7 +18,7 @@
 export const SHORT_ADDRESS_LENGTH = 11
 export const LONG_ADDRESS_LENGTH = 20
 
-// For any string. An address on a known chain reads through its codec instead (truncateAddressOn).
+// Prefer truncateAddressOn for an address on a known chain: its codec may checksum first.
 export const truncateMiddle = (
     value: string,
     maxLength: number = SHORT_ADDRESS_LENGTH,
