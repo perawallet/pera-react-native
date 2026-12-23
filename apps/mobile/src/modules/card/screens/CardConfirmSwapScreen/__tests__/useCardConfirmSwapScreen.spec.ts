@@ -19,6 +19,22 @@ import {
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 
+const mockFunnel = vi.hoisted(() => ({
+    depositCompleted: vi.fn(),
+    depositFailed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
+const mockSwapFunnel = vi.hoisted(() => ({
+    open: vi.fn(),
+    leave: vi.fn(),
+    reviewed: vi.fn(),
+}))
+vi.mock('@perawallet/wallet-core-swaps', async () => ({
+    ...(await vi.importActual<object>('@perawallet/wallet-core-swaps')),
+    swapFunnel: mockSwapFunnel,
+}))
+
 const mockGoBack = vi.fn()
 const mockPop = vi.fn()
 const mockSuccessToast = vi.fn()
@@ -37,12 +53,17 @@ const mockSwap = vi.hoisted(() => ({
     isSwapping: false,
 }))
 
-vi.mock('@react-navigation/native', () => ({
-    useRoute: () => ({
-        params: { sourceAssetId: 'algo-id', amount: '5' },
-    }),
-    useNavigation: () => ({ goBack: mockGoBack, pop: mockPop }),
-}))
+vi.mock('@react-navigation/native', async () => {
+    const { useEffect } = await vi.importActual<typeof import('react')>('react')
+    return {
+        useFocusEffect: (effect: () => () => void) =>
+            useEffect(effect, [effect]),
+        useRoute: () => ({
+            params: { sourceAssetId: 'algo-id', amount: '5' },
+        }),
+        useNavigation: () => ({ goBack: mockGoBack, pop: mockPop }),
+    }
+})
 
 let mockNetwork = 'mainnet'
 
@@ -165,6 +186,7 @@ const QUOTE = {
 
 describe('useCardConfirmSwapScreen', () => {
     beforeEach(() => {
+        setLateResultsAllowed(true)
         vi.clearAllMocks()
         mockNetwork = 'mainnet'
         mockSwapParams.current = undefined
@@ -244,6 +266,29 @@ describe('useCardConfirmSwapScreen', () => {
         expect(mockPlaySuccess).toHaveBeenCalledTimes(1)
         expect(mockInvalidate).toHaveBeenCalled()
         expect(result.current.step).toBe('idle')
+        expect(mockFunnel.depositCompleted.mock.calls).toEqual([
+            ['swap', new Decimal(60)],
+        ])
+        expect(mockFunnel.depositFailed).not.toHaveBeenCalled()
+    })
+
+    it('reports the swap as one opened from the card, reviewed once', () => {
+        const { rerender, unmount } = renderHook(() =>
+            useCardConfirmSwapScreen(),
+        )
+        expect(mockSwapFunnel.open.mock.calls).toEqual([
+            ['card_add_funds', 'algorand'],
+        ])
+        expect(mockSwapFunnel.reviewed).not.toHaveBeenCalled()
+
+        mockSwap.quote = QUOTE
+        rerender()
+        mockSwap.quote = { ...QUOTE, quoteId: 'q2' }
+        rerender()
+        expect(mockSwapFunnel.reviewed.mock.calls).toEqual([[QUOTE]])
+
+        unmount()
+        expect(mockSwapFunnel.leave).toHaveBeenCalledTimes(1)
     })
 
     it('offers a deposit retry without discarding the completed swap when the card owner check fails', async () => {
@@ -259,6 +304,9 @@ describe('useCardConfirmSwapScreen', () => {
 
         await waitFor(() => expect(result.current.step).toBe('deposit-failed'))
         expect(mockDepositError).toHaveBeenCalledExactlyOnceWith(mismatch)
+        expect(mockFunnel.depositFailed.mock.calls).toEqual([
+            ['swap', mismatch],
+        ])
         expect(mockPop).not.toHaveBeenCalled()
         expect(mockPlaySuccess).not.toHaveBeenCalled()
         // The swap is kept as done so only the deposit reads as the problem.

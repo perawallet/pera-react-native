@@ -21,11 +21,11 @@ import {
     type PasswordSetFormValues,
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingPasswordScreenResult = {
@@ -150,6 +150,7 @@ export const useCardOnboardingPasswordScreen =
                 // when the email is already registered — send the user to sign
                 // in rather than showing a generic failure.
                 if (hasAccount) {
+                    cardFunnel.failed('password', null, undefined, 'duplicate')
                     infoToast(
                         t('peraCard.create_account.already_registered_title'),
                         t('peraCard.create_account.already_registered_body'),
@@ -161,6 +162,7 @@ export const useCardOnboardingPasswordScreen =
                 // — surface a clean error instead of advancing to the phone step
                 // with a null onboardingId (which dead-ends at phone/verify).
                 if (onboardingId === null) {
+                    cardFunnel.failed('password', null)
                     await showError(null)
                     return
                 }
@@ -169,6 +171,7 @@ export const useCardOnboardingPasswordScreen =
                 // step's consent call reuses them instead of re-collecting.
                 setAllowMarketing(allowMarketing ?? false)
                 // Email verified and password set: on to the phone steps.
+                cardFunnel.step('password')
                 navigation.navigate('CardOnboardingPhone')
             } catch (error) {
                 // A rejected submission here most plausibly means the email code
@@ -176,7 +179,13 @@ export const useCardOnboardingPasswordScreen =
                 // ids are server-issued), so route back to re-enter it with an
                 // inline error. Other failures keep the generic toast.
                 const apiError = await getCardApiError(error)
-                if (isInvalidInputError(apiError)) {
+                const isCodeRejected = isInvalidInputError(apiError)
+                cardFunnel.failed(
+                    isCodeRejected ? 'email_verify' : 'password',
+                    error,
+                    apiError,
+                )
+                if (isCodeRejected) {
                     setCodeVerificationError('email')
                     navigation.navigate('CardOnboardingEmailVerify')
                     return
@@ -186,7 +195,6 @@ export const useCardOnboardingPasswordScreen =
         })
 
         const handleConfirm = () => {
-            trackEvent(CardEvent.CreatePassword)
             void submitPassword()
         }
 

@@ -14,6 +14,12 @@ import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+const mockFunnel = vi.hoisted(() => ({
+    step: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const mockVerifyEmailMutateAsync = vi.fn()
 const mockSetAllowMarketing = vi.fn()
 const mockSetAllowSms = vi.fn()
@@ -224,6 +230,10 @@ describe('useCardOnboardingPasswordScreen', () => {
 
             expect(mockInfoToast).toHaveBeenCalled()
             expect(mockNavigate).toHaveBeenCalledWith('CardSignIn')
+            expect(mockFunnel.failed.mock.calls).toEqual([
+                ['password', null, undefined, 'duplicate'],
+            ])
+            expect(mockFunnel.step).not.toHaveBeenCalled()
             expect(mockNavigate).not.toHaveBeenCalledWith('CardOnboardingPhone')
             expect(mockErrorToast).not.toHaveBeenCalled()
         })
@@ -257,6 +267,11 @@ describe('useCardOnboardingPasswordScreen', () => {
                 'CardOnboardingEmailVerify',
             )
             expect(mockErrorToast).not.toHaveBeenCalled()
+            expect(mockFunnel.failed).toHaveBeenCalledWith(
+                'email_verify',
+                expect.anything(),
+                expect.objectContaining({ status: 400 }),
+            )
         })
 
         it("surfaces Baanx's own error message on a non-input failure", async () => {

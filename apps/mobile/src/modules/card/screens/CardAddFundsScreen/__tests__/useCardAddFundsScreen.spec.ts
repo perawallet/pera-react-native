@@ -18,6 +18,13 @@ import {
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 
+const mockFunnel = vi.hoisted(() => ({
+    depositStarted: vi.fn(),
+    depositCompleted: vi.fn(),
+    depositFailed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const mockDeposit = vi.fn()
 const mockDepositErrorToast = vi.fn()
 const mockGoBack = vi.fn()
@@ -153,6 +160,7 @@ const type = (
 ) => keys.forEach(key => act(() => result.current.handleKey(key)))
 
 beforeEach(() => {
+    setLateResultsAllowed(true)
     registerAlgorandCardAdapter()
 })
 
@@ -199,6 +207,12 @@ describe('useCardAddFundsScreen', () => {
         expect(mockSuccessToast).toHaveBeenCalled()
         expect(mockGoBack).toHaveBeenCalled()
         expect(mockExecuteSwap).not.toHaveBeenCalled()
+        const usdc = new Decimal(5)
+        expect(mockFunnel.depositStarted.mock.calls).toEqual([['direct', usdc]])
+        expect(mockFunnel.depositCompleted.mock.calls).toEqual([
+            ['direct', usdc],
+        ])
+        expect(mockFunnel.depositFailed).not.toHaveBeenCalled()
     })
 
     it('surfaces a failed deposit and stays on the screen', async () => {
@@ -229,6 +243,10 @@ describe('useCardAddFundsScreen', () => {
 
         await waitFor(() => expect(mockGoBack).toHaveBeenCalledTimes(1))
         expect(mockDepositErrorToast).toHaveBeenCalledExactlyOnceWith(unknown)
+        expect(mockFunnel.depositFailed.mock.calls).toEqual([
+            ['direct', unknown],
+        ])
+        expect(mockFunnel.depositCompleted).not.toHaveBeenCalled()
         expect(mockSuccessToast).not.toHaveBeenCalled()
     })
 

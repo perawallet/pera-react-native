@@ -34,12 +34,12 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { trackEvent, CardEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCountdown } from '@hooks/useCountdown'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import { useReportCardOpen } from '../../hooks/useReportCardOpen'
 import { useCardScope } from '../../hooks/useCardScope'
 import { useOpenCardSupport } from '../../hooks/useOpenCardSupport'
 import type { PeraCardStackParamList } from '../../routes/types'
@@ -80,6 +80,7 @@ export type UseCardSignInScreenResult = {
 }
 
 export const useCardSignInScreen = (): UseCardSignInScreenResult => {
+    useReportCardOpen()
     const scope = useCardScope()
     const { t } = useLanguage()
     const { errorToast, successToast } = useToast()
@@ -372,7 +373,6 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
                 void performLogin(email, password, code)
                 return
             }
-            trackEvent(CardEvent.RecoverSignIn)
             void handleSubmit(({ email, password }) =>
                 performLogin(email, password),
             )()
@@ -402,7 +402,6 @@ export const useCardSignInScreen = (): UseCardSignInScreenResult => {
     }, [otpUserId, sendOtp.isPending, login.isPending, requestOtpCode])
 
     const handleForgotPassword = useCallback(() => {
-        trackEvent(CardEvent.RecoverForgotPassword)
         navigation.navigate('CardForgotPassword', {
             email: getValues().email || undefined,
         })

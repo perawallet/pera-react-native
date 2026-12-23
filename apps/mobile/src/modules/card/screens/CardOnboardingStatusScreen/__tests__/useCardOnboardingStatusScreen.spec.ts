@@ -18,6 +18,15 @@ import { config } from '@perawallet/wallet-core-config'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { CardEvent } from '@analytics'
 
+const mockFunnel = vi.hoisted(() => ({
+    kycStateRead: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
+vi.mock('../../../hooks/useReportCardOpen', () => ({
+    useReportCardOpen: vi.fn(),
+}))
+
 const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
 vi.mock('@analytics', async () => {
     const actual = await vi.importActual<object>('@analytics')

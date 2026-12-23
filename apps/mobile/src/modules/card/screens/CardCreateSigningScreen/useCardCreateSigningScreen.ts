@@ -18,7 +18,6 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardErrorToast,
     useEscrowCardCreation,
@@ -28,6 +27,7 @@ import { useRequirePinVerification } from '@modules/security'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import type { CardOnboardingStackParamList } from '../../routes/card-onboarding/types'
 import type { CardStepStatus } from '../../components/CardStepRow'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { findCardAccount } from '../../utils/cardAccountAddress'
 
 export type CardCreateStepId = 'signCreate' | 'autoFunding'
@@ -117,6 +117,7 @@ export const useCardCreateSigningScreen =
                 }
                 const proof = await signOwnership(account)
                 await createAndApprove(account, proof)
+                cardFunnel.created(fundingType)
                 // The card exists once this resolves, so the step only ever
                 // completes as a whole: a failure leaves it active to retry.
                 if (isAutoFunding) {
@@ -131,6 +132,7 @@ export const useCardCreateSigningScreen =
                 navigation,
                 signOwnership,
                 createAndApprove,
+                fundingType,
                 isAutoFunding,
                 stepIds,
                 finish,
@@ -143,17 +145,16 @@ export const useCardCreateSigningScreen =
             if (!connectedAccount || isProceeding || isComplete) return
 
             if (stepIds[currentStepIndex] === 'autoFunding') {
-                trackEvent(CardEvent.CreateFinalizeTxProceed)
                 navigation.navigate('CardOnboardingAutoFundingSigning')
                 return
             }
 
-            trackEvent(CardEvent.CreateArbTxProceed)
             const run = async () => {
                 setIsProceeding(true)
                 try {
                     await runSignCreateStep(connectedAccount)
                 } catch (error) {
+                    cardFunnel.failed('signing', error)
                     await showError(error)
                 } finally {
                     setIsProceeding(false)

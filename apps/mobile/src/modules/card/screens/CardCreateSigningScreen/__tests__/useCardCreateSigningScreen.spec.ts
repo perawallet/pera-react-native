@@ -19,6 +19,12 @@ import {
 } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
+const mockFunnel = vi.hoisted(() => ({
+    created: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('../../../utils/cardFunnel', () => ({ cardFunnel: mockFunnel }))
+
 const PROOF = {
     signData: { data: 'd', authenticatorData: 'a' },
     signature: 's',
@@ -117,6 +123,7 @@ const proceed = async (result: {
 
 describe('useCardCreateSigningScreen', () => {
     beforeEach(() => {
+        setLateResultsAllowed(true)
         vi.clearAllMocks()
         cardStoreState.connectedFundingSourceAddress = 'ADDR1'
         accountsState.accounts = [CONNECTED_ACCOUNT]
@@ -147,6 +154,7 @@ describe('useCardCreateSigningScreen', () => {
             PROOF,
         )
         expect(mockFinish).toHaveBeenCalledWith(FundingType.Manual, false)
+        expect(mockFunnel.created.mock.calls).toEqual([[FundingType.Manual]])
         expect(stepStatus(result.current.steps, 'signCreate')).toBe('done')
         expect(result.current.isComplete).toBe(true)
     })
@@ -214,6 +222,8 @@ describe('useCardCreateSigningScreen', () => {
         await proceed(result)
 
         expect(mockShowCardError).toHaveBeenCalledWith(error, undefined)
+        expect(mockFunnel.failed.mock.calls).toEqual([['signing', error]])
+        expect(mockFunnel.created).not.toHaveBeenCalled()
         expect(stepStatus(result.current.steps, 'signCreate')).toBe('active')
         expect(result.current.isComplete).toBe(false)
         expect(mockFinish).not.toHaveBeenCalled()

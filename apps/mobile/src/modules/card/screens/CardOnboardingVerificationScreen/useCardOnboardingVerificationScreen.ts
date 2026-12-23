@@ -23,7 +23,6 @@ import {
     VerificationState,
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardErrorToast,
     useCardOnboardingLogout,
@@ -33,6 +32,7 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { isForegroundTransition } from '@utils/app-state'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingVerificationScreenResult = {
@@ -87,7 +87,6 @@ export const useCardOnboardingVerificationScreen =
         } = useOnboardingKycPoll(scope, { enabled: hasStarted && isFocused })
 
         const handleVerify = useCallback(() => {
-            trackEvent(CardEvent.CreateSubmitDocs)
             // Set by email/verify; if missing, re-verify rather than start a
             // KYC session with an empty onboarding id. A session needs none.
             if (onboardingId === null && !hasCardSession()) {
@@ -113,6 +112,7 @@ export const useCardOnboardingVerificationScreen =
                         sessionUrl.startsWith('https://') &&
                         (await Linking.canOpenURL(sessionUrl))
                     if (!canOpen) {
+                        cardFunnel.failed('verification', null)
                         errorToast(
                             t('peraCard.verification.error_title'),
                             t('peraCard.verification.open_link_error_body'),
@@ -121,6 +121,7 @@ export const useCardOnboardingVerificationScreen =
                     }
                     // oxlint-disable-next-line pera/no-unvalidated-open-url -- httpsUrlSchema + https check above
                     await Linking.openURL(sessionUrl)
+                    cardFunnel.kycStarted()
                     if (hasCardSession()) setHasStartedKyc(true)
                     // A retry after a give-up starts a fresh session, so the
                     // poll budget starts over too.
@@ -142,6 +143,7 @@ export const useCardOnboardingVerificationScreen =
                         navigation.navigate('CardOnboardingStatus')
                         return
                     }
+                    cardFunnel.failed('verification', error)
                     if (error instanceof CardVerificationSessionNotReadyError) {
                         errorToast(
                             t('peraCard.verification.error_title'),
