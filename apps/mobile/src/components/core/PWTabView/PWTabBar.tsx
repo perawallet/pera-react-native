@@ -40,6 +40,9 @@ export const PWTabBar = ({
     }
 
     const tabCount = state.routes.length
+    // Native interpolation reads two range values, so one tab crashes release builds.
+    if (tabCount < 2) return null
+
     const tabWidth = containerWidth / tabCount
 
     const inputRange = state.routes.map((_, i) => i)
