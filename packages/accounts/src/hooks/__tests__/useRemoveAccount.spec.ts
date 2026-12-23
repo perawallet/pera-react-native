@@ -184,6 +184,24 @@ describe('useRemoveAccount', () => {
         })
     })
 
+    test('writes the cutoff for a mixed-case EVM address under its lowercase key', async () => {
+        registerChainFamilies([ETHEREUM])
+        const address = `0x${'aB'.repeat(20)}`
+        const removed = buildTestAccount(
+            TEST_CUSTODY.watch,
+            { [ETHEREUM]: { address } },
+            { id: 'removed' },
+        )
+        useAccountsStore.setState({ accounts: [removed] })
+        const { result } = renderWithClient()
+
+        await act(async () => result.current(removed.id))
+
+        expect(
+            Object.keys(useAccountsStore.getState().connectionRevokedThrough),
+        ).toEqual([address.toLowerCase()])
+    })
+
     test('finds a stored lowercase cutoff when the address comes back in its canonical spelling', () => {
         registerChainFamilies([ETHEREUM])
         const address = `0x${'aB'.repeat(20)}`

@@ -102,7 +102,9 @@ const codecFor = (chainId: ChainId, family: string): AddressCodec => ({
             ? EVM_ADDRESS.test(address.toLowerCase())
             : ALGORAND_STYLE_ADDRESS.test(address),
     normalize: (address: string) =>
-        family === 'evm' ? address.toLowerCase() : address,
+        family === 'evm' && EVM_ADDRESS.test(address.toLowerCase())
+            ? address.toLowerCase()
+            : address,
     areEqual: (a: string, b: string) =>
         family === 'evm' ? a.toLowerCase() === b.toLowerCase() : a === b,
     addressShape: () => 'none' as const,

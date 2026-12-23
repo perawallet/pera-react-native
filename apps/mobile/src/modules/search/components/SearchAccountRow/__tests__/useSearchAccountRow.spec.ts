@@ -73,8 +73,8 @@ describe('useSearchAccountRow', () => {
         expect(render('algorand', 'g5eaw').searchedChainId).toBeUndefined()
     })
 
-    it('highlights the match in the other chain address and names the network', () => {
-        expect(render('ethereum', '0xc3')).toEqual({
+    it('highlights a match typed in another letter case and names the network', () => {
+        expect(render('ethereum', '0xC3')).toEqual({
             searchedChainId: 'ethereum',
             segments: [
                 { text: '0xc3', isMatch: true },

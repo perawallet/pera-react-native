@@ -28,12 +28,22 @@ const base58Codec = {
     normalize: (address: string) => address,
 } as AddressCodec
 
+// The `0` keeps it out of the base58 shape.
+const UPPER_SHAPE = /^0u[0-9a-f]{40}$/i
+const upperCanonicalCodec = {
+    chainId: 'fixtureUpper' as ChainId,
+    isValid: (address: string) => UPPER_SHAPE.test(address),
+    normalize: (address: string) =>
+        UPPER_SHAPE.test(address) ? address.toUpperCase() : address,
+} as AddressCodec
+
 const BLIND = `fx${'ab'.repeat(20)}`
 const BASE58 = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
 
 beforeEach(() => {
     addressCodecs.register(fixtureCodec)
     addressCodecs.register(base58Codec)
+    addressCodecs.register(upperCanonicalCodec)
 })
 afterEach(() => addressCodecs.reset())
 
@@ -41,6 +51,12 @@ describe('addressKeyOf', () => {
     it('gives every letter case of a case-blind address one lowercase key', () => {
         expect(addressKeyOf(BLIND)).toBe(BLIND)
         expect(addressKeyOf(BLIND.toUpperCase())).toBe(BLIND)
+    })
+
+    it('lowercases a case-blind key even when the canonical spelling is uppercase', () => {
+        const address = `0u${'aB'.repeat(20)}`
+
+        expect(addressKeyOf(address)).toBe(address.toLowerCase())
     })
 
     it('keeps two base58 addresses differing only in case apart', () => {
