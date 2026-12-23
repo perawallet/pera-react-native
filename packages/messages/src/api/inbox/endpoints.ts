@@ -26,6 +26,7 @@ export const fetchInbox = async (
         scope,
         method: 'POST',
         url: getInboxEndpoint(deviceID),
+        deviceSecret: 'ifReadable',
         data: { addresses },
     })
 

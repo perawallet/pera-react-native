@@ -38,6 +38,7 @@ vi.mock('@perawallet/wallet-core-multisig', () => ({
     }),
 }))
 
+import { useDeviceStore } from '@perawallet/wallet-core-device'
 import { useWalletConnectHandoffResolver } from '../useWalletConnectHandoffResolver'
 import { useWalletConnectHandoffsStore } from '../../store/walletConnectHandoffsStore'
 import type { ResolverMessages } from '../../chain-adapter'
@@ -94,6 +95,7 @@ describe('useWalletConnectHandoffResolver', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         useWalletConnectHandoffsStore.getState().resetState()
+        useDeviceStore.getState().resetState()
         queryClient = new QueryClient({
             defaultOptions: { queries: { retry: false } },
         })
@@ -166,8 +168,84 @@ describe('useWalletConnectHandoffResolver', () => {
             handoff,
             messages,
             delivery,
-            markConfirmed: mocks.markConfirmed,
+            markConfirmed: expect.any(Function),
             cancelRequest: expect.any(Function),
+        })
+    })
+
+    describe('device id', () => {
+        const resolveArgs = () =>
+            mocks.resolveHandoffOutcome.mock.calls[0][0] as {
+                markConfirmed: (input: object) => Promise<void>
+                cancelRequest: () => Promise<void>
+            }
+
+        const sentIds = async () => {
+            mocks.getSignRequestsWithSignatures.mockResolvedValue([
+                { id: 'sr-1', status: 'pending', proposer_address: 'PROPOSER' },
+            ])
+            mocks.classifyHandoffPoll.mockReturnValue({
+                kind: 'error',
+                reason: { kind: 'no-transactions' },
+            })
+            const handoff = makeHandoff('sr-1')
+            useWalletConnectHandoffsStore.getState().register(handoff)
+            renderHook(
+                () =>
+                    useWalletConnectHandoffResolver({
+                        isAppActive: true,
+                        messages,
+                        delivery,
+                    }),
+                { wrapper },
+            )
+            await waitFor(() =>
+                expect(mocks.resolveHandoffOutcome).toHaveBeenCalledTimes(1),
+            )
+            return async () => {
+                await resolveArgs().markConfirmed({
+                    scope: handoff.scope,
+                    deviceId: handoff.deviceId,
+                    signRequestIds: ['sr-1'],
+                })
+                await resolveArgs().cancelRequest()
+                return {
+                    poll: mocks.getSignRequestsWithSignatures.mock.calls[0][1]
+                        .device_id,
+                    confirm: mocks.markConfirmed.mock.lastCall?.[0],
+                    cancel: mocks.addSignature.mock.lastCall?.[2][0].device_id,
+                }
+            }
+        }
+
+        it("asks with the deployment's current id, read at each request", async () => {
+            useDeviceStore.getState().setDeviceID('live', 'device-live')
+            useDeviceStore.getState().setDeviceID('developer', 'device-2')
+
+            const finish = await sentIds()
+            useDeviceStore.getState().setDeviceID('developer', 'device-3')
+
+            expect(await finish()).toEqual({
+                poll: 'device-2',
+                confirm: {
+                    scope: { chainId: 'algorand', networkId: 'testnet' },
+                    deviceId: 'device-3',
+                    signRequestIds: ['sr-1'],
+                },
+                cancel: 'device-3',
+            })
+        })
+
+        it('falls back to the stored id when the deployment has none', async () => {
+            useDeviceStore.getState().setDeviceID('live', 'device-live')
+
+            const finish = await sentIds()
+
+            expect(await finish()).toEqual({
+                poll: 'device-1',
+                confirm: expect.objectContaining({ deviceId: 'device-1' }),
+                cancel: 'device-1',
+            })
         })
     })
 

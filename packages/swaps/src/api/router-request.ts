@@ -14,6 +14,7 @@ import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-inte
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     queryClient,
+    type DeviceSecretMode,
     type Maybe,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
@@ -44,6 +45,7 @@ type RouterRequest = {
     path: string
     params?: Record<string, string | number>
     data?: unknown
+    deviceSecret?: DeviceSecretMode
 }
 
 // Every router route sits behind the app-integrity guard.
@@ -53,6 +55,7 @@ export const routerRequest = async ({
     path,
     params,
     data,
+    deviceSecret,
 }: RouterRequest): Promise<unknown> => {
     const response = await queryClient<unknown>({
         backend: 'pera',
@@ -63,6 +66,7 @@ export const routerRequest = async ({
         expectedErrorCodes: ROUTER_REFUSAL_CODES,
         ...(params ? { params } : {}),
         ...(data !== undefined ? { data } : {}),
+        ...(deviceSecret ? { deviceSecret } : {}),
     })
     return response.data
 }

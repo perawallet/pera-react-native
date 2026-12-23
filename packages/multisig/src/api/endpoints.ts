@@ -100,6 +100,7 @@ const findProposedSignRequest = async (
         method: 'POST',
         url: `/v1/inbox/${deviceId}/`,
         data: { addresses: [joint_account_address] },
+        deviceSecret: 'ifReadable',
     })
     const { joint_account_sign_requests } =
         inboxSignRequestsResponseSchema.parse(response.data)
@@ -165,6 +166,7 @@ export const addSignature = async (
         scope,
         method: 'POST',
         url: `/v1/joint-accounts/sign-requests/${signRequestId}/responses/`,
+        deviceSecret: 'ifReadable',
         data: params,
     })
 
@@ -180,6 +182,7 @@ export const searchSignRequests = async (
         scope,
         method: 'POST',
         url: '/v1/joint-accounts/sign-requests/search/',
+        deviceSecret: 'ifReadable',
         data: params,
     })
 
@@ -214,6 +217,7 @@ export const deleteImportInbox = async (
         scope,
         method: 'DELETE',
         url: `/v1/joint-accounts/inbox/device-import/${deviceId}/${multisigAddress}/`,
+        deviceSecret: 'ifReadable',
         responseType: 'text',
     })
 }
@@ -237,6 +241,7 @@ export const getSignRequestsWithSignatures = async (
         scope,
         method: 'POST',
         url: '/v1/joint-accounts/sign-requests/with-signatures/',
+        deviceSecret: 'ifReadable',
         data: params,
     })
     return getSignRequestsWithSignaturesResponseSchema.parse(response.data)
@@ -258,6 +263,7 @@ export const markSignRequestsConfirmed = async (
         scope,
         method: 'POST',
         url: '/v1/joint-accounts/sign-requests/mark-confirmed/',
+        deviceSecret: 'ifReadable',
         data: params,
     })
 }

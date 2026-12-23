@@ -28,6 +28,7 @@ import {
 } from '../chain-adapter'
 import type { PendingWalletConnectHandoff } from '../pipeline/walletConnectHandoffs'
 import { useWalletConnectHandoffsStore } from '../store/walletConnectHandoffsStore'
+import { handoffDeviceIdOf } from '../utils/handoffDeviceId'
 import { useHandoffResolver } from './useHandoffResolver'
 
 /** Stable accessors (module-level so the core's dispatch effect isn't churned). */
@@ -125,7 +126,7 @@ export const useWalletConnectHandoffResolver = ({
             ),
             queryFn: (): Promise<SignRequestResponse[]> =>
                 getSignRequestsWithSignatures(handoff.scope, {
-                    device_id: handoff.deviceId,
+                    device_id: handoffDeviceIdOf(handoff),
                     proposed_sign_request_ids: [handoff.signRequestId],
                 }),
             select: (data: SignRequestResponse[]) =>
@@ -198,7 +199,11 @@ export const useWalletConnectHandoffResolver = ({
                 handoff,
                 messages,
                 delivery,
-                markConfirmed,
+                markConfirmed: input =>
+                    markConfirmed({
+                        ...input,
+                        deviceId: handoffDeviceIdOf(handoff),
+                    }),
                 // Decline the proposer's own request (decline = the final
                 // word) so the pending inbox item goes terminal instead of
                 // sitting orphaned when the dApp session is gone.
@@ -208,7 +213,7 @@ export const useWalletConnectHandoffResolver = ({
                         {
                             address: proposerAddress,
                             response: 'declined',
-                            device_id: handoff.deviceId,
+                            device_id: handoffDeviceIdOf(handoff),
                         },
                     ])
                 },

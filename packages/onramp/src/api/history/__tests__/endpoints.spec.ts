@@ -21,6 +21,7 @@ import {
 } from 'vitest'
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import { setupServer } from 'msw/node'
+import { setDeviceSecretProvider } from '@perawallet/wallet-core-shared'
 
 import {
     ACCOUNT,
@@ -65,6 +66,32 @@ describe('getRampHistory', () => {
         expect(requests[0].get('accounts')).toBe(ROUTER_ACCOUNT)
         expect(requests[0].get('limit')).toBe('50')
         expect(requests[0].get('cursor')).toBe('c1')
+    })
+
+    it('sends the device secret, and the same request without it when there is none', async () => {
+        const headers: Headers[] = []
+        server.use(
+            http.get('*/api/v4/swap/history/', ({ request }) => {
+                headers.push(request.headers)
+                return HttpResponse.json({ next: null, results: [] })
+            }),
+        )
+        const read = () =>
+            getRampHistory(
+                { deviceId: 'device-1', accountAddress: ACCOUNT },
+                SCOPE,
+            )
+
+        setDeviceSecretProvider(async () => 'the-secret')
+        await read()
+        setDeviceSecretProvider(async () => null)
+        await read()
+
+        expect(headers.map(sent => sent.get('X-Device-Secret'))).toEqual([
+            'the-secret',
+            null,
+        ])
+        expect(headers[1].get('Cache-Control')).toBeNull()
     })
 
     it('returns the next cursor with the page', async () => {

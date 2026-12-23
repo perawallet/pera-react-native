@@ -44,6 +44,7 @@ describe('fetchSwapHistory', () => {
             expect.objectContaining({
                 method: 'GET',
                 url: '/api/v4/swap/history/',
+                deviceSecret: 'ifReadable',
                 params: {
                     device_id: 'dev-1',
                     accounts: 'fake-a:main:A,fake-a:main:B',

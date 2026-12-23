@@ -15,6 +15,7 @@ import {
     fetchNotificationStatus,
     fetchNotificationList,
     fetchMessageStatus,
+    updateLastSeenNotification,
 } from '../endpoints'
 import { queryClient } from '@perawallet/wallet-core-shared'
 
@@ -46,6 +47,7 @@ describe('fetchNotificationStatus', () => {
             deployment: 'developer',
             method: 'GET',
             url: `/v1/devices/${DEVICE_ID}/notification-status/`,
+            deviceSecret: 'ifReadable',
         })
     })
 
@@ -104,6 +106,7 @@ describe('fetchNotificationList', () => {
             deployment: 'developer',
             method: 'GET',
             url: `/api/v4/devices/${DEVICE_ID}/notifications/`,
+            deviceSecret: 'ifReadable',
             params: { cursor: undefined },
             headers: { 'x-app-integrity-token': 'token' },
         })
@@ -171,6 +174,22 @@ describe('fetchNotificationList', () => {
     })
 })
 
+describe('updateLastSeenNotification', () => {
+    test('sends no device secret, which its route does not read', async () => {
+        ;(queryClient as Mock).mockReset().mockResolvedValue({})
+
+        await updateLastSeenNotification('developer', DEVICE_ID, 7)
+
+        expect(queryClient).toHaveBeenCalledWith({
+            backend: 'pera',
+            deployment: 'developer',
+            method: 'PUT',
+            url: `/v1/devices/${DEVICE_ID}/update-last-seen-notification/`,
+            data: { last_seen_notification_id: 7 },
+        })
+    })
+})
+
 describe('fetchMessageStatus', () => {
     const validResponse = {
         hasUnreadItems: true,
@@ -193,6 +212,7 @@ describe('fetchMessageStatus', () => {
             deployment: 'developer',
             method: 'GET',
             url: `/api/v3/devices/${DEVICE_ID}/message-status`,
+            deviceSecret: 'ifReadable',
         })
     })
 
