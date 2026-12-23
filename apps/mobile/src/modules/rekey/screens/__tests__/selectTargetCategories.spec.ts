@@ -13,10 +13,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { AuthorityTargetCategory } from '@perawallet/wallet-core-accounts'
-import { useRekeyToLedgerSelectTargetScreen } from '../rekey-to-ledger/RekeyToLedgerSelectTargetScreen/useRekeyToLedgerSelectTargetScreen'
+import { useRekeySelectTargetScreen } from '../../components/RekeySelectTargetScreen/useRekeySelectTargetScreen'
+import { REKEY_TARGETS } from '../../constants/rekeyTargets'
 import { useRekeyToQuantumSelectTargetScreen } from '../rekey-to-quantum/RekeyToQuantumSelectTargetScreen/useRekeyToQuantumSelectTargetScreen'
-import { useRekeyToSharedSelectTargetScreen } from '../rekey-to-shared/RekeyToSharedSelectTargetScreen/useRekeyToSharedSelectTargetScreen'
-import { useRekeyToStandardSelectTargetScreen } from '../rekey-to-standard/RekeyToStandardSelectTargetScreen/useRekeyToStandardSelectTargetScreen'
 import {
     registerTargetFixtureChain,
     targetA,
@@ -49,10 +48,10 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
 // The screens name a category, never a chain's kind id, so a chain is free to
 // rename its kinds or file several under one flow.
 describe.each<[AuthorityTargetCategory, () => { targets: unknown[] }]>([
-    ['standard', useRekeyToStandardSelectTargetScreen],
+    ['standard', () => useRekeySelectTargetScreen(REKEY_TARGETS.standard)],
     ['postQuantum', useRekeyToQuantumSelectTargetScreen],
-    ['hardware', useRekeyToLedgerSelectTargetScreen],
-    ['shared', useRekeyToSharedSelectTargetScreen],
+    ['hardware', () => useRekeySelectTargetScreen(REKEY_TARGETS.ledger)],
+    ['shared', () => useRekeySelectTargetScreen(REKEY_TARGETS.shared)],
 ])('the %s target screen', (category, useScreen) => {
     it('follows a kind the chain renames', () => {
         registerTargetFixtureChain([{ id: `renamed-${category}`, category }], {

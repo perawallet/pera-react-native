@@ -10,22 +10,13 @@
  limitations under the License
  */
 
-import { config } from '@perawallet/wallet-core-config'
 import { RekeyIntroScreen } from '@modules/rekey/components/RekeyIntroScreen'
-import { useRekeyToStandardIntroScreen } from './useRekeyToStandardIntroScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
-export const RekeyToStandardIntroScreen = () => {
-    const { copy } = useRekeyToStandardIntroScreen()
-
-    return (
-        <RekeyIntroScreen
-            copy={copy}
-            testIdPrefix='rekey-to-standard'
-            navConfig={{
-                parentRoute: 'RekeyToStandard',
-                selectTargetScreen: 'RekeyToStandardSelectTarget',
-                supportUrl: config.rekeyToStandardSupportUrl,
-            }}
-        />
-    )
-}
+export const RekeyToStandardIntroScreen = () => (
+    <RekeyIntroScreen
+        copy={REKEY_TARGETS.standard.introCopy}
+        testIdPrefix={REKEY_TARGETS.standard.testIdPrefix}
+        navConfig={REKEY_TARGETS.standard}
+    />
+)

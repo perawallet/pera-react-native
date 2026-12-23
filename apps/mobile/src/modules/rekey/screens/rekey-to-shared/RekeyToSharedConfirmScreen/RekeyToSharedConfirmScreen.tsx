@@ -10,34 +10,9 @@
  limitations under the License
  */
 
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { config } from '@perawallet/wallet-core-config'
-import {
-    RekeyConfirmView,
-    type RekeyConfirmCopy,
-} from '@modules/rekey/components/RekeyConfirmView'
-import { useRekeyToSharedConfirmScreen } from './useRekeyToSharedConfirmScreen'
+import { RekeyTargetConfirmScreen } from '@modules/rekey/components/RekeyTargetConfirmScreen'
+import { REKEY_TARGETS } from '@modules/rekey/constants/rekeyTargets'
 
-const CONFIRM_COPY: RekeyConfirmCopy = {
-    titleKey: i18nKey('rekey.to_shared.confirm.title'),
-    bodyKey: i18nKey('rekey.to_shared.confirm.body'),
-    learnMoreKey: i18nKey('rekey.to_shared.confirm.learn_more'),
-    currentAuthLabelKey: i18nKey('rekey.to_shared.confirm.current_auth_label'),
-    feeLabelKey: i18nKey('rekey.to_shared.confirm.fee_label'),
-    summaryLabelKey: i18nKey('rekey.to_shared.confirm.summary_label'),
-    ctaKey: i18nKey('rekey.to_shared.confirm.cta'),
-}
-
-export const RekeyToSharedConfirmScreen = () => {
-    const { handleConfirmPress, ...rest } = useRekeyToSharedConfirmScreen()
-
-    return (
-        <RekeyConfirmView
-            {...rest}
-            copy={CONFIRM_COPY}
-            testIDPrefix='rekey-to-shared'
-            supportUrl={config.rekeyToSharedSupportUrl}
-            onConfirmPress={handleConfirmPress}
-        />
-    )
-}
+export const RekeyToSharedConfirmScreen = () => (
+    <RekeyTargetConfirmScreen target={REKEY_TARGETS.shared} />
+)
