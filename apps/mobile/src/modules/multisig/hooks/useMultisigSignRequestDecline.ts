@@ -25,11 +25,14 @@ import {
     type MultisigSignRequest,
 } from '@perawallet/wallet-core-multisig'
 import {
+    DeviceProofError,
+    ensureKeyProven,
     useSigningRequest,
     type SignRequest,
 } from '@perawallet/wallet-core-signing'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { useErrorToast } from '@hooks/useErrorToast'
 import { useToast } from '@hooks/useToast'
 import { useSignRequestScope } from '@modules/signing'
 import { getSignedResponseCount } from '../utils/signRequestStatus'
@@ -94,11 +97,13 @@ export const useMultisigSignRequestDecline = (
     const scope = params.mode === 'decline' ? requestScope : selectedScope
     const deviceId = useDeploymentDeviceID(deploymentOf(scope)) ?? ''
     const { errorToast } = useToast()
+    const { showError } = useErrorToast()
     const { rejectRequest } = useSigningRequest()
     const accounts = useAllAccounts()
     const { invalidate: invalidateInbox } = useInboxInvalidator()
 
     const [isConfirmOpen, setIsConfirmOpen] = useState(false)
+    const [isCheckingKey, setIsCheckingKey] = useState(false)
 
     const signRequestId =
         params.mode === 'decline'
@@ -159,6 +164,12 @@ export const useMultisigSignRequestDecline = (
             return
         }
         try {
+            setIsCheckingKey(true)
+            try {
+                await ensureKeyProven(scope, targetAddress)
+            } finally {
+                setIsCheckingKey(false)
+            }
             await declineMutation.mutateAsync({
                 address: targetAddress,
                 deviceId,
@@ -172,10 +183,15 @@ export const useMultisigSignRequestDecline = (
                 // without delivering USER_REJECTED.
                 rejectRequest(params.request)
             }
-        } catch {
+        } catch (error) {
+            if (error instanceof DeviceProofError) {
+                showError(error)
+                return
+            }
             errorToast(errorKeys.title, errorKeys.body)
         }
     }, [
+        scope,
         signRequestId,
         targetAddress,
         deviceId,
@@ -184,12 +200,13 @@ export const useMultisigSignRequestDecline = (
         params,
         rejectRequest,
         errorToast,
+        showError,
         errorKeys,
     ])
 
     return {
         canPerform,
-        isPending: declineMutation.isPending,
+        isPending: isCheckingKey || declineMutation.isPending,
         isConfirmOpen,
         openConfirm,
         closeConfirm,

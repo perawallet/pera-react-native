@@ -22,7 +22,11 @@ import {
     logger,
 } from '@perawallet/wallet-core-shared'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { SubmissionError, SigningError } from '@perawallet/wallet-core-signing'
+import {
+    DeviceProofError,
+    SubmissionError,
+    SigningError,
+} from '@perawallet/wallet-core-signing'
 import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 import { resolveErrorCopy } from '../resolveErrorCopy'
 
@@ -407,6 +411,30 @@ describe('resolveErrorCopy generic-banner logging', () => {
             { message: 'Thrown object' },
         )
     })
+})
+
+describe('resolveErrorCopy device proof errors', () => {
+    it.each([
+        ['unavailable', 'errors.device_proof.body'],
+        // No connection helps these two, so their copy asks for no retry.
+        ['refused', 'errors.device_proof.final_body'],
+        ['hardwareUnverified', 'errors.device_proof.final_body'],
+    ] as const)(
+        'names the account that could not be confirmed: %s',
+        (reason, body) => {
+            expect(
+                resolveErrorCopy(
+                    new DeviceProofError(reason),
+                    t,
+                    'Transaction failed',
+                    getNodeErrorMessage,
+                ),
+            ).toEqual({
+                title: 'errors.device_proof.title',
+                body,
+            })
+        },
+    )
 })
 
 describe('resolveErrorCopy master-key read errors', () => {

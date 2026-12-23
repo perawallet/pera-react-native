@@ -21,6 +21,7 @@ import type {
     SwapQuote,
 } from '@perawallet/wallet-core-swaps'
 import {
+    AppError,
     NoConnectionError,
     PeraNetworkError,
     logger,
@@ -1184,6 +1185,25 @@ describe('useSwapExecution', () => {
         expect(result.current.error).toEqual({
             phase: 'signing',
             message: 'swap.execution.signing_failed_body',
+        })
+    })
+
+    it('names an account that could not be confirmed', async () => {
+        failWith({
+            phase: 'signing',
+            reason: 'device-proof-failed',
+            error: new AppError('not confirmed', {
+                titleKey: i18nKey('errors.device_proof.title'),
+                messageKey: i18nKey('errors.device_proof.body'),
+            }),
+        })
+        const { result } = renderHook(() => useSwapExecution())
+
+        expect(await executeOnce(result.current.execute)).toEqual({
+            kind: 'error',
+            phase: 'signing',
+            message: 'errors.device_proof.body',
+            title: 'errors.device_proof.title',
         })
     })
 

@@ -39,6 +39,7 @@ import {
     StaleSignRequestError,
     SubmissionError,
 } from '../pipeline/errors'
+import { ensureKeyProven } from '../device-proof/ensureKeyProven'
 import { isInteractiveSource } from '../pipeline/types'
 import { broadcasterChainAdapters, type StaleGroupReason } from '../broadcaster'
 import type { SigningMachineDeps } from '../machine/context'
@@ -290,6 +291,7 @@ export const useSigningActorLifecycle = (): UseSigningActorLifecycleResult => {
                 scope,
                 hardwareWalletRegistry: getProvider().hardwareWalletRegistry,
                 keyStore: kmsCore,
+                ensureKeyProven,
             }
         },
         [

@@ -25,12 +25,14 @@ import {
     submitKeyProofs,
     useDeviceStore,
     type KeyProof,
+    type KeyProofResult,
     type ProofKey,
 } from '@perawallet/wallet-core-device'
 import {
     AppError,
     isPeraNetworkError,
     logger,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { InvalidSignableDataError } from '../pipeline/errors'
 import type { ProvableKey } from './listProvableKeys'
@@ -193,12 +195,22 @@ const signGroup = async (
     return proofs
 }
 
+/** The server's definite no; any other result is unclear. */
+const DENIALS: ReadonlySet<Optional<string>> = new Set<
+    KeyProofResult['result']
+>(['invalid_signature', 'key_held_in_app', 'too_many_keys'])
+
+/** A run for one key; it learns whether the server said no. */
+type SingleKeyRun = { isDenied: boolean }
+
 const runProofs = async (
     deployment: WalletMode,
     keys: readonly ProvableKey[],
     verifiedHardwareKeys: readonly ProofKey[],
     counts: Counts,
     mayRun: () => boolean,
+    isUserWaiting: boolean,
+    single?: SingleKeyRun,
 ): Promise<ProofOutcome> => {
     const assertNotPaused = guardAgainstPause()
     const currentId = () =>
@@ -225,6 +237,7 @@ const runProofs = async (
         keys.filter(key => !memory.withoutRoom.has(proofKeyIdOf(key))),
         memory.refused,
     )
+    if (single && candidates.length === 0) single.isDenied = true
     let todo = candidates.slice(0, MAX_CHALLENGE_KEYS)
     const hardwareKeys = verifiedHardwareKeys.slice(
         0,
@@ -295,6 +308,7 @@ const runProofs = async (
                 let isAccepted = false
                 for (const id of proofs.map(proofKeyIdOf)) {
                     const result = results.get(id)
+                    if (single && DENIALS.has(result)) single.isDenied = true
                     if (result === 'proven') {
                         counts.proven++
                         isAccepted = true
@@ -335,7 +349,8 @@ const runProofs = async (
         // store shows here.
         const status = await readDeviceSecretStatus(deployment)
         assertMayGoOn()
-        if (status !== 'ok') return 'incomplete'
+        // A user's retries must not count towards a new device.
+        if (status !== 'ok' || isUserWaiting) return 'incomplete'
         // Keys that never work must not hold up the registration for ever.
         memory.stuckRuns++
         if (memory.stuckRuns < MAX_STUCK_RUNS) return 'incomplete'
@@ -344,17 +359,13 @@ const runProofs = async (
     return refused.length > 0 ? 'secretRefused' : 'complete'
 }
 
-/**
- * Asks the server which keys this device has not proven yet, and proves the
- * ones in `keys`, at most 500. `verifiedHardwareKeys` are only asked about: a
- * missing one loses its proof date. Once `mayRun` is false it signs and sends
- * nothing more. Never rejects, and makes no secret.
- */
-export const proveKeys = async (
+const runAndLog = async (
     deployment: WalletMode,
     keys: readonly ProvableKey[],
-    verifiedHardwareKeys: readonly ProofKey[] = [],
-    mayRun: () => boolean = () => true,
+    verifiedHardwareKeys: readonly ProofKey[],
+    mayRun: () => boolean,
+    isUserWaiting: boolean,
+    single?: SingleKeyRun,
 ): Promise<{ outcome: ProofOutcome; provenCount: number }> => {
     const counts: Counts = {
         proven: 0,
@@ -371,6 +382,8 @@ export const proveKeys = async (
             verifiedHardwareKeys,
             counts,
             mayRun,
+            isUserWaiting,
+            single,
         )
         logger.info('Device key proofs ended', {
             deployment,
@@ -386,4 +399,42 @@ export const proveKeys = async (
         })
         return { outcome: 'incomplete', provenCount: counts.proven }
     }
+}
+
+/**
+ * Asks the server which keys this device has not proven yet, and proves the
+ * ones in `keys`, at most 500. `verifiedHardwareKeys` are only asked about: a
+ * missing one loses its proof date. Once `mayRun` is false it signs and sends
+ * nothing more. Never rejects, and makes no secret. A run that a user waits for
+ * does not count towards a new device.
+ */
+export const proveKeys = (
+    deployment: WalletMode,
+    keys: readonly ProvableKey[],
+    verifiedHardwareKeys: readonly ProofKey[] = [],
+    mayRun: () => boolean = () => true,
+    isUserWaiting = false,
+): Promise<{ outcome: ProofOutcome; provenCount: number }> =>
+    runAndLog(deployment, keys, verifiedHardwareKeys, mayRun, isUserWaiting)
+
+/**
+ * `proveKeys` for one key. `denied`: the server gave a definite no for the key
+ * itself, which another try does not change.
+ */
+export const proveKey = async (
+    deployment: WalletMode,
+    key: ProvableKey,
+    mayRun: () => boolean,
+): Promise<'proven' | 'denied' | 'secretRefused' | 'incomplete'> => {
+    const single: SingleKeyRun = { isDenied: false }
+    const { outcome } = await runAndLog(
+        deployment,
+        [key],
+        [],
+        mayRun,
+        true,
+        single,
+    )
+    if (single.isDenied) return 'denied'
+    return outcome === 'complete' ? 'proven' : outcome
 }

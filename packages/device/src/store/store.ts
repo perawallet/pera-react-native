@@ -91,21 +91,35 @@ export const deviceIdOriginFor = (
 export const proofKeyIdOf = ({ chain, address }: ProofKey): string =>
     `${chain}:${address}`
 
+const hardwareProofDatesOf = (
+    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
+    deployment: WalletMode,
+): Record<string, number> => {
+    const proofs = state.hardwareProofs[deviceStorageKey(deployment)]
+    if (proofs?.deviceId !== deviceIdForDeployment(state, deployment)) return {}
+    return proofs?.provenAt ?? {}
+}
+
+/** When a hardware key was proven to the current device id, in ms. */
+export const hardwareProofDateOf = (
+    state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
+    deployment: WalletMode,
+    key: ProofKey,
+): Nullable<number> =>
+    hardwareProofDatesOf(state, deployment)[proofKeyIdOf(key)] ?? null
+
 /** The hardware keys with a proof date for the current device id, however old. */
 export const verifiedHardwareKeysOf = (
     state: Pick<DeviceState, 'deviceIDs' | 'hardwareProofs'>,
     deployment: WalletMode,
-): ProofKey[] => {
-    const proofs = state.hardwareProofs[deviceStorageKey(deployment)]
-    if (proofs?.deviceId !== deviceIdForDeployment(state, deployment)) return []
-    return Object.keys(proofs?.provenAt ?? {}).map(id => {
+): ProofKey[] =>
+    Object.keys(hardwareProofDatesOf(state, deployment)).map(id => {
         const separator = id.indexOf(':')
         return {
             chain: id.slice(0, separator),
             address: id.slice(separator + 1),
         }
     })
-}
 
 const without = (
     deployments: readonly WalletMode[],

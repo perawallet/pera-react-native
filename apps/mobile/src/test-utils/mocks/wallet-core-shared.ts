@@ -703,6 +703,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         createIntegrityHolds: () => ({ isHeld: () => false, hold: vi.fn() }),
         withLock: async <T>(_name: string, fn: () => Promise<T>) => fn(),
         withLockIfFree: async <T>(_name: string, fn: () => Promise<T>) => fn(),
+        isLockHeld: async () => false,
         // The real provider's keystore revisions report and gate through these
         // when a spec boots it; the stubs never destroy anything.
         reportMigrationOutcome: vi.fn(),

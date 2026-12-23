@@ -29,6 +29,7 @@ import {
     verifiedHardwareKeysOf,
 } from '@perawallet/wallet-core-device'
 import {
+    isLockHeld,
     logger,
     withLockIfFree,
     type Nullable,
@@ -113,6 +114,7 @@ const canUseAnyKey = async (
 const runSync = async (
     deployment: WalletMode,
     mayRun: () => boolean,
+    isUserWaiting: boolean,
 ): Promise<SyncResult> => {
     const assertNoPauseStarted = guardAgainstPause()
     const assertNotPaused = () => {
@@ -176,6 +178,7 @@ const runSync = async (
         keys,
         verifiedHardwareKeysOf(useDeviceStore.getState(), deployment),
         mayRun,
+        isUserWaiting,
     )
     return {
         outcome,
@@ -183,6 +186,13 @@ const runSync = async (
         mustReplaceDevice: outcome === 'secretRefused',
     }
 }
+
+const lockOf = (deployment: WalletMode) => `device-proof:${deployment}`
+
+/** In any window of the wallet. */
+export const isDeviceProofSyncRunning = (
+    deployment: WalletMode,
+): Promise<boolean> => isLockHeld(lockOf(deployment))
 
 /**
  * Proves every key this device can prove without the user, and makes the
@@ -194,6 +204,7 @@ const runSync = async (
 export const syncDeviceProofs = async (
     deployment: WalletMode,
     mayRun: () => boolean = () => true,
+    isUserWaiting = false,
 ): Promise<SyncResult> => {
     try {
         if (
@@ -203,8 +214,8 @@ export const syncDeviceProofs = async (
         ) {
             return resultOf('skipped')
         }
-        const result = await withLockIfFree(`device-proof:${deployment}`, () =>
-            runSync(deployment, mayRun),
+        const result = await withLockIfFree(lockOf(deployment), () =>
+            runSync(deployment, mayRun, isUserWaiting),
         )
         return result ?? resultOf('incomplete')
     } catch (error) {

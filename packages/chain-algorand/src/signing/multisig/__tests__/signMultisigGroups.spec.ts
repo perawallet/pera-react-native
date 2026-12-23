@@ -34,6 +34,7 @@ import {
     type HardwareWalletTransportProvider,
 } from '@perawallet/wallet-extension-hardware-wallet'
 import {
+    DeviceProofError,
     localKeySignerChainAdapters,
     NoLocalParticipantsError,
     plannerChainAdapters,
@@ -44,6 +45,7 @@ import {
     algorandLocalKeySignerAdapter,
     algorandPlannerAdapter,
 } from '../../adapter'
+import { seedAuthority } from '../../../accounts/__tests__/seedAuthority'
 import { signMultisigGroups } from '../signMultisigGroups'
 import {
     asUnsignedAlgorandTransaction,
@@ -392,5 +394,113 @@ describe('signMultisigGroups', () => {
         expect(results[0].signedData.type).toBe('transactions')
         expect(signTransactions).not.toHaveBeenCalled()
         expect(transport.signTransaction).not.toHaveBeenCalled()
+    })
+
+    describe('the check of the proposer', () => {
+        const SCOPE = { chainId: 'algorand', networkId: 'mainnet' }
+        const SENDER =
+            'SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS'
+
+        const ledger = (address: string) =>
+            ({
+                custody: { kind: 'hardware', accountIndex: 0 },
+                chains: { [ALGORAND_CHAIN_ID]: { address } },
+            }) as unknown as WalletAccount
+
+        it('is awaited before any signature, with the first participant', async () => {
+            let pass: () => void = () => undefined
+            const ensureKeyProven = vi.fn(
+                () =>
+                    new Promise<void>(resolve => {
+                        pass = resolve
+                    }),
+            )
+            const input = buildInput({ ensureKeyProven })
+            // The wallet's own order must not matter.
+            input.allAccounts.reverse()
+
+            const signing = signMultisigGroups(input)
+            await new Promise(resolve => setImmediate(resolve))
+            expect(ensureKeyProven.mock.calls).toEqual([[SCOPE, PARTICIPANT_A]])
+            expect(input.signTransactions).not.toHaveBeenCalled()
+
+            pass()
+            expect((await signing)[0].signers[0].address).toBe(PARTICIPANT_A)
+        })
+
+        it('runs once for several groups with one proposer', async () => {
+            const ensureKeyProven = vi.fn().mockResolvedValue(undefined)
+            await signMultisigGroups(
+                buildInput({
+                    ensureKeyProven,
+                    groups: [mockGroup(), mockGroup(), mockGroup()],
+                }),
+            )
+            expect(ensureKeyProven).toHaveBeenCalledTimes(1)
+        })
+
+        it('signs no group when it fails, and passes its error on', async () => {
+            const error = new DeviceProofError('unavailable')
+            const input = buildInput({
+                ensureKeyProven: vi.fn().mockRejectedValue(error),
+                groups: [mockGroup(), mockGroup()],
+            })
+
+            await expect(signMultisigGroups(input)).rejects.toBe(error)
+            expect(input.signTransactions).not.toHaveBeenCalled()
+        })
+
+        it('takes the joint account that a plain sender is rekeyed to', async () => {
+            const ensureKeyProven = vi.fn().mockResolvedValue(undefined)
+            const input = buildInput({
+                ensureKeyProven,
+                groups: [mockGroup(SENDER)],
+            })
+            input.allAccounts.push(makeAlgo25Account(SENDER, 'key-s'))
+            seedAuthority(SENDER, MULTISIG_ADDRESS)
+
+            await signMultisigGroups(input)
+
+            expect(ensureKeyProven.mock.calls).toEqual([[SCOPE, PARTICIPANT_A]])
+        })
+
+        it('skips a Ledger participant that stands first', async () => {
+            const ensureKeyProven = vi.fn().mockResolvedValue(undefined)
+            await signMultisigGroups(
+                buildInput({
+                    ensureKeyProven,
+                    allAccounts: [
+                        makeMultisigAccount(),
+                        ledger(PARTICIPANT_A),
+                        makeAlgo25Account(PARTICIPANT_B),
+                    ],
+                }),
+            )
+            expect(ensureKeyProven.mock.calls).toEqual([[SCOPE, PARTICIPANT_B]])
+        })
+
+        it('does not run for a deferred request', async () => {
+            const ensureKeyProven = vi.fn()
+            await signMultisigGroups(
+                buildInput({
+                    ensureKeyProven,
+                    allAccounts: [makeMultisigAccount(), ledger(PARTICIPANT_A)],
+                }),
+            )
+            expect(ensureKeyProven).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['no participant', [makeMultisigAccount()]],
+            ['no joint account', [makeAlgo25Account(PARTICIPANT_A)]],
+        ])('leaves %s to the errors above', async (_, allAccounts) => {
+            const ensureKeyProven = vi.fn()
+            await expect(
+                signMultisigGroups(
+                    buildInput({ ensureKeyProven, allAccounts }),
+                ),
+            ).rejects.toThrow()
+            expect(ensureKeyProven).not.toHaveBeenCalled()
+        })
     })
 })

@@ -72,6 +72,8 @@ export type SwapExecutionFailure =
           step?: SwapTransactionStep
       }
     | { phase: 'signing'; reason: 'quantum-blocked'; translationKey: I18nKey }
+    /** Nothing was signed: this device did not prove the proposer's key. */
+    | { phase: 'signing'; reason: 'device-proof-failed'; error: unknown }
     | { phase: 'signing'; reason: 'signing-failed'; step?: SwapTransactionStep }
     | {
           phase: 'submission'

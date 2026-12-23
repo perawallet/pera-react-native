@@ -118,6 +118,7 @@ import { useSigningStore } from '../../store'
 import { approvalGate } from '../../pipeline/approvalGate'
 import { signingEventBus } from '../../pipeline/signingEventBus'
 import { createSigningMachine } from '../../machine/createSigningMachine'
+import { ensureKeyProven } from '../../device-proof/ensureKeyProven'
 import { StaleSignRequestError, SubmissionError } from '../../pipeline/errors'
 import { flushQueue } from '../../test-utils/queue'
 import type { SignRequest, TransactionSignRequest } from '../../models'
@@ -288,6 +289,7 @@ describe('useSigningActorLifecycle', () => {
             chainId: 'algorand',
             networkId: 'testnet',
         })
+        expect(deps.ensureKeyProven).toBe(ensureKeyProven)
     })
 
     describe('stale WalletConnect requests', () => {
