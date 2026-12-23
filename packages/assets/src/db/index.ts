@@ -27,6 +27,7 @@ export {
     getAssetsByIds,
     getAssetById,
     updateAssetPeraMetadata,
+    clearDeviceMarks,
     deleteAssets,
     expireAllAssets,
 } from './metadataRepository'

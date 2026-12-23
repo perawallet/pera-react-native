@@ -13,7 +13,15 @@
 // The background proofs together with the registration, against a small server
 // with the backend's rules for a device and its secret.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
@@ -30,6 +38,10 @@ vi.mock('../providers/PeraServedChainsSync', () => ({
 }))
 
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
+import {
+    setupTestDatabase,
+    teardownTestDatabase,
+} from '@test-utils/database-setup'
 import { server, http, HttpResponse } from '@test-utils/msw-server'
 import { render } from '@test-utils/render'
 import {
@@ -43,9 +55,19 @@ import {
     forgetDeviceSecret,
     readDeviceSecretHash,
     readDeviceSecretHeader,
+    setDeviceReplacedHandler,
     useDeviceStore,
     type DeviceRegistrationRequest,
 } from '@perawallet/wallet-core-device'
+import {
+    AssetsPeraSchema,
+    updateAssetPeraMetadata,
+} from '@perawallet/wallet-core-assets'
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import { getDatabase } from '@perawallet/wallet-core-database'
 import { useKMS } from '@perawallet/wallet-core-kms'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { usePinCode, useSecurityStore } from '@perawallet/wallet-core-security'
@@ -55,7 +77,8 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 import { DeviceRegistrar } from '@components/DeviceRegistrar'
 import { useDeviceProofLifecycle } from '@hooks/useDeviceProofLifecycle'
 import { useAutoLockListener } from '@modules/security/components/AutoLockGuard/useAutoLockListener'
-import { QueryProvider } from '../providers/QueryProvider'
+import { clearReplacedDevice } from '../bootstrap/clear-replaced-device'
+import { QueryProvider, queryClient } from '../providers/QueryProvider'
 
 import {
     ALGO25_TEST_ADDRESS,
@@ -70,8 +93,19 @@ const backend = {
     devices: new Map<string, { hash: string | null; proven: Set<string> }>(),
     sent: [] as string[],
     registered: [] as string[][],
+    /** As for a push token that the server knows already. */
+    isCreateAnsweredWithSameId: false,
     /** The answer to every update that would be fine. */
     faultyUpdate: null as 404 | 422 | 'ifSecret' | null,
+}
+
+const storedMarks = async (asset: { assetId: string; scope: ChainScope }) => {
+    const rows = await getDatabase().select().from(AssetsPeraSchema).all()
+    const row = rows.find(
+        ({ assetId, scope }) =>
+            assetId === asset.assetId && scope === toScopeKey(asset.scope),
+    )
+    return JSON.parse(row?.peraMetadataJson ?? '{}')
 }
 
 const refusal = (code: string) =>
@@ -90,7 +124,9 @@ const handlers = [
         backend.sent.push(secret ? 'register with secret' : 'register')
         backend.registered.push(accounts.map(({ address }) => address))
         if (!id) {
-            const newId = String(990_001 + backend.devices.size)
+            const newId = backend.isCreateAnsweredWithSameId
+                ? '990001'
+                : String(990_001 + backend.devices.size)
             backend.devices.set(newId, { hash: null, proven: new Set() })
             return HttpResponse.json({ id: newId })
         }
@@ -279,6 +315,7 @@ describe('device proofs in the background', () => {
         backend.sent = []
         backend.registered = []
         backend.faultyUpdate = null
+        backend.isCreateAnsweredWithSameId = false
         server.use(...handlers)
         setDeviceSecretProvider(readDeviceSecretHeader)
         useRemoteConfigStore
@@ -405,6 +442,76 @@ describe('device proofs in the background', () => {
         expect(liveId()).toBe('990002')
         expect(await readDeviceSecretHeader('live')).toBeNull()
         expect(state().pendingRegistrationDeployments).toEqual([])
+    })
+
+    it.each([
+        ['given up', OTHER_HASH, null, () => ledgerAccount],
+        ['unknown to the server', undefined, 404 as const, seedAlgo25],
+    ])(
+        'clears the favorites and price alerts of a device that is %s',
+        async (_, hash, faultyUpdate, account) => {
+            await setupTestDatabase()
+            onTestFinished(teardownTestDatabase)
+            const marked = { isFavorited: true, isPriceAlertEnabled: true }
+            const cleared = { isFavorited: false, isPriceAlertEnabled: false }
+            const asset = (networkId: string) => ({
+                assetId: '31566704',
+                scope: { chainId: 'algorand' as const, networkId },
+            })
+            await updateAssetPeraMetadata({
+                ...asset('mainnet'),
+                updates: marked,
+            })
+            await updateAssetPeraMetadata({
+                ...asset('testnet'),
+                updates: marked,
+            })
+            const keys = [
+                ['assets', 'list'],
+                ['accounts', 'holdings-page'],
+            ]
+            keys.forEach(key => queryClient.setQueryData(key, []))
+            await haveDevice(hash)
+            backend.faultyUpdate = faultyUpdate
+            setDeviceReplacedHandler(clearReplacedDevice)
+            try {
+                await launch(await account())
+                expect(liveId()).not.toBe('990001')
+            } finally {
+                setDeviceReplacedHandler(null)
+            }
+
+            expect(await storedMarks(asset('mainnet'))).toMatchObject(cleared)
+            expect(await storedMarks(asset('testnet'))).toMatchObject(marked)
+            for (const key of keys) {
+                expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+            }
+        },
+    )
+
+    it('keeps the favorites when the server answers with the device that was given up', async () => {
+        await setupTestDatabase()
+        onTestFinished(teardownTestDatabase)
+        const asset = {
+            assetId: '31566704',
+            scope: { chainId: 'algorand' as const, networkId: 'mainnet' },
+        }
+        await updateAssetPeraMetadata({
+            ...asset,
+            updates: { isFavorited: true },
+        })
+        await haveDevice(OTHER_HASH)
+        backend.isCreateAnsweredWithSameId = true
+        setDeviceReplacedHandler(clearReplacedDevice)
+        onTestFinished(() => setDeviceReplacedHandler(null))
+
+        const sent = await launch(ledgerAccount)
+
+        expect(sent).toContain('register')
+        expect(liveId()).toBe('990001')
+        expect(await storedMarks(asset)).toMatchObject({
+            isFavorited: true,
+        })
     })
 
     describe('with a server that never accepts what it was proven', () => {

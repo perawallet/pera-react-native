@@ -12,6 +12,7 @@
 
 import {
     readDeviceSecretHeader,
+    setDeviceReplacedHandler,
     setLateResultsAllowed,
 } from '@perawallet/wallet-core-device'
 import { syncAnalyticsConsent } from '@perawallet/wallet-core-settings'
@@ -22,6 +23,7 @@ import {
 import { initNetworkStatus } from '@modules/network'
 import { registerAppBottomSheets } from './bottom-sheet-registrations'
 import { registerChainAdapters } from './chain-adapters'
+import { clearReplacedDevice } from './clear-replaced-device'
 import { updateQueryHeaders } from './query-headers'
 import { watchSharedStores } from './watchSharedStores.web'
 
@@ -36,6 +38,7 @@ export const initRuntime = (): void => {
     registerAppBottomSheets()
     registerChainAdapters()
     setDeviceSecretProvider(readDeviceSecretHeader)
+    setDeviceReplacedHandler(clearReplacedDevice)
     watchSharedStores()
     syncAnalyticsConsent(setLateResultsAllowed)
     // Needs getProvider().deviceInfo, which only resolves after hydration.

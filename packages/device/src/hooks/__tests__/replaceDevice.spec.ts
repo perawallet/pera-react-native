@@ -214,6 +214,7 @@ describe('replaceDevice', () => {
         expect(liveId()).toBe('DEV-1')
         expect(disk.secrets.has(SECRET_ID)).toBe(true)
         expect(state().registrationRequests).toBe(0)
+        expect(state().deviceReplacedAt.live).toBeUndefined()
 
         disk.onRefresh = async () => undefined
         expect(await replaceDevice('live')).toBe(true)
@@ -231,10 +232,13 @@ describe('replaceDevice', () => {
             await task
             return replaced
         }
+        const acceptRegistration = () =>
+            state().markRegistrationAccepted('live', false)
         const holdSecret = () => state().markDeviceSecretHeld('live', 'DEV-1')
 
         it.each([
             ['the server took the secret', holdSecret],
+            ['a registration was accepted', acceptRegistration],
             [
                 'a registration carried it',
                 () => {
@@ -261,8 +265,8 @@ describe('replaceDevice', () => {
         const HOUR = 60 * 60 * 1000
 
         // The next page or launch knows only what is stored.
-        const restart = async () => {
-            state().setDeviceID('live', 'DEV-2')
+        const restart = async (id: string | null = 'DEV-2') => {
+            state().setDeviceID('live', id)
             const stored = disk.storage.get('device-store') ?? ''
             state().resetState()
             disk.storage.set('device-store', stored)
@@ -285,6 +289,20 @@ describe('replaceDevice', () => {
 
             expect(liveId()).toBe(isReplaced ? null : 'DEV-2')
             expect(state().registrationRequests).toBe(isReplaced ? 1 : 0)
+        })
+
+        it('keeps the id that was given up until another one is stored', async () => {
+            await replaceDevice('live')
+            const { at } = state().deviceReplacedAt.live!
+            await restart(null)
+            expect(state().deviceReplacedAt.live).toEqual({
+                at,
+                givenUpId: 'DEV-1',
+            })
+
+            await restart('DEV-2')
+            state().setDeviceID('live', null)
+            expect(state().deviceReplacedAt.live).toEqual({ at })
         })
 
         it('limits each deployment on its own', async () => {

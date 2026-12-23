@@ -149,8 +149,17 @@ export const useDeviceStore: UseBoundStore<
                 // another device.
                 const needsProof =
                     id !== null && state.secretDeployments.includes(deployment)
+                const replacement = state.deviceReplacedAt[deployment]
                 set({
                     deviceIDs,
+                    // The id given up is answered for; the time still counts.
+                    ...(id !== null &&
+                        replacement && {
+                            deviceReplacedAt: {
+                                ...state.deviceReplacedAt,
+                                [deployment]: { at: replacement.at },
+                            },
+                        }),
                     refusedSecretDeployments: without(
                         state.refusedSecretDeployments,
                         deployment,
@@ -179,9 +188,12 @@ export const useDeviceStore: UseBoundStore<
                 set(({ registrationRequests }) => ({
                     registrationRequests: registrationRequests + 1,
                 })),
-            setDeviceReplacedAt: (deployment, at) =>
+            setDeviceReplacedAt: (deployment, replacement) =>
                 set(({ deviceReplacedAt }) => ({
-                    deviceReplacedAt: { ...deviceReplacedAt, [deployment]: at },
+                    deviceReplacedAt: {
+                        ...deviceReplacedAt,
+                        [deployment]: replacement,
+                    },
                 })),
             setDeviceIdOrigin: (
                 deployment: WalletMode,

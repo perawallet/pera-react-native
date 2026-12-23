@@ -31,6 +31,7 @@ import {
     useCurrenciesStore,
 } from '@perawallet/wallet-core-currencies'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { announceNewDevice } from '../registrations/deviceReplaced'
 import { useRegisterDeviceMutation } from './useRegisterDeviceMutation'
 import { usePushToken } from './usePushToken'
 import {
@@ -144,6 +145,7 @@ export const replaceDevice = (deployment: WalletMode): Promise<boolean> => {
     const asked = useDeviceStore.getState()
     const id = deviceIdForDeployment(asked, deployment)
     const askedRegistration = asked.secretRegistration[deployment]
+    const wasRefused = asked.refusedSecretDeployments.includes(deployment)
     return runInRegistrationQueue(deployment, async () => {
         const before = useDeviceStore.getState()
         if (id === null || deviceIdForDeployment(before, deployment) !== id) {
@@ -152,11 +154,18 @@ export const replaceDevice = (deployment: WalletMode): Promise<boolean> => {
         // Since the call the server took the secret, or a registration with it.
         const registration = before.secretRegistration[deployment]
         const isHealed =
-            registration !== askedRegistration &&
-            registration !== 'awaitingProof'
-        const replacedAt = before.deviceReplacedAt[deployment]
-        if (isHealed || isWithinReplaceInterval(replacedAt)) return false
-        before.setDeviceReplacedAt(deployment, Date.now())
+            (registration !== askedRegistration &&
+                registration !== 'awaitingProof') ||
+            (wasRefused &&
+                !before.refusedSecretDeployments.includes(deployment))
+        const lastReplacement = before.deviceReplacedAt[deployment]
+        if (isHealed || isWithinReplaceInterval(lastReplacement?.at)) {
+            return false
+        }
+        before.setDeviceReplacedAt(deployment, {
+            at: Date.now(),
+            givenUpId: id,
+        })
         // First the id: if the app stops here, no healthy id is left without
         // its secret.
         before.setDeviceID(deployment, null)
@@ -179,7 +188,7 @@ export const replaceDevice = (deployment: WalletMode): Promise<boolean> => {
                 // The wipe deletes the device by its id.
                 assertRegistrationMayStore(deployment)
                 before.setDeviceID(deployment, id)
-                before.setDeviceReplacedAt(deployment, replacedAt)
+                before.setDeviceReplacedAt(deployment, lastReplacement)
                 throw paused
             }
             logger.warn('The secret of a replaced device is still there', {
@@ -389,6 +398,8 @@ export const useDevice = () => {
                 // attempt instead so the reconnect/foreground retry re-runs it.
                 throw new Error('Device create response carried no id')
             }
+            assertRegistrationMayStore(targetDeployment)
+            await announceNewDevice(targetDeployment, result.id)
             assertRegistrationMayStore(targetDeployment)
             setDeviceID(targetDeployment, result.id)
             useDeviceStore

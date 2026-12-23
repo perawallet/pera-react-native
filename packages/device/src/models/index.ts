@@ -140,6 +140,8 @@ export type DeviceResponse = {
  */
 export type DeviceIdOrigin = 'migrated' | 'recreated'
 
+export type DeviceReplacement = { at: number; givenUpId?: string }
+
 export type DeviceState = BaseStoreState & {
     pushToken: Nullable<string>
     /** Read through `deviceIdForDeployment`; the setters take a deployment. */
@@ -176,14 +178,20 @@ export type DeviceState = BaseStoreState & {
     refusedSecretDeployments: WalletMode[]
     /** Bumped to ask for one more registration attempt. Not persisted. */
     registrationRequests: number
-    /** When `replaceDevice` last gave a deployment's device up, in milliseconds. */
-    deviceReplacedAt: Partial<Record<WalletMode, number>>
+    /**
+     * When `replaceDevice` last gave a deployment's device up, in milliseconds,
+     * and its id until another one is stored.
+     */
+    deviceReplacedAt: Partial<Record<WalletMode, DeviceReplacement>>
     setPushToken: (token: Nullable<string>) => void
     setDeviceID: (deployment: WalletMode, id: Nullable<string>) => void
     setRegistrationPending: (deployment: WalletMode, isPending: boolean) => void
     /** Asks the mounted registrar for one more registration. */
     requestRegistration: () => void
-    setDeviceReplacedAt: (deployment: WalletMode, at: Optional<number>) => void
+    setDeviceReplacedAt: (
+        deployment: WalletMode,
+        replacement: Optional<DeviceReplacement>,
+    ) => void
     setDeviceIdOrigin: (deployment: WalletMode, origin: DeviceIdOrigin) => void
     setChainMuted: (chainId: ChainId, isMuted: boolean) => void
     /** Always writes a new object, so a subscriber sees every accepted registration. */

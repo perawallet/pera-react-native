@@ -56,15 +56,29 @@ const ASSET_FETCH_CONCURRENCY = 5
 const INDEXER_ASSET_CONCURRENCY = 5
 
 /**
+ * For an answer about a device that was replaced while it was on its way: the
+ * upsert then keeps the stored marks.
+ */
+const withoutDeviceMarks = (asset: PeraAsset): PeraAsset => ({
+    ...asset,
+    peraMetadata: asset.peraMetadata && {
+        ...asset.peraMetadata,
+        isFavorited: undefined,
+        isPriceAlertEnabled: undefined,
+    },
+})
+
+/**
  * Writes one batch the ordinary way: the Pera backend for this network is a
  * deployment of THIS chain, so its response is authoritative for both tables.
  */
 const persistFromPeraBackend = async (
     batch: string[],
     scope: ChainScope,
-    deviceId: Nullable<string>,
+    readDeviceId: () => Nullable<string>,
 ): Promise<void> => {
     const network = algorandNetworkOf(scope)
+    const deviceId = readDeviceId()
     // Only the v4 item carries the group, and it lacks fields Django's has, so
     // a batch reads both until v4 carries them.
     const [response, groups] = await Promise.all([
@@ -72,8 +86,10 @@ const persistFromPeraBackend = async (
         // A failed read leaves each stored group as it was.
         fetchCrossChainAssetGroups(batch, network).catch(() => null),
     ])
+    const isSameDevice = readDeviceId() === deviceId
     const assets = response.results.map(item => {
-        const asset = transformAssetResponse(item)
+        const answered = transformAssetResponse(item)
+        const asset = isSameDevice ? answered : withoutDeviceMarks(answered)
         return asset.peraMetadata && groups?.has(asset.assetId)
             ? {
                   ...asset,
@@ -94,17 +110,19 @@ const persistFromPeraBackend = async (
 const persistFromPeraAssetItems = async (
     batch: string[],
     scope: ChainScope,
-    deviceId: Nullable<string>,
+    readDeviceId: () => Nullable<string>,
 ): Promise<void> => {
+    const deviceId = readDeviceId()
     const items = await fetchAssetItems(
         batch,
         algorandNetworkOf(scope),
         deviceId,
     )
+    const isDeviceScoped = Boolean(deviceId) && readDeviceId() === deviceId
     const assets = [...items].flatMap(
         ([assetId, item]) =>
             transformAssetItemResponse(assetId, item, {
-                isDeviceScoped: Boolean(deviceId),
+                isDeviceScoped,
             }) ?? [],
     )
     await upsertAssets({ items: assets, scope })
@@ -231,7 +249,7 @@ export async function fetchAndPersistAssets(
     if (toFetch.length === 0) return
 
     const deployment = deploymentOf(algorandScope(network))
-    const deviceId =
+    const readDeviceId = () =>
         deployment === null
             ? null
             : deviceIdForDeployment(useDeviceStore.getState(), deployment)
@@ -245,7 +263,7 @@ export async function fetchAndPersistAssets(
     //
     // Networks with no Pera deployment get chain intrinsics only — there is no
     // Pera opinion data (verification tier, favorites, collectibles) to fetch.
-    // persistChainIntrinsics simply ignores the deviceId argument — a Pera
+    // persistChainIntrinsics simply ignores the readDeviceId argument — a Pera
     // device id means nothing to a chain indexer.
     const persistBatch = hasPeraBackend(algorandScope(network))
         ? peraBackendPersister()
@@ -254,7 +272,7 @@ export async function fetchAndPersistAssets(
     for (let i = 0; i < batches.length; i += ASSET_FETCH_CONCURRENCY) {
         const slice = batches.slice(i, i + ASSET_FETCH_CONCURRENCY)
         await Promise.allSettled(
-            slice.map(batch => persistBatch(batch, scope, deviceId)),
+            slice.map(batch => persistBatch(batch, scope, readDeviceId)),
         )
     }
 }
