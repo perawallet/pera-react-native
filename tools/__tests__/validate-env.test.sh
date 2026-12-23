@@ -178,6 +178,11 @@ check "it names the access key" yes "$found"
 run test staging RUN_E2E_UPLOAD=true BROWSERSTACK_USERNAME=x BROWSERSTACK_ACCESS_KEY=x
 check "an E2E upload with BrowserStack credentials passes" 0 "$status"
 
+run test staging RUN_SMOKE=true
+check "the smoke gate without BrowserStack credentials fails" 1 "$status"
+run test staging RUN_SMOKE=true BROWSERSTACK_USERNAME=x BROWSERSTACK_ACCESS_KEY=x
+check "the smoke gate needs only the BrowserStack credentials" 0 "$status"
+
 if [ "$failures" -gt 0 ]; then
     echo "validate-env: ${failures} failure(s)"
     exit 1
