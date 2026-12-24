@@ -219,6 +219,16 @@ const runBootstrap = async (
                     'No master key yet; skipping passkey autofill bootstrap',
                     { step: 'bootstrapPasskeyAutofill' },
                 )
+                // A wipe goes on without a stuck identity store, which then
+                // still suggests the deleted passkeys' sites and user names.
+                if (
+                    !isAppInBackground() &&
+                    (await service.isProviderActive().catch(() => false))
+                ) {
+                    await service
+                        .refreshCredentialIdentities()
+                        .catch(() => undefined)
+                }
                 return 'skipped'
             }
             if (isMasterKeyReadError(err)) {

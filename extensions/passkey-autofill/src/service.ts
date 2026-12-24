@@ -11,12 +11,18 @@
  */
 
 import { Platform } from 'react-native'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    withTimeout,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type {
     NativeStoredCredential,
     PasskeyAutofillEventCallback,
     PasskeyAutofillSubscription,
 } from './types'
+
+const IDENTITY_STORE_WAIT_MS = 3000
 
 /**
  * Subset of the `@algorandfoundation/react-native-passkey-autofill` native
@@ -85,6 +91,21 @@ export class PasskeyAutofillService {
         return (async () => fn.apply(this.native, args))()
     }
 
+    /**
+     * For calls that end in `ASCredentialIdentityStore`. iOS drops the reply
+     * when it can't reach the store's helper process, and a wipe waits for them.
+     */
+    private invokeIdentityStore<T>(
+        method: keyof PasskeyAutofillNativeAPI,
+        args: unknown[],
+        fallback: T,
+    ): Promise<T> {
+        const call = this.invoke(method, args, fallback)
+        return Platform.OS === 'ios'
+            ? withTimeout(call, IDENTITY_STORE_WAIT_MS, method)
+            : call
+    }
+
     setMasterKey(secret: Uint8Array): Promise<void> {
         // Raw bytes cross the bridge (upstream `setMasterKey` takes a
         // `Uint8Array`) so a non-zeroable hex string is never materialized.
@@ -147,11 +168,15 @@ export class PasskeyAutofillService {
     }
 
     clearCredentials(): Promise<void> {
-        return this.invoke('clearCredentials', [], undefined)
+        return this.invokeIdentityStore('clearCredentials', [], undefined)
     }
 
     deleteCredential(credentialId: string): Promise<void> {
-        return this.invoke('deleteCredential', [credentialId], undefined)
+        return this.invokeIdentityStore(
+            'deleteCredential',
+            [credentialId],
+            undefined,
+        )
     }
 
     getStoredCredentials(): Promise<NativeStoredCredential[]> {
@@ -164,11 +189,15 @@ export class PasskeyAutofillService {
 
     /** A no-op on Android, which has no identity store to fill. */
     refreshCredentialIdentities(): Promise<void> {
-        return this.invoke('refreshCredentialIdentities', [], undefined)
+        return this.invokeIdentityStore(
+            'refreshCredentialIdentities',
+            [],
+            undefined,
+        )
     }
 
     isProviderActive(): Promise<boolean> {
-        return this.invoke('isProviderActive', [], false)
+        return this.invokeIdentityStore('isProviderActive', [], false)
     }
 
     openProviderSettings(): Promise<boolean> {

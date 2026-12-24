@@ -61,6 +61,44 @@ describe('PasskeyAutofillService', () => {
     beforeEach(() => setPlatform('ios'))
     afterEach(() => vi.clearAllMocks())
 
+    describe('an identity store that never answers', () => {
+        const never = () => vi.fn(() => new Promise<never>(() => {}))
+
+        beforeEach(() => vi.useFakeTimers())
+        afterEach(() => vi.useRealTimers())
+
+        it.each([
+            'isProviderActive',
+            'refreshCredentialIdentities',
+            'clearCredentials',
+            'deleteCredential',
+        ] as const)('%s rejects instead of waiting forever', async method => {
+            const service = new PasskeyAutofillService(
+                makeNative({ [method]: never() }),
+            )
+
+            const settled = expect(service[method]('id')).rejects.toThrow(
+                method,
+            )
+            await vi.advanceTimersByTimeAsync(3000)
+
+            await settled
+        })
+
+        it('leaves Android calls without a limit', async () => {
+            setPlatform('android')
+            const service = new PasskeyAutofillService(
+                makeNative({ clearCredentials: never() }),
+            )
+            const settled = vi.fn()
+
+            void service.clearCredentials().then(settled, settled)
+            await vi.advanceTimersByTimeAsync(3000)
+
+            expect(settled).not.toHaveBeenCalled()
+        })
+    })
+
     describe('key material handling', () => {
         it('hands the master key to native as raw bytes, unchanged', async () => {
             const native = makeNative()
