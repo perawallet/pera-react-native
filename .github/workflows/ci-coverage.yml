@@ -22,9 +22,6 @@ jobs:
         timeout-minutes: 30
         permissions:
             contents: read
-        env:
-            # Directory names under packages/, space-separated.
-            PACKAGES: chain-contract chain-shared chain-ethereum chain-algorand
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,10 +71,7 @@ jobs:
             # the Summary step; both replace the config's reporters.
             - name: Coverage
               run: |
-                  read -ra dirs <<< "$PACKAGES"
-                  filters=()
-                  for p in "${dirs[@]}"; do filters+=("--filter=./packages/$p"); done
-                  pnpm exec turbo run test "${filters[@]}" --continue -- \
+                  pnpm exec turbo run test --filter='./packages/chain-*' --continue -- \
                     --coverage --coverage.reporter=text --coverage.reporter=json-summary
 
             # A package whose tests or build failed writes no report, so its row
@@ -92,7 +86,10 @@ jobs:
                     echo ""
                     echo "| Package | Lines | Statements | Branches | Functions |"
                     echo "| --- | --- | --- | --- | --- |"
-                    for p in $PACKAGES; do
+                    # The manifest, not the directory: a restored node_modules
+                    # cache can leave a folder with no package in it.
+                    for manifest in packages/chain-*/package.json; do
+                      p=$(basename "$(dirname "$manifest")")
                       f="packages/$p/coverage/coverage-summary.json"
                       if [ -f "$f" ]; then
                         jq -r --arg p "$p" --argjson gate "$gate" '

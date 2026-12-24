@@ -8,16 +8,11 @@ import {
     COMPOSITION_ROOTS,
     TEST_PATHS,
 } from '../shared/chain-package-allowlist.js'
+import {
+    CHAIN_PACKAGE_PREFIX,
+    isChainPackageName,
+} from '../shared/chain-packages.js'
 import { withoutTests } from '../shared/scope.js'
-
-const CHAIN_PACKAGE_PREFIX = '@perawallet/wallet-core-chain-'
-
-// Every package every chain shares; everything else under the prefix is a chain
-// package, so a new chain is covered without editing this rule.
-const CHAIN_AGNOSTIC_PACKAGES = new Set([
-    '@perawallet/wallet-core-chain-contract',
-    '@perawallet/wallet-core-chain-shared',
-])
 
 const packageNameOf = (specifier: string): string => {
     const [scope, name] = specifier.split('/')
@@ -69,7 +64,7 @@ export default defineRule({
         const specifier = ctx.text(src)
         if (specifier?.startsWith(CHAIN_PACKAGE_PREFIX) !== true) return
         const pkg = packageNameOf(specifier)
-        if (CHAIN_AGNOSTIC_PACKAGES.has(pkg)) return
+        if (!isChainPackageName(pkg)) return
 
         // Leading slash so a repo-relative path still matches on a directory boundary.
         const filePath = `/${ctx.filePath}`

@@ -88,4 +88,18 @@ describe('pera/hd-derive-claimed', () => {
             expect(existsSync(join(root, path)), path).toBe(true)
         }
     })
+
+    // A new chain is checked only while no chain package is left out by name.
+    it('leaves no chain package file out', () => {
+        const [override] = overridesWith(
+            readOxlintConfig('.oxlintrc.json'),
+            'pera/hd-derive-claimed',
+        )
+        const leftOut = [
+            ...UNCLAIMED_DERIVE_FILES,
+            ...(override.excludeFiles ?? []),
+        ].filter(path => path.includes('packages/chain-'))
+
+        expect(leftOut).toEqual([])
+    })
 })
