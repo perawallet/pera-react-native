@@ -26,6 +26,8 @@ const TEMPLATE = `android {
     }
 }`
 
+const GENERATE_TASK = /tasks\.named\('generateCrashlyticsSymbolFileRelease'\)/g
+
 describe('addNativeSymbolUpload', () => {
     it('emits FULL native debug symbols and enables Crashlytics native upload', () => {
         const result = addNativeSymbolUpload(TEMPLATE)
@@ -50,6 +52,60 @@ describe('addNativeSymbolUpload', () => {
 
         expect(twice).toBe(once)
         expect(twice.match(/debugSymbolLevel/g)).toHaveLength(1)
+        expect(twice.match(GENERATE_TASK)).toHaveLength(1)
+    })
+
+    it('adds the prefab libs to the symbol generate task, after the android block', () => {
+        const result = addNativeSymbolUpload(TEMPLATE)
+
+        const androidBlockEnd = result.indexOf(
+            '\n}\n',
+            result.indexOf('android {'),
+        )
+        expect(result.indexOf('afterEvaluate {')).toBeGreaterThan(
+            androidBlockEnd,
+        )
+        expect(result.match(GENERATE_TASK)).toHaveLength(1)
+        expect(result).toMatch(
+            /afterEvaluate \{[\s\S]*tasks\.named\('generateCrashlyticsSymbolFileRelease'\) \{\s*unstrippedNativeLibsDirs\.from\(prefabLibs\)/,
+        )
+        // The singular DSL option would replace the merged libs.
+        expect(result).not.toMatch(/unstrippedNativeLibsDir\b/)
+    })
+
+    it('takes the prefab folders of external modules only, leniently', () => {
+        const result = addNativeSymbolUpload(TEMPLATE)
+
+        expect(result).toContain("named('releaseRuntimeClasspath')")
+        expect(result).toContain("'android-prefab'")
+        expect(result).toContain(
+            'componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }',
+        )
+        expect(result).toContain('lenient(true)')
+    })
+
+    it('leaves out prefab folders with no library, which fail the generate task', () => {
+        const result = addNativeSymbolUpload(TEMPLATE)
+
+        expect(result).toMatch(
+            /\.files\.filter \{ prefab ->[\s\S]*?prefab\.eachFileRecurse \{[\s\S]*?endsWith\('\.so'\)/,
+        )
+    })
+
+    it('leaves the symbol upload to whoever asks for it', () => {
+        const result = addNativeSymbolUpload(TEMPLATE)
+
+        expect(result).not.toContain('uploadCrashlyticsSymbolFile')
+    })
+
+    it('starts the appended block on its own line when the file has no trailing newline', () => {
+        const result = addNativeSymbolUpload(
+            `${TEMPLATE}\n\napply plugin: 'com.google.gms.google-services'`,
+        )
+
+        expect(result).toMatch(
+            /^apply plugin: 'com\.google\.gms\.google-services'\n\n\/\//m,
+        )
     })
 
     it('throws if the release buildType cannot be found', () => {

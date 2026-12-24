@@ -104,6 +104,7 @@ and [ad-hoc tester device registration](https://firebase.google.com/docs/app-dis
 - Builds an AAB and uploads it to the Play `internal` track (`fastlane android deploy_internal`), then builds an APK and distributes it to Firebase App Distribution (`pera,pera-alpha`). Both run sequentially within the one lane, and the Firebase step is intentionally fatal: a Firebase failure fails the workflow even after the Play upload has already succeeded.
 - The Play release's en-US "What's new" is pera-admin's release notes summary (`CI_RELEASE_NOTES_SUMMARY`) when the build has one; without it the release carries no notes. The full changelog would exceed Play's 500 characters.
 - Promotion to production (with staged rollout %) is manual from Play Console.
+- On CI, the Android lanes upload native symbols to Crashlytics after each release build. A failed upload is logged and doesn't stop the release. Direct `./gradlew` builds upload none.
 
 ### Browser extension
 
