@@ -431,6 +431,10 @@ patchedDependencies:
   # live provider's handling is unchanged. Drop once upstream guards the emit or
   # closes the abandoned socket (still unfixed in core 2.26.0).
   "@walletconnect/jsonrpc-provider@1.0.14": patches/@walletconnect__jsonrpc-provider@1.0.14.patch
+  # A finalized statement keeps its JNI global reference until garbage
+  # collection, and Android aborts at 51,200 of them. The patch releases the
+  # statements the one-shot async helpers create. Drop once upstream does.
+  "expo-sqlite@58.0.18": patches/expo-sqlite@58.0.18.patch
 
 overrides:
   # No `algosdk` override: official 3.7.0 satisfies @algorandfoundation/
