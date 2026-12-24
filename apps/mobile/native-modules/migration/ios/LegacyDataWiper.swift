@@ -26,8 +26,8 @@ final class LegacyDataWiper {
         _ = wipeStores(at: AppGroupResolver.shared.storeCandidates())
         wipeUserDefaults()
         wipeMigratedDefaults()
-        // The user asked for everything to go, so a Face ID prompt here is expected.
-        _ = wipeKeychain(allowsInteraction: true, allowedSecrets: nil)
+        // Never prompts: a duress wipe takes this path too, and must not show that anything is being deleted.
+        _ = wipeKeychain(isBestEffort: true, allowedSecrets: nil)
         AppGroupResolver.shared.invalidateCache()
         NSLog("[%@] clear() complete", log)
     }
@@ -46,7 +46,7 @@ final class LegacyDataWiper {
         guard proved >= 0 else {
             throw LegacyMigrationError.wipe("no gate authorization")
         }
-        let keychain = wipeKeychain(allowsInteraction: false, allowedSecrets: secrets)
+        let keychain = wipeKeychain(isBestEffort: false, allowedSecrets: secrets)
         guard keychain.failures.isEmpty else {
             throw LegacyMigrationError.wipe(keychain.failures.joined(separator: "; "))
         }
@@ -152,7 +152,7 @@ final class LegacyDataWiper {
     }
 
     /// `allowedSecrets` nil deletes everything (Delete all data); a set deletes nothing unless every secret it finds is in it.
-    private func wipeKeychain(allowsInteraction: Bool, allowedSecrets: Set<LegacySecretRef>?) -> KeychainWipeResult {
+    private func wipeKeychain(isBestEffort: Bool, allowedSecrets: Set<LegacySecretRef>?) -> KeychainWipeResult {
         // Security gate: only wipe Keychain groups whose suffix matches this build's bundle id, or it would nuke other variants' (prod/beta) legacy Keychain items.
         guard let bundleId = Bundle.main.bundleIdentifier else {
             return KeychainWipeResult(failures: ["no bundle identifier"])
@@ -169,18 +169,17 @@ final class LegacyDataWiper {
         var listings: [ServiceListing] = []
         var unlistedServices: [String] = []
         for service in services {
-            let listed = allowsInteraction ? listInteractively(service) : LegacyKeychainListing.listSilently(service)
-            switch listed {
+            switch LegacyKeychainListing.listSilently(service) {
             case .success(let listing): listings.append(listing)
             case .failure(let failure):
                 outcome.failures.append(failure.message)
                 unlistedServices.append(service)
             }
         }
-        // The silent wipes list every service before deleting anything: a locked device fails some lookups, and leaving
-        // half of an account's secrets behind is worse than leaving all of them for the next launch. Delete all data never
-        // retries, so a cancelled Face ID prompt there must not keep the other services' keys.
-        guard allowsInteraction || outcome.failures.isEmpty else { return outcome }
+        // The post-migration wipe lists every service before deleting anything: a locked device fails some lookups, and
+        // leaving half of an account's secrets behind is worse than leaving all of them for the next launch. Delete all
+        // data never retries, so a failed lookup there must not keep the other services' keys.
+        guard isBestEffort || outcome.failures.isEmpty else { return outcome }
         if let allowedSecrets, let failure = unprovenSecretFailure(in: listings, variantSuffix: variantSuffix, allowed: allowedSecrets) {
             return KeychainWipeResult(failures: [failure])
         }
@@ -191,8 +190,7 @@ final class LegacyDataWiper {
             let listed = deleteListed(
                 listing.items,
                 service: listing.service,
-                variantSuffix: variantSuffix,
-                isSilent: !allowsInteraction
+                variantSuffix: variantSuffix
             )
             outcome.deleted += listed.deleted
             outcome.failures += listed.failures
@@ -202,27 +200,14 @@ final class LegacyDataWiper {
                 outcome.failures += gated.failures
             }
         }
-        // Reached only when prompts are allowed (Delete all data, the simulator reset), after a cancelled or failed
-        // prompt: the unlisted service's items still go, through the delete that never prompts.
+        // Reached only by Delete all data and the simulator reset, after a failed lookup: the unlisted service's items
+        // still go, through the delete that needs no list.
         for service in unlistedServices {
             let gated = deleteGated(service: service, accessGroup: legacyAccessGroup)
             outcome.deleted += gated.deleted
             outcome.failures += gated.failures
         }
         return outcome
-    }
-
-    private func listInteractively(_ service: String) -> Result<ServiceListing, KeychainListFailure> {
-        let listed = LegacyKeychainListing.listItems(service: service, options: [:])
-        switch listed.status {
-        case errSecItemNotFound:
-            return .success(ServiceListing(service: service, items: [], hasGatedItems: false))
-        case errSecSuccess:
-            return .success(ServiceListing(service: service, items: listed.items, hasGatedItems: false))
-        default:
-            LegacyKeychainListing.logFailure("SecItemCopyMatching", service: service, status: listed.status)
-            return .failure(KeychainListFailure(message: "list \(service) status=\(listed.status)", reason: .unknown))
-        }
     }
 
     /// Whether a secret service holds an item JS gave no scope for, or one that cannot be listed to be checked.
@@ -256,8 +241,7 @@ final class LegacyDataWiper {
     private func deleteListed(
         _ items: [[String: Any]],
         service: String,
-        variantSuffix: String,
-        isSilent: Bool
+        variantSuffix: String
     ) -> KeychainWipeResult {
         var outcome = KeychainWipeResult()
         for item in items {
@@ -266,15 +250,13 @@ final class LegacyDataWiper {
                 let accessGroup = item[kSecAttrAccessGroup as String] as? String,
                 accessGroup.hasSuffix(variantSuffix)
             else { continue }
-            var deleteQuery: [String: Any] = [
+            let deleteQuery: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
                 kSecAttrAccount as String: account,
                 kSecAttrAccessGroup as String: accessGroup,
+                kSecUseAuthenticationContext as String: LegacyKeychainListing.silentContext(),
             ]
-            if isSilent {
-                deleteQuery[kSecUseAuthenticationContext as String] = LegacyKeychainListing.silentContext()
-            }
             let deleteStatus = SecItemDelete(deleteQuery as CFDictionary)
             if deleteStatus == errSecSuccess {
                 outcome.deleted += 1
