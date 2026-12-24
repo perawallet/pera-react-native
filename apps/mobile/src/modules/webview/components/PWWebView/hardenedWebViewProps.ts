@@ -21,4 +21,5 @@ export const HARDENED_WEBVIEW_PROPS = {
     allowFileAccessFromFileURLs: false,
     allowUniversalAccessFromFileURLs: false,
     javaScriptCanOpenWindowsAutomatically: false,
+    geolocationEnabled: false,
 } as const

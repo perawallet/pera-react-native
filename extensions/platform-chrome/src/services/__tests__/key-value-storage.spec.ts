@@ -99,6 +99,105 @@ describe('ChromeKeyValueStorageService', () => {
         expect(service.getItem('remote')).toBe('from-elsewhere')
     })
 
+    describe('onExternalChange', () => {
+        it('names the key another context wrote, after the new value is readable', async () => {
+            await service.hydrate()
+            const seen: [string, string | null][] = []
+            service.onExternalChange(key =>
+                seen.push([key, service.getItem(key)]),
+            )
+
+            fake.emitExternalChange('kv:remote', 'from-elsewhere')
+
+            expect(seen).toEqual([['remote', 'from-elsewhere']])
+        })
+
+        it('stays silent for its own writes', async () => {
+            await service.hydrate()
+            const listener = vi.fn()
+            service.onExternalChange(listener)
+
+            service.setItem('own', 'v1')
+            service.setItem('own', 'v2')
+            service.removeItem('own')
+            await Promise.resolve()
+
+            expect(listener).not.toHaveBeenCalled()
+        })
+
+        it('keeps the newest own value when the echo of an older one arrives late', async () => {
+            await service.hydrate()
+            const listener = vi.fn()
+            service.onExternalChange(listener)
+            vi.spyOn(fake.chrome.storage.local, 'set').mockImplementation(
+                () => new Promise<void>(() => {}),
+            )
+            service.setItem('own', 'v1')
+            service.setItem('own', 'v2')
+
+            fake.emitExternalChange('kv:own', 'v1')
+
+            expect(service.getItem('own')).toBe('v2')
+            expect(listener).not.toHaveBeenCalled()
+        })
+
+        it('keeps its own value over a foreign one written before it', async () => {
+            await service.hydrate()
+            const listener = vi.fn()
+            service.onExternalChange(listener)
+            let finishWrite = (): void => {}
+            vi.spyOn(fake.chrome.storage.local, 'set').mockImplementation(
+                () =>
+                    new Promise<void>(resolve => {
+                        finishWrite = resolve
+                    }),
+            )
+            service.setItem('own', 'mine')
+
+            fake.emitExternalChange('kv:own', 'theirs')
+            fake.emitExternalChange('kv:own', 'mine')
+            finishWrite()
+            await new Promise(resolve => setTimeout(resolve, 0))
+
+            expect(service.getItem('own')).toBe('mine')
+            expect(listener).not.toHaveBeenCalled()
+        })
+
+        it('adopts a foreign value that outlived a write of its own that changed nothing', async () => {
+            await service.hydrate()
+            service.setItem('own', 'same')
+            await Promise.resolve()
+            const listener = vi.fn()
+            service.onExternalChange(listener)
+            let finishWrite = (): void => {}
+            // Chrome fires no event for a write that changes nothing.
+            vi.spyOn(fake.chrome.storage.local, 'set').mockImplementation(
+                () =>
+                    new Promise<void>(resolve => {
+                        finishWrite = resolve
+                    }),
+            )
+            service.setItem('own', 'same')
+
+            fake.emitExternalChange('kv:own', 'theirs')
+            finishWrite()
+
+            await vi.waitFor(() => expect(listener).toHaveBeenCalledOnce())
+            expect(service.getItem('own')).toBe('theirs')
+        })
+
+        it('stops after unsubscribing', async () => {
+            await service.hydrate()
+            const listener = vi.fn()
+            const stop = service.onExternalChange(listener)
+
+            stop()
+            fake.emitExternalChange('kv:remote', 'x')
+
+            expect(listener).not.toHaveBeenCalled()
+        })
+    })
+
     it('serializes and parses JSON values', async () => {
         await service.hydrate()
         service.setJSON('obj', { a: 1 })

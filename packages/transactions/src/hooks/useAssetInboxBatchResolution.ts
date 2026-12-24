@@ -16,6 +16,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     isLedgerError,
+    SignRequestProposedError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 import type { AssetInboxRequest } from '../chain-adapter'
@@ -30,6 +31,8 @@ export type AssetInboxBatchItemStatus =
     | 'waiting'
     | 'sending'
     | 'done'
+    /** Handed to a shared account's co-signers, so neither done nor failed. */
+    | 'proposed'
     | 'failed'
     | 'cancelled'
 
@@ -92,7 +95,7 @@ export const useAssetInboxBatchResolution = (
             }
 
             for (const [position, request] of requests.entries()) {
-                const shouldClaimAlgo =
+                const shouldClaimNative =
                     !haveInboxFundsMoved &&
                     shouldUseAssetInboxFunds(request, mode)
                 onStatus(position, 'sending')
@@ -105,15 +108,20 @@ export const useAssetInboxBatchResolution = (
                                     : 'rejectAssetInbox',
                             sender,
                             asset: request.asset,
-                            shouldClaimAlgo,
+                            shouldClaimNative,
                             amount: request.totalAmount,
                             inboxAddress: request.inboxAddress,
                         },
                     })
-                    if (shouldClaimAlgo) haveInboxFundsMoved = true
+                    if (shouldClaimNative) haveInboxFundsMoved = true
                     result.doneCount += 1
                     onStatus(position, 'done')
                 } catch (error) {
+                    if (error instanceof SignRequestProposedError) {
+                        if (shouldClaimNative) haveInboxFundsMoved = true
+                        onStatus(position, 'proposed')
+                        continue
+                    }
                     if (error instanceof UserRejectedSigningError) {
                         cancelFrom(position)
                         break

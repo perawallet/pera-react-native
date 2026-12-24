@@ -30,7 +30,6 @@ const HD_OPTIONS: LocalKeyKindOptions = {
             ),
             isSuggested: true,
             order: 0,
-            analyticsEvent: 'onb_createacc_recover_24',
         },
         {
             id: 'twelve_word',
@@ -41,7 +40,6 @@ const HD_OPTIONS: LocalKeyKindOptions = {
             ),
             isSuggested: false,
             order: 3,
-            analyticsEvent: 'onb_createacc_recover_12',
         },
     ],
 }
@@ -58,7 +56,6 @@ const STANDALONE_OPTIONS: LocalKeyKindOptions = {
             ),
             isSuggested: false,
             order: 2,
-            analyticsEvent: 'onb_createacc_recover_25',
         },
     ],
     create: {
@@ -96,7 +93,6 @@ const QUANTUM_OPTIONS: LocalKeyKindOptions = {
             ),
             url: config.quantumAccountSupportUrl,
         },
-        analyticsEvent: 'createacc_quantumAccount_press',
     },
     recover: [
         {

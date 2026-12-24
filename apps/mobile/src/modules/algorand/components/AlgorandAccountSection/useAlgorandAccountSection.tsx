@@ -33,12 +33,6 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import type { AccountChainSectionProps } from '@modules/accounts'
 import {
-    trackEvent,
-    AccountDetailsEvent,
-    AccountOptionsEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
-import {
     RekeyOptionsContent,
     type RekeyTargetType,
 } from '../RekeyOptionsContent'
@@ -84,9 +78,6 @@ export const useAlgorandAccountSection = ({
         (target: AuthorityTargetCategory) => {
             switch (target) {
                 case AuthorityTargetCategories.hardware: {
-                    trackEvent(AccountOptionsEvent.RekeyToLedger, {
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    })
                     navigation.navigate('RekeyToLedger', {
                         screen: 'RekeyToLedgerIntro',
                         params: { sourceAddress: address },
@@ -94,9 +85,6 @@ export const useAlgorandAccountSection = ({
                     return
                 }
                 case AuthorityTargetCategories.standard: {
-                    trackEvent(AccountOptionsEvent.RekeyToStandard, {
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    })
                     navigation.navigate('RekeyToStandard', {
                         screen: 'RekeyToStandardIntro',
                         params: { sourceAddress: address },
@@ -104,9 +92,6 @@ export const useAlgorandAccountSection = ({
                     return
                 }
                 case AuthorityTargetCategories.postQuantum: {
-                    trackEvent(AccountOptionsEvent.RekeyToQuantum, {
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    })
                     navigation.navigate('RekeyToQuantum', {
                         screen: 'RekeyToQuantumIntro',
                         params: { sourceAddress: address },
@@ -114,9 +99,6 @@ export const useAlgorandAccountSection = ({
                     return
                 }
                 case AuthorityTargetCategories.shared: {
-                    trackEvent(AccountDetailsEvent.JointAccountRekey, {
-                        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    })
                     navigation.navigate('RekeyToShared', {
                         screen: 'RekeyToSharedIntro',
                         params: { sourceAddress: address },
@@ -124,7 +106,7 @@ export const useAlgorandAccountSection = ({
                 }
             }
         },
-        [navigation, address, scope.chainId],
+        [navigation, address],
     )
 
     const handleRekeyAccount = useCallback(async () => {
@@ -148,15 +130,12 @@ export const useAlgorandAccountSection = ({
     }, [onClose, isSharedAccount, requestBottomSheet, navigateToRekeyFlow])
 
     const handleScanRekeyed = useCallback(() => {
-        trackEvent(AccountOptionsEvent.ScanRekeyed, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         onClose()
         navigation.navigate('RescanRekeyed', {
             screen: 'RescanRekeyedSelect',
             params: { sourceAddress: address },
         })
-    }, [onClose, navigation, address, scope.chainId])
+    }, [onClose, navigation, address])
 
     const options = useMemo(() => {
         const items: SheetOption[] = []

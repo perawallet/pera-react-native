@@ -33,6 +33,7 @@ import {
     hasSealedMaterial,
     readMasterKeyStatus,
     readPersistedKeys,
+    readSharedKeys,
     runMaterialRepair,
     runPasskeyCredentialSplit,
     wipeKeystoreStorage,
@@ -265,6 +266,22 @@ export const reconcileKeystore = async (): Promise<KeystoreReconcileResult> => {
 
     keystoreStore.setState(state => ({ ...state, keys }))
     return { failedIds }
+}
+
+/**
+ * Re-seeds the store with the keys other extension pages added or deleted.
+ * Unlike {@link reconcileKeystore} it accepts an empty read: IndexedDB rejects
+ * when it can't be read, and a wipe in another page really leaves no keys.
+ */
+export const refreshSharedKeys = async (): Promise<void> => {
+    let before: KeyStoreState['keys']
+    let keys: KeyStoreState['keys']
+    // A key this page wrote during the read may be missing from it.
+    do {
+        before = keystoreStore.state.keys
+        keys = await readSharedKeys()
+    } while (keystoreStore.state.keys !== before)
+    keystoreStore.setState(state => ({ ...state, keys }))
 }
 
 /**

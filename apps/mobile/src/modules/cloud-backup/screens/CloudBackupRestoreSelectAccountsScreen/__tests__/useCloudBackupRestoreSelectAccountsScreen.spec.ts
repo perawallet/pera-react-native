@@ -13,7 +13,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { CloudBackupRestoreError } from '@perawallet/wallet-core-backup'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 const {
     completeMock,
@@ -60,6 +60,15 @@ vi.mock('@perawallet/wallet-core-backup', async importOriginal => ({
         return { mutate: completeMock, isPending: state.isPending }
     },
 }))
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     ...(await importOriginal<object>()),
     useAccountsStore: (sel: (s: unknown) => unknown) =>
@@ -145,7 +154,7 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
     })
 
     it('leaves out the subtitle when the name is the short address itself', () => {
-        const shortAddress = truncateAlgorandAddress(BRAVO.chains[0]!.address)
+        const shortAddress = truncateMiddle(BRAVO.chains[0]!.address)
         state.accounts = [{ ...BRAVO, name: shortAddress }]
 
         const { result } = renderScreen()
@@ -250,6 +259,11 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
 
         expect(clearDraftMock).toHaveBeenCalled()
         expect(onDoneMock).toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'cloud_restore',
+            'algorand',
+            expect.any(Array),
+        )
     })
 
     it('reports a failed restore and goes back, since the restore has to start over', () => {
@@ -269,6 +283,10 @@ describe('useCloudBackupRestoreSelectAccountsScreen', () => {
             goBackMock.mock.invocationCallOrder[0]!,
         )
         expect(onDoneMock).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).toHaveBeenCalledWith(
+            'cloud_restore',
+            expect.any(CloudBackupRestoreError),
+        )
     })
 
     it('ends the waiting restore when the user leaves the screen', () => {

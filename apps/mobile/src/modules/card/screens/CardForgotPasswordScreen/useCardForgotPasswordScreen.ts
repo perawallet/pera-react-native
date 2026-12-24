@@ -20,7 +20,6 @@ import {
     type ForgotPasswordEmailFormValues,
 } from '@perawallet/wallet-core-card'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent, CardEvent } from '@analytics'
 import { useCardErrorToast } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -56,7 +55,6 @@ export const useCardForgotPasswordScreen =
         })
 
         const handleSendCode = useCallback(() => {
-            trackEvent(CardEvent.RecoverResetRequestCode)
             void handleSubmit(async ({ email }) => {
                 try {
                     await requestReset.mutateAsync({ email })

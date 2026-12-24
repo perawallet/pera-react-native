@@ -10,7 +10,7 @@ export const warm = () => {
 
 export const unknownMethod = (security: Security) => {
     const sourceOrigin = originOf(security.sourceUrl ?? undefined)
-    trackEvent('method_not_found', {
+    track('method_not_found', {
         ...(sourceOrigin ? { url: sourceOrigin } : {}),
     })
 }

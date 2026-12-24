@@ -77,6 +77,14 @@ pipelines:
       web-production:
         depends_on:
         - test
+  submit-extension:
+    workflows:
+      check-store-submission: {}
+      web-production:
+        depends_on:
+        - check-store-submission
+        run_if:
+          expression: '{{enveq "SUBMIT_EXTENSION" "true"}}'
 project_type: react-native
 workflows:
   _android-build:
@@ -1352,6 +1360,21 @@ workflows:
             pnpm run release:upload-chrome-web-store "${BITRISE_EXTENSION_CRX_PATH:-$BITRISE_EXTENSION_ZIP_PATH}"
         run_if: '{{enveq "ENVIRONMENT" "production"}}'
         title: Upload to Chrome Web Store (draft)
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # Set only by the submit-extension pipeline, whose first workflow found
+            # that this stable tag's version still has to go to review.
+            # main's copy of the tool, not the tag's: a stable tag can be older than
+            # the tool or than a fix to it.
+            TOOLS=$(mktemp -d)
+            git archive origin/main tools/release | tar -x -C "$TOOLS"
+            node "$TOOLS/tools/release/submit-chrome-web-store.mjs" "${BITRISE_GIT_TAG#v}" \
+              "${BITRISE_EXTENSION_CRX_PATH:-$BITRISE_EXTENSION_ZIP_PATH}"
+        run_if: '{{enveq "SUBMIT_EXTENSION" "true"}}'
+        title: Submit to Chrome Web Store review
     - deploy-to-bitrise-io@2:
         inputs:
         - notify_user_groups: none
@@ -1532,6 +1555,56 @@ workflows:
     meta:
       bitrise.io:
         stack: ubuntu-noble-24.04-bitrise-2025-android
+  check-store-submission:
+    description: Ask the Chrome Web Store whether this stable tag's extension still
+      has to be submitted for review
+    meta:
+      bitrise.io:
+        machine_type_id: g2.linux.medium
+        stack: ubuntu-noble-24.04-bitrise-2025-android
+    steps:
+    - git-clone@8: {}
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # Every step after this one runs code from the checkout with this build's
+            # secrets in its environment, so the commit has to be reviewed first: on main
+            # or a support branch on origin. The check lives here, in the config stored on
+            # bitrise.io, because a pushed commit can change any script in the repository.
+            SHALLOW=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              SHALLOW=yes
+            fi
+            git fetch --quiet --no-tags --prune ${SHALLOW:+--unshallow} origin \
+              "+refs/heads/main:refs/remotes/origin/main" \
+              "+refs/heads/support/*:refs/remotes/origin/support/*" || {
+              echo "Could not fetch main and the support branches from origin to check the commit against." >&2
+              exit 1
+            }
+            COMMIT=$(git rev-parse HEAD)
+            if [ -z "$(git for-each-ref --contains "$COMMIT" --format='%(refname)' refs/remotes/origin/main refs/remotes/origin/support/)" ]; then
+              echo "$COMMIT is not on main or a support branch; refusing to build it with signing material." >&2
+              exit 1
+            fi
+            echo "$COMMIT is on a reviewed branch."
+        title: Refuse a commit outside main and support branches
+    - script@1:
+        inputs:
+        - content: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # main's copy of the tool, not the tag's: a stable tag can be older than
+            # the tool or than a fix to it.
+            TOOLS=$(mktemp -d)
+            git archive origin/main tools/release | tar -x -C "$TOOLS"
+            SUBMIT_EXTENSION=$(node "$TOOLS/tools/release/submit-chrome-web-store.mjs" "${BITRISE_GIT_TAG#v}")
+            envman add --key SUBMIT_EXTENSION --value "$SUBMIT_EXTENSION"
+        title: Ask the Chrome Web Store
+    - share-pipeline-variable@1:
+        inputs:
+        - variables: SUBMIT_EXTENSION
   dispatch-e2e:
     after_run:
     - _publish-result

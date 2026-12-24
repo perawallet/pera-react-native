@@ -25,7 +25,6 @@ import {
     registerEthereumChain,
     restoreAlgorandOnlyChains,
 } from '@test-utils/chain-fixtures'
-import { AnalyticsMetadataKey, OnboardingEvent, trackEvent } from '@analytics'
 
 const mockPush = vi.fn()
 const mockGoBack = vi.fn()
@@ -41,11 +40,6 @@ const { mockCapabilities, mockRouteParams, mockHandoff } = vi.hoisted(() => ({
 vi.mock('@react-navigation/native', async importOriginal => ({
     ...(await importOriginal<object>()),
     useRoute: () => ({ params: mockRouteParams.current }),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    trackEvent: vi.fn(),
 }))
 
 vi.mock('@hooks/useTabHandoff', () => ({
@@ -92,6 +86,15 @@ vi.mock('../../../hooks/useScannedRecoveryPhrase', () => ({
     useScannedRecoveryPhrase: () => ({
         readScannedRecoveryPhrase: mockReadScannedRecoveryPhrase,
     }),
+}))
+
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
@@ -292,12 +295,12 @@ describe('useImportAccountOptionsScreen', () => {
     })
 
     it.each([
-        ['bip39', 24, OnboardingEvent.RecoverOneKey],
-        ['bip39', 12, OnboardingEvent.RecoverTwelveWord],
-        [null, 25, OnboardingEvent.RecoverAlgo25],
+        ['bip39', 24],
+        ['bip39', 12],
+        [null, 25],
     ] as const)(
-        "tracks the picked kind's recover event (%s, %i words)",
-        async (seed, wordCount, event) => {
+        'reports a recovery phrase as chosen (%s, %i words)',
+        async (seed, wordCount) => {
             mockRequestBottomSheet.mockResolvedValueOnce({ seed, wordCount })
             const { result } = renderHook(() => useImportAccountOptionsScreen())
 
@@ -311,13 +314,11 @@ describe('useImportAccountOptionsScreen', () => {
                     .onPress()
             })
 
-            expect(trackEvent).toHaveBeenCalledWith(event, {
-                [AnalyticsMetadataKey.ChainId]: 'algorand',
-            })
+            expect(mockFunnel.started).toHaveBeenCalledWith('import_phrase')
         },
     )
 
-    it('takes a quantum pick from the passphrase sheet to ImportInfo without a recover event', async () => {
+    it('takes a quantum pick from the passphrase sheet to ImportInfo', async () => {
         mockRequestBottomSheet.mockResolvedValueOnce({
             seed: 'quantum',
             wordCount: 25,
@@ -334,7 +335,6 @@ describe('useImportAccountOptionsScreen', () => {
                 .onPress()
         })
 
-        expect(trackEvent).not.toHaveBeenCalled()
         expect(mockPush).toHaveBeenCalledWith('ImportInfo', {
             accountType: 'quantum',
             wordCount: 25,

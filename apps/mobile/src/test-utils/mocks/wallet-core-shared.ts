@@ -43,7 +43,8 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             '@packages/shared/src/utils/urls',
         )
 
-    // errors.ts imports only types, so the real one-line summary is safe to use.
+    // errors.ts only loads the side-effect-free redaction module, so the real
+    // one-line summary is safe to use.
     const { describeError } = await vi.importActual<
         typeof import('@packages/shared/src/utils/errors')
     >('@packages/shared/src/utils/errors')
@@ -54,9 +55,10 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     // hand-rolled one, but every caller here has already exhausted the
     // AppError/SubmissionError/NoConnectionError branches by the time it is
     // reached, so it only ever sees plain Errors.
-    const { isExpectedError } = await vi.importActual<
-        typeof import('@packages/shared/src/errors/expected')
-    >('@packages/shared/src/errors/expected')
+    const { isExpectedError, isRawPlatformNetworkError } =
+        await vi.importActual<
+            typeof import('@packages/shared/src/errors/expected')
+        >('@packages/shared/src/errors/expected')
 
     // Real money math, not a stub: unit-conversion.ts imports only constants
     // and decimal-config.
@@ -116,6 +118,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         recoverable: boolean
         retryable: boolean
         expected?: boolean
+        reportCode?: string
     }
 
     type ErrorMessageKeys = { titleKey: I18nKey; bodyKey: I18nKey }
@@ -387,6 +390,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         }
     }
 
+    const reportCodeOf = (error: unknown): string | undefined =>
+        error instanceof AppError
+            ? (error.metadata.reportCode ?? reportCodeOf(error.originalError))
+            : undefined
+
     const isPeraServiceUnavailableError = (
         error: unknown,
     ): error is PeraServiceUnavailableError =>
@@ -398,7 +406,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
     const isConnectivityError = (error: unknown): boolean => {
         if (isPeraNetworkError(error)) return error.kind === 'offline'
         if (error instanceof NoConnectionError) return true
-        return (error as { name?: string } | null)?.name === 'NetworkError'
+        if (!(error instanceof Error)) return false
+        return (
+            error.name === 'NetworkError' ||
+            /network request failed|fetch failed/i.test(error.message)
+        )
     }
 
     const keysFor = (base: string): ErrorMessageKeys => ({
@@ -491,7 +503,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
             }
             return value
         },
-        truncateAlgorandAddress: vi.fn(a => a),
+        truncateMiddle: vi.fn(a => a),
         SHORT_ADDRESS_LENGTH: 11,
         LONG_ADDRESS_LENGTH: 20,
         dedupeSecondaryLabel: (primary: string, secondary?: string | null) =>
@@ -646,6 +658,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isIntegrityRequiredError,
         PeraServiceUnavailableError,
         isPeraServiceUnavailableError,
+        reportCodeOf,
         isConnectivityError,
         getNetworkErrorMessageKeys,
         ErrorSeverity: {
@@ -698,6 +711,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         assertOnline: vi.fn(),
         NoConnectionError,
         isExpectedError,
+        isRawPlatformNetworkError,
         setIntegrityTokenProvider: vi.fn(),
         readIntegrityToken: vi.fn(() => null),
         waitForIntegrityToken: vi.fn(async () => undefined),

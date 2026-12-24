@@ -18,14 +18,17 @@ const {
     mockOptIn,
     mockShowToast,
     mockShowError,
+    SignRequestProposedError,
     UserRejectedSigningError,
 } = vi.hoisted(() => {
+    class SignRequestProposedError extends Error {}
     class UserRejectedSigningError extends Error {}
     return {
         mockRequestByType: vi.fn(),
         mockOptIn: vi.fn(),
         mockShowToast: vi.fn(),
         mockShowError: vi.fn(),
+        SignRequestProposedError,
         UserRejectedSigningError,
     }
 })
@@ -37,6 +40,7 @@ vi.mock('@perawallet/wallet-core-transactions', () => ({
     useAssetOptInMutation: () => ({ optIn: mockOptIn }),
 }))
 vi.mock('@perawallet/wallet-core-signing', () => ({
+    SignRequestProposedError,
     UserRejectedSigningError,
 }))
 vi.mock('@hooks/useToast', () => ({
@@ -242,6 +246,24 @@ describe('useAssetOptInDeeplink', () => {
     it('stays silent when the user rejects signing', async () => {
         mockRequestByType.mockResolvedValueOnce(1000n)
         mockOptIn.mockRejectedValueOnce(new UserRejectedSigningError())
+
+        const { result } = renderHook(() => useAssetOptInDeeplink())
+
+        await act(async () => {
+            await result.current({
+                chainId: 'algorand',
+                assetId: ASSET_ID,
+                address: LINK_ADDRESS,
+            })
+        })
+
+        expect(mockShowError).not.toHaveBeenCalled()
+        expect(mockShowToast).not.toHaveBeenCalled()
+    })
+
+    it('stays silent when the opt-in goes to co-signers', async () => {
+        mockRequestByType.mockResolvedValueOnce(1000n)
+        mockOptIn.mockRejectedValueOnce(new SignRequestProposedError())
 
         const { result } = renderHook(() => useAssetOptInDeeplink())
 

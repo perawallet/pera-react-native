@@ -19,7 +19,6 @@ import {
     type CloudBackupCredentials,
 } from '@perawallet/wallet-core-backup'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import type { CloudBackupStackParamList } from '../../routes/types'
 
 type UseCloudBackupSetupScreenResult = {
@@ -62,7 +61,6 @@ export const useCloudBackupSetupScreen =
         }, [])
 
         const handleProceed = useCallback(() => {
-            trackEvent(CloudBackupEvent.SetupProceed)
             setDraft({
                 mnemonicIndices: credentials.mnemonicIndices,
                 salt: credentials.salt,

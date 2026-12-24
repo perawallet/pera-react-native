@@ -10,8 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo } from 'react'
-import { trackEvent, OnboardingEvent } from '@analytics'
+import { useCallback, useMemo } from 'react'
 import {
     useNavigation,
     useRoute,
@@ -19,6 +18,7 @@ import {
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
+import { track } from '@perawallet/wallet-core-device'
 import { MNEMONIC_WORDLIST } from '@perawallet/wallet-core-kms'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useHaptics } from '@hooks/useHaptics'
@@ -71,12 +71,8 @@ export const useBackupVerificationScreen =
         const { errorToast } = useToast()
         const haptics = useHaptics()
 
-        useEffect(() => {
-            trackEvent(OnboardingEvent.VerifyPassphrase)
-        }, [])
-
         const onSuccess = useCallback(() => {
-            trackEvent(OnboardingEvent.VerifyPassphraseComplete)
+            track('backup_complete')
             if (account) markBackupComplete(account)
             navigation.replace('BackupSuccess')
         }, [account, markBackupComplete, navigation])

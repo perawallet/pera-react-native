@@ -25,21 +25,6 @@ import { usePreferences } from '@perawallet/wallet-core-settings'
 import { useNavigation } from '@react-navigation/native'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
-import { trackEvent } from '@analytics'
-
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    WalletConnectEvent: {
-        TransactionConfirmed: 'wc_transaction_confirmed',
-        TransactionDeclined: 'wc_transaction_declined',
-    },
-    AnalyticsMetadataKey: {
-        DappName: 'dapp_name',
-        DappUrl: 'dapp_url',
-        TransactionCount: 'transaction_count',
-        ChainId: 'chain_id',
-    },
-}))
 
 const QUANTUM_SIGNER = vi.hoisted(() => ({ id: 'quantum-signer' }))
 
@@ -515,18 +500,12 @@ describe('useSigningActionButtons', () => {
         })
     })
 
-    describe('walletconnect transaction analytics', () => {
+    describe('dApp request analytics', () => {
         const wcRequest = {
             id: 'wc1',
             sourceType: 'walletconnect',
             sourceMetadata: { name: 'Tinyman', url: 'https://tinyman.org' },
             chainId: 'algorand',
-        }
-        const wcPayload = {
-            dapp_name: 'Tinyman',
-            dapp_url: 'https://tinyman.org',
-            transaction_count: 2,
-            chain_id: 'algorand',
         }
 
         const useWalletConnectRequest = () => {
@@ -537,7 +516,7 @@ describe('useSigningActionButtons', () => {
             setupPipeline([], [{}, {}])
         }
 
-        it('tracks TransactionConfirmed with the dapp payload when signing a WC request', async () => {
+        it('approves a dApp request', async () => {
             useWalletConnectRequest()
 
             const { result } = renderHook(() => useSigningActionButtons())
@@ -546,32 +525,10 @@ describe('useSigningActionButtons', () => {
                 result.current.handleSignAndSend()
             })
 
-            expect(trackEvent).toHaveBeenCalledWith(
-                'wc_transaction_confirmed',
-                wcPayload,
-            )
             expect(mockNext).toHaveBeenCalledTimes(1)
         })
 
-        it("tracks a request with the chain it's for", async () => {
-            useWalletConnectRequest()
-            ;(useSigningRequest as Mock).mockReturnValue({
-                currentRequest: { ...wcRequest, chainId: 'ethereum' },
-            })
-
-            const { result } = renderHook(() => useSigningActionButtons())
-
-            await act(async () => {
-                result.current.handleSignAndSend()
-            })
-
-            expect(trackEvent).toHaveBeenCalledWith(
-                'wc_transaction_confirmed',
-                { ...wcPayload, chain_id: 'ethereum' },
-            )
-        })
-
-        it('tracks TransactionDeclined when rejecting a WC request', () => {
+        it('rejects a WC request', () => {
             useWalletConnectRequest()
 
             const { result } = renderHook(() => useSigningActionButtons())
@@ -580,15 +537,11 @@ describe('useSigningActionButtons', () => {
                 result.current.handleReject()
             })
 
-            expect(trackEvent).toHaveBeenCalledWith(
-                'wc_transaction_declined',
-                wcPayload,
-            )
             expect(mockFail).toHaveBeenCalledTimes(1)
             expect(mockHaptics.light).toHaveBeenCalledTimes(1)
         })
 
-        it('tracks TransactionConfirmed only after the security guard is confirmed', async () => {
+        it('approves once the security guard is confirmed', async () => {
             ;(useSigningRequest as Mock).mockReturnValue({
                 currentRequest: wcRequest,
             })
@@ -611,30 +564,8 @@ describe('useSigningActionButtons', () => {
             })
 
             await waitFor(() => {
-                expect(trackEvent).toHaveBeenCalledWith(
-                    'wc_transaction_confirmed',
-                    wcPayload,
-                )
+                expect(mockNext).toHaveBeenCalledTimes(1)
             })
-        })
-
-        it('does not track WC events for a local (non-walletconnect) request', () => {
-            ;(useSigningRequest as Mock).mockReturnValue({
-                currentRequest: { id: 'local1', sourceType: 'local' },
-            })
-
-            const { result } = renderHook(() => useSigningActionButtons())
-
-            act(() => {
-                result.current.handleSignAndSend()
-            })
-            act(() => {
-                result.current.handleReject()
-            })
-
-            expect(trackEvent).not.toHaveBeenCalled()
-            expect(mockNext).toHaveBeenCalledTimes(1)
-            expect(mockFail).toHaveBeenCalledTimes(1)
         })
     })
 
@@ -813,12 +744,6 @@ describe('useSigningActionButtons', () => {
             expect(mockNext).not.toHaveBeenCalled()
             expect(mockHaptics.medium).not.toHaveBeenCalled()
             expect(mockHaptics.light).toHaveBeenCalledTimes(1)
-            expect(trackEvent).toHaveBeenCalledWith('wc_transaction_declined', {
-                dapp_name: '',
-                dapp_url: '',
-                transaction_count: 0,
-                chain_id: 'algorand',
-            })
         })
 
         it('proceeds to signing when the quantum dApp warning is confirmed', async () => {

@@ -16,10 +16,7 @@ import {
     type ChainFamily,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import {
-    truncateAlgorandAddress,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
+import { truncateMiddle, type Optional } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useLanguage } from '@hooks/useLanguage'
 import { chainUiFor } from '../registry'
@@ -61,7 +58,7 @@ export const chainFamilyDisplay = (
     const truncate = (address: string) =>
         leadChainId && addressCodecs.has(leadChainId)
             ? addressCodecs.get(leadChainId).truncate(address)
-            : truncateAlgorandAddress(address)
+            : truncateMiddle(address)
     return { label, leadChainId, truncate }
 }
 

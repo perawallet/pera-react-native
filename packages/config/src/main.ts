@@ -315,6 +315,9 @@ export const configSchema = z
 
         chains: chainSetupSchema,
 
+        /** The chain the wallet's currency and totals are read on; `chains.enabled` must include it. */
+        homeChainId: z.enum(CHAIN_IDS),
+
         arc59: z.object({
             testnet: z.object({
                 appId: z.bigint(),
@@ -369,6 +372,16 @@ export const configSchema = z
                 input: value,
             })
         }
+    })
+    .check(ctx => {
+        const { homeChainId, chains } = ctx.value
+        if (chains.enabled.includes(homeChainId)) return
+        ctx.issues.push({
+            code: 'custom',
+            message: `homeChainId is "${homeChainId}", which CHAINS does not list`,
+            path: ['homeChainId'],
+            input: homeChainId,
+        })
     })
 
 // zod drops the generated EVM fields from its inferred type: their keys are
@@ -523,11 +536,10 @@ const productionConfig: Omit<
             ]),
         ) as Record<EvmChainId, { readMs: number; submitMs: number }>),
     },
-    // Must cover the largest chainRequestTimeouts submitMs PLUS the post-error landing verification
-    // in submitAndAutoRefresh (2 short waitForConfirmation probes + retry
-    // delay) — if this backstop fires first, a transaction that actually
-    // landed is reported as a timeout failure.
-    signingTransportTimeout: ONE_MINUTE,
+    // Leaves room for the largest submitMs plus submitAndAutoRefresh's landing checks, but not for
+    // their worst case (about 212 s with every read near its limit). If it fires first, the outcome
+    // is reported as unknown, even for a transaction that landed.
+    signingTransportTimeout: 2 * ONE_MINUTE,
     reactQueryDefaultGCTime: ONE_HOUR,
     reactQueryDefaultStaleTime: ONE_MINUTE,
     reactQueryShortLivedGCTime: 60 * ONE_DAY,
@@ -579,6 +591,7 @@ const productionConfig: Omit<
     testnetCardUsdcAssetId: '10458941',
 
     chains: { enabled: ['algorand'], capabilities: {} },
+    homeChainId: 'algorand',
 
     arc59: {
         testnet: {

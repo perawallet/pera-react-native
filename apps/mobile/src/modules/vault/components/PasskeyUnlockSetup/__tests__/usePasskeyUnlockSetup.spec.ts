@@ -13,7 +13,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { logger } from '@perawallet/wallet-core-shared'
-import { VaultEvent } from '@analytics'
 
 const mocks = vi.hoisted(() => {
     class MockInvalidPasswordError extends Error {
@@ -50,7 +49,6 @@ const mocks = vi.hoisted(() => {
         enablePasskeyUnlockWithSession: vi.fn(),
         enablePasskeyUnlock: vi.fn(),
         requireVaultPassword: vi.fn(),
-        trackEvent: vi.fn(),
         successToast: vi.fn(),
         errorToast: vi.fn(),
         MockInvalidPasswordError,
@@ -68,10 +66,6 @@ vi.mock('@perawallet/wallet-extension-vault-chrome', () => ({
     PasskeyPrfUnsupportedError: mocks.MockPasskeyPrfUnsupportedError,
     VaultReauthRequiredError: mocks.MockVaultReauthRequiredError,
     VaultLockedError: mocks.MockVaultLockedError,
-}))
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mocks.trackEvent,
 }))
 vi.mock('@hooks/useLanguage')
 vi.mock('@hooks/useToast', () => ({
@@ -93,12 +87,7 @@ import {
 } from '../usePasskeyUnlockSetup.web'
 
 const renderSetup = (params: Partial<UsePasskeyUnlockSetupParams> = {}) =>
-    renderHook(() => usePasskeyUnlockSetup({ screen: 'onboarding', ...params }))
-
-const failEvents = () =>
-    mocks.trackEvent.mock.calls.filter(
-        ([event]) => event === VaultEvent.PasskeyEnableFail,
-    )
+    renderHook(() => usePasskeyUnlockSetup({ ...params }))
 
 describe('toPasskeySetupFailure', () => {
     it.each([
@@ -157,7 +146,7 @@ describe('usePasskeyUnlockSetup', () => {
             expect(result.current.status).toBe('enabled')
         })
 
-        it('reaches enabled, tracks success and calls onEnabled when the blob is written', async () => {
+        it('reaches enabled and calls onEnabled when the blob is written', async () => {
             const onEnabled = vi.fn()
             const { result } = renderSetup({ onEnabled })
 
@@ -165,10 +154,6 @@ describe('usePasskeyUnlockSetup', () => {
 
             expect(result.current.status).toBe('enabled')
             expect(onEnabled).toHaveBeenCalledTimes(1)
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                VaultEvent.PasskeyEnableSuccess,
-                { screen: 'onboarding' },
-            )
         })
 
         it('lands in not-saved on NotAllowedError, never enabled, and logs name and message at warn', async () => {
@@ -190,13 +175,6 @@ describe('usePasskeyUnlockSetup', () => {
                     status: 'not-saved',
                 }),
             )
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                VaultEvent.PasskeyEnableFail,
-                {
-                    screen: 'onboarding',
-                    error_root_cause: 'not-saved:NotAllowedError',
-                },
-            )
         })
 
         it('lands in prf-unsupported on PasskeyPrfUnsupportedError', async () => {
@@ -208,14 +186,6 @@ describe('usePasskeyUnlockSetup', () => {
             await act(() => result.current.enableWithSession())
 
             expect(result.current.status).toBe('prf-unsupported')
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                VaultEvent.PasskeyEnableFail,
-                {
-                    screen: 'onboarding',
-                    error_root_cause:
-                        'prf-unsupported:PasskeyPrfUnsupportedError',
-                },
-            )
         })
 
         it('lands in unexpected on anything else and also logs the error object at error level', async () => {
@@ -228,10 +198,6 @@ describe('usePasskeyUnlockSetup', () => {
 
             expect(result.current.status).toBe('unexpected')
             expect(error).toHaveBeenCalled()
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                VaultEvent.PasskeyEnableFail,
-                { screen: 'onboarding', error_root_cause: 'unexpected:Error' },
-            )
         })
 
         it('re-asks for the password when the window lapsed, then retries', async () => {
@@ -264,7 +230,6 @@ describe('usePasskeyUnlockSetup', () => {
                 1,
             )
             expect(result.current.status).toBe('idle')
-            expect(failEvents()).toEqual([])
         })
 
         it('reports the outcome in place, with no toast, when the surface stays open', async () => {
@@ -328,7 +293,6 @@ describe('usePasskeyUnlockSetup', () => {
                     'vault.passkey_setup.error_not_saved',
                     'vault.passkey_setup.hint_not_saved_body',
                 )
-                expect(failEvents()).toHaveLength(1)
             })
 
             it('shows no toast when the password sheet is dismissed', async () => {
@@ -338,11 +302,10 @@ describe('usePasskeyUnlockSetup', () => {
                 await act(() => result.current.enableWithSession())
 
                 expect(mocks.successToast).not.toHaveBeenCalled()
-                expect(failEvents()).toEqual([])
             })
         })
 
-        it('returns to idle without a sheet or a failure event when the vault is locked', async () => {
+        it('returns to idle without a sheet when the vault is locked', async () => {
             mocks.enablePasskeyUnlockWithSession.mockRejectedValueOnce(
                 new mocks.MockVaultLockedError(),
             )
@@ -352,7 +315,6 @@ describe('usePasskeyUnlockSetup', () => {
 
             expect(result.current.status).toBe('idle')
             expect(mocks.requireVaultPassword).not.toHaveBeenCalled()
-            expect(failEvents()).toEqual([])
         })
 
         it('retries from a failure state', async () => {
@@ -371,7 +333,7 @@ describe('usePasskeyUnlockSetup', () => {
 
     describe('enableWithPassword', () => {
         it('passes the password to the keystore and reaches enabled', async () => {
-            const { result } = renderSetup({ screen: 'settings' })
+            const { result } = renderSetup({})
 
             await act(() => result.current.enableWithPassword('pw'))
 
@@ -383,21 +345,20 @@ describe('usePasskeyUnlockSetup', () => {
             mocks.enablePasskeyUnlock.mockRejectedValueOnce(
                 new mocks.MockInvalidPasswordError(),
             )
-            const { result } = renderSetup({ screen: 'settings' })
+            const { result } = renderSetup({})
 
             await expect(
                 act(() => result.current.enableWithPassword('x')),
             ).rejects.toBeInstanceOf(mocks.MockInvalidPasswordError)
 
             expect(result.current.status).toBe('idle')
-            expect(failEvents()).toEqual([])
         })
 
         it('maps NotAllowedError to not-saved like the session path', async () => {
             mocks.enablePasskeyUnlock.mockRejectedValueOnce(
                 new DOMException('closed', 'NotAllowedError'),
             )
-            const { result } = renderSetup({ screen: 'settings' })
+            const { result } = renderSetup({})
 
             await act(() => result.current.enableWithPassword('pw'))
 
@@ -408,44 +369,11 @@ describe('usePasskeyUnlockSetup', () => {
             mocks.enablePasskeyUnlock.mockRejectedValueOnce(
                 new mocks.MockVaultLockedOutError(),
             )
-            const { result } = renderSetup({ screen: 'settings' })
+            const { result } = renderSetup({})
 
             await act(() => result.current.enableWithPassword('pw'))
 
             expect(result.current.status).toBe('unexpected')
-        })
-    })
-
-    describe('analytics', () => {
-        it.each(['onboarding', 'prompt'] as const)(
-            'tracks the offer view once on mount for %s',
-            screen => {
-                const { rerender } = renderSetup({ screen })
-                rerender()
-
-                expect(mocks.trackEvent).toHaveBeenCalledTimes(1)
-                expect(mocks.trackEvent).toHaveBeenCalledWith(
-                    VaultEvent.PasskeyOfferView,
-                    { screen },
-                )
-            },
-        )
-
-        it('does not track an offer view for settings', () => {
-            renderSetup({ screen: 'settings' })
-
-            expect(mocks.trackEvent).not.toHaveBeenCalled()
-        })
-
-        it('recordSkip tracks the skip with the screen', () => {
-            const { result } = renderSetup({ screen: 'prompt' })
-
-            act(() => result.current.recordSkip())
-
-            expect(mocks.trackEvent).toHaveBeenCalledWith(
-                VaultEvent.PasskeyOfferSkip,
-                { screen: 'prompt' },
-            )
         })
     })
 })

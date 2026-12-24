@@ -34,6 +34,7 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import { usePinCode } from '@perawallet/wallet-core-security'
+import { useSettingsStore } from '@perawallet/wallet-core-settings'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     getMasterKeyDestroyCount,
@@ -64,6 +65,9 @@ const wipe = async () => {
 
 const REAL_ACCOUNT_ID = 'real-account'
 const ACCOUNT_STORAGE_KEY = 'accounts-store'
+
+const readConsent = () =>
+    useSettingsStore.getState().getPreference('analyticsConsent')
 
 describe('delete-all-data', () => {
     beforeAll(async () => {
@@ -100,6 +104,14 @@ describe('delete-all-data', () => {
         expect(state.payload).toBeNull()
         expect(state.selectedAddresses).toEqual([])
         expect(privateKey.every(byte => byte === 0)).toBe(true)
+    })
+
+    it('Given an answer about analytics, when delete-all-data runs, then the next wallet is asked again', async () => {
+        useSettingsStore.getState().setPreference('analyticsConsent', 'granted')
+
+        await wipe()
+
+        expect(readConsent()).toBeNull()
     })
 
     it('Given UI state left by the previous wallet, when delete-all-data runs, then each store is back to its initial state', async () => {
@@ -213,6 +225,9 @@ describe('delete-all-data', () => {
             REAL_ACCOUNT_ID,
         )
 
+        // A relaunch reads the stored answer before the rest of the wipe runs.
+        expect(readConsent()).toBe('denied')
+
         const { result: relaunched } = renderHook(() => useAutoLockListener(), {
             wrapper: createQueryClientWrapper(),
         })
@@ -225,6 +240,7 @@ describe('delete-all-data', () => {
             kind: 'local',
             seed: 'bip39',
         })
+        expect(readConsent()).toBe('denied')
         const persisted = storage.getItem(ACCOUNT_STORAGE_KEY) ?? ''
         expect(persisted).toContain(accounts[0].id)
         expect(persisted).not.toContain(REAL_ACCOUNT_ID)

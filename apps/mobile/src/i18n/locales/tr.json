@@ -476,6 +476,7 @@
             "status_sending": "Gönderiliyor",
             "status_claimed": "Talep edildi",
             "status_rejected": "Reddedildi",
+            "status_proposed": "Diğer imzalayanlara gönderildi",
             "status_failed": "Başarısız",
             "status_cancelled": "İptal edildi",
             "failed_title_one": "Tamamlanamayan istek sayısı: {{count}}",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Ücret karşılama kullanılamıyor",
                 "body": "Pera bu işlemin ağ ücretini şu anda karşılayamıyor. Daha sonra tekrar dene."
+            },
+            "shared_account": {
+                "title": "Yetersiz ALGO",
+                "body": "Pera, paylaşılan bir hesaba varlık eklemenin maliyetini karşılayamaz. Bu hesaba ALGO ekleyip tekrar dene."
             }
         },
         "api": {
@@ -1771,6 +1776,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Henüz gönderilmedi",
+            "body": "Önceki bir işlem hâlâ onaylanıyor. Bu işlem gönderilmedi."
+        },
+        "confirmation_pending": {
+            "title": "Hâlâ onaylanıyor",
+            "body": "İşlemin gönderildi ve hâlâ onaylanıyor. Tekrar göndermene gerek yok.",
+            "check_button": "Tekrar kontrol et"
+        },
         "service_unavailable": {
             "title": "Pera Card geçici olarak kullanılamıyor",
             "body": "Lütfen birkaç dakika sonra tekrar dene.",
@@ -1826,7 +1840,7 @@
             "funding_type_auto_ledger_hint": "Ledger hesapları için kullanılamıyor. Manuel fonlamayla devam et veya otomatik fonlamayı etkinleştirmek için bir standart hesap bağla.",
             "funding_type_auto_coming_soon_hint": "Otomatik fonlama çok yakında.",
             "authorize_delegation_title": "Otomatik fonlamayı yetkilendir",
-            "authorize_delegation_body": "Otomatik fonlama, sen kapatana kadar şu hesaptan çeker: {{account}}. İşlem başına {{limit}} tutarındaki limiti imzan değil, kart sağlayıcın belirler. İstediğin zaman Manuel fonlamaya dönebilirsin.",
+            "authorize_delegation_body": "Otomatik fonlama, sen kapatana kadar şu hesaptan çeker: {{account}}. Harcama limitlerini imzan değil, kart sağlayıcın belirler. İstediğin zaman Manuel fonlamaya dönebilirsin.",
             "authorize_delegation_confirm": "Yetkilendir",
             "options": "Seçenekler",
             "accounts_details": "Hesap bilgileri",
@@ -2390,7 +2404,7 @@
             "step_auto_funding_label": "Bağlı hesaptan otomatik fonlamaya izin ver",
             "proceed_button": "Devam et",
             "standing_authority_title": "Neyi yetkilendiriyorsun",
-            "standing_authority_body": "Bu yetki, sen kapatana kadar geçerli kalır. İşlem başına limiti imzan değil, kart sağlayıcın belirler. Fonlama Tipi’ni Manuel yaparak istediğin zaman durdurabilirsin.",
+            "standing_authority_body": "Bu yetki, sen kapatana kadar geçerli kalır. Harcama limitlerini imzan değil, kart sağlayıcın belirler. Fonlama Tipi’ni Manuel yaparak istediğin zaman durdurabilirsin.",
             "add_funds_source_description": "Pera Card’ına bakiye ekle",
             "withdraw_request_source_description": "Pera Card’ından para çekme talebi oluştur",
             "withdraw_source_description": "Pera Card’ından para çek",
@@ -3069,7 +3083,8 @@
             "pin_title": "PIN kodu ile güvenliğini artır",
             "pin_description": "Pera Wallet’ı kullanmak için bu 6 haneli PIN kodu gerekli olacak. Telefonunun çalınması durumunda cüzdan güvenliğini artırmaya yardımcı olması için bir PIN kodu oluşturmanı önemle öneriyoruz.",
             "pin_setpin": "PIN kodu belirle",
-            "pin_notnow": "Şimdi değil"
+            "pin_notnow": "Şimdi değil",
+            "pin_required_title": "Pera 6 PIN kodun geri yüklenemedi. Yeni bir PIN kodu belirle"
         }
     },
     "quantum": {

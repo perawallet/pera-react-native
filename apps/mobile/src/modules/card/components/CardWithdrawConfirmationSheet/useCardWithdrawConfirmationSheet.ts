@@ -13,6 +13,7 @@
 import { useCallback, useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { isCardOutcomeUnknown } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
@@ -43,7 +44,8 @@ type UseCardWithdrawConfirmationSheetResult = {
 /**
  * Owns the `withdrawalRequest` call for the confirmation sheet so the pending
  * state lives on the sheet's button. Success resolves the sheet; a failure
- * surfaces a toast and keeps it open for a retry; backing out of the signing
+ * surfaces a toast and keeps it open for a retry, unless the request was sent
+ * and may still land, which closes it; backing out of the signing
  * review is a normal action and does neither.
  */
 export const useCardWithdrawConfirmationSheet = ({
@@ -85,6 +87,8 @@ export const useCardWithdrawConfirmationSheet = ({
         } catch (error) {
             if (error instanceof UserRejectedSigningError) return
             await showError(error)
+            // Left open, the sheet would call the request a failure once it lands.
+            if (isCardOutcomeUnknown(error)) dismiss()
         }
     }, [
         isRequesting,
@@ -94,6 +98,7 @@ export const useCardWithdrawConfirmationSheet = ({
         cardBalance,
         request,
         resolve,
+        dismiss,
         showError,
     ])
 

@@ -108,7 +108,7 @@ and [ad-hoc tester device registration](https://firebase.google.com/docs/app-dis
 ### Browser extension
 
 - Builds a zip of `apps/browser/dist`, `pera-extension-web-<environment>-<tag>-<sha7>.zip`, with a `.sha256` beside it.
-- On an rc tag (`vX.Y.Z-rc.N`), Bitrise `web-production` uploads the package to the Chrome Web Store item as its pending draft (`tools/release/upload-chrome-web-store.mjs`). The stable tag re-tags the rc's commit, whose package the store already holds as its draft or in review, so it uploads nothing. It never publishes: submitting the draft for review stays a manual step in the Developer Dashboard. pera-ci's `web-production` signs and uploads it the same way once `CI_UPLOADS_ENABLED` is on for its release pipeline; turn the Bitrise steps off then, in the YAML stored on bitrise.io, or the two CIs replace each other's draft.
+- On an rc tag (`vX.Y.Z-rc.N`), Bitrise `web-production` uploads the package to the Chrome Web Store item as its pending draft (`tools/release/upload-chrome-web-store.mjs`). The stable tag re-tags the rc's commit, whose package the store already holds as its draft or in review, so it uploads nothing. It never publishes: [submitting a stable version](#submitting-the-extension-for-review) is a separate pipeline. pera-ci's `web-production` signs and uploads it the same way once `CI_UPLOADS_ENABLED` is on for its release pipeline; turn the Bitrise steps off then, in the YAML stored on bitrise.io, or the two CIs replace each other's draft.
 - With `CWS_CRX_SIGNING_KEY_BASE64` set, `tools/release/sign-extension-crx.mjs` first wraps the zip, byte for byte, in a CRX3 signed with that key, and the `.crx` is what is uploaded and deployed as an artifact with its own `.sha256`. The store's "Verified CRX uploads" setting (Package tab of the Developer Dashboard) rejects a plain zip, so after the opt-in a manual upload must use the `.crx` artifact, and the secret and the opt-in have to go live together. Without the secret the zip is uploaded, which the store accepts only while the setting is off.
 - The signing key is an RSA 2048 pair made by hand, `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out cws-crx-signing-key.pem`; the secret is the PEM base64-encoded (`base64 < cws-crx-signing-key.pem | tr -d '\n'`), and the public half, `openssl pkey -in cws-crx-signing-key.pem -pubout`, is what the opt-in asks for. Keep the private key offline with two holders and outside any Google account: a lost key means a support ticket and up to a week without updates, and a dashboard account that is taken over cannot upload a package without it.
 - Bitrise runs the YAML stored on bitrise.io for every branch and tag, not this repository's `.bitrise/bitrise.yml`, so a change to the store upload steps here takes effect only once it is copied there. The signing and upload steps skip a ref without their script, such as a support branch cut before them: upload that ref's package by hand after checking it against its `.sha256` (once the opt-in is on, only a CRX is accepted, and only a ref with the signer produces one).
@@ -118,6 +118,20 @@ and [ad-hoc tester device registration](https://firebase.google.com/docs/app-dis
 - A production zip carries no API key and needs `WEB_INTEGRITY_MINT_ENABLED`, `WEB_INTEGRITY_BEARER_ENABLED` and `WEB_INTEGRITY_ENROL_ENABLED` all on (`apps/browser/scripts/manifest.mjs` fails the build otherwise), so the production backend must accept enrolled web tokens before its package is uploaded.
 - Shipping the extension alone: tag on the `support/vX.Y.Z` branch, then start Bitrise `web-production` by hand on that tag rather than the whole `release-builds` pipeline, so no mobile artifact is built for it. The same CI change also lands on `main`, because pera-ci reads `ci/pipelines.yml` only from there.
 - The manifest `version` is the tag's `X.Y.Z` with the build number as a fourth part, and `version_name` is `X.Y.Z`. The store rejects a package whose `version` is not higher than the last one it accepted; the build number is what keeps two rcs of one version in order.
+
+### Submitting the extension for review
+
+Once mobile ships `vX.Y.Z`, start the Bitrise pipeline `submit-extension` by hand: **Start build**, then **Advanced**, with the tag `vX.Y.Z` as the source and `submit-extension` as the target. Nothing triggers it, because a stable tag is cut before mobile is out and its `release-builds` run may be aborted.
+
+1. `check-store-submission` asks the store about that version. When it is already live, in review or approved and waiting for Publish, the pipeline ends green without building anything.
+2. `web-production` builds the tag as it builds an rc, signs the package, uploads it and submits it (`tools/release/submit-chrome-web-store.mjs`). The version goes live by itself once Google approves it.
+
+- It submits a package it has just built, never the draft it finds. The store's API reports the live revision and the submitted one but not the draft's version, and every rc replaces the draft, so the draft can be a version mobile has not shipped. After submitting, it compares the version the store took into review with the one it uploaded, and cancels the submission if they differ.
+- The package is a new build of the rc's commit, not the file QA installed, and carries a higher build number. It replaces the draft, including a later rc's.
+- Google asks for a version number larger than "the previous version" without saying whether an unsubmitted draft counts. If the store refuses `X.Y.Z` because a later rc's draft is higher, the job fails before submitting anything, and the extension ships with the next stable version.
+- It stops with an error when the tag is not a stable one, another version is in review, a newer version is live, or the store has rejected that version or taken the item down. A rejection is fixed and resubmitted in the Developer Dashboard.
+- Both workflows run the script from `main`, not from the tag, so a stable tag older than the script can be submitted too.
+- If the job fails after "publish", look at the item in the Developer Dashboard before starting it again: the submission may have gone through.
 
 ### Bitrise config
 
@@ -139,7 +153,7 @@ The `nightly-builds` pipeline also builds `android-e2e` and `ios-e2e`: the stagi
 
 - `ANDROID_JSON_KEY_FILE`: Play service-account JSON (global secret; written to `apps/mobile/config/api-key.json`).
 - `FIREBASE_SERVICE_ACCOUNT_BASE64`: Firebase service account (base64).
-- The Chrome Web Store secrets below (`CWS_*`) are protected and not exposed to pull-request builds: between them they can upload or sign a package.
+- The Chrome Web Store secrets below (`CWS_*`) are protected and not exposed to pull-request builds: between them they can sign a package, upload it and submit it to go live.
 - `E2E_DISPATCH_GITHUB_TOKEN`: fine-grained GitHub token with Actions write on this repository. `dispatch-e2e` uses it to start "E2E / BrowserStack" with the uploaded E2E app ids; `validate-env.sh` fails that workflow without it. The device run also needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` as GitHub repository secrets.
 - `CWS_SERVICE_ACCOUNT_BASE64`, `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`: Chrome Web Store service-account JSON key (base64, from the PeraCI Google Cloud project), publisher and extension item. Without them `web-production` fails at the upload step on an rc tag, after the zip is built.
 - `CWS_CRX_SIGNING_KEY_BASE64`: RSA 2048 private key PEM, base64, that signs the extension CRX. Optional until the store's verified-CRX opt-in; required after it, or every upload is rejected. pera-ci requires the name, so store it empty there until the key exists.

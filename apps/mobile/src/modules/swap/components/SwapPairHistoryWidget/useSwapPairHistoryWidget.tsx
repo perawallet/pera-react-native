@@ -19,14 +19,10 @@ import {
     useSwapsStore,
     type SwapHistoryPair,
 } from '@perawallet/wallet-core-swaps'
-import {
-    toScopeKey,
-    type ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
+import { toScopeKey } from '@perawallet/wallet-core-chain-contract'
 import { PWView } from '@components/core'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { SwapHistoryContent } from '@modules/swap/components/SwapHistoryContent'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 
 import { SwapPairChip } from './SwapPairChip'
 import { useStyles } from './styles'
@@ -44,9 +40,7 @@ export type UseSwapPairHistoryWidgetResult = {
     renderSeparator: () => ReactElement
 }
 
-export const useSwapPairHistoryWidget = (
-    scope: ChainScope,
-): UseSwapPairHistoryWidgetResult => {
+export const useSwapPairHistoryWidget = (): UseSwapPairHistoryWidgetResult => {
     const setAccountPair = useSwapsStore(state => state.setAccountPair)
     // The same names and the same more-than-one rule as See all.
     const { names, isMultiAccount } = useSwapAccountNames(
@@ -64,10 +58,6 @@ export const useSwapPairHistoryWidget = (
 
     const handlePairPress = useCallback(
         (pair: SwapHistoryPair) => {
-            trackEvent(SwapEvent.SelectHistory, {
-                [AnalyticsMetadataKey.ChainId]: pair.assetIn.ref.chainId,
-                [AnalyticsMetadataKey.SwapPairing]: `${pair.assetIn.unitName}/${pair.assetOut.unitName}`,
-            })
             const fromScope = scopeOfSwapAsset(pair.assetIn.ref)
             const toScope = scopeOfSwapAsset(pair.assetOut.ref)
             setAccountPair({
@@ -85,9 +75,6 @@ export const useSwapPairHistoryWidget = (
     )
 
     const handleSeeAllPress = useCallback(() => {
-        trackEvent(SwapEvent.HistorySeeAll, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         void requestBottomSheet<void>({
             contents: <SwapHistoryContent />,
             options: {
@@ -96,7 +83,7 @@ export const useSwapPairHistoryWidget = (
                 autoCreateContainer: false,
             },
         })
-    }, [scope.chainId, requestBottomSheet])
+    }, [requestBottomSheet])
 
     const renderPair = useCallback(
         ({ item }: { item: SwapHistoryPair }) => (

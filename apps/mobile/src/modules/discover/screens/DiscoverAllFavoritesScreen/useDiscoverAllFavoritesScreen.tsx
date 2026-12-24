@@ -11,7 +11,6 @@
  */
 
 import { useCallback, useState } from 'react'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useDiscoverDirectory } from '../../hooks/useDiscoverDirectory'
 import { useFavoritesView } from '../../hooks/useFavoritesView'
 import { useOpenDapp } from '../../hooks/useOpenDapp'
@@ -19,7 +18,6 @@ import { useOpenRearrangeFavorites } from '../../hooks/useOpenRearrangeFavorites
 import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore'
 import type { DiscoverFavorite } from '../../types'
 import { dappSubtitle } from '../../utils/dappSubtitle'
-import { dappEventPayload } from '../../utils/discoverAnalytics'
 import { dappHostOf, normalizeDappUrl } from '../../utils/normalizeDappUrl'
 
 export type UseDiscoverAllFavoritesScreenResult = {
@@ -55,7 +53,7 @@ export const useDiscoverAllFavoritesScreen =
             [verifiedUrls],
         )
         const openDapp = useCallback(
-            (dapp: DiscoverFavorite) => open(dapp, null),
+            (dapp: DiscoverFavorite) => open(dapp, 'favorite'),
             [open],
         )
 
@@ -78,10 +76,6 @@ export const useDiscoverAllFavoritesScreen =
             (dapp: DiscoverFavorite) => {
                 if (!isFavorite(dapp.url)) return
                 remove(dapp.url)
-                trackEvent(
-                    DiscoverEvent.DappUnfavoriteTap,
-                    dappEventPayload(dapp, null),
-                )
             },
             [isFavorite, remove],
         )

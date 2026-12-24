@@ -18,6 +18,7 @@ import {
     fetchOnChainAccountState,
     type AccountHoldingSnapshot,
 } from '@perawallet/wallet-core-accounts'
+import { SignRequestProposedError } from '@perawallet/wallet-core-signing'
 import { CreatorCannotOptOutError, NonZeroBalanceError } from '../errors'
 import { sendFlowChainAdapters, sendFlowFeatureFor } from '../chain-adapter'
 import { useAssetHoldingMutation } from './useAssetHoldingMutation'
@@ -132,6 +133,7 @@ export const useAssetOptOutMutation = (
                 )
                 // Groups arrive in `toSubmit` order, one transaction per entry.
                 let firstIndex = 0
+                let proposed: Nullable<SignRequestProposedError> = null
                 for (const group of groups) {
                     const unsignedTxs = await assignFees(group)
                     const reviewFee =
@@ -144,9 +146,18 @@ export const useAssetOptOutMutation = (
                             )
                         })
                     firstIndex += group.length
-                    const result = await submit(unsignedTxs, reviewFee)
-                    txIds.push(...result.txIds)
+                    try {
+                        const result = await submit(unsignedTxs, reviewFee)
+                        txIds.push(...result.txIds)
+                    } catch (error) {
+                        if (!(error instanceof SignRequestProposedError)) {
+                            throw error
+                        }
+                        proposed = error
+                    }
                 }
+                // Co-signers still have to sign, so the holdings stay.
+                if (proposed) throw proposed
             }
 
             await deleteAssetHoldings({

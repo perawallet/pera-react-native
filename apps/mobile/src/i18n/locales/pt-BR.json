@@ -476,6 +476,7 @@
             "status_sending": "Enviando",
             "status_claimed": "Recebido",
             "status_rejected": "Recusado",
+            "status_proposed": "Enviado aos cossignatários",
             "status_failed": "Falhou",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitação não pôde ser concluída",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Cobertura da taxa indisponível",
                 "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            },
+            "shared_account": {
+                "title": "ALGO insuficiente",
+                "body": "A Pera não consegue cobrir o custo de adicionar um ativo a uma conta compartilhada. Adicione ALGO a esta conta e tente novamente."
             }
         },
         "api": {
@@ -1771,6 +1776,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Ainda não enviada",
+            "body": "Uma transação anterior ainda está sendo confirmada. Esta não foi enviada."
+        },
+        "confirmation_pending": {
+            "title": "Ainda confirmando",
+            "body": "Sua transação foi enviada e ainda está sendo confirmada. Você não precisa enviá-la novamente.",
+            "check_button": "Verificar novamente"
+        },
         "service_unavailable": {
             "title": "O Pera Card está temporariamente indisponível",
             "body": "Tente novamente em alguns minutos.",
@@ -1826,7 +1840,7 @@
             "funding_type_auto_ledger_hint": "Indisponível para contas Ledger. Continue com o financiamento manual ou conecte uma conta padrão para ativar o financiamento automático.",
             "funding_type_auto_coming_soon_hint": "O financiamento automático chega em breve.",
             "authorize_delegation_title": "Autorizar financiamento automático",
-            "authorize_delegation_body": "O financiamento automático debita de {{account}} até você desativá-lo. O limite de {{limit}} por transação é definido pelo provedor do seu cartão, não pela sua assinatura. Você pode voltar para Manual a qualquer momento.",
+            "authorize_delegation_body": "O financiamento automático debita de {{account}} até você desativá-lo. Os limites de gastos são definidos pelo provedor do seu cartão, não pela sua assinatura. Você pode voltar para Manual a qualquer momento.",
             "authorize_delegation_confirm": "Autorizar",
             "options": "Opções",
             "accounts_details": "Dados das contas",
@@ -2392,7 +2406,7 @@
             "step_auto_funding_label": "Permitir o financiamento automático a partir da conta vinculada",
             "proceed_button": "Prosseguir",
             "standing_authority_title": "O que você está autorizando",
-            "standing_authority_body": "Esta autorização continua ativa até você desativá-la. O limite por transação é definido pelo provedor do seu cartão, não pela sua assinatura. Você pode parar a qualquer momento alterando o Tipo de Financiamento para Manual.",
+            "standing_authority_body": "Esta autorização continua ativa até você desativá-la. Os limites de gastos são definidos pelo provedor do seu cartão, não pela sua assinatura. Você pode parar a qualquer momento alterando o Tipo de Financiamento para Manual.",
             "add_funds_source_description": "Adicionar fundos ao seu Pera Card",
             "withdraw_request_source_description": "Solicitar um saque do seu Pera Card",
             "withdraw_source_description": "Sacar do seu Pera Card",
@@ -3084,7 +3098,8 @@
             "pin_title": "Aumente sua segurança com um código PIN",
             "pin_description": "Este código PIN de 6 dígitos será necessário para usar a Pera Wallet. Recomendamos criar um código PIN para aumentar a segurança da wallet caso seu celular seja roubado.",
             "pin_setpin": "Definir código PIN",
-            "pin_notnow": "Agora não"
+            "pin_notnow": "Agora não",
+            "pin_required_title": "Não foi possível restaurar seu código PIN do Pera 6. Defina um novo código PIN"
         }
     },
     "quantum": {

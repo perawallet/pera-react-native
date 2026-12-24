@@ -85,7 +85,7 @@ vi.mock('@perawallet/wallet-core-migrate', () => ({
     }),
 }))
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     MIGRATION_SPLASH_TIMEOUT_MS,
     useMigrationSplashScreen,
@@ -181,7 +181,7 @@ describe('useMigrationSplashScreen', () => {
             { address: 'A', displayName: 'one' },
             {
                 address: 'LONGADDRESS1234567890',
-                displayName: truncateAlgorandAddress('LONGADDRESS1234567890'),
+                displayName: truncateMiddle('LONGADDRESS1234567890'),
             },
         ])
         expect(dismissFn).not.toHaveBeenCalled()

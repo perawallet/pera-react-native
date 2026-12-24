@@ -11,20 +11,13 @@
  */
 
 import { useCallback } from 'react'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable } from '@perawallet/wallet-core-shared'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { bottomSheetNotifier } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useDiscoverFavoritesStore } from '../store/useDiscoverFavoritesStore'
 import type { DiscoverDapp } from '../types'
-import { dappEventPayload } from '../utils/discoverAnalytics'
 
-export type UseToggleDiscoverFavoriteResult = (
-    dapp: DiscoverDapp,
-    chain: Nullable<ChainId>,
-) => boolean
+export type UseToggleDiscoverFavoriteResult = (dapp: DiscoverDapp) => boolean
 
 /** Stars or unstars a dApp; starring confirms with an "Added to favorites" toast. */
 export const useToggleDiscoverFavorite =
@@ -34,14 +27,8 @@ export const useToggleDiscoverFavorite =
         const { t } = useLanguage()
 
         return useCallback(
-            (dapp, chain) => {
+            dapp => {
                 const isNowFavorite = toggleFavorite(dapp)
-                trackEvent(
-                    isNowFavorite
-                        ? DiscoverEvent.DappFavoriteTap
-                        : DiscoverEvent.DappUnfavoriteTap,
-                    dappEventPayload(dapp, chain),
-                )
                 if (isNowFavorite) {
                     successToast(
                         t('discover.favorites.added_toast.title'),

@@ -13,13 +13,10 @@
 import { renderHook, act } from '@test-utils/render'
 import { waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CardEvent } from '@analytics'
 
-const { mockTrackEvent } = vi.hoisted(() => ({ mockTrackEvent: vi.fn() }))
-vi.mock('@analytics', async () => {
-    const actual = await vi.importActual<object>('@analytics')
-    return { ...actual, trackEvent: mockTrackEvent }
-})
+vi.mock('../../../hooks/useReportCardOpen', () => ({
+    useReportCardOpen: vi.fn(),
+}))
 
 let mockRouteParams:
     | { email?: string; finishesRegistration?: boolean }
@@ -156,38 +153,11 @@ describe('useCardSignInScreen', () => {
             result.current.handleForgotPassword()
         })
 
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            CardEvent.RecoverForgotPassword,
-        )
         // Empty form: no email is handed over.
         expect(mockNavigate).toHaveBeenCalledWith('CardForgotPassword', {
             email: undefined,
         })
         expect(mockInfoToast).not.toHaveBeenCalled()
-    })
-
-    it('tracks the sign-in submit on the credentials pass', async () => {
-        mockMutateAsync.mockResolvedValue({
-            accessToken: 'token',
-            userId: 'user-1',
-            isOtpRequired: false,
-            phase: null,
-            verificationState: null,
-            isLinked: true,
-        })
-        const { result } = renderHook(() => useCardSignInScreen())
-
-        act(() => {
-            Object.assign(result.current.control._formValues, {
-                email: 'user@example.com',
-                password: 'hunter2hunter22!',
-            })
-        })
-        await act(async () => {
-            result.current.handleSignIn()
-        })
-
-        expect(mockTrackEvent).toHaveBeenCalledWith(CardEvent.RecoverSignIn)
     })
 
     it('lands a fully set-up account (token + escrow card) on the wallet home', async () => {

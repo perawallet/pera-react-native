@@ -31,7 +31,6 @@ export type ConnectionGrantInput = {
 export type UseConnectionGrantResult = {
     /** Account ids checked for the non-EVM chains. */
     selectedAccounts: string[]
-    selectedOtherAccounts: WalletAccount[]
     /** The EVM account's EVM addresses, then each checked account's other-chain ones. */
     grantedAddresses: string[]
     /** Something is granted and no required chain is left without an account. */
@@ -96,7 +95,6 @@ export const useConnectionGrant = ({
 
     return {
         selectedAccounts,
-        selectedOtherAccounts,
         grantedAddresses,
         canConnect: hasGrant && isEvmSettled && isOtherSettled,
         handleAccountPress,

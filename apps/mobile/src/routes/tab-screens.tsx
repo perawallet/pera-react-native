@@ -12,7 +12,6 @@
 
 import type React from 'react'
 import { withAgeGate } from '@components/AgeGated'
-import { TabbarEvent } from '@analytics'
 import { DiscoverTabScreen } from '@modules/discover/routes'
 import { OnrampScreen } from '@modules/onramp/routes'
 import { SwapScreen } from '@modules/swap/routes'
@@ -42,7 +41,6 @@ export type TabScreenDescriptor = {
     component: React.ComponentType
     layout?: TabScreenLayout
     options?: TabScreenOptions
-    event: TabbarEvent
     /** The tab is left out of the bar while this does not hold. */
     requires?: CapabilityRequirement
 }
@@ -54,27 +52,23 @@ export const tabScreens: TabScreenDescriptor[] = [
         // of re-navigating the stack to its last nested target.
         name: 'Home',
         component: AccountStackNavigator as React.ComponentType,
-        event: TabbarEvent.Home,
     },
     {
         name: 'Discover',
         component: GatedDiscoverScreen as React.ComponentType,
         layout: headeredLayout,
-        event: TabbarEvent.Discover,
         requires: { platform: 'discoverTab', anyChain: 'discover' },
     },
     {
         name: 'Swap',
         component: GatedSwapScreen as React.ComponentType,
         layout: safeAreaLayout,
-        event: TabbarEvent.Swap,
         requires: { platform: 'swapTab', anyChain: 'swap' },
     },
     {
         name: 'Fund',
         component: GatedOnrampScreen as React.ComponentType,
         layout: headeredLayout,
-        event: TabbarEvent.Fund,
         // Fund stays visible when `onramp` is off: its screen shows the
         // informational placeholder instead of the purchase flow.
         requires: { platform: 'fundTab' },
@@ -84,6 +78,5 @@ export const tabScreens: TabScreenDescriptor[] = [
         component: MenuScreen as React.ComponentType,
         layout: safeAreaLayout,
         options: { tabBarButtonTestID: 'tab_menu_button' },
-        event: TabbarEvent.Menu,
     },
 ]

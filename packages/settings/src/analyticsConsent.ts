@@ -11,7 +11,7 @@
  */
 
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { useSettingsStore } from './store'
 
 export type AnalyticsConsent = 'granted' | 'denied'
@@ -26,20 +26,37 @@ export const readAnalyticsConsent = (
     return value === 'granted' || value === 'denied' ? value : null
 }
 
-const applyConsent = (
-    preferences: Record<string, string | boolean | number>,
-): void => {
-    getProvider().analytics.setCollectionEnabled(
-        readAnalyticsConsent(preferences) === 'granted',
-    )
+/**
+ * For a wipe, which must neither be measured nor lead to being asked again.
+ * Never throws: a failure here must not stop the wipe.
+ */
+export const denyAnalyticsConsent = (): void => {
+    try {
+        useSettingsStore
+            .getState()
+            .setPreference(ANALYTICS_CONSENT_PREFERENCE_KEY, 'denied')
+    } catch (error) {
+        logger.error('Failed to turn analytics off', { error })
+    }
 }
 
 /**
  * Mirrors the stored consent into the analytics service now and on every
  * change, including a wallet reset clearing it. Runs before the React tree
  * mounts so the first screen view of a session is already gated correctly.
+ * `onChange` is for whatever else must follow consent.
  */
-export const syncAnalyticsConsent = (): (() => void) => {
+export const syncAnalyticsConsent = (
+    onChange?: (isGranted: boolean) => void,
+): (() => void) => {
+    const applyConsent = (
+        preferences: Record<string, string | boolean | number>,
+    ): void => {
+        const isGranted = readAnalyticsConsent(preferences) === 'granted'
+        getProvider().analytics.setCollectionEnabled(isGranted)
+        onChange?.(isGranted)
+    }
+
     applyConsent(useSettingsStore.getState().preferences)
     return useSettingsStore.subscribe((state, previous) => {
         if (

@@ -11,17 +11,20 @@
  */
 
 import { useCallback } from 'react'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
-import { DiscoverEvent, trackEvent } from '@analytics'
+import { track, type EventValue } from '@perawallet/wallet-core-device'
+import { logger } from '@perawallet/wallet-core-shared'
 import { toValidatedBrowserUrl, useWebView } from '@modules/webview'
 import { useDiscoverFavoritesStore } from '../store/useDiscoverFavoritesStore'
 import type { DiscoverDapp } from '../types'
-import { dappEventPayload } from '../utils/discoverAnalytics'
 import { useToggleDiscoverFavorite } from './useToggleDiscoverFavorite'
 
+export type DappOpenedFrom = Exclude<
+    EventValue<'dapp_open', 'opened_from'>,
+    'web_page'
+>
+
 export type UseOpenDappResult = {
-    openDapp: (dapp: DiscoverDapp, chain: Nullable<ChainId>) => void
+    openDapp: (dapp: DiscoverDapp, openedFrom: DappOpenedFrom) => void
     openWebPage: (rawUrl: string) => void
 }
 
@@ -30,7 +33,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
     const toggle = useToggleDiscoverFavorite()
 
     const openDapp = useCallback(
-        (dapp: DiscoverDapp, chain: Nullable<ChainId>) => {
+        (dapp: DiscoverDapp, openedFrom: DappOpenedFrom) => {
             const url = toValidatedBrowserUrl(dapp.url)
             if (url === null) {
                 logger.warn('Discover refused to open an invalid dApp URL', {
@@ -38,7 +41,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
                 })
                 return
             }
-            trackEvent(DiscoverEvent.DappOpenTap, dappEventPayload(dapp, chain))
+            track('dapp_open', { opened_from: openedFrom })
             // Most visited counts opens from Discover; non-favorites are ignored.
             useDiscoverFavoritesStore.getState().recordVisit(url)
             pushWebView({
@@ -49,7 +52,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
                         .getState()
                         .isFavorite(url),
                     onToggle: () => {
-                        toggle({ ...dapp, url }, chain)
+                        toggle({ ...dapp, url })
                     },
                 },
             })
@@ -57,7 +60,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
         [pushWebView, toggle],
     )
 
-    // DuckDuckGo and URL recents: no favorite hook and no event.
+    // DuckDuckGo and URL recents: no favorite hook.
     const openWebPage = useCallback(
         (rawUrl: string) => {
             const url = toValidatedBrowserUrl(rawUrl)
@@ -70,6 +73,7 @@ export const useOpenDapp = (): UseOpenDappResult => {
                 )
                 return
             }
+            track('dapp_open', { opened_from: 'web_page' })
             pushWebView({ url, enablePeraConnect: true })
         },
         [pushWebView],

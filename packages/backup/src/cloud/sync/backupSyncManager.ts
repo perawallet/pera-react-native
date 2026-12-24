@@ -53,6 +53,7 @@ import { contactsFingerprint } from './contactsFingerprint'
 import { canonicalJson } from './canonicalize'
 import { syncBackup } from './syncBackup'
 import { pullBackupDeltas } from './pullBackupDeltas'
+import { fetchManifestOrNull } from './rebuildFromManifest'
 import { serializeAccountForBackup } from './serializeAccountForBackup'
 import { createBackupSyncStatePort } from './backupSyncStatePort'
 import { backupBusyItemKey, type BackupReviewItemKind } from './busyItems'
@@ -167,12 +168,32 @@ export class BackupSyncManager {
         return run
     }
 
-    private commitSyncState(next: SyncState): void {
+    /** Drops a run's result once its backup was turned off or replaced. */
+    private commitSyncState(next: SyncState, backupId: string): void {
+        if (this.state.getBackupId() !== backupId) return
         const edits = this.pendingLocalEdits
         this.pendingLocalEdits = []
         this.state.setSyncState(
             edits.reduce((state, edit) => edit(state), next),
         )
+    }
+
+    /** A state left over from another backup can hold this one's items too. Those
+     *  keep the user's holds and deletes; the rest would read as backed up. */
+    private async salvageSyncState(
+        stored: SyncState,
+        ctx: { backupId: string; deviceId: string },
+    ): Promise<SyncState> {
+        const manifest = await fetchManifestOrNull(ctx)
+        const held = manifest?.items ?? {}
+        return {
+            ...createEmptySyncState(ctx.backupId),
+            items: Object.fromEntries(
+                Object.entries(stored.items).filter(([key]) =>
+                    Object.hasOwn(held, key),
+                ),
+            ),
+        }
     }
 
     /** Lands now rather than waiting out a long sync, which made a removal
@@ -240,7 +261,7 @@ export class BackupSyncManager {
 
     private async withEngineDeps<T>(
         ctx: { backupId: string; deviceId: string },
-        run: (deps: SyncEngineDeps) => Promise<T>,
+        run: (deps: SyncEngineDeps, state: SyncState) => Promise<T>,
     ): Promise<Nullable<T>> {
         const epoch = this.stopEpoch
         const seedSecrets: SeedSecretsCache = new Map()
@@ -248,8 +269,8 @@ export class BackupSyncManager {
         // and the hasher's copy of K_item outlives the keystore's buffer.
         return withBackupEncryptionKey(encryptionKey =>
             withBackupItemKey(itemKey =>
-                withItemKeyHasher(itemKey, hashAddress =>
-                    run({
+                withItemKeyHasher(itemKey, async hashAddress => {
+                    const deps: SyncEngineDeps = {
                         backupId: ctx.backupId,
                         deviceId: ctx.deviceId,
                         encryptionKey,
@@ -275,8 +296,17 @@ export class BackupSyncManager {
                         getSettings: () => this.deps.sources.getSettings(),
                         importSettings: settings =>
                             this.deps.sources.importSettings(settings),
-                    }),
-                ),
+                    }
+                    const stored =
+                        this.state.getSyncState() ??
+                        createEmptySyncState(ctx.backupId)
+                    return run(
+                        deps,
+                        stored.backupId === ctx.backupId
+                            ? stored
+                            : await this.salvageSyncState(stored, ctx),
+                    )
+                }),
             ),
         )
     }
@@ -329,13 +359,11 @@ export class BackupSyncManager {
         const done = await this.holdWhenIdle(async () => {
             const ctx = this.context()
             if (!ctx) return false
-            const state =
-                this.state.getSyncState() ?? createEmptySyncState(ctx.backupId)
-            const next = await this.withEngineDeps(ctx, deps =>
+            const next = await this.withEngineDeps(ctx, (deps, state) =>
                 run(state, deps),
             )
             if (!next) return false
-            this.commitSyncState(next)
+            this.commitSyncState(next, ctx.backupId)
             return true
         })
         return done ?? false
@@ -723,13 +751,11 @@ export class BackupSyncManager {
         deviceId: string
     }): Promise<void> {
         try {
-            const state =
-                this.state.getSyncState() ?? createEmptySyncState(ctx.backupId)
-            const next = await this.withEngineDeps(ctx, deps =>
+            const next = await this.withEngineDeps(ctx, (deps, state) =>
                 syncBackup(deps, state),
             )
             if (next) {
-                this.commitSyncState(next)
+                this.commitSyncState(next, ctx.backupId)
             } else {
                 logger.warn(
                     'BackupSyncManager: sync produced no state, encryption key unavailable',
@@ -753,7 +779,10 @@ export class BackupSyncManager {
                     ? error.state
                     : (this.state.getSyncState() ??
                       createEmptySyncState(ctx.backupId))
-            this.commitSyncState({ ...s, lastSyncResult: 'FAILED' })
+            this.commitSyncState(
+                { ...s, lastSyncResult: 'FAILED' },
+                ctx.backupId,
+            )
         }
     }
 
@@ -769,13 +798,10 @@ export class BackupSyncManager {
         if (!ctx) return
         await this.hold(async () => {
             try {
-                const state =
-                    this.state.getSyncState() ??
-                    createEmptySyncState(ctx.backupId)
-                const next = await this.withEngineDeps(ctx, deps =>
+                const next = await this.withEngineDeps(ctx, (deps, state) =>
                     pullBackupDeltas(deps, state),
                 )
-                if (next) this.commitSyncState(next)
+                if (next) this.commitSyncState(next, ctx.backupId)
             } catch (error) {
                 if (error instanceof BackupSyncAbortedError) return
                 if (isBackupDeletedFailure(error)) {

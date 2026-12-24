@@ -12,12 +12,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { config } from '@perawallet/wallet-core-config'
-import {
-    AnalyticsMetadataKey as Key,
-    DiscoverEvent,
-    trackEvent,
-    type LegacyImportFailureReason,
-} from '@analytics'
 import { useNetworkStatusStore } from '@hooks/useNetworkStatusStore'
 import { isTrustedWebviewOrigin } from '@modules/webview'
 import { useDiscoverFavoritesStore } from '../store/useDiscoverFavoritesStore'
@@ -27,6 +21,12 @@ import {
 } from '../utils/legacyFavorites'
 import { dappsByNormalizedUrl } from '../utils/toDiscoverDapp'
 import { useDiscoverDirectory } from './useDiscoverDirectory'
+
+export type LegacyImportFailureReason =
+    | 'timeout'
+    | 'load_error'
+    | 'http_error'
+    | 'malformed'
 
 /** How long the reader may take to answer once the page has loaded. */
 export const LEGACY_IMPORT_TIMEOUT_MS = 10_000
@@ -95,15 +95,7 @@ export const useLegacyFavoritesImport = (): UseLegacyFavoritesImportResult => {
                 (reason === 'load_error' || reason === 'timeout') &&
                 !useNetworkStatusStore.getState().hasInternet
             if (lostConnection) return
-            const store = useDiscoverFavoritesStore.getState()
-            if (store.recordLegacyImportFailure() === 'gave_up') {
-                trackEvent(DiscoverEvent.LegacyFavoritesImportFailed, {
-                    [Key.AttemptCount]:
-                        useDiscoverFavoritesStore.getState().legacyImport
-                            .attempts,
-                    [Key.FailureReason]: reason,
-                })
-            }
+            useDiscoverFavoritesStore.getState().recordLegacyImportFailure()
         },
         [end],
     )
@@ -133,18 +125,12 @@ export const useLegacyFavoritesImport = (): UseLegacyFavoritesImportResult => {
                 return
             }
             if (!end()) return
-            const result = useDiscoverFavoritesStore
+            useDiscoverFavoritesStore
                 .getState()
                 .importLegacyFavorites(
                     parsed.entries,
                     dappsByNormalizedUrl(projectsRef.current),
                 )
-            trackEvent(DiscoverEvent.LegacyFavoritesImported, {
-                [Key.ImportedCount]: result.imported,
-                [Key.SkippedCount]: parsed.skipped,
-                [Key.AlreadyFavoriteCount]: result.alreadyFavorite,
-                [Key.UnreadableKeyCount]: parsed.unreadableKeys,
-            })
         },
         [end, fail],
     )

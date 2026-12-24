@@ -20,6 +20,11 @@ import {
     resolveApproval,
     type PendingApproval,
 } from '@perawallet/wallet-core-browser-runtime'
+import {
+    track,
+    watchConsent,
+    type EventValue,
+} from '@perawallet/wallet-core-device'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { showConfirmedThenClose } from '@hooks/useApprovalConfirmedStore.web'
 
@@ -39,6 +44,14 @@ type UseDappRequestResult = {
 
 const readRequestId = (): Nullable<string> =>
     new URLSearchParams(window.location.search).get('requestId')
+
+const trackConnect = (
+    approval: Nullable<PendingApproval>,
+    result: EventValue<'dapp_connect', 'result'>,
+): void => {
+    if (approval?.kind !== 'connection-proposal') return
+    track('dapp_connect', { result, chain_id: approval.requested.chains[0] })
+}
 
 export const useDappRequest = (): UseDappRequestResult => {
     const [requestId, setRequestId] = useState<Nullable<string>>(readRequestId)
@@ -89,6 +102,7 @@ export const useDappRequest = (): UseDappRequestResult => {
         async (addresses: string[]): Promise<void> => {
             if (!requestId) return
             settledRef.current = true
+            const hasConsentHeld = watchConsent()
             try {
                 await resolveApproval(requestId, addresses)
             } catch {
@@ -96,19 +110,22 @@ export const useDappRequest = (): UseDappRequestResult => {
                 // pagehide reject too — the request is still unsettled from
                 // the bridge's point of view if it ever comes back.
                 settledRef.current = false
+                if (hasConsentHeld()) trackConnect(approval, 'failed')
                 setDeliveryError(true)
                 return
             }
+            if (hasConsentHeld()) trackConnect(approval, 'approved')
             // settledRef stays set through the delay, so a user close then
             // sends no pagehide reject.
             await showConfirmedThenClose()
         },
-        [requestId],
+        [requestId, approval],
     )
 
     const reject = useCallback(async (): Promise<void> => {
         if (!requestId) return
         settledRef.current = true
+        trackConnect(approval, 'rejected')
         try {
             await rejectApproval(requestId)
         } catch {
@@ -117,7 +134,7 @@ export const useDappRequest = (): UseDappRequestResult => {
             // sees its own timeout rather than a fabricated approval.
         }
         window.close()
-    }, [requestId])
+    }, [requestId, approval])
 
     return { requestId, approval, isLoading, approve, reject, deliveryError }
 }

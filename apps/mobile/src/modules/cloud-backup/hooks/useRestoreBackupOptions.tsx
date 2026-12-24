@@ -18,6 +18,7 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
 import { useTabHandoff } from '@hooks/useTabHandoff'
+import { accountFunnel } from '@utils/accountFunnel'
 import { ChooseCredentialsFileSheet } from '../components/ChooseCredentialsFileSheet'
 import { OPTION_LIST_SHEET_OPTIONS } from '../components/OptionListSheet'
 import {
@@ -92,6 +93,7 @@ export const useRestoreBackupOptions = (): UseRestoreBackupOptionsResult => {
                 setCloudBackupImportedKey(result.key)
                 return ['CloudBackupRestorePassphrase']
             } catch (error) {
+                accountFunnel.failed('cloud_restore', error)
                 logger.error(
                     'useRestoreBackupOptions: failed to read the encryption key',
                     { source, error },
@@ -119,6 +121,7 @@ export const useRestoreBackupOptions = (): UseRestoreBackupOptionsResult => {
                 options: OPTION_LIST_SHEET_OPTIONS,
             })
             if (!choice) return null
+            accountFunnel.started('cloud_restore')
             if (choice === 'scan') {
                 if (!shouldHandOff) return ['CloudBackupRestoreScan']
                 void openScanTab()

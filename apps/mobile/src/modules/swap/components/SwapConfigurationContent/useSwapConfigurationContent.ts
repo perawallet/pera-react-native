@@ -12,14 +12,12 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { Decimal } from 'decimal.js'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     isRouterSlippage,
     useSwapSettings,
     type SwapConfigurationResult,
 } from '@perawallet/wallet-core-swaps'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import {
     BALANCE_PRESETS,
     CUSTOM_SLIPPAGE_KEY,
@@ -35,7 +33,6 @@ import {
 } from './constants'
 
 type UseSwapConfigurationContentParams = {
-    scope: ChainScope
     onApply: (result: SwapConfigurationResult) => void
 }
 
@@ -95,7 +92,6 @@ const presetMatching = <T extends number>(
 }
 
 export const useSwapConfigurationContent = ({
-    scope,
     onApply,
 }: UseSwapConfigurationContentParams): UseSwapConfigurationContentResult => {
     const { slippage, isLocalCurrencyInput } = useSwapSettings()
@@ -105,18 +101,9 @@ export const useSwapConfigurationContent = ({
     const [useLocalCurrency, setUseLocalCurrencyState] =
         useState(isLocalCurrencyInput)
 
-    const setUseLocalCurrency = useCallback(
-        (value: boolean) => {
-            trackEvent(
-                value
-                    ? SwapEvent.SettingsLocalCurrencyOn
-                    : SwapEvent.SettingsLocalCurrencyOff,
-                { [AnalyticsMetadataKey.ChainId]: scope.chainId },
-            )
-            setUseLocalCurrencyState(value)
-        },
-        [scope.chainId],
-    )
+    const setUseLocalCurrency = useCallback((value: boolean) => {
+        setUseLocalCurrencyState(value)
+    }, [])
 
     const setBalanceText = useCallback((text: string) => {
         setBalanceTextState(normalize(text))
@@ -165,10 +152,6 @@ export const useSwapConfigurationContent = ({
     const handleApply = useCallback(() => {
         if (!isApplyEnabled) return
 
-        trackEvent(SwapEvent.SettingsApply, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
-
         const balanceValue = Number(balanceText)
         const balancePercentage =
             balanceText !== '' &&
@@ -185,14 +168,7 @@ export const useSwapConfigurationContent = ({
             slippageTolerance,
             useLocalCurrency,
         })
-    }, [
-        balanceText,
-        slippageText,
-        useLocalCurrency,
-        isApplyEnabled,
-        onApply,
-        scope.chainId,
-    ])
+    }, [balanceText, slippageText, useLocalCurrency, isApplyEnabled, onApply])
 
     return {
         balanceText,

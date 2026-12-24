@@ -93,8 +93,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     return {
         ...actual,
         useDebouncedValue: (value: unknown) => value,
-        truncateAlgorandAddress: (addr: string) =>
-            addr.substring(0, 10) + '...',
+        truncateMiddle: (addr: string) => addr.substring(0, 10) + '...',
     }
 })
 

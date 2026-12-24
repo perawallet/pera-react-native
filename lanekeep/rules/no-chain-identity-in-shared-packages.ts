@@ -4,26 +4,12 @@
 
 import { defineRule } from 'lanekeep'
 import type { Match } from 'lanekeep'
+import { CHAIN_IDS, isNotChainName } from '../shared/chain-ids.js'
 import { COMPOSITION_ROOTS } from '../shared/chain-package-allowlist.js'
 import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 
-/**
- * Mirrors `CHAIN_IDS` in packages/chain-contract/src/models/identity.ts, which
- * lanekeep's rule loader can't import. The spec fails until the two match.
- */
-export const CHAIN_IDS = [
-    'algorand',
-    'ethereum',
-    'base',
-    'bsc',
-    'arbitrum',
-    'avalanche',
-    'polygon',
-    'optimism',
-] as const
-
-// An app names a chain at its own call sites, so a chain id literal
-// there is fine; branching on one is not.
+// An app's chain names are pera/no-algorand-chain-in-app's call in mobile; here
+// an app only fails for branching on one.
 const APP_SOURCE = /(^|\/)apps\/[^/]+\/src\//
 
 const IDENTITY_PROPS = '"chainId" "family"'
@@ -187,7 +173,7 @@ const ALLOWED: readonly Allowed[] = [
     {
         file: 'packages/config/src/main.ts',
         text: "'algorand'",
-        reason: 'The chains a build enables when its environment names none.',
+        reason: "The chain a build enables when its environment names none, and the wallet's home chain.",
     },
     {
         file: 'apps/mobile/src/modules/assets/components/holdings/AssetActionButtons/useAssetActionButtons.ts',
@@ -205,24 +191,9 @@ const ALLOWED: readonly Allowed[] = [
         reason: "A Pera link without chain= is Algorand's, as every link issued before the param was; this file is their one legacy default.",
     },
     {
-        file: 'apps/mobile/src/components/AccountIcon/useAccountIcon.ts',
-        text: "'base'",
-        reason: 'An account presentation kind, not a ChainId.',
-    },
-    {
-        file: 'packages/search/src/hooks/useGlobalSearch.ts',
-        text: "'base'",
-        reason: "Intl.Collator's sensitivity option, not a ChainId.",
-    },
-    {
         file: 'apps/mobile/src/modules/dapp/screens/WcConnectScreen/useWcConnectScreen.ts',
         text: 'chainId === home.chainId',
         reason: "Asks whether the proposal is on the wallet's home chain, whose network the testnet indicator already names; compares two passed values, never a named chain.",
-    },
-    {
-        file: 'apps/mobile/src/modules/gift-card/hooks/useBidaliTransport.ts',
-        text: "'algorand'",
-        reason: "Bidali's payment-currency code, not a ChainId.",
     },
     {
         file: 'packages/swaps/src/execution/steps.ts',
@@ -308,6 +279,14 @@ export default defineRule({
         if (
             m.op !== undefined &&
             !EQUALITY_OPERATORS.has(ctx.text(m.op) ?? '')
+        ) {
+            return
+        }
+
+        const name = m.lit ?? m.cmp
+        if (
+            name !== undefined &&
+            isNotChainName(ctx.filePath, ctx.text(name) ?? '')
         ) {
             return
         }

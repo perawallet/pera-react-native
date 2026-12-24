@@ -47,7 +47,7 @@ vi.mock('react-native', async importOriginal => {
     }
 })
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useTransactionHashRow } from '../useTransactionHashRow'
 
 const TX_HASH = 'H2KQF3YLVJZP4W6XNBTAM5RUE7DCGS2IK4LMOQ6PYAWBVXCZE3TR'
@@ -66,9 +66,9 @@ describe('useTransactionHashRow', () => {
             useTransactionHashRow(TX_HASH, 'algorand'),
         )
 
-        expect(truncateAlgorandAddress).toHaveBeenCalledWith(TX_HASH, 12)
+        expect(truncateMiddle).toHaveBeenCalledWith(TX_HASH, 12)
         expect(result.current.truncatedHash).toBe(
-            vi.mocked(truncateAlgorandAddress).mock.results[0].value,
+            vi.mocked(truncateMiddle).mock.results[0].value,
         )
     })
 

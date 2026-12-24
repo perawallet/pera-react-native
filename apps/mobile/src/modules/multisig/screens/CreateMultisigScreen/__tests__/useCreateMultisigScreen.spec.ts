@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useCreateMultisigScreen } from '../useCreateMultisigScreen'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useMultisigCreationStore } from '../../../hooks/useMultisigCreation'
@@ -343,7 +343,7 @@ describe('useCreateMultisigScreen', () => {
 
             expect(mockAddContact).toHaveBeenCalledTimes(1)
             expect(mockAddContact).toHaveBeenCalledWith({
-                name: truncateAlgorandAddress(ADDR),
+                name: truncateMiddle(ADDR),
                 addresses: { algorand: ADDR },
             })
             expect(result.current.participants).toHaveLength(1)

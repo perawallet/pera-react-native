@@ -54,6 +54,7 @@ import {
     useDelegationScanNoticeResult,
     REKEY_SCAN_UNAVAILABLE,
 } from '@modules/onboarding/hooks'
+import { accountFunnel } from '@utils/accountFunnel'
 import type { OnboardingStackParamList } from '../../routes/types'
 
 type ImportSelectAddressesRouteProp = RouteProp<
@@ -213,6 +214,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                 selectedAccountIds.has(acc.id),
             )
 
+            const before = getAllAccounts()
             try {
                 if (isImportMode && importWalletKeyId) {
                     let committed: LocalAccount[] = []
@@ -231,6 +233,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                         cancelImport()
                         hasCommittedRef.current = true
                     }
+                    accountFunnel.added('import_phrase', scope.chainId, before)
                     // Re-entering the mnemonic proves possession of every
                     // account on this seed. Marks what commit stored, which can
                     // hold a default chain's key the candidate lacked.
@@ -248,6 +251,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                     // dropped with the stale snapshot.
                     const currentAccounts = getAllAccounts()
                     setAccounts([...currentAccounts, ...accountsToAdd])
+                    accountFunnel.added('import_phrase', scope.chainId, before)
                     hasCommittedRef.current = true
                     setSelectedAccountId(accountsToAdd[0].id)
                 }
@@ -337,6 +341,7 @@ export function useImportSelectAddressesScreen(): UseImportSelectAddressesScreen
                 // import: the user holds the account, and their retry would
                 // then say "already added".
                 if (!hasCommittedRef.current) {
+                    accountFunnel.failed('import_phrase', error)
                     // Not showError: an unrecognised error would fall through to generic copy instead of this step's.
                     errorToast(
                         t('onboarding.import_account.failed_title'),

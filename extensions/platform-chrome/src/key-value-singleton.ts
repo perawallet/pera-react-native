@@ -76,6 +76,11 @@ export const sealLegacyKvRecords = async (
     await chrome.storage.local.set(sealed)
 }
 
+/** Subscribes to keys another extension context changed; own writes are never reported. */
+export const onExternalKvChange = (
+    listener: (key: string) => void,
+): (() => void) => chromeKeyValueStorage.onExternalChange(listener)
+
 /**
  * The web app shell MUST await this before its first render — synchronous
  * storage reads throw until the cache is hydrated from chrome.storage.local.

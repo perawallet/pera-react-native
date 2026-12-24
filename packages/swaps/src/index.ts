@@ -12,6 +12,7 @@
 
 export const name = '@perawallet/wallet-core-swaps'
 
+export * from './analytics'
 export * from './hooks'
 export * from './models'
 export * from './api'

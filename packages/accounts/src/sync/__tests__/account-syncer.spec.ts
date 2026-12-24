@@ -77,7 +77,7 @@ describe('fetchAndPersistAccount', () => {
                     totalAppsOptedIn: 0,
                 },
                 holdings: [],
-                observedRound: null,
+                observedCursor: null,
             }),
         })
         fetchAndPersistAccount = (await import('../account-syncer'))
@@ -152,7 +152,7 @@ describe('fetchAndPersistAccount', () => {
                         totalAppsOptedIn: 0,
                     },
                     holdings: [],
-                    observedRound: null,
+                    observedCursor: null,
                     ...queue.shift(),
                 }),
             })

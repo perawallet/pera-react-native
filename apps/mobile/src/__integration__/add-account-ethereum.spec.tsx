@@ -40,7 +40,6 @@ import { NameAccountScreen } from '@modules/onboarding/screens/NameAccountScreen
 import { WatchAccountScreen } from '@modules/onboarding/screens/WatchAccountScreen/WatchAccountScreen'
 import { useOnboardingStore } from '@modules/onboarding/hooks/useOnboardingStore'
 import { AddAccountStackNavigator } from '@modules/onboarding/routes/add-account'
-import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 
 import {
     HD_TEST_ADDRESS,
@@ -229,23 +228,13 @@ describe('Flow: Add an Ethereum account', () => {
         )
         expect(imported[0]?.custody).toEqual({ kind: 'local', seed: null })
         expect(useAccountsStore.getState().accounts).toHaveLength(2)
-        // No Algorand counterpart: the import reuses Name Account's events.
-        expect(
-            analytics.events([
-                OnboardingEvent.NameAccount,
-                OnboardingEvent.RegisterAccount,
-            ]),
-        ).toEqual([
+        expect(analytics.events(['account_add'])).toEqual([
             {
-                name: OnboardingEvent.NameAccount,
-                payload: { [AnalyticsMetadataKey.ChainId]: 'ethereum' },
-            },
-            {
-                name: OnboardingEvent.RegisterAccount,
+                name: 'account_add',
                 payload: {
-                    // The catalogue has no import type; Name Account reports any local key as 'create'.
-                    [AnalyticsMetadataKey.AccountCreationType]: 'create',
-                    [AnalyticsMetadataKey.ChainId]: 'ethereum',
+                    method: 'import_private_key',
+                    chain_id: 'ethereum',
+                    is_first: 'false',
                 },
             },
         ])

@@ -17,17 +17,12 @@ import { QRScannerView } from '@components/QRScannerView'
 import { NotificationsIcon } from '@modules/messages'
 import { routeCapabilities } from '@routes/capabilities'
 import { AccountSelection } from '../AccountSelection'
-import {
-    useAccountHeaderToolbar,
-    type AccountHeaderToolbarEvents,
-} from './useAccountHeaderToolbar'
+import { useAccountHeaderToolbar } from './useAccountHeaderToolbar'
 import { useStyles } from './styles'
 
 export type AccountHeaderToolbarProps = {
     /** Prefix of every button's test id, e.g. `account_screen`. Render it edge to edge. */
     testIDPrefix: string
-    /** The host screen's QR and paste-link events. */
-    events: AccountHeaderToolbarEvents
     style?: StyleProp<ViewStyle>
 }
 
@@ -37,11 +32,10 @@ export type AccountHeaderToolbarProps = {
  */
 export const AccountHeaderToolbar = ({
     testIDPrefix,
-    events,
     style,
 }: AccountHeaderToolbarProps) => {
     const styles = useStyles()
-    const toolbar = useAccountHeaderToolbar({ events })
+    const toolbar = useAccountHeaderToolbar()
 
     return (
         <>

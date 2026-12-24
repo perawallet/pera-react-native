@@ -17,6 +17,7 @@ export {
     type EnsureCanReceiveParams,
     type RampChainAdapter,
 } from './chain-adapter'
+export * from './analytics'
 export * from './constants'
 export * from './currency-decimals'
 export * from './errors'

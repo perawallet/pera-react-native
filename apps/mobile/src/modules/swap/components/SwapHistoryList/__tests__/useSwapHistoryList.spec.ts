@@ -28,7 +28,6 @@ const {
     mockTransactionOf,
     mockPayoutOf,
     mockNavigate,
-    mockTrackEvent,
     mockHistory,
     mockFormatAssetAmount,
     wallet,
@@ -36,7 +35,6 @@ const {
     mockTransactionOf: vi.fn(),
     mockPayoutOf: vi.fn(),
     mockNavigate: vi.fn(),
-    mockTrackEvent: vi.fn(),
     mockHistory: vi.fn(),
     mockFormatAssetAmount: vi.fn(),
     wallet: {
@@ -82,11 +80,6 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({ navigate: mockNavigate }),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mockTrackEvent,
 }))
 
 const ALGO = {
@@ -579,10 +572,6 @@ describe('useSwapHistoryList', () => {
             'TransactionDetails',
             listed.detailsTarget,
         )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            'swapscr_swap_history_see_all_select',
-            { chain_id: 'ethereum', swap_pairing: 'ETH/USDC' },
-        )
     })
 
     it("hands a cross-chain swap's payout to the details screen", () => {
@@ -639,6 +628,5 @@ describe('useSwapHistoryList', () => {
 
         expect(onClose).not.toHaveBeenCalled()
         expect(mockNavigate).not.toHaveBeenCalled()
-        expect(mockTrackEvent).not.toHaveBeenCalled()
     })
 })

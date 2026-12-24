@@ -81,6 +81,11 @@ describe('history rows cached before chain_data existed', () => {
                    (${ADDRESS}, 'SWAP', ${NETWORK}, 1700000000)
         `)
         await runMigrations(db, migrations)
+        // A later migration clears the links' times, and only timed rows list.
+        await db.run(sql`
+            UPDATE account_transactions
+            SET round_time = CASE transaction_id WHEN 'CLOSE' THEN 1700000001 ELSE 1700000000 END
+        `)
         registerAlgorandHistoryCodec()
     })
 

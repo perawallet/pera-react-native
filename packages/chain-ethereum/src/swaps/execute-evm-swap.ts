@@ -642,6 +642,7 @@ export const executeEvmSwap = async ({
         )
     }
 
+    let isUnconfirmed = false
     try {
         await waitForEvmReceipt(
             client,
@@ -657,6 +658,7 @@ export const executeEvmSwap = async ({
                 step: 'swap',
             })
         }
+        isUnconfirmed = true
         // Reported and in the ledger: the reconciler settles it from here.
         logger.warn('[swap] receipt not read in time', { error: `${error}` })
     }
@@ -666,5 +668,6 @@ export const executeEvmSwap = async ({
         orderId,
         txIds: reported.map(({ txHash }) => txHash),
         isPaidOutLater: plan.isPaidOutLater,
+        isUnconfirmed,
     }
 }

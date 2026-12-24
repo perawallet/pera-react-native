@@ -37,6 +37,12 @@ const evmAddressShape = (input: string): AddressShape => {
 export const normalizeEvmAddress = (address: string): string =>
     getAddress(address)
 
+// Lowercased first: an uppercase `0X` or a wrong checksum is still the address.
+const canonicalEvmAddress = (address: string): string => {
+    const lower = address.toLowerCase()
+    return isAddress(lower) ? getAddress(lower) : address
+}
+
 // `0x` plus four hex digits, then the last four: the form wallets show.
 const TRUNCATED_HEAD = 6
 const TRUNCATED_TAIL = 4
@@ -92,7 +98,7 @@ export const createEvmAddressCodec = (chain: EvmChain): AddressCodec => ({
     fromPublicKey: evmAddressFromPublicKey,
     isValid: address => isAddress(address),
     addressShape: evmAddressShape,
-    normalize: normalizeEvmAddress,
+    normalize: canonicalEvmAddress,
     areEqual: areEvmAddressesEqual,
     truncate: truncateEvmAddress,
     resembles: doEvmAddressesResemble,

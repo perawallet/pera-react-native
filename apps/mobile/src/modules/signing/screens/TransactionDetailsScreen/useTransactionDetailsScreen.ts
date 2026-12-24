@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, type ComponentType } from 'react'
+import { useCallback, useMemo, type ComponentType } from 'react'
 
 import {
     useNavigation,
@@ -44,11 +44,6 @@ import {
     type SuspectedPoisoning,
 } from '@perawallet/wallet-core-transactions'
 import type { SwapPayoutRef } from '@perawallet/wallet-core-swaps'
-import {
-    trackScreen,
-    AnalyticsScreenName,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import type { AddressReuseGuard } from '@components/AddressReuseGuard'
 import { chainNoticeOf, type ChainNoticeContent } from '@components/ChainNotice'
 import { chainUiFor } from '@modules/chain-ui'
@@ -115,16 +110,6 @@ export const useTransactionDetailsScreen =
             suspectedPoisoning,
             scope,
         })
-
-        // Tracked in-screen rather than via the navigator's screenListeners: this
-        // screen is also mounted inside the signing flow's own NavigationContainer
-        // (SignRequestView), which has no screenListeners, so a centralized listener
-        // would miss that path.
-        useEffect(() => {
-            trackScreen(AnalyticsScreenName.TransactionDetail, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
-        }, [scope.chainId])
 
         // A route's scope never changes, so this resolves to the same hook on every render.
         const chainTransactionDetails = chainUiFor(

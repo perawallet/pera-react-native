@@ -15,21 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNetworkStatusStore } from '@modules/network'
 import { IntegrityRequiredError } from '@perawallet/wallet-core-shared'
 import { useStakingProjectsQuery } from '@perawallet/wallet-core-staking'
-import { trackEvent } from '@analytics'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import type { StakingProject } from '@modules/staking/models'
 import { useStakingScreen } from '../useStakingScreen'
 
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    StakingEvent: {
-        Open: 'staking_open',
-        SelectProject: 'staking_select_project',
-    },
-    AnalyticsMetadataKey: {
-        Name: 'name',
-        Url: 'url',
-        ChainId: 'chain_id',
-    },
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }))
+vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-device')
+    >()),
+    track: mockTrack,
 }))
 
 const { mockPushWebView } = vi.hoisted(() => ({ mockPushWebView: vi.fn() }))
@@ -87,12 +82,14 @@ describe('useStakingScreen', () => {
         setHasInternet(true)
     })
 
-    it('tracks opening the staking page on the Algorand chain', () => {
+    it('reports the visit with what opened it', () => {
         mockStakingProjectsQuery({})
+        setEntryPoint('staking', 'menu')
 
         renderHook(() => useStakingScreen())
 
-        expect(trackEvent).toHaveBeenCalledWith('staking_open', {
+        expect(mockTrack).toHaveBeenCalledWith('staking_open', {
+            entry_point: 'menu',
             chain_id: 'algorand',
         })
     })
@@ -134,6 +131,9 @@ describe('useStakingScreen', () => {
                 url: 'https://project.example/stake',
                 enablePeraConnect: true,
             })
+            expect(mockTrack).toHaveBeenLastCalledWith('staking_project_open', {
+                chain_id: 'algorand',
+            })
         })
 
         it('pushes and tracks nothing for an http link', async () => {
@@ -147,8 +147,8 @@ describe('useStakingScreen', () => {
             )
 
             expect(mockPushWebView).not.toHaveBeenCalled()
-            expect(trackEvent).not.toHaveBeenCalledWith(
-                'staking_select_project',
+            expect(mockTrack).not.toHaveBeenCalledWith(
+                'staking_project_open',
                 expect.anything(),
             )
         })

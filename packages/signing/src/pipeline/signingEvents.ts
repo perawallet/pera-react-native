@@ -29,4 +29,5 @@ export type SigningLifecycleEvent =
       }
     | { type: 'completed'; request: SignRequest; result: TransportResult }
     | { type: 'failed'; request: SignRequest; error: Error }
-    | { type: 'rejected'; request: SignRequest }
+    /** `error` is the failure the user dismissed instead of retrying. */
+    | { type: 'rejected'; request: SignRequest; error?: Error }

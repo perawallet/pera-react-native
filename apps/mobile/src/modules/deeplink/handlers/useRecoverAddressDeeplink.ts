@@ -18,6 +18,7 @@ import {
     type DetectedImportKind,
 } from '@perawallet/wallet-core-accounts'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { accountFunnel } from '@utils/accountFunnel'
 import { navigateToScreen } from '../navigateToScreen'
 import { useDeeplinkErrorHandler } from './useDeeplinkErrorHandler'
 import type { LinkSource } from '@perawallet/wallet-core-deeplinks'
@@ -26,7 +27,7 @@ export type RecoverAddressDeeplinkHandler = (params: {
     mnemonic: string
     source: LinkSource
     replaceCurrentScreen: boolean
-}) => Promise<void>
+}) => Promise<boolean>
 
 /**
  * Normalize the mnemonic field carried by a recover-address deeplink: native
@@ -65,7 +66,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
 
     return useCallback(
         ({ mnemonic, source, replaceCurrentScreen }) => {
-            if (source !== 'qr') return Promise.resolve()
+            if (source !== 'qr') return Promise.resolve(false)
 
             const normalized = normalizeMnemonic(mnemonic)
             const resolved = detectAnyChainImportKind(normalized)
@@ -75,9 +76,10 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
                     parsedType: 'RECOVER_ADDRESS',
                     error: 'Invalid mnemonic length',
                 })
-                return Promise.resolve()
+                return Promise.resolve(false)
             }
 
+            accountFunnel.started('import_phrase')
             // Hand the mnemonic to the Import screen via an in-memory store
             // rather than a navigation route param, so the secret never enters
             // the navigation state tree.
@@ -90,7 +92,7 @@ export const useRecoverAddressDeeplink = (): RecoverAddressDeeplinkHandler => {
                 },
             })
 
-            return Promise.resolve()
+            return Promise.resolve(true)
         },
         [showError],
     )

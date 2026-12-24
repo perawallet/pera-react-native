@@ -11,7 +11,6 @@
  */
 
 import { useCallback } from 'react'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 
 export type TurnOffBackupChoice = 'turnOff' | 'turnOffAndRemove'
@@ -26,17 +25,14 @@ export const useTurnOffBackupSheet = (): UseTurnOffBackupSheetResult => {
     const { resolve, dismiss } = useBottomSheetResult<TurnOffBackupChoice>()
 
     const handleKeep = useCallback(() => {
-        trackEvent(CloudBackupEvent.TurnOffKeep)
         dismiss()
     }, [dismiss])
 
     const handleTurnOff = useCallback(() => {
-        trackEvent(CloudBackupEvent.TurnOffDisable)
         resolve('turnOff')
     }, [resolve])
 
     const handleTurnOffAndRemove = useCallback(() => {
-        trackEvent(CloudBackupEvent.TurnOffRemove)
         resolve('turnOffAndRemove')
     }, [resolve])
 

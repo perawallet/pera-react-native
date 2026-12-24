@@ -13,7 +13,9 @@
 import type { TransactionNative } from '@perawallet/wallet-core-chain-contract'
 import type { ReviewedAddress } from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { readPermit2Spender } from './contract-actions'
 import type { EvmStandardCall } from './standard-call-types'
+import { readEvmApprovalCall, readEvmTransferRecipient } from './standard-calls'
 import {
     readEthereumNative,
     type EthereumTransactionView,
@@ -48,6 +50,26 @@ const viewOf = (
     }
 }
 
+// A call the review can't read may still reach a token that accepts its
+// encoding, so who it lets in or pays is screened all the same.
+const looseAddressesOf = (
+    view: EthereumTransactionView,
+): Optional<ReviewedAddress[]> => {
+    if (!view.to) return undefined
+    const approval = readEvmApprovalCall(view)
+    if (approval) return callAddresses(approval)
+    const target: ReviewedAddress = { address: view.to, role: 'target' }
+    const recipient = readEvmTransferRecipient(view.data)
+    if (recipient) {
+        return [{ address: recipient, role: 'token-recipient' }, target]
+    }
+    const spender =
+        view.knownContract?.kind === 'uniswap-permit2'
+            ? readPermit2Spender(view.data)
+            : undefined
+    return spender && [{ address: spender, role: 'spender' }, target]
+}
+
 // `view.call` is read whatever `contractDecoding` is set to: a spender is just
 // as dangerous when the review doesn't name it.
 export const ethereumReviewedAddresses = (
@@ -56,6 +78,10 @@ export const ethereumReviewedAddresses = (
     const view = viewOf(transaction)
     if (!view) return []
     if (view.call) return callAddresses(view.call)
+    if (view.kind === 'contract-call') {
+        const loose = looseAddressesOf(view)
+        if (loose) return loose
+    }
 
     const tokenRecipient = view.token?.to ?? view.nft?.to
     const contract = view.token?.contract ?? view.nft?.contract

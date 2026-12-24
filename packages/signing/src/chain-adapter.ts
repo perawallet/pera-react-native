@@ -336,8 +336,11 @@ export type BalanceImpact = {
      * omitted. Order follows first-seen; the view layer sorts for display.
      */
     deltas: BalanceImpactDelta[]
-    /** Total fees (µAlgo) the user's accounts pay across the group. */
-    totalFeeMicroAlgos: bigint
+    /**
+     * Total fees the user's accounts pay across the group, in base units of the
+     * native asset.
+     */
+    totalFeeBaseUnits: bigint
     /**
      * A close-remainder that sweeps a user account's remaining balance is
      * present. The real outflow then exceeds the explicit `amount`, so the UI
@@ -1031,7 +1034,7 @@ export const resolveMinFeeForSender = (
 
 const NO_BALANCE_IMPACT: BalanceImpact = {
     deltas: [],
-    totalFeeMicroAlgos: 0n,
+    totalFeeBaseUnits: 0n,
     hasCloseRemainder: false,
     closedAssetIds: [],
     createdAssets: [],

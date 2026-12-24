@@ -28,6 +28,12 @@ const mocks = vi.hoisted(() => ({
     isConfigured: true,
 }))
 
+const mockFunnel = vi.hoisted(() => ({
+    added: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
+
 vi.mock('@react-navigation/native', async () => ({
     ...(await vi.importActual<object>('@react-navigation/native')),
     useRoute: () => ({ params: { chainId: 'algorand' } }),
@@ -182,6 +188,10 @@ describe('useImportPrivateKeyScreen', () => {
         expect(mocks.showError).toHaveBeenCalledWith(
             error,
             'onboarding.import_private_key.error_title',
+        )
+        expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+            'import_private_key',
+            error,
         )
         expect(mocks.push).not.toHaveBeenCalled()
         expect(result.current.isImporting).toBe(false)

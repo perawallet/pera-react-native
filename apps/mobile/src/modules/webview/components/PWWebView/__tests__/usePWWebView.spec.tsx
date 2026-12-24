@@ -112,7 +112,7 @@ describe('usePWWebView', () => {
     it('starts on the url it was given', () => {
         const { result } = renderHook(() => usePWWebView(baseProps))
 
-        expect(result.current.committedUrl).toBe('https://good.xyz/landing')
+        expect(result.current.pageUrl).toBe('https://good.xyz/landing')
     })
 
     it('hands a custom message over with the posting frame it came from', () => {
@@ -173,6 +173,16 @@ describe('usePWWebView', () => {
             expect.objectContaining({
                 source: { uri: 'https://good.xyz/landing' },
             }),
+        )
+    })
+
+    it('keeps geolocation off even when the caller asks for it', () => {
+        const { result } = renderHook(() =>
+            usePWWebView({ ...baseProps, geolocationEnabled: true }),
+        )
+
+        expect(result.current.renderWebView().props).toEqual(
+            expect.objectContaining({ geolocationEnabled: false }),
         )
     })
 

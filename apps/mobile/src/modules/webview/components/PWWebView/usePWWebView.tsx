@@ -11,6 +11,7 @@
  */
 
 import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import {
     WebView,
     type WebViewMessageEvent,
@@ -55,6 +56,7 @@ import { useBlurWebViewWhenCovered } from './useBlurWebViewWhenCovered'
 import { PWView } from '@components/core'
 import { LoadingView } from '@components/LoadingView'
 import {
+    isSameOrigin,
     logger,
     type Nullable,
     type Optional,
@@ -98,7 +100,8 @@ const updateTheme = (mode: 'light' | 'dark'): WebViewScript =>
 
 export type UsePWWebViewResult = {
     title: string
-    committedUrl: string
+    /** Empty while a navigation to another origin may or may not have replaced the page. */
+    pageUrl: string
     onCloseRequested: () => void
     loadState: ReturnType<typeof usePWWebViewLoadState>
     renderWebView: () => React.ReactElement
@@ -159,23 +162,24 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
     // live navigation url, so this only affects the initial load target.
     const loadableUrl = toLoadableUrl(url)
 
-    // Re-evaluated on every navigation event below — the bridge must downgrade
-    // to untrusted as soon as the WebView leaves the trusted base origin
-    // (redirect, link click, JS-driven navigation, opened iframe top-nav).
-    // Updated eagerly (at load START), which is the fail-safe direction for a
-    // trust decision: we distrust a target before we've committed to it.
+    // The URL of the latest navigation event, which may name a page that never
+    // replaces this one.
     const [currentUrl, setCurrentUrl] = useState(url)
 
-    // What the title bar shows. Deliberately NOT the eager value: a navigation
-    // that never commits (204, Content-Disposition: attachment, blocked load)
-    // leaves the user on the previous page, and an eager label would name the
-    // target — the same frozen/wrong-host spoof this ticket fixes, inverted. So
-    // the label follows committed navigations only, like a browser URL bar.
+    // Empty on iOS from a navigation to another origin until a page finishes.
     const [committedUrl, setCommittedUrl] = useState(url)
 
+    // No event says that a navigation was abandoned, so while the two disagree
+    // either page may be on screen: the title bar names neither and the page is
+    // trusted as neither.
+    const pageUrl =
+        currentUrl === committedUrl || isSameOrigin(currentUrl, committedUrl)
+            ? committedUrl
+            : ''
+
     const isSecure = useMemo(
-        () => isTrustedWebviewOrigin(currentUrl, [config.discoverBaseUrl]),
-        [currentUrl],
+        () => isTrustedWebviewOrigin(pageUrl, [config.discoverBaseUrl]),
+        [pageUrl],
     )
 
     const { trackNavigation, resolveMessageSecurity } =
@@ -240,7 +244,7 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
 
     const { onShouldStartLoadWithRequest } = useWebViewNavigationGuard({
         isTrustedOrigin: isSecure,
-        pageUrl: currentUrl,
+        pageUrl: committedUrl,
         webviewRef: webview,
         externalNavigation,
     })
@@ -314,18 +318,20 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
         (navState: WebViewNativeEvent) => {
             logger.debug('WebView: Navigation state change', { navState })
             setNavigationState(navState)
-            // navState.url reflects the page the WebView is actually showing
-            // (after redirects, link clicks, JS-driven nav). Drive isSecure
-            // off of that so a navigation away from a trusted origin
-            // immediately downgrades the bridge to untrusted.
             if (navState.url) {
                 trackNavigation(navState.url)
                 eip1193.trackNavigation(navState.url)
                 setCurrentUrl(navState.url)
-                // `loading: false` marks a committed navigation — including
-                // same-document ones (hash/pushState), which never "load".
-                if (!navState.loading) {
-                    setCommittedUrl(navState.url)
+                // iOS reports no commit, so only a finish can name the page
+                // again. Android reports commits but its late finishes would
+                // clear the host with nothing to restore it.
+                if (Platform.OS !== 'android') {
+                    setCommittedUrl(previous =>
+                        previous === navState.url ||
+                        isSameOrigin(previous, navState.url)
+                            ? previous
+                            : '',
+                    )
                 }
             }
         },
@@ -345,6 +351,11 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
             url: event.nativeEvent.url,
             isSecure,
         })
+        // Android sends this from doUpdateVisitedHistory, which follows the
+        // commit; iOS sends it before the navigation is even allowed.
+        if (Platform.OS === 'android' && event.nativeEvent.url) {
+            setCommittedUrl(event.nativeEvent.url)
+        }
         loadState.handleLoadStart()
         // isSecure is only debug-logged here; loadState handlers are
         // stable useCallbacks.
@@ -354,6 +365,16 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
     const loadCompleted = useCallback((event: WebViewNavigationEvent) => {
         logger.debug('WebView: Title', { title: event.nativeEvent.title })
         setTitle(event.nativeEvent.title)
+        // Android also finishes aborted navigations. iOS also sends this for
+        // history.pushState, naming any navigation still in progress, and only
+        // `loading` tells that apart.
+        if (
+            Platform.OS !== 'android' &&
+            event.nativeEvent.url &&
+            !event.nativeEvent.loading
+        ) {
+            setCommittedUrl(event.nativeEvent.url)
+        }
         loadState.handleLoadEnd()
         loadState.handleDocumentLoaded(event.nativeEvent.url)
         // loadState handlers are stable useCallbacks.
@@ -530,7 +551,7 @@ export const usePWWebView = (props: PWWebViewProps): UsePWWebViewResult => {
 
     return {
         title,
-        committedUrl,
+        pageUrl,
         onCloseRequested,
         loadState,
         renderWebView,

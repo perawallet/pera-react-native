@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
+    getAllAccounts,
     parsePrivateKey,
     isValidPrivateKeyInput,
     importAccountFromPrivateKey,
@@ -28,6 +29,7 @@ import { useIsCloudBackupEnabled } from '@hooks/useIsCloudBackupEnabled'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import type { ImportFlowParamList } from '@modules/onboarding/routes/types'
+import { accountFunnel } from '@utils/accountFunnel'
 
 export type UseImportPrivateKeyScreenResult = {
     chainName: string
@@ -98,13 +100,16 @@ export const useImportPrivateKeyScreen =
                 try {
                     privateKey = parsePrivateKey(chainId, inputRef.current)
                     inputRef.current = ''
+                    const before = getAllAccounts()
                     const account = await importAccountFromPrivateKey(
                         chainId,
                         privateKey,
                     )
+                    accountFunnel.added('import_private_key', chainId, before)
                     if (!isMounted()) return
                     navigation.push('NameAccount', { account, chainId })
                 } catch (error) {
+                    accountFunnel.failed('import_private_key', error)
                     inputRef.current = ''
                     if (!isMounted()) return
                     // The field keeps its masked text, but the key it held is

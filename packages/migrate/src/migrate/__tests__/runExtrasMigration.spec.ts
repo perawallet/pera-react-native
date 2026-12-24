@@ -212,7 +212,11 @@ describe('runExtrasMigration > happy path', () => {
         expect(migrateNotificationMutes).toHaveBeenCalledWith(
             data.notificationFilters,
         )
-        expect(migrateAuth).toHaveBeenCalledWith(data.auth, data.preferences)
+        expect(migrateAuth).toHaveBeenCalledWith(
+            data.auth,
+            data.preferences,
+            data.sourcePlatform,
+        )
         expect(migratePasskeys).toHaveBeenCalledWith(data.passkeys, 'algorand')
         expect(migrateStashed).toHaveBeenCalledWith({
             walletConnectHistoryBlob: data.walletConnectHistoryBlob,
@@ -465,6 +469,25 @@ describe('runExtrasMigration > source reads', () => {
             expect(migrate).not.toHaveBeenCalled()
         },
     )
+
+    it('fails the auth step as unread when the PIN has to be read again', async () => {
+        vi.mocked(migrateAuth).mockResolvedValueOnce({
+            pinMigrated: false,
+            biometricMigrated: false,
+            lockoutMigrated: false,
+            unread: 'locked',
+        })
+
+        const result = await runExtrasMigration(buildData(), OPTIONS)
+
+        expect(result.failed).toEqual([
+            {
+                step: 'auth',
+                reason: 'Pera 6 source could not be read: locked',
+                unread: 'locked',
+            },
+        ])
+    })
 
     it('gates nothing when the payload carries no read report', async () => {
         const result = await runExtrasMigration(

@@ -13,7 +13,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { RampQuote } from '@perawallet/wallet-core-onramp'
-import { OnrampEvent } from '@analytics'
 import { makeDepositToken, makeFiatToken } from '@test-utils/rampFixtures'
 
 import { OnrampPairSelectionContent } from '../../OnrampPairSelectionContent'
@@ -27,7 +26,6 @@ const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
 const mocks = vi.hoisted(() => ({
     requestBottomSheet: vi.fn(),
-    trackOnrampEvent: vi.fn(),
     scope: null as { chainId: string; networkId: string } | null,
 }))
 
@@ -37,10 +35,6 @@ vi.mock('@modules/bottom-sheet', () => ({
 
 vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
     useOnrampAccount: () => ({ scope: mocks.scope }),
-}))
-
-vi.mock('@modules/onramp/hooks/useTrackOnrampEvent', () => ({
-    useTrackOnrampEvent: () => mocks.trackOnrampEvent,
 }))
 
 vi.mock('../../OnrampSourceSelectionContent', () => ({
@@ -116,30 +110,6 @@ describe('useOnrampSheets', () => {
             )
         })
 
-        it("tracks the pick with the source's chain", async () => {
-            mocks.requestBottomSheet.mockResolvedValue(SOLANA_USDC)
-            const { result } = renderSheets()
-
-            await act(() => result.current.handleOpenSourceSelection())
-
-            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
-                OnrampEvent.SourceSelect,
-                { source_chain: 'Solana' },
-            )
-        })
-
-        it('tracks a fiat pick without a source chain', async () => {
-            mocks.requestBottomSheet.mockResolvedValue(USD)
-            const { result } = renderSheets()
-
-            await act(() => result.current.handleOpenSourceSelection())
-
-            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
-                OnrampEvent.SourceSelect,
-                undefined,
-            )
-        })
-
         it("clears a sender address entered for the previous source's chain", async () => {
             mocks.requestBottomSheet.mockResolvedValue(SOLANA_USDC)
             const { result } = renderSheets()
@@ -183,9 +153,6 @@ describe('useOnrampSheets', () => {
                 'eth',
             )
             expect(params.setSelectedChainId).toHaveBeenCalledWith('ethereum')
-            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
-                OnrampEvent.DestinationSelect,
-            )
         })
 
         it('keeps the destination and the chain when the sheet is dismissed', async () => {
@@ -195,7 +162,6 @@ describe('useOnrampSheets', () => {
 
             expect(params.setSelectedDestinationTokenId).not.toHaveBeenCalled()
             expect(params.setSelectedChainId).not.toHaveBeenCalled()
-            expect(mocks.trackOnrampEvent).not.toHaveBeenCalled()
         })
 
         it('opens nothing without an onramp account scope', async () => {
@@ -222,21 +188,14 @@ describe('useOnrampSheets', () => {
                 selectedPaymentMethodId: 'card',
                 destinationSymbol: 'ALGO',
             })
-            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
-                [OnrampEvent.ProviderTap],
-                [OnrampEvent.ProviderSelect],
-            ])
             expect(params.selectQuote).toHaveBeenCalledWith('quote-2')
         })
 
-        it('tracks only the tap when the sheet is dismissed', async () => {
+        it('keeps the quote when the sheet is dismissed', async () => {
             const { result } = renderSheets()
 
             await act(() => result.current.handleOpenProvider())
 
-            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
-                [OnrampEvent.ProviderTap],
-            ])
             expect(params.selectQuote).not.toHaveBeenCalled()
         })
     })
@@ -279,10 +238,6 @@ describe('useOnrampSheets', () => {
                 }),
                 options: { size: 'auto', enablePanDownToClose: true },
             })
-            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
-                [OnrampEvent.SenderAddressOpen],
-                [OnrampEvent.SenderAddressApply],
-            ])
             expect(params.setSenderAddress).toHaveBeenCalledWith('NEW_SENDER')
         })
 
@@ -293,9 +248,6 @@ describe('useOnrampSheets', () => {
             await act(() => result.current.handleOpenSenderAddress())
 
             expect(params.setSenderAddress).toHaveBeenCalledWith('')
-            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
-                [OnrampEvent.SenderAddressOpen],
-            ])
         })
 
         it('keeps the sender when the sheet is dismissed', async () => {
@@ -303,9 +255,6 @@ describe('useOnrampSheets', () => {
 
             await act(() => result.current.handleOpenSenderAddress())
 
-            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
-                [OnrampEvent.SenderAddressOpen],
-            ])
             expect(params.setSenderAddress).not.toHaveBeenCalled()
         })
 

@@ -232,7 +232,7 @@ describe('registerChainAdapters', () => {
         expect(mocks.provider.chains.has('ethereum')).toBe(false)
     })
 
-    it('keeps Algorand first so generic code resolves it as the home chain', () => {
+    it('keeps Algorand first so an account on several chains reads it as its own chain', () => {
         mocks.config.chains = {
             enabled: ['algorand', 'ethereum'],
             capabilities: {},

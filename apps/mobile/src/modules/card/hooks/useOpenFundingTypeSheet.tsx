@@ -11,7 +11,6 @@
  */
 
 import { useCallback } from 'react'
-import { trackEvent, CardEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { SelectFundingTypeSheet } from '../components/SelectFundingTypeSheet'
 
@@ -19,7 +18,6 @@ export const useOpenFundingTypeSheet = (): (() => void) => {
     const { request } = useBottomSheet()
 
     return useCallback(() => {
-        trackEvent(CardEvent.HomeFundingType)
         void request({
             contents: <SelectFundingTypeSheet />,
             options: {

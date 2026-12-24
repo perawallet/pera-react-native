@@ -79,6 +79,7 @@ vi.mock('../../signing/unsignedTransaction', () => ({
     toUnsignedAlgorandTransactions: (transactions: unknown[]) => transactions,
 }))
 
+import { SignRequestProposedError } from '@perawallet/wallet-core-signing'
 import { useEnsureSwapAssetOptIn } from '../useEnsureSwapAssetOptIn'
 
 const ADDRESS = 'TESTADDRESS'
@@ -144,6 +145,19 @@ describe('useEnsureSwapAssetOptIn', () => {
             maxFee: 2000n,
         })
         expect(submitWithFeeDelegationMock).not.toHaveBeenCalled()
+    })
+
+    test('leaves the account not ready while co-signers still have to approve its opt-in', async () => {
+        accountInformationMock.mockResolvedValue({
+            assets: [],
+            amount: 1_000_000n,
+            minBalance: 100_000n,
+        })
+        optInMock.mockRejectedValue(new SignRequestProposedError())
+
+        await expect(ensure()).resolves.toBe(false)
+
+        expect(waitForConfirmationMock).not.toHaveBeenCalled()
     })
 
     test('opts in with a sponsor when the balance falls short', async () => {

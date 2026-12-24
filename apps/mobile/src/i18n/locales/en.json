@@ -476,6 +476,7 @@
             "status_sending": "Sending",
             "status_claimed": "Claimed",
             "status_rejected": "Rejected",
+            "status_proposed": "Sent to co-signers",
             "status_failed": "Failed",
             "status_cancelled": "Cancelled",
             "failed_title_one": "{{count}} request couldn’t be completed",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Fee coverage unavailable",
                 "body": "Pera can't cover the network fee for this transaction right now. Try again later."
+            },
+            "shared_account": {
+                "title": "Not enough ALGO",
+                "body": "Pera can't cover the cost of adding an asset to a shared account. Add ALGO to this account, then try again."
             }
         },
         "api": {
@@ -1771,6 +1776,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Not sent yet",
+            "body": "An earlier transaction is still being confirmed. This one has not been sent."
+        },
+        "confirmation_pending": {
+            "title": "Still confirming",
+            "body": "Your transaction was sent and is still being confirmed. You don't need to send it again.",
+            "check_button": "Check again"
+        },
         "service_unavailable": {
             "title": "Pera Card is temporarily unavailable",
             "body": "Please try again in a few minutes.",
@@ -1826,7 +1840,7 @@
             "funding_type_auto_ledger_hint": "Not available for Ledger accounts. Proceed with Manual Funding, or connect a standard account to enable Auto Funding.",
             "funding_type_auto_coming_soon_hint": "Auto Funding is coming soon.",
             "authorize_delegation_title": "Authorize Auto Funding",
-            "authorize_delegation_body": "Auto Funding draws from {{account}} until you turn it off. The {{limit}} per-transaction limit is set by your card provider, not by your signature. Switch back to Manual anytime.",
+            "authorize_delegation_body": "Auto Funding draws from {{account}} until you turn it off. Spending limits are set by your card provider, not by your signature. Switch back to Manual anytime.",
             "authorize_delegation_confirm": "Authorize",
             "options": "Options",
             "accounts_details": "Accounts Details",
@@ -2390,7 +2404,7 @@
             "step_auto_funding_label": "Allow Auto Funding from the linked account",
             "proceed_button": "Proceed",
             "standing_authority_title": "What you're authorizing",
-            "standing_authority_body": "This authorization stays active until you turn it off. Your card provider sets the per-transaction limit, not your signature. You can stop it anytime by switching Funding Type to Manual.",
+            "standing_authority_body": "This authorization stays active until you turn it off. Your card provider sets the spending limits, not your signature. You can stop it anytime by switching Funding Type to Manual.",
             "add_funds_source_description": "Add funds to your Pera Card",
             "withdraw_request_source_description": "Request a withdrawal from your Pera Card",
             "withdraw_source_description": "Withdraw from your Pera Card",
@@ -3069,7 +3083,8 @@
             "pin_title": "Increase your security with a PIN",
             "pin_description": "This 6-digit PIN will be required to use the Pera Wallet. We highly recommend creating a PIN to help increase wallet security in the event your phone is stolen.",
             "pin_setpin": "Set PIN Code",
-            "pin_notnow": "Not now"
+            "pin_notnow": "Not now",
+            "pin_required_title": "Your Pera 6 PIN couldn't be restored. Set a new PIN"
         }
     },
     "quantum": {

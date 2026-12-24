@@ -12,8 +12,9 @@
 
 // Approximate advance width of an average glyph as a fraction of the font
 // size. Used to estimate rendered text width without measuring the glyphs —
-// good enough to emulate `adjustsFontSizeToFit`, which React Native only
-// honours on <Text>, never on the <TextInput> behind PWInput.
+// good enough to emulate `adjustsFontSizeToFit`, since React Native doesn't
+// shrink the drawn text of a <TextInput> (see PWInput for why the prop isn't
+// forwarded).
 const CHAR_WIDTH_RATIO = 0.6
 
 type ComputeFitFontSizeParams = {

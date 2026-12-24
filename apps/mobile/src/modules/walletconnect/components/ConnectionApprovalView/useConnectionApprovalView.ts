@@ -25,6 +25,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { i18nKey, type ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { ConnectionProposal } from '@perawallet/wallet-core-connections'
+import { track, type EventValue } from '@perawallet/wallet-core-device'
 import type { ConnectionPeerVerificationStatus } from '@perawallet/wallet-extension-connections'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
@@ -36,11 +37,6 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import {
-    trackEvent,
-    WalletConnectEvent,
-    AnalyticsMetadataKey,
-} from '@analytics'
 import { useEnableChainAction } from '@hooks/useEnableChainAction'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
@@ -63,27 +59,6 @@ import { useConnectionEvmAccount } from './useConnectionEvmAccount'
 import { useConnectionGrant } from './useConnectionGrant'
 
 export type ConnectionOriginWarning = 'scam' | 'mismatch' | 'unverified'
-
-type ApprovedChain = { chainId: ChainId; address: Optional<string> }
-
-// The chains the session settles with an address, each with the first granted
-// address on that chain: the EVM account on EVM chains, the first checked
-// account elsewhere. A requested chain nothing granted holds is not approved.
-// With none, the session still logs once, on `fallback`.
-const approvedChainsOf = (
-    grantedOn: (chainId: ChainId) => readonly WalletAccount[],
-    accounts: WalletAccount[],
-    requestedChains: readonly ChainId[],
-    fallback: ApprovedChain,
-): ApprovedChain[] => {
-    const approved = uniqueChainIds(requestedChains).flatMap(chainId => {
-        const [address] = grantedOn(chainId).flatMap(account =>
-            signingAddressesOn(account, accounts, [chainId]),
-        )
-        return address === undefined ? [] : [{ chainId, address }]
-    })
-    return approved.length > 0 ? approved : [fallback]
-}
 
 export type ConnectionAccountRow = {
     account: WalletAccount
@@ -348,7 +323,6 @@ export const useConnectionApprovalView = (
 
     const {
         selectedAccounts,
-        selectedOtherAccounts,
         grantedAddresses,
         canConnect,
         handleAccountPress,
@@ -361,20 +335,18 @@ export const useConnectionApprovalView = (
         evmAccount,
     })
 
+    // One event per answer, however many chains the proposal asks for.
+    const firstChainId = proposal.requested.chains[0] ?? fallbackChainId
+    const trackResult = useCallback(
+        (result: EventValue<'dapp_connect', 'result'>) =>
+            track('dapp_connect', { result, chain_id: firstChainId }),
+        [firstChainId],
+    )
+
     // Callers already holding `isHandlingRef` (`handleConnect`) call this
     // directly; `handleCancel` would see the guard held and no-op.
     const rejectProposal = useCallback(
         async (reason?: string) => {
-            for (const chainId of uniqueChainIds(
-                proposal.requested.chains,
-                fallbackChainId,
-            )) {
-                trackEvent(WalletConnectEvent.SessionRejected, {
-                    [AnalyticsMetadataKey.DappName]: proposal.peer.name,
-                    [AnalyticsMetadataKey.DappUrl]: proposal.peer.url ?? '',
-                    [AnalyticsMetadataKey.ChainId]: chainId,
-                })
-            }
             try {
                 await proposal.reject(reason)
             } catch (error) {
@@ -383,18 +355,19 @@ export const useConnectionApprovalView = (
                 })
             }
         },
-        [fallbackChainId, proposal],
+        [proposal],
     )
 
     const handleCancel = useCallback(async () => {
         if (isHandlingRef.current) return
         isHandlingRef.current = true
         try {
+            trackResult('rejected')
             await rejectProposal()
         } finally {
             isHandlingRef.current = false
         }
-    }, [rejectProposal])
+    }, [rejectProposal, trackResult])
 
     const { isApprovalAllowed } = siteSafety
     const handleConnect = useCallback(async () => {
@@ -413,6 +386,7 @@ export const useConnectionApprovalView = (
                 ALGORAND_CHAIN_ID,
             )
             if (decision === 'cancel') {
+                trackResult('rejected')
                 await rejectProposal()
                 return
             }
@@ -420,31 +394,9 @@ export const useConnectionApprovalView = (
             setIsConnecting(true)
             try {
                 await proposal.approve(addresses)
-                // Firebase params are scalars, so a session spanning chains logs once per chain.
-                const evmGrant = evmAccount ? [evmAccount] : []
-                const grantedOn = (chainId: ChainId) =>
-                    evmChainIds.includes(chainId)
-                        ? evmGrant
-                        : selectedOtherAccounts
-                const grantedCount = new Set([
-                    ...selectedOtherAccounts.map(({ id }) => id),
-                    ...(evmAccount ? [evmAccount.id] : []),
-                ]).size
-                for (const { chainId, address } of approvedChainsOf(
-                    grantedOn,
-                    accounts,
-                    proposal.requested.chains,
-                    { chainId: fallbackChainId, address: addresses[0] },
-                )) {
-                    trackEvent(WalletConnectEvent.SessionApproved, {
-                        [AnalyticsMetadataKey.DappName]: proposal.peer.name,
-                        [AnalyticsMetadataKey.DappUrl]: proposal.peer.url ?? '',
-                        [AnalyticsMetadataKey.AccountAddress]: address,
-                        [AnalyticsMetadataKey.TotalAccount]: grantedCount,
-                        [AnalyticsMetadataKey.ChainId]: chainId,
-                    })
-                }
+                trackResult('approved')
             } catch (error) {
+                trackResult('failed')
                 logger.error('Failed to approve a connection proposal', {
                     error,
                 })
@@ -472,19 +424,15 @@ export const useConnectionApprovalView = (
         }
     }, [
         proposal,
-        accounts,
         grantedAddresses,
         canConnect,
-        evmChainIds,
-        evmAccount,
-        selectedOtherAccounts,
         isApprovalAllowed,
         confirmQuantumDappUsage,
         rejectProposal,
+        trackResult,
         errorToast,
         showError,
         t,
-        fallbackChainId,
     ])
 
     // dApp-asserted and not yet approved: gated to https:// before the WebView.

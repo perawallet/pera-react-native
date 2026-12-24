@@ -32,7 +32,6 @@ import {
 } from '@perawallet/wallet-core-card'
 import { type I18nKey, i18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Optional, Maybe } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardErrorToast,
     useCardOnboardingRouter,
@@ -43,6 +42,7 @@ import {
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 const MAX_INCOME_COUNTRIES = 3
@@ -361,9 +361,11 @@ export const useCardOnboardingAdditionalDetailsScreen =
                     estimatedAnnualIncome: values.estimatedAnnualIncome,
                     incomeCountries: values.incomeCountries,
                 })
+                cardFunnel.step('additional_details')
                 goToNextStep({ phase, localStep: OnboardingStep.Address })
             } catch (error) {
                 const apiError = await getCardApiError(error)
+                cardFunnel.failed('additional_details', error, apiError)
                 if (apiError.status === SERVICE_UNAVAILABLE_STATUS) {
                     errorToast(
                         t('peraCard.additional_details.unavailable_title'),
@@ -376,7 +378,6 @@ export const useCardOnboardingAdditionalDetailsScreen =
         })
 
         const handleConfirm = () => {
-            trackEvent(CardEvent.CreateAdditionalDetailsContinue)
             void submitForm()
         }
 

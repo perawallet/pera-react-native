@@ -37,6 +37,7 @@ import {
 import {
     useFeeConfig,
     useMinFeeForSender,
+    SignRequestProposedError,
     UserRejectedSigningError,
 } from '@perawallet/wallet-core-signing'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -202,6 +203,10 @@ export const useRemoveAssetsScreen = (): UseRemoveAssetsScreenResult => {
             })
             handleAfterRemove()
         } catch (err) {
+            if (err instanceof SignRequestProposedError) {
+                setSelectedAssetIds(new Set())
+                return
+            }
             if (err instanceof UserRejectedSigningError) {
                 // User dismissed the LedgerSigningContent sheet — sheet already went away; no toast.
                 return

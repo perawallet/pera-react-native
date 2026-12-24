@@ -28,7 +28,6 @@ const mocks = vi.hoisted(() => ({
     showError: vi.fn(),
     showToast: vi.fn(),
     copyToClipboard: vi.fn(),
-    trackEvent: vi.fn(),
     launchRestorePassphrase: vi.fn(),
     receiveOff: new Set<string>(),
 }))
@@ -99,12 +98,6 @@ vi.mock('@hooks/useLanguage', () => ({
         t: (key: string, options?: { network?: string }) =>
             options?.network ? `${key}:${options.network}` : key,
     }),
-}))
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    ...(await vi.importActual<object>('@analytics/events/metadata-keys')),
-    trackEvent: mocks.trackEvent,
 }))
 
 vi.mock('@components/core', () => ({
@@ -426,7 +419,6 @@ describe('useAccountNetworks', () => {
             result.current.handleCopyAddress('algorand' as ChainId)
         })
 
-        expect(mocks.trackEvent).toHaveBeenCalled()
         expect(mocks.copyToClipboard).toHaveBeenCalledWith('ALGOADDR')
         expect(onClose).toHaveBeenCalled()
     })

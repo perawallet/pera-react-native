@@ -29,6 +29,7 @@ import {
     approvalWarningOf,
     decodeEvmStandardCall,
     isEvmApprovalCall,
+    readEvmApprovalCall,
     standardCallSummary,
 } from '../standard-calls'
 import { SENDER } from './fixtures'
@@ -276,6 +277,94 @@ describe('decodeEvmStandardCall', () => {
 
             expect(decodeEvmStandardCall(call(TOKEN, data))).toBeUndefined()
         })
+    })
+})
+
+describe('readEvmApprovalCall', () => {
+    const UNLIMITED = approveData(maxUint256)
+    const GRANT_ALL = setApprovalForAllData(true)
+    const INCREASE = encodeFunctionData({
+        abi: ALLOWANCE_ABI,
+        functionName: 'increaseAllowance',
+        args: [SPENDER, maxUint256],
+    })
+    const withDirtyAddress = (data: Hex): Hex =>
+        `${data.slice(0, 10)}${'ff'.repeat(12)}${data.slice(34)}` as Hex
+
+    const encodings: [string, (data: Hex) => Hex][] = [
+        ['the standard encoding', data => data],
+        ['a trailing byte', data => concat([data, '0x00'])],
+        ['trailing words', data => concat([data, `0x${'ab'.repeat(64)}`])],
+        ['non-zero upper address bytes', withDirtyAddress],
+        [
+            'both at once',
+            data => concat([withDirtyAddress(data), '0xdeadbeef']),
+        ],
+        ['uppercase hex', data => `0x${data.slice(2).toUpperCase()}`],
+    ]
+
+    it.each(encodings)('reads every approval method with %s', (_, encode) => {
+        const value = new Decimal(maxUint256.toString())
+
+        expect(readEvmApprovalCall(call(TOKEN, encode(UNLIMITED)))).toEqual({
+            kind: 'approve',
+            contract: TOKEN,
+            spender: SPENDER,
+            value,
+        })
+        expect(readEvmApprovalCall(call(TOKEN, encode(INCREASE)))).toEqual({
+            kind: 'increase-allowance',
+            contract: TOKEN,
+            spender: SPENDER,
+            value,
+        })
+        expect(readEvmApprovalCall(call(NFT, encode(GRANT_ALL)))).toEqual({
+            kind: 'set-approval-for-all',
+            contract: NFT,
+            operator: SPENDER,
+            isApproved: true,
+        })
+    })
+
+    it('reads any non-zero bool word as a grant', () => {
+        const data = concat([
+            GRANT_ALL.slice(0, 74) as Hex,
+            `0x${'2'.padEnd(64, '0')}`,
+        ])
+
+        expect(readEvmApprovalCall(call(NFT, data))).toMatchObject({
+            operator: SPENDER,
+            isApproved: true,
+        })
+    })
+
+    it('reads missing argument bytes as zeros', () => {
+        const data = UNLIMITED.slice(0, -2) as Hex
+
+        expect(readEvmApprovalCall(call(TOKEN, data))).toMatchObject({
+            spender: SPENDER,
+            value: new Decimal((maxUint256 - 255n).toString()),
+        })
+    })
+
+    it.each([
+        [
+            'a transfer',
+            call(
+                TOKEN,
+                encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: 'transfer',
+                    args: [SPENDER, 1n],
+                }),
+            ),
+        ],
+        ['no contract', call(undefined, UNLIMITED)],
+        ['an unknown selector', call(TOKEN, '0xdeadbeef')],
+        ['calldata shorter than a selector', call(TOKEN, '0x0951')],
+        ['no calldata', call(TOKEN, '0x')],
+    ])('reads nothing from %s', (_, input) => {
+        expect(readEvmApprovalCall(input)).toBeUndefined()
     })
 })
 

@@ -19,6 +19,12 @@ import {
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useImportSelectAddressesScreen } from '../useImportSelectAddressesScreen'
 
+const mockFunnel = vi.hoisted(() => ({
+    added: vi.fn(),
+    failed: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({ accountFunnel: mockFunnel }))
+
 const {
     mockReplace,
     mockGoBack,
@@ -871,6 +877,11 @@ describe('useImportSelectAddressesScreen - failure reporting', () => {
         )
         expect(mockExitFailedAccountFlow).toHaveBeenCalled()
         expect(mockExitAccountFlow).not.toHaveBeenCalled()
+        expect(mockFunnel.added).not.toHaveBeenCalled()
+        expect(mockFunnel.failed).toHaveBeenCalledExactlyOnceWith(
+            'import_phrase',
+            expect.any(Error),
+        )
     })
 
     test('does not report a failed import when a post-commit step throws', async () => {
@@ -886,5 +897,7 @@ describe('useImportSelectAddressesScreen - failure reporting', () => {
         expect(mockErrorToast).not.toHaveBeenCalled()
         expect(mockExitAccountFlow).toHaveBeenCalled()
         expect(mockExitFailedAccountFlow).not.toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledTimes(1)
+        expect(mockFunnel.failed).not.toHaveBeenCalled()
     })
 })

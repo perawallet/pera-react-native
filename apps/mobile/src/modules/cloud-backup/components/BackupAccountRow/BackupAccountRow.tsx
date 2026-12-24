@@ -23,10 +23,7 @@ import {
     type BackupItemKind,
     type CachedRecordChain,
 } from '@perawallet/wallet-core-backup'
-import {
-    truncateAlgorandAddress,
-    type Nullable,
-} from '@perawallet/wallet-core-shared'
+import { truncateMiddle, type Nullable } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     PWIcon,
@@ -103,7 +100,7 @@ export const BackupAccountRow = ({
                               account,
                               accountChainIdOf(account, registeredChainIds),
                           )
-                        : truncateAlgorandAddress(address)}
+                        : truncateMiddle(address)}
                 </PWText>
                 <PWIcon
                     name={isBackedUp ? 'cloud-check' : 'cloud-off'}

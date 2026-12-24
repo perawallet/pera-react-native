@@ -12,6 +12,8 @@
 
 // @vitest-environment node
 
+import 'fake-indexeddb/auto'
+import { createIndexedDBDriver } from '@algorandfoundation/keystore-web'
 import { describe, expect, test } from 'vitest'
 import {
     discardUnreadableMasterKey,
@@ -19,6 +21,7 @@ import {
     hasSealedMaterial,
     isMasterKeyReadError,
     readMasterKeyStatus,
+    readSharedKeys,
     runPasskeyCredentialSplit,
     writePasskeyCredential,
 } from '../maintenance.web'
@@ -46,6 +49,22 @@ describe('maintenance (web)', () => {
     test('never discards a master key or classifies an error as a key read', async () => {
         await expect(discardUnreadableMasterKey()).resolves.toBe(false)
         expect(isMasterKeyReadError(new Error('boom'))).toBe(false)
+    })
+
+    test('reads the keys another page has written since, with the wallet locked', async () => {
+        await expect(readSharedKeys()).resolves.toEqual([])
+        const otherPage = createIndexedDBDriver({
+            host: globalThis.crypto.subtle,
+            masterKey: () => Promise.reject(new Error('locked')),
+        })
+        await otherPage.ready
+        const key = { id: 'k1', type: 'ed25519', algorithm: 'EdDSA' }
+
+        await otherPage.putMeta(key as never)
+        await expect(readSharedKeys()).resolves.toEqual([key])
+
+        await otherPage.remove('k1')
+        await expect(readSharedKeys()).resolves.toEqual([])
     })
 
     test('refuses to write a native passkey credential', async () => {

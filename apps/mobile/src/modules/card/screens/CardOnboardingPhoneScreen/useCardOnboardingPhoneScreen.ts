@@ -32,6 +32,7 @@ import { useToast } from '@hooks/useToast'
 import { useLanguage } from '@hooks/useLanguage'
 
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 
 export type UseCardOnboardingPhoneScreenResult = {
@@ -129,6 +130,7 @@ export const useCardOnboardingPhoneScreen =
                         phoneNumber,
                         contactVerificationId,
                     })
+                    cardFunnel.step('phone')
                     setPhone({ phoneCountryCode, phoneNumber })
                     navigation.navigate('CardOnboardingPhoneVerify')
                 } catch (error) {
@@ -137,6 +139,7 @@ export const useCardOnboardingPhoneScreen =
                     // own message so the real reason shows; fall back to a
                     // localized string when the response carries none.
                     const apiError = await getCardApiError(error)
+                    cardFunnel.failed('phone', error, apiError)
                     if (isConflictError(apiError)) {
                         setError('phoneNumber', {
                             type: 'server',

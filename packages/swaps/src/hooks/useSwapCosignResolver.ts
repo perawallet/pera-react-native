@@ -44,6 +44,7 @@ import {
     useHandoffResolver,
     type TerminalHandoffOutcome,
 } from '@perawallet/wallet-core-signing'
+import { swapFunnel } from '../analytics'
 import { reportSwapOrder } from '../api'
 import { submitCosignedSwapGroup, swapChainAdapters } from '../chain-adapter'
 import type { SwapHandoffRecord, SwapOrderReport } from '../models'
@@ -99,6 +100,19 @@ export const settleCosignAttempt = async (
 
     for (const record of matching) {
         if (status === 'confirmed') {
+            // One landed group of several is not a completed swap, and a group
+            // that was never sent is missing from the recorded ids.
+            const sentTxIds = record.submission?.txIds ?? []
+            const plannedCount = record.plan.reduce(
+                (count, group) => count + group.slots.length,
+                0,
+            )
+            if (
+                sentTxIds.length === plannedCount &&
+                sentTxIds.every(id => settledTxIds.has(id))
+            ) {
+                swapFunnel.lateCompleted(record.swapIdStr)
+            }
             await runBestEffort(
                 () =>
                     deps.markConfirmed({
@@ -124,6 +138,7 @@ export const settleCosignAttempt = async (
                 )
             }
         } else {
+            swapFunnel.lateFailed(record.swapIdStr, 'submission', 'reverted')
             // The poll detail isn't available at settle time, so the proposer
             // address needed to decline can't be derived — skip the decline
             // rather than cancelling with an incomplete payload.

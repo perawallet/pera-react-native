@@ -35,7 +35,12 @@ export interface AddressCodec {
      * name or account search could mean.
      */
     addressShape(input: string): AddressShape
-    /** Only defined for input that passes `isValid`. */
+    /**
+     * The one canonical spelling. Every letter case the format reads as the
+     * same address gives it, which is how `addressKeyOf` tells that case is
+     * noise. Never throws: input not shaped like the chain's addresses comes
+     * back unchanged. The result is valid only if the input was that address.
+     */
     normalize(address: string): string
     /**
      * The only valid address equality: string comparison breaks on checksum
@@ -69,3 +74,39 @@ export const truncateAddressOn = (chainId: ChainId, address: string): string =>
     addressCodecs.has(chainId)
         ? addressCodecs.get(chainId).truncate(address)
         : address
+
+const isLetterCaseNoise = (codec: AddressCodec, address: string): boolean =>
+    codec.normalize(address.toLowerCase()) ===
+    codec.normalize(address.toUpperCase())
+
+/**
+ * The key for a record that names no chain, so every codec is asked in turn and
+ * the first to accept the address decides. Lowercase where letter case is noise
+ * (the form already on disk), else the canonical spelling. An address no codec
+ * accepts is keyed as given.
+ */
+export const addressKeyOf = (address: string): string => {
+    for (const codec of addressCodecs.list()) {
+        const normalized = codec.normalize(address)
+        if (!codec.isValid(normalized)) continue
+        return isLetterCaseNoise(codec, normalized)
+            ? normalized.toLowerCase()
+            : normalized
+    }
+    return address
+}
+
+/**
+ * Where `fragment` starts in `address` as given, or -1. A codec can't normalize
+ * a part of an address, so it only decides whether case counts. It does on a
+ * chain with no codec.
+ */
+export const addressMatchIndex = (
+    chainId: ChainId,
+    address: string,
+    fragment: string,
+): number =>
+    addressCodecs.has(chainId) &&
+    isLetterCaseNoise(addressCodecs.get(chainId), address)
+        ? address.toLowerCase().indexOf(fragment.toLowerCase())
+        : address.indexOf(fragment)

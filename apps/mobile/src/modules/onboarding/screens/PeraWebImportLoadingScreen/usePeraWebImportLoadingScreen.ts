@@ -19,7 +19,10 @@ import {
     PeraWebImportErrorReason,
     usePeraWebAccountImport,
 } from '@perawallet/wallet-core-backup'
-import { DuplicateAccountError } from '@perawallet/wallet-core-accounts'
+import {
+    getAllAccounts,
+    DuplicateAccountError,
+} from '@perawallet/wallet-core-accounts'
 import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
@@ -29,6 +32,7 @@ import { useCapability } from '@hooks/useCapability'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { usePeraWebImportFlowStore } from '@modules/onboarding/hooks'
+import { accountFunnel } from '@utils/accountFunnel'
 
 export type PeraWebImportReviewAccount = {
     address: string
@@ -129,6 +133,8 @@ export const usePeraWebImportLoadingScreen =
         const importAll = useCallback(async () => {
             const accounts =
                 usePeraWebImportFlowStore.getState().payload?.accounts ?? []
+            const before = getAllAccounts()
+            let firstError: unknown
             let imported = 0
             let skipped = 0
             let failed = 0
@@ -150,6 +156,7 @@ export const usePeraWebImportLoadingScreen =
                             error,
                         })
                         failed++
+                        firstError ??= error
                     }
                 } finally {
                     zeroBytes(account.privateKey)
@@ -157,6 +164,14 @@ export const usePeraWebImportLoadingScreen =
                 }
             }
 
+            accountFunnel.added('import_web', ALGORAND_CHAIN_ID, before)
+            if (imported === 0 && failed > 0) {
+                accountFunnel.failed(
+                    'import_web',
+                    firstError,
+                    firstError === undefined ? 'cancelled' : undefined,
+                )
+            }
             if (unmountedRef.current) return
             // The result screen only needs the counts (route params), so no
             // decrypted material outlives this point.
@@ -213,6 +228,7 @@ export const usePeraWebImportLoadingScreen =
                 } catch (error) {
                     if (cancelledRef.current) return
                     logger.error('Pera Web backup fetch failed', { error })
+                    accountFunnel.failed('import_web', error)
                     errorToastRef.current(
                         tRef.current(
                             'onboarding.pera_web_import.loading.fetch_failed_title',
@@ -238,6 +254,7 @@ export const usePeraWebImportLoadingScreen =
                 } catch (error) {
                     if (cancelledRef.current) return
                     logger.error('Pera Web payload decrypt failed', { error })
+                    accountFunnel.failed('import_web', error, 'invalid')
                     const reason =
                         error instanceof PeraWebImportError
                             ? error.reason

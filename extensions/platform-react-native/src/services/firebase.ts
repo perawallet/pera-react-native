@@ -585,11 +585,8 @@ export class RNFirebaseService
     }
 
     setCollectionEnabled(isEnabled: boolean): void {
-        const isWithdrawal = this.isAnalyticsCollectionEnabled && !isEnabled
         this.isAnalyticsCollectionEnabled = isEnabled
-        if (!this.analytics) return
-        this.applyAnalyticsConsent(this.analytics)
-        if (isWithdrawal) void resetAnalyticsData(this.analytics)
+        if (this.analytics) this.applyAnalyticsConsent(this.analytics)
     }
 
     // firebase.json keeps collection off and every consent type denied at
@@ -597,12 +594,28 @@ export class RNFirebaseService
     // denied regardless, since the app serves no ads.
     private applyAnalyticsConsent(analytics: Analytics): void {
         const isEnabled = this.isAnalyticsCollectionEnabled
-        void setConsent(analytics, {
+        const consent = {
             analytics_storage: isEnabled,
             ad_storage: false,
             ad_user_data: false,
             ad_personalization: false,
-        })
-        void setAnalyticsCollectionEnabled(analytics, isEnabled)
+        }
+        const steps = isEnabled
+            ? [
+                  setConsent(analytics, consent),
+                  setAnalyticsCollectionEnabled(analytics, true),
+              ]
+            : [
+                  // Collection first: denying storage while it is still on
+                  // lets the SDK send a ping without an id.
+                  setAnalyticsCollectionEnabled(analytics, false),
+                  setConsent(analytics, consent),
+                  // On every start without consent, not only on withdrawal: a
+                  // reset cut short would link the next wallet to this one.
+                  resetAnalyticsData(analytics),
+              ]
+        Promise.all(steps).catch((error: unknown) =>
+            logger.warn('[analytics] Failed to apply consent', { error }),
+        )
     }
 }

@@ -15,7 +15,7 @@ import { type IconName, PWIcon } from '@components/core'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useTheme } from '@rneui/themed'
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
-import { trackEvent } from '@analytics'
+import { clearEntryPoint, setEntryPoint } from '@perawallet/wallet-core-device'
 import { isAndroid } from '@utils/platform'
 import { screenListeners } from './listeners'
 import { TabLabel } from '@components/TabLabel'
@@ -35,6 +35,12 @@ const TAB_LABEL_KEYS: Record<string, I18nKey> = {
     Swap: i18nKey('tabbar.swap'),
     Fund: i18nKey('tabbar.fund'),
     Menu: i18nKey('tabbar.menu'),
+}
+
+const handleTabPress = (tab: keyof TabBarStackParamList) => {
+    if (tab === 'Swap') setEntryPoint('swap', 'tab')
+    else if (tab === 'Fund') setEntryPoint('fund', 'tab')
+    else clearEntryPoint()
 }
 
 const TabBarStack = createBottomTabNavigator<TabBarStackParamList>()
@@ -114,7 +120,7 @@ export const TabBarStackNavigator = () => {
                             layout={descriptor.layout}
                             options={descriptor.options}
                             listeners={{
-                                tabPress: () => trackEvent(descriptor.event),
+                                tabPress: () => handleTabPress(descriptor.name),
                             }}
                         />
                     ))}

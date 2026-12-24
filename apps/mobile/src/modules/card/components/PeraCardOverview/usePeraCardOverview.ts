@@ -24,13 +24,12 @@ import {
     useSelectedAccountId,
 } from '@perawallet/wallet-core-accounts'
 import { useNativeAsset } from '@perawallet/wallet-core-assets'
-import { trackEvent, CardEvent } from '@analytics'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSwapScope, useSwapsStore } from '@perawallet/wallet-core-swaps'
 import { useCanFundAccount } from '@modules/onramp'
 import { useCardScope } from '../../hooks/useCardScope'
-import { CARD_WALLET_PRESENTATION } from '../../utils/cardWalletPresentation'
 import {
     useCardEscrowBalance,
     useCardFundingAccount,
@@ -165,12 +164,10 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     const withdrawState = withdrawStateOf()
 
     const onAddFunds = useCallback(() => {
-        trackEvent(CardEvent.HomeAddFunds)
         navigation.navigate('CardAddFunds')
     }, [navigation])
 
     const onWithdraw = useCallback(() => {
-        trackEvent(CardEvent.HomeWithdraw)
         // One request at a time: while one is open the button leads to it.
         navigation.navigate(
             pendingWithdrawal === null ? 'CardWithdraw' : 'CardWithdrawStatus',
@@ -179,13 +176,13 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
 
     const onFundLinkedAccount = useCallback(() => {
         if (fundingAccount === null || !canFundLinkedAccount) return
-        trackEvent(CardEvent.HomeGetUsdc)
         // Fund works on the selected account and Swap on its own, so point both
         // at the linked one, Home first, or the USDC lands wherever the user
         // last was.
         setSelectedAccountId(fundingAccount.id)
         if (canSwapToUsdc) {
             setSwapAccountId(fundingAccount.id)
+            setEntryPoint('swap', 'card')
             navigation.navigate('TabBar', {
                 screen: 'Swap',
                 params: {
@@ -200,6 +197,7 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
             })
             return
         }
+        setEntryPoint('fund', 'card')
         navigation.navigate('TabBar', {
             screen: 'Fund',
             params: {
@@ -220,7 +218,6 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
     ])
 
     const onShowAllTransactions = useCallback(() => {
-        trackEvent(CardEvent.HomeShowAll)
         navigation.navigate('CardTransactions')
     }, [navigation])
 
@@ -233,7 +230,6 @@ export const usePeraCardOverview = (): UsePeraCardOverviewResult => {
 
     const onCreditPress = useCallback(
         (kind: CardWalletKind) => {
-            trackEvent(CARD_WALLET_PRESENTATION[kind].homeEvent)
             navigation.navigate('CardWalletBalance', { kind })
         },
         [navigation],

@@ -12,7 +12,6 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useDiscoverFavoritesStore } from '../../../store/useDiscoverFavoritesStore'
 import type { DiscoverDapp } from '../../../types'
 import { useRearrangeFavoritesSheet } from '../useRearrangeFavoritesSheet'
@@ -21,10 +20,6 @@ const dismiss = vi.fn()
 vi.mock('@modules/bottom-sheet', async () => ({
     ...(await vi.importActual('@modules/bottom-sheet')),
     useBottomSheetResult: () => ({ resolve: vi.fn(), dismiss }),
-}))
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual('@analytics')),
-    trackEvent: vi.fn(),
 }))
 
 const A = 'https://a.io'
@@ -63,10 +58,6 @@ describe('useRearrangeFavoritesSheet', () => {
 
         expect(recent()).toEqual([A, C, B])
         expect(dismiss).toHaveBeenCalled()
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.FavoritesRearrange,
-            { removed_count: 0 },
-        )
     })
 
     it('remove then cancel changes nothing', () => {
@@ -87,10 +78,6 @@ describe('useRearrangeFavoritesSheet', () => {
         act(() => result.current.apply())
 
         expect(store().isFavorite(B)).toBe(false)
-        expect(trackEvent).toHaveBeenCalledWith(
-            DiscoverEvent.FavoritesRearrange,
-            { removed_count: 1 },
-        )
     })
 
     it('keeps a favorite added while the sheet is open', () => {
@@ -110,7 +97,6 @@ describe('useRearrangeFavoritesSheet', () => {
         act(() => result.current.apply())
         act(() => result.current.apply())
 
-        expect(trackEvent).toHaveBeenCalledTimes(1)
         expect(dismiss).toHaveBeenCalledTimes(1)
     })
 
@@ -136,6 +122,5 @@ describe('useRearrangeFavoritesSheet', () => {
         act(() => result.current.reorder([B, A, C]))
 
         expect(recent()).toEqual([C, B, A])
-        expect(trackEvent).not.toHaveBeenCalled()
     })
 })

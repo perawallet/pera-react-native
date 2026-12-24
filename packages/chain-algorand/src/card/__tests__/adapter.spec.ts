@@ -148,6 +148,24 @@ describe('algorandCardAdapter chain reads', () => {
         )
     })
 
+    it('names a pool rejection as definite, and leaves any other wait failure as it is', async () => {
+        waitForTransactionConfirmation.mockRejectedValueOnce(
+            new Error('Transaction Rejected: overspend'),
+        )
+        await expect(
+            adapter.awaitConfirmation(TESTNET, 'TX1'),
+        ).rejects.toMatchObject({
+            classification: 'rejected-by-node',
+            txIds: ['TX1'],
+        })
+
+        const timeout = new Error('Transaction not confirmed after 10 rounds')
+        waitForTransactionConfirmation.mockRejectedValueOnce(timeout)
+        await expect(adapter.awaitConfirmation(TESTNET, 'TX1')).rejects.toBe(
+            timeout,
+        )
+    })
+
     it('settles in the network USDC, and has none without a deployment', () => {
         expect(adapter.settlementAsset(MAINNET)).toBe('31566704')
         expect(adapter.settlementAsset(TESTNET)).toBe('10458941')

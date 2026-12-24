@@ -197,46 +197,5 @@ export const keyDerivationContractTests = (
                 ).rejects.toThrow()
             },
         )
-
-        it('discovers nothing when no address has activity', async () => {
-            await expect(
-                makeDerivation().discover(
-                    createKeyStore(),
-                    SEED,
-                    async () => false,
-                    deriveOpts,
-                ),
-            ).resolves.toEqual([])
-        })
-
-        it('discovers only active addresses, each re-derivable from its coordinates', async () => {
-            const derivation = makeDerivation()
-            const active = await derivation.deriveAccount(
-                createKeyStore(),
-                SEED,
-                0,
-                0,
-                deriveOpts,
-            )
-
-            const found = await derivation.discover(
-                createKeyStore(),
-                SEED,
-                async address => codec.areEqual(address, active.address),
-                deriveOpts,
-            )
-
-            expect(found.map(c => c.address)).toEqual([active.address])
-            const [candidate] = found
-            const rederived = await derivation.deriveAccount(
-                createKeyStore(),
-                SEED,
-                candidate.account,
-                candidate.keyIndex,
-                deriveOpts,
-            )
-            expect(rederived.address).toBe(candidate.address)
-            expect(rederived.keyPairId).toBe(candidate.keyPairId)
-        })
     })
 }

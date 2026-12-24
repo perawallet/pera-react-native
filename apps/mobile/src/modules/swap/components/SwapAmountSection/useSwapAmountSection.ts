@@ -43,7 +43,6 @@ type UseSwapAmountSectionParams = {
     amount: Nullable<Decimal>
     onAmountChange?: (amount: Nullable<Decimal>) => void
     /** Called when the pay amount gains focus. */
-    onAmountFocus?: () => void
     isLocalCurrencyInput?: boolean
     fiatToAsset?: (fiat: Nullable<Decimal>) => Nullable<Decimal>
     assetToFiat?: (asset: Nullable<Decimal>) => Nullable<Decimal>
@@ -128,7 +127,6 @@ export const useSwapAmountSection = ({
     assetId,
     amount,
     onAmountChange,
-    onAmountFocus,
     isLocalCurrencyInput = false,
     fiatToAsset,
     assetToFiat,
@@ -223,11 +221,8 @@ export const useSwapAmountSection = ({
     const hasPositiveAmount = amount !== null && amount.greaterThan(0)
 
     const handleFocus = useCallback(() => {
-        if (isPay) {
-            onAmountFocus?.()
-        }
         setIsFocused(true)
-    }, [isPay, onAmountFocus])
+    }, [])
     const handleBlur = useCallback(() => setIsFocused(false), [])
 
     const handleTextChange = useCallback(

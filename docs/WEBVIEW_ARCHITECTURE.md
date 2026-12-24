@@ -37,9 +37,19 @@ sent `version=5` as a query param; RN does not) and not off the injected
 - `requireSecure` guard: guarded methods run only while the webview's
   current origin matches `config.discoverBaseUrl` (re-checked on every
   navigation). Otherwise the page gets `-32001 Unauthorized`.
+- Page origin: the title bar's host and the trust given to links and pushed
+  notifications need the loaded page and the latest navigation to agree on the
+  origin. While they differ the title bar says "Unknown site" and nothing is
+  trusted, because neither platform reports an abandoned navigation. iOS does
+  not report a commit either, so there the page stays unnamed and untrusted
+  until one finishes loading, also after a download link to another origin.
 - Bridge token: a per-load secret is stamped onto every message by the
   main-frame-only injected script. Unstamped (subframe or forged) messages are
   dropped before dispatch.
+- No camera, microphone or location for a page on Android: the
+  `react-native-webview` patch refuses the request, because the library has no
+  per-site prompt there. iOS prompts per site. Flows that need the camera, such
+  as identity checks, open in the system browser. File uploads still work.
 - No TLS pinning on the webview. The app's pins cover only the Pera API and
   node hosts (see [Security: TLS pinning](SECURITY.md#tls-pinning)), which the
   webview never loads. Pinning the pages it does load was considered and deferred:
@@ -64,7 +74,7 @@ sent `version=5` as a query param; RN does not) and not off the injected
 | `getDeviceId`               | none                                                                    | action message `{ action: 'getDeviceId', payload: <id> }`, not a JSON-RPC result                                                        | yes           |
 | `getPublicSettings`         | none                                                                    | `{ theme, network, currency, language }`; `language` is the app locale, see below                                                       | no            |
 | `onBackPressed`             | none                                                                    | none; host handles back navigation                                                                                                      | no            |
-| `logAnalyticsEvent`         | `{ name, payload }`                                                     | none; forwarded to the analytics provider                                                                                               | yes           |
+| `logAnalyticsEvent`         | `{ name, payload }`                                                     | none; accepted and ignored                                                                                                              | yes           |
 | `closeWebView`              | none                                                                    | none; closes the hosting webview                                                                                                        | no            |
 | `requestTransactionSigning` | `{ txns, opts?, metadata }`, `txns` being ARC-0001 wallet transactions  | `(base64 \| null)[]` after user approval; rejections and errors as JSON-RPC errors                                                      | yes           |
 | `requestDataSigning`        | ARC-60 wire payload (`StdSigData` + `metadata`) or `{ data, metadata }` | `base64[]` signatures after user approval                                                                                               | yes           |
@@ -114,11 +124,12 @@ goes through WalletConnect only. They are deliberate additions, gated by:
 
 ## Unknown / legacy methods
 
-Anything outside the inventory gets `-32601 MethodNotFound`, plus:
+Anything outside the inventory gets `-32601 MethodNotFound`, plus a
+`console.warn` in dev builds.
 
-- a `webview_bridge_method_not_found` analytics event (method name + source
-  URL) so contract drift is observable in the field, and
-- a `console.warn` in dev builds.
+`logAnalyticsEvent` is answered but not forwarded: a page could name any event
+and put an address or a link in its payload, which the app's own catalog
+(`packages/device/src/analytics`) exists to prevent.
 
 The legacy `peraMobileInterface` native-routing methods
 (`pushTokenDetailScreen`, `handleTokenDetailActionButtonClick`,

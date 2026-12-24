@@ -35,7 +35,7 @@ import {
     deviceIdOriginFor,
     useDeviceStore,
 } from '../store'
-import { logEvent } from '../analytics'
+import { logEvent } from '../analytics/log'
 import {
     isOnV3DevicesApi,
     registerDevice as registerDeviceEndpoint,

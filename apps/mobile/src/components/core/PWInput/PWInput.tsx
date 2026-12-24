@@ -173,14 +173,9 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
         // input is laid out, and only tracked when `adjustsFontSizeToFit` is on.
         const [measuredWidth, setMeasuredWidth] = useState(0)
 
-        const resolvedMinimumFontScale =
-            minimumFontScale ??
-            (adjustsFontSizeToFit ? DEFAULT_MINIMUM_FONT_SCALE : undefined)
-
-        // RN ignores `adjustsFontSizeToFit` on <TextInput> (it only works on
-        // <Text>), so emulate it: measure the field and scale the font down to
-        // keep the value on one line. The field width is layout-driven, not
-        // content-driven, so shrinking the font won't re-trigger layout.
+        // Don't forward the font-fit props: Android RN resizes the shared
+        // measurement text in place (can crash another thread) and draws no
+        // smaller. Fitting here can't loop, as the field width is layout-driven.
         const handleLayout = useCallback((event: LayoutChangeEvent) => {
             setMeasuredWidth(event.nativeEvent.layout.width)
         }, [])
@@ -190,8 +185,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                   text: props.value ?? '',
                   availableWidth: measuredWidth,
                   baseFontSize: getTypography(theme, variant).fontSize ?? 0,
-                  minFontScale:
-                      resolvedMinimumFontScale ?? DEFAULT_MINIMUM_FONT_SCALE,
+                  minFontScale: minimumFontScale ?? DEFAULT_MINIMUM_FONT_SCALE,
               })
             : undefined
 
@@ -270,11 +264,7 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                 errorProps={testID ? { testID: `${testID}-error` } : undefined}
                 numberOfLines={numberOfLines}
                 onLayout={adjustsFontSizeToFit ? handleLayout : undefined}
-                {...{
-                    adjustsFontSizeToFit,
-                    minimumFontScale: resolvedMinimumFontScale,
-                    maxFontSizeMultiplier: MAX_FONT_SIZE_MULTIPLIER,
-                }}
+                maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
                 containerStyle={[styles.container, containerStyle]}
                 inputContainerStyle={[
                     styles.inputContainer,

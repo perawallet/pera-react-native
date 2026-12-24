@@ -57,6 +57,15 @@ vi.mock('@react-navigation/native', async () => {
     }
 })
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async () => {
     const actual = await vi.importActual<object>(
         '@perawallet/wallet-core-accounts',
@@ -64,6 +73,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     return {
         ...actual,
         useAllAccounts: () => mockUseAllAccounts(),
+        getAllAccounts: () => mockUseAllAccounts(),
         useSelectedAccountId: () => ({
             selectedAccountId: null,
             setSelectedAccountId: mockSetSelectedAccountId,
@@ -118,7 +128,6 @@ vi.mock('@perawallet/wallet-core-multisig', async () => {
 
 vi.mock('@perawallet/wallet-core-device', () => ({
     logEvent: vi.fn(),
-    createBaseLogger: vi.fn(() => vi.fn()),
     useDeploymentDeviceID: () => mockUseDeviceID(),
 }))
 
@@ -312,6 +321,27 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(result.current.isFinishDisabled).toBe(true)
     })
 
+    it('keeps an account added while the request was under way', async () => {
+        const added = {
+            chains: { algorand: { address: 'ADDED' } },
+            name: 'Added meanwhile',
+            custody: { kind: 'watch' },
+        } as WalletAccount
+        mockMutateAsync.mockImplementation(async () => {
+            mockUseAllAccounts.mockReturnValue([added])
+        })
+        const { result } = renderHook(() => useMultisigInvitationNameScreen())
+
+        await act(async () => {
+            await result.current.handleFinish()
+        })
+
+        expect(mockSetAccounts).toHaveBeenCalledWith([
+            added,
+            expect.objectContaining({ custody: { kind: 'multisig' } }),
+        ])
+    })
+
     it('handleFinish follows happy path: DELETE, setAccounts, select new account, play confetti, success toast, popToTop', async () => {
         const existing = [
             {
@@ -360,6 +390,11 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(mockSetShouldPlayConfetti).toHaveBeenCalledWith(true)
         expect(mockSuccessToast).toHaveBeenCalled()
         expect(mockPopToTop).toHaveBeenCalled()
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'import_shared',
+            'algorand',
+            expect.any(Array),
+        )
     })
 
     it('handleFinish refuses to persist (and does not consume the invitation) when the re-derived address does not match the claimed address', async () => {
@@ -381,6 +416,11 @@ describe('useMultisigInvitationNameScreen', () => {
         expect(mockErrorToast).toHaveBeenCalledWith(
             'multisig.import.address_mismatch_title',
             'multisig.import.address_mismatch_body',
+        )
+        expect(mockFunnel.failed).toHaveBeenLastCalledWith(
+            'import_shared',
+            null,
+            'invalid',
         )
         expect(mockMutateAsync).not.toHaveBeenCalled()
         expect(mockSetAccounts).not.toHaveBeenCalled()

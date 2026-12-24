@@ -35,13 +35,16 @@ const mocks = vi.hoisted(() => {
         }),
         initDecimalConfig: record('initDecimalConfig'),
         syncAnalyticsConsent: record('syncAnalyticsConsent'),
+        setLateResultsAllowed: () => undefined,
         preventAutoHideAsync: vi.fn(() => {
             calls.push('preventAutoHideAsync')
             return Promise.resolve(true)
         }),
+        Platform: { OS: 'ios' },
     }
 })
 
+vi.mock('react-native', () => ({ Platform: mocks.Platform }))
 vi.mock('../bottom-sheet-registrations', () => ({
     registerAppBottomSheets: mocks.registerAppBottomSheets,
 }))
@@ -58,6 +61,9 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: () => ({
         hardwareWalletRegistry: mocks.hardwareWalletRegistry,
     }),
+}))
+vi.mock('@perawallet/wallet-core-device', () => ({
+    setLateResultsAllowed: mocks.setLateResultsAllowed,
 }))
 vi.mock('@perawallet/wallet-core-settings', () => ({
     syncAnalyticsConsent: mocks.syncAnalyticsConsent,
@@ -78,6 +84,7 @@ describe('initRuntime (native)', () => {
     beforeEach(() => {
         mocks.calls.length = 0
         vi.clearAllMocks()
+        mocks.Platform.OS = 'ios'
     })
 
     it('has no effect until called, so the entry decides when startup runs', () => {
@@ -97,8 +104,19 @@ describe('initRuntime (native)', () => {
             'syncAnalyticsConsent',
             'preventAutoHideAsync',
         ])
+        expect(mocks.syncAnalyticsConsent).toHaveBeenCalledWith(
+            mocks.setLateResultsAllowed,
+        )
         expect(mocks.registerHardwareWalletTransports).toHaveBeenCalledWith(
             mocks.hardwareWalletRegistry,
         )
+    })
+
+    it('lets Android lift the splash at the first content instead of holding it', () => {
+        mocks.Platform.OS = 'android'
+
+        initRuntime()
+
+        expect(mocks.preventAutoHideAsync).not.toHaveBeenCalled()
     })
 })

@@ -72,7 +72,7 @@ describe('chainUiFor', () => {
     })
 
     it('returns an entry with no slots for a family nobody registered', () => {
-        const ui = chainUiFor('solana' as ChainFamily)
+        const ui = chainUiFor('unknown' as ChainFamily)
 
         expect(ui.transactionDetails).toBeUndefined()
         expect(ui.assetDetails).toBeUndefined()

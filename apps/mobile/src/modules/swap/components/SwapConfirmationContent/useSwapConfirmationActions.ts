@@ -22,50 +22,17 @@ import {
     type SwapExecutionStatus,
 } from '../../hooks/useSwapExecution'
 import {
-    trackEvent,
-    SwapEvent,
-    AnalyticsMetadataKey,
-    type RequiredEventPayloads,
-} from '@analytics'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
     scopeOfSwapAsset,
-    swapFeeOf,
     useEnsureSwapDestination,
     useSwapHistoryInvalidator,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
-import { logger, type Maybe } from '@perawallet/wallet-core-shared'
+import { logger } from '@perawallet/wallet-core-shared'
 import type { SwapConfirmationResult } from './SwapConfirmationContent'
-
-const buildSwapStatusPayload = (
-    quote: SwapQuote,
-    scope: ChainScope,
-): RequiredEventPayloads[SwapEvent.Failed] => {
-    const usd = (value: Maybe<string>) =>
-        value != null ? Number(value) : undefined
-    return {
-        [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        [AnalyticsMetadataKey.InputAsaId]: quote.assetIn.assetId,
-        [AnalyticsMetadataKey.InputAsaName]: quote.assetIn.unitName ?? '',
-        [AnalyticsMetadataKey.InputAmountAsAsa]:
-            quote.amountIn?.toNumber() ?? 0,
-        [AnalyticsMetadataKey.InputAmountAsUsd]: usd(quote.amountInUsdValue),
-        [AnalyticsMetadataKey.OutputAsaId]: quote.assetOut.assetId,
-        [AnalyticsMetadataKey.OutputAsaName]: quote.assetOut.unitName ?? '',
-        [AnalyticsMetadataKey.OutputAmountAsAsa]:
-            quote.amountOut?.toNumber() ?? 0,
-        [AnalyticsMetadataKey.OutputAmountAsUsd]: usd(quote.amountOutUsdValue),
-        [AnalyticsMetadataKey.SwapDate]: new Date().toISOString(),
-        [AnalyticsMetadataKey.SwapDateTimestamp]: Date.now(),
-        [AnalyticsMetadataKey.SwapAddress]: quote.request.sourceAddress,
-    }
-}
 
 const SUCCESS_DISPLAY_MS = 3000
 
 type UseSwapConfirmationActionsParams = {
-    scope: ChainScope
     quote: SwapQuote
     canChooseProvider: boolean
 }
@@ -77,7 +44,6 @@ type UseSwapConfirmationActionsResult = {
 }
 
 export const useSwapConfirmationActions = ({
-    scope,
     quote,
     canChooseProvider,
 }: UseSwapConfirmationActionsParams): UseSwapConfirmationActionsResult => {
@@ -102,9 +68,6 @@ export const useSwapConfirmationActions = ({
     const { execute, cancel, reset, status: swapStatus } = swapExecution
     const handleSlideConfirm = useCallback(async () => {
         if (inFlightRef.current || hasFinishedRef.current) return
-        trackEvent(SwapEvent.Confirm, {
-            [AnalyticsMetadataKey.ChainId]: scope.chainId,
-        })
         inFlightRef.current = true
         try {
             // A same-chain payout is readied by the source chain's own order
@@ -141,17 +104,6 @@ export const useSwapConfirmationActions = ({
                 // whatever was cached — across restarts, since the result is
                 // persisted.
                 invalidateSwapHistory()
-                trackEvent(SwapEvent.Completed, {
-                    ...buildSwapStatusPayload(quote, scope),
-                    [AnalyticsMetadataKey.PeraFeeAsAlgo]: swapFeeOf(
-                        quote,
-                        'pera',
-                    )?.amount.toNumber(),
-                    [AnalyticsMetadataKey.NetworkFeeAsAlgo]: swapFeeOf(
-                        quote,
-                        'network',
-                    )?.amount.toNumber(),
-                })
                 successCloseTimer.schedule(() => {
                     resolve({
                         kind: 'confirm',
@@ -188,7 +140,6 @@ export const useSwapConfirmationActions = ({
                 resolve({ kind: 'cancelled' })
                 return
             }
-            trackEvent(SwapEvent.Failed, buildSwapStatusPayload(quote, scope))
             resolve({
                 kind: 'error',
                 message: outcome.message,
@@ -198,7 +149,6 @@ export const useSwapConfirmationActions = ({
             inFlightRef.current = false
         }
     }, [
-        scope,
         quote,
         execute,
         ensureReceivable,

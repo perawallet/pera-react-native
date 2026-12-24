@@ -26,6 +26,7 @@ import { useErrorToast } from '@hooks/useErrorToast'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
+import { accountFunnel, type AccountMethod } from '@utils/accountFunnel'
 import type { PostCreateReturnTarget } from '../routes/types'
 
 // A key kind's create option can override it for its own keygen.
@@ -34,6 +35,7 @@ const DEFAULT_CREATING_TITLE_KEY = i18nKey(
 )
 
 export type RunCreateAccountOptions = {
+    method?: AccountMethod
     /** Where naming the account returns to; defaults to Home. */
     returnTo?: PostCreateReturnTarget
     /** The chain whose address names the account; defaults to the home chain. */
@@ -76,7 +78,13 @@ export const useRunCreateAccount = (): UseRunCreateAccountResult => {
         ) => {
             if (isRunningRef.current) return
             isRunningRef.current = true
-            const { returnTo, chainId, shouldOpenAddAccount } = options
+            const {
+                method = 'create',
+                returnTo,
+                chainId,
+                shouldOpenAddAccount,
+            } = options
+            accountFunnel.started(method)
             setCreatingTitleKey(titleKey)
             openCreatingAccount()
             void deferToNextCycle(async () => {
@@ -97,6 +105,7 @@ export const useRunCreateAccount = (): UseRunCreateAccountResult => {
                         navigation.push('NameAccount', params)
                     }
                 } catch (error) {
+                    accountFunnel.failed(method, error)
                     if (!isMounted()) return
                     showError(error, t('onboarding.create_account.error_title'))
                 } finally {

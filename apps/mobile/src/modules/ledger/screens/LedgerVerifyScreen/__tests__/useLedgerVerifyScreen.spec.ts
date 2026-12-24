@@ -22,6 +22,15 @@ import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
+}))
+
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
         await importOriginal<
@@ -131,6 +140,7 @@ vi.mock('@perawallet/wallet-core-ledger', async () => {
     return {
         verifyLedgerAddress: mockVerify,
         LedgerProviderNotFoundError: class extends Error {},
+        LedgerUserRejectedError: class extends Error {},
         LedgerAddressMismatchError: class extends Error {
             constructor(expected: string, actual: string) {
                 super(`expected ${expected} but got ${actual}`)
@@ -331,6 +341,9 @@ describe('useLedgerVerifyScreen', () => {
         expect(
             accounts.find(a => a.chains.algorand?.address === '!!bad'),
         ).toBeUndefined()
+        expect(mockFunnel.added).toHaveBeenCalledWith('hardware', 'algorand', [
+            expect.objectContaining({ custody: { kind: 'watch' } }),
+        ])
         expect(mockExit).toHaveBeenCalledTimes(1)
         expect(mockSetConfetti).toHaveBeenCalledWith(true)
     })
@@ -504,6 +517,8 @@ describe('useLedgerVerifyScreen', () => {
         expect(result.current.errorPreset).toBeTruthy()
         expect(result.current.areAllVerified).toBe(false)
         expect(result.current.verifiedIndices.size).toBe(0)
+        expect(mockFunnel.failed).toHaveBeenCalledTimes(1)
+        expect(mockFunnel.added).not.toHaveBeenCalled()
     })
 
     describe('handleAdd collisions', () => {

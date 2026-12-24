@@ -21,7 +21,6 @@ import {
 } from '@perawallet/wallet-core-shared'
 
 import { ConfirmActionContent } from '@components/ConfirmActionContent'
-import { trackEvent, SettingsEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -96,11 +95,6 @@ export const useSettingsScreen = () => {
             return
         }
         if (page.route) {
-            if (page.route === 'PasskeysSettings') {
-                trackEvent(SettingsEvent.PassKey)
-            } else if (page.route === 'CloudBackupSettings') {
-                trackEvent(SettingsEvent.CloudBackup)
-            }
             goToSettingsPage(page.route)
         } else if (page.url) {
             openWebView(page.url)

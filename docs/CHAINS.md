@@ -66,6 +66,15 @@ adapter registries and never import a chain package; the app picks which chains 
 
 The browser extension's offscreen document runs the same `registerChainAdapters`.
 
+## Home chain
+
+`homeChainId` in `packages/config/src/main.ts` names the chain currency and totals are read on, and app
+code reads it through `useHomeChainScope`. Config refuses to load when `CHAINS` leaves that chain out,
+so another chain never takes its place. It has no env variable, since it's the same in every channel.
+
+Registration order still decides an account's own chain (`accountChainIdOf` in
+`packages/accounts/src/hooks/useAccountChain.ts`), so the order of the module map still matters.
+
 ## Capability layers
 
 Capabilities (`CHAIN_CAPABILITIES` in `packages/chain-contract/src/models/capabilities.ts`) are
@@ -158,7 +167,7 @@ The build bakes these into `packages/config/src/generated-env.ts` through
 
 | Knob                          | Effect                                                                                                          | Fails when                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id (`packages/config/src/main.ts` parses it at import).             |
+| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id, or a list without the [home chain](#home-chain), at import.     |
 | `CHAIN_<ID>_CAPABILITIES`     | Comma list replacing the chain's build layer: exactly these capabilities are on, every other one is off.        | An unknown capability name, or at startup one the chain doesn't support.       |
 | `<CHAIN>_<NET>_RPC_URL`       | Comma list of an EVM network's JSON-RPC URLs: the main node, then at most one public fallback. No default.      | `CHAINS` lists the chain and any of its networks has no URL, or more than two. |
 | `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service outside `EVM_PERA_SERVICES`.                                         |
@@ -200,8 +209,8 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
       `known-contracts.spec.ts` requires the full set for every mainnet.
 - [ ] A fee strategy the existing kinds don't cover: `EvmFeeStrategy` in `src/chains/types.ts`,
       `src/transfer/fees.ts` and `src/transfer/submission.ts`, and [EVM fees](EVM_FEES.md).
-- [ ] `lanekeep/rules/no-chain-identity-in-shared-packages.ts`: add the id to its copy of `CHAIN_IDS`;
-      the rule's spec fails until the two match.
+- [ ] `lanekeep/shared/chain-ids.ts`: add the id to the lint rules' copy of `CHAIN_IDS`; its spec
+      fails until the two match.
 - [ ] `apps/mobile/assets/icons/chains/<id>.svg`, and `apps/mobile/src/modules/ethereum/chain-icons.ts`:
       `EVM_CHAIN_ICONS` is partial (a missing logo falls back to initials), `EVM_NATIVE_ASSET_ICONS` is
       total and won't compile without the new chain.
@@ -241,6 +250,10 @@ and `registerChain`, and everything else is a `package.json` subpath export.
       `NativeNetworkRef` member. Update the exact unions in `src/models/__tests__/identity.test-d.ts`.
 - [ ] `packages/chain-contract/src/models/domain.ts`: a member for the family in every family-keyed
       union, and a `SigningScheme` if it signs on a new curve.
+- [ ] `packages/site-safety/src/addresses.ts`: the family's row in `LISTED_ADDRESS_FORMATS`, the
+      address shape the phishing list keeps and whether letter case counts in it.
+- [ ] `packages/shared/src/utils/redaction.ts`: the family's address format in `ADDRESS_FORMATS`, so
+      its addresses stay out of error summaries.
 
 **The package**
 
@@ -286,12 +299,10 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 
 - [ ] `lanekeep/shared/chain-package-allowlist.ts`: `COMPOSITION_ROOTS` for a new bootstrap file and a
       `CHAIN_UI_MODULES` entry for the app module.
-- [ ] `lanekeep/rules/no-chain-identity-in-shared-packages.ts` (`CHAIN_IDS`),
-      `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`),
-      `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`) and
-      `lanekeep/rules/no-algorand-terms-in-chain-neutral-packages.ts` (the family's terms).
-- [ ] `.oxlintrc.json` and `packages/devtools/oxlint/rules/hd-derive-claimed.js`: the package's key
-      derivation file.
+- [ ] `lanekeep/shared/chain-ids.ts` (`CHAIN_IDS` and `CHAIN_FAMILIES`),
+      `lanekeep/shared/chain-terms.ts` (the family's words),
+      `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`) and
+      `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`).
 
 **CI and tests**
 

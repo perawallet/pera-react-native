@@ -54,7 +54,7 @@ vi.mock('../../registrations/registrationChain', () => ({
 // device-keyed server state, and the only signal is this event.
 const mockLogEvent = vi.fn()
 
-vi.mock('../../analytics', () => ({
+vi.mock('../../analytics/log', () => ({
     logEvent: (...args: unknown[]) => mockLogEvent(...args),
 }))
 

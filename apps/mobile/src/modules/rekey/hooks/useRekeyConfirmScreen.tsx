@@ -30,7 +30,6 @@ import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useWebView } from '@modules/webview'
-import { trackEvent, OnboardingEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
@@ -154,9 +153,6 @@ export const useRekeyConfirmScreen = ({
             // A multisig propose already handed off via the 'proposed' event;
             // don't also show the success screen.
             if (hasHandedOff()) return
-            trackEvent(OnboardingEvent.RekeyAccount, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
-            })
             onSubmitSuccess(sourceAddress)
         } catch (error) {
             // After a propose handoff the signing Promise eventually rejects on
@@ -177,7 +173,6 @@ export const useRekeyConfirmScreen = ({
         onSubmitSuccess,
         markSubmitted,
         hasHandedOff,
-        scope.chainId,
     ])
 
     const handleLearnMore = useCallback(() => {

@@ -29,7 +29,6 @@ describe('algorandKeyKindOptions', () => {
                         'onboarding.import_options.hd_wallet.description',
                     isSuggested: true,
                     order: 0,
-                    analyticsEvent: 'onb_createacc_recover_24',
                 },
                 {
                     id: 'twelve_word',
@@ -39,7 +38,6 @@ describe('algorandKeyKindOptions', () => {
                         'onboarding.import_options.twelve_word.description',
                     isSuggested: false,
                     order: 3,
-                    analyticsEvent: 'onb_createacc_recover_12',
                 },
             ],
         })
@@ -57,7 +55,6 @@ describe('algorandKeyKindOptions', () => {
                         'onboarding.import_options.algo25.description',
                     isSuggested: false,
                     order: 2,
-                    analyticsEvent: 'onb_createacc_recover_25',
                 },
             ],
             create: {
@@ -88,7 +85,6 @@ describe('algorandKeyKindOptions', () => {
                         'onboarding.add_account.quantum_account_option_learn_more',
                     url: config.quantumAccountSupportUrl,
                 },
-                analyticsEvent: 'createacc_quantumAccount_press',
             },
             recover: [
                 {

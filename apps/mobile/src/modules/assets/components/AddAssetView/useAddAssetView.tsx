@@ -23,7 +23,10 @@ import {
     useAssetSearchAcrossScopesQuery,
     type ScopedAssetSearchResult,
 } from '@perawallet/wallet-core-assets'
-import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
+import {
+    SignRequestProposedError,
+    UserRejectedSigningError,
+} from '@perawallet/wallet-core-signing'
 import {
     useSelectedScope,
     useSelectedScopes,
@@ -328,7 +331,10 @@ export const useAddAssetView = (
                     type: 'success',
                 })
             } catch (err) {
-                if (err instanceof UserRejectedSigningError) {
+                if (
+                    err instanceof UserRejectedSigningError ||
+                    err instanceof SignRequestProposedError
+                ) {
                     return
                 }
                 handleSubmitError(err)

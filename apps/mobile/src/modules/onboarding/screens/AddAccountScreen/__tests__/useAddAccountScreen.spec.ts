@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { takeEntryPoint } from '@perawallet/wallet-core-device'
 import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useAddAccountScreen } from '../useAddAccountScreen'
@@ -119,6 +120,7 @@ vi.mock('@perawallet/wallet-core-config', async () => {
             privacyPolicyUrl: 'https://example.com/privacy',
             accountTypeSupportUrl: 'https://example.com/account-types',
             quantumAccountSupportUrl: 'https://example.com/quantum-account',
+            homeChainId: 'algorand',
         },
         // Pinned: the real values depend on the machine-local generated env
         // and test-runner globals, and the card-session cases assert
@@ -170,12 +172,6 @@ const setQuantumEnabled = (isEnabled: boolean): void => {
         capabilityState.turnOff('quantumAccounts')
     }
 }
-
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 
 const HD_ACCOUNT: LocalAccount = {
     id: 'hd-1',
@@ -311,6 +307,7 @@ describe('useAddAccountScreen', () => {
         expect(mockNavigate).toHaveBeenCalledWith('PeraCard', {
             screen: 'PeraCardIntro',
         })
+        expect(takeEntryPoint('card')).toBe('add_account')
     })
 
     it('mainOptions excludes pera card option when the user has an authenticated card session', () => {

@@ -16,7 +16,6 @@ import { useNotificationsIcon } from '../useNotificationsIcon'
 import { useInboxStatus } from '@perawallet/wallet-core-messages'
 import { useSpotBannersQuery } from '@perawallet/wallet-core-banners'
 import { useNavigation } from '@react-navigation/native'
-import { trackEvent } from '@analytics'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 
@@ -40,11 +39,6 @@ vi.mock('@perawallet/wallet-core-banners', () => ({
 
 vi.mock('@react-navigation/native', () => ({
     useNavigation: vi.fn(),
-}))
-
-vi.mock('@analytics', () => ({
-    trackEvent: vi.fn(),
-    HomeEvent: { Notification: 'notification' },
 }))
 
 const mockStatus = ({
@@ -146,7 +140,7 @@ describe('useNotificationsIcon', () => {
         expect(result.current.showDotBadge).toBe(true)
     })
 
-    it('navigates to Messages and tracks the event on press', () => {
+    it('navigates to Messages on press', () => {
         const { result } = renderHook(() => useNotificationsIcon())
 
         act(() => {
@@ -154,6 +148,5 @@ describe('useNotificationsIcon', () => {
         })
 
         expect(mockNavigate).toHaveBeenCalledWith('Messages')
-        expect(trackEvent).toHaveBeenCalled()
     })
 })

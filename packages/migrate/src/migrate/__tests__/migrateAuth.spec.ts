@@ -20,11 +20,18 @@ import {
 const PIN_KEY = 'pera.pinCode'
 const BIO_KEY = 'pera.biometricUnlockToken'
 
-const { commitSecretMock, withSecretMock, biometricsMock } = vi.hoisted(() => ({
-    commitSecretMock: vi.fn(),
-    withSecretMock: vi.fn(),
-    biometricsMock: { armBiometricBinding: vi.fn() },
-}))
+const { commitSecretMock, withSecretMock, biometricsMock, securityState } =
+    vi.hoisted(() => ({
+        commitSecretMock: vi.fn(),
+        withSecretMock: vi.fn(),
+        biometricsMock: { armBiometricBinding: vi.fn() },
+        securityState: {
+            legacyPinImport: null as null | 'owed' | 'settled',
+            oweLegacyPinImport: vi.fn(),
+            settleLegacyPinImport: vi.fn(),
+            setBiometricsDisabledReason: vi.fn(),
+        },
+    }))
 
 vi.mock('@perawallet/wallet-core-security', () => ({
     PIN_RECORD_KEY_ID: 'pera.pinCode',
@@ -43,6 +50,7 @@ vi.mock('@perawallet/wallet-core-security', () => ({
     encodeBiometricBlob: vi.fn((blob: string) =>
         new TextEncoder().encode(blob),
     ),
+    useSecurityStore: { getState: () => securityState },
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
@@ -83,6 +91,14 @@ const commitCallFor = (id: string) =>
     commitSecretMock.mock.calls.find(c => c[0].id === id)
 
 beforeEach(() => {
+    securityState.legacyPinImport = null
+    securityState.oweLegacyPinImport.mockImplementation(() => {
+        securityState.legacyPinImport = 'owed'
+    })
+    securityState.settleLegacyPinImport.mockImplementation(() => {
+        securityState.legacyPinImport = 'settled'
+    })
+    securityState.setBiometricsDisabledReason.mockReset()
     vi.mocked(createPinRecord).mockClear()
     vi.mocked(serializePinRecord).mockClear()
     commitSecretMock.mockReset()
@@ -97,7 +113,7 @@ describe('migrateAuth', () => {
     it('returns all-false when pin is null', async () => {
         const auth = { pin: readAbsent() } as LegacyAuth
 
-        const result = await migrateAuth(auth, buildPreferences())
+        const result = await migrateAuth(auth, buildPreferences(), 'ios')
 
         expect(result).toEqual({
             pinMigrated: false,
@@ -108,20 +124,167 @@ describe('migrateAuth', () => {
         expect(createPinRecord).not.toHaveBeenCalled()
     })
 
-    it('returns all-false when the pin could not be read', async () => {
-        const auth: LegacyAuth = { pin: readFailed('locked') }
+    it.each(['locked', 'unavailable', 'unknown'] as const)(
+        'owes the PIN and asks for a retry when its read failed as %s',
+        async reason => {
+            const result = await migrateAuth(
+                { pin: readFailed(reason) },
+                buildPreferences(),
+                'ios',
+            )
 
-        const result = await migrateAuth(auth, buildPreferences())
+            expect(result).toMatchObject({ pinMigrated: false, unread: reason })
+            expect(securityState.legacyPinImport).toBe('owed')
+            expect(createPinRecord).not.toHaveBeenCalled()
+        },
+    )
+
+    it.each(['corrupt', 'undecryptable'] as const)(
+        'owes the PIN without a retry when its read failed as %s',
+        async reason => {
+            const result = await migrateAuth(
+                { pin: readFailed(reason) },
+                buildPreferences(),
+                'ios',
+            )
+
+            expect(result.unread).toBeUndefined()
+            expect(securityState.legacyPinImport).toBe('owed')
+        },
+    )
+
+    it.each([
+        ['absent', readAbsent()],
+        ['empty', readValue(new Uint8Array(0))],
+    ])(
+        'stops owing a PIN and withdraws the biometrics offer once it reads %s',
+        async (_, pin) => {
+            securityState.legacyPinImport = 'owed'
+
+            await migrateAuth({ pin }, buildPreferences(), 'ios')
+
+            expect(securityState.legacyPinImport).toBe('settled')
+            expect(
+                securityState.setBiometricsDisabledReason.mock.lastCall,
+            ).toEqual([null])
+        },
+    )
+
+    it.each([
+        ['ios', true, 1],
+        ['ios', null, 1],
+        ['ios', false, 0],
+        ['android', true, 1],
+        ['android', null, 0],
+    ] as const)(
+        'after an unread PIN on %s with the biometric flag %s, offers biometrics %i times',
+        async (platform, biometricEnabled, offers) => {
+            await migrateAuth(
+                { pin: readFailed('locked') },
+                buildPreferences({ biometricEnabled }),
+                platform,
+            )
+
+            expect(
+                securityState.setBiometricsDisabledReason.mock.calls,
+            ).toEqual(Array(offers).fill(['rebind-required']))
+        },
+    )
+
+    it('withdraws the biometrics offer when a retry imports the PIN with biometrics off', async () => {
+        securityState.legacyPinImport = 'owed'
+
+        await migrateAuth(
+            { pin: readValue(encodePin('123456')) },
+            buildPreferences({ biometricEnabled: false }),
+            'ios',
+        )
+
+        expect(securityState.setBiometricsDisabledReason.mock.lastCall).toEqual(
+            [null],
+        )
+    })
+
+    it('settles an unread PIN when the wallet already has one', async () => {
+        securityState.legacyPinImport = 'owed'
+        withSecretMock.mockResolvedValueOnce(true)
+
+        const result = await migrateAuth(
+            { pin: readFailed('locked') },
+            buildPreferences(),
+            'ios',
+        )
+
+        expect(result.unread).toBeUndefined()
+        expect(securityState.legacyPinImport).toBe('settled')
+    })
+
+    it('settles the PIN once a retry imports it', async () => {
+        securityState.legacyPinImport = 'owed'
+
+        const result = await migrateAuth(
+            { pin: readValue(encodePin('123456')) },
+            buildPreferences(),
+            'ios',
+        )
+
+        expect(result.pinMigrated).toBe(true)
+        expect(securityState.legacyPinImport).toBe('settled')
+    })
+
+    it('does not bring the old PIN back after the user replaced it and turned it off', async () => {
+        securityState.legacyPinImport = 'settled'
+        const pinBytes = encodePin('123456')
+
+        const result = await migrateAuth(
+            { pin: readValue(pinBytes) },
+            buildPreferences(),
+            'ios',
+        )
 
         expect(result.pinMigrated).toBe(false)
-        expect(withSecretMock).not.toHaveBeenCalled()
-        expect(createPinRecord).not.toHaveBeenCalled()
+        expect(commitSecretMock).not.toHaveBeenCalled()
+        expect(Array.from(pinBytes)).toEqual(Array(pinBytes.length).fill(0))
     })
+
+    it('still owes the PIN when storing it throws', async () => {
+        commitSecretMock.mockRejectedValueOnce(new Error('disk full'))
+
+        await expect(
+            migrateAuth(
+                { pin: readValue(encodePin('123456')) },
+                buildPreferences(),
+                'ios',
+            ),
+        ).rejects.toThrow('disk full')
+
+        expect(securityState.legacyPinImport).toBe('owed')
+    })
+
+    it.each([
+        ['ios', 1],
+        ['android', 0],
+    ] as const)(
+        'offers biometrics again for a missing %s flag %i times, since only iOS reports an unread one as null',
+        async (platform, offers) => {
+            const result = await migrateAuth(
+                { pin: readValue(encodePin('123456')) },
+                buildPreferences({ biometricEnabled: null }),
+                platform,
+            )
+
+            expect(result.pinMigrated).toBe(true)
+            expect(biometricsMock.armBiometricBinding).not.toHaveBeenCalled()
+            expect(
+                securityState.setBiometricsDisabledReason.mock.calls,
+            ).toEqual(Array(offers).fill(['rebind-required']))
+        },
+    )
 
     it('returns all-false when pin is empty', async () => {
         const auth: LegacyAuth = { pin: readValue(new Uint8Array(0)) }
 
-        const result = await migrateAuth(auth, buildPreferences())
+        const result = await migrateAuth(auth, buildPreferences(), 'ios')
 
         expect(result.pinMigrated).toBe(false)
         expect(withSecretMock).not.toHaveBeenCalled()
@@ -131,7 +294,7 @@ describe('migrateAuth', () => {
         withSecretMock.mockResolvedValueOnce(true)
         const auth: LegacyAuth = { pin: readValue(encodePin('1234')) }
 
-        const result = await migrateAuth(auth, buildPreferences())
+        const result = await migrateAuth(auth, buildPreferences(), 'ios')
 
         expect(result.pinMigrated).toBe(false)
         expect(withSecretMock).toHaveBeenCalledWith(
@@ -145,7 +308,7 @@ describe('migrateAuth', () => {
     it('hashes the decoded pin and persists the serialized record', async () => {
         const auth: LegacyAuth = { pin: readValue(encodePin('5678')) }
 
-        const result = await migrateAuth(auth, buildPreferences())
+        const result = await migrateAuth(auth, buildPreferences(), 'ios')
 
         expect(createPinRecord).toHaveBeenCalledWith('5678')
         const pinWrite = commitCallFor(PIN_KEY)
@@ -162,7 +325,7 @@ describe('migrateAuth', () => {
         })
         const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
 
-        const result = await migrateAuth(auth, preferences)
+        const result = await migrateAuth(auth, preferences, 'ios')
 
         expect(result.lockoutMigrated).toBe(true)
         const recordArg = vi.mocked(serializePinRecord).mock.calls[0][0] as {
@@ -182,7 +345,7 @@ describe('migrateAuth', () => {
             lockPenaltyRemainingMs: 0,
         })
 
-        const result = await migrateAuth(auth, preferences)
+        const result = await migrateAuth(auth, preferences, 'ios')
 
         expect(result.lockoutMigrated).toBe(false)
         const recordArg = vi.mocked(serializePinRecord).mock.calls[0][0] as {
@@ -199,7 +362,7 @@ describe('migrateAuth', () => {
         const auth: LegacyAuth = { pin: readValue(encodePin('2468')) }
         const preferences = buildPreferences({ biometricEnabled: true })
 
-        const result = await migrateAuth(auth, preferences)
+        const result = await migrateAuth(auth, preferences, 'ios')
 
         expect(result.biometricMigrated).toBe(true)
         expect(biometricsMock.armBiometricBinding).toHaveBeenCalled()
@@ -215,7 +378,8 @@ describe('migrateAuth', () => {
 
         const result = await migrateAuth(
             auth,
-            buildPreferences({ biometricEnabled: null }),
+            buildPreferences({ biometricEnabled: false }),
+            'ios',
         )
 
         expect(result.biometricMigrated).toBe(false)
@@ -228,7 +392,7 @@ describe('migrateAuth', () => {
         const auth: LegacyAuth = { pin: readValue(encodePin('1357')) }
         const preferences = buildPreferences({ biometricEnabled: true })
 
-        const result = await migrateAuth(auth, preferences)
+        const result = await migrateAuth(auth, preferences, 'ios')
 
         expect(result.biometricMigrated).toBe(false)
         expect(commitCallFor(BIO_KEY)).toBeUndefined()
@@ -238,7 +402,7 @@ describe('migrateAuth', () => {
         const pinBytes = encodePin('7777')
         const auth: LegacyAuth = { pin: readValue(pinBytes) }
 
-        await migrateAuth(auth, buildPreferences())
+        await migrateAuth(auth, buildPreferences(), 'ios')
 
         expect(Array.from(pinBytes)).toEqual(Array(pinBytes.length).fill(0))
     })
@@ -248,9 +412,9 @@ describe('migrateAuth', () => {
         const auth: LegacyAuth = { pin: readValue(pinBytes) }
         commitSecretMock.mockRejectedValueOnce(new Error('disk full'))
 
-        await expect(migrateAuth(auth, buildPreferences())).rejects.toThrow(
-            'disk full',
-        )
+        await expect(
+            migrateAuth(auth, buildPreferences(), 'ios'),
+        ).rejects.toThrow('disk full')
         expect(Array.from(pinBytes)).toEqual(Array(pinBytes.length).fill(0))
     })
 })

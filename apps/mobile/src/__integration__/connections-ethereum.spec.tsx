@@ -120,7 +120,6 @@ import { useSigningStore } from '@packages/signing/src/store'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { ConnectionsProvider } from '@modules/connections/shell'
 import { BottomSheetManager } from '@modules/bottom-sheet'
-import { AnalyticsMetadataKey, WalletConnectEvent } from '@analytics'
 import { getAllPressables, isElementDisabled } from '@test-utils/rnw'
 import {
     ALGO25_TEST_ADDRESS,
@@ -461,7 +460,7 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 `${ETH_MAINNET}:${CHECKSUMMED_ETH_ADDRESS}`,
             ])
             expect(namespaces.eip155.methods).toEqual(ETHEREUM_METHODS)
-            expectFlowEvents(analytics, 'walletConnectApprove', 'ethereum')
+            expectFlowEvents(analytics, 'dappApprove', 'ethereum')
         })
 
         it("Given an eip155 proposal, when the sheet opens, then it names the network, shows the account by its 0x address and lists the permissions in plain terms, and badges the account's avatar with the Ethereum logo", async () => {
@@ -576,7 +575,7 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
             })
 
             await waitFor(() => {
-                expectFlowEvents(analytics, 'walletConnectReject', 'ethereum')
+                expectFlowEvents(analytics, 'dappReject', 'ethereum')
             })
         })
 
@@ -594,14 +593,7 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
             expect(namespaces.eip155.accounts).toEqual([
                 `${ETH_MAINNET}:${CHECKSUMMED_ETH_ADDRESS}`,
             ])
-            expect(
-                analytics
-                    .events([WalletConnectEvent.SessionApproved])
-                    .map(
-                        ({ payload }) =>
-                            payload?.[AnalyticsMetadataKey.ChainId],
-                    ),
-            ).toEqual(['algorand', 'ethereum'])
+            expectFlowEvents(analytics, 'dappApprove', 'algorand')
         })
 
         it('Given a connected Ethereum session, when its account is changed from Pera, then the session holds only the new address and the dApp is told', async () => {

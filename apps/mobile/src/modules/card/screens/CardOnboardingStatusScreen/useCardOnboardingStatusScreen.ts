@@ -23,13 +23,14 @@ import {
 } from '@perawallet/wallet-core-card'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
-import { trackEvent, CardEvent } from '@analytics'
 import {
     useCardOnboardingLogout,
     useCardOnboardingRouter,
     useOpenCardSupport,
 } from '@modules/card/hooks'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useReportCardOpen } from '../../hooks/useReportCardOpen'
+import { cardFunnel } from '../../utils/cardFunnel'
 import { useCardScope } from '../../hooks/useCardScope'
 import type { CardOnboardingStackParamList } from '../../routes/card-onboarding/types'
 import { getOnboardingNextRoute } from '../../utils/onboardingRoute'
@@ -74,7 +75,7 @@ export type UseCardOnboardingStatusScreenResult = {
     /** Recovers the documents-row error state (PENDING review) by re-polling. */
     handleRetryStatus: () => void
     /** Opens the account picker and links the chosen account as funding source. */
-    handleConnectAccount: (source: 'connect' | 'change') => void
+    handleConnectAccount: () => void
     handleLogout: () => void
     handleOpenSupport: () => void
 }
@@ -97,6 +98,10 @@ export const useCardOnboardingStatusScreen =
             isRecordMissing,
             restartPolling,
         } = useOnboardingKycPoll(scope)
+        useReportCardOpen()
+        useEffect(() => {
+            cardFunnel.kycStateRead(verificationState)
+        }, [verificationState])
 
         // Completed is written once the session exists. Baanx creates the
         // account at the address step, so that can be before KYC.
@@ -170,7 +175,6 @@ export const useCardOnboardingStatusScreen =
             documentsState === 'sign-in-required'
 
         const handleVerifyIdentity = useCallback(() => {
-            trackEvent(CardEvent.CreateVerifyAccount)
             navigation.navigate('CardOnboardingVerification')
         }, [navigation])
 

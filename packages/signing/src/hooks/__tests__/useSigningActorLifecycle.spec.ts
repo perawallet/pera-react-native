@@ -124,12 +124,11 @@ import { useSigningStore } from '../../store'
 import { approvalGate } from '../../pipeline/approvalGate'
 import { signingEventBus } from '../../pipeline/signingEventBus'
 import { createSigningMachine } from '../../machine/createSigningMachine'
-import { StaleSignRequestError } from '../../pipeline/errors'
+import { StaleSignRequestError, SubmissionError } from '../../pipeline/errors'
 import { flushQueue } from '../../test-utils/queue'
 import type { SignRequest, TransactionSignRequest } from '../../models'
 import { registerFakeBroadcaster } from '../../__tests__/fakeBroadcaster'
 import type { StaleGroupReason } from '../../broadcaster'
-import { registerFakePlannerAdapter } from '../../__tests__/fakePlannerAdapter'
 
 type MockActor = {
     id: string
@@ -148,6 +147,7 @@ type MockActor = {
         status?: 'active' | 'done'
         request: SignRequest
         error?: unknown
+        failedDuringState?: 'validating' | 'signing' | 'transporting'
         transportResult?: unknown
     }) => void
 }
@@ -198,6 +198,7 @@ const makeMockActor = (requestId: string): MockActor => {
                 context: {
                     request: snapshot.request,
                     error: snapshot.error,
+                    failedDuringState: snapshot.failedDuringState,
                     transportResult: snapshot.transportResult,
                 },
             })
@@ -896,6 +897,47 @@ describe('useSigningActorLifecycle', () => {
         expect(useSigningStore.getState().pendingSignRequests).toHaveLength(1)
     })
 
+    test.each(['walletconnect', 'gift-card'] as const)(
+        'an unanswered submit keeps a %s request queued for its retry',
+        async sourceType => {
+            const actor = makeMockActor('tx-unanswered')
+            vi.mocked(createSigningMachine).mockReturnValue(actor as never)
+            renderHook(() => useSigningActorLifecycle())
+            const error = vi.fn()
+            const request = makeTxRequest({
+                id: 'tx-unanswered',
+                sourceType,
+                error,
+            })
+            act(() => {
+                useSigningStore.getState().addSignRequest(request)
+            })
+            await flushQueue()
+
+            act(() => {
+                actor.emit({
+                    value: 'failed',
+                    failedDuringState: 'transporting',
+                    request,
+                    error: new SubmissionError(
+                        [],
+                        'unknown-outcome',
+                        Object.assign(new Error('no answer'), {
+                            code: 'network_unavailable',
+                        }),
+                        { isUnanswered: true },
+                    ),
+                })
+            })
+
+            expect(actor.stop).not.toHaveBeenCalled()
+            expect(error).not.toHaveBeenCalled()
+            expect(useSigningStore.getState().pendingSignRequests).toHaveLength(
+                1,
+            )
+        },
+    )
+
     test('stopActor stops the running actor and releases the approval gate', async () => {
         const actor = makeMockActor('tx-stop')
         vi.mocked(createSigningMachine).mockReturnValue(actor as never)
@@ -919,6 +961,31 @@ describe('useSigningActorLifecycle', () => {
         expect(releaseSpy).toHaveBeenCalledWith('tx-stop')
         // Actor was removed from the registry, so getActorRef returns nothing.
         expect(result.current.getActorRef('tx-stop')).toBeUndefined()
+    })
+
+    test('publishes the failure a dismissed request had', async () => {
+        const actor = makeMockActor('tx-dismissed')
+        vi.mocked(createSigningMachine).mockReturnValue(actor as never)
+        const onEvent = vi.fn()
+        const unsubscribe = signingEventBus.subscribe(onEvent)
+
+        renderHook(() => useSigningActorLifecycle())
+        const request = makeTxRequest({ id: 'tx-dismissed' })
+        act(() => {
+            useSigningStore.getState().addSignRequest(request)
+        })
+        await flushQueue()
+        const error = new Error('device locked')
+        act(() => {
+            actor.emit({ value: 'rejected', status: 'done', request, error })
+        })
+
+        expect(onEvent).toHaveBeenCalledWith({
+            type: 'rejected',
+            request,
+            error,
+        })
+        unsubscribe()
     })
 
     test('publishes a `started` bus event when the actor enters `validating`', async () => {

@@ -579,13 +579,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <SwapScopePreview>
-                                    {scope => (
-                                        <SwapConfigurationContent
-                                            scope={scope}
-                                        />
-                                    )}
-                                </SwapScopePreview>
+                                <SwapConfigurationContent />
                             </GallerySheetBoundary>
                         ),
                         options: { enablePanDownToClose: true },
@@ -942,10 +936,7 @@ export const getSheetSections = (): GallerySection[] => [
                     request: () => ({
                         contents: (
                             <GallerySheetBoundary>
-                                <ExportShareAccountContent
-                                    accountAddress={A}
-                                    chainId={ALGORAND_CHAIN_ID}
-                                />
+                                <ExportShareAccountContent accountAddress={A} />
                             </GallerySheetBoundary>
                         ),
                         options: {
@@ -1284,6 +1275,7 @@ export const getSheetSections = (): GallerySection[] => [
                                             label: 'Algorand',
                                         },
                                         {
+                                            // lanekeep-ignore-next-line pera/no-algorand-chain-in-app reason: the gallery's chain filter needs a second chain to show
                                             value: 'ethereum',
                                             label: 'Ethereum',
                                         },

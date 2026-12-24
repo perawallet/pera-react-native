@@ -38,12 +38,6 @@ vi.mock('@hooks/useClipboard', () => ({
     useClipboard: () => ({ readText: async () => '' }),
 }))
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics/events/contexts')),
-    trackEvent: vi.fn(),
-}))
-
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useCloudBackupRestorePassphraseScreen } from '../useCloudBackupRestorePassphraseScreen'
 
 describe('useCloudBackupRestorePassphraseScreen', () => {
@@ -51,7 +45,6 @@ describe('useCloudBackupRestorePassphraseScreen', () => {
         navigate.mockReset()
         setMnemonic.mockReset()
         errorToast.mockReset()
-        vi.mocked(trackEvent).mockClear()
         routeParams = undefined
     })
 
@@ -63,7 +56,6 @@ describe('useCloudBackupRestorePassphraseScreen', () => {
 
         act(() => result.current.handleContinue())
 
-        expect(trackEvent).not.toHaveBeenCalled()
         expect(navigate).not.toHaveBeenCalled()
     })
 
@@ -78,9 +70,6 @@ describe('useCloudBackupRestorePassphraseScreen', () => {
         })
         expect(result.current.canContinue).toBe(true)
         act(() => result.current.handleContinue())
-        expect(trackEvent).toHaveBeenCalledWith(
-            CloudBackupEvent.RestorePassphraseProceed,
-        )
         expect(setMnemonic).toHaveBeenCalled()
         expect(navigate).toHaveBeenCalledWith(
             'CloudBackupRestoreEncryptionKey',

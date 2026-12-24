@@ -71,6 +71,41 @@ describe('config/main', () => {
         })
     })
 
+    describe('homeChainId', () => {
+        test('defaults to Algorand', () => {
+            expect(getConfig({}).homeChainId).toBe('algorand')
+        })
+
+        test('stays on Algorand when another chain is listed first', () => {
+            expect(
+                getConfig({ chainIds: 'ethereum,algorand' }).homeChainId,
+            ).toBe('algorand')
+        })
+
+        test('takes another chain the build ships', () => {
+            expect(
+                getConfig({
+                    homeChainId: 'ethereum',
+                    chainIds: 'algorand,ethereum',
+                }).homeChainId,
+            ).toBe('ethereum')
+        })
+
+        test('rejects a build that does not ship its home chain', () => {
+            expect(() => getConfig({ chainIds: 'ethereum' })).toThrow(
+                /homeChainId/,
+            )
+        })
+
+        test('rejects an unknown chain id', () => {
+            const result = configSchema.safeParse({
+                ...config,
+                homeChainId: 'dogecoin',
+            })
+            expect(result.success).toBe(false)
+        })
+    })
+
     test('config object is frozen', () => {
         expect(Object.isFrozen(config)).toBe(true)
     })
@@ -298,7 +333,7 @@ describe('config/main', () => {
             polygon: { readMs: 15_000, submitMs: 30_000 },
             optimism: { readMs: 15_000, submitMs: 30_000 },
         })
-        expect(config.signingTransportTimeout).toBe(60_000)
+        expect(config.signingTransportTimeout).toBe(120_000)
     })
 
     test('schema rejects a non-integer readMs', () => {

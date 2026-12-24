@@ -12,7 +12,6 @@
 
 import { renderHook, act, waitFor } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { AnalyticsMetadataKey, OnboardingEvent } from '@analytics'
 import { useWatchAccountScreen } from '../useWatchAccountScreen'
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useNameResolutionQuery } from '@perawallet/wallet-core-names'
@@ -55,12 +54,6 @@ const QUANTUM_TEST_ADDRESS =
 const ETHEREUM_ADDRESS = `0x${'ab'.repeat(20)}`
 
 const mockNavigate = vi.fn()
-const mockTrackEvent = vi.hoisted(() => vi.fn())
-
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: mockTrackEvent,
-}))
 const mockPush = vi.fn()
 const mockGoBack = vi.fn()
 
@@ -85,6 +78,15 @@ const mockShowError = vi.fn()
 
 vi.mock('@hooks/useErrorToast', () => ({
     useErrorToast: () => ({ showError: mockShowError }),
+}))
+
+const mockFunnel = vi.hoisted(() => ({
+    started: vi.fn(),
+    failed: vi.fn(),
+    added: vi.fn(),
+}))
+vi.mock('@utils/accountFunnel', () => ({
+    accountFunnel: mockFunnel,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async () => {
@@ -291,9 +293,11 @@ describe('useWatchAccountScreen', () => {
                 chainId: 'algorand',
             }),
         )
-        expect(mockTrackEvent).toHaveBeenCalledWith(
-            OnboardingEvent.WatchAccountComplete,
-            { [AnalyticsMetadataKey.ChainId]: 'algorand' },
+        expect(mockFunnel.started.mock.calls).toEqual([['watch']])
+        expect(mockFunnel.added).toHaveBeenCalledWith(
+            'watch',
+            'algorand',
+            expect.any(Array),
         )
     })
 
@@ -348,9 +352,10 @@ describe('useWatchAccountScreen', () => {
             })
 
             await waitFor(() =>
-                expect(mockTrackEvent).toHaveBeenCalledWith(
-                    OnboardingEvent.WatchAccountComplete,
-                    { [AnalyticsMetadataKey.ChainId]: ETHEREUM_CHAIN_ID },
+                expect(mockFunnel.added).toHaveBeenCalledWith(
+                    'watch',
+                    ETHEREUM_CHAIN_ID,
+                    expect.any(Array),
                 ),
             )
             expect(mockImportWatchAccount).toHaveBeenCalledWith(

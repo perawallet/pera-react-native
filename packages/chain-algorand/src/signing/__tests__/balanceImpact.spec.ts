@@ -86,22 +86,22 @@ const assetConfig = (
 
 describe('computeBalanceImpact', () => {
     it('records an outgoing ALGO payment as a negative delta and tracks the fee', () => {
-        const { deltas, totalFeeMicroAlgos, hasCloseRemainder } =
+        const { deltas, totalFeeBaseUnits, hasCloseRemainder } =
             computeBalanceImpact([payment({ amount: 2_000_000n })], users)
 
         expect(deltas).toEqual([{ assetId: '0', amount: -2_000_000n }])
-        expect(totalFeeMicroAlgos).toBe(1000n)
+        expect(totalFeeBaseUnits).toBe(1000n)
         expect(hasCloseRemainder).toBe(false)
     })
 
     it('records an incoming ALGO payment as positive and does not charge its fee to the user', () => {
-        const { deltas, totalFeeMicroAlgos } = computeBalanceImpact(
+        const { deltas, totalFeeBaseUnits } = computeBalanceImpact(
             [payment({ sender: OTHER, receiver: USER, amount: 3_000_000n })],
             users,
         )
 
         expect(deltas).toEqual([{ assetId: '0', amount: 3_000_000n }])
-        expect(totalFeeMicroAlgos).toBe(0n)
+        expect(totalFeeBaseUnits).toBe(0n)
     })
 
     it('records an incoming asset transfer under its asset id', () => {
@@ -142,13 +142,13 @@ describe('computeBalanceImpact', () => {
     })
 
     it('omits an internal transfer between the user’s own accounts but still counts the fee', () => {
-        const { deltas, totalFeeMicroAlgos } = computeBalanceImpact(
+        const { deltas, totalFeeBaseUnits } = computeBalanceImpact(
             [payment({ sender: USER, receiver: USER, amount: 1_000_000n })],
             users,
         )
 
         expect(deltas).toEqual([])
-        expect(totalFeeMicroAlgos).toBe(1000n)
+        expect(totalFeeBaseUnits).toBe(1000n)
     })
 
     it('debits the clawback target, not the transaction sender', () => {
@@ -235,13 +235,13 @@ describe('computeBalanceImpact', () => {
     })
 
     it('ignores transactions that touch neither side of the user’s accounts', () => {
-        const { deltas, totalFeeMicroAlgos } = computeBalanceImpact(
+        const { deltas, totalFeeBaseUnits } = computeBalanceImpact(
             [payment({ sender: OTHER, receiver: OTHER })],
             users,
         )
 
         expect(deltas).toEqual([])
-        expect(totalFeeMicroAlgos).toBe(0n)
+        expect(totalFeeBaseUnits).toBe(0n)
     })
 
     it('marks a group with an app call as possibly returning what no transfer shows', () => {

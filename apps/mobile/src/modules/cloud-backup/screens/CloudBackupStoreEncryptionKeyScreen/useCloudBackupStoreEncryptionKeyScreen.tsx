@@ -15,7 +15,6 @@ import { useNavigation, type NavigationAction } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useCloudBackupDraftStore } from '@perawallet/wallet-core-backup'
 import { logger } from '@perawallet/wallet-core-shared'
-import { trackEvent, CloudBackupEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
 import { useBackRemovalGuard } from '@hooks/useBackRemovalGuard'
@@ -128,9 +127,8 @@ export const useCloudBackupStoreEncryptionKeyScreen =
         )
 
         const toggleConfirmed = useCallback(() => {
-            if (!isConfirmed) trackEvent(CloudBackupEvent.ConfirmStoredCheck)
             setIsConfirmed(value => !value)
-        }, [isConfirmed])
+        }, [])
 
         // `isEnabling` only goes true once the PIN gate resolves, so the button
         // is still live while the PIN sheet mounts: a second tap in that window
@@ -141,7 +139,6 @@ export const useCloudBackupStoreEncryptionKeyScreen =
             if (isConfirmingRef.current) return
             isConfirmingRef.current = true
             try {
-                trackEvent(CloudBackupEvent.ConfirmEnable)
                 if (!(await requirePinVerification())) return
                 enableBackup()
             } finally {

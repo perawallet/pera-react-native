@@ -27,12 +27,6 @@
       "@i18n/*": [
         "./src/i18n/*"
       ],
-      "@analytics": [
-        "./src/analytics"
-      ],
-      "@analytics/*": [
-        "./src/analytics/*"
-      ],
       "@constants/*": [
         "./src/constants/*"
       ],

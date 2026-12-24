@@ -15,9 +15,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import {
+    SignRequestProposedError,
     useSignAndSubmitGroup,
     UserRejectedSigningError,
 } from '../useSignAndSubmitGroup'
+import { signingEventBus } from '../../pipeline/signingEventBus'
 import type {
     ChainScope,
     SignedTransaction,
@@ -79,6 +81,7 @@ describe('useSignAndSubmitGroup', () => {
                 scope: SCOPE,
                 unsignedTxs: [fakeTxn, fakeTxn],
                 source: { name: 'opt-in', description: 'test' },
+                intentKey: { kind: 'card', action: 'deposit', baseUnits: '10' },
             }),
         )
 
@@ -97,6 +100,7 @@ describe('useSignAndSubmitGroup', () => {
         expect(captured).not.toHaveProperty('chainId')
         expect(mockSubmitAndAutoRefresh).toHaveBeenCalledWith(SCOPE, signed, {
             flow: 'sign-and-submit',
+            intentKey: { kind: 'card', action: 'deposit', baseUnits: '10' },
         })
     })
 
@@ -200,6 +204,42 @@ describe('useSignAndSubmitGroup', () => {
         await expect(promise).rejects.toBeInstanceOf(UserRejectedSigningError)
         expect(mockSubmitAndAutoRefresh).not.toHaveBeenCalled()
     })
+
+    it.each([false, true])(
+        'rejects with SignRequestProposedError when its own request goes to co-signers (reviewFee: %s)',
+        async reviewFee => {
+            const { result } = renderHook(() => useSignAndSubmitGroup())
+            const onRejected = vi.fn()
+            void result.current
+                .submit({
+                    scope: SCOPE,
+                    unsignedTxs: [fakeTxn],
+                    source: { name: 'claim', description: 'test' },
+                    reviewFee,
+                })
+                .catch(onRejected)
+            const [request] = mockAddSignRequest.mock.lastCall!
+            const publishProposed = (id: string) =>
+                signingEventBus.publish({
+                    type: 'transport-result',
+                    request: { ...request, id },
+                    result: {
+                        type: 'proposed',
+                        signRequestId: 'sr-1',
+                        status: 'pending',
+                        sourceType: 'local',
+                    },
+                })
+
+            await act(async () => publishProposed('another-request'))
+            expect(onRejected).not.toHaveBeenCalled()
+
+            await act(async () => publishProposed(request.id))
+            expect(onRejected).toHaveBeenCalledExactlyOnceWith(
+                expect.any(SignRequestProposedError),
+            )
+        },
+    )
 
     it('rejects with the original error when error() fires', async () => {
         let captured: Optional<UnsignedTransactionSignRequest>

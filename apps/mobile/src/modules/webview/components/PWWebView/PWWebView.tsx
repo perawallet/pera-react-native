@@ -25,7 +25,7 @@ export const PWWebView = (props: PWWebViewProps) => {
     const { t } = useLanguage()
     const {
         title,
-        committedUrl,
+        pageUrl,
         onCloseRequested,
         loadState,
         renderWebView,
@@ -52,7 +52,7 @@ export const PWWebView = (props: PWWebViewProps) => {
                     onCloseRequested={onCloseRequested}
                     onReload={loadState.handleRetry}
                     title={title}
-                    url={committedUrl}
+                    url={pageUrl}
                 />
             )}
 

@@ -12,14 +12,9 @@
 
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DiscoverEvent, trackEvent } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useOpenNewsItem } from '../useOpenNewsItem'
 
-vi.mock('@analytics', async () => ({
-    ...(await vi.importActual<object>('@analytics')),
-    trackEvent: vi.fn(),
-}))
 vi.mock('@hooks/useAppNavigation', () => ({ useAppNavigation: vi.fn() }))
 
 const navigate = vi.fn()
@@ -30,7 +25,7 @@ describe('useOpenNewsItem', () => {
         vi.mocked(useAppNavigation).mockReturnValue({ navigate } as never)
     })
 
-    it('tracks the tap with the title and opens the native detail', () => {
+    it('opens the native detail', () => {
         // Arrange
         const { result } = renderHook(() => useOpenNewsItem())
 
@@ -38,9 +33,6 @@ describe('useOpenNewsItem', () => {
         result.current({ id: '7', title: 'Hello' })
 
         // Assert
-        expect(trackEvent).toHaveBeenCalledWith(DiscoverEvent.NewsOpenTap, {
-            news_title: 'Hello',
-        })
         expect(navigate).toHaveBeenCalledWith('DiscoverNewsDetail', {
             newsId: '7',
         })

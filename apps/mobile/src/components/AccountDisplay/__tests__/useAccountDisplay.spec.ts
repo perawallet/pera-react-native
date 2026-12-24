@@ -12,7 +12,7 @@
 
 import { renderHook } from '@testing-library/react'
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 import { useAccountDisplay } from '../useAccountDisplay'
 
@@ -87,9 +87,7 @@ describe('useAccountDisplay', () => {
         )
 
         expect(result.current.displayName).toBe('My Wallet')
-        expect(result.current.secondaryText).toBe(
-            truncateAlgorandAddress(ADDRESS),
-        )
+        expect(result.current.secondaryText).toBe(truncateMiddle(ADDRESS))
         expect(result.current.renderSecondary).toBe(true)
         expect(result.current.isNameAddress).toBe(false)
     })
@@ -234,9 +232,7 @@ describe('useAccountDisplay', () => {
             }),
         )
 
-        expect(result.current.displayName).toBe(
-            truncateAlgorandAddress(ADDRESS),
-        )
+        expect(result.current.displayName).toBe(truncateMiddle(ADDRESS))
         expect(result.current.renderSecondary).toBe(false)
     })
 

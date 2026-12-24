@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
     addressCodecs,
+    addressMatchIndex,
     type ChainFamily,
     type ChainScope,
     i18nKey,
@@ -275,9 +276,11 @@ export const useAddressSearchView = ({
                           address !== excludeAddress &&
                           (!accountFilter || accountFilter(a)) &&
                           (!value?.length ||
-                              address
-                                  .toLowerCase()
-                                  .includes(value.toLowerCase()) ||
+                              addressMatchIndex(
+                                  scope.chainId,
+                                  address,
+                                  value,
+                              ) !== -1 ||
                               a.name
                                   ?.toLowerCase()
                                   .includes(value.toLowerCase()))
@@ -418,16 +421,18 @@ export const useAddressSearchView = ({
 
     const hasResults = matchingItems.length > 0
 
-    // A row holding the input in other letter case is the same address (an
-    // EIP-55 checksum slip), so it needs no warning.
+    // A row holding another spelling of the input (an EIP-55 checksum slip) is
+    // the same address, so it needs no warning.
     const searchNotice = useMemo(() => {
         if (malformedShape !== 'complete' || !hasResults) return undefined
-        const typed = value.toLowerCase()
+        const codec = addressCodecs.get(scope.chainId)
+        const typed = codec.normalize(value)
         const holdsTypedAddress = matchingItems.some(item => {
             if (item.type === 'contact')
-                return item.address.toLowerCase() === typed
+                return codec.normalize(item.address) === typed
             if (item.type === 'account') {
-                return addressOn(item.account, scope)?.toLowerCase() === typed
+                const held = addressOn(item.account, scope)
+                return held !== undefined && codec.normalize(held) === typed
             }
             return false
         })

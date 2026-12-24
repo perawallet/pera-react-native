@@ -15,14 +15,27 @@ import {
     decodeFunctionData,
     encodeAbiParameters,
     encodeFunctionData,
+    getAddress,
     size,
     slice,
     toFunctionSelector,
 } from 'viem'
-import type { AbiFunction, AbiParameter, Hex } from 'viem'
+import type { AbiFunction, AbiParameter, Address, Hex } from 'viem'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 const SELECTOR_SIZE = 4
+const WORD_DIGITS = 64
+const ADDRESS_DIGITS = 40
+
+/** The 32-byte argument word at `index`, missing bytes read as zeros as a contract that skips the length check does. */
+export const argumentWordOf = (data: Hex, index: number): Hex => {
+    const start = 2 + SELECTOR_SIZE * 2 + index * WORD_DIGITS
+    return `0x${data.slice(start, start + WORD_DIGITS).padEnd(WORD_DIGITS, '0')}`
+}
+
+/** The address in the argument word at `index`, its upper bytes ignored as a masking contract does. */
+export const addressArgumentOf = (data: Hex, index: number): Address =>
+    getAddress(`0x${argumentWordOf(data, index).slice(-ADDRESS_DIGITS)}`)
 
 // A lenient decoder would accept dirty padding or trailing bytes the contract
 // might read differently, so the call must re-encode to exactly its calldata,

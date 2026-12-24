@@ -476,6 +476,7 @@
             "status_sending": "Wird gesendet",
             "status_claimed": "Beansprucht",
             "status_rejected": "Abgelehnt",
+            "status_proposed": "An Mitsignierer gesendet",
             "status_failed": "Fehlgeschlagen",
             "status_cancelled": "Abgebrochen",
             "failed_title_one": "{{count}} Anfrage konnte nicht abgeschlossen werden",
@@ -1625,6 +1626,10 @@
             "unavailable": {
                 "title": "Gebührenübernahme nicht verfügbar",
                 "body": "Pera kann die Netzwerkgebühr für diese Transaktion gerade nicht übernehmen. Versuche es später erneut."
+            },
+            "shared_account": {
+                "title": "Nicht genügend ALGO",
+                "body": "Pera kann die Kosten für das Hinzufügen eines Assets bei einem Gemeinschafts\u00ADkonto nicht übernehmen. Lade ALGO auf dieses Konto und versuche es dann erneut."
             }
         },
         "api": {
@@ -1763,6 +1768,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Noch nicht gesendet",
+            "body": "Eine frühere Transaktion wird noch bestätigt. Diese wurde nicht gesendet."
+        },
+        "confirmation_pending": {
+            "title": "Wird noch bestätigt",
+            "body": "Deine Transaktion wurde gesendet und wird noch bestätigt. Du musst sie nicht erneut senden.",
+            "check_button": "Erneut prüfen"
+        },
         "service_unavailable": {
             "title": "Pera Card ist vorübergehend nicht verfügbar",
             "body": "Bitte versuche es in ein paar Minuten erneut.",
@@ -1818,7 +1832,7 @@
             "funding_type_auto_ledger_hint": "Für Ledger-Konten nicht verfügbar. Nutze die manuelle Finanzierung oder verbinde ein Standard-Konto, um Auto-Funding zu aktivieren.",
             "funding_type_auto_coming_soon_hint": "Auto-Funding ist demnächst verfügbar.",
             "authorize_delegation_title": "Auto-Funding autorisieren",
-            "authorize_delegation_body": "Auto Funding bucht von {{account}} ab, bis du es deaktivierst. Das Limit von {{limit}} pro Transaktion legt dein Kartenanbieter fest, nicht deine Signatur. Du kannst jederzeit auf Manuell umstellen.",
+            "authorize_delegation_body": "Auto Funding bucht von {{account}} ab, bis du es deaktivierst. Die Ausgabenlimits legt dein Kartenanbieter fest, nicht deine Signatur. Du kannst jederzeit auf Manuell umstellen.",
             "authorize_delegation_confirm": "Autorisieren",
             "options": "Optionen",
             "accounts_details": "Kontodetails",
@@ -2382,7 +2396,7 @@
             "step_auto_funding_label": "Auto-Funding vom verknüpften Konto erlauben",
             "proceed_button": "Fortfahren",
             "standing_authority_title": "Was du autorisierst",
-            "standing_authority_body": "Diese Autorisierung bleibt aktiv, bis du sie deaktivierst. Das Limit pro Transaktion legt dein Kartenanbieter fest, nicht deine Signatur. Du kannst sie jederzeit stoppen, indem du den Finanzierungstyp auf Manuell umstellst.",
+            "standing_authority_body": "Diese Autorisierung bleibt aktiv, bis du sie deaktivierst. Die Ausgabenlimits legt dein Kartenanbieter fest, nicht deine Signatur. Du kannst sie jederzeit stoppen, indem du den Finanzierungstyp auf Manuell umstellst.",
             "add_funds_source_description": "Guthaben zu deiner Pera Card hinzufügen",
             "withdraw_request_source_description": "Auszahlung von deiner Pera Card anfordern",
             "withdraw_source_description": "Von deiner Pera Card auszahlen",
@@ -3061,7 +3075,8 @@
             "pin_title": "Erhöhe deine Sicherheit mit einer PIN",
             "pin_description": "Diese 6-stellige PIN wird zur Nutzung von Pera Wallet benötigt. Wir empfehlen dringend, eine PIN zu erstellen, um die Wallet-Sicherheit zu erhöhen, falls dein Telefon gestohlen wird.",
             "pin_setpin": "PIN festlegen",
-            "pin_notnow": "Nicht jetzt"
+            "pin_notnow": "Nicht jetzt",
+            "pin_required_title": "Deine PIN aus Pera 6 konnte nicht wiederhergestellt werden. Lege eine neue PIN fest"
         }
     },
     "quantum": {

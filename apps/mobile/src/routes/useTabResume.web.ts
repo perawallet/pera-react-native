@@ -24,6 +24,7 @@ import {
     useAllAccounts,
     useSelectedAccountId,
 } from '@perawallet/wallet-core-accounts'
+import { setEntryPoint } from '@perawallet/wallet-core-device'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { isChainId } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -160,6 +161,7 @@ export const useTabResume = (
 
             if (intent.flow === 'swap') {
                 setSwapAccountId(account.id)
+                setEntryPoint('swap', 'resume')
                 navigate('TabBar', {
                     screen: 'Swap',
                     params: {

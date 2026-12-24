@@ -239,10 +239,11 @@ export type AccountStateSnapshot = {
     /** Includes the native asset, so reads sort and page it like any holding. */
     holdings: AccountHoldingSnapshot[]
     /**
-     * The minimum round across every source read, so the sync checkpoint only
-     * advances past rounds actually observed. Null when the source omits it.
+     * The lowest chain position across every source read, so the sync checkpoint
+     * only advances past what was actually observed. Null when the source omits
+     * it.
      */
-    observedRound: Nullable<number>
+    observedCursor: Nullable<number>
     /**
      * Set when part of the holdings could not be read: those stored rows are
      * kept, not removed for being absent from `holdings`.
@@ -259,7 +260,7 @@ export type AccountChangeSignal = {
     /**
      * The chain position (block or round) to pass as the next cursor. After a
      * change it is only a fallback: the caller checkpoints on the lowest
-     * `observedRound` its reads returned, since a change-signal source ahead
+     * `observedCursor` its reads returned, since a change-signal source ahead
      * of the node the reads came from would otherwise skip a change.
      */
     cursor: number

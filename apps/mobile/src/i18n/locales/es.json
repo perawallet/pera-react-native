@@ -476,6 +476,7 @@
             "status_sending": "Enviando",
             "status_claimed": "Reclamado",
             "status_rejected": "Rechazado",
+            "status_proposed": "Enviado a los cofirmantes",
             "status_failed": "Error",
             "status_cancelled": "Cancelado",
             "failed_title_one": "{{count}} solicitud no se pudo completar",
@@ -1633,6 +1634,10 @@
             "unavailable": {
                 "title": "Cobertura de comisión no disponible",
                 "body": "Pera no puede cubrir la comisión de red de esta transacción en este momento. Vuelve a intentarlo más tarde."
+            },
+            "shared_account": {
+                "title": "ALGO insuficiente",
+                "body": "Pera no puede cubrir el coste de añadir un activo a una cuenta compartida. Añade ALGO a esta cuenta y vuelve a intentarlo."
             }
         },
         "api": {
@@ -1771,6 +1776,15 @@
         }
     },
     "peraCard": {
+        "earlier_transaction_pending": {
+            "title": "Aún no enviada",
+            "body": "Una transacción anterior aún se está confirmando. Esta no se ha enviado."
+        },
+        "confirmation_pending": {
+            "title": "Aún en confirmación",
+            "body": "Tu transacción se envió y aún se está confirmando. No necesitas enviarla de nuevo.",
+            "check_button": "Comprobar de nuevo"
+        },
         "service_unavailable": {
             "title": "Pera Card no está disponible temporalmente",
             "body": "Vuelve a intentarlo en unos minutos.",
@@ -1826,7 +1840,7 @@
             "funding_type_auto_ledger_hint": "No disponible para cuentas Ledger. Continúa con la financiación manual o conecta una cuenta estándar para activar la financiación automática.",
             "funding_type_auto_coming_soon_hint": "La financiación automática estará disponible próximamente.",
             "authorize_delegation_title": "Autorizar la financiación automática",
-            "authorize_delegation_body": "La financiación automática se cobra de {{account}} hasta que la desactives. El límite de {{limit}} por transacción lo fija el proveedor de tu tarjeta, no tu firma. Puedes volver a Manual en cualquier momento.",
+            "authorize_delegation_body": "La financiación automática se cobra de {{account}} hasta que la desactives. Los límites de gasto los fija el proveedor de tu tarjeta, no tu firma. Puedes volver a Manual en cualquier momento.",
             "authorize_delegation_confirm": "Autorizar",
             "options": "Opciones",
             "accounts_details": "Datos de la cuenta",
@@ -2390,7 +2404,7 @@
             "step_auto_funding_label": "Permitir la financiación automática desde la cuenta vinculada",
             "proceed_button": "Continuar",
             "standing_authority_title": "Qué estás autorizando",
-            "standing_authority_body": "Esta autorización sigue activa hasta que la desactives. El límite por transacción lo fija el proveedor de tu tarjeta, no tu firma. Puedes detenerla en cualquier momento cambiando el tipo de financiación a Manual.",
+            "standing_authority_body": "Esta autorización sigue activa hasta que la desactives. Los límites de gasto los fija el proveedor de tu tarjeta, no tu firma. Puedes detenerla en cualquier momento cambiando el tipo de financiación a Manual.",
             "add_funds_source_description": "Añadir fondos a tu Pera Card",
             "withdraw_request_source_description": "Solicitar un retiro de tu Pera Card",
             "withdraw_source_description": "Retirar de tu Pera Card",
@@ -3069,7 +3083,8 @@
             "pin_title": "Aumenta tu seguridad con un PIN",
             "pin_description": "Este PIN de 6 dígitos será necesario para usar Pera Wallet. Te recomendamos crear un PIN para aumentar la seguridad de tu wallet en caso de que te roben el teléfono.",
             "pin_setpin": "Establecer PIN",
-            "pin_notnow": "Ahora no"
+            "pin_notnow": "Ahora no",
+            "pin_required_title": "No se pudo recuperar tu PIN de Pera 6. Establece un PIN nuevo"
         }
     },
     "quantum": {

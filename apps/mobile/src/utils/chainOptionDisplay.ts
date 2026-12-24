@@ -32,8 +32,6 @@ export const displayChainOption = <T extends AccountChainOption>(
         addressCodecs.get(option.chainId).truncate(option.address),
 })
 
-// normalize throws on an address its codec can't parse, which would take a
-// whole list down at render; that one copies as stored.
 /** The address as the clipboard should hold it: normalized by the chain's codec (EIP-55 on EVM) when it parses. */
 export const chainAddressCopyValue = (
     chainId: ChainId,

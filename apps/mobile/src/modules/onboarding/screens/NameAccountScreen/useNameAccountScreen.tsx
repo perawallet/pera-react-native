@@ -21,8 +21,6 @@ import {
     isUnnamed,
     nextAccountName,
     preferDefaultChain,
-    isHardwareWalletAccount,
-    isWatchAccount,
     getAllAccounts,
     hdIndexOf,
     useAllAccounts,
@@ -34,7 +32,6 @@ import {
     withSelectedChains,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { trackEvent, OnboardingEvent, AnalyticsMetadataKey } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     normalizeAccountName,
@@ -42,6 +39,11 @@ import {
 } from '@hooks/useUniqueAccountName'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useRoute, type RouteProp } from '@react-navigation/native'
+import {
+    accountFunnel,
+    createMethodOf,
+    type AccountMethod,
+} from '@utils/accountFunnel'
 import type { OnboardingStackParamList } from '../../routes'
 import {
     useShouldPlayConfetti,
@@ -62,13 +64,6 @@ type NameAccountScreenRouteProp = RouteProp<
     OnboardingStackParamList,
     'NameAccount'
 >
-
-const accountCreationTypeOf = (
-    account: WalletAccount,
-): 'ledger' | 'watch' | 'create' => {
-    if (isHardwareWalletAccount(account)) return 'ledger'
-    return isWatchAccount(account) ? 'watch' : 'create'
-}
 
 // Watched, derived and imported accounts are persisted before naming, so the
 // route copy can lack chains enabled since it was made: match by id, then by
@@ -212,9 +207,9 @@ export const useNameAccountScreen = () => {
     const handleFinish = async () => {
         if (isFinishDisabled) return
 
-        trackEvent(OnboardingEvent.NameAccount, {
-            [AnalyticsMetadataKey.ChainId]: chainId,
-        })
+        // Set once a new account is being saved: one already stored was
+        // reported by the import that stored it.
+        let method: Optional<AccountMethod>
         try {
             setIsCreating(true)
 
@@ -256,14 +251,12 @@ export const useNameAccountScreen = () => {
                     }
                 }
             } else {
+                method = createMethodOf(targetAccount, chainId)
+                const before = getAllAccounts()
                 await saveAccount({ ...targetAccount, name: trimmedName })
+                accountFunnel.added(method, chainId, before)
+                method = undefined
             }
-
-            trackEvent(OnboardingEvent.RegisterAccount, {
-                [AnalyticsMetadataKey.AccountCreationType]:
-                    accountCreationTypeOf(targetAccount),
-                [AnalyticsMetadataKey.ChainId]: chainId,
-            })
 
             // Explicitly select the new account to ensure it's ready for AccountScreen
             // This triggers navigation via useShowOnboarding(), which waits for selection
@@ -277,6 +270,7 @@ export const useNameAccountScreen = () => {
             // Pera Card Connect Funds picker); otherwise exit to Home as usual.
             exitAccountFlow(route.params?.returnTo)
         } catch (error) {
+            if (method) accountFunnel.failed(method, error)
             showError(error, t('onboarding.create_account.error_title'))
         } finally {
             setIsCreating(false)

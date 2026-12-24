@@ -14,6 +14,7 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     isFailed,
     logger,
+    readFailed,
     toError,
     type Optional,
     type ReadFailureReason,
@@ -155,7 +156,17 @@ export const runExtrasMigration = async (
 
     if (enabled.has('auth'))
         await runAsyncStep(result, 'auth', async () => {
-            result.auth = await migrateAuth(data.auth, data.preferences)
+            result.auth = await migrateAuth(
+                data.auth,
+                data.preferences,
+                data.sourcePlatform,
+            )
+            if (result.auth.unread !== undefined)
+                failStepIfSourceUnread(
+                    result,
+                    'auth',
+                    readFailed(result.auth.unread),
+                )
         })
 
     // data.walletConnectV2 is deliberately not migrated — the legacy payload

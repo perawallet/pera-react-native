@@ -26,7 +26,6 @@ import {
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import { evmChainOf } from '@packages/chain-ethereum/src/chains/table'
-import { AnalyticsMetadataKey, AssetDetailsEvent } from '@analytics'
 import { algorandChainUi } from '@modules/algorand/chain-ui'
 import { ethereumChainUi } from '@modules/ethereum/chain-ui'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
@@ -39,7 +38,6 @@ const ethereumDescriptor = evmChainOf('ethereum').descriptor
 const mocks = vi.hoisted(() => ({
     account: null as WalletAccount | null,
     holding: {} as AssetWithAccountBalance | null,
-    trackEvent: vi.fn(),
     showToast: vi.fn(),
 }))
 
@@ -53,11 +51,6 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
 
 vi.mock('@hooks/useToast', () => ({
     useToast: () => ({ showToast: mocks.showToast }),
-}))
-
-vi.mock('@analytics', async importOriginal => ({
-    ...(await importOriginal<typeof import('@analytics')>()),
-    trackEvent: mocks.trackEvent,
 }))
 
 const ETH_ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7'
@@ -298,31 +291,6 @@ describe('useAssetDetailsScreen', () => {
         expect(result.current.isError).toBe(false)
         expect(result.current.asset).toBeDefined()
         expect(result.current.about).not.toBeNull()
-    })
-
-    it('fires the Show event once per asset, and never for a collectible', () => {
-        mockAsset({ data: assetFixture(ERC20_ID) })
-        const params = {
-            assetId: ERC20_ID,
-            chainId: 'ethereum',
-            isCollectible: false,
-        } as const
-
-        const { rerender } = renderHook(() => useAssetDetailsScreen(params))
-        rerender()
-
-        expect(mocks.trackEvent).toHaveBeenCalledTimes(1)
-        expect(mocks.trackEvent).toHaveBeenCalledWith(AssetDetailsEvent.Show, {
-            [AnalyticsMetadataKey.AssetId]: ERC20_ID,
-            [AnalyticsMetadataKey.ChainId]: 'ethereum',
-        })
-
-        mocks.trackEvent.mockClear()
-        renderHook(() =>
-            useAssetDetailsScreen({ ...params, isCollectible: true }),
-        )
-
-        expect(mocks.trackEvent).not.toHaveBeenCalled()
     })
 
     it("titles an asset with its unit name, and a coin with its chain's symbol", () => {

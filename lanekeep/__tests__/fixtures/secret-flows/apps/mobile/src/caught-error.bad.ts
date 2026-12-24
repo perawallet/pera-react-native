@@ -10,7 +10,7 @@ export const beforeError = ({ request, error }: BeforeErrorState) =>
     logger.error('request failed', { details: JSON.stringify(error, replacer) })
 
 export const chained = (promise: Promise<void>) =>
-    promise.catch(err => trackEvent('failed', { details: JSON.stringify(err) }))
+    promise.catch(err => track('failed', { details: JSON.stringify(err) }))
 
 export const wrapped = () => {
     try {
