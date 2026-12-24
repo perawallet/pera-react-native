@@ -2,7 +2,7 @@
  * Copyright (c) Pera Wallet. All rights reserved.
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -54,5 +54,29 @@ describe('chain packages', () => {
         )
 
         expect(missing).toEqual([])
+    })
+})
+
+describe('chain packages in CI', () => {
+    const chainDirs = readdirSync(join(REPO_ROOT, 'packages')).filter(
+        dir =>
+            dir.startsWith('chain-') &&
+            existsSync(join(REPO_ROOT, 'packages', dir, 'package.json')),
+    )
+
+    it.each([
+        ['ci-coverage.yml', ["--filter='./packages/chain-*'"]],
+        [
+            'ci-pr-checks.yml',
+            ["--filter='./packages/chain-*'", "--filter='!./packages/chain-*'"],
+        ],
+    ])('%s selects chain packages by glob and names none', (name, filters) => {
+        const workflow = readFileSync(
+            join(REPO_ROOT, '.github/workflows', name),
+            'utf8',
+        )
+
+        for (const filter of filters) expect(workflow).toContain(filter)
+        expect(chainDirs.filter(dir => workflow.includes(dir))).toEqual([])
     })
 })
