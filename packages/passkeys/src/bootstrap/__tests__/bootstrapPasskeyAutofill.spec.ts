@@ -885,6 +885,35 @@ describe('bootstrapPasskeyAutofill', () => {
         expect(service.setMasterKey).not.toHaveBeenCalled()
     })
 
+    it.each([
+        { state: 'in the foreground', isAppInBackground: false, calls: 1 },
+        { state: 'while backgrounded', isAppInBackground: true, calls: 0 },
+    ])(
+        'without a master key, refreshes the identities a wipe may have left $calls times $state',
+        async ({ isAppInBackground, calls }) => {
+            const service = makeService()
+            mocks.readMasterKey.mockRejectedValue(
+                new mocks.MasterKeyNotFoundError(),
+            )
+            service.refreshCredentialIdentities.mockRejectedValue(
+                new Error('timed out'),
+            )
+
+            await expect(
+                bootstrapPasskeyAutofill({
+                    service: service as never,
+                    intentActions,
+                    isAppInBackground: () => isAppInBackground,
+                }),
+            ).resolves.toBe('skipped')
+
+            expect(service.refreshCredentialIdentities).toHaveBeenCalledTimes(
+                calls,
+            )
+            expect(mocks.error).not.toHaveBeenCalled()
+        },
+    )
+
     // The shape Crashlytics actually saw: the error carries the right `name` but
     // fails `instanceof`, because the keystore class it came from is a different
     // module instance than the one this file imported. The mocked class above
