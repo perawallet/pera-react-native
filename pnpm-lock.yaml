@@ -345,6 +345,9 @@ patchedDependencies:
   react-native-screens@4.30.0:
     hash: 7a586175efaad66c3050eaf16a08c0b0815bc494b777bd9271dad2ec59ab67c2
     path: patches/react-native-screens@4.30.0.patch
+  react-native-svg@15.16.2:
+    hash: 208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2
+    path: patches/react-native-svg@15.16.2.patch
   react-native-web@0.21.4:
     hash: d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1
     path: patches/react-native-web@0.21.4.patch
@@ -1050,7 +1053,7 @@ importers:
         version: 2.1.0(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))
       react-native-gifted-charts:
         specifier: ^1.4.81
-        version: 1.4.83(expo-linear-gradient@58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        version: 1.4.83(expo-linear-gradient@58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-keyboard-controller:
         specifier: 1.22.7
         version: 1.22.7(react-native-reanimated@4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1074,7 +1077,7 @@ importers:
         version: 9.0.7(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-qrcode-svg:
         specifier: ^6.3.49
-        version: 6.3.56(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        version: 6.3.56(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-quick-base64:
         specifier: 3.0.3
         version: 3.0.3(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1098,7 +1101,7 @@ importers:
         version: 12.3.1
       react-native-svg:
         specifier: 15.16.2
-        version: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        version: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-vision-camera:
         specifier: 5.2.3
         version: 5.2.3(react-native-nitro-image@0.15.2(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-nitro-modules@0.37.1(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -1216,7 +1219,7 @@ importers:
         version: 19.3.0(react@19.3.0)
       react-native-svg-transformer:
         specifier: ^1.5.2
-        version: 1.5.3(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(typescript@7.0.2)
+        version: 1.5.3(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(typescript@7.0.2)
       react-native-web:
         specifier: ^0.21.4
         version: 0.21.4(patch_hash=d74d289d61c4f13cd081ceb71b5a2ab4fd828cd1a063e337a43f5ab3fc0292e1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -17331,11 +17334,11 @@ snapshots:
 
   getenv@2.0.0: {}
 
-  gifted-charts-core@0.1.85(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  gifted-charts-core@0.1.85(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-svg: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-svg: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
   glob-parent@5.1.2:
     dependencies:
@@ -18635,12 +18638,12 @@ snapshots:
       fast-base64-decode: 1.0.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
 
-  react-native-gifted-charts@1.4.83(expo-linear-gradient@58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  react-native-gifted-charts@1.4.83(expo-linear-gradient@58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
-      gifted-charts-core: 0.1.85(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      gifted-charts-core: 0.1.85(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-svg: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-svg: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     optionalDependencies:
       expo-linear-gradient: 58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
@@ -18693,13 +18696,13 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
 
-  react-native-qrcode-svg@6.3.56(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  react-native-qrcode-svg@6.3.56(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       prop-types: 15.8.1
       qrcode: 1.5.4
       react: 19.3.0
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-svg: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-svg: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       text-encoding: 0.7.0
 
   react-native-quick-base64@3.0.3(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
@@ -18763,19 +18766,19 @@ snapshots:
 
   react-native-skia-apple-tvos@154.0.0: {}
 
-  react-native-svg-transformer@1.5.3(react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(typescript@7.0.2):
+  react-native-svg-transformer@1.5.3(react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(typescript@7.0.2):
     dependencies:
       '@svgr/core': 8.1.0(typescript@7.0.2)
       '@svgr/plugin-jsx': 8.1.0(@svgr/core@8.1.0(typescript@7.0.2))
       '@svgr/plugin-svgo': 8.1.0(@svgr/core@8.1.0(typescript@7.0.2))(typescript@7.0.2)
       path-dirname: 1.0.2
       react-native: 0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0)
-      react-native-svg: 15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-svg: 15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  react-native-svg@15.16.2(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  react-native-svg@15.16.2(patch_hash=208268dd03b20a708b89c93bf3d4e0c284f3f8884203c9a21a9cc8acd3ba7ed2)(react-native@0.88.0(@babel/core@7.29.16)(@react-native/metro-config@0.88.0(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       css-select: 5.2.2
       css-tree: 1.1.3
