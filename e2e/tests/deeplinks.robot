@@ -74,7 +74,7 @@ Invalid Algorand Link Is Ignored
     Wait Until Page Contains Element    ${PIN_TOGGLE}    timeout=15s
 
 ALGO Transfer Link Prefills Send And Refuses An Unfunded Sender
-    [Tags]    id:deeplinks.algo-transfer.warm    p0
+    [Tags]    id:deeplinks.algo-transfer.warm    p0    smoke-core    smoke-money
     Open Deeplink    ${ALGO_TRANSFER_LINK}
     Send Amount Should Be Prefilled
     Next Should Be Refused For Lack Of Funds
@@ -117,7 +117,7 @@ Asset Opt-In Link Asks For An Account Then Shows The Opt-In
     Page Should Contain Text    ${OPT_IN_ASSET_ID}
 
 Link Fired While Locked Waits For The PIN
-    [Tags]    id:deeplinks.locked.resumes-after-unlock    p1
+    [Tags]    id:deeplinks.locked.resumes-after-unlock    p1    smoke-core
     [Setup]    Run Keywords    Start With No Contacts    AND    Start On Security
     Require Regular Pin
     Lock By Restart

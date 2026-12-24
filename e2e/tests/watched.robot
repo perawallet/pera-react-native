@@ -62,7 +62,7 @@ Portfolio Chart Opens And Closes
     Wait Until Page Contains    Show Chart    timeout=10s
 
 A Payment Opens Its Detail And Its Note
-    [Tags]    id:watched.history.detail    p1
+    [Tags]    id:watched.history.detail    p1    smoke-core
     Open Watched History
     Tap Until    ${TX_ROW_ANY}    ${TX_DETAILS_SCREEN}
     Scroll Until Tappable    tid=transaction_detail_note_open
@@ -73,7 +73,7 @@ A Payment Opens Its Detail And Its Note
     Tap    tid=view_text_copy_button
 
 ALGO Detail Shows Its Address And Filters Its History
-    [Tags]    id:watched.asset.detail    p1
+    [Tags]    id:watched.asset.detail    p1    smoke-core
     Open ALGO Detail
     Tap Until    tid=asset_detail_receive_button    ${RECEIVE_QR_CODE}
     Go Home

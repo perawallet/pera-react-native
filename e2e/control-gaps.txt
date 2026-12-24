@@ -794,7 +794,6 @@ transactions: receive_qr_done_button
 transactions: recipient_look_alike_acknowledge
 transactions: replace_transaction_unblock
 transactions: send_chain_add_*
-transactions: send_confirm_recipient
 transactions: send_empty_receive_button
 transactions: send_fee_retry_button
 transactions: send_input_retry_button  # shown only after a failure no scenario can cause

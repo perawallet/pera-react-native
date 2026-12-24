@@ -35,6 +35,8 @@ ${WATCH_ADDRESS_INPUT}              tid=watch_account_address_input
 ${WATCH_SUBMIT_BUTTON}              tid=watch_account_submit_button
 
 ${ACCOUNT_TYPE_INFO_BUTTON}         tid=account-type-info-button
+# Every account's sheet has it; an account imported from an Ethereum key has no Algorand row.
+${OPTIONS_NETWORKS_TITLE}           tid=account_networks_title
 ${OPTION_COPY_ADDRESS}              tid=account_network_algorand_copy
 ${OPTION_RENAME}                    tid=account_option_rename-account
 ${OPTION_REMOVE}                    tid=account_option_remove-account
@@ -179,6 +181,15 @@ Token Approvals Should Have Answered
     ${loaded}=    Run Keyword And Return Status    Page Should Contain Element    ${TOKEN_APPROVALS_LOADED}
     IF    not ${loaded}    Page Should Contain Element    ${TOKEN_APPROVALS_UNAVAILABLE}
 
+Accounts In The Wallet
+    [Documentation]    Leaves the app on Home.
+    Go Home
+    Open Account Switcher
+    @{addresses}=    Switcher Addresses
+    Go Home
+    Should Not Be Empty    ${addresses}    The account switcher lists no account.
+    RETURN    ${addresses}
+
 Count Accounts
     [Documentation]    From Home; leaves the app on Home with the switcher closed.
     Open Account Switcher
@@ -221,14 +232,14 @@ Open Account Options
     # While the overview loads (a new account, or Home just remounted), a skeleton overlay with no
     # testID covers the button panel and takes taps without effect, so tap until the sheet opens.
     Wait Until Keyword Succeeds    30s    0.5s    Tap More Until Options Open
-    Wait Until Settled    ${OPTION_COPY_ADDRESS}
+    Wait Until Settled    ${OPTIONS_NETWORKS_TITLE}
 
 Tap More Until Options Open
     # A sheet that opened late must not be tapped again: the tap would land on its backdrop.
-    ${open}=    Run Keyword And Return Status    Page Should Contain Element    ${OPTION_COPY_ADDRESS}
+    ${open}=    Run Keyword And Return Status    Page Should Contain Element    ${OPTIONS_NETWORKS_TITLE}
     IF    ${open}    RETURN
     Tap    ${MORE_BUTTON}
-    Wait Until Page Contains Element    ${OPTION_COPY_ADDRESS}    timeout=3s
+    Wait Until Page Contains Element    ${OPTIONS_NETWORKS_TITLE}    timeout=3s
 
 Open Account Option
     [Arguments]    ${option}

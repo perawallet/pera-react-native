@@ -13,7 +13,7 @@ Test Tags           settings
 
 *** Test Cases ***
 Settings Lists Its Sections
-    [Tags]    id:settings.list.sections    p0    rc
+    [Tags]    id:settings.list.sections    p0    rc    smoke-core
     Page Should Contain Element    ${SETTINGS_ITEM_SECURITY}
     Page Should Contain Element    ${SETTINGS_ITEM_NOTIFICATIONS}
     Page Should Contain Element    ${SETTINGS_ITEM_THEME}

@@ -13,7 +13,7 @@ Test Tags           transactions
 
 *** Test Cases ***
 History Shows The Empty State On A New Account
-    [Tags]    id:transactions.history.empty    p0    rc
+    [Tags]    id:transactions.history.empty    p0    rc    smoke-core
     Open History
     Wait Until Page Contains    ${HISTORY_EMPTY_TEXT}    timeout=45s
 
@@ -40,7 +40,7 @@ NFTs Tab Shows The Empty State On A New Account
     Wait Until Page Contains    ${NFTS_EMPTY_TEXT}    timeout=45s
 
 Bell Opens The Notifications Center
-    [Tags]    id:transactions.notifications.open    p0    rc
+    [Tags]    id:transactions.notifications.open    p0    rc    smoke-core
     Open Notifications Center
 
 Notification Center Leads To Its Settings And To Help On The Inbox
@@ -66,12 +66,17 @@ Inbox Shows The Empty State On A New Account
 History Marks A Payment From A Look-Alike Of A Contact
     [Documentation]    The row is planted by a fixture, so its details cannot open: they read the real indexer.
     ...                The badge and its sheet are checked on Android only: on iOS the row is one accessibility
-    ...                element that folds the nested badge away, so only the row is asserted there.
-    [Tags]    id:transactions.history.look-alike-marked    p1
+    ...                element that folds the nested badge away, so there the filter alone proves the mark.
+    [Tags]    id:transactions.history.look-alike-marked    p1    smoke-money
     [Teardown]    Clear Look-Alike History
     Open Look-Alike History
-    Show Suspicious History
+    Toggle Suspicious History
     Wait Until Page Contains Element    ${SUSPICIOUS_ROW}    timeout=45s
+    # An unmarked payment is listed either way; only a marked one leaves with the filter.
+    Toggle Suspicious History
+    Wait Until Page Does Not Contain Element    ${SUSPICIOUS_ROW}    timeout=15s
+    Toggle Suspicious History
+    Wait Until Page Contains Element    ${SUSPICIOUS_ROW}    timeout=15s
     IF    '${PLATFORM}' == 'android'
         Wait Until Page Contains Element    ${SUSPICIOUS_ROW_BADGE}    timeout=15s
         Tap    ${SUSPICIOUS_ROW_BADGE}

@@ -5,7 +5,7 @@
 //   node e2e/tools/testnet_fixtures.mjs generate <env file>   new wallets; prints addresses only
 //   node e2e/tools/testnet_fixtures.mjs fund <env file>       after the treasury is funded
 //   node e2e/tools/testnet_fixtures.mjs pay <address> <microAlgos>    from MNEMONIC_25_WORD
-//   node e2e/tools/testnet_fixtures.mjs address-of-env <VAR>  universal address of a phrase
+//   node e2e/tools/testnet_fixtures.mjs address-of-env <VAR>  address of a 24 or 25 word phrase
 //
 // The env file holds recovery phrases: it is written mode 600 and belongs outside the repo.
 // `fund` only ever talks to testnet, and is safe to rerun: funded accounts and finished rekeys
@@ -120,7 +120,10 @@ const generate = async file => {
     // The nightly runs both platforms at once: a shared sender would race, and two identical
     // self-sends in the same round share a transaction id.
     const platforms = {
-        ANDROID: { algorand: await newUniversal(), ethereum: await newUniversal() },
+        ANDROID: {
+            algorand: await newUniversal(),
+            ethereum: await newUniversal(),
+        },
         IOS: { algorand: await newUniversal(), ethereum: await newUniversal() },
     }
     const perPlatform = Object.fromEntries(
@@ -284,9 +287,7 @@ const fund = async file => {
             suggestedParams: params,
         })
         await submit(txn, treasury.sk)
-        console.log(
-            `  ${label}: sent ${Number(amount - held) / 1e6} ALGO`,
-        )
+        console.log(`  ${label}: sent ${Number(amount - held) / 1e6} ALGO`)
     }
 
     const rekeys = [
@@ -428,8 +429,15 @@ const commands = {
     fund: () => fund(args[0]),
     pay: () => pay(args[0], args[1]),
     // Reads the phrase from the named variable so it never appears on a command line.
-    'address-of-env': async () =>
-        console.log(await universalAddress(process.env[args[0]])),
+    'address-of-env': async () => {
+        const phrase = process.env[args[0]].trim()
+        const isAlgo25 = phrase.split(/\s+/).length === 25
+        console.log(
+            isAlgo25
+                ? algosdk.mnemonicToSecretKey(phrase).addr.toString()
+                : await universalAddress(phrase),
+        )
+    },
 }
 if (!commands[command] || !args[0]) {
     console.error(

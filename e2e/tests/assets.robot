@@ -13,14 +13,14 @@ Test Tags           assets
 
 *** Test Cases ***
 Add Asset Search Finds USDC
-    [Tags]    id:assets.add.search    p0    rc
+    [Tags]    id:assets.add.search    p0    rc    smoke-core
     # Which USDC the lookup returns follows the node the wallet is on, and an earlier case can
     # have moved it. Asking for the mainnet asset id by name failed on three of four passes on
     # a search that was working: what this case is about is that the search finds USDC at all.
     Any USDC Row
 
 Choosing A Search Result Asks To Confirm The Opt In
-    [Tags]    id:assets.opt-in.confirmation    p1
+    [Tags]    id:assets.opt-in.confirmation    p1    smoke-money
     # Which USDC the search returns depends on the node the wallet is on, and an earlier case
     # can have moved it. The case is about the confirmation, not about one asset id.
     ${row}    ${asset_id}=    Any USDC Row
@@ -94,7 +94,7 @@ ALGO Detail Opens With Its Actions
     Page Should Contain Element    ${DETAIL_SWAP}
 
 Opt In Executes On Testnet
-    [Tags]    id:assets.opt-in.execute    p0    needs-funded    excludefromci
+    [Tags]    id:assets.opt-in.execute    p0    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     ${held}=    Holds Testnet USDC
@@ -102,7 +102,7 @@ Opt In Executes On Testnet
     Opt In To Testnet USDC
 
 Opt Out Executes On Testnet
-    [Tags]    id:assets.opt-out.execute    p0    needs-funded    excludefromci
+    [Tags]    id:assets.opt-out.execute    p0    needs-funded    excludefromci    smoke-money
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
     ${held}=    Holds Testnet USDC

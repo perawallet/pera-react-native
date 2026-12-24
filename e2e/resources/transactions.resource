@@ -99,7 +99,7 @@ Open Newest Fee Paying Transaction
     END
     Fail    None of the five newest transactions shows a fee: the funded account sent none of them.
 
-Show Suspicious History
+Toggle Suspicious History
     [Documentation]    History leaves suspicious rows out until the filter sheet's switch is on; the sheet closes on the toggle.
     Wait Until Settled    ${HISTORY_FILTER_BUTTON}
     Tap    ${HISTORY_FILTER_BUTTON}

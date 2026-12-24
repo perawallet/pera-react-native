@@ -15,7 +15,7 @@ Test Tags           swap
 
 *** Test Cases ***
 Swap Tab Opens The Swap Form
-    [Tags]    id:swap.form.open    swap-form    p0    rc
+    [Tags]    id:swap.form.open    swap-form    p0    rc    smoke-core
     Open Swap
     Page Should Contain Element    ${SWAP_PAY_ASSET_SELECTOR}
     Page Should Contain Element    ${SWAP_RECEIVE_ASSET_SELECTOR}
@@ -58,14 +58,14 @@ Receive Selector Says Select When No Asset Is Chosen
     Page Should Not Contain Element    ${SWAP_PROVIDER_ROW}
 
 Max On An Empty Account Says There Is Nothing To Swap
-    [Tags]    id:swap.form.max-empty-account    swap-form    p1
+    [Tags]    id:swap.form.max-empty-account    swap-form    p1    smoke-money
     Open Swap
     Tap    ${SWAP_MAX_BUTTON}
     Wait Until Page Contains Element    ${NOTHING_TO_SWAP_TOAST}    timeout=10s
     Page Should Not Contain Element    ${SWAP_PROVIDER_ROW}
 
 Amount Above The Balance Is Flagged
-    [Tags]    id:swap.form.insufficient-balance    swap-form    p2
+    [Tags]    id:swap.form.insufficient-balance    swap-form    p2    smoke-money
     Open Swap
     Enter Pay Amount    999999999
     Wait Until Page Contains Element    ${SWAP_INSUFFICIENT_BALANCE}    timeout=15s
@@ -92,7 +92,7 @@ Non Numeric Amount Offers No Swap
     Form Should Offer No Swap
 
 Pay Amount Produces A Positive Quote
-    [Tags]    id:swap.quote.receive-populated    swap-form    p1    needs-testid
+    [Tags]    id:swap.quote.receive-populated    swap-form    p1    needs-testid    smoke-money
     Open Swap
     Choose USDC To Receive
     Enter Amount And Wait For Quote    1
@@ -468,7 +468,7 @@ Confirmation Shows Every Quote Detail
     Wait Until Page Does Not Contain Element    ${CONFIRM_SLIDE}    timeout=10s
 
 Minimum Received Does Not Exceed The Quote
-    [Tags]    id:swap.confirm.min-received    swap-exec    p0    needs-funded    needs-testid    excludefromci
+    [Tags]    id:swap.confirm.min-received    swap-exec    p0    needs-funded    needs-testid    excludefromci    smoke-money
     Open Swap With Funded Account
     Choose USDC To Receive
     Enter Amount And Wait For Quote    ${FUNDED_PAY_AMOUNT}
@@ -489,7 +489,7 @@ Minimum Received Does Not Exceed The Quote
 
 Confirmation States Its Network And Provider Fees
     [Documentation]    A same-network quote's confirmation states a network fee, any provider fee as a number, and no route.
-    [Tags]    id:swap.confirm.fee-lines    swap-exec    p1    needs-funded    needs-testid    excludefromci
+    [Tags]    id:swap.confirm.fee-lines    swap-exec    p1    needs-funded    needs-testid    excludefromci    smoke-money
     Open Swap With Funded Account
     Open Confirmation
     # The network fee row waits for the source chain's own estimate.
@@ -518,7 +518,7 @@ Cross Chain Confirmation Shows Its Route
 
 Real ALGO To USDC Swap Completes And Lands In History
     [Documentation]    Spends real mainnet funds (about 0.1 ALGO), hence the second opt-in.
-    [Tags]    id:swap.exec.algo-to-usdc    swap-exec    p0    needs-funded    needs-testid    excludefromci    mainnet-exec
+    [Tags]    id:swap.exec.algo-to-usdc    swap-exec    p0    needs-funded    needs-testid    excludefromci    mainnet-exec    smoke-money
     Skip If    os.environ.get('PERA_E2E_SWAP_ALLOW_SPEND') != '1'
     ...    PERA_E2E_SWAP_ALLOW_SPEND is not 1; this case executes a real paid swap.
     Open Swap With Funded Account
