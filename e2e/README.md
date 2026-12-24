@@ -432,11 +432,33 @@ that only ever alternates between passing and skipping is reported apart from th
 Compare passes from the same commit. A changed verdict is what flakiness looks like, but it is
 also what a fix looks like, so passes taken either side of one report the repaired cases as flaky.
 
+## Control map
+
+[COVERAGE.md](COVERAGE.md) maps journeys; `e2e/tools/control_map.py` maps what a finger or a keyboard lands on. It
+reads every button, input, switch, option and remote-config flag out of the app's source and names the scenarios
+that operate each one, on either platform:
+
+```sh
+e2e/.venv/bin/python e2e/tools/control_map.py --module card         # one app module, as Markdown
+e2e/.venv/bin/python e2e/tools/control_map.py --gaps --format json  # only what nothing operates
+```
+
+`operated` means a nightly scenario taps, types into or slides it; `local only` means only a scenario the nightly
+leaves out does; `seen` means a scenario waits for it and never uses it.
+
+A new control fails the harness checks until a scenario operates it or [control-gaps.txt](control-gaps.txt) lists it.
+Add a line there with a reason only when a device cannot run it; the lines without one are waiting for a scenario.
+`--prune` drops the lines a new scenario closed.
+
+The map is read from source, not from a run: it proves a step exists, not that the step passes. An ID built in a
+function rather than written at the control reads as `no testID`, so write the template where the control is drawn.
+
 ## Checking the suite without a device
 
 Install `e2e/requirements-dev.lock`, then run `e2e/tools/check.sh`. The pre-merge **E2E harness checks**
 job runs this command: helper and runner regression tests, scenario identity/priority/timeout
-contracts, and dry runs against both adapters. It needs no device or BrowserStack credentials.
+contracts, the control map below, and dry runs against both adapters. It needs no device or BrowserStack
+credentials.
 
 `robot --dryrun --variable PLATFORM:<android|ios> e2e/tests` resolves every keyword and argument
 count on each adapter, which is what catches a renamed or duplicated keyword; run it for both
