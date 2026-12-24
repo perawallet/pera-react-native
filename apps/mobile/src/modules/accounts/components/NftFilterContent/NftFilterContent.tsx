@@ -30,12 +30,10 @@ export const NftFilterContent = () => {
     const {
         canShowOptedIn,
         showOptedIn,
-        showWatchAccounts,
         showSuspicious,
         canShowHidden,
         showHidden,
         handleToggleOptedIn,
-        handleToggleWatchAccounts,
         handleToggleSuspicious,
         handleToggleHidden,
         commitChanges,
@@ -83,26 +81,6 @@ export const NftFilterContent = () => {
                     />
                 </PWView>
             )}
-
-            <PWView style={styles.filterRow}>
-                <PWView style={styles.filterTextContainer}>
-                    <PWText style={styles.filterLabel}>
-                        {t('account_details.nfts.filter_watch_accounts')}
-                    </PWText>
-                    <PWText
-                        variant='caption'
-                        style={styles.filterDescription}
-                    >
-                        {t(
-                            'account_details.nfts.filter_watch_accounts_description',
-                        )}
-                    </PWText>
-                </PWView>
-                <PWSwitch
-                    value={showWatchAccounts}
-                    onValueChange={handleToggleWatchAccounts}
-                />
-            </PWView>
 
             <PWView style={styles.filterRow}>
                 <PWView style={styles.filterTextContainer}>

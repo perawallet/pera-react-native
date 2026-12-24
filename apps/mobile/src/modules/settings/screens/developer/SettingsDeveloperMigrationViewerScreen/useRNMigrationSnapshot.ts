@@ -67,7 +67,6 @@ export type RNMigrationSnapshot = {
         assetFilterDisplayNFT: boolean
         assetFilterDisplayOptedInNFT: boolean
         collectibleFilterNotOwned: boolean
-        nftFilterDisplayWatchAccountNFTs: boolean
         nftListingViewType: GalleryLayout
         accountSortPreference: AccountSortMode
         assetSortPreference: AssetSortMode
@@ -100,9 +99,6 @@ export const useRNMigrationSnapshot = (): RNMigrationSnapshot => {
     )
     const assetSortMode = useAssetPreferencesStore(s => s.assetSortMode)
     const showOptedIn = useCollectiblePreferencesStore(s => s.showOptedIn)
-    const showWatchAccounts = useCollectiblePreferencesStore(
-        s => s.showWatchAccounts,
-    )
     const galleryLayout = useCollectiblePreferencesStore(s => s.galleryLayout)
     const collectibleSortMode = useCollectiblePreferencesStore(
         s => s.collectibleSortMode,
@@ -165,7 +161,6 @@ export const useRNMigrationSnapshot = (): RNMigrationSnapshot => {
             assetFilterDisplayNFT: displayNfts,
             assetFilterDisplayOptedInNFT: displayOptedInNfts,
             collectibleFilterNotOwned: !showOptedIn,
-            nftFilterDisplayWatchAccountNFTs: showWatchAccounts,
             nftListingViewType: galleryLayout,
             accountSortPreference: sortMode,
             assetSortPreference: assetSortMode,
