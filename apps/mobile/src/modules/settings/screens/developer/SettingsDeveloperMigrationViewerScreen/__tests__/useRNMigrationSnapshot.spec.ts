@@ -58,7 +58,6 @@ const { stores, withSecretMock, parsePinRecordMock, mkStore, seedStores } =
             })
             Object.assign(stores.collectiblePrefs, {
                 showOptedIn: false,
-                showWatchAccounts: true,
                 galleryLayout: 'grid',
                 collectibleSortMode: 'titleAsc',
             })
@@ -209,14 +208,6 @@ describe('useRNMigrationSnapshot > preferences', () => {
         const { result } = renderHook(() => useRNMigrationSnapshot())
 
         expect(result.current.preferences.collectibleFilterNotOwned).toBe(true)
-    })
-
-    it('passes nftFilterDisplayWatchAccountNFTs through from showWatchAccounts', () => {
-        const { result } = renderHook(() => useRNMigrationSnapshot())
-
-        expect(
-            result.current.preferences.nftFilterDisplayWatchAccountNFTs,
-        ).toBe(true)
     })
 
     it('parses a valid numeric slippage into swapSlippageTolerance', () => {

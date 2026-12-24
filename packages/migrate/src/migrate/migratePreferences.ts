@@ -131,13 +131,6 @@ const applyCollectiblePreferences = (
         written++
     }
     if (
-        preferences.nftFilterDisplayWatchAccountNFTs !== null &&
-        writable(s => s.showWatchAccounts)
-    ) {
-        store.setShowWatchAccounts(preferences.nftFilterDisplayWatchAccountNFTs)
-        written++
-    }
-    if (
         preferences.nftListingViewType !== null &&
         writable(s => s.galleryLayout)
     ) {

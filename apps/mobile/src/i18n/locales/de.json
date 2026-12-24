@@ -653,8 +653,6 @@
             "filter": "Filter",
             "filter_opted_in": "Angemeldete NFTs anzeigen",
             "filter_opted_in_description": "Du kannst NFTs ein- oder ausblenden, für die du angemeldet bist, die du aber nicht besitzt",
-            "filter_watch_accounts": "NFTs von Beobachtungs\u00ADkonten anzeigen",
-            "filter_watch_accounts_description": "Dadurch werden NFTs aus deinen Beobachtungs\u00ADkonten sowie aus deinen eigenen Konten angezeigt",
             "filter_suspicious": "Verdächtige NFTs anzeigen",
             "filter_suspicious_description": "Dadurch werden auch NFTs angezeigt, die Pera als wahrscheinlichen Spam oder Betrug markiert hat",
             "filter_hidden": "Ausgeblendete NFTs anzeigen",

@@ -32,14 +32,12 @@ describe('useNftGalleryPreferences', () => {
             result.current.setSortMode('titleDesc')
             result.current.setGalleryLayout('list')
             result.current.setShowOptedIn(true)
-            result.current.setShowWatchAccounts(true)
         })
 
         expect(result.current).toMatchObject({
             sortMode: 'titleDesc',
             galleryLayout: 'list',
             showOptedIn: true,
-            showWatchAccounts: true,
         })
         expect(useCollectiblePreferencesStore.getState()).toMatchObject({
             collectibleSortMode: 'titleDesc',

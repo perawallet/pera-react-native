@@ -653,8 +653,6 @@
             "filter": "Filtrer",
             "filter_opted_in": "Afficher les NFT en opt-in",
             "filter_opted_in_description": "Vous pouvez afficher ou masquer les NFT en opt-in que vous ne possédez pas",
-            "filter_watch_accounts": "Afficher les NFT des comptes de suivi",
-            "filter_watch_accounts_description": "Cela affichera les NFT de vos comptes de suivi en plus de ceux de vos propres comptes",
             "filter_suspicious": "Afficher les NFT suspects",
             "filter_suspicious_description": "Cela affichera les NFT que Pera a signalés comme du spam ou une arnaque probable",
             "filter_hidden": "Afficher les NFT masqués",
