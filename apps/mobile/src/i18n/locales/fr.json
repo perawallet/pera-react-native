@@ -4958,7 +4958,7 @@
         "order_review": {
             "xo_title": "Récapitulatif du swap",
             "pay_in_address": "Adresse de paiement",
-            "send_to_address": "Envoyez {{amount}} à cette adresse.",
+            "send_to_address": "Envoyez {{amount}} à cette adresse. Le montant doit arriver en totalité : si votre wallet ou votre plateforme d’échange déduit des frais du montant envoyé, ajoutez-les à ce montant.",
             "address": "Adresse",
             "address_tag_label": "Tag d’adresse / mémo",
             "cancel_order": "Annuler la commande",

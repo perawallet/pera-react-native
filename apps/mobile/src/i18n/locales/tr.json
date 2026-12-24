@@ -4958,7 +4958,7 @@
         "order_review": {
             "xo_title": "Swap özeti",
             "pay_in_address": "Ödeme adresi",
-            "send_to_address": "Bu adrese {{amount}} gönder.",
+            "send_to_address": "Bu adrese {{amount}} gönder. Tutarın tamamı ulaşmalı; cüzdanın veya borsan ücreti gönderdiğin tutardan kesiyorsa bu ücreti tutara ekle.",
             "address": "Adres",
             "address_tag_label": "Adres etiketi / not",
             "cancel_order": "Siparişi iptal et",

@@ -4958,7 +4958,7 @@
         "order_review": {
             "xo_title": "Swap Review",
             "pay_in_address": "Pay-in Address",
-            "send_to_address": "Send {{amount}} to this address.",
+            "send_to_address": "Send {{amount}} to this address. The full amount must arrive, so if your wallet or exchange takes a fee out of the amount you send, add that fee on top.",
             "address": "Address",
             "address_tag_label": "Address Tag / Memo",
             "cancel_order": "Cancel Order",
