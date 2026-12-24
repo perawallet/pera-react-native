@@ -14,7 +14,7 @@ import { BACKUP_ACCESS_DOMAIN, useKMS } from '@perawallet/wallet-core-kms'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { accountsChainAdapters } from '../chain-adapter'
-import { standaloneSecretOf } from '../credentials/accessors'
+import { signingKeyOn, standaloneSecretOf } from '../credentials/accessors'
 import { PrivateKeyRevealUnsupportedError } from '../errors'
 import { useAccountsStore } from '../store'
 
@@ -40,17 +40,24 @@ export const useRevealPrivateKey = (): UseRevealPrivateKeyResult => {
         const account = useAccountsStore
             .getState()
             .accounts.find(a => a.id === accountId)
-        const entries = account ? Object.entries(account.chains) : []
-        const [chainId, entry] = entries.length === 1 ? entries[0]! : []
-        const keyPairId = entry?.keyPairId
-        const adapter =
-            chainId && accountsChainAdapters.has(chainId as ChainId)
-                ? accountsChainAdapters.get(chainId as ChainId)
-                : undefined
+        const held = account
+            ? (Object.keys(account.chains) as ChainId[]).flatMap(chainId => {
+                  const keyPairId = signingKeyOn(account, chainId)
+                  return keyPairId ? [{ chainId, keyPairId }] : []
+              })
+            : []
+        // Every EVM chain of the account shares its one key. With more than
+        // one, which key the user would be shown is ambiguous.
+        const [keyPairId, ...otherKeys] = new Set(held.map(h => h.keyPairId))
+        const adapter = held
+            .filter(({ chainId }) => accountsChainAdapters.has(chainId))
+            .map(({ chainId }) => accountsChainAdapters.get(chainId))
+            .find(({ revealPrivateKey }) => revealPrivateKey)
         if (
             !account ||
             standaloneSecretOf(account) !== 'privateKey' ||
             !keyPairId ||
+            otherKeys.length > 0 ||
             !adapter?.revealPrivateKey
         ) {
             throw new PrivateKeyRevealUnsupportedError(accountId)
