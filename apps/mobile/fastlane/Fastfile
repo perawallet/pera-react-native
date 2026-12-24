@@ -389,6 +389,8 @@ platform :android do
         "android.injected.version.name" => version
       }
     )
+
+    upload_native_symbols(options[:build_type])
   end
 
   # Resolve the publishing package from CI env so WB-1/WB-2 identity changes
@@ -398,8 +400,24 @@ platform :android do
       (flavor == "production" ? "com.algorand.android" : "com.algorand.perarn.staging")
   end
 
+  # Building never uploads native symbols; this task has to be asked for. It runs
+  # as its own Gradle call so that its failure can't take the release with it.
+  def upload_native_symbols(build_type)
+    return unless build_type == "Release" && is_ci
+
+    gradle(
+      task: ":app:uploadCrashlyticsSymbolFile#{build_type}",
+      project_dir: "android/"
+    )
+    UI.message("Native symbols uploaded to Crashlytics")
+  rescue StandardError => e
+    UI.error("Native symbols were NOT uploaded to Crashlytics for build #{resolve_build_number}. Its native crashes will have no readable frames. The release continues.")
+    # fastlane puts the whole Gradle output in the message.
+    UI.error(e.message.lines.first.to_s.strip)
+  end
+
   # Checks the production identity on the project the build just produced, so a
-  # wrong one fails before anything is uploaded.
+  # wrong one fails before the build is delivered anywhere.
   def verify_production_identity(package_name)
     return unless package_name == "com.algorand.android"
     sh("node", "../scripts/verify-android-identity.mjs", "--from-build")
