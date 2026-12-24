@@ -44,7 +44,7 @@ class AndroidSymbolsLaneTest < Minitest::Test
   FASTFILE = File.expand_path('../../apps/mobile/fastlane/Fastfile', __dir__)
   UPLOAD = ':app:uploadCrashlyticsSymbolFileRelease'
   NOT_UPLOADED = 'Native symbols were NOT uploaded to Crashlytics for build 4242. ' \
-                 'Its native crashes will have no readable frames. The release continues.'
+                 'Its native crashes will have no readable frames. The release is not affected.'
 
   def setup
     @original_env = ENV.to_h
@@ -65,18 +65,20 @@ class AndroidSymbolsLaneTest < Minitest::Test
   def gradle_calls; @host.actions.select { |name, _| name == :gradle }.map { |_, args| args.first }; end
   def tasks; gradle_calls.map { |call| call[:task] }; end
 
-  def test_uploads_the_symbols_of_the_aab_and_of_the_apk
+  def test_uploads_once_after_delivering_to_play_and_firebase
     @host.invoke(:deploy_internal)
-    assert_equal ['clean bundle', UPLOAD, 'assemble', UPLOAD], tasks
-    assert_equal 'android/', gradle_calls[1][:project_dir]
+    assert_equal ['clean bundle', 'assemble', UPLOAD], tasks
+    assert_equal 'android/', gradle_calls.last[:project_dir]
+    assert_operator names.index(:upload_to_play_store), :<, names.rindex(:gradle)
+    assert_operator names.index(:firebase_app_distribution), :<, names.rindex(:gradle)
     assert_includes UI.messages, 'Native symbols uploaded to Crashlytics'
     assert_empty UI.errors
   end
 
-  def test_uploads_before_distributing_to_firebase
+  def test_uploads_after_distributing_to_firebase
     @host.invoke(:deploy_firebase)
     assert_equal ['clean assemble', UPLOAD], tasks
-    assert_operator names.rindex(:gradle), :<, names.index(:firebase_app_distribution)
+    assert_operator names.index(:firebase_app_distribution), :<, names.rindex(:gradle)
   end
 
   def test_uploads_after_the_build_only_lanes
@@ -91,19 +93,14 @@ class AndroidSymbolsLaneTest < Minitest::Test
     assert_equal ['clean assemble'], tasks
   end
 
-  def test_uploads_nothing_for_a_debug_build
-    @host.invoke(:build_android, build_type: 'Debug')
-    assert_equal ['clean bundle'], tasks
-  end
-
   def test_a_failed_upload_does_not_stop_the_release
     @host.failing_task = UPLOAD
     @host.failure_message = 'upload rejected'
     @host.invoke(:deploy_internal)
-    assert_equal ['clean bundle', UPLOAD, 'assemble', UPLOAD], tasks
+    assert_equal ['clean bundle', 'assemble', UPLOAD], tasks
     assert_includes names, :upload_to_play_store
     assert_includes names, :firebase_app_distribution
-    assert_equal [NOT_UPLOADED, 'upload rejected'] * 2, UI.errors
+    assert_equal [NOT_UPLOADED, 'upload rejected'], UI.errors
     refute_includes UI.messages, 'Native symbols uploaded to Crashlytics'
   end
 

@@ -355,6 +355,7 @@ platform :android do
       flavor: "staging",
       build_type: "Release"
     )
+    upload_native_symbols
   end
 
   desc "Build Android Production"
@@ -363,6 +364,7 @@ platform :android do
       flavor: "production",
       build_type: "Release"
     )
+    upload_native_symbols
   end
 
   desc "Build Android for specific flavor and build type"
@@ -389,8 +391,6 @@ platform :android do
         "android.injected.version.name" => version
       }
     )
-
-    upload_native_symbols(options[:build_type])
   end
 
   # Resolve the publishing package from CI env so WB-1/WB-2 identity changes
@@ -400,18 +400,19 @@ platform :android do
       (flavor == "production" ? "com.algorand.android" : "com.algorand.perarn.staging")
   end
 
-  # Building never uploads native symbols; this task has to be asked for. It runs
-  # as its own Gradle call so that its failure can't take the release with it.
-  def upload_native_symbols(build_type)
-    return unless build_type == "Release" && is_ci
+  # Building never uploads native symbols; this task has to be asked for. Call it
+  # last: the Crashlytics plugin sets no read timeout, so a stalled upload would
+  # hold back whatever comes after it.
+  def upload_native_symbols
+    return unless is_ci
 
     gradle(
-      task: ":app:uploadCrashlyticsSymbolFile#{build_type}",
+      task: ":app:uploadCrashlyticsSymbolFileRelease",
       project_dir: "android/"
     )
     UI.message("Native symbols uploaded to Crashlytics")
   rescue StandardError => e
-    UI.error("Native symbols were NOT uploaded to Crashlytics for build #{resolve_build_number}. Its native crashes will have no readable frames. The release continues.")
+    UI.error("Native symbols were NOT uploaded to Crashlytics for build #{resolve_build_number}. Its native crashes will have no readable frames. The release is not affected.")
     # fastlane can append the tail of the Gradle output, already logged above.
     UI.error(e.message.lines.first.to_s.strip)
   end
@@ -497,6 +498,8 @@ platform :android do
       android_artifact_path: android_artifact_path(flavor, "apk"),
       service_credentials_file: "config/firebase-service-account.json"
     )
+
+    upload_native_symbols
   end
 
   desc "Build and publish to Firebase App Distribution (for QA)"
@@ -523,6 +526,8 @@ platform :android do
       android_artifact_path: android_artifact_path(flavor, "apk"),
       service_credentials_file: "config/firebase-service-account.json"
     )
+
+    upload_native_symbols
   end
 
   desc "Increment version code"
