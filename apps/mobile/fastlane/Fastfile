@@ -412,7 +412,7 @@ platform :android do
     UI.message("Native symbols uploaded to Crashlytics")
   rescue StandardError => e
     UI.error("Native symbols were NOT uploaded to Crashlytics for build #{resolve_build_number}. Its native crashes will have no readable frames. The release continues.")
-    # fastlane puts the whole Gradle output in the message.
+    # fastlane can append the tail of the Gradle output, already logged above.
     UI.error(e.message.lines.first.to_s.strip)
   end
 

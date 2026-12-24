@@ -24,8 +24,7 @@ const { withAppBuildGradle } = require('expo/config-plugins');
  * never reach devices.
  *
  * The libraries are the merged native libs plus the `prefab/` folders of the
- * external AARs: some AARs ship a stripped library and keep the unstripped one,
- * with the same build id, in there.
+ * external AARs.
  */
 const withAndroidNativeSymbolUpload = (config) => {
   return withAppBuildGradle(config, (config) => {
@@ -46,7 +45,7 @@ const withAndroidNativeSymbolUpload = (config) => {
 // drops them. The `unstrippedNativeLibsDir` DSL option would replace the merged
 // libs instead of adding to them.
 const PREFAB_SYMBOL_LIBS = `// Some AARs ship a stripped library and keep the unstripped one, with the same
-// build id, in prefab/. Both are read for symbols and the unstripped one wins.
+// build id, in prefab/. Both are read for symbols, prefab/ last, so it wins.
 afterEvaluate {
     def prefabLibs = configurations.named('releaseRuntimeClasspath').map { classpath ->
         classpath.incoming.artifactView {
