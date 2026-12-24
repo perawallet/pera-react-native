@@ -17,6 +17,7 @@ import type {
 import { logger, withTimeout } from '@perawallet/wallet-core-shared'
 
 import { platformServices } from './resources'
+import { reportAnrExits } from './services/anr-exits'
 
 export type ReactNativePlatformExtension = PlatformExtension
 
@@ -45,6 +46,10 @@ export const WithReactNativePlatformExtension = (
     const initialize = async (): Promise<PlatformInitResult> => {
         const crashlyticsInit =
             platformServices.crashReporting.initializeCrashReporting()
+        void reportAnrExits(
+            platformServices.crashReporting,
+            platformServices.keyValueStorage,
+        )
         const remoteConfigInit = withTimeout(
             platformServices.remoteConfig.initializeRemoteConfig(),
             REMOTE_CONFIG_INIT_TIMEOUT_MS,

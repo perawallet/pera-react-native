@@ -82,16 +82,16 @@ What stops a pull request that would lose stored data on upgrade. See
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------ |
 | `pera/shipped-migrations-unchanged`, `pera/migration-has-spec`, `pera/store-migration-fixtures` | every PR                                       | Lint, lanekeep step      |
 | `node tools/check-migration-lock.mjs --base <PR base>`                                          | every PR                                       | `migration-lock`         |
-| `pnpm test:upgrade`, then `pnpm test:upgrade --faults`, on LocalNet                             | PRs `tools/upgrade-harness/affected.mjs` flags | `upgrade-harness`        |
+| `pnpm test:upgrade --faults` on LocalNet: every release set, then one fault per point           | PRs `tools/upgrade-harness/affected.mjs` flags | `upgrade-harness`        |
 
 `upgrade-harness` decides inside the job rather than through a `paths:` filter, the same pattern as
 the extension e2e job: a path-filtered workflow that never starts leaves a required check pending,
 so it could never be made required. On an unrelated PR it costs a checkout and a `git diff`, and
 both scripts are dependency-free, so neither job installs anything before deciding.
 
-The device checks (`pnpm test:upgrade-device`) run nightly, not per PR: each run prebuilds and
-compiles the native bench variant and boots a simulator or emulator per platform, and iOS needs a
-macOS runner.
+No workflow runs the device checks (`pnpm test:upgrade-device`): each run prebuilds and compiles the
+native bench variant and boots a simulator or emulator per platform, and iOS needs a macOS runner,
+which this repository's workflows do not use. Run them by hand for a change to stored data.
 
 ## Scripts
 

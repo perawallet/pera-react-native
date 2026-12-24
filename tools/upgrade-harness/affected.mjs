@@ -46,7 +46,7 @@ const HARNESS_PATHS = [
     'apps/mobile/src/providers/QueryProvider*',
     'apps/mobile/src/test-utils/platform-driver-test*',
     'apps/mobile/src/test-utils/msw-server*',
-    'apps/mobile/src/test-utils/mocks/react-native-apis*',
+    'apps/mobile/src/test-utils/mocks/{animation-gesture,dom-style,expo,firebase,navigation,pw-icon,react-native,react-native-apis,rneui,third-party-ui}.ts',
     // The boot's platform driver opens the database and reads stored blobs through these.
     'extensions/platform-react-native/src/services/database.ts',
     'extensions/platform-react-native/src/services/key-value-storage.ts',
@@ -59,6 +59,8 @@ const HARNESS_PATHS = [
     '**/__fixtures__/**',
     // A catalog bump of zustand, drizzle or the keystore libraries changes migration behaviour.
     'pnpm-workspace.yaml',
+    // The harness boots the patched keystore libraries, and editing a patch leaves the catalog alone.
+    'patches/**',
 ]
 
 // A persisted store can live anywhere; this call is what makes it one.
