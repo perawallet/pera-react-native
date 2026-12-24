@@ -20,7 +20,7 @@ import {
 } from '@perawallet/wallet-core-chain-ethereum'
 import {
     formatNumber,
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
@@ -83,7 +83,7 @@ export const useEthereumRecordNft = (
         const collection =
             collectible?.collection?.name ??
             facts.collectionName ??
-            truncateAlgorandAddress(parsed.contract)
+            truncateMiddle(parsed.contract)
         const base = {
             assetId,
             contract: parsed.contract,
@@ -95,7 +95,7 @@ export const useEthereumRecordNft = (
                 ...base,
                 title: t('transactions.record_detail.nft_fallback', {
                     collection,
-                    tokenId: truncateAlgorandAddress(parsed.tokenId),
+                    tokenId: truncateMiddle(parsed.tokenId),
                 }),
             }
         }

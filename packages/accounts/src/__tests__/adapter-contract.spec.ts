@@ -75,7 +75,7 @@ const fixtureAdapter: AccountsChainAdapter = {
                     amount: new Decimal(amount),
                 })),
             ],
-            observedRound: null,
+            observedCursor: null,
         }
     },
     toChainState: () => ({ family: 'evm', nonce: { latest: 0, pending: 0 } }),

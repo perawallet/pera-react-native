@@ -36,7 +36,6 @@ const {
     },
     collectiblesMock: {
         setShowOptedIn: vi.fn(),
-        setShowWatchAccounts: vi.fn(),
         setGalleryLayout: vi.fn(),
         setCollectibleSortMode: vi.fn(),
     },
@@ -194,16 +193,14 @@ describe('migratePreferences > collectible preferences', () => {
         expect(collectiblesMock.setShowOptedIn).toHaveBeenCalledWith(true)
     })
 
-    it('passes through showWatchAccounts, layout, and sort mode', () => {
+    it('passes through layout and sort mode', () => {
         migratePreferences(
             buildPreferences({
-                nftFilterDisplayWatchAccountNFTs: true,
                 nftListingViewType: 'grid' as never,
                 collectibleSortPreference: 'name' as never,
             }),
         )
 
-        expect(collectiblesMock.setShowWatchAccounts).toHaveBeenCalledWith(true)
         expect(collectiblesMock.setGalleryLayout).toHaveBeenCalledWith('grid')
         expect(collectiblesMock.setCollectibleSortMode).toHaveBeenCalledWith(
             'name',
@@ -213,7 +210,6 @@ describe('migratePreferences > collectible preferences', () => {
     it('skips every collectible setter when all are null', () => {
         migratePreferences(buildPreferences())
         expect(collectiblesMock.setShowOptedIn).not.toHaveBeenCalled()
-        expect(collectiblesMock.setShowWatchAccounts).not.toHaveBeenCalled()
         expect(collectiblesMock.setGalleryLayout).not.toHaveBeenCalled()
         expect(collectiblesMock.setCollectibleSortMode).not.toHaveBeenCalled()
     })

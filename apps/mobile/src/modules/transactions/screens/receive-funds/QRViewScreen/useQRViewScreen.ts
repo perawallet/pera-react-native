@@ -94,7 +94,6 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
         }
         const codec = addressCodecs.get(scope.chainId)
         const rawAddress = addressOn(selectedAccount, scope)
-        // normalize is only defined for input that passes isValid.
         if (!rawAddress || !codec.isValid(rawAddress, scope.networkId)) {
             return NO_RECEIVE_TARGET
         }

@@ -11,8 +11,8 @@
  */
 
 import { logger } from '@perawallet/wallet-core-shared'
-import { toListedAddressKey } from './addresses'
 import { findListedAddresses } from './db/repository'
+import { toListedAddressKey } from './listedAddressKey'
 import { whenPhishingListsSeeded } from './seed'
 import { selectActiveGenerations, usePhishingListStore } from './store/store'
 

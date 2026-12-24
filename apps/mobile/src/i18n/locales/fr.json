@@ -665,8 +665,6 @@
             "filter": "Filtrer",
             "filter_opted_in": "Afficher les NFT en opt-in",
             "filter_opted_in_description": "Vous pouvez afficher ou masquer les NFT en opt-in que vous ne possédez pas",
-            "filter_watch_accounts": "Afficher les NFT des comptes de suivi",
-            "filter_watch_accounts_description": "Cela affichera les NFT de vos comptes de suivi en plus de ceux de vos propres comptes",
             "filter_suspicious": "Afficher les NFT suspects",
             "filter_suspicious_description": "Cela affichera les NFT que Pera a signalés comme du spam ou une arnaque probable",
             "filter_hidden": "Afficher les NFT masqués",
@@ -2731,6 +2729,7 @@
             "duplicate_account_body": "Ce compte est déjà dans votre wallet.",
             "invalid_mnemonic_title": "Passphrase invalide",
             "invalid_mnemonic_body": "La passphrase que vous avez collée contient trop de mots.",
+            "invalid_checksum_body": "Ces mots ne forment pas une passphrase de récupération valide. Vérifiez chaque mot et leur ordre, puis réessayez.",
             "insufficient_slots_title": "Passphrase invalide",
             "insufficient_slots_body": "La passphrase que vous avez collée ne tient pas dans les champs restants.",
             "support_options": {

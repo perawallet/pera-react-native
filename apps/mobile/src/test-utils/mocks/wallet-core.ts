@@ -520,12 +520,10 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
         selector({
             collectibleSortMode: 'newestFirst',
             showOptedIn: false,
-            showWatchAccounts: false,
             showSuspicious: false,
             showHidden: false,
             setCollectibleSortMode: vi.fn(),
             setShowOptedIn: vi.fn(),
-            setShowWatchAccounts: vi.fn(),
             setShowSuspicious: vi.fn(),
             setShowHidden: vi.fn(),
             resetState: vi.fn(),

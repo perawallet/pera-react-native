@@ -143,7 +143,7 @@ describe('fetchAlgorandAccountState', () => {
                 },
             ],
             // The mocked response carries no round, so none is reported.
-            observedRound: null,
+            observedCursor: null,
         })
     })
 
@@ -156,7 +156,7 @@ describe('fetchAlgorandAccountState', () => {
 
         const state = await fetchAlgorandAccountState('ADDR1', 'mainnet', SMALL)
 
-        expect(state.observedRound).toBe(1234)
+        expect(state.observedCursor).toBe(1234)
     })
 
     it('defaults missing optional fields', async () => {
@@ -331,7 +331,7 @@ describe('fetchAlgorandAccountState', () => {
             OVER_CAP,
         )
 
-        expect(state.observedRound).toBe(1188)
+        expect(state.observedCursor).toBe(1188)
     })
 
     it('falls back to the split algod+indexer read when algod rejects the full read with 400', async () => {

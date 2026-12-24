@@ -147,7 +147,7 @@ describe('fetchAccountState batching', () => {
             expect(state.holdings[1]!.amount.toFixed()).toBe(
                 String(a * 100 + 1),
             )
-            expect(state.observedRound).toBe(100)
+            expect(state.observedCursor).toBe(100)
         })
     })
 

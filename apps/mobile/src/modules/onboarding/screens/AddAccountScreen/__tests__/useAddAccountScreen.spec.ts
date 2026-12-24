@@ -120,6 +120,7 @@ vi.mock('@perawallet/wallet-core-config', async () => {
             privacyPolicyUrl: 'https://example.com/privacy',
             accountTypeSupportUrl: 'https://example.com/account-types',
             quantumAccountSupportUrl: 'https://example.com/quantum-account',
+            homeChainId: 'algorand',
         },
         // Pinned: the real values depend on the machine-local generated env
         // and test-runner globals, and the card-session cases assert

@@ -33,7 +33,7 @@ vi.mock('@perawallet/wallet-core-shared', () => ({
     // production 5…5 / 10…10 forms.
     SHORT_ADDRESS_LENGTH: 11,
     LONG_ADDRESS_LENGTH: 20,
-    truncateAlgorandAddress: (address: string, maxLength = 11) => {
+    truncateMiddle: (address: string, maxLength = 11) => {
         const half = Math.floor(maxLength / 2)
         return `${address.slice(0, half)}...${address.slice(-half)}`
     },

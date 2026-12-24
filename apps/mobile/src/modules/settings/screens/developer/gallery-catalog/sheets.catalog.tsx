@@ -1275,6 +1275,7 @@ export const getSheetSections = (): GallerySection[] => [
                                             label: 'Algorand',
                                         },
                                         {
+                                            // lanekeep-ignore-next-line pera/no-algorand-chain-in-app reason: the gallery's chain filter needs a second chain to show
                                             value: 'ethereum',
                                             label: 'Ethereum',
                                         },

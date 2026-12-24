@@ -69,7 +69,6 @@ describe('useCollectiblePreferencesStore', () => {
             result.current.setCollectibleSortMode('recentlyAdded')
             result.current.setGalleryLayout('list')
             result.current.setShowOptedIn(true)
-            result.current.setShowWatchAccounts(true)
             result.current.setShowSuspicious(true)
             result.current.setShowHidden(true)
         })
@@ -77,7 +76,6 @@ describe('useCollectiblePreferencesStore', () => {
         expect(result.current.collectibleSortMode).toBe('recentlyAdded')
         expect(result.current.galleryLayout).toBe('list')
         expect(result.current.showOptedIn).toBe(true)
-        expect(result.current.showWatchAccounts).toBe(true)
         expect(result.current.showSuspicious).toBe(true)
         expect(result.current.showHidden).toBe(true)
     })
@@ -91,7 +89,6 @@ describe('useCollectiblePreferencesStore', () => {
             result.current.setCollectibleSortMode('titleDesc')
             result.current.setGalleryLayout('list')
             result.current.setShowOptedIn(false)
-            result.current.setShowWatchAccounts(true)
             result.current.setShowSuspicious(true)
             result.current.setShowHidden(true)
         })
@@ -103,7 +100,6 @@ describe('useCollectiblePreferencesStore', () => {
             collectibleSortMode: 'titleAsc',
             galleryLayout: 'grid',
             showOptedIn: true,
-            showWatchAccounts: false,
             showSuspicious: false,
             showHidden: false,
         })

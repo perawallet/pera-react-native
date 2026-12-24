@@ -343,9 +343,11 @@ jobs:
         # floor; regroup from a fresh log when one shard starts trailing.
         # `packages-rest` is defined by exclusion so a new package lands there
         # with no workflow change, which means every package named in `heavy`
-        # or `mid` must also be excluded from `rest`. Mobile's cost is per-file
-        # jsdom setup rather than test bodies, so it splits by file via vitest's
-        # --shard. Together these cover every test task exactly once.
+        # or `mid` must also be excluded from `rest`. `mid` takes every
+        # `packages/chain-*` package, so a new chain lands there instead.
+        # Mobile's cost is per-file jsdom setup rather than test bodies, so it
+        # splits by file via vitest's --shard. Together these cover every test
+        # task exactly once.
         shard:
           - name: packages-rest
             command: >-
@@ -354,7 +356,7 @@ jobs:
               --filter='!@perawallet/wallet-core-card'
               --filter='!@perawallet/wallet-core-accounts'
               --filter='!@perawallet/wallet-core-backup'
-              --filter='!@perawallet/wallet-core-chain-algorand'
+              --filter='!./packages/chain-*'
               --filter='!@perawallet/wallet-core-swaps'
               --filter='!@perawallet/wallet-core-assets'
               --filter='!@perawallet/wallet-core-transactions'
@@ -372,7 +374,7 @@ jobs:
             command: >-
               pnpm exec turbo run test
               --filter=@perawallet/wallet-core-backup
-              --filter=@perawallet/wallet-core-chain-algorand
+              --filter='./packages/chain-*'
               --filter=@perawallet/wallet-core-swaps
               --filter=@perawallet/wallet-core-assets
               --filter=@perawallet/wallet-core-transactions
@@ -845,6 +847,102 @@ jobs:
       - name: Check layer tiers
         run: pnpm run check:layer-tiers
 
+  # Docs: docs/CI_AUTOMATION.md, "Migration guardrails".
+  migration-lock:
+    name: Migration lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # HEAD is the PR merge commit; its first parent is the base to compare with.
+          fetch-depth: 2
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".tool-versions"
+
+      - name: Check that migrations.lock only grew
+        run: node tools/check-migration-lock.mjs --base HEAD^1
+
+  # Decided inside the job: a workflow that a paths filter never starts leaves a required check pending.
+  upgrade-harness:
+    name: Upgrade harness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: build
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # HEAD is the PR merge commit; its first parent is the base to compare with.
+          fetch-depth: 2
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".tool-versions"
+
+      - name: Detect changes to stored data
+        id: changes
+        run: node tools/upgrade-harness/affected.mjs --base HEAD^1 >>"$GITHUB_OUTPUT"
+
+      - name: Install pnpm
+        if: steps.changes.outputs.affected == 'true'
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - name: Restore node_modules
+        if: steps.changes.outputs.affected == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+            extensions/*/node_modules
+            conformance/node_modules
+            conformance-evm/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install dependencies on cache miss
+        if: steps.changes.outputs.affected == 'true'
+        run: test -d node_modules || pnpm install --frozen-lockfile
+
+      - name: Restore build artifacts
+        if: steps.changes.outputs.affected == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/*/dist
+            extensions/*/dist
+          key: build-artifacts-${{ runner.os }}-${{ github.sha }}
+
+      - name: Prepare native modules and config
+        if: steps.changes.outputs.affected == 'true'
+        run: |
+          bash tools/dev/rebuild-native.sh
+          bash tools/dev/generate-config.sh
+
+      # As in ci-localnet-conformance.yml: the runner ships pipx and Docker, not AlgoKit.
+      - name: Start LocalNet
+        if: steps.changes.outputs.affected == 'true'
+        run: |
+          pipx install algokit
+          pnpm localnet
+
+      # `--faults` replays every release set first, then injects the faults.
+      - name: Replay every release's stored data
+        if: steps.changes.outputs.affected == 'true'
+        run: pnpm test:upgrade --faults
+
   ci-passed:
     name: ci-passed
     if: always()
@@ -863,6 +961,8 @@ jobs:
       - e2e-harness
       - e2e-flows
       - ci-lint
+      - migration-lock
+      - upgrade-harness
     runs-on: ubuntu-24.04
     permissions: {}
     steps:

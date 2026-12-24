@@ -23,7 +23,7 @@ import {
 import {
     formatRelativeTime,
     formatTimeRemaining,
-    truncateAlgorandAddress,
+    truncateMiddle,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -126,7 +126,7 @@ export const useMultisigSignInboxItem = (
 
     return {
         avatarIcon,
-        truncatedAddress: truncateAlgorandAddress(data.multisigAccount.address),
+        truncatedAddress: truncateMiddle(data.multisigAccount.address),
         relativeTime: formatRelativeTime(createdAt),
         isWaiting,
         isSuccess,

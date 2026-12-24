@@ -10,21 +10,17 @@
  limitations under the License
  */
 
-import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { config } from '@perawallet/wallet-core-config'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 
 /**
- * The scope of the chain the wallet is built around: the first chain the
- * build registers, which is the chain an account's custody, its address and
- * its totals are read on.
+ * The scope of the chain the wallet is built around, `config.homeChainId`: the
+ * chain currency and totals are read on.
  *
  * Shared code asks for this scope rather than naming a chain of its own, so a
- * build that ships another chain's UI reads that chain instead. A feature that
+ * build whose `homeChainId` is another chain reads that one. A feature that
  * knows which chain the user is on passes its own scope down instead.
  */
-export const useHomeChainScope = (): ChainScope => {
-    const [homeChainId] = getProvider().chains.list()
-
-    return useSelectedScope(homeChainId?.id)
-}
+export const useHomeChainScope = (): ChainScope =>
+    useSelectedScope(config.homeChainId)

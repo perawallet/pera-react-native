@@ -137,6 +137,14 @@ change apps/mobile/src/test-utils/platform-driver-test.ts 'export const getPlatf
 run_case "the test platform driver the boot imports" 0 "affected=true" "platform-driver-test.ts (harness)"
 
 new_repo "$SCOPE_OXLINTRC"
+change apps/mobile/src/test-utils/mocks/expo.ts "vi.mock('expo', () => ({}))"
+run_case "a native stub the boot imports" 0 "affected=true" "mocks/expo.ts (harness)"
+
+new_repo "$SCOPE_OXLINTRC"
+change 'patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch' 'diff --git a/x b/x'
+run_case "a patch to a library the harness boots" 0 "affected=true" "canary.21.patch (harness)"
+
+new_repo "$SCOPE_OXLINTRC"
 change "packages/database/src/migrations/0099_café.sql" 'ALTER TABLE a ADD c TEXT;'
 run_case "a non-ASCII path" 0 "affected=true" "0099_café.sql (migration scope)"
 

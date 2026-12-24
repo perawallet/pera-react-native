@@ -33,7 +33,7 @@ import {
     CUSTOM_NETWORK_ID,
 } from '@perawallet/wallet-core-chain-contract'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     migrations,
@@ -303,7 +303,7 @@ describe('accounts-store migration conformance', () => {
                 'Main',
                 'Account #1',
                 ...[quantum, rekeyed, fixtureAccounts.watch].map(account =>
-                    truncateAlgorandAddress(account.address),
+                    truncateMiddle(account.address),
                 ),
             ],
         )

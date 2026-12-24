@@ -30,6 +30,7 @@ import { denyAnalyticsConsent } from '@perawallet/wallet-core-settings'
 import {
     clearAllStores,
     logger,
+    withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
@@ -48,6 +49,7 @@ import { useWipeRecoveryStore } from './useWipeRecoveryStore'
 
 const REACT_QUERY_PERSIST_KEY = 'reactQuery'
 const WIPE_IN_PROGRESS_KEY = 'wipe-in-progress'
+const DISCONNECT_WAIT_MS = 3000
 
 /** What a wipe was for: a duress wipe ends on a decoy wallet, not onboarding. */
 export type WipeKind = 'delete-all' | 'duress'
@@ -163,7 +165,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         const registry = contextRegistry ?? getActiveConnectionRegistry()
         if (registry) {
             try {
-                await registry.disconnectAll()
+                // An unreachable WalletConnect relay takes a minute to give up.
+                const goodbye = registry.disconnectAll()
+                await withTimeout(goodbye, DISCONNECT_WAIT_MS, 'Disconnecting')
             } catch (e) {
                 logger.error('Failed to disconnect registry connections', {
                     error: e,
@@ -242,6 +246,17 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             })
         }
 
+        // WalletKit's keychain: no disconnect clears the client seed or an unsettled
+        // pairing's symKey. No `await` since `clearAllStores`: that is what replaces
+        // the client, and only one started after this clear can save again.
+        try {
+            clearWalletConnectV2Storage(getProvider().keyValueStorage)
+        } catch (e) {
+            logger.error('Failed to clear the WalletConnect v2 storage', {
+                error: e,
+            })
+        }
+
         // Before the cleared answer can render: asking again would show the
         // coercer that something was wiped.
         if (wipeKindRef.current === 'duress') denyAnalyticsConsent()
@@ -256,19 +271,7 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to clear the query cache', { error: e })
         }
 
-        // 12. WalletKit's keychain: no disconnect clears the client seed or an
-        // unsettled pairing's symKey. Last, because `clearAllStores` above is
-        // what tears the v2 handler down, and a live client mutating after an
-        // earlier clear writes its in-memory keychain straight back.
-        try {
-            clearWalletConnectV2Storage(getProvider().keyValueStorage)
-        } catch (e) {
-            logger.error('Failed to clear the WalletConnect v2 storage', {
-                error: e,
-            })
-        }
-
-        // 13. Extension only: destroy the password vault so the next wallet
+        // 12. Extension only: destroy the password vault so the next wallet
         // gets a fresh master key. Last, because earlier steps may still open
         // sealed material; the shell then routes to CreatePasswordScreen.
         try {

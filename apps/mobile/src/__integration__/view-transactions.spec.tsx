@@ -55,7 +55,7 @@ import {
     type TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
 import { EMPTY_ALGORAND_HISTORY_DATA } from '@perawallet/wallet-core-chain-algorand/transactions'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { AccountHistory } from '@modules/accounts/components/AccountHistory/AccountHistory'
 import { TransactionDetailsScreen } from '@modules/signing/routes'
 import { useAccountHistory } from '@modules/accounts/components/AccountHistory/useAccountHistory'
@@ -389,7 +389,7 @@ describe('Flow: View transactions → tap into details', () => {
 
         expect(
             within(screen.getByTestId('transaction_detail_from')).getByText(
-                truncateAlgorandAddress(TX_PAYMENT.sender),
+                truncateMiddle(TX_PAYMENT.sender),
             ),
         ).toBeTruthy()
         expect(
@@ -401,7 +401,7 @@ describe('Flow: View transactions → tap into details', () => {
             ),
         ).toBeTruthy()
         expect(
-            screen.getAllByText(truncateAlgorandAddress(TX_PAYMENT.id)).length,
+            screen.getAllByText(truncateMiddle(TX_PAYMENT.id)).length,
         ).toBeGreaterThan(0)
 
         // The hero leads, then the cards in order, each fact on the row the
@@ -460,18 +460,18 @@ describe('Flow: View transactions → tap into details', () => {
         }
         await copyOf(
             'transaction_detail_id',
-            truncateAlgorandAddress(TX_PAYMENT.id),
+            truncateMiddle(TX_PAYMENT.id),
             TX_PAYMENT.id,
         )
         await copyOf(
             'transaction_detail_from',
-            truncateAlgorandAddress(TX_PAYMENT.sender),
+            truncateMiddle(TX_PAYMENT.sender),
             TX_PAYMENT.sender,
         )
         // A contact's name sits under its address; the address line copies.
         await copyOf(
             'transaction_detail_to',
-            truncateAlgorandAddress(TX_PAYMENT.receiver ?? ''),
+            truncateMiddle(TX_PAYMENT.receiver ?? ''),
             TX_PAYMENT.receiver ?? '',
         )
 
@@ -589,7 +589,7 @@ describe('Flow: View transactions → tap into details', () => {
 
         expect(paymentRow.textContent).toContain('transactions.list_item.send')
         expect(paymentRow.textContent).toContain(
-            truncateAlgorandAddress(HD_TEST_ADDRESS),
+            truncateMiddle(HD_TEST_ADDRESS),
         )
         // ALGO renders as its glyph, not its ticker.
         expect(paymentRow.textContent).toMatch(/-\s*1\.00/)
@@ -599,7 +599,7 @@ describe('Flow: View transactions → tap into details', () => {
             'transactions.list_item.receive',
         )
         expect(transferRow.textContent).toContain(
-            truncateAlgorandAddress(HD_TEST_ADDRESS),
+            truncateMiddle(HD_TEST_ADDRESS),
         )
         expect(transferRow.textContent).toMatch(/\+\s*2\.5\d*\s*USDC/)
     })

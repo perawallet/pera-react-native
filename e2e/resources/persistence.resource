@@ -76,6 +76,7 @@ Ensure Wallet After Test
     [Documentation]    A removal case that fails between removing and recreating would leave every
     ...                later case on onboarding, where fixtures do nothing.
     Capture Failure Screenshot
+    Tap If Present    ${ANALYTICS_CONSENT_DECLINE}
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    ${onboarding}
         Create Wallet
@@ -95,7 +96,7 @@ Answer Other Prompts
     END
 
 Wait For Pin Prompt
-    [Documentation]    The PIN offer queues behind the analytics consent and any banner, so those are
+    [Documentation]    The PIN offer queues behind any banner and other due prompts, so those are
     ...                answered on the way. Fails, rather than skipping, when it never comes: a fresh
     ...                wallet with no PIN is exactly when it is due.
     [Arguments]    ${timeout}=60

@@ -12,10 +12,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { getCardTransactionUrl } from '@perawallet/wallet-core-card'
-import {
-    truncateAlgorandAddress,
-    type Optional,
-} from '@perawallet/wallet-core-shared'
+import { truncateMiddle, type Optional } from '@perawallet/wallet-core-shared'
 import { openExplorerUrl } from '@modules/webview'
 import { useClipboard } from '@hooks/useClipboard'
 import { useCardScope } from '../../hooks/useCardScope'
@@ -56,7 +53,7 @@ export const useTransactionHashRow = (
     }, [explorerUrl])
 
     return {
-        truncatedHash: truncateAlgorandAddress(txHash, HASH_DISPLAY_LENGTH),
+        truncatedHash: truncateMiddle(txHash, HASH_DISPLAY_LENGTH),
         onCopy,
         onOpenExplorer: explorerUrl === null ? undefined : openExplorer,
     }

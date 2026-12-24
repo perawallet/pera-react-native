@@ -20,10 +20,7 @@ import {
     onTestFinished,
     vi,
 } from 'vitest'
-import {
-    type Optional,
-    truncateAlgorandAddress,
-} from '@perawallet/wallet-core-shared'
+import { type Optional, truncateMiddle } from '@perawallet/wallet-core-shared'
 import { PWText } from '@components/core'
 import { AddressReuseGuardProvider } from '@components/AddressReuseGuard'
 import {
@@ -474,7 +471,7 @@ describe('AddressDisplay', () => {
 
     it('renders only the contact name when it equals the truncated address', () => {
         const address = 'A'.repeat(58)
-        const truncated = truncateAlgorandAddress(address)
+        const truncated = truncateMiddle(address)
         mockContacts = [{ name: truncated, addresses: { algorand: address } }]
 
         render(<AddressDisplay address={address} />)

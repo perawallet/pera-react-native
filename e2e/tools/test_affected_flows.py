@@ -1,6 +1,6 @@
 import os
 
-from affected_flows import classify, include_expression, load_suites, render_markdown
+from affected_flows import EVERYTHING, classify, include_expression, load_suites, render_markdown
 
 SUITES = load_suites()
 
@@ -59,6 +59,14 @@ def test_the_webview_module_selects_the_menu_help_case():
 def test_shared_paths_select_everything():
     selected, _, everything = classify(["apps/mobile/src/routes/index.tsx"], SUITES)
     assert selected == set(SUITES) and everything == ["apps/mobile/src/routes/index.tsx"]
+
+
+def test_a_new_chain_package_selects_every_suite():
+    path = "packages/chain-demo/src/index.ts"
+    selected, _, everything = classify([path], SUITES, repo_dir="/nonexistent")
+    assert selected == set(SUITES) and everything == [path]
+    assert any(path.startswith(p) for p in EVERYTHING)
+    assert [p for p in EVERYTHING if p.startswith("packages/chain-")] == ["packages/chain-"]
 
 
 def test_docs_tests_and_the_browser_app_select_nothing():

@@ -13,7 +13,7 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery, type Query } from '@tanstack/react-query'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { toListedAddressKey } from '../addresses'
+import { toListedAddressKey } from '../listedAddressKey'
 import { findPhishingListedAddresses } from '../listedAddresses'
 import { selectActiveGenerations, usePhishingListStore } from '../store/store'
 import { siteSafetyQueryKeys } from './querykeys'

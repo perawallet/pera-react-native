@@ -61,7 +61,7 @@ describe('useCapableChainId', () => {
         expect(result.current).toBe(ETHEREUM_CHAIN_ID)
     })
 
-    it('falls back to the first registered chain when none is capable', () => {
+    it('falls back to the home chain when none is capable', () => {
         setCapabilityOverrides({ multisig: false }, 'algorand')
 
         const { result } = renderHook(() => useCapableChainId('multisig'))

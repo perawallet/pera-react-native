@@ -619,7 +619,7 @@ describe('useTransactionSendFlow', () => {
                     sendMode: 'claimAssetInbox',
                     sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
-                    shouldClaimAlgo: false,
+                    shouldClaimNative: false,
                     inboxAddress: 'INBOX',
                 },
             })
@@ -655,7 +655,7 @@ describe('useTransactionSendFlow', () => {
                     sendMode: 'claimAssetInbox',
                     sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
-                    shouldClaimAlgo: false,
+                    shouldClaimNative: false,
                     amount: new Decimal(250),
                 },
             })
@@ -687,7 +687,7 @@ describe('useTransactionSendFlow', () => {
                     sendMode: 'claimAssetInbox',
                     sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
-                    shouldClaimAlgo: false,
+                    shouldClaimNative: false,
                 },
             })
         })
@@ -710,7 +710,7 @@ describe('useTransactionSendFlow', () => {
                     sendMode: 'claimAssetInbox',
                     sender: SENDER_ACCOUNT,
                     asset: { assetId: '99', decimals: 0 } as any,
-                    shouldClaimAlgo: false,
+                    shouldClaimNative: false,
                     amount: new Decimal(250),
                 },
             })
@@ -736,7 +736,7 @@ describe('useTransactionSendFlow', () => {
                         decimals: 0,
                         creator: { address: 'CREATOR' },
                     } as any,
-                    shouldClaimAlgo: false,
+                    shouldClaimNative: false,
                     amount: new Decimal(250),
                     inboxAddress: 'INBOX',
                 },
@@ -776,7 +776,7 @@ describe('useTransactionSendFlow', () => {
             sendMode: 'claimAssetInbox' as const,
             sender: SENDER_ACCOUNT,
             asset: { assetId: '99', decimals: 0 } as any,
-            shouldClaimAlgo: false,
+            shouldClaimNative: false,
         }
 
         it("hands the inbox send to the network's adapter with the quote untouched", async () => {
