@@ -12,6 +12,8 @@ Resource            platforms/${PLATFORM}.resource
 *** Variables ***
 ${CREATE_WALLET_BUTTON}         tid=onboarding_create_wallet_button
 ${TERMS_AGREE_BUTTON}           tid=terms_agree_button
+# Create Wallet asks for the terms first only when they have not been accepted yet.
+${AFTER_CREATE_WALLET}          xpath=//*[@name='terms_agree_button' or @content-desc='terms_agree_button' or @resource-id='terms_agree_button' or @name='name_account_name_input' or @content-desc='name_account_name_input' or @resource-id='name_account_name_input']
 ${ACCOUNT_NAME_INPUT}           tid=name_account_name_input
 ${ACCOUNT_FINISH_BUTTON}        tid=name_account_finish_button
 ${PIN_PROMPT_DONT_ASK}          tid=pin_security_prompt_dont_ask_button
@@ -35,10 +37,13 @@ ${DELETE_ALL_SUCCESS_SHEET}     tid=settings_delete_all_success_bottom_sheet
 # PassphraseGrid. Android blacks these screens out itself; iOS does not, since prevent-screen-capture
 # there stops recording rather than a driver's screenshot.
 ${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or starts-with(@name,'cloud_backup_restore_word_input_') or starts-with(@content-desc,'cloud_backup_restore_word_input_') or starts-with(@resource-id,'cloud_backup_restore_word_input_') or starts-with(@name,'cloud_backup_restore_key_input') or starts-with(@content-desc,'cloud_backup_restore_key_input') or starts-with(@resource-id,'cloud_backup_restore_key_input') or starts-with(@name,'cloud_backup_store_encryption_key_screen') or starts-with(@content-desc,'cloud_backup_store_encryption_key_screen') or starts-with(@resource-id,'cloud_backup_store_encryption_key_screen') or starts-with(@name,'cloud_backup_encryption_key_field') or starts-with(@content-desc,'cloud_backup_encryption_key_field') or starts-with(@resource-id,'cloud_backup_encryption_key_field') or starts-with(@name,'import_private_key_input') or starts-with(@content-desc,'import_private_key_input') or starts-with(@resource-id,'import_private_key_input') or @name='paste-link-input' or @resource-id='paste-link-input']
-# Onboarding (no wallet), the analytics consent over it, Home (wallet), the lock screen or the
-# found-wallets offer; any means the app has rendered.
-${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button' or @name='analytics_consent_prompt_decline_button' or @content-desc='analytics_consent_prompt_decline_button' or @resource-id='analytics_consent_prompt_decline_button']
+# Onboarding (no wallet), the analytics consent over it, Home (wallet), the lock screen, the
+# found-wallets offer or updated terms; any means the app has rendered.
+${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button' or @name='analytics_consent_prompt_decline_button' or @content-desc='analytics_consent_prompt_decline_button' or @resource-id='analytics_consent_prompt_decline_button' or @name='terms_agree_button' or @content-desc='terms_agree_button' or @resource-id='terms_agree_button']
+# Everything a launch can put before a usable Home, matched in one lookup.
+${LAUNCH_BLOCKER}               xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1' or @name='found_wallets_not_now_button' or @content-desc='found_wallets_not_now_button' or @resource-id='found_wallets_not_now_button' or @name='terms_agree_button' or @content-desc='terms_agree_button' or @resource-id='terms_agree_button' or @name='analytics_consent_prompt_decline_button' or @content-desc='analytics_consent_prompt_decline_button' or @resource-id='analytics_consent_prompt_decline_button']
 ${FOUND_WALLETS_NOT_NOW}          tid=found_wallets_not_now_button
+${SCANNER_CLOSE}                xpath=//*[@resource-id='qr_scanner_close_button' or @name='qr_scanner_close_button' or @resource-id='qr_scanner_permission_close_button' or @name='qr_scanner_permission_close_button']
 ${PIN_PAD_KEY}                  tid=numpad_key_1
 ${ACCOUNT_DRAWER_SLIVER}        tid=pw_drawer_gesture_surface
 ${SHEET_BACKDROP}                tid=Bottom sheet backdrop
@@ -49,9 +54,16 @@ ${FIXTURE_URL}                  perawallet://app/dev/e2e-fixture
 ${FIXTURE_SETTLE}               1.5s
 ${E2E_TEST_TIMEOUT}             5 minutes
 ${E2E_REUSE_SESSION}            ${False}
+${BACKEND_KEYED}            %{PERA_E2E_BACKEND_KEYED=}
 
 
 *** Keywords ***
+Skip Unless Backend Keyed
+    [Documentation]    Without BACKEND_API_KEY the backend answers 401: devices never register and asset
+    ...                details never load, which reads exactly like a missing element.
+    Skip If    not $BACKEND_KEYED
+    ...    Needs a build carrying BACKEND_API_KEY; set PERA_E2E_BACKEND_KEYED=1 when the build has one.
+
 Start Pera With Wallet
     [Documentation]    Fixtures need an account to exist, and creating one stays a UI journey so the
     ...                fixture hook never handles key material. Reuses the wallet when one is there.
@@ -73,14 +85,27 @@ Relaunch Pera
     ...                first screen: dev-client intro, updated terms, a new wallet when there is none,
     ...                and the prompts that arrive just after Home.
     Restart Pera
-    Wait For First Screen
+    Wait Until Page Contains Element    ${FIRST_SCREEN}    timeout=30s
     Dismiss Dev Client Intro
+    # Right after a launch the app answers a lookup for something absent only once its start-up work
+    # is done, so the usual start asks once here instead of once per blocker.
+    ${blocked}=    Run Keyword And Return Status    Page Should Contain Element    ${LAUNCH_BLOCKER}
+    IF    ${blocked}    Clear Launch Blockers
+    Wait Clear Of Startup Prompts
+    # The lock and terms screens can come up a moment after Home first renders.
+    ${blocked}=    Run Keyword And Return Status    Page Should Contain Element    ${LAUNCH_BLOCKER}
+    IF    ${blocked}
+        Clear Launch Blockers
+        Wait Clear Of Startup Prompts
+    END
+
+Clear Launch Blockers
+    Wait For First Screen
     Unlock With Known Pins
     # An existing wallet meets an "Updated Terms" screen at launch when the terms version moved.
     Tap If Present    ${TERMS_AGREE_BUTTON}
     ${onboarding}=    Run Keyword And Return Status    Page Should Contain Element    ${CREATE_WALLET_BUTTON}
     IF    ${onboarding}    Create Wallet
-    Wait Clear Of Startup Prompts
 
 Wait For First Screen
     [Documentation]    After a cold start or an unlock. Keys in the keystore with no account (a wallet
@@ -172,10 +197,9 @@ Close Leftover Sheet
 Create Wallet
     # Onboarding slides in after Remove All; a tap while it moves misses the button.
     Wait Until Settled    ${CREATE_WALLET_BUTTON}
-    Tap    ${CREATE_WALLET_BUTTON}
+    Tap Until    ${CREATE_WALLET_BUTTON}    ${AFTER_CREATE_WALLET}
     # The terms sheet slides up; I Agree tapped mid-slide lands on the backdrop and closes it.
-    ${terms}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${TERMS_AGREE_BUTTON}    timeout=30s
+    ${terms}=    Run Keyword And Return Status    Page Should Contain Element    ${TERMS_AGREE_BUTTON}
     IF    ${terms}
         Wait Until Settled    ${TERMS_AGREE_BUTTON}
         Click Element    ${TERMS_AGREE_BUTTON}
@@ -642,3 +666,16 @@ Text Under
     ${text}=    AppiumLibrary.Text Under    ${locator}
     RETURN    ${text}
 
+Return From Another App
+    [Documentation]    Teardown for a share sheet or the phone's browser: a relaunch is the one way back on both platforms.
+    Capture Failure Screenshot
+    Relaunch Pera
+
+Share Sheet Should Cover
+    [Documentation]    Android draws its chooser in another package, so the app's own control leaves the tree.
+    [Arguments]    ${control}
+    IF    '${PLATFORM}' == 'ios'
+        Wait Until Page Contains Element    xpath=//*[@name='ActivityListView']    timeout=15s
+    ELSE
+        Wait Until Page Does Not Contain Element    ${control}    timeout=15s
+    END
