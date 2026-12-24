@@ -87,12 +87,10 @@ type UseAccountNftsResult = {
     debouncedSearchFilter: string
     sortMode: CollectibleSortMode
     showOptedIn: boolean
-    showWatchAccounts: boolean
     setSearchFilter: (value: string) => void
     setGalleryLayout: (layout: GalleryLayout) => void
     setSortMode: (mode: CollectibleSortMode) => void
     setShowOptedIn: (value: boolean) => void
-    setShowWatchAccounts: (value: boolean) => void
     handlePress: (item: AccountCollectibleLiteRow) => void
     handleRefresh: () => void
     openManageSheet: () => Promise<void>
@@ -147,13 +145,11 @@ export const useAccountNfts = (): UseAccountNftsResult => {
         sortMode,
         galleryLayout,
         showOptedIn,
-        showWatchAccounts,
         showSuspicious,
         showHidden,
         setSortMode,
         setGalleryLayout,
         setShowOptedIn,
-        setShowWatchAccounts,
     } = useNftGalleryPreferences()
 
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
@@ -282,12 +278,10 @@ export const useAccountNfts = (): UseAccountNftsResult => {
         debouncedSearchFilter,
         sortMode,
         showOptedIn,
-        showWatchAccounts,
         setSearchFilter,
         setGalleryLayout,
         setSortMode,
         setShowOptedIn,
-        setShowWatchAccounts,
         handlePress,
         handleRefresh,
         openManageSheet,

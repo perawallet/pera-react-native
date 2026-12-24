@@ -32,11 +32,19 @@ const RUNTIME_FIELDS = [
     'optionalDependencies',
 ] as const
 
-const CHAIN_SDKS = ['algosdk', '@algorandfoundation/algokit-utils']
+// Each chain SDK and the one package that may list it at runtime.
+const CHAIN_SDK_OWNERS: ReadonlyMap<string, string> = new Map([
+    ['algosdk', '@perawallet/wallet-core-chain-algorand'],
+    [
+        '@algorandfoundation/algokit-utils',
+        '@perawallet/wallet-core-chain-algorand',
+    ],
+    ['viem', '@perawallet/wallet-core-chain-ethereum'],
+])
 
-const SDK_OWNER = '@perawallet/wallet-core-chain-algorand'
+const CONFORMANCE_DIR_PREFIX = 'conformance'
 
-const COMPOSITION_ROOT_DIRS = ['apps/', 'conformance']
+const COMPOSITION_ROOT_DIRS = ['apps/', CONFORMANCE_DIR_PREFIX]
 
 const CHAIN_AGNOSTIC_PACKAGES = new Set([
     '@perawallet/wallet-core-chain-contract',
@@ -107,10 +115,14 @@ const findChainPackageDependencies = (
 
 const findChainSdkDependencies = (manifests: WorkspaceManifest[]): string[] =>
     manifests
-        .filter(manifest => manifest.name !== SDK_OWNER)
+        // The conformance harnesses drive the SDKs directly and never ship.
+        .filter(manifest => !manifest.dir.startsWith(CONFORMANCE_DIR_PREFIX))
         .flatMap(manifest =>
             runtimeDependencies(manifest)
-                .filter(name => CHAIN_SDKS.includes(name))
+                .filter(name => {
+                    const owner = CHAIN_SDK_OWNERS.get(name)
+                    return owner !== undefined && owner !== manifest.name
+                })
                 .map(name => `${manifest.dir}: ${name}`),
         )
 
@@ -154,7 +166,7 @@ describe('workspace chain-package dependency guard', () => {
         expect(findChainPackageDependencies(manifests)).toEqual([])
     })
 
-    it('lists the Algorand SDK at runtime only in chain-algorand', () => {
+    it('lists each chain SDK at runtime only in the package that owns it', () => {
         expect(findChainSdkDependencies(manifests)).toEqual([])
     })
 
@@ -192,6 +204,60 @@ describe('workspace chain-package dependency guard', () => {
         expect(findChainSdkDependencies([accounts])).toEqual([
             'packages/accounts: algosdk',
         ])
+    })
+
+    it('reports viem in a generic package', () => {
+        const accounts = manifestAt(manifests, 'packages/accounts')
+        accounts.dependencies = { ...accounts.dependencies, viem: 'catalog:' }
+
+        expect(findChainSdkDependencies([accounts])).toEqual([
+            'packages/accounts: viem',
+        ])
+    })
+
+    it("reports one chain's SDK in another chain's package", () => {
+        const algorand = manifestAt(manifests, 'packages/chain-algorand')
+        algorand.dependencies = { ...algorand.dependencies, viem: 'catalog:' }
+
+        expect(findChainSdkDependencies([algorand])).toEqual([
+            'packages/chain-algorand: viem',
+        ])
+    })
+
+    it('allows an SDK in a conformance harness but not at runtime in an app', () => {
+        const harness: WorkspaceManifest = {
+            dir: 'conformance-demo',
+            name: 'conformance-demo',
+            dependencies: { viem: 'catalog:' },
+        }
+        const app: WorkspaceManifest = {
+            dir: 'apps/wallet',
+            name: 'wallet',
+            dependencies: { algosdk: 'catalog:' },
+        }
+
+        expect(findChainSdkDependencies([harness, app])).toEqual([
+            'apps/wallet: algosdk',
+        ])
+    })
+
+    // A chain missing from the map would have its SDK allowed everywhere.
+    it('knows an SDK for every chain package, listed by its owner', () => {
+        const unowned = manifests
+            .filter(manifest => isChainPackage(manifest.name))
+            .map(manifest => manifest.name)
+            .filter(name => ![...CHAIN_SDK_OWNERS.values()].includes(name))
+        const unlisted = [...CHAIN_SDK_OWNERS].filter(
+            ([sdk, owner]) =>
+                !manifests.some(
+                    manifest =>
+                        manifest.name === owner &&
+                        runtimeDependencies(manifest).includes(sdk),
+                ),
+        )
+
+        expect(unowned).toEqual([])
+        expect(unlisted).toEqual([])
     })
 
     it('allows a chain package as a devDependency and in a composition root', () => {

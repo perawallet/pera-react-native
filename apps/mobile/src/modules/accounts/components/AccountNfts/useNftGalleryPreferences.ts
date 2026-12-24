@@ -20,13 +20,11 @@ type UseNftGalleryPreferencesResult = {
     sortMode: CollectibleSortMode
     galleryLayout: GalleryLayout
     showOptedIn: boolean
-    showWatchAccounts: boolean
     showSuspicious: boolean
     showHidden: boolean
     setSortMode: (mode: CollectibleSortMode) => void
     setGalleryLayout: (layout: GalleryLayout) => void
     setShowOptedIn: (value: boolean) => void
-    setShowWatchAccounts: (value: boolean) => void
 }
 
 export const useNftGalleryPreferences = (): UseNftGalleryPreferencesResult => {
@@ -38,9 +36,6 @@ export const useNftGalleryPreferences = (): UseNftGalleryPreferencesResult => {
     )
     const showOptedIn = useCollectiblePreferencesStore(
         state => state.showOptedIn,
-    )
-    const showWatchAccounts = useCollectiblePreferencesStore(
-        state => state.showWatchAccounts,
     )
     const showSuspicious = useCollectiblePreferencesStore(
         state => state.showSuspicious,
@@ -55,20 +50,15 @@ export const useNftGalleryPreferences = (): UseNftGalleryPreferencesResult => {
     const setShowOptedIn = useCollectiblePreferencesStore(
         state => state.setShowOptedIn,
     )
-    const setShowWatchAccounts = useCollectiblePreferencesStore(
-        state => state.setShowWatchAccounts,
-    )
 
     return {
         sortMode,
         galleryLayout,
         showOptedIn,
-        showWatchAccounts,
         showSuspicious,
         showHidden,
         setSortMode,
         setGalleryLayout,
         setShowOptedIn,
-        setShowWatchAccounts,
     }
 }

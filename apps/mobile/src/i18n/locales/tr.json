@@ -653,8 +653,6 @@
             "filter": "Filtrele",
             "filter_opted_in": "Opt-in olduğun NFT’leri göster",
             "filter_opted_in_description": "Sahibi olmadığın hâlde opt-in olduğun NFT’leri gösterebilir veya gizleyebilirsin",
-            "filter_watch_accounts": "İzleme hesaplarındaki NFT’leri göster",
-            "filter_watch_accounts_description": "Bu, kendi hesaplarının yanı sıra izleme hesaplarındaki NFT’leri de gösterir",
             "filter_suspicious": "Şüpheli NFT’leri göster",
             "filter_suspicious_description": "Bu, Pera’nın olası spam veya dolandırıcılık olarak işaretlediği NFT’leri de gösterir",
             "filter_hidden": "Gizlenen NFT’leri göster",

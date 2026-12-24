@@ -300,16 +300,18 @@ and `registerChain`, and everything else is a `package.json` subpath export.
 - [ ] `lanekeep/shared/chain-package-allowlist.ts`: `COMPOSITION_ROOTS` for a new bootstrap file and a
       `CHAIN_UI_MODULES` entry for the app module.
 - [ ] `lanekeep/shared/chain-ids.ts` (`CHAIN_IDS` and `CHAIN_FAMILIES`),
-      `lanekeep/shared/chain-terms.ts` (the family's words),
-      `lanekeep/rules/submission-seam.ts` (`BROADCASTER_OWNERS`) and
+      `lanekeep/shared/chain-terms.ts` (the family's words) and
       `lanekeep/rules/no-deep-module-imports.ts` (`EXTRA_ENTRIES`).
 
 **CI and tests**
 
 - [ ] `.bitrise/bitrise.yml`, `ci/pipelines.yml` and `tools/__tests__/bitrise-chains.test.sh`: the id
       and its env in staging.
-- [ ] `.github/workflows/ci-pr-checks.yml` only if the package needs its own shard, and
-      `e2e/tools/affected_flows.py` if it is on a core path.
+- [ ] `.github/workflows/ci-pr-checks.yml` only if the package needs its own shard. Nightly coverage,
+      the test shards and `e2e/tools/affected_flows.py` pick up `packages/chain-*` on their own.
+- [ ] The family's SDK in `CHAIN_SDK_OWNERS`
+      (`packages/chain-contract/src/__tests__/chainPackageDependencyGuard.spec.ts`), which fails until
+      every chain package owns one.
 - [ ] `apps/mobile/src/test-utils/` fixtures and the package's MSW handlers, and integration specs in
       `apps/mobile/src/__integration__/` that enable the chain. `capability-parity.spec.ts` must pass
       with it enabled.

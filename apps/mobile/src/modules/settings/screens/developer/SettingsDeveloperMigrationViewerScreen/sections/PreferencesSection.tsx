@@ -124,12 +124,6 @@ const preferenceComparison = (
                 rn.preferences.collectibleFilterNotOwned,
             )
         }
-        case 'nftFilterDisplayWatchAccountNFTs': {
-            return matchEq(
-                p.nftFilterDisplayWatchAccountNFTs ?? true,
-                rn.preferences.nftFilterDisplayWatchAccountNFTs,
-            )
-        }
         case 'nftListingViewType': {
             return matchEq(
                 p.nftListingViewType,
