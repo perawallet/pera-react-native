@@ -18,7 +18,7 @@ import {
 } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { MultisigInfoCard } from '@components/MultisigInfoCard'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useSharedAccountDetailsContent } from './useSharedAccountDetailsContent'
@@ -43,7 +43,7 @@ export const SharedAccountDetailsContent = ({
     const { t } = useLanguage()
     const { isUserIncluded, isAddressInWallet, handleEditContact } =
         useSharedAccountDetailsContent(details.addresses)
-    const truncated = truncateAlgorandAddress(details.address)
+    const truncated = truncateMiddle(details.address)
 
     return (
         <PWSheetLayout

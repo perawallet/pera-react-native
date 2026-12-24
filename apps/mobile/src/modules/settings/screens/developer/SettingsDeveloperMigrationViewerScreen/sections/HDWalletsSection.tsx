@@ -18,7 +18,7 @@ import { MigrationDataSection } from '../components/MigrationDataSection'
 import { EmptyDataHint } from '../components/EmptyDataHint'
 import { MigrationDataRow } from '../components/MigrationDataRow'
 import { MigrationDataSubBlock } from '../components/MigrationDataSubBlock'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 type HDWalletsSectionProps = {
     hdSeeds: LegacyHDWallet[]
@@ -59,7 +59,7 @@ export const HDWalletsSection = ({ hdSeeds }: HDWalletsSectionProps) => {
                                 w.keys.map((k, j) => (
                                     <MigrationDataSubBlock
                                         key={`${k.address}-${j}`}
-                                        title={`#${j} — ${truncateAlgorandAddress(k.address)}`}
+                                        title={`#${j} — ${truncateMiddle(k.address)}`}
                                     >
                                         <MigrationDataRow
                                             label='address'

@@ -48,7 +48,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         ...actual,
         formatRelativeTime: () => '1m ago',
         formatTimeRemaining: () => '52m',
-        truncateAlgorandAddress: (a: string) => a,
+        truncateMiddle: (a: string) => a,
     }
 })
 

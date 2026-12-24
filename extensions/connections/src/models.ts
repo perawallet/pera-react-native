@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { addressKeyOf } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 export type ConnectionId = string
@@ -83,8 +84,8 @@ export interface Connection {
     createdAt: number
     lastActiveAt: number
     /**
-     * When each address was last granted, keyed by lowercased address, in epoch
-     * ms. Approval and an account switch stamp it; `createdAt` stands in for an
+     * When each address was last granted, keyed by `addressKeyOf`, in epoch ms.
+     * Approval and an account switch stamp it; `createdAt` stands in for an
      * address with no stamp.
      */
     accountsGrantedAt?: Record<string, number>
@@ -101,14 +102,14 @@ export const withAccountsGranted = (
     at: number,
 ): Record<string, number> => ({
     ...previous,
-    ...Object.fromEntries(granted.map(address => [address.toLowerCase(), at])),
+    ...Object.fromEntries(granted.map(address => [addressKeyOf(address), at])),
 })
 
 export const accountGrantedAt = (
     connection: Pick<Connection, 'accountsGrantedAt' | 'createdAt'>,
     address: string,
 ): number => {
-    const grantedAt = connection.accountsGrantedAt?.[address.toLowerCase()]
+    const grantedAt = connection.accountsGrantedAt?.[addressKeyOf(address)]
     return typeof grantedAt === 'number' ? grantedAt : connection.createdAt
 }
 

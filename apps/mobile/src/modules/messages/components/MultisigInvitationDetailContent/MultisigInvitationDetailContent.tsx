@@ -13,7 +13,7 @@
 import { PWButton, PWSheetLayout, PWText, PWView } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { MultisigInfoCard } from '@components/MultisigInfoCard'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import type { MultisigInvitationParam } from '../../routes/types'
@@ -54,9 +54,7 @@ export const MultisigInvitationDetailContent = ({
             header={
                 <SheetHeader
                     title={t('multisig.invitation.sheet_title')}
-                    subtitle={truncateAlgorandAddress(
-                        renderedInvitation.address,
-                    )}
+                    subtitle={truncateMiddle(renderedInvitation.address)}
                     testID='multisig_invitation_sheet'
                 />
             }

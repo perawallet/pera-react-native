@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     PWButton,
     PWFlatList,
@@ -71,7 +71,7 @@ export const PeraWebImportLoadingScreen = () => {
                 weight={500}
                 numberOfLines={1}
             >
-                {item.name?.trim() || truncateAlgorandAddress(item.address)}
+                {item.name?.trim() || truncateMiddle(item.address)}
             </PWText>
             <PWText
                 variant='footnoteMedium'

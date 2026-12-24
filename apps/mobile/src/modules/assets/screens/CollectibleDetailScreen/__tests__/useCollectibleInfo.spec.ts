@@ -15,7 +15,7 @@ import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { useCollectibleInfo } from '../useCollectibleInfo'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 const mockOpenExplorerUrl = vi.fn()
 const mockNavigate = vi.fn()
@@ -124,7 +124,7 @@ describe('useCollectibleInfo', () => {
     })
 
     afterEach(() => {
-        vi.mocked(truncateAlgorandAddress).mockImplementation(a => a)
+        vi.mocked(truncateMiddle).mockImplementation(a => a)
     })
 
     describe('on a network with no explorer', () => {
@@ -286,7 +286,7 @@ describe('useCollectibleInfo', () => {
         it('shortens a 78-digit token id on the row and copies it whole', () => {
             mockChainUi.collectibleDetails = ethereumCollectibleDetailsDisplay
             // The shared mock of the package returns its input unchanged.
-            vi.mocked(truncateAlgorandAddress).mockImplementation(
+            vi.mocked(truncateMiddle).mockImplementation(
                 (address, max = 11) =>
                     `${address.slice(0, max / 2)}...${address.slice(-max / 2)}`,
             )

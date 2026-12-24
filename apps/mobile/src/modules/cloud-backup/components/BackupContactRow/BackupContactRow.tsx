@@ -12,7 +12,7 @@
 
 import type { ReactNode } from 'react'
 import type { Contact } from '@perawallet/wallet-core-contacts'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { ContactAvatar } from '@components/ContactAvatar'
 import { useLanguage } from '@hooks/useLanguage'
@@ -81,7 +81,7 @@ export const BackupContactRow = ({
                     variant='body'
                     style={styles.address}
                 >
-                    {truncateAlgorandAddress(address)}
+                    {truncateMiddle(address)}
                 </PWText>
                 {action}
             </PWView>

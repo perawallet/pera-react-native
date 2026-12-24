@@ -73,6 +73,21 @@ describe('algorandAddressCodec.resembles', () => {
     })
 })
 
+describe('algorandAddressCodec.normalize', () => {
+    it('spells a lowercase address the valid way, without making it valid as typed', () => {
+        const lower = VALID.toLowerCase()
+
+        expect(algorandAddressCodec.normalize(lower)).toBe(VALID)
+        expect(algorandAddressCodec.isValid(lower)).toBe(false)
+    })
+
+    it('leaves a part of an address as typed', () => {
+        const partial = VALID.slice(0, 44).toLowerCase()
+
+        expect(algorandAddressCodec.normalize(partial)).toBe(partial)
+    })
+})
+
 describe('algorandAddressCodec payment URIs', () => {
     describe('round trip', () => {
         const awkward = 'a b & = ? # % + / é 😀'

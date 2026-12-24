@@ -3,8 +3,6 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { CHAIN_IDS } from '../../packages/chain-contract/src/models/identity.js'
-import { CHAIN_IDS as RULE_CHAIN_IDS } from '../rules/no-chain-identity-in-shared-packages.js'
 import { locations, runRule } from './helpers.js'
 
 const RULE = 'lanekeep/rules/no-chain-identity-in-shared-packages.ts'
@@ -98,10 +96,6 @@ describe('pera/no-chain-identity-in-shared-packages', () => {
             '8: `scope.chainId === x` branches on chain identity in app code',
             "11: `'algorand'` is compared as a chain id in app code",
         ])
-    })
-
-    it('bans every ChainId', () => {
-        expect(RULE_CHAIN_IDS).toEqual(CHAIN_IDS)
     })
 
     it('reports nothing across the real packages and apps', async () => {

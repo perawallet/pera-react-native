@@ -1383,6 +1383,9 @@ importers:
       '@babel/runtime':
         specifier: 'catalog:'
         version: 7.29.16
+      '@perawallet/wallet-core-chain-contract':
+        specifier: workspace:*
+        version: link:../../packages/chain-contract
       '@perawallet/wallet-core-shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -4397,6 +4400,9 @@ importers:
       '@babel/runtime':
         specifier: 'catalog:'
         version: 7.29.16
+      '@perawallet/wallet-core-chain-contract':
+        specifier: workspace:*
+        version: link:../chain-contract
       '@perawallet/wallet-core-database':
         specifier: workspace:*
         version: link:../database

@@ -57,7 +57,7 @@ const claim = {
     scope,
     sender: 'SENDER',
     assetId: 31566704n,
-    shouldClaimAlgo: true,
+    shouldClaimNative: true,
     inboxAddress: 'INBOX',
     senderMinFee: 1000n,
 }

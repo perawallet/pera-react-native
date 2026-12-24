@@ -19,7 +19,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     dedupeSecondaryLabel,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useClipboard } from '@hooks/useClipboard'
@@ -48,7 +48,7 @@ export const RekeyedToRow = ({
         (authAccount &&
             chainAccountOf(authAccount, ALGORAND_CHAIN_ID)?.address) ??
         authAddress
-    const truncated = truncateAlgorandAddress(address)
+    const truncated = truncateMiddle(address)
     const title = authAccount
         ? getAccountDisplayName(authAccount, ALGORAND_CHAIN_ID)
         : truncated

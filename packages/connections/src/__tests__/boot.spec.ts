@@ -26,7 +26,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
         isAccountsStoreTrustedForDeletion: () => true,
         useAccountsStore: Object.assign(
             createStore(() => ({
-                connectionRevokedThrough: { gone: 0 },
+                connectionRevokedThrough: { GONE: 0 },
             })),
             {
                 persist: {

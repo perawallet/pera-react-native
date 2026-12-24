@@ -20,6 +20,7 @@
   "dependencies": {
     "@algorandfoundation/wallet-provider": "catalog:",
     "@babel/runtime": "catalog:",
+    "@perawallet/wallet-core-chain-contract": "workspace:*",
     "@perawallet/wallet-core-shared": "workspace:*"
   },
   "devDependencies": {

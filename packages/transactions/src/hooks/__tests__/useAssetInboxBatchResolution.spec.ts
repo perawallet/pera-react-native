@@ -83,7 +83,7 @@ describe('useAssetInboxBatchResolution', () => {
         expect(
             sent().map(params => [
                 params.asset.assetId,
-                params.shouldClaimAlgo,
+                params.shouldClaimNative,
             ]),
         ).toEqual([
             ['1', true],
@@ -116,7 +116,7 @@ describe('useAssetInboxBatchResolution', () => {
 
         const { outcome, statuses } = await run()
 
-        expect(sent().map(params => params.shouldClaimAlgo)).toEqual([
+        expect(sent().map(params => params.shouldClaimNative)).toEqual([
             true,
             true,
             false,
@@ -158,7 +158,7 @@ describe('useAssetInboxBatchResolution', () => {
 
         const { outcome, statuses } = await run()
 
-        expect(sent().map(params => params.shouldClaimAlgo)).toEqual([
+        expect(sent().map(params => params.shouldClaimNative)).toEqual([
             true,
             false,
             false,

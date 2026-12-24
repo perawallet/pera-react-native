@@ -15,6 +15,7 @@ import {
     useAccountsStore,
     whenAccountsHydrationSettled,
 } from '@perawallet/wallet-core-accounts'
+import { addressKeyOf } from '@perawallet/wallet-core-chain-contract'
 import {
     logger,
     registerAccountCleanup,
@@ -42,7 +43,7 @@ export const isConnectionRevokedForAccountRemoval = (
 ): boolean => {
     const revokedThrough = useAccountsStore.getState().connectionRevokedThrough
     return connection.accounts.some(address => {
-        const cutoff = revokedThrough?.[address.toLowerCase()]
+        const cutoff = revokedThrough?.[addressKeyOf(address)]
         return (
             typeof cutoff === 'number' &&
             accountGrantedAt(connection, address) <= cutoff
@@ -61,7 +62,8 @@ const isWalletConnect = ({ kind }: Connection): boolean =>
  * Disconnects every connection holding a removed account, so re-importing the
  * address never brings its sessions back without a fresh approval. The whole
  * session goes: not every protocol can drop one account from a live session.
- * EVM addresses are compared case-insensitively, as checksum casing varies.
+ * Addresses pair by `addressKeyOf`: letter case only counts where it tells two
+ * addresses apart.
  */
 export const disconnectConnectionsForAccount = async ({
     accountAddress,
@@ -69,11 +71,11 @@ export const disconnectConnectionsForAccount = async ({
     const registry = getActiveConnectionRegistry()
     const store = getActiveConnectionStore()
     if (!registry || !store) return
-    const removed = accountAddress.toLowerCase()
+    const removed = addressKeyOf(accountAddress)
     const cutoff =
         useAccountsStore.getState().connectionRevokedThrough?.[removed]
     const holding = (await store.list()).filter(({ accounts }) =>
-        accounts.some(account => account.toLowerCase() === removed),
+        accounts.some(account => addressKeyOf(account) === removed),
     )
     await Promise.all(
         holding
@@ -81,7 +83,7 @@ export const disconnectConnectionsForAccount = async ({
                 connection =>
                     !isWalletConnect(connection) ||
                     cutoff === undefined ||
-                    accountGrantedAt(connection, removed) <= cutoff,
+                    accountGrantedAt(connection, accountAddress) <= cutoff,
             )
             .map(({ id }) =>
                 withTimeout(

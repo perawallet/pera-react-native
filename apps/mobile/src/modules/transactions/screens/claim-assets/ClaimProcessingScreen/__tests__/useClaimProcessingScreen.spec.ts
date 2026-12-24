@@ -31,7 +31,7 @@ const { mockRouteParams } = vi.hoisted(() => ({
     mockRouteParams: {
         mode: 'claim' as 'claim' | 'reject',
         assetIndex: 0,
-        shouldClaimAlgo: false,
+        shouldClaimNative: false,
         scope: { chainId: 'algorand', networkId: 'mainnet' } as ChainScope,
     },
 }))
@@ -136,7 +136,7 @@ describe('useClaimProcessingScreen', () => {
         vi.clearAllMocks()
         mockRouteParams.mode = 'claim'
         mockRouteParams.assetIndex = 0
-        mockRouteParams.shouldClaimAlgo = false
+        mockRouteParams.shouldClaimNative = false
         mockRouteParams.scope = ALGORAND_SCOPE
         mockUseFindAccountByAddress.mockReturnValue(defaultAccount)
         mockUseClaimAssets.mockReturnValue({

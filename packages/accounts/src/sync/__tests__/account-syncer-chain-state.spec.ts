@@ -60,7 +60,7 @@ const snapshot = (
         totalAppsOptedIn: 1,
     },
     holdings: [{ assetId: '0', amount: new Decimal(1_500_000) }],
-    observedRound: null,
+    observedCursor: null,
     ...overrides,
 })
 
