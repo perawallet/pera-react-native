@@ -503,6 +503,10 @@ overrides:
   # GHSA-6gmq-8vp8-gcm6 floor (XML fragment injection, patched >=0.8.15).
   # Stay on the 0.8 line — 0.9 changed the package's API surface.
   '@xmldom/xmldom': 0.8.15
+  # GHSA-26pv-57r2-4g6r (a slash-only baseURL lets a request path redirect to
+  # another host). Every Ledger package pins axios exactly, and even the newest
+  # @ledgerhq/hw-app-eth pins 1.21.1. Drop once they pin 1.22.0 or later.
+  axios@>=1.0.0 <1.22.0: 1.22.0
   # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f (command injection on Windows
   # through batch files and unquoted command names), the last patched in 7.1.1.
   # Only @expo/cli and eslint spawn through it, on macOS and Linux, where the
