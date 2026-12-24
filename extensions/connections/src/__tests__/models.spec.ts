@@ -10,8 +10,65 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { isConnection } from '../models'
+import {
+    addressCodecs,
+    type AddressCodec,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { accountGrantedAt, isConnection, withAccountsGranted } from '../models'
+
+const caseBlindCodec = {
+    chainId: 'fake-hex' as ChainId,
+    isValid: (address: string) => /^0x[0-9a-f]{40}$/i.test(address),
+    normalize: (address: string) =>
+        /^0x[0-9a-f]{40}$/i.test(address)
+            ? `0x${address.slice(2).toUpperCase()}`
+            : address,
+} as AddressCodec
+
+const base58Codec = {
+    chainId: 'fake-base58' as ChainId,
+    isValid: (address: string) => /^[1-9A-HJ-NP-Za-km-z]{26,44}$/.test(address),
+    normalize: (address: string) => address,
+} as AddressCodec
+
+describe('accountGrantedAt', () => {
+    beforeEach(() => {
+        addressCodecs.register(caseBlindCodec)
+        addressCodecs.register(base58Codec)
+    })
+    afterEach(() => addressCodecs.reset())
+
+    it('reads an existing lowercase stamp for the canonical spelling', () => {
+        const canonical = `0x${'AB'.repeat(20)}`
+
+        expect(
+            accountGrantedAt(
+                {
+                    accountsGrantedAt: { [canonical.toLowerCase()]: 7 },
+                    createdAt: 1,
+                },
+                canonical,
+            ),
+        ).toBe(7)
+    })
+
+    it('keeps separate grant times for two base58 addresses differing in case', () => {
+        const address = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
+        const variant = address.toLowerCase()
+
+        const accountsGrantedAt = withAccountsGranted(
+            withAccountsGranted(undefined, [address], 5),
+            [variant],
+            9,
+        )
+
+        const connection = { accountsGrantedAt, createdAt: 1 }
+        expect(accountGrantedAt(connection, address)).toBe(5)
+        expect(accountGrantedAt(connection, variant)).toBe(9)
+    })
+})
 
 describe('isConnection', () => {
     const valid = {

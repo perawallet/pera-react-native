@@ -10,26 +10,19 @@
  limitations under the License
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import {
+    registerEthereumChain,
+    registerEvmChain,
+    restoreAlgorandOnlyChains,
+} from '@test-utils/chain-fixtures'
 import { useSearchAccountRow } from '../useSearchAccountRow'
 
 vi.mock('@hooks/useHomeChainScope', () => ({
     useHomeChainScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
-}))
-
-vi.mock('@perawallet/wallet-core-chain-contract', async importOriginal => ({
-    ...(await importOriginal<
-        typeof import('@perawallet/wallet-core-chain-contract')
-    >()),
-    addressCodecs: {
-        has: () => true,
-        get: () => ({
-            truncate: (address: string) =>
-                `${address.slice(0, 6)}...${address.slice(-4)}`,
-        }),
-    },
 }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
@@ -40,7 +33,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
         ({ ethereum: 'Ethereum', base: 'Base' })[chainId] ?? 'Algorand',
 }))
 
-const ETH_ADDRESS = '0xC3D7aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5300'
+const ETH_ADDRESS = '0xc3d7aaaAaaAaaAAaaaaAaaaaaAAaaAAaaaAA5300'
 
 const ACCOUNT: WalletAccount = {
     id: 'eth',
@@ -59,6 +52,15 @@ const render = (chainId: 'algorand' | 'ethereum' | undefined, query: string) =>
         .result.current
 
 describe('useSearchAccountRow', () => {
+    beforeAll(() => {
+        registerEthereumChain()
+        registerEvmChain('base')
+    })
+    afterAll(() => {
+        addressCodecs.reset()
+        restoreAlgorandOnlyChains()
+    })
+
     it('shows nothing extra for a result with no chain', () => {
         expect(render(undefined, 'eth')).toEqual({
             searchedChainId: undefined,
@@ -71,12 +73,12 @@ describe('useSearchAccountRow', () => {
         expect(render('algorand', 'g5eaw').searchedChainId).toBeUndefined()
     })
 
-    it('highlights the match in the other chain address and names the network', () => {
-        expect(render('ethereum', '0xc3')).toEqual({
+    it('highlights a match typed in another letter case and names the network', () => {
+        expect(render('ethereum', '0xC3')).toEqual({
             searchedChainId: 'ethereum',
             segments: [
-                { text: '0xC3', isMatch: true },
-                { text: 'D7...5300', isMatch: false },
+                { text: '0xc3', isMatch: true },
+                { text: 'd7...5300', isMatch: false },
             ],
             chainName: 'Ethereum',
         })
@@ -84,7 +86,7 @@ describe('useSearchAccountRow', () => {
 
     it('shows the address unmarked when the query matched the name, not the address', () => {
         expect(render('ethereum', 'ethereum').segments).toEqual([
-            { text: '0xC3D7...5300', isMatch: false },
+            { text: '0xc3d7...5300', isMatch: false },
         ])
     })
 

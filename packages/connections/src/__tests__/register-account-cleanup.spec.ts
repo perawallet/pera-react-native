@@ -11,6 +11,11 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+    addressCodecs,
+    type AddressCodec,
+    type ChainId,
+} from '@perawallet/wallet-core-chain-contract'
 import { getAccountCleanupRegistry } from '@perawallet/wallet-core-shared'
 import type {
     Connection,
@@ -64,6 +69,31 @@ import {
     type ConnectionRegistryClient,
 } from '../index'
 
+// Stand-ins for a chain that reads any letter case as one address, and for a
+// base58 chain, where case tells two addresses apart.
+const HEX_SHAPE = /^0x[0-9a-f]{40}$/i
+addressCodecs.register({
+    chainId: 'fake-hex' as ChainId,
+    isValid: (address: string) => HEX_SHAPE.test(address),
+    normalize: (address: string) =>
+        HEX_SHAPE.test(address)
+            ? `0x${address.slice(2).toUpperCase()}`
+            : address,
+} as AddressCodec)
+addressCodecs.register({
+    chainId: 'fake-base58' as ChainId,
+    isValid: (address: string) => /^[1-9A-HJ-NP-Za-km-z]{26,44}$/.test(address),
+    normalize: (address: string) => address,
+} as AddressCodec)
+
+const A = `0x${'AA'.repeat(20)}`
+const B = `0x${'BB'.repeat(20)}`
+const C = `0x${'CC'.repeat(20)}`
+const [KEY_A, KEY_B, KEY_C] = [A, B, C].map(address => address.toLowerCase())
+const EVM_MIXED = `0x${'aB'.repeat(20)}`
+const BASE58 = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
+const BASE58_VARIANT = BASE58.toLowerCase()
+
 const connection = (id: string, accounts: string[]): Connection => ({
     id,
     kind: 'walletconnect-v2',
@@ -103,12 +133,12 @@ describe('disconnectConnectionsForAccount', () => {
     it('disconnects every connection holding the removed account and leaves the rest', async () => {
         const disconnect = activateRegistry()
         persistedConnections.list.mockResolvedValue([
-            connection('only', ['AAAA']),
-            connection('shared', ['BBBB', 'AAAA']),
-            connection('other', ['BBBB']),
+            connection('only', [A]),
+            connection('shared', [B, A]),
+            connection('other', [B]),
         ])
 
-        await disconnectConnectionsForAccount({ accountAddress: 'AAAA' })
+        await disconnectConnectionsForAccount({ accountAddress: A })
 
         expect(disconnect.mock.calls.map(([id]) => id)).toEqual([
             'only',
@@ -119,14 +149,26 @@ describe('disconnectConnectionsForAccount', () => {
     it('matches an EVM address whatever its checksum casing', async () => {
         const disconnect = activateRegistry()
         persistedConnections.list.mockResolvedValue([
-            connection('evm', ['0xAbCdEf0000000000000000000000000000000001']),
+            connection('evm', [EVM_MIXED]),
         ])
 
         await disconnectConnectionsForAccount({
-            accountAddress: '0xabcdef0000000000000000000000000000000001',
+            accountAddress: EVM_MIXED.toLowerCase(),
         })
 
         expect(disconnect).toHaveBeenCalledWith('evm')
+    })
+
+    it('leaves the session of a base58 case variant alone', async () => {
+        const disconnect = activateRegistry()
+        persistedConnections.list.mockResolvedValue([
+            connection('removed', [BASE58]),
+            connection('variant', [BASE58_VARIANT]),
+        ])
+
+        await disconnectConnectionsForAccount({ accountAddress: BASE58 })
+
+        expect(disconnect.mock.calls).toEqual([['removed']])
     })
 
     it('stops waiting on a disconnect the relay holds up, so removal moves on', async () => {
@@ -135,11 +177,11 @@ describe('disconnectConnectionsForAccount', () => {
             const disconnect = activateRegistry()
             disconnect.mockImplementation(() => new Promise(() => {}))
             persistedConnections.list.mockResolvedValue([
-                connection('stuck', ['AAAA']),
+                connection('stuck', [A]),
             ])
 
             const removal = disconnectConnectionsForAccount({
-                accountAddress: 'AAAA',
+                accountAddress: A,
             })
             const settled = expect(removal).rejects.toThrow('timed out')
             await vi.advanceTimersByTimeAsync(3000)
@@ -172,17 +214,15 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
 
     it('disconnects every connection granted before one of its addresses was removed', async () => {
         revokeThrough({
-            aaaa: 10,
-            '0xabcd00000000000000000000000000000000000b': 10,
+            [KEY_A]: 10,
+            [EVM_MIXED.toLowerCase()]: 10,
         })
         const store = {
             list: async () => [
-                connection('gone', ['AAAA']),
-                connection('mixed', ['BBBB', 'AAAA']),
-                connection('evm', [
-                    '0xAbCd00000000000000000000000000000000000B',
-                ]),
-                connection('kept', ['BBBB']),
+                connection('gone', [A]),
+                connection('mixed', [B, A]),
+                connection('evm', [EVM_MIXED]),
+                connection('kept', [B]),
             ],
         } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
@@ -198,10 +238,27 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
         ])
     })
 
+    it('does not revoke a base58 case variant of a removed address', async () => {
+        revokeThrough({ [BASE58]: 10 })
+        const store = {
+            list: async () => [
+                connection('removed', [BASE58]),
+                connection('variant', [BASE58_VARIANT]),
+            ],
+        }
+        const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
+            async () => {},
+        )
+
+        await disconnectConnectionsOfRemovedAccounts({ disconnect }, store)
+
+        expect(disconnect.mock.calls).toEqual([['removed']])
+    })
+
     it('disconnects nothing for addresses an empty or partial account list lacks', async () => {
         setAccounts([])
         const store = {
-            list: async () => [connection('kept', ['AAAA'])],
+            list: async () => [connection('kept', [A])],
         } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
             async () => {},
@@ -213,11 +270,11 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
     })
 
     it('disconnects pre-removal grants after re-adding an account and keeps new grants', async () => {
-        revokeThrough({ aaaa: 10 })
+        revokeThrough({ [KEY_A]: 10 })
         const store = {
             list: async () => [
-                connection('old', ['AAAA']),
-                { ...connection('new', ['AAAA']), createdAt: 11 },
+                connection('old', [A]),
+                { ...connection('new', [A]), createdAt: 11 },
             ],
         }
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
@@ -231,27 +288,23 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
 
     it('keeps an older session switched to the account after it came back', async () => {
         revokeThrough({
-            aaaa: 10,
-            '0xabcd00000000000000000000000000000000000b': 10,
+            [KEY_A]: 10,
+            [EVM_MIXED.toLowerCase()]: 10,
         })
         const store = {
             list: async () => [
                 {
-                    ...connection('switched', ['AAAA']),
-                    accountsGrantedAt: { aaaa: 11 },
+                    ...connection('switched', [A]),
+                    accountsGrantedAt: { [KEY_A]: 11 },
                 },
                 {
-                    ...connection('evm-switched', [
-                        '0xAbCd00000000000000000000000000000000000B',
-                    ]),
-                    accountsGrantedAt: {
-                        '0xabcd00000000000000000000000000000000000b': 11,
-                    },
+                    ...connection('evm-switched', [EVM_MIXED]),
+                    accountsGrantedAt: { [EVM_MIXED.toLowerCase()]: 11 },
                 },
                 {
-                    ...connection('switched-away', ['AAAA', 'BBBB']),
+                    ...connection('switched-away', [A, B]),
                     createdAt: 20,
-                    accountsGrantedAt: { aaaa: 5, bbbb: 20 },
+                    accountsGrantedAt: { [KEY_A]: 5, [KEY_B]: 20 },
                 },
             ],
         }
@@ -265,11 +318,11 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
     })
 
     it('keeps going when one disconnect fails', async () => {
-        revokeThrough({ aaaa: 10, cccc: 10 })
+        revokeThrough({ [KEY_A]: 10, [KEY_C]: 10 })
         const store = {
             list: async () => [
-                connection('first', ['AAAA']),
-                connection('second', ['CCCC']),
+                connection('first', [A]),
+                connection('second', [C]),
             ],
         } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi
@@ -285,7 +338,7 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
     it('waits for the accounts store to rehydrate', async () => {
         accountsState.isHydrated = false
         const store = {
-            list: async () => [connection('old', ['AAAA'])],
+            list: async () => [connection('old', [A])],
         } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
             async () => {},
@@ -297,7 +350,7 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
         )
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(disconnect).not.toHaveBeenCalled()
-        revokeThrough({ aaaa: 10 })
+        revokeThrough({ [KEY_A]: 10 })
         accountsState.isHydrated = true
         for (const listener of accountsState.onHydrated) listener()
         await sweep
@@ -308,7 +361,7 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
     it('still finishes when the accounts store fails to rehydrate', async () => {
         accountsState.isHydrated = false
         const store = {
-            list: async () => [connection('kept', ['AAAA'])],
+            list: async () => [connection('kept', [A])],
         } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
             async () => {},
@@ -325,9 +378,9 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
     })
 
     it('lists and disconnects nothing while the accounts store is write-blocked, then sweeps once it is not', async () => {
-        revokeThrough({ aaaa: 10 })
+        revokeThrough({ [KEY_A]: 10 })
         accountsState.isWriteBlocked = true
-        const list = vi.fn(async () => [connection('old', ['AAAA'])])
+        const list = vi.fn(async () => [connection('old', [A])])
         const store = { list } as Pick<ConnectionStoreAPI, 'list'>
         const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
             async () => {},

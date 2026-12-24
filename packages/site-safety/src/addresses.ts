@@ -10,26 +10,36 @@
  limitations under the License
  */
 
-// Only shapes some chain could sign for; anything else can never match a request.
-const EVM_ADDRESS = /^0x[0-9a-f]{40}$/
-// Shape only: update-bundled-lists runs this in Node, where no chain has registered an address codec.
-const ALGORAND_ADDRESS = /^[a-z2-7]{58}$/
+// update-bundled-lists runs this file in Node, with nothing built and no address
+// codec registered, so it imports types only and knows the formats by shape.
+import type { ChainFamily } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
-/**
- * The one form an address is stored and looked up in. Lowercase is canonical
- * for both families: EVM hex ignores case, and Algorand base32 is single-case.
- */
-export const toListedAddressKey = (address: string): string =>
-    address.trim().toLowerCase()
+type ListedAddressFormat = { shape: RegExp; isCaseSensitive: boolean }
+
+// Only shapes some chain could sign for; anything else can never match a request.
+export const LISTED_ADDRESS_FORMATS: Readonly<
+    Record<ChainFamily | 'base58', ListedAddressFormat>
+> = {
+    algorand: { shape: /^[a-z2-7]{58}$/i, isCaseSensitive: false },
+    evm: { shape: /^0x[0-9a-f]{40}$/i, isCaseSensitive: false },
+    // Solana and legacy Bitcoin.
+    base58: { shape: /^[1-9A-HJ-NP-Za-km-z]{26,44}$/, isCaseSensitive: true },
+}
+
+/** The key an address of a listed format is stored under, else undefined. */
+export const listedAddressKeyByShape = (address: string): Optional<string> => {
+    const trimmed = address.trim()
+    const format = Object.values(LISTED_ADDRESS_FORMATS).find(({ shape }) =>
+        shape.test(trimmed),
+    )
+    if (!format) return undefined
+    return format.isCaseSensitive ? trimmed : trimmed.toLowerCase()
+}
 
 /** Valid, deduplicated keys; anything no chain could sign for is dropped. */
 export const normalizeListedAddresses = (
     entries: readonly string[],
-): string[] => {
-    const keys = new Set<string>()
-    for (const entry of entries) {
-        const key = toListedAddressKey(entry)
-        if (EVM_ADDRESS.test(key) || ALGORAND_ADDRESS.test(key)) keys.add(key)
-    }
-    return [...keys]
-}
+): string[] => [
+    ...new Set(entries.flatMap(entry => listedAddressKeyByShape(entry) ?? [])),
+]

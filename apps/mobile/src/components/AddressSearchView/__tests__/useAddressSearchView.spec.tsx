@@ -163,6 +163,7 @@ beforeEach(() => {
         ...fixtureCodec,
         chainId: 'ethereum',
         isValid: address => mockIsValidAddress(address),
+        normalize: address => address.toLowerCase(),
     })
 })
 
@@ -1253,6 +1254,56 @@ describe('useAddressSearchView', () => {
             expect.objectContaining({ account: sender }),
         ])
     })
+    describe('on a chain where letter case tells addresses apart', () => {
+        const BASE58 = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
+
+        beforeEach(() => {
+            addressCodecs.reset()
+            addressCodecs.register({
+                ...fixtureCodec,
+                chainId: 'ethereum',
+                isValid: () => false,
+                normalize: address => address,
+            })
+        })
+
+        const search = (value: string) => {
+            const { result } = renderHook(() =>
+                useAddressSearchView({ scope: ETHEREUM_SCOPE }),
+            )
+            act(() => {
+                result.current.setValue(value)
+            })
+            return result.current
+        }
+
+        it('does not list an account for a case variant of its address', () => {
+            vi.mocked(useAllAccounts).mockReturnValue([
+                { chains: { ethereum: { address: BASE58 } }, name: 'Main' },
+            ] as unknown as ReturnType<typeof useAllAccounts>)
+
+            expect(
+                itemsOfType(search('WzDXwB').matchingItems, 'account'),
+            ).toHaveLength(1)
+            expect(
+                itemsOfType(search('wzdxwb').matchingItems, 'account'),
+            ).toEqual([])
+        })
+
+        it('still flags a typed address that a contact holds in another case', () => {
+            vi.mocked(addressShapeOf).mockReturnValue('complete')
+            mockFindContacts.mockReturnValue([
+                { name: 'QA Test', addresses: { evm: BASE58 } },
+            ])
+
+            expect(search(BASE58.toLowerCase()).searchNotice).toEqual({
+                titleKey: 'address_entry.invalid_address.body',
+                params: { network: 'Ethereum' },
+            })
+            expect(search(BASE58).searchNotice).toBeUndefined()
+        })
+    })
+
     describe('empty state message', () => {
         const search = (value: string, scope: ChainScope = ETHEREUM_SCOPE) => {
             const { result } = renderHook(() => useAddressSearchView({ scope }))

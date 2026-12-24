@@ -45,7 +45,8 @@ const algorandAddressShape = (input: string): AddressShape => {
 }
 
 // Algorand addresses are upper-case base32 with a checksum, and a lower-case
-// spelling fails the checksum, so there is exactly one valid spelling.
+// spelling fails the checksum, so there is exactly one valid spelling. Base32
+// still reads any case as the same address, which `normalize` undoes.
 export const algorandAddressCodec: AddressCodec = {
     chainId: ALGORAND_CHAIN_ID,
     fromPublicKey: (publicKey, opts) =>
@@ -54,7 +55,10 @@ export const algorandAddressCodec: AddressCodec = {
             : encodeAlgorandAddress(publicKey),
     isValid: address => isValidAlgorandAddress(address),
     addressShape: algorandAddressShape,
-    normalize: address => address,
+    normalize: address =>
+        algorandAddressShape(address) === 'complete'
+            ? address.toUpperCase()
+            : address,
     areEqual: (a, b) => a === b,
     truncate: address => truncateMiddle(address),
     resembles: (a, b) =>

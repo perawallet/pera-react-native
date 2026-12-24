@@ -31,6 +31,7 @@ vi.mock('@perawallet/wallet-core-database', async importOriginal => ({
 const SCAM = '0x09750ad360fdb7A2ee23669C4503c974D86D8694'
 const OLD_SCAM = '0x00000000000000000000000000000000000000aa'
 const CLEAN = '0x00000000000000000000000000000000000000bb'
+const BASE58_SCAM = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
 
 const writeGeneration = (generation: number, addresses: string[]) =>
     writePhishingListGeneration({
@@ -49,7 +50,7 @@ describe('findPhishingListedAddresses', () => {
         await runMigrations(test.db, migrations)
         usePhishingListStore.getState().resetState()
         await writeGeneration(1, [OLD_SCAM.toLowerCase()])
-        await writeGeneration(2, [SCAM.toLowerCase()])
+        await writeGeneration(2, [SCAM.toLowerCase(), BASE58_SCAM])
         usePhishingListStore.getState().activateGeneration('mew-darklist', {
             generation: 2,
             refreshedAt: 1,
@@ -63,6 +64,15 @@ describe('findPhishingListedAddresses', () => {
         expect(
             await findPhishingListedAddresses([SCAM.toUpperCase(), CLEAN]),
         ).toEqual([SCAM.toLowerCase()])
+    })
+
+    it('finds a listed base58 address only in its own case', async () => {
+        expect(
+            await findPhishingListedAddresses([
+                BASE58_SCAM,
+                BASE58_SCAM.toLowerCase(),
+            ]),
+        ).toEqual([BASE58_SCAM])
     })
 
     it('ignores entries of a copy that is no longer active', async () => {

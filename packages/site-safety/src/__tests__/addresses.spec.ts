@@ -11,36 +11,45 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { normalizeListedAddresses, toListedAddressKey } from '../addresses'
+import { normalizeListedAddresses } from '../addresses'
 
 const ALGORAND = 'Q4UBDMH5IVEBJTQ6NBTS5A7LKUPJDGMIIIYMWCTAT2Y5K2FTPYXUC7QRAE'
+const EVM = '0x09750ad360fdb7A2ee23669C4503c974D86D8694'
+const SOLANA = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdMVM9zYtAWWM'
+const LEGACY_BITCOIN = '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2'
 
-describe('toListedAddressKey', () => {
-    it('gives a checksummed and a lowercase EVM address the same key', () => {
-        expect(
-            toListedAddressKey('0x09750ad360fdb7A2ee23669C4503c974D86D8694'),
-        ).toBe(toListedAddressKey('0x09750ad360fdb7a2ee23669c4503c974d86d8694'))
-    })
-
-    it('keys an Algorand address by its lowercase form', () => {
-        expect(toListedAddressKey(` ${ALGORAND} `)).toBe(ALGORAND.toLowerCase())
-    })
-})
-
+// No codec is registered anywhere in this file, as under update-bundled-lists.
 describe('normalizeListedAddresses', () => {
-    it('keeps EVM and Algorand addresses, drops anything else and collapses duplicates', () => {
+    it('folds and dedupes EVM and Algorand addresses, whatever their letter case', () => {
         expect(
             normalizeListedAddresses([
-                '0x09750ad360fdb7A2ee23669C4503c974D86D8694',
-                '0x09750AD360FDB7A2EE23669C4503C974D86D8694',
-                ALGORAND,
-                '0x1234',
-                'phish.example',
-                '',
+                EVM,
+                EVM.toUpperCase(),
+                ` ${ALGORAND} `,
+                ALGORAND.toLowerCase(),
             ]),
-        ).toEqual([
-            '0x09750ad360fdb7a2ee23669c4503c974d86d8694',
-            ALGORAND.toLowerCase(),
+        ).toEqual([EVM.toLowerCase(), ALGORAND.toLowerCase()])
+    })
+
+    it('keeps Solana and legacy Bitcoin addresses exactly as published', () => {
+        expect(normalizeListedAddresses([SOLANA, LEGACY_BITCOIN])).toEqual([
+            SOLANA,
+            LEGACY_BITCOIN,
         ])
+    })
+
+    it('keeps both of two base58 entries differing only in case', () => {
+        const lower = SOLANA.toLowerCase()
+
+        expect(normalizeListedAddresses([SOLANA, lower])).toEqual([
+            SOLANA,
+            lower,
+        ])
+    })
+
+    it('drops anything no chain could sign for', () => {
+        expect(
+            normalizeListedAddresses(['0x1234', 'phish.example', 'abc', '']),
+        ).toEqual([])
     })
 })
