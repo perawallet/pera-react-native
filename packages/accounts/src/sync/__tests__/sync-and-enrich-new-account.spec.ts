@@ -85,7 +85,7 @@ describe('syncAndEnrichNewAccount', () => {
                 { assetId: '0', amount: new Decimal(1_000_000) },
                 { assetId: '100', amount: new Decimal(5) },
             ],
-            observedRound: null,
+            observedCursor: null,
         })
         mockGetAccountHoldings.mockResolvedValue([
             { assetId: '0', amount: new Decimal(1_000_000) },

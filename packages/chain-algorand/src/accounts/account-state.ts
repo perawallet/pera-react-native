@@ -172,7 +172,7 @@ export async function fetchAlgorandAccountState(
             totalAppsOptedIn,
         },
         holdings,
-        observedRound,
+        observedCursor: observedRound,
     }
 }
 

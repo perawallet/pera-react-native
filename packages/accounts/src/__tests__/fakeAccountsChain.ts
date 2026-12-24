@@ -196,7 +196,7 @@ export const fakeAccountStateSnapshot = (
             amount: new Decimal(nativeBaseUnits),
         },
     ],
-    observedRound: null,
+    observedCursor: null,
     ...overrides,
 })
 

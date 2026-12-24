@@ -95,7 +95,7 @@ export const useAssetInboxBatchResolution = (
             }
 
             for (const [position, request] of requests.entries()) {
-                const shouldClaimAlgo =
+                const shouldClaimNative =
                     !haveInboxFundsMoved &&
                     shouldUseAssetInboxFunds(request, mode)
                 onStatus(position, 'sending')
@@ -108,17 +108,17 @@ export const useAssetInboxBatchResolution = (
                                     : 'rejectAssetInbox',
                             sender,
                             asset: request.asset,
-                            shouldClaimAlgo,
+                            shouldClaimNative,
                             amount: request.totalAmount,
                             inboxAddress: request.inboxAddress,
                         },
                     })
-                    if (shouldClaimAlgo) haveInboxFundsMoved = true
+                    if (shouldClaimNative) haveInboxFundsMoved = true
                     result.doneCount += 1
                     onStatus(position, 'done')
                 } catch (error) {
                     if (error instanceof SignRequestProposedError) {
-                        if (shouldClaimAlgo) haveInboxFundsMoved = true
+                        if (shouldClaimNative) haveInboxFundsMoved = true
                         onStatus(position, 'proposed')
                         continue
                     }
