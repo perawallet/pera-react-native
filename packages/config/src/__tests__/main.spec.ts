@@ -71,6 +71,41 @@ describe('config/main', () => {
         })
     })
 
+    describe('homeChainId', () => {
+        test('defaults to Algorand', () => {
+            expect(getConfig({}).homeChainId).toBe('algorand')
+        })
+
+        test('stays on Algorand when another chain is listed first', () => {
+            expect(
+                getConfig({ chainIds: 'ethereum,algorand' }).homeChainId,
+            ).toBe('algorand')
+        })
+
+        test('takes another chain the build ships', () => {
+            expect(
+                getConfig({
+                    homeChainId: 'ethereum',
+                    chainIds: 'algorand,ethereum',
+                }).homeChainId,
+            ).toBe('ethereum')
+        })
+
+        test('rejects a build that does not ship its home chain', () => {
+            expect(() => getConfig({ chainIds: 'ethereum' })).toThrow(
+                /homeChainId/,
+            )
+        })
+
+        test('rejects an unknown chain id', () => {
+            const result = configSchema.safeParse({
+                ...config,
+                homeChainId: 'dogecoin',
+            })
+            expect(result.success).toBe(false)
+        })
+    })
+
     test('config object is frozen', () => {
         expect(Object.isFrozen(config)).toBe(true)
     })

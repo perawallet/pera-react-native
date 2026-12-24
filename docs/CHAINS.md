@@ -66,6 +66,15 @@ adapter registries and never import a chain package; the app picks which chains 
 
 The browser extension's offscreen document runs the same `registerChainAdapters`.
 
+## Home chain
+
+`homeChainId` in `packages/config/src/main.ts` names the chain currency and totals are read on, and app
+code reads it through `useHomeChainScope`. Config refuses to load when `CHAINS` leaves that chain out,
+so another chain never takes its place. It has no env variable, since it's the same in every channel.
+
+Registration order still decides an account's own chain (`accountChainIdOf` in
+`packages/accounts/src/hooks/useAccountChain.ts`), so the order of the module map still matters.
+
 ## Capability layers
 
 Capabilities (`CHAIN_CAPABILITIES` in `packages/chain-contract/src/models/capabilities.ts`) are
@@ -158,7 +167,7 @@ The build bakes these into `packages/config/src/generated-env.ts` through
 
 | Knob                          | Effect                                                                                                          | Fails when                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id (`packages/config/src/main.ts` parses it at import).             |
+| `CHAINS`                      | Comma list of chain ids the build registers. Unset means `algorand`.                                            | An unknown id, or a list without the [home chain](#home-chain), at import.     |
 | `CHAIN_<ID>_CAPABILITIES`     | Comma list replacing the chain's build layer: exactly these capabilities are on, every other one is off.        | An unknown capability name, or at startup one the chain doesn't support.       |
 | `<CHAIN>_<NET>_RPC_URL`       | Comma list of an EVM network's JSON-RPC URLs: the main node, then at most one public fallback. No default.      | `CHAINS` lists the chain and any of its networks has no URL, or more than two. |
 | `<CHAIN>_<NET>_PERA_SERVICES` | Comma list of the Pera services the backend serves for the network. Empty means no Pera backend for that scope. | A service outside `EVM_PERA_SERVICES`.                                         |

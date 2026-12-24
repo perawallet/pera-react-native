@@ -315,6 +315,9 @@ export const configSchema = z
 
         chains: chainSetupSchema,
 
+        /** The chain the wallet's currency and totals are read on; `chains.enabled` must include it. */
+        homeChainId: z.enum(CHAIN_IDS),
+
         arc59: z.object({
             testnet: z.object({
                 appId: z.bigint(),
@@ -369,6 +372,16 @@ export const configSchema = z
                 input: value,
             })
         }
+    })
+    .check(ctx => {
+        const { homeChainId, chains } = ctx.value
+        if (chains.enabled.includes(homeChainId)) return
+        ctx.issues.push({
+            code: 'custom',
+            message: `homeChainId is "${homeChainId}", which CHAINS does not list`,
+            path: ['homeChainId'],
+            input: homeChainId,
+        })
     })
 
 // zod drops the generated EVM fields from its inferred type: their keys are
@@ -578,6 +591,7 @@ const productionConfig: Omit<
     testnetCardUsdcAssetId: '10458941',
 
     chains: { enabled: ['algorand'], capabilities: {} },
+    homeChainId: 'algorand',
 
     arc59: {
         testnet: {

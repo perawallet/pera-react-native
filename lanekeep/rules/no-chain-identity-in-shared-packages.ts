@@ -187,7 +187,7 @@ const ALLOWED: readonly Allowed[] = [
     {
         file: 'packages/config/src/main.ts',
         text: "'algorand'",
-        reason: 'The chains a build enables when its environment names none.',
+        reason: "The chain a build enables when its environment names none, and the wallet's home chain.",
     },
     {
         file: 'apps/mobile/src/modules/assets/components/holdings/AssetActionButtons/useAssetActionButtons.ts',
