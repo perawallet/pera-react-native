@@ -33,6 +33,22 @@ const snapshot = (backing: MemoryKeyValueStorage): Record<string, string> =>
         backing.getAllKeys().map(key => [key, backing.getItem(key) ?? '']),
     )
 
+describe('clearWalletConnectV2Storage and a client still running', () => {
+    it('refuses its later writes, and takes those of a new client', async () => {
+        const backing = memoryKeyValueStorage()
+        const running = createWalletConnectV2Storage(backing)
+        await running.setItem('keychain', 'before')
+
+        clearWalletConnectV2Storage(backing)
+        await running.setItem('keychain', 'after')
+
+        expect(snapshot(backing)).toEqual({})
+
+        await createWalletConnectV2Storage(backing).setItem('keychain', 'new')
+        expect(await running.getItem('keychain')).toBe('new')
+    })
+})
+
 describe('createWalletConnectV2Storage', () => {
     it('writes every key under the v2 prefix', async () => {
         const backing = memoryKeyValueStorage()
@@ -148,6 +164,7 @@ describe('clearWalletConnectV2Storage', () => {
         const backing = memoryKeyValueStorage({
             [prefixed('wc@2:core:0.3//keychain')]: '{"a":"b"}',
             [prefixed('client_ed25519_seed')]: '"seed"',
+            'wallet-connect-v2:revoked-topics': '["topic"]',
             keychain: 'pera-owned',
             reactQuery: '{}',
         })

@@ -73,9 +73,9 @@ vi.mock('@perawallet/wallet-core-database', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
-    AppError: (
-        await importOriginal<typeof import('@perawallet/wallet-core-shared')>()
-    ).AppError,
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     logger: { api: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
     clearAllStores: vi.fn(),
 }))
@@ -631,6 +631,23 @@ describe('useDeleteAllData', () => {
         )
     })
 
+    it('clears the WalletConnect v2 storage before a replacement client can start', async () => {
+        const calls: string[] = []
+        ;(clearAllStores as Mock).mockImplementationOnce(() => {
+            void Promise.resolve().then(() => calls.push('replacement'))
+        })
+        mockClearWalletConnectV2Storage.mockImplementationOnce(() => {
+            calls.push('clear')
+        })
+
+        const { result } = renderHook(() => useDeleteAllData())
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(calls).toEqual(['clear', 'replacement'])
+    })
+
     it('completes the wipe and clears the marker when the WalletConnect v2 namespace cannot be cleared', async () => {
         mockClearWalletConnectV2Storage.mockImplementationOnce(() => {
             throw new Error('mmkv gone')
@@ -729,6 +746,28 @@ describe('useDeleteAllData', () => {
 
         expect(mockDisconnectAll).toHaveBeenCalledTimes(1)
         expect(mockDeleteDevices).toHaveBeenCalledTimes(1)
+    })
+
+    it('continues the wipe when saying goodbye to a peer never settles', async () => {
+        vi.useFakeTimers()
+        try {
+            mockUseOptionalConnectionRegistry.mockReturnValue({
+                disconnectAll: mockDisconnectAll,
+            })
+            mockDisconnectAll.mockReturnValueOnce(new Promise(() => {}))
+
+            const { result } = renderHook(() => useDeleteAllData())
+
+            await act(async () => {
+                void result.current.deleteAllData()
+                await vi.advanceTimersByTimeAsync(3000)
+            })
+
+            expect(clearAllStores).toHaveBeenCalledWith()
+            expect(readPendingWipe()).toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('completes the wipe and clears the marker when the database clear fails', async () => {
