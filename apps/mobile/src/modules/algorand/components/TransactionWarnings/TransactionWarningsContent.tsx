@@ -25,7 +25,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { AlgorandTransactionView } from '@perawallet/wallet-core-chain-algorand/blockchain'
 import {
     LONG_ADDRESS_LENGTH,
-    truncateAlgorandAddress,
+    truncateMiddle,
 } from '@perawallet/wallet-core-shared'
 import { useTheme } from '@rneui/themed'
 import {
@@ -114,7 +114,7 @@ export const TransactionWarningsContent = ({
                         <PWView style={styles.warningMessageContainer}>
                             <PWText style={styles.warningMessage}>
                                 {t(display.copyKey, {
-                                    address: truncateAlgorandAddress(
+                                    address: truncateMiddle(
                                         warning.targetAddress,
                                         LONG_ADDRESS_LENGTH,
                                     ),

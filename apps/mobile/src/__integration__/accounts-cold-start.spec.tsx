@@ -16,7 +16,7 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 
 const STORAGE_KEY = 'accounts-store'
 const ADDRESS = (letter: string) => letter.repeat(58)
@@ -228,7 +228,7 @@ const migratedAccounts = expectedAccounts.map(account => ({
     name:
         account.name ??
         SHOWN_NAMES[account.id] ??
-        truncateAlgorandAddress(account.chains.algorand.address),
+        truncateMiddle(account.chains.algorand.address),
 }))
 
 const expectedAuthorities = {

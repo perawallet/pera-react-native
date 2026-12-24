@@ -44,7 +44,7 @@ const recordOf = (
 
 const algorand = { family: 'algorand', address: 'A' }
 const evm = { family: 'evm', address: '0xB' }
-const solana = { family: 'solana', address: 'S' }
+const zeta = { family: 'zeta', address: 'Z' }
 
 describe('contactAddressEntries', () => {
     it('lists the non-empty addresses in family order, whatever the insertion order', () => {
@@ -81,12 +81,10 @@ describe('orderContactRecordAddresses', () => {
 
 describe('contactRecordEntries', () => {
     it('returns the families this build knows, in order', () => {
-        expect(contactRecordEntries(recordOf([evm, solana, algorand]))).toEqual(
-            [
-                { family: 'algorand', address: 'A' },
-                { family: 'evm', address: '0xB' },
-            ],
-        )
+        expect(contactRecordEntries(recordOf([evm, zeta, algorand]))).toEqual([
+            { family: 'algorand', address: 'A' },
+            { family: 'evm', address: '0xB' },
+        ])
     })
 
     it('returns nothing for a record a newer client wrote', () => {
@@ -96,7 +94,7 @@ describe('contactRecordEntries', () => {
     })
 
     it('returns nothing for a record of unknown families only', () => {
-        expect(contactRecordEntries(recordOf([solana]))).toEqual([])
+        expect(contactRecordEntries(recordOf([zeta]))).toEqual([])
     })
 })
 
@@ -104,7 +102,7 @@ describe('contactRecordRemovedFamilies', () => {
     it('returns the removed families this build knows', () => {
         expect(
             contactRecordRemovedFamilies(
-                recordOf([algorand], { removed: ['evm', 'solana'] }),
+                recordOf([algorand], { removed: ['evm', 'zeta'] }),
             ),
         ).toEqual(['evm'])
     })
@@ -123,9 +121,9 @@ describe('contactRecordRemovedFamilies', () => {
 
 describe('contactRecordAddresses', () => {
     it('includes an unknown family, after the known ones', () => {
-        expect(
-            contactRecordAddresses(recordOf([solana, evm, algorand])),
-        ).toEqual(['A', '0xB', 'S'])
+        expect(contactRecordAddresses(recordOf([zeta, evm, algorand]))).toEqual(
+            ['A', '0xB', 'Z'],
+        )
     })
 })
 
@@ -138,17 +136,17 @@ describe('mergeContactRecord', () => {
 
     it('keeps a family this build does not know', () => {
         const merged = mergeContactRecord(
-            recordOf([algorand, solana]),
+            recordOf([algorand, zeta]),
             recordOf([algorand], { name: 'Alicia' }),
         )
 
         expect(merged.name).toBe('Alicia')
-        expect(merged.addresses).toEqual([algorand, solana])
+        expect(merged.addresses).toEqual([algorand, zeta])
     })
 
     it("writes back a newer client's unknown families in that client's order", () => {
-        const bitcoin = { family: 'bitcoin', address: 'bc1' }
-        const remote = recordOf([algorand, evm, solana, bitcoin])
+        const alpha = { family: 'alpha', address: 'Y' }
+        const remote = recordOf([algorand, evm, zeta, alpha])
 
         const merged = mergeContactRecord(remote, recordOf([algorand, evm]))
 
@@ -225,14 +223,14 @@ describe('mergeContactRecord', () => {
 
     it('writes the families in a fixed order', () => {
         const merged = mergeContactRecord(
-            recordOf([solana, evm]),
+            recordOf([zeta, evm]),
             recordOf([evm, algorand]),
         )
 
         expect(merged.addresses.map(entry => entry.family)).toEqual([
             'algorand',
             'evm',
-            'solana',
+            'zeta',
         ])
     })
 })

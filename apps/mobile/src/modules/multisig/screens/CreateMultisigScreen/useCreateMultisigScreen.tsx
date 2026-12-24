@@ -17,7 +17,7 @@ import {
     findAccountByAddressOn,
 } from '@perawallet/wallet-core-accounts'
 import { useContacts } from '@perawallet/wallet-core-contacts'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
@@ -96,7 +96,7 @@ export const useCreateMultisigScreen = (): UseCreateMultisigScreenResult => {
             // typed/pasted without an NFD falls back to a truncation.
             addContact({
                 addresses: { algorand: address },
-                name: nfdName ?? truncateAlgorandAddress(address),
+                name: nfdName ?? truncateMiddle(address),
                 ...(nfdName ? { nfd: nfdName } : {}),
             })
         },

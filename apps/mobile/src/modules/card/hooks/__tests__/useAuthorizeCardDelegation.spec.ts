@@ -39,7 +39,7 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-shared', () => ({
-    truncateAlgorandAddress: (address: string) => address,
+    truncateMiddle: (address: string) => address,
 }))
 
 import { useAuthorizeCardDelegation } from '../useAuthorizeCardDelegation'

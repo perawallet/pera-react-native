@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     PWButton,
     PWCheckbox,
@@ -212,7 +212,7 @@ export const DelegatedSweepSelectScreen = () => {
                                     variant='bodyLarge'
                                     style={styles.disabledText}
                                 >
-                                    {truncateAlgorandAddress(address)}
+                                    {truncateMiddle(address)}
                                 </PWText>
                             </PWView>
                         ))}

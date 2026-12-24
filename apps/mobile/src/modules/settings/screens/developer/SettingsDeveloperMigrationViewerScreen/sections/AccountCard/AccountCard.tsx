@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import {
     describeLegacySecretRead,
     type LegacyAccount,
@@ -77,8 +77,7 @@ export const AccountCard = ({ account, rn }: AccountCardProps) => {
                             numberOfLines={1}
                             ellipsizeMode='middle'
                         >
-                            {account.name ||
-                                truncateAlgorandAddress(account.address)}
+                            {account.name || truncateMiddle(account.address)}
                         </PWText>
                     </PWView>
                     <PWIcon

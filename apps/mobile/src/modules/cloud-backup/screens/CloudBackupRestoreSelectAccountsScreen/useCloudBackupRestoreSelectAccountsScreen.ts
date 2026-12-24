@@ -27,7 +27,7 @@ import {
 } from '@perawallet/wallet-core-backup'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
+import { truncateMiddle } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useNavigationLock } from '@hooks/useNavigationLock'
 import { accountFunnel } from '@utils/accountFunnel'
@@ -75,7 +75,7 @@ const toRow = (
     { group, name, chains }: BackupAccountOption,
     selected: ReadonlySet<string>,
 ): RestoreAccountRow => {
-    const address = truncateAlgorandAddress(chains[0]?.address ?? group)
+    const address = truncateMiddle(chains[0]?.address ?? group)
     return {
         group,
         title: name ?? address,
