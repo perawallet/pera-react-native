@@ -75,10 +75,18 @@ describe('react-native-svg SvgView bitmap', () => {
     it.each([
         'public void invalidate()',
         'protected void onDetachedFromWindow()',
-    ])('redraws after %s drops the cached bitmap', signature => {
+    ])('drops the cached bitmap in %s', signature => {
         const body = methodBody(signature)
 
         expect(body).toMatch(/mBitmap\.recycle\(\);\s*\}\s*mBitmap = null;/)
+    })
+
+    it('draws again once the cached bitmap is dropped', () => {
+        const onDraw = methodBody('protected void onDraw(Canvas canvas)')
+
+        expect(onDraw).toMatch(
+            /if \(mBitmap == null\) \{\s*mBitmap = drawOutput\(\);\s*\}/,
+        )
     })
 
     it.each(['String toDataURL()', 'String toDataURL(int width, int height)'])(
