@@ -34,7 +34,7 @@ import {
 } from '@perawallet/wallet-core-backup'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { config } from '@perawallet/wallet-core-config'
-import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { InvalidMnemonicError, zeroBytes } from '@perawallet/wallet-core-kms'
 import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 
 import { accountFunnel } from '@utils/accountFunnel'
@@ -266,6 +266,13 @@ export function useImportAccountScreen(): UseImportAccountScreenResult {
                     return
                 }
                 logger.error('Import account failed', { error: e })
+                if (e instanceof InvalidMnemonicError) {
+                    errorToast(
+                        t('onboarding.import_account.invalid_mnemonic_title'),
+                        t('onboarding.import_account.invalid_checksum_body'),
+                    )
+                    return
+                }
                 errorToast(
                     t(
                         isDuplicate

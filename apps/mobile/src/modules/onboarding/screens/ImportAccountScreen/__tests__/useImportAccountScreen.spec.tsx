@@ -22,6 +22,8 @@ import {
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
+import { InvalidMnemonicError } from '@perawallet/wallet-core-kms'
+import { logger } from '@perawallet/wallet-core-shared'
 import { isMasterKeyReadError } from '@perawallet/wallet-extension-provider'
 import { useImportAccountScreen } from '../useImportAccountScreen'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
@@ -152,6 +154,7 @@ const { MOCK_WORDLIST } = vi.hoisted(() => ({
 }))
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
+    InvalidMnemonicError: class InvalidMnemonicError extends Error {},
     MNEMONIC_WORDLIST: MOCK_WORDLIST,
     // Same contract as the real codec, over the mocked wordlist: null when
     // any word is unknown, indices otherwise.
@@ -767,6 +770,36 @@ describe('useImportAccountScreen', () => {
             })
             // markBackupComplete is NOT called yet — the user hasn't committed addresses.
             expect(mockMarkBackupComplete).not.toHaveBeenCalled()
+        })
+
+        it('tells the user to check the words and their order when the passphrase is not valid', async () => {
+            const error = new InvalidMnemonicError('BIP39', 'checksum')
+            mockImportAccount.mockRejectedValue(error)
+
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.updateWord(
+                    new Array(24).fill('abandon').join(' '),
+                    0,
+                )
+            })
+
+            await act(async () => {
+                result.current.handleImportAccount()
+                await new Promise(resolve => setTimeout(resolve, 0))
+            })
+
+            expect(mockErrorToast).toHaveBeenCalledOnce()
+            expect(mockErrorToast).toHaveBeenCalledWith(
+                'onboarding.import_account.invalid_mnemonic_title',
+                'onboarding.import_account.invalid_checksum_body',
+            )
+            expect(logger.error).toHaveBeenCalledWith('Import account failed', {
+                error,
+            })
+            expect(result.current.processing).toBe(false)
+            expect(mockReplace).not.toHaveBeenCalled()
         })
     })
 
