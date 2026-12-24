@@ -13,13 +13,20 @@
 import { vi } from 'vitest'
 import type { PushNotificationInitResult } from '@perawallet/wallet-extension-platform'
 
-const { mockInitializeNotifications, mockInitializeRemoteConfig } = vi.hoisted(
-    () => ({
-        mockInitializeNotifications:
-            vi.fn<() => Promise<PushNotificationInitResult>>(),
-        mockInitializeRemoteConfig: vi.fn<() => Promise<void>>(),
-    }),
-)
+const {
+    mockInitializeNotifications,
+    mockInitializeRemoteConfig,
+    mockReportAnrExits,
+} = vi.hoisted(() => ({
+    mockInitializeNotifications:
+        vi.fn<() => Promise<PushNotificationInitResult>>(),
+    mockInitializeRemoteConfig: vi.fn<() => Promise<void>>(),
+    mockReportAnrExits: vi.fn<() => Promise<void>>(),
+}))
+
+vi.mock('../services/anr-exits', () => ({
+    reportAnrExits: mockReportAnrExits,
+}))
 
 // Stub the platform-service singletons so initialize() exercises only the
 // push-notification resilience wrapper. The resilient allSettled trio just
@@ -111,6 +118,18 @@ describe('WithReactNativePlatformExtension', () => {
                 mockInitializeNotifications.mockReset()
                 vi.useRealTimers()
             }
+        })
+
+        it('does not wait for the ANR report', async () => {
+            mockReportAnrExits.mockReturnValueOnce(new Promise(() => {}))
+            mockInitializeNotifications.mockResolvedValueOnce({
+                token: 'abc',
+                unsubscribe: vi.fn(),
+            })
+
+            await WithReactNativePlatformExtension({}).initialize()
+
+            expect(mockReportAnrExits).toHaveBeenCalledTimes(1)
         })
 
         it('resolves with token undefined when initializeNotifications rejects', async () => {
