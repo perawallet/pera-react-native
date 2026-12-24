@@ -2714,6 +2714,7 @@
             "duplicate_account_body": "Bu hesap cüzdanında zaten var.",
             "invalid_mnemonic_title": "Geçersiz passphrase",
             "invalid_mnemonic_body": "Yapıştırdığın passphrase çok fazla kelime içeriyor.",
+            "invalid_checksum_body": "Bu kelimeler geçerli bir kurtarma passphrase’i oluşturmuyor. Her kelimeyi ve sırasını kontrol edip tekrar dene.",
             "insufficient_slots_title": "Geçersiz passphrase",
             "insufficient_slots_body": "Yapıştırdığın passphrase kalan alanlara sığmıyor.",
             "support_options": {

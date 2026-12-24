@@ -2714,6 +2714,7 @@
             "duplicate_account_body": "Ce compte est déjà dans votre wallet.",
             "invalid_mnemonic_title": "Passphrase invalide",
             "invalid_mnemonic_body": "La passphrase que vous avez collée contient trop de mots.",
+            "invalid_checksum_body": "Ces mots ne forment pas une passphrase de récupération valide. Vérifiez chaque mot et leur ordre, puis réessayez.",
             "insufficient_slots_title": "Passphrase invalide",
             "insufficient_slots_body": "La passphrase que vous avez collée ne tient pas dans les champs restants.",
             "support_options": {

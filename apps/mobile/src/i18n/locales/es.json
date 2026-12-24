@@ -2714,6 +2714,7 @@
             "duplicate_account_body": "Esta cuenta ya está en tu wallet.",
             "invalid_mnemonic_title": "Passphrase no válida",
             "invalid_mnemonic_body": "La passphrase que pegaste contiene demasiadas palabras.",
+            "invalid_checksum_body": "Estas palabras no forman una passphrase de recuperación válida. Revisa cada palabra y su orden e inténtalo de nuevo.",
             "insufficient_slots_title": "Passphrase no válida",
             "insufficient_slots_body": "La passphrase que pegaste no cabe en los espacios restantes.",
             "support_options": {
