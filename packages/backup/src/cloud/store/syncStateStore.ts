@@ -12,7 +12,7 @@
 
 import { create } from 'zustand'
 import { guardedPersist, registerStore } from '@perawallet/wallet-core-shared'
-import { getProvider } from '@perawallet/wallet-extension-provider'
+import { clearInEveryKeystore, keystoreScopedStorage } from './keystoreScope'
 import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
 import type { SyncState } from '../models'
 
@@ -39,7 +39,7 @@ export const useBackupSyncStateStore = create<BackupSyncStateStore>()(
         }),
         {
             name: STORE_NAME,
-            storage: () => getProvider().keyValueStorage,
+            storage: keystoreScopedStorage,
             version: 1,
             partialize: state => ({ syncState: state.syncState }),
         },
@@ -48,11 +48,13 @@ export const useBackupSyncStateStore = create<BackupSyncStateStore>()(
 
 registerStore({
     name: STORE_NAME,
-    clearStorage: () =>
-        (
+    clearStorage: () => {
+        ;(
             useBackupSyncStateStore as unknown as {
                 persist: { clearStorage: () => void }
             }
-        ).persist.clearStorage(),
+        ).persist.clearStorage()
+        clearInEveryKeystore(STORE_NAME)
+    },
     resetState: () => useBackupSyncStateStore.getState().resetState(),
 })

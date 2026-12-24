@@ -19,6 +19,8 @@ vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 // these tests exercise the real gating contract instead of a mock that
 // discards it and passes vacuously.
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    METADATA_PREFIX: 'k/',
+    nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: (opts: { before?: Promise<unknown> }) => {
         const driverReady = Promise.resolve()

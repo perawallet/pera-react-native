@@ -167,6 +167,18 @@
                 "title": "Cihazınızın kilidini açın",
                 "body": "Bu cihaz kilitliyken Pera cüzdanlarınızın anahtarlarını okuyamaz. Cihazınızın kilidini açın, ardından “Tekrar dene”ye dokunun.\n\nUygulamayı silmeyin veya yeniden yüklemeyin ve verilerini temizlemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
             },
+            "keystore_missing": {
+                "title": "Cüzdan anahtarları bulunamadı",
+                "body": "Cüzdanlarının kilidini açan anahtar bu cihazda yok. Bu, yeni bir telefona geçtikten sonra olabilir. Uygulamayı silme, yeniden yükleme ve verilerini temizleme.\n\nPera eski telefonunda hâlâ açılıyorsa o telefonu sakla, sıfırlama ve kurtarma passphrase’lerini görüp not almak için kullan.",
+                "continue": "Anahtarlar olmadan devam et",
+                "confirm_title": "Anahtarların olmadan devam edilsin mi?",
+                "confirm_body": "Pera, hesapların “Kurtarma gerekiyor” olarak işaretlenmiş şekilde açılır. Bu hesapları yeniden kullanmak için her cüzdanın kurtarma passphrase’i gerekir.\n\nHiçbir şey silinmez: kilitli cüzdan verileri bu cihazda kalır. Yeni bir PIN kodu belirlemen gerekir ve Pera’da kayıtlı passkey’ler bu cihazda çalışmaz.",
+                "confirm_action": "Devam et",
+                "back": "Geri dön",
+                "prompt": "Cüzdan anahtarların olmadan devam etmek için kimliğini doğrula",
+                "no_passcode": "Ayarlar’dan bu cihaz için bir parola belirle, ardından tekrar dene.",
+                "failed": "Pera devam edemedi. Hiçbir şey değişmedi. Tekrar dene veya destekle iletişime geç."
+            },
             "stalled": {
                 "title": "Çok uzun sürüyor",
                 "body": "Pera’nın başlatılması normalden uzun sürüyor. Yeniden başlatmak için “Tekrar dene”ye dokun. İşe yaramazsa uygulamayı tamamen kapatıp yeniden aç.\n\nUygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir.",
@@ -1276,6 +1288,9 @@
             "success": "Yedekleme geri yüklendi",
             "partial_success": "{{count}} hesap tamamen geri yüklenemedi.",
             "partial_success_one": "{{count}} hesap tamamen geri yüklenemedi.",
+            "keyless_left": "{{count}} hesabın hâlâ kurtarılması gerekiyor.",
+            "keyless_left_one": "{{count}} hesabın hâlâ kurtarılması gerekiyor.",
+            "keyless_left_body": "Yedeğinde varsa bu hesapları Pera'dan kaldır, ardından Bulut yedekleme üzerinden yeniden ekle.",
             "update_to_restore": "{{count}} hesabı daha geri yüklemek için Pera’yı güncelle.",
             "update_to_restore_one": "{{count}} hesabı daha geri yüklemek için Pera’yı güncelle."
         },
@@ -3078,13 +3093,20 @@
         }
     },
     "prompts": {
+        "earlier_keystore": {
+            "title": "Önceki cüzdanların yeniden açılabiliyor",
+            "body": "Pera, daha önce eksik olan cüzdan anahtarlarını artık okuyabiliyor. Bu hesapları kurtarma passphrase’i olmadan kullanmak için onlara geri dön. O zamandan beri eklediğin hesaplar da seninle gelir.\n\nPera yeniden başlar ve daha önce kullandığın PIN kodunu sorar. Bu PIN kodunu hatırlamıyorsan “Şimdi değil”i seç.",
+            "action": "Cüzdanlarıma geri dön",
+            "later": "Şimdi değil",
+            "failed": "Pera geçiş yapamadı. Hiçbir şey silinmedi. Daha sonra tekrar dene."
+        },
         "security": {
             "pin_dont_ask_again": "Bir daha sorma",
             "pin_title": "PIN kodu ile güvenliğini artır",
             "pin_description": "Pera Wallet’ı kullanmak için bu 6 haneli PIN kodu gerekli olacak. Telefonunun çalınması durumunda cüzdan güvenliğini artırmaya yardımcı olması için bir PIN kodu oluşturmanı önemle öneriyoruz.",
             "pin_setpin": "PIN kodu belirle",
             "pin_notnow": "Şimdi değil",
-            "pin_required_title": "Pera 6 PIN kodun geri yüklenemedi. Yeni bir PIN kodu belirle"
+            "pin_required_title": "PIN kodun geri yüklenemedi. Yeni bir PIN kodu belirle"
         }
     },
     "quantum": {

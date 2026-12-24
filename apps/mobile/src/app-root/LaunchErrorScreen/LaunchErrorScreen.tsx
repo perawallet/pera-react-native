@@ -11,6 +11,7 @@
  */
 
 import React from 'react'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { config } from '@perawallet/wallet-core-config'
 import type { ErrorMessageKeys } from '@perawallet/wallet-core-shared'
@@ -20,10 +21,14 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { AppInitError } from '../../useAppBootstrap'
 import { useLaunchErrorSupport } from './useLaunchErrorSupport'
 import { useStyles } from './styles'
+import { WalletKeysMissing } from './WalletKeysMissing'
 
 // A keystore-integrity failure recurs on every launch, so its copy doesn't
 // suggest restarting; a locked one clears once the device is unlocked.
-const INIT_ERROR_KEYS: Record<AppInitError, ErrorMessageKeys> = {
+const INIT_ERROR_KEYS: Record<
+    Exclude<AppInitError, 'keystore-missing'>,
+    ErrorMessageKeys
+> = {
     keystore: {
         titleKey: i18nKey('app.initialization_failed.keystore.title'),
         bodyKey: i18nKey('app.initialization_failed.keystore.body'),
@@ -59,6 +64,32 @@ export const LaunchErrorScreen = ({
     const styles = useStyles()
     const { openSupport, hasOpenFailed } = useLaunchErrorSupport()
 
+    const supportFailedText = hasOpenFailed && (
+        <PWText
+            variant='caption'
+            style={styles.footerText}
+        >
+            {t('app.initialization_failed.support_failed', {
+                url: config.supportBaseUrl,
+            })}
+        </PWText>
+    )
+
+    if (initError === 'keystore-missing') {
+        return (
+            <SafeAreaView
+                edges={['top']}
+                style={styles.screen}
+            >
+                <WalletKeysMissing
+                    onRetry={onRetry}
+                    onContactSupport={openSupport}
+                    supportFailedText={supportFailedText}
+                />
+            </SafeAreaView>
+        )
+    }
+
     const errorKeys = INIT_ERROR_KEYS[initError]
 
     return (
@@ -87,16 +118,7 @@ export const LaunchErrorScreen = ({
                         title={t('app.initialization_failed.support')}
                         onPress={openSupport}
                     />
-                    {hasOpenFailed && (
-                        <PWText
-                            variant='caption'
-                            style={styles.supportFailedText}
-                        >
-                            {t('app.initialization_failed.support_failed', {
-                                url: config.supportBaseUrl,
-                            })}
-                        </PWText>
-                    )}
+                    {supportFailedText}
                 </>
             }
         />

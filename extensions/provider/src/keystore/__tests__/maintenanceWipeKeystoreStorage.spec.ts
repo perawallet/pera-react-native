@@ -39,6 +39,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    KEYSTORE_GENERATION: 1,
+    METADATA_PREFIX: 'k/',
+    latestKeystoreGeneration: () => 1,
+    nameInGeneration: (name: string) => name,
     storage: mocks.storage,
     destroyMasterKey: mocks.destroyMasterKey,
 }))

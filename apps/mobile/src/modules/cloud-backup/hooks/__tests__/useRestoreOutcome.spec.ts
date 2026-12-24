@@ -14,15 +14,21 @@ import { renderHook } from '@testing-library/react'
 import type { RestoreCloudBackupResult } from '@perawallet/wallet-core-backup'
 import { useRestoreOutcome } from '../useRestoreOutcome'
 
-const { showToastMock, restoreErrorCategoryOfMock } = vi.hoisted(() => ({
-    showToastMock: vi.fn(),
-    restoreErrorCategoryOfMock: vi.fn(() => 'UNKNOWN'),
-}))
+const { showToastMock, restoreErrorCategoryOfMock, countKeylessAccountsMock } =
+    vi.hoisted(() => ({
+        countKeylessAccountsMock: vi.fn(() => 0),
+        showToastMock: vi.fn(),
+        restoreErrorCategoryOfMock: vi.fn(() => 'UNKNOWN'),
+    }))
 
 const mockHaptics = vi.hoisted(() => ({ success: vi.fn() }))
 
 vi.mock('@hooks/useHaptics', () => ({
     useHaptics: () => mockHaptics,
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    countKeylessAccounts: countKeylessAccountsMock,
 }))
 
 vi.mock('@perawallet/wallet-core-backup', () => ({
@@ -100,6 +106,31 @@ describe('useRestoreOutcome', () => {
             body: '',
             type: 'error',
         })
+    })
+
+    test('says which accounts a restore left without a key', () => {
+        countKeylessAccountsMock.mockReturnValueOnce(2)
+        const { result: hook } = renderHook(() =>
+            useRestoreOutcome({ clearDraft: vi.fn(), onDone: vi.fn() }),
+        )
+
+        hook.current.onSuccess(result(0, 0))
+
+        expect(showToastMock).toHaveBeenCalledWith({
+            title: 'cloud_backup.restore.keyless_left|2',
+            body: 'cloud_backup.restore.keyless_left_body',
+            type: 'warning',
+        })
+        expect(mockHaptics.success).not.toHaveBeenCalled()
+
+        countKeylessAccountsMock.mockReturnValueOnce(2)
+        hook.current.onSuccess(result(1, 3))
+
+        expect(showToastMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                body: 'cloud_backup.restore.keyless_left_body cloud_backup.restore.partial_success|1 cloud_backup.restore.update_to_restore|3',
+            }),
+        )
     })
 
     test('plays no haptic when a restore fails', () => {

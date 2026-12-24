@@ -30,6 +30,7 @@ vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const formats = await import('../migrations/__fixtures__/keystoreFormats')
 
     return {
+        nameInGeneration: (name: string) => name,
         MATERIAL_PREFIX: driver.MATERIAL_PREFIX,
         METADATA_PREFIX: driver.METADATA_PREFIX,
         serializeKey: driver.serializeKey,

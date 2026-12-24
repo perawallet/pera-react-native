@@ -31,14 +31,18 @@ import {
     clearKeystoreStorage,
     discardUnreadableMasterKey,
     hasSealedMaterial,
+    isReplacementKeystore,
+    openReplacementKeystore,
     readMasterKeyStatus,
     readPersistedKeys,
     readSharedKeys,
+    recoverMasterKeyFromSpare,
     runMaterialRepair,
     runPasskeyCredentialSplit,
     wipeKeystoreStorage,
     type MasterKeyFault,
 } from './keystore/maintenance'
+import type { SpareKeyOutcome } from './keystore/spareKey'
 import type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
 import type { QuantumMaterialRepairResult } from './keystore/repairQuantumMaterial'
 import { resolveEngineKey } from './keystore/engineKeySource'
@@ -402,13 +406,21 @@ export class KeystoreHydrationError extends AppError {
 export class KeystoreMasterKeyError extends AppError {
     readonly reason: MasterKeyFault
     readonly copyFaults: readonly MasterKeyFault[]
+    /** What the passkey module's copy was worth; absent when it wasn't tried. */
+    readonly spareKey: Optional<SpareKeyOutcome>
 
-    constructor(reason: MasterKeyFault, copyFaults: readonly MasterKeyFault[]) {
+    constructor(
+        reason: MasterKeyFault,
+        copyFaults: readonly MasterKeyFault[],
+        spareKey?: SpareKeyOutcome,
+    ) {
         super(
             `keystore master key unreadable while sealed material exists: ${reason}` +
                 (copyFaults.length > 1
                     ? ` (copies: ${copyFaults.join(', ')})`
-                    : ''),
+                    : '') +
+                (spareKey ? ` (spare: ${spareKey})` : '') +
+                (isReplacementKeystore() ? ' (replacement store)' : ''),
             {
                 category: ErrorCategory.KMS,
                 reportCode: `keystore.master_key.${reason}`,
@@ -417,6 +429,7 @@ export class KeystoreMasterKeyError extends AppError {
         this.name = 'KeystoreMasterKeyError'
         this.reason = reason
         this.copyFaults = copyFaults
+        this.spareKey = spareKey
     }
 }
 
@@ -445,6 +458,32 @@ const discardMasterKeyThatSealsNothing = async (): Promise<void> => {
     report({ outcome: 'applied' })
 }
 
+// Only for copies that won't read again: `locked` and `unavailable` can clear.
+const trySpareKey = async (
+    copyFaults: readonly MasterKeyFault[],
+): Promise<Optional<SpareKeyOutcome>> => {
+    if (
+        copyFaults.some(
+            fault =>
+                fault !== 'missing' &&
+                fault !== 'undecryptable' &&
+                fault !== 'corrupt',
+        ) ||
+        isReplacementKeystore()
+    ) {
+        return undefined
+    }
+    const outcome = await recoverMasterKeyFromSpare(
+        () => instance.passkeyAutofill.readMasterKey(),
+        copyFaults,
+    )
+    if (outcome !== 'absent') return outcome
+    const mainKeyId = await instance.passkeyAutofill
+        .getMainKeyId()
+        .catch(() => null)
+    return mainKeyId ? 'lost' : 'absent'
+}
+
 /**
  * Never mints a key: with sealed records present, a new master key would
  * orphan them for good. `missing` is reported as `undecryptable`, the
@@ -461,6 +500,16 @@ const assertMasterKeyReadable = async (): Promise<void> => {
 
     const reason: MasterKeyFault =
         result.status === 'absent' ? 'missing' : result.reason
+    const spareKey = await trySpareKey(copyFaults)
+    if (spareKey === 'restored' || spareKey === 'restored-some') {
+        reportMigrationOutcome({
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-maintenance/master-key'),
+            operation: 'restore',
+            outcome: 'applied',
+        })
+        return
+    }
     reportMigrationOutcome({
         mechanism: 'keystore',
         migrationId: migrationId('keystore-maintenance/master-key'),
@@ -468,7 +517,35 @@ const assertMasterKeyReadable = async (): Promise<void> => {
         outcome: 'deferred',
         reason: reason === 'missing' ? 'undecryptable' : reason,
     })
-    throw new KeystoreMasterKeyError(reason, copyFaults)
+    throw new KeystoreMasterKeyError(reason, copyFaults, spareKey)
+}
+
+/**
+ * Whether the wallet may open a second store. Only for a key that is gone, since
+ * a locked or unavailable Keychain can still return it. iOS only: there the
+ * Keychain entry can vanish on its own, while Android's shares the app's data.
+ */
+export const canOpenReplacementKeystore = (error: unknown): boolean =>
+    error instanceof KeystoreMasterKeyError &&
+    error.reason === 'missing' &&
+    error.spareKey !== 'unreadable' &&
+    error.spareKey !== 'not-stored' &&
+    instance.deviceInfo.getDevicePlatform() === 'ios'
+
+/**
+ * `key-readable` means the key came back, so a restart is all it takes.
+ * `opened` means the next launch starts on an empty store, with this one kept.
+ */
+export type ReplacementKeystoreResult = 'opened' | 'key-readable' | 'failed'
+
+/** `beforeSwitch` runs only once the key is known to be gone; returning `false` stops. */
+export const startReplacementKeystore = async (
+    beforeSwitch: () => boolean,
+): Promise<ReplacementKeystoreResult> => {
+    const { result } = await readMasterKeyStatus()
+    if (result.status === 'read') return 'key-readable'
+    if (result.status !== 'absent' || !beforeSwitch()) return 'failed'
+    return openReplacementKeystore() ? 'opened' : 'failed'
 }
 
 export type KeystoreMaintenanceResult = {

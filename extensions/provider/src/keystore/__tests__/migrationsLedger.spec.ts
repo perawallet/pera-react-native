@@ -26,7 +26,10 @@ import {
 // per-id isolation rather than two independently-faked stores.
 vi.mock('@algorandfoundation/react-native-keystore', async () => {
     const { createMMKV } = await import('react-native-mmkv')
-    return { storage: createMMKV({ id: 'keystore' }) }
+    return {
+        nameInGeneration: (name: string) => name,
+        storage: createMMKV({ id: 'keystore' }),
+    }
 })
 
 describe('createPeraMigrationLedger', () => {

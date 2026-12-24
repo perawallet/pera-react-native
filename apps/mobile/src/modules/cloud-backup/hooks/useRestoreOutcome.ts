@@ -11,6 +11,7 @@
  */
 
 import { useCallback } from 'react'
+import { countKeylessAccounts } from '@perawallet/wallet-core-accounts'
 import {
     restoreErrorCategoryOf,
     type RestoreCloudBackupResult,
@@ -50,14 +51,28 @@ const outcomeToast = (
                   count: newerAccountCount,
               })
             : ''
-    if (incompleteAccountCount > 0) {
+    const partial =
+        incompleteAccountCount > 0
+            ? t('cloud_backup.restore.partial_success', {
+                  count: incompleteAccountCount,
+              })
+            : ''
+    // A backup never replaces an account the wallet still lists, so one that lost
+    // its key is not brought back by it.
+    const keylessCount = countKeylessAccounts()
+    if (keylessCount > 0) {
         return {
-            title: t('cloud_backup.restore.partial_success', {
-                count: incompleteAccountCount,
+            title: t('cloud_backup.restore.keyless_left', {
+                count: keylessCount,
             }),
-            body: update,
+            body: [t('cloud_backup.restore.keyless_left_body'), partial, update]
+                .filter(Boolean)
+                .join(' '),
             type: 'warning' as const,
         }
+    }
+    if (partial) {
+        return { title: partial, body: update, type: 'warning' as const }
     }
     if (update) return { title: update, body: '', type: 'warning' as const }
     return {

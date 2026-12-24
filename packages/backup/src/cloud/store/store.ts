@@ -12,7 +12,7 @@
 
 import { create } from 'zustand'
 import { guardedPersist, registerStore } from '@perawallet/wallet-core-shared'
-import { getProvider } from '@perawallet/wallet-extension-provider'
+import { clearInEveryKeystore, keystoreScopedStorage } from './keystoreScope'
 import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
 import type {
     CloudBackupActions,
@@ -57,7 +57,7 @@ export const useCloudBackupStore = create<CloudBackupStore>()(
         (set, get) => ({ ...initialState, ...createActions(set, get) }),
         {
             name: STORE_NAME,
-            storage: () => getProvider().keyValueStorage,
+            storage: keystoreScopedStorage,
             version: 1,
             partialize: persistedState,
         },
@@ -74,11 +74,13 @@ export const readCloudBackupCredentials = (): Pick<
 
 registerStore({
     name: STORE_NAME,
-    clearStorage: () =>
-        (
+    clearStorage: () => {
+        ;(
             useCloudBackupStore as unknown as {
                 persist: { clearStorage: () => void }
             }
-        ).persist.clearStorage(),
+        ).persist.clearStorage()
+        clearInEveryKeystore(STORE_NAME)
+    },
     resetState: () => useCloudBackupStore.getState().resetState(),
 })

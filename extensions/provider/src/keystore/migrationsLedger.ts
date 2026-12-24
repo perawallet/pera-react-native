@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { nameInGeneration } from '@algorandfoundation/react-native-keystore'
 import { createMMKV, type MMKV } from 'react-native-mmkv'
 import {
     keyValueLedger,
@@ -32,7 +33,8 @@ export const PERA_MIGRATIONS_MMKV_ID = 'pera-provider-migrations'
 let instance: Nullable<MMKV> = null
 
 const storage = (): MMKV => {
-    instance ??= createMMKV({ id: PERA_MIGRATIONS_MMKV_ID })
+    // Per key store: a ledger or a snapshot describes the records of one store.
+    instance ??= createMMKV({ id: nameInGeneration(PERA_MIGRATIONS_MMKV_ID) })
     return instance
 }
 

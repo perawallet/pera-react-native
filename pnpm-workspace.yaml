@@ -321,8 +321,13 @@ patchedDependencies:
   # destroyed key. The wipe depends on `destroyMasterKey` and the counter, so a
   # version bump must keep both even after upstream can keep a key out of
   # StrongBox, which is when the TEE copy can go.
+  # `storage/generation.js` lets the wallet open a second store beside one whose
+  # master key is gone (docs/MIGRATIONS.md, "Keystore generations"). Dropping it
+  # would hide the keys of every wallet on a later generation.
+  # `createMasterKey` runs one at a time and reads again before it mints, so two
+  # first writes can't seal under different keys.
   "@algorandfoundation/react-native-keystore@1.0.0-canary.21": patches/@algorandfoundation__react-native-keystore@1.0.0-canary.21.patch
-  # Eight unrelated reasons, none configurable through plugin options:
+  # Nine unrelated reasons, none configurable through plugin options:
   # - The Android credential provider keeps the legacy native app's service
   #   class name, so Credential Manager carries the user's enablement across
   #   the upgrade.
@@ -352,6 +357,10 @@ patchedDependencies:
   #   does it only in the module's `init`, which never runs in a process
   #   Credential Manager starts for a passkey request, so a cold sign-in throws
   #   `NoSuchAlgorithmException`.
+  # - The native copy of the master key can be read back, to restore a lost one.
+  #   Reading or unwrapping it only looks a Keystore key up (upstream generates
+  #   one, replacing a key a failed lookup missed), and iOS updates its copy in
+  #   place, where upstream deletes it before adding the new one.
   "@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.29": patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.29.patch
   # The CJS build's Emscripten glue reads a bare `__filename`, which a Metro web
   # bundle never defines, so evaluating it throws a ReferenceError. The value
@@ -393,6 +402,9 @@ patchedDependencies:
   # generated in StrongBox; upstream always prefers StrongBox when the device
   # has it (oblador/react-native-keychain#817). Only chosen by name, never by
   # default.
+  # Reads only look the Keystore key up. Upstream generates one when the lookup
+  # finds none, and deletes and regenerates it when the lookup throws, so one
+  # failed read made every stored secret unreadable for good.
   "react-native-keychain@10.0.0": patches/react-native-keychain@10.0.0.patch
   # Android 12L/13: registering the splash exit-animation listener makes the
   # system hand its splash window to the app, and 12L/13 can hand over one it

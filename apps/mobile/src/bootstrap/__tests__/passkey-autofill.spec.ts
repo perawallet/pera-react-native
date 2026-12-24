@@ -15,7 +15,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generatePasskeyMainKey } from '@perawallet/wallet-core-kms'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
-import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    getProvider,
+    isReplacementKeystore,
+} from '@perawallet/wallet-extension-provider'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import {
     ETHEREUM_CHAIN_ID,
@@ -46,6 +49,14 @@ describe('runPasskeyAutofillBootstrap', () => {
         await runPasskeyAutofillBootstrap()
 
         expect(mocks.bootstrapPasskeyAutofill).toHaveBeenCalledTimes(1)
+    })
+
+    it('never touches the native key copy from a second keystore', async () => {
+        vi.mocked(isReplacementKeystore).mockReturnValueOnce(true)
+
+        await runPasskeyAutofillBootstrap()
+
+        expect(mocks.bootstrapPasskeyAutofill).not.toHaveBeenCalled()
     })
 
     it('mints the main key on the provider keystore', async () => {

@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
 
 vi.mock('@algorandfoundation/react-native-keystore', () => ({
+    nameInGeneration: (name: string) => name,
     WithKeyStore: () => ({ key: { store: {} } }),
     createReactNativeKeyStore: () => ({
         ready: Promise.resolve(),

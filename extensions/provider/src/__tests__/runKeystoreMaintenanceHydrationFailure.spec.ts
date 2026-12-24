@@ -30,6 +30,7 @@ vi.mock('@algorandfoundation/react-native-keystore', () => {
     // surfaces as an unhandled rejection; mirror that here.
     ready.catch(() => {})
     return {
+        nameInGeneration: (name: string) => name,
         WithKeyStore: () => ({ key: { store: {} } }),
         createReactNativeKeyStore: () => ({ ready }),
         decode: vi.fn(),

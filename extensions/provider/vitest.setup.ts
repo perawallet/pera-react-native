@@ -167,6 +167,7 @@ vi.mock('@perawallet/wallet-extension-passkey-autofill', () => ({
     WithPasskeyAutofill: () => ({
         passkeyAutofill: {
             setMasterKey: vi.fn().mockResolvedValue(undefined),
+            readMasterKey: vi.fn().mockResolvedValue(null),
             setHdRootKeyId: vi.fn().mockResolvedValue(undefined),
             setMainKeyId: vi.fn().mockResolvedValue(undefined),
             getMainKeyId: vi.fn().mockResolvedValue(null),

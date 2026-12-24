@@ -47,6 +47,7 @@ export {
     backfillAccountRecords,
     useAccountsStore,
     useAccountChainStateStore,
+    countKeylessAccounts,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
     useFoundAccountDeclinesStore,

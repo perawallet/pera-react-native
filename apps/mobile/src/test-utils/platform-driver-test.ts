@@ -57,6 +57,9 @@ const buildServices = (): PlatformServices => {
     }
 
     const biometrics: BiometricsService = {
+        async confirmDeviceOwner() {
+            return 'confirmed' as const
+        },
         async getSupportedBiometricType() {
             return 'fingerprint'
         },

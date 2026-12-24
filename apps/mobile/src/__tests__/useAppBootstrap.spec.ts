@@ -68,6 +68,7 @@ const mocks = vi.hoisted(() => {
         KeystoreHydrationError,
         KeystoreMasterKeyError,
         runKeystoreMaintenance: vi.fn(),
+        canOpenReplacementKeystore: vi.fn(() => false),
         getProvider: vi.fn(() => provider),
         initializeDatabase: vi.fn(),
         getDatabase: vi.fn(() => ({})),
@@ -104,6 +105,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     getProvider: mocks.getProvider,
     KeystoreHydrationError: mocks.KeystoreHydrationError,
     KeystoreMasterKeyError: mocks.KeystoreMasterKeyError,
+    canOpenReplacementKeystore: mocks.canOpenReplacementKeystore,
 }))
 
 vi.mock('@perawallet/wallet-core-database', () => ({
@@ -537,6 +539,21 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.bootstrapped).toBe(false)
         expect(result.current.initError).toBe('keystore')
+    })
+
+    it('offers the way on without keys when the provider allows it', async () => {
+        const error = new mocks.KeystoreMasterKeyError('missing')
+        mocks.runKeystoreMaintenance.mockRejectedValue(error)
+        mocks.canOpenReplacementKeystore.mockReturnValueOnce(true)
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.canOpenReplacementKeystore).toHaveBeenCalledWith(error)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('keystore-missing')
     })
 
     it('boots on retry once the master key reads again', async () => {

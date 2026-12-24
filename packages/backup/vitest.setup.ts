@@ -84,4 +84,6 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     // Node's real WebCrypto, not a stub: `derivePasskeyMainKey` falls back to
     // it when no `subtle` is passed and needs a working PBKDF2.
     keystoreSubtle: webcrypto.subtle,
+    nameInKeystore: vi.fn((name: string) => name),
+    namesInEveryKeystore: (name: string) => [name, `${name}-2`],
 }))
